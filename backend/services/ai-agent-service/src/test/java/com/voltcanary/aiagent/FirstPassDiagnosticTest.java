@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
 import com.voltcanary.aiagent.service.PrimaryExecutionProfile;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -100,7 +101,11 @@ class FirstPassDiagnosticTest {
                 new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner()
             )
         );
-        var result = f.send(runtime, null, "Подготовь дашборд");
+        var result = f.send(
+            runtime,
+            null,
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "FirstPassDiagnosticTest.sample1")
+        );
         assertEquals("WAITING_CONFIRMATION", result.status());
         assertEquals(1, result.reviews().size());
         assertEquals(2, preparations.get());
@@ -189,7 +194,11 @@ class FirstPassDiagnosticTest {
                 new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner()
             )
         );
-        var result = f.send(runtime, null, "Подготовь дашборд");
+        var result = f.send(
+            runtime,
+            null,
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "FirstPassDiagnosticTest.sample2")
+        );
         assertEquals("FAILED", result.status());
         assertEquals("DOMAIN_PREPARATION_REJECTED", result.step("dashboard").diagnostic().code());
         assertNull(result.pendingQuestion());

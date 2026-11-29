@@ -245,9 +245,9 @@ resolved.
 
 ## Context
 
-Treat `openspec/project.md` as the project-level policy. Use `docs/api/*.md`,
-`docs/events/*.md`, `docs/architecture/*.md`, `docs/adr/*.md`, and
-`docs/flows/*.md` as source context that must stay aligned with implemented
+Treat `openspec/project.md` as the project-level policy. Use `docs/current/api/*.md`,
+`docs/current/events/*.md`, `docs/current/architecture/*.md`, `docs/adr/*.md`, and
+`docs/current/flows/*.md` as source context that must stay aligned with implemented
 OpenSpec work.
 
 Ignore archived change directories unless the user explicitly asks to inspect

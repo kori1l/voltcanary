@@ -1,11 +1,11 @@
 package com.voltcanary.dashboard.query;
 
+import com.voltcanary.dashboard.contract.QueryTypes.Scope;
+import com.voltcanary.dashboard.contract.QueryTypes.ScopeMode;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ScopeSnapshot;
-import com.voltcanary.dashboard.query.QueryTypes.Scope;
-import com.voltcanary.dashboard.query.QueryTypes.ScopeMode;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;

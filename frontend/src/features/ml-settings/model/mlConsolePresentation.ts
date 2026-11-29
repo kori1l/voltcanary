@@ -1,3 +1,5 @@
+import i18n from "../../../i18n";
+import { t } from "../../../i18n";
 import { PredictionResponse } from "../../../analytics/analyticsApi";
 import {
   generateFeatureSnapshot,
@@ -81,7 +83,7 @@ export function modelOriginLabel(model: MlModelVersion) {
     return "Demo";
   }
   if (model.systemHeuristic || model.modelOrigin === "SYSTEM_HEURISTIC") {
-    return "System heuristic";
+    return t("features.systemHeuristic");
   }
   return "Trained";
 }
@@ -125,9 +127,15 @@ export type ApprovalGateSummary = {
 export const trainingTemplates: Record<TrainingTemplate["modelFamily"], TrainingTemplate> = {
   ANOMALY_DETECTION: {
     modelFamily: "ANOMALY_DETECTION",
-    title: "Anomaly detection",
-    badge: "Operational baseline",
-    description: "Find unusual telemetry patterns and keep baseline fallback available.",
+    get title() {
+      return t("features.anomalyDetection");
+    },
+    get badge() {
+      return t("features.operationalBaseline");
+    },
+    get description() {
+      return t("features.findUnusualTelemetryPatternsAndKeepBaselineFallbackAvailable");
+    },
     defaultAlgorithm: "baseline-statistical-anomaly-v1",
     algorithms: ["baseline-statistical-anomaly-v1"],
     checklist: [
@@ -138,9 +146,15 @@ export const trainingTemplates: Record<TrainingTemplate["modelFamily"], Training
   },
   FAILURE_PREDICTION: {
     modelFamily: "FAILURE_PREDICTION",
-    title: "Failure prediction",
-    badge: "Outcome supervised",
-    description: "Estimate failure or corrective-maintenance risk for a fixed future horizon.",
+    get title() {
+      return t("design.failurePrediction");
+    },
+    get badge() {
+      return t("features.outcomeSupervised");
+    },
+    get description() {
+      return t("features.estimateFailureOrCorrectiveMaintenanceRiskForAFixedFuture");
+    },
     defaultAlgorithm: "sklearn-logistic-regression-failure-v1",
     algorithms: ["sklearn-logistic-regression-failure-v1", "sklearn-random-forest-failure-v1"],
     checklist: [
@@ -267,7 +281,7 @@ export function formatDecimalMetric(value: number | null) {
   if (value === null) {
     return "N/A";
   }
-  return value.toLocaleString(undefined, {
+  return value.toLocaleString(i18n.resolvedLanguage, {
     maximumFractionDigits: 2,
     minimumFractionDigits: value < 10 ? 1 : 0,
   });
@@ -282,136 +296,64 @@ export function formatSignedMetric(value: number | null) {
 }
 
 export function approvalGateSummary(model: MlModelVersion): ApprovalGateSummary {
-  const explicit = explicitApprovalGateSummary(model.evaluationMetrics ?? {});
-  if (explicit) {
-    return explicit;
-  }
-
-  const metrics = model.evaluationMetrics ?? {};
-  const positiveLabels = metricNumber(metrics, "failurePositiveLabels");
-  const minimumPositiveLabels =
-    metricNumber(metrics, "minimumPositiveLabels") ??
-    metricNumber(metrics, "failureMinimumPositiveLabels") ??
-    1;
-  const labelCoverage =
-    metricNumber(metrics, "labelCoverage") ?? metricNumber(metrics, "failureLabelCoverage");
-  const minimumLabelCoverage =
-    metricNumber(metrics, "minimumLabelCoverage") ??
-    metricNumber(metrics, "failureMinimumLabelCoverage") ??
-    0.8;
-  const validationSamples = metricNumber(metrics, "failureValidationSamples");
-  const hasEvaluation =
-    validationSamples !== null
-      ? validationSamples > 0
-      : metricNumber(metrics, "failurePrAuc") !== null;
-  const falseAlerts = metricNumber(metrics, "failureFalseAlertsPerDeviceMonth");
-  const maxFalseAlerts = metricNumber(metrics, "maximumFalseAlertsPerDeviceMonth") ?? 30;
-  const criteria: ApprovalGateCriterion[] = [
-    {
-      name: "minimum_positive_labels",
-      observed: positiveLabels,
-      threshold: minimumPositiveLabels,
-      passed: positiveLabels !== null && positiveLabels >= minimumPositiveLabels,
-      reason: "Requires enough confirmed failure or corrective maintenance labels.",
-    },
-    {
-      name: "minimum_label_coverage",
-      observed: labelCoverage,
-      threshold: minimumLabelCoverage,
-      passed: labelCoverage !== null && labelCoverage >= minimumLabelCoverage,
-      reason: "Requires enough usable horizon labels for the dataset.",
-    },
-    {
-      name: "time_based_evaluation_available",
-      observed: hasEvaluation ? 1 : 0,
-      threshold: 1,
-      passed: hasEvaluation,
-      reason: "Requires time-based holdout evaluation before promotion.",
-    },
-    {
-      name: "maximum_false_alert_rate",
-      observed: falseAlerts,
-      threshold: maxFalseAlerts,
-      passed: falseAlerts !== null && falseAlerts <= maxFalseAlerts,
-      reason: "Limits false alerts per device-month before promotion.",
-    },
-    {
-      name: "artifact_load_test",
-      observed:
-        model.artifactUri &&
-        model.artifactManifestUri &&
-        model.artifactHash &&
-        model.artifactSizeBytes
-          ? 1
-          : 0,
-      threshold: 1,
-      passed: Boolean(
-        model.artifactUri &&
-        model.artifactManifestUri &&
-        model.artifactHash &&
-        model.artifactSizeBytes,
-      ),
-      reason: "Requires a persisted, hashed, load-tested model bundle.",
-    },
-    {
-      name: "feature_schema_compatibility",
-      observed: model.featureSchemaHash ? 1 : 0,
-      threshold: 1,
-      passed: Boolean(model.featureSchemaHash),
-      reason: "Requires a feature schema hash for runtime compatibility checks.",
-    },
-  ];
-  const failedCriteria = criteria.filter((gate) => !gate.passed);
-  return {
-    status: failedCriteria.length === 0 ? "PASSED" : "NEEDS_REVIEW",
-    profileId: "fallback-ui-derived",
-    profileVersion: null,
-    thresholdSource: "ui-derived-legacy-metrics",
-    promotionEligible: failedCriteria.length === 0,
-    criteria,
-    failedCriteria,
-  };
+  return (
+    explicitApprovalGateSummary(model.evaluationMetrics ?? {}) ?? {
+      status: "UNAVAILABLE",
+      profileId: null,
+      profileVersion: null,
+      thresholdSource: null,
+      promotionEligible: false,
+      criteria: [],
+      failedCriteria: [],
+    }
+  );
 }
 
 export function explicitApprovalGateSummary(
   metrics: Record<string, unknown>,
 ): ApprovalGateSummary | null {
   const raw = metrics.approvalGates;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const gates = raw as Record<string, unknown>;
+  const profileId = stringMetric(gates, "profileId");
+  const profileVersion = stringMetric(gates, "profileVersion");
+  const thresholdSource = stringMetric(gates, "thresholdSource");
+  const status = stringMetric(gates, "status");
+  if (
+    !profileId?.trim() ||
+    !profileVersion?.trim() ||
+    !thresholdSource?.trim() ||
+    !status ||
+    typeof gates.promotionEligible !== "boolean" ||
+    !Array.isArray(gates.criteria) ||
+    gates.criteria.length === 0
+  )
     return null;
-  }
-  const gateObject = raw as Record<string, unknown>;
-  const criteria = Array.isArray(gateObject.criteria) ? gateObject.criteria : [];
-  const normalizedCriteria = criteria
-    .filter(
-      (item): item is Record<string, unknown> =>
-        Boolean(item) && typeof item === "object" && !Array.isArray(item),
-    )
-    .map((item) => ({
-      name: stringMetric(item, "name") ?? "approval_gate",
+  const criteria: ApprovalGateCriterion[] = [];
+  for (const rawCriterion of gates.criteria) {
+    if (!rawCriterion || typeof rawCriterion !== "object" || Array.isArray(rawCriterion))
+      return null;
+    const item = rawCriterion as Record<string, unknown>;
+    const name = stringMetric(item, "name");
+    if (!name?.trim() || typeof item.passed !== "boolean") return null;
+    criteria.push({
+      name,
       observed: metricNumber(item, "observed"),
       threshold: metricNumber(item, "threshold"),
-      passed: Boolean(item.passed),
-      reason: stringMetric(item, "reason") ?? "Approval gate failed.",
-    }));
-  const failedCriteria = normalizedCriteria.filter((item) => !item.passed);
-  const promotionEligible =
-    typeof gateObject.promotionEligible === "boolean"
-      ? gateObject.promotionEligible
-      : failedCriteria.length === 0;
+      passed: item.passed,
+      reason: stringMetric(item, "reason") ?? t("features.approvalGateFailed"),
+    });
+  }
+  const failedCriteria = criteria.filter((item) => !item.passed);
   return {
-    status: stringMetric(gateObject, "status") ?? (promotionEligible ? "PASSED" : "NEEDS_REVIEW"),
-    profileId:
-      stringMetric(gateObject, "profileId") ?? stringMetric(metrics, "approvalGateProfileId"),
-    profileVersion:
-      stringMetric(gateObject, "profileVersion") ??
-      stringMetric(metrics, "approvalGateProfileVersion"),
-    thresholdSource:
-      stringMetric(gateObject, "thresholdSource") ??
-      stringMetric(metrics, "approvalGateThresholdSource"),
-    promotionEligible,
-    criteria: normalizedCriteria,
+    status,
+    profileId,
+    profileVersion,
+    thresholdSource,
+    criteria,
     failedCriteria,
+    promotionEligible:
+      gates.promotionEligible && status === "PASSED" && failedCriteria.length === 0,
   };
 }
 
@@ -474,10 +416,10 @@ export function stringMetric(metrics: Record<string, unknown>, key: string) {
 
 export function readableDriverDirection(value: string) {
   if (value.toLowerCase().includes("decrease")) {
-    return "Lowers risk";
+    return t("features.lowersRisk");
   }
   if (value.toLowerCase().includes("increase")) {
-    return "Raises risk";
+    return t("features.raisesRisk");
   }
   return humanizeKey(value);
 }
@@ -498,7 +440,7 @@ export function formatDriverNumber(value: number | null) {
   if (value === null) {
     return "N/A";
   }
-  return value.toLocaleString(undefined, { maximumFractionDigits: 4 });
+  return value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 4 });
 }
 
 export function formatTrainingWindow(value: Record<string, unknown> | undefined) {

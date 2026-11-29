@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getLatestTelemetry,
@@ -31,6 +32,7 @@ export function useDeviceTelemetryWorkspace({
   activeTab: DeviceDetailsTab;
   searchParams: URLSearchParams;
 }) {
+  const { t } = useTranslation();
   const initialChartPreferences = readDashboardChartPreferences(deviceId);
   const [selectedChartMetricKeys, setSelectedChartMetricKeys] = useState<string[]>(
     initialChartPreferences.selectedMetricKeys,
@@ -107,7 +109,7 @@ export function useDeviceTelemetryWorkspace({
             Array.isArray(response.readings) ||
             typeof response.readings !== "object"
           )
-            throw new Error("Latest reading unavailable: invalid response");
+            throw new Error(t("devices.latestReadingUnavailableInvalidResponse"));
           return response;
         } catch (error) {
           if (error instanceof ApiError && error.status === 404) return null;
@@ -133,7 +135,7 @@ export function useDeviceTelemetryWorkspace({
               !["number", "boolean"].includes(metric.type),
           )
         )
-          throw new Error("Historical metric metadata unavailable: invalid response");
+          throw new Error(t("devices.historicalMetricMetadataUnavailableInvalidResponse"));
         const chartResponses = await Promise.allSettled(
           numericMetrics.map((metric) =>
             limiter.current.run(async () => {
@@ -149,7 +151,7 @@ export function useDeviceTelemetryWorkspace({
                 chart.metric !== metric.name ||
                 !Array.isArray(chart.points)
               )
-                throw new Error("Historical metric evidence unavailable: invalid response");
+                throw new Error(t("devices.historicalMetricEvidenceUnavailableInvalidResponse"));
               return [metric.name, { ...chart, unit: metric.unit }] as const;
             }, controller.signal),
           ),
@@ -290,7 +292,9 @@ export function useDeviceTelemetryWorkspace({
     resource,
     latestResource,
     telemetryFailures: [
-      ...(latestResource.error ? [`Latest reading: ${latestResource.error}`] : []),
+      ...(latestResource.error
+        ? [t("devices.latestReadingValue", { value0: latestResource.error })]
+        : []),
       ...(resource.data?.failures ?? []),
     ],
     chartTimeWindow,

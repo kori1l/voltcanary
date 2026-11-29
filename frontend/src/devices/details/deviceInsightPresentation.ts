@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import {
   AnomalyResponse,
   PredictionResponse,
@@ -41,21 +42,21 @@ export function buildIncidentSummary(
     : `${overview.health.status.replace("_", " ")} health`;
   const currentValue = problemMetric
     ? formatTelemetryMetricValue(problemMetric.statistics.latest, problemMetric.definition.unit)
-    : "No data";
+    : t("vehicles.noData");
   const peakValue = problemMetric
     ? formatTelemetryMetricValue(problemMetric.statistics.max, problemMetric.definition.unit)
-    : "No data";
+    : t("vehicles.noData");
   const title = problemMetric
     ? problemMetric.status === "normal"
       ? `${problemMetric.definition.name} stable`
       : `${problemMetric.definition.name} ${problemMetric.status.replace("_", " ")}`
-    : "No telemetry data";
+    : t("devices.noTelemetryData");
   return {
     riskLabel,
     riskTone: normalizeRiskTone(riskLevel ?? overview.health.status),
     title,
     eventCount: overview.events.length,
-    timeRangeLabel: range === "custom" ? "custom range" : `last ${range}`,
+    timeRangeLabel: range === "custom" ? "custom range" : t("devices.lastValue", { value0: range }),
     peakValue,
     currentValue,
     conclusion: buildIncidentConclusion(overview, problemMetric?.definition.key),
@@ -72,7 +73,7 @@ export function buildIncidentConclusion(overview: TelemetryOverviewResponse, met
     current?.status !== "no_data" &&
     voltage?.status === "normal"
   ) {
-    return "Power changed with current while voltage stayed stable, so this is likely load-related.";
+    return t("devices.powerChangedWithCurrentWhileVoltageStayedStableSo");
   }
   const problem = overview.metrics.find((metric) => metric.definition.key === metricKey);
   return problem?.conclusion ?? overview.health.reason;
@@ -91,14 +92,23 @@ export function buildWhyBullets(overview: TelemetryOverviewResponse, fallback: s
   ).length;
   const bullets = [
     eventCount > 0
-      ? `${problem.definition.name} crossed monitoring rules ${eventCount} times in the selected range.`
-      : `${problem.definition.name} did not cross monitoring rules in the selected range.`,
-    `Peak value reached ${formatTelemetryMetricValue(problem.statistics.max, problem.definition.unit)}.`,
-    `Latest value is ${formatTelemetryMetricValue(problem.statistics.latest, problem.definition.unit)}.`,
+      ? t("devices.valueCrossedMonitoringRulesValueTimesInTheSelected", {
+          value0: problem.definition.name,
+          value1: eventCount,
+        })
+      : t("devices.valueDidNotCrossMonitoringRulesInTheSelected", {
+          value0: problem.definition.name,
+        }),
+    t("devices.peakValueReachedValue", {
+      value0: formatTelemetryMetricValue(problem.statistics.max, problem.definition.unit),
+    }),
+    t("devices.latestValueIsValue", {
+      value0: formatTelemetryMetricValue(problem.statistics.latest, problem.definition.unit),
+    }),
   ];
   const voltage = overview.metrics.find((metric) => metric.definition.key === "voltageV");
   if (problem.definition.key === "activePowerW" && voltage?.status === "normal") {
-    bullets.push("Voltage stayed stable, so the issue is more likely related to load.");
+    bullets.push(t("devices.voltageStayedStableSoTheIssueIsMoreLikely"));
   }
   return bullets;
 }
@@ -129,9 +139,15 @@ export function buildAnalyticsSummary(overview: TelemetryOverviewResponse) {
     eventCount: overview.events.length,
     healthStatus: overview.health.status,
     reasons: [
-      `${overview.events.length} telemetry events were detected in the selected range.`,
-      `${warningCount + criticalCount} metrics are outside normal state.`,
-      `${worst.definition.name} is the strongest signal: latest ${formatTelemetryMetricValue(worst.statistics.latest, worst.definition.unit)}, peak ${formatTelemetryMetricValue(worst.statistics.max, worst.definition.unit)}.`,
+      t("devices.valueTelemetryEventsWereDetectedInTheSelectedRange", {
+        value0: overview.events.length,
+      }),
+      t("devices.valueMetricsAreOutsideNormalState", { value0: warningCount + criticalCount }),
+      t("devices.valueIsTheStrongestSignalLatestValuePeakValue", {
+        value0: worst.definition.name,
+        value1: formatTelemetryMetricValue(worst.statistics.latest, worst.definition.unit),
+        value2: formatTelemetryMetricValue(worst.statistics.max, worst.definition.unit),
+      }),
       overview.health.reason,
     ],
   };
@@ -147,19 +163,19 @@ export function buildPredictionInsight(
   ) {
     return {
       tone: "neutral",
-      title: "Prediction evidence unavailable",
+      title: t("devices.predictionEvidenceUnavailable"),
       summary: prediction
-        ? `Prediction status: ${prediction.predictionStatus}`
-        : "No prediction was returned. Configure ML and collect sufficient telemetry before assessing model risk.",
+        ? t("devices.predictionStatusValue", { value0: prediction.predictionStatus })
+        : t("devices.noPredictionWasReturnedConfigureMlAndCollectSufficient"),
       confidence: "Unavailable",
       anomalyScore: "Unavailable",
       degradationScore: "Unavailable",
       primarySignal: "Unknown",
       modelVersion: prediction?.modelVersion ?? "Unavailable",
       evidence: prediction?.explanations ?? [
-        "Telemetry observations alone are not a model prediction.",
+        t("devices.telemetryObservationsAloneAreNotAModelPrediction"),
       ],
-      nextCheck: "Check ML settings, data coverage and the latest prediction status.",
+      nextCheck: t("devices.checkMlSettingsDataCoverageAndTheLatestPrediction"),
     };
   }
   const primary =
@@ -177,34 +193,42 @@ export function buildPredictionInsight(
         : "normal";
   const title =
     tone === "critical"
-      ? "High anomaly risk predicted"
+      ? t("devices.highAnomalyRiskPredicted")
       : tone === "warning"
-        ? "Anomaly risk is elevated"
-        : "No near-term anomaly pattern detected";
+        ? t("devices.anomalyRiskIsElevated")
+        : t("devices.noNearTermAnomalyPatternDetected");
   const modelEvidence = prediction?.explanations?.filter(Boolean) ?? [];
   return {
     tone,
     title,
-    summary: `Backend prediction (${prediction.predictionStatus}) has ${Math.round(confidence * 100)}% confidence.`,
+    summary: t("devices.backendPredictionValueHasValueConfidence", {
+      value0: prediction.predictionStatus,
+      value1: Math.round(confidence * 100),
+    }),
     confidence: `${Math.round(confidence * 100)}% confidence`,
     anomalyScore: `${Math.round(anomalyScore * 100)} / 100`,
     degradationScore: `${Math.round(degradationScore * 100)} / 100`,
-    primarySignal: primary?.name ?? "No signal",
-    modelVersion: prediction?.modelVersion ?? "Telemetry rules",
+    primarySignal: primary?.name ?? t("devices.noSignal"),
+    modelVersion: prediction?.modelVersion ?? t("devices.telemetryRules"),
     evidence: [
       ...modelEvidence,
-      `${analytics.eventCount} events detected in the selected telemetry window.`,
-      `${analytics.warningCount} warning metrics and ${analytics.criticalCount} critical metrics are active.`,
+      t("devices.valueEventsDetectedInTheSelectedTelemetryWindow", {
+        value0: analytics.eventCount,
+      }),
+      t("devices.valueWarningMetricsAndValueCriticalMetricsAreActive", {
+        value0: analytics.warningCount,
+        value1: analytics.criticalCount,
+      }),
       primary
         ? `${primary.name}: latest ${primary.latest}, peak ${primary.peak}.`
-        : "No metric samples are available.",
+        : t("devices.noMetricSamplesAreAvailable"),
     ].slice(0, 5),
     nextCheck:
       tone === "normal"
-        ? "Keep monitoring. No immediate intervention is suggested by the current telemetry."
+        ? t("devices.keepMonitoringNoImmediateInterventionIsSuggestedByThe")
         : primary?.key === "activePowerW"
-          ? "Check load changes, operating mode, and current draw. If voltage stays stable, focus on the connected load."
-          : "Inspect the primary signal and compare it with related metrics in the detail view.",
+          ? t("devices.checkLoadChangesOperatingModeAndCurrentDrawIf")
+          : t("devices.inspectThePrimarySignalAndCompareItWithRelated"),
   };
 }
 
@@ -224,10 +248,10 @@ export function getRiskInsight(
   if (!risk) {
     return {
       tone: "neutral",
-      title: "No risk score available",
-      description: "Telemetry exists, but analytics have not produced a current risk score yet.",
-      reasons: ["Risk has not been calculated for the current window."],
-      nextAction: "Recalculate risk after new telemetry arrives.",
+      title: t("devices.noRiskScoreAvailable"),
+      description: t("devices.telemetryExistsButAnalyticsHaveNotProducedACurrentRisk"),
+      reasons: [t("devices.riskHasNotBeenCalculatedForTheCurrentWindow")],
+      nextAction: t("devices.recalculateRiskAfterNewTelemetryArrives"),
     };
   }
 
@@ -239,13 +263,13 @@ export function getRiskInsight(
       ? risk.explanations.map(formatInsightText)
       : anomalies.length > 0
         ? anomalies.slice(0, 3).map((anomaly) => formatInsightText(anomaly.type))
-        : ["No current anomaly explanation was returned by analytics."];
+        : [t("devices.noCurrentAnomalyExplanationWasReturnedByAnalytics")];
   const title = topAnomaly
     ? `${level} risk - ${formatInsightText(topAnomaly.type)}`
-    : `${level} risk detected`;
+    : t("devices.valueRiskDetected", { value0: level });
   const description = topAnomaly
-    ? `${topAnomaly.description} If this repeats, check the device load, power socket, or operating mode.`
-    : `Risk score is ${Math.round(risk.score)} out of 100. Review recent power behavior and confirm the device is operating normally.`;
+    ? t("devices.valueIfThisRepeatsCheckTheDeviceLoadPower", { value0: topAnomaly.description })
+    : t("devices.riskScoreIsValueOutOf100ReviewRecent", { value0: Math.round(risk.score) });
 
   return {
     tone: risk.level.toLowerCase(),
@@ -254,7 +278,7 @@ export function getRiskInsight(
     reasons,
     nextAction: topRecommendation
       ? topRecommendation.description
-      : "Check power load and operating conditions, then mark this device as checked.",
+      : t("devices.checkPowerLoadAndOperatingConditionsThenMarkThis"),
   };
 }
 
@@ -262,6 +286,6 @@ export function formatInsightText(value: string) {
   return formatEnum(value)
     .replace("P90", "typical range")
     .replace("Ml", "ML")
-    .replace("Power Spike", "Power spike")
-    .replace("Consumption Growth", "Consumption growth");
+    .replace(t("devices.powerSpike2"), t("devices.powerSpike"))
+    .replace(t("devices.consumptionGrowth2"), t("devices.consumptionGrowth"));
 }

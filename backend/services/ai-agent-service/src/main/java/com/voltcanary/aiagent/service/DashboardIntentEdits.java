@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -205,9 +206,11 @@ final class DashboardIntentEdits {
     static String describe(Map<String, Object> edits, Map<?, ?> previous) {
         var notes = new ArrayList<String>();
         if (edits.containsKey("moveWidgets")) notes.add(
-            "Перемещены выбранные виджеты; порядок остальных сохранён."
+            AssistantMessages.SELECTED_WIDGETS_MOVED_OTHER_WIDGETS_RETAINED_THEIR_ORDER.text()
         );
-        if (edits.containsKey("widgetOrder")) notes.add("Изменён порядок виджетов.");
+        if (edits.containsKey("widgetOrder")) notes.add(
+            AssistantMessages.WIDGET_ORDER_CHANGED.text()
+        );
         for (Object item : list(edits, "widgetEdits")) {
             Map<?, ?> edit = (Map<?, ?>) item;
             Map<?, ?> prior = ((List<?>) previous.get("widgets"))
@@ -221,24 +224,30 @@ final class DashboardIntentEdits {
                 .findFirst()
                 .orElse(Map.of());
             String title = String.valueOf(prior.get("title"));
-            if (Boolean.TRUE.equals(edit.get("remove"))) notes.add("Убран виджет «" + title + "».");
+            if (Boolean.TRUE.equals(edit.get("remove"))) notes.add(
+                AssistantMessages.REMOVED_WIDGET.text() + title + "»."
+            );
             else {
                 if (edit.containsKey("title")) notes.add(
-                    "«" + title + "» переименован в «" + edit.get("title") + "»."
+                    "«" + title + AssistantMessages.RENAMED_TO.text() + edit.get("title") + "»."
                 );
                 if (edit.containsKey("height")) {
                     if (
                         java.util.Objects.equals(prior.get("height"), edit.get("height")) &&
                         Integer.valueOf(1).equals(edit.get("height"))
-                    ) notes.add("«" + title + "»: уже минимальная высота, 1 строка.");
+                    ) notes.add(
+                        "«" +
+                            title +
+                            AssistantMessages.ALREADY_AT_THE_MINIMUM_HEIGHT_OF_1_ROW.text()
+                    );
                     else notes.add(
-                        "Высота «" +
+                        AssistantMessages.HEIGHT_OF.text() +
                             title +
                             "»: " +
                             prior.get("height") +
                             " → " +
                             edit.get("height") +
-                            " строк."
+                            AssistantMessages.ROWS.text()
                     );
                 }
                 if (edit.containsKey("showMapNotices")) notes.add(
@@ -246,44 +255,50 @@ final class DashboardIntentEdits {
                         title +
                         "»: " +
                         (Boolean.TRUE.equals(edit.get("showMapNotices"))
-                            ? "подписи под картой показаны."
-                            : "подписи под картой скрыты.")
+                            ? AssistantMessages.MAP_CAPTIONS_SHOWN.text()
+                            : AssistantMessages.MAP_CAPTIONS_HIDDEN.text())
                 );
                 if (edit.containsKey("settings")) notes.add(
-                    "Изменены настройки отображения «" + title + "»."
+                    AssistantMessages.PRESENTATION_SETTINGS_CHANGED_FOR.text() + title + "»."
                 );
                 if (edit.containsKey("compact")) notes.add(
                     "«" +
                         title +
                         "»: " +
                         (Boolean.TRUE.equals(edit.get("compact"))
-                            ? "компактный вид."
-                            : "полный вид.")
+                            ? AssistantMessages.COMPACT_VIEW.text()
+                            : AssistantMessages.FULL_VIEW.text())
                 );
                 if (edit.containsKey("width")) {
                     String width = String.valueOf(edit.get("width"));
                     notes.add(
-                        "Ширина «" +
+                        AssistantMessages.WIDTH_OF.text() +
                             title +
                             "»: " +
                             Map.of(
                                 "FULL",
-                                "на всю строку",
+                                AssistantMessages.FULL_ROW.text(),
                                 "HALF",
-                                "половина строки",
+                                AssistantMessages.HALF_ROW.text(),
                                 "THIRD",
-                                "треть строки"
+                                AssistantMessages.ONE_THIRD_OF_A_ROW.text()
                             ).getOrDefault(width, width) +
                             "."
                     );
                 }
             }
         }
-        if (edits.containsKey("addWidgets")) notes.add("Добавлены выбранные виджеты.");
-        if (edits.containsKey("name")) notes.add("Название дашборда: «" + edits.get("name") + "».");
-        if (edits.containsKey("period")) notes.add("Изменён период дашборда.");
+        if (edits.containsKey("addWidgets")) notes.add(
+            AssistantMessages.SELECTED_WIDGETS_ADDED.text()
+        );
+        if (edits.containsKey("name")) notes.add(
+            AssistantMessages.DASHBOARD_NAME.text() + edits.get("name") + "»."
+        );
+        if (edits.containsKey("period")) notes.add(
+            AssistantMessages.DASHBOARD_PERIOD_CHANGED.text()
+        );
         return notes.isEmpty()
-            ? "Сохранены настройки предыдущего варианта."
+            ? AssistantMessages.PREVIOUS_VERSION_SETTINGS_PRESERVED.text()
             : String.join(" ", notes);
     }
 

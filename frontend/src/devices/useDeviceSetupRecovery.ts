@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { getSimulationConfig, getSimulationStatus } from "../simulation/simulationApi";
 import { getDevice, listDataSources, type DeviceAccount } from "./devicesApi";
@@ -9,6 +10,7 @@ export function useDeviceSetupRecovery(
   progress: MutableRefObject<DeviceSetupProgress>,
   onRestored: (saved: DeviceSetupCheckpoint, restored: DeviceSetupProgress) => void,
 ) {
+  const { t } = useTranslation();
   const callback = useRef(onRestored);
   callback.current = onRestored;
   const [restoring, setRestoring] = useState(false);
@@ -32,7 +34,7 @@ export function useDeviceSetupRecovery(
       if (saved.deviceId) {
         restored.device = await getDevice(saved.deviceId, controller.signal);
         if (restored.device.id !== saved.deviceId || typeof restored.device.name !== "string")
-          throw new Error("Invalid restored device");
+          throw new Error(t("devices.invalidRestoredDevice"));
         if (saved.sourceId) {
           restored.dataSource = (await listDataSources(saved.deviceId)).find(
             (source) => source.id === saved.sourceId && source.deviceId === saved.deviceId,
@@ -62,9 +64,7 @@ export function useDeviceSetupRecovery(
       .catch(() => {
         if (active) {
           setFailed(true);
-          setError(
-            "Saved setup could not be authorized or loaded. Retry these reads before continuing; the device will not be recreated.",
-          );
+          setError(t("devices.savedSetupCouldNotBeAuthorizedOrLoadedRetry"));
         }
       })
       .finally(() => {

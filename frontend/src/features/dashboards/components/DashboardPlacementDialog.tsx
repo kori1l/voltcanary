@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { Dialog } from "../../../components/Dialog";
 import type {
@@ -29,6 +30,7 @@ export function DashboardPlacementDialog({
   onClose: () => void;
   onPlace: (type: string, anchorId: string, direction: RelativePosition) => void;
 }) {
+  const { t } = useTranslation();
   const current = definition.widgets.find((widget) => widget.id === intent.widgetId);
   const [type, setType] = useState(current?.type ?? "");
   const [anchor, setAnchor] = useState(intent.anchorId ?? "");
@@ -37,7 +39,7 @@ export function DashboardPlacementDialog({
     id: "placement-preview",
     type,
     typeVersion: 1,
-    title: "New widget",
+    title: t("features.newWidget"),
     binding: { mode: "UNBOUND" },
     query: {},
     presentation: {},
@@ -56,7 +58,11 @@ export function DashboardPlacementDialog({
   const anchorTitle = definition.widgets.find((widget) => widget.id === anchor)?.title;
   return (
     <Dialog
-      title={intent.mode === "add" ? "Place a new widget" : `Move ${current?.title}`}
+      title={
+        intent.mode === "add"
+          ? t("features.placeANewWidget")
+          : t("features.moveValue", { value0: current?.title })
+      }
       onClose={onClose}
     >
       <form
@@ -67,9 +73,9 @@ export function DashboardPlacementDialog({
       >
         {intent.mode === "add" ? (
           <label>
-            Widget type
+            {t("features.widgetType")}{" "}
             <select value={type} onChange={(event) => setType(event.target.value)} required>
-              <option value="">Choose a chart, number, table or note</option>
+              <option value="">{t("features.chooseAChartNumberTableOrNote")}</option>
               {manifests.map((manifest) => (
                 <option
                   key={`${manifest.type}-${manifest.typeVersion}`}
@@ -77,7 +83,9 @@ export function DashboardPlacementDialog({
                   disabled={!manifest.supported}
                 >
                   {manifest.title}
-                  {manifest.supported ? "" : ` · Unavailable: ${manifest.dependency}`}
+                  {manifest.supported
+                    ? ""
+                    : t("features.unavailableValue", { value0: manifest.dependency })}
                 </option>
               ))}
             </select>
@@ -86,9 +94,9 @@ export function DashboardPlacementDialog({
           <p>{current?.title}</p>
         )}
         <label>
-          Place relative to
+          {t("features.placeRelativeTo")}{" "}
           <select value={anchor} onChange={(event) => setAnchor(event.target.value)}>
-            <option value="">At the start of this screen</option>
+            <option value="">{t("features.atTheStartOfThisScreen")}</option>
             {definition.widgets
               .filter((widget) => widget.id !== candidate.id)
               .map((widget) => (
@@ -100,7 +108,7 @@ export function DashboardPlacementDialog({
         </label>
         {anchor ? (
           <fieldset>
-            <legend>Position</legend>
+            <legend>{t("features.position")}</legend>
             <div className="dashboard-position-options">
               {(["above", "below", "left", "right"] as const).map((side) => {
                 const why = type
@@ -139,19 +147,23 @@ export function DashboardPlacementDialog({
           : null}
         <div
           className={`dashboard-placement-preview placement-${anchor ? direction : "start"}`}
-          aria-label="Placement preview"
+          aria-label={t("features.placementPreview")}
         >
           <span>{candidate.title}</span>
           {anchor ? <span>{anchorTitle}</span> : null}
         </div>
         <p>
           {anchor
-            ? `${intent.mode === "add" ? "Add" : "Move"} ${direction} of ${anchorTitle}. Only colliding neighbours move down.`
-            : "Start at the top-left of this screen. Existing neighbours move safely."}
+            ? t("features.valueValueOfValueOnlyCollidingNeighboursMoveDown", {
+                value0: intent.mode === "add" ? t("features.add") : t("features.move"),
+                value1: direction,
+                value2: anchorTitle,
+              })
+            : t("features.startAtTheTopLeftOfThisScreenExistingNeighbours")}
         </p>
         {reason ? <p role="alert">{reason}</p> : null}
         <button className="primary-button" type="submit" disabled={!supported || !!reason}>
-          {intent.mode === "add" ? "Add widget here" : "Move widget here"}
+          {intent.mode === "add" ? t("features.addWidgetHere") : t("features.moveWidgetHere")}
         </button>
       </form>
     </Dialog>

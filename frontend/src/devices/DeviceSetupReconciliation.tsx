@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSectionResource } from "../components/useSectionResource";
@@ -21,6 +22,7 @@ export function DeviceSetupReconciliation({
   onDevice: (device: Device) => void;
   onLocation: (id: string) => void;
 }) {
+  const { t } = useTranslation();
   const stage = progress.unknownStage;
   const [runSelection, setRunSelection] = useState({ deviceId: progress.device?.id, page: 0 });
   const runPage = runSelection.deviceId === progress.device?.id ? runSelection.page : 0;
@@ -52,7 +54,7 @@ export function DeviceSetupReconciliation({
             ? [
                 {
                   id: config.id,
-                  label: `Saved simulator configuration · ${config.profile}`,
+                  label: t("devices.savedSimulatorConfigurationValue", { value0: config.profile }),
                   accept: () => {
                     progress.simulationConfig = config;
                   },
@@ -64,7 +66,7 @@ export function DeviceSetupReconciliation({
           .filter((run) => run.runId)
           .map((run) => ({
             id: run.runId!,
-            label: `Simulator run · ${run.status}`,
+            label: t("devices.simulatorRunValue", { value0: run.status }),
             accept: () => {
               progress.simulationRun = run;
             },
@@ -83,14 +85,16 @@ export function DeviceSetupReconciliation({
   }
   return (
     <section className="status-note">
-      <h3>Reconcile setup result</h3>
+      <h3>{t("devices.reconcileSetupResult")}</h3>
       <p>
-        The {stage} response was not confirmed. Matching names do not prove which request created a
-        record. Review an authorized canonical record before continuing.
+        <Trans
+          i18nKey="devices.theResponseWasNotConfirmedMatchingNamesDoNot"
+          values={{ value0: stage }}
+        />
       </p>
       {stage === "device" ? (
         <DeviceChoiceAdder
-          label="Reconcile registered device"
+          label={t("devices.reconcileRegisteredDevice")}
           onAdd={(device) =>
             confirm(() => {
               progress.device = device;
@@ -101,7 +105,7 @@ export function DeviceSetupReconciliation({
       ) : null}
       {stage === "location" ? (
         <EntitySelector
-          label="Reconcile location"
+          label={t("devices.reconcileLocation")}
           options={[]}
           value={location}
           loadOptions={loadLocationOptions}
@@ -113,9 +117,9 @@ export function DeviceSetupReconciliation({
       ) : null}
       <SectionFeedback
         resource={resource}
-        label="setup reconciliation records"
+        label={t("devices.setupReconciliationRecords")}
         onRetry={() => void readRecords()}
-        emptyMessage="No matching record confirmed. Refresh records or finish configuration in device settings; do not repeat an uncertain create."
+        emptyMessage={t("devices.noMatchingRecordConfirmedRefreshRecordsOrFinishConfiguration")}
       />
       {(resource.data ?? []).map((record) => (
         <div key={record.id}>
@@ -123,32 +127,34 @@ export function DeviceSetupReconciliation({
             {record.label} · {record.id}
           </span>
           <button type="button" className="ghost-button" onClick={() => confirm(record.accept)}>
-            Use reviewed record
+            {t("devices.useReviewedRecord")}
           </button>
         </div>
       ))}
       {stage === "run" ? (
-        <div className="button-row" aria-label="Reconciliation run pages">
+        <div className="button-row" aria-label={t("devices.reconciliationRunPages")}>
           <button
             type="button"
             disabled={resource.refreshing || runPage === 0}
             onClick={() => setRunSelection({ deviceId: progress.device?.id, page: runPage - 1 })}
           >
-            Previous runs
+            {t("devices.previousRuns")}
           </button>
-          <span>Page {runPage + 1}</span>
+          <span>
+            <Trans i18nKey="devices.page" values={{ value0: runPage + 1 }} />
+          </span>
           <button
             type="button"
             disabled={resource.refreshing || (resource.data?.length ?? 0) < 25}
             onClick={() => setRunSelection({ deviceId: progress.device?.id, page: runPage + 1 })}
           >
-            Next runs
+            {t("devices.nextRuns")}
           </button>
         </div>
       ) : null}
       {progress.device ? (
         <Link to={`/devices/${progress.device.id}?tab=configuration`}>
-          Review existing device and credential configuration
+          {t("devices.reviewExistingDeviceAndCredentialConfiguration")}
         </Link>
       ) : null}
     </section>

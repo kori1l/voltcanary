@@ -1,6 +1,7 @@
 package com.voltcanary.dashboard.query;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ReadRequest;
@@ -98,7 +99,7 @@ public class QueryReadScheduler {
         var frame = request.time();
         boolean latestOnly = telemetry && request.projections().equals(java.util.Set.of("latest"));
         boolean seriesRead = telemetry && request.projections().contains("series");
-        if (latestOnly) frame = new com.voltcanary.dashboard.query.QueryTypes.Frame(
+        if (latestOnly) frame = new com.voltcanary.dashboard.contract.QueryTypes.Frame(
             frame.asOf().minusSeconds(1),
             frame.asOf(),
             frame.asOf(),

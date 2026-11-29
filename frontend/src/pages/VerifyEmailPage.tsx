@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
 import { confirmEmailVerification, requestEmailVerification } from "../auth/authApi";
@@ -6,6 +7,7 @@ import { useIncomingToken } from "../auth/useIncomingToken";
 import { tokenErrorMessage } from "../auth/tokenErrorMessage";
 
 export function VerifyEmailPage() {
+  const { t } = useTranslation();
   const { token, setToken, fromLink } = useIncomingToken();
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -30,18 +32,18 @@ export function VerifyEmailPage() {
 
   return (
     <AuthShell
-      title="Verify email"
-      description="Use a verification link or enter its token. Token requests follow the configured delivery channel; this screen cannot confirm delivery."
+      title={t("pages.verifyEmail")}
+      description={t("pages.useAVerificationLinkOrEnterItsTokenTokenRequests")}
     >
       <form className="form-stack" onSubmit={onSubmit}>
         <details open={!fromLink}>
           <summary>
             {fromLink
-              ? "Verification token received from link · manual override"
-              : "Enter verification token manually"}
+              ? t("pages.verificationTokenReceivedFromLinkManualOverride")
+              : t("pages.enterVerificationTokenManually")}
           </summary>
           <label>
-            Verification token
+            {t("pages.verificationToken")}{" "}
             <input
               value={token}
               onChange={(event) => setToken(event.target.value)}
@@ -61,11 +63,11 @@ export function VerifyEmailPage() {
           </div>
         ) : null}
         <button className="primary-button" type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Verifying..." : "Verify email"}
+          {isSubmitting ? t("pages.verifying") : t("pages.verifyEmail")}
         </button>
       </form>
       <details className="auth-recovery">
-        <summary>Request a new verification token</summary>
+        <summary>{t("pages.requestANewVerificationToken")}</summary>
         <form
           className="form-stack"
           onSubmit={async (event) => {
@@ -76,18 +78,16 @@ export function VerifyEmailPage() {
             setMessage(null);
             try {
               await requestEmailVerification(email);
-              setMessage(
-                "If eligible, a new verification token has been requested. Follow the configured delivery instructions.",
-              );
+              setMessage(t("pages.ifEligibleANewVerificationTokenHasBeenRequested"));
             } catch {
-              setError("Could not request verification. Please try again later.");
+              setError(t("pages.couldNotRequestVerificationPleaseTryAgainLater"));
             } finally {
               setIsSubmitting(false);
             }
           }}
         >
           <label>
-            Email
+            {t("pages.email")}{" "}
             <input
               type="email"
               autoComplete="email"
@@ -97,12 +97,12 @@ export function VerifyEmailPage() {
             />
           </label>
           <button className="ghost-button" disabled={isSubmitting}>
-            Request token
+            {t("pages.requestToken")}
           </button>
         </form>
       </details>
       <Link className="auth-link" to="/login">
-        Back to sign in
+        {t("pages.backToSignIn")}
       </Link>
     </AuthShell>
   );

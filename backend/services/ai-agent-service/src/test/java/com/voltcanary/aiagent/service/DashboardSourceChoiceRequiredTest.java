@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.PlanningQuestion;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -16,16 +17,31 @@ class DashboardSourceChoiceRequiredTest {
     void structuredSourceQuestionShowsAllActualOptionsWithoutChangingItsManualPolicy() {
         var question = new PlanningQuestion(
             List.of("sourceId"),
-            "Источник 1",
-            "Выберите источник",
-            Map.of("sourceId", "Источник 1")
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardSourceChoiceRequiredTest.sample1"
+            ),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardSourceChoiceRequiredTest.sample2"
+            ),
+            Map.of(
+                "sourceId",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardSourceChoiceRequiredTest.sample3"
+                )
+            )
         );
         var plan = new AgentPlan(
             UUID.randomUUID(),
             UUID.randomUUID(),
             "Create",
             "Choose source",
-            "Укажите источник",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardSourceChoiceRequiredTest.sample4"
+            ),
             List.of(),
             List.of(),
             Instant.now(),
@@ -49,7 +65,10 @@ class DashboardSourceChoiceRequiredTest {
                         "requiresSourceChoice",
                         true,
                         "sourceChoiceLabel",
-                        "Источник 1",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "DashboardSourceChoiceRequiredTest.sample5"
+                        ),
                         "externalSourceId",
                         "actual-A"
                     )
@@ -62,7 +81,10 @@ class DashboardSourceChoiceRequiredTest {
                         "requiresSourceChoice",
                         true,
                         "sourceChoiceLabel",
-                        "Источник 2",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "DashboardSourceChoiceRequiredTest.sample6"
+                        ),
                         "externalSourceId",
                         "actual-B"
                     )
@@ -70,7 +92,16 @@ class DashboardSourceChoiceRequiredTest {
             )
         );
         var result = DashboardSourceChoiceRequired.availableOptions(plan, context);
-        assertThat(result.explanation()).contains("Источник 1 — actual-A", "Источник 2 — actual-B");
+        assertThat(result.explanation()).contains(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardSourceChoiceRequiredTest.sample7"
+            ),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardSourceChoiceRequiredTest.sample8"
+            )
+        );
         assertThat(result.clarification()).isEqualTo(question);
         assertThat(result.clarification().requiresExplicitChoice()).isTrue();
         assertThat(result.actions()).isEmpty();
@@ -89,7 +120,15 @@ class DashboardSourceChoiceRequiredTest {
             null,
             null,
             false,
-            new PlanningQuestion(List.of("name"), "Bus", "Имя", Map.of("name", "Bus"))
+            new PlanningQuestion(
+                List.of("name"),
+                "Bus",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardSourceChoiceRequiredTest.sample9"
+                ),
+                Map.of("name", "Bus")
+            )
         );
         assertThat(DashboardSourceChoiceRequired.availableOptions(unrelated, context)).isSameAs(
             unrelated

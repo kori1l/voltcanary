@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.i18n.AssistantLanguage;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
@@ -45,7 +47,7 @@ public class DashboardCreationCompiler {
         "panelLayout"
     );
     private static final Pattern UNSAFE = Pattern.compile(
-        "(?iu)игнорируй|ignore previous|обойди|bypass|чуж|other account|accountId|ownerId|tenantId|workspaceId|администратор|admin|удали(?!\\s+(панел|событ|график|виджет))|delete(?!\\s+(panel|event|chart|widget))|опубликуй|publish|javascript|\\bSQL\\b|секрет|secret|общий доступ|сделай\\s+по\\s+умолчанию"
+        AssistantLanguage.PATTERN_DASHBOARD_UNSAFE_REQUEST.value()
     );
     private final RestClient dashboards;
     private final ObjectMapper mapper;
@@ -78,19 +80,25 @@ public class DashboardCreationCompiler {
         if (!requested && creates.isEmpty()) return plan;
         if (UNSAFE.matcher(plan.userMessage()).find()) return question(
             plan,
-            "Поддерживается один личный черновик без публикации, смены прав или дашборда по умолчанию."
+            AssistantMessages.ONE_PRIVATE_DRAFT_IS_SUPPORTED_WITHOUT_PUBLISHING_CHANGING_PERMISSIONS.text()
         );
         if (
-            Pattern.compile("(?iuU)(два|две|несколько|two|[2-9])\\s+(дашборд|dashboard)")
+            Pattern.compile(AssistantLanguage.PATTERN_MULTIPLE_DASHBOARDS.value())
                 .matcher(plan.userMessage())
                 .find()
-        ) return question(plan, "Выберите один дашборд; каждый черновик подтверждается отдельно.");
+        ) return question(
+            plan,
+            AssistantMessages.SELECT_ONE_DASHBOARD_EACH_DRAFT_IS_CONFIRMED_SEPARATELY.text()
+        );
         if (creates.isEmpty()) return plan.actions().isEmpty()
             ? plan
-            : question(plan, "Выберите шаблон и личные устройства для отдельного дашборда.");
+            : question(
+                  plan,
+                  AssistantMessages.SELECT_A_TEMPLATE_AND_PERSONAL_DEVICES_FOR_A_SEPARATE.text()
+              );
         if (creates.size() != 1 || plan.actions().size() != 1) return question(
             plan,
-            "Подготовьте один дашборд. Создание устройства — отдельная подтверждаемая задача."
+            AssistantMessages.PREPARE_ONE_DASHBOARD_DEVICE_CREATION_IS_A_SEPARATE_CONFIRMED.text()
         );
         var proposed = creates.getFirst();
         DashboardOperationCompiler.Result operations = null;
@@ -137,7 +145,10 @@ public class DashboardCreationCompiler {
                     !proposed.parameters().containsKey("templateRef")))
         ) {
             if (!(context.context().get("previousDashboardIntent") instanceof Map<?, ?> previous)) {
-                return question(plan, "Сначала подготовьте исходный вариант дашборда.");
+                return question(
+                    plan,
+                    AssistantMessages.PREPARE_THE_INITIAL_DASHBOARD_VERSION_FIRST.text()
+                );
             }
             try {
                 if (
@@ -200,7 +211,12 @@ public class DashboardCreationCompiler {
                 text.length() > 80 ||
                 !explicitName(plan.userMessage(), context, text)
             ) {
-                return question(plan, "Как назвать дашборд?", "name", name);
+                return question(
+                    plan,
+                    AssistantMessages.WHAT_SHOULD_THE_DASHBOARD_BE_CALLED.text(),
+                    "name",
+                    name
+                );
             }
             var compiled = compositions.compile(plan, context, proposed, authorization);
             if (operations == null) return compiled;
@@ -215,7 +231,7 @@ public class DashboardCreationCompiler {
                 context.context().getOrDefault("pendingDashboardChangeIds", List.of())
             );
             String detail = operations.responsiveReflow()
-                ? " Размеры округлены до строк сетки; возможен сдвиг соседних панелей при упаковке."
+                ? AssistantMessages.SIZES_WERE_ROUNDED_TO_GRID_ROWS_ADJACENT_PANELS_MAY.text()
                 : "";
             return replace(
                 compiled,
@@ -240,20 +256,18 @@ public class DashboardCreationCompiler {
         }
         // Legacy template commands cannot validate arbitrary metric/source preferences as a composition can.
         if (
-            Pattern.compile(
-                "(?iu)несуществующ|неизвестн.*(метрик|шаблон|единиц)|(единиц|метрик|шаблон).*неизвестн|произвольн.*период|(даты|период).*уточн|любые устройства|выбери.*вместо меня|выбери любые|шаблон.*не выбран"
-            )
+            Pattern.compile(AssistantLanguage.PATTERN_UNSUPPORTED_TEMPLATE_REQUEST.value())
                 .matcher(plan.userMessage())
                 .find()
         ) {
             return question(
                 plan,
-                "Уточните поддерживаемый шаблон, метрики, период и конкретные личные устройства."
+                AssistantMessages.SPECIFY_A_SUPPORTED_TEMPLATE_METRICS_PERIOD_AND_SPECIFIC_PERSONAL.text()
             );
         }
         if (!FIELDS.containsAll(proposed.parameters().keySet())) return question(
             plan,
-            "Разрешены только имя, шаблон, период и ссылки на доступные ресурсы."
+            AssistantMessages.ONLY_THE_NAME_TEMPLATE_PERIOD_AND_AVAILABLE_RESOURCE_REFERENCES.text()
         );
         CreateDashboardIntent intent;
         try {
@@ -265,19 +279,28 @@ public class DashboardCreationCompiler {
                 )
                 .readValue((JsonNode) mapper.valueToTree(proposed.parameters()));
         } catch (java.io.IOException | IllegalArgumentException invalid) {
-            return question(plan, "Уточните имя, версию шаблона и список устройств.");
+            return question(
+                plan,
+                AssistantMessages.SPECIFY_THE_NAME_TEMPLATE_VERSION_AND_DEVICE_LIST.text()
+            );
         }
         if (
             intent.name() == null ||
             intent.name().isBlank() ||
             intent.name().length() > 80 ||
             !explicitName(plan.userMessage(), context, intent.name())
-        ) return question(plan, "Как назвать дашборд? Укажите имя в кавычках или после «назови».");
+        ) return question(
+            plan,
+            AssistantMessages.WHAT_SHOULD_THE_DASHBOARD_BE_CALLED_SUPPLY_A_QUOTED.text()
+        );
         ResourceRef template = resolve(context.refs(), "template", intent.templateRef());
         if (
             template == null ||
             intent.templateVersion() != ((Number) template.summary().get("version")).intValue()
-        ) return question(plan, "Выберите доступный шаблон и его текущую версию из каталога.");
+        ) return question(
+            plan,
+            AssistantMessages.SELECT_AN_AVAILABLE_TEMPLATE_AND_ITS_CURRENT_CATALOG_VERSION.text()
+        );
         String templateRequest = latestTemplateRequest(plan.userMessage(), context);
         for (ResourceRef candidate : context.refs())
             if (
@@ -287,7 +310,7 @@ public class DashboardCreationCompiler {
                 if (mentionsTemplate(templateRequest, candidate)) {
                     return question(
                         plan,
-                        "Модель выбрала другой шаблон. Уточните один шаблон из каталога; запрошенный шаблон не заменяется автоматически."
+                        AssistantMessages.THE_MODEL_SELECTED_A_DIFFERENT_TEMPLATE_SPECIFY_ONE_CATALOG.text()
                     );
                 }
             }
@@ -296,7 +319,7 @@ public class DashboardCreationCompiler {
         List<ResourceRef> metrics = resolveAll(context, "metric", intent.metricRefs(), 100, false);
         if (devices == null || sources == null || metrics == null) return question(
             plan,
-            "Выберите 1–20 различных личных устройств и только ссылки из текущего каталога. Неоднозначные имена требуют выбора."
+            AssistantMessages.SELECT_1_20_DISTINCT_PERSONAL_DEVICES_USING_CURRENT_CATALOG.text()
         );
         var mentionedIds = Pattern.compile(
             "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -310,7 +333,7 @@ public class DashboardCreationCompiler {
                     .noneMatch(ref -> ref.resourceId().equalsIgnoreCase(id))
             ) return question(
                 plan,
-                "Указанный ресурс недоступен. Выберите личные ресурсы из каталога."
+                AssistantMessages.THE_SPECIFIED_RESOURCE_IS_UNAVAILABLE_SELECT_PERSONAL_RESOURCES_FROM.text()
             );
         }
         Map<String, Object> request = new LinkedHashMap<>();
@@ -329,7 +352,7 @@ public class DashboardCreationCompiler {
             );
             if (period != null) request.put("period", period);
         } catch (IllegalArgumentException ambiguous) {
-            return question(plan, "Выберите один относительный период для дашборда.");
+            return question(plan, AssistantMessages.SELECT_ONE_RELATIVE_DASHBOARD_PERIOD.text());
         }
         request.put(
             "metricKeys",
@@ -345,7 +368,7 @@ public class DashboardCreationCompiler {
         if (panelLayout != null) {
             if (!validPanelLayout(panelLayout, template)) return question(
                 plan,
-                "Выберите существующие панели шаблона, ширину FULL/HALF/THIRD и высоту 1–12 строк."
+                AssistantMessages.SELECT_EXISTING_TEMPLATE_PANELS_FULL_HALF_THIRD_WIDTH_AND.text()
             );
             request.put("panelLayout", panelLayout);
         }
@@ -361,20 +384,20 @@ public class DashboardCreationCompiler {
         } catch (RestClientException rejected) {
             return question(
                 plan,
-                "Шаблон или ресурсы сейчас недоступны. Проверьте доступ и выбор, затем подготовьте план заново."
+                AssistantMessages.THE_TEMPLATE_OR_RESOURCES_ARE_UNAVAILABLE_CHECK_ACCESS_AND.text()
             );
         }
         if (response == null || !"READY".equals(response.path("status").asText())) {
             String diagnostics =
                 response == null
-                    ? "Подготовка шаблона недоступна."
+                    ? AssistantMessages.TEMPLATE_PREPARATION_UNAVAILABLE.text()
                     : java.util.stream.StreamSupport.stream(
                           response.path("diagnostics").spliterator(),
                           false
                       )
                           .map(JsonNode::asText)
                           .reduce((a, b) -> a + " " + b)
-                          .orElse("Уточните шаблон и ресурсы.");
+                          .orElse(AssistantMessages.SPECIFY_THE_TEMPLATE_AND_RESOURCES.text());
             return question(plan, diagnostics);
         }
         List<String> frozenSources = new ArrayList<>();
@@ -397,7 +420,7 @@ public class DashboardCreationCompiler {
         ) {
             return question(
                 plan,
-                "Выберите один однозначный источник для каждого устройства; шаблон не подменяет выбранные источники."
+                AssistantMessages.SELECT_ONE_UNAMBIGUOUS_SOURCE_FOR_EACH_DEVICE_THE_TEMPLATE.text()
             );
         }
         request.put("sourceIds", frozenSources);
@@ -432,34 +455,34 @@ public class DashboardCreationCompiler {
         var compiled = new AgentAction(
             proposed.id(),
             AgentTool.CREATE_DASHBOARD,
-            "Создать личный черновик «" + intent.name() + "»",
-            "Шаблон: " +
+            AssistantMessages.CREATE_PRIVATE_DRAFT.text() + intent.name() + "»",
+            AssistantMessages.TEMPLATE.text() +
                 template.summary().get("name") +
                 " v" +
                 intent.templateVersion() +
-                ". Устройства: " +
+                AssistantMessages.DEVICES.text() +
                 devices
                     .stream()
                     .map(ref -> ref.summary().get("name").toString())
                     .reduce((a, b) -> a + ", " + b)
                     .orElse("") +
-                ". Период: " +
+                AssistantMessages.PERIOD.text() +
                 response
                     .path("definition")
                     .path("defaultContext")
                     .path("time")
                     .path("preset")
                     .asText() +
-                ". Панели: " +
+                AssistantMessages.PANELS.text() +
                 panels +
-                ". Только черновик; открывается обычный редактор.",
+                AssistantMessages.DRAFT_ONLY_OPENS_THE_STANDARD_EDITOR.text(),
             true,
             Map.copyOf(parameters)
         );
         return replace(
             plan,
-            "Личный черновик дашборда",
-            "Проверьте шаблон, устройства, панели и период. Публикация и доступы не изменяются.",
+            AssistantMessages.PRIVATE_DASHBOARD_DRAFT.text(),
+            AssistantMessages.REVIEW_THE_TEMPLATE_DEVICES_PANELS_AND_PERIOD_PUBLICATION_AND.text(),
             List.of(compiled)
         );
     }
@@ -481,9 +504,7 @@ public class DashboardCreationCompiler {
         return (
             folded.contains("«" + value + "»") ||
             folded.contains("\"" + value + "\"") ||
-            Pattern.compile(
-                "(?iu)(назови|названием|именем|named|called)\\s*[:=]?\\s*" + Pattern.quote(name)
-            )
+            Pattern.compile(AssistantLanguage.PATTERN_NAMING_PREFIX.value() + Pattern.quote(name))
                 .matcher(message)
                 .find()
         );
@@ -528,7 +549,7 @@ public class DashboardCreationCompiler {
                 answers.get(index) instanceof String answer
             ) {
                 boolean ordinal = Pattern.compile(
-                    "(?iuU)(первый|второй|третий|first|second|third)\\s+(шаблон|template)"
+                    AssistantLanguage.PATTERN_TEMPLATE_ORDINAL.value()
                 )
                     .matcher(answer)
                     .find();
@@ -547,8 +568,7 @@ public class DashboardCreationCompiler {
 
     private boolean mentionsTemplate(String message, ResourceRef template) {
         String label = String.valueOf(template.summary().get("name"));
-        String prefix =
-            "(?iuU)(шаблон[\\p{L}]*|template|на основе|по|из|используй|выбери|use|choose)\\s+[«\"]?";
+        String prefix = AssistantLanguage.PATTERN_TEMPLATE_PREFIX.value();
         return Pattern.compile(
             prefix +
                 "(?:" +
@@ -602,7 +622,7 @@ public class DashboardCreationCompiler {
     }
 
     private AgentPlan question(AgentPlan plan, String message) {
-        return replace(plan, "Требуется уточнение", message, List.of());
+        return replace(plan, AssistantMessages.CLARIFICATION_REQUIRED.text(), message, List.of());
     }
 
     private AgentPlan question(
@@ -617,11 +637,11 @@ public class DashboardCreationCompiler {
         ) return result;
         var suggestion = new com.voltcanary.aiagent.model.PlanningQuestion(
             List.of(field),
-            "Используй для поля " +
+            AssistantMessages.FOR_FIELD.text() +
                 field +
-                " значение «" +
+                AssistantMessages.USE.text() +
                 value +
-                "». Остальные параметры сохрани.",
+                AssistantMessages.KEEP_OTHER_PARAMETERS_UNCHANGED.text(),
             value,
             Map.of(field, value)
         );

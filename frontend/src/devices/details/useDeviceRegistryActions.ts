@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import {
   AnalyticsConfig,
@@ -27,6 +28,7 @@ export function useDeviceRegistryActions({
   deviceId: string | undefined;
   onSourceTokenRotated: (dataSourceId: string, token: string) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [dataSources, setDataSources] = useState<DataSource[]>([]);
   const [sensors, setSensors] = useState<Sensor[]>([]);
   const [analyticsConfig, setAnalyticsConfig] = useState<AnalyticsConfig | null>(null);
@@ -67,12 +69,14 @@ export function useDeviceRegistryActions({
     const failures = [sourcesResponse, sensorsResponse, analyticsConfigResponse].flatMap(
       (result, index) =>
         result.status === "rejected"
-          ? [["Sources", "Sensors", "Analytics configuration"][index]]
+          ? [["Sources", "Sensors", t("devices.analyticsConfiguration")][index]]
           : [],
     );
     setRegistryLoaded(failures.length === 0);
     if (failures.length)
-      setError(`${failures.join(", ")} unavailable. Retained records may be stale.`);
+      setError(
+        t("devices.valueUnavailableRetainedRecordsMayBeStale", { value0: failures.join(", ") }),
+      );
   }
 
   async function addDataSource() {
@@ -89,7 +93,9 @@ export function useDeviceRegistryActions({
       await loadRegistry(deviceId);
     } catch (requestError) {
       setError(
-        requestError instanceof Error ? requestError.message : "Failed to create data source",
+        requestError instanceof Error
+          ? requestError.message
+          : t("devices.failedToCreateDataSource"),
       );
     } finally {
       setIsRegistryBusy(false);
@@ -100,13 +106,11 @@ export function useDeviceRegistryActions({
     if (!deviceId) return;
     if (
       (await confirmation.confirm({
-        title: "Rotate source token",
+        title: t("devices.rotateSourceToken"),
         object:
           dataSources.find((source) => source.id === dataSourceId)?.externalId ?? dataSourceId,
-        impact:
-          "Replaces the active credential. External integrations using the previous token must be updated.",
-        dependencies:
-          "The attached simulator configuration is updated with the new token when available.",
+        impact: t("devices.replacesTheActiveCredentialExternalIntegrationsUsingThePrevious"),
+        dependencies: t("devices.theAttachedSimulatorConfigurationIsUpdatedWithTheNew"),
       })) === null
     )
       return;
@@ -119,7 +123,9 @@ export function useDeviceRegistryActions({
       await loadRegistry(deviceId);
     } catch (requestError) {
       setError(
-        requestError instanceof Error ? requestError.message : "Failed to rotate source token",
+        requestError instanceof Error
+          ? requestError.message
+          : t("devices.failedToRotateSourceToken"),
       );
     } finally {
       setIsRegistryBusy(false);
@@ -130,11 +136,10 @@ export function useDeviceRegistryActions({
     if (!deviceId) return;
     if (
       (await confirmation.confirm({
-        title: "Revoke source token",
+        title: t("devices.revokeSourceToken"),
         object:
           dataSources.find((source) => source.id === dataSourceId)?.externalId ?? dataSourceId,
-        impact:
-          "Invalidates the active credential. Senders using it can no longer authenticate telemetry.",
+        impact: t("devices.invalidatesTheActiveCredentialSendersUsingItCanNo"),
       })) === null
     )
       return;
@@ -145,7 +150,9 @@ export function useDeviceRegistryActions({
       await loadRegistry(deviceId);
     } catch (requestError) {
       setError(
-        requestError instanceof Error ? requestError.message : "Failed to revoke source token",
+        requestError instanceof Error
+          ? requestError.message
+          : t("devices.failedToRevokeSourceToken"),
       );
     } finally {
       setIsRegistryBusy(false);
@@ -156,11 +163,10 @@ export function useDeviceRegistryActions({
     if (!deviceId) return;
     if (
       (await confirmation.confirm({
-        title: "Disable source",
+        title: t("devices.disableSource"),
         object:
           dataSources.find((source) => source.id === dataSourceId)?.externalId ?? dataSourceId,
-        impact:
-          "Disables ingestion from this source. Telemetry gaps can affect alerts and analytics.",
+        impact: t("devices.disablesIngestionFromThisSourceTelemetryGapsCanAffect"),
       })) === null
     )
       return;
@@ -171,7 +177,9 @@ export function useDeviceRegistryActions({
       await loadRegistry(deviceId);
     } catch (requestError) {
       setError(
-        requestError instanceof Error ? requestError.message : "Failed to disable data source",
+        requestError instanceof Error
+          ? requestError.message
+          : t("devices.failedToDisableDataSource"),
       );
     } finally {
       setIsRegistryBusy(false);
@@ -193,12 +201,14 @@ export function useDeviceRegistryActions({
       setSourceCsvMessage(
         response.errors.length > 0
           ? `Imported ${response.importedCount}; ${response.errors.join("; ")}`
-          : `Imported ${response.importedCount} data sources`,
+          : t("devices.importedValueDataSources", { value0: response.importedCount }),
       );
       await loadRegistry(deviceId);
     } catch (requestError) {
       setError(
-        requestError instanceof Error ? requestError.message : "Failed to import data sources",
+        requestError instanceof Error
+          ? requestError.message
+          : t("devices.failedToImportDataSources"),
       );
     } finally {
       setIsRegistryBusy(false);
@@ -216,7 +226,9 @@ export function useDeviceRegistryActions({
       );
     } catch (requestError) {
       setError(
-        requestError instanceof Error ? requestError.message : "Failed to export data sources",
+        requestError instanceof Error
+          ? requestError.message
+          : t("devices.failedToExportDataSources"),
       );
     }
   }
@@ -240,7 +252,9 @@ export function useDeviceRegistryActions({
       setSensorMetadataText("{}");
       await loadRegistry(deviceId);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Failed to create sensor");
+      setError(
+        requestError instanceof Error ? requestError.message : t("devices.failedToCreateSensor"),
+      );
     } finally {
       setIsRegistryBusy(false);
     }
@@ -250,9 +264,9 @@ export function useDeviceRegistryActions({
     if (!deviceId) return;
     if (
       (await confirmation.confirm({
-        title: "Delete sensor",
+        title: t("devices.deleteSensor"),
         object: sensors.find((sensor) => sensor.id === sensorId)?.name ?? sensorId,
-        impact: "Removes this physical sensor mapping. Existing telemetry history is retained.",
+        impact: t("devices.removesThisPhysicalSensorMappingExistingTelemetryHistoryIs"),
       })) === null
     )
       return;
@@ -262,7 +276,9 @@ export function useDeviceRegistryActions({
       await deleteSensor(deviceId, sensorId);
       await loadRegistry(deviceId);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Failed to delete sensor");
+      setError(
+        requestError instanceof Error ? requestError.message : t("devices.failedToDeleteSensor"),
+      );
     } finally {
       setIsRegistryBusy(false);
     }
@@ -278,7 +294,7 @@ export function useDeviceRegistryActions({
         config.baselineWindowDays !== undefined &&
         (!Number.isInteger(config.baselineWindowDays) || Number(config.baselineWindowDays) < 1)
       )
-        throw new Error("Baseline window days must be a positive integer.");
+        throw new Error(t("devices.baselineWindowDaysMustBeAPositiveInteger"));
       const saved = await updateAnalyticsConfig(deviceId, {
         enabled: analyticsConfig.enabled,
         config,
@@ -287,7 +303,9 @@ export function useDeviceRegistryActions({
       setAnalyticsConfigText(JSON.stringify(saved.config ?? {}, null, 2));
     } catch (requestError) {
       setError(
-        requestError instanceof Error ? requestError.message : "Failed to save analytics config",
+        requestError instanceof Error
+          ? requestError.message
+          : t("devices.failedToSaveAnalyticsConfig"),
       );
     } finally {
       setIsRegistryBusy(false);

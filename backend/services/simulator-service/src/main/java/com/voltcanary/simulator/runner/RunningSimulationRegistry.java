@@ -1,5 +1,6 @@
 package com.voltcanary.simulator.runner;
 
+import jakarta.annotation.PreDestroy;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,5 +27,11 @@ public class RunningSimulationRegistry {
 
     public int activeCount() {
         return byDeviceId.size();
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        byDeviceId.values().forEach(future -> future.cancel(false));
+        byDeviceId.clear();
     }
 }

@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { EntitySelector } from "../components/EntitySelector";
 import { VehicleSourceSelector } from "./VehicleSourceSelector";
 import type { DashboardWidget } from "../dashboards/dashboardsApi";
@@ -11,6 +12,7 @@ export function VehicleFleetSources({
   onChange: (value: DashboardWidget) => void;
   loadOptions: Parameters<typeof EntitySelector>[0]["loadOptions"];
 }) {
+  const { t } = useTranslation();
   const ids = draft.binding.deviceIds ?? [];
   const sources = (draft.query.vehicleSources ?? {}) as Record<string, string>;
   const update = (nextIds: string[], nextSources: Record<string, string>) =>
@@ -21,11 +23,11 @@ export function VehicleFleetSources({
     });
   return (
     <div>
-      <p>One map for up to 20 vehicles. Select a GPS source for every device.</p>
+      <p>{t("vehicles.oneMapForUpTo20VehiclesSelectAGps")}</p>
       {ids.map((id, index) => (
         <div key={index} className="action-row">
           <EntitySelector
-            label={`Vehicle ${index + 1}`}
+            label={t("vehicles.vehicleValue", { value0: index + 1 })}
             options={[]}
             loadOptions={loadOptions}
             value={id}
@@ -57,7 +59,7 @@ export function VehicleFleetSources({
               );
             }}
           >
-            Remove vehicle {index + 1}
+            <Trans i18nKey="vehicles.removeVehicle2" values={{ value0: index + 1 }} />
           </button>
         </div>
       ))}
@@ -67,7 +69,7 @@ export function VehicleFleetSources({
         disabled={ids.length >= 20 || ids.includes("")}
         onClick={() => update([...ids, ""], sources)}
       >
-        Add vehicle to map
+        {t("vehicles.addVehicleToMap")}
       </button>
     </div>
   );

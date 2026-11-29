@@ -10,6 +10,7 @@ import com.voltcanary.aiagent.orchestration.collaboration.QuestionArbiter;
 import com.voltcanary.aiagent.orchestration.collaboration.RequirementChanges;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -66,7 +67,10 @@ class QuestionArbiterTest {
         var question = response
             .putArray("questions")
             .addObject()
-            .put("text", "Какой часовой пояс?");
+            .put(
+                "text",
+                LanguageFixtures.text("ai-agent-service-ru-fixtures", "QuestionArbiterTest.sample1")
+            );
         question.putArray("slotIds").add(slot.toString());
         question.putArray("evidenceRefs").add(evidence.toString());
         question

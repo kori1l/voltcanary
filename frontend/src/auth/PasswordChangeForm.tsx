@@ -1,8 +1,10 @@
+import { useTranslation } from "react-i18next";
 import { useRef, useState, type FormEvent } from "react";
 import { changePassword } from "./authApi";
 import { PasswordField } from "./PasswordField";
 
 export function PasswordChangeForm() {
+  const { t } = useTranslation();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
@@ -22,7 +24,7 @@ export function PasswordChangeForm() {
       setNext("");
       setMessage(response.message);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Password change failed");
+      setError(error instanceof Error ? error.message : t("auth.passwordChangeFailed"));
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -31,13 +33,13 @@ export function PasswordChangeForm() {
   return (
     <form className="form-stack settings-password-form" onSubmit={submit} aria-busy={busy}>
       <PasswordField
-        label="Current password"
+        label={t("auth.currentPassword")}
         value={current}
         onChange={setCurrent}
         disabled={busy}
       />
       <PasswordField
-        label="New password"
+        label={t("auth.newPassword")}
         value={next}
         onChange={setNext}
         newPassword
@@ -54,7 +56,7 @@ export function PasswordChangeForm() {
         </div>
       ) : null}
       <button className="primary-button" type="submit" disabled={busy}>
-        {busy ? "Changing password…" : "Change password"}
+        {busy ? t("auth.changingPassword") : t("auth.changePassword")}
       </button>
     </form>
   );

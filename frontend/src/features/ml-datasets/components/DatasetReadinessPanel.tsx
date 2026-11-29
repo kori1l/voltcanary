@@ -1,3 +1,5 @@
+import i18n from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
 import type {
   DatasetWorkbenchDraft,
@@ -23,6 +25,7 @@ export function DatasetReadinessPanel({
   previewStatus: DatasetWorkbenchPreviewStatus;
   validation: DatasetWorkbenchValidation;
 }) {
+  const { t } = useTranslation();
   const selectedMetrics = draft.selectedMetrics.length;
   const finalStatus =
     previewStatus === "ready" && preview ? preview.status : previewStatus.toUpperCase();
@@ -34,8 +37,8 @@ export function DatasetReadinessPanel({
     >
       <div className="workbench-section-header">
         <div>
-          <h3 id="workbench-readiness-title">Readiness</h3>
-          <span>{validation.createDisabledReason ?? "Fresh preview can be committed"}</span>
+          <h3 id="workbench-readiness-title">{t("features.readiness")}</h3>
+          <span>{validation.createDisabledReason ?? t("features.freshPreviewCanBeCommitted")}</span>
         </div>
         <span className={`workbench-status-pill ${workbenchStatusClass(finalStatus)}`}>
           {statusLabel(finalStatus)}
@@ -43,29 +46,33 @@ export function DatasetReadinessPanel({
       </div>
       <dl className="workbench-summary-grid">
         <div>
-          <dt>Scope</dt>
-          <dd>{draft.deviceIds.length} devices</dd>
+          <dt>{t("features.scope")}</dt>
+          <dd>
+            <Trans i18nKey="features.devices2" values={{ value0: draft.deviceIds.length }} />
+          </dd>
         </div>
         <div>
-          <dt>Metrics</dt>
-          <dd>{selectedMetrics} selected</dd>
+          <dt>{t("features.metrics")}</dt>
+          <dd>
+            <Trans i18nKey="features.selected3" values={{ value0: selectedMetrics }} />
+          </dd>
         </div>
         <div>
-          <dt>Family</dt>
+          <dt>{t("features.family")}</dt>
           <dd>{humanizeModelFamily(draft.modelFamily)}</dd>
         </div>
         <div>
-          <dt>Horizon</dt>
+          <dt>{t("features.horizon")}</dt>
           <dd>
             {draft.modelFamily === "FAILURE_PREDICTION"
               ? `${draft.horizonDays} days`
-              : "Not required"}
+              : t("features.notRequired")}
           </dd>
         </div>
       </dl>
       {preview?.qualityGates.length ? (
         <div className="workbench-gate-list">
-          <h4>Data quality gates</h4>
+          <h4>{t("features.dataQualityGates")}</h4>
           {preview.qualityGates.map((gate) => (
             <article key={gate.key}>
               <span className={`workbench-status-pill ${workbenchStatusClass(gate.status)}`}>
@@ -75,8 +82,13 @@ export function DatasetReadinessPanel({
                 <strong>{gate.label}</strong>
                 <span>{gate.message}</span>
                 <small>
-                  Observed {formatGateValue(gate.actual)} / threshold{" "}
-                  {formatGateValue(gate.threshold)}
+                  <Trans
+                    i18nKey="features.observedThreshold"
+                    values={{
+                      value0: formatGateValue(gate.actual),
+                      value1: formatGateValue(gate.threshold),
+                    }}
+                  />
                 </small>
               </div>
             </article>
@@ -85,16 +97,26 @@ export function DatasetReadinessPanel({
       ) : null}
       {preview ? (
         <div className="workbench-gate-list">
-          <h4>Metric coverage</h4>
+          <h4>{t("features.metricCoverage")}</h4>
           <article>
             <span className={`workbench-status-pill ${workbenchStatusClass(preview.status)}`}>
               {statusLabel(preview.status)}
             </span>
             <div>
-              <strong>{preview.availableMetrics.length} available metrics</strong>
+              <strong>
+                <Trans
+                  i18nKey="features.availableMetrics2"
+                  values={{ value0: preview.availableMetrics.length }}
+                />
+              </strong>
               <span>
-                {preview.availableMetrics.filter((metric) => metric.status !== "BLOCKED").length}{" "}
-                are usable with current gates.
+                <Trans
+                  i18nKey="features.areUsableWithCurrentGates2"
+                  values={{
+                    value0: preview.availableMetrics.filter((metric) => metric.status !== "BLOCKED")
+                      .length,
+                  }}
+                />
               </span>
             </div>
           </article>
@@ -102,7 +124,7 @@ export function DatasetReadinessPanel({
       ) : null}
       {draft.modelFamily === "FAILURE_PREDICTION" ? (
         <div className="workbench-gate-list">
-          <h4>Failure labels</h4>
+          <h4>{t("features.failureLabels")}</h4>
           {preview?.labelReadiness ? (
             <article>
               <span
@@ -112,36 +134,49 @@ export function DatasetReadinessPanel({
               </span>
               <div>
                 <strong>
-                  {preview.labelReadiness.horizonDays ?? draft.horizonDays}-day horizon readiness
+                  <Trans
+                    i18nKey="features.dayHorizonReadiness2"
+                    values={{ value0: preview.labelReadiness.horizonDays ?? draft.horizonDays }}
+                  />
                 </strong>
                 <span>
-                  {preview.labelReadiness.positiveLabels} positive /{" "}
-                  {preview.labelReadiness.normalLabels} normal /{" "}
-                  {preview.labelReadiness.unresolvedLabels} unresolved
+                  <Trans
+                    i18nKey="features.positiveNormalUnresolved"
+                    values={{
+                      value0: preview.labelReadiness.positiveLabels,
+                      value1: preview.labelReadiness.normalLabels,
+                      value2: preview.labelReadiness.unresolvedLabels,
+                    }}
+                  />
                 </span>
                 <small>
-                  {formatPercent(preview.labelReadiness.coverageRatio)} coverage /{" "}
-                  {formatNumber(preview.labelReadiness.unobservableRows)} unobservable rows
+                  <Trans
+                    i18nKey="features.coverageUnobservableRows"
+                    values={{
+                      value0: formatPercent(preview.labelReadiness.coverageRatio),
+                      value1: formatNumber(preview.labelReadiness.unobservableRows),
+                    }}
+                  />
                 </small>
               </div>
             </article>
           ) : (
             <div className="warning-message">
-              Failure-prediction preview has not returned horizon label readiness.
+              {t("features.failurePredictionPreviewHasNotReturnedHorizonLabelReadiness")}
             </div>
           )}
         </div>
       ) : null}
       <div className="workbench-gate-list">
-        <h4>Downstream compatibility</h4>
+        <h4>{t("features.downstreamCompatibility")}</h4>
         <article>
           <span
             className={`workbench-status-pill ${validation.createDisabled ? "workbench-status-warning" : "workbench-status-ready"}`}
           >
-            {validation.createDisabled ? "Review" : "Ready"}
+            {validation.createDisabled ? t("features.review") : t("features.ready")}
           </span>
           <div>
-            <strong>Feature snapshot defaults</strong>
+            <strong>{t("features.featureSnapshotDefaults")}</strong>
             <span>
               {humanizeModelFamily(draft.modelFamily)}
               {draft.modelFamily === "FAILURE_PREDICTION" ? ` / ${draft.horizonDays} days` : ""}
@@ -151,7 +186,7 @@ export function DatasetReadinessPanel({
       </div>
       {validation.blockingReasons.length > 0 && (
         <div className="error-message">
-          <strong>Blocking reasons</strong>
+          <strong>{t("features.blockingReasons")}</strong>
           <ul>
             {[...new Set(validation.blockingReasons)].map((reason) => (
               <li key={reason}>{reason}</li>
@@ -161,7 +196,7 @@ export function DatasetReadinessPanel({
       )}
       {validation.warningReasons.length > 0 && (
         <div className="warning-message">
-          <strong>Warnings</strong>
+          <strong>{t("features.warnings")}</strong>
           <ul>
             {[...new Set(validation.warningReasons)].map((reason) => (
               <li key={reason}>{reason}</li>
@@ -176,8 +211,8 @@ export function DatasetReadinessPanel({
 function formatGateValue(value: unknown) {
   if (typeof value === "number") {
     return Number.isInteger(value)
-      ? value.toLocaleString()
-      : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+      ? value.toLocaleString(i18n.resolvedLanguage)
+      : value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 2 });
   }
   if (value === null || value === undefined) {
     return "N/A";

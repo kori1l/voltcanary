@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.alert.configurable.application.AutomationGrantReviews;
 import com.voltcanary.alert.configurable.port.EvidencePolicyStore;
 import com.voltcanary.alert.configurable.port.GrantRevocationStore;
+import com.voltcanary.common.test.LanguageFixtures;
 import com.voltcanary.common.test.SignedUserTokens;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -524,7 +525,11 @@ abstract class EvidencePoliciesContract extends SignedUserTest {
     @Test
     void identicalConcurrentUnicodeReservationsReturnOneIdentityAndOriginalLease() throws Exception {
         var f = fixture();
-        String body = reservation(f.grant(), "1", "политика🙂");
+        String body = reservation(
+            f.grant(),
+            "1",
+            LanguageFixtures.text("alert-service-ru-fixtures", "EvidencePoliciesContract.sample1")
+        );
         var first = CompletableFuture.supplyAsync(() ->
             post(f.actor(), "/evidence-policy-reservations", body)
         );

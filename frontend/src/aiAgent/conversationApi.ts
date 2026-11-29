@@ -1,3 +1,14 @@
+import { z } from "zod";
+import {
+  AssistantConsultationSchema,
+  OrchestrationProgressSchema,
+  ControlActionSchema,
+  type ControlAction,
+  type OrchestrationProgress,
+  type AssistantConsultation,
+} from "./assistantStates";
+export type { OrchestrationProgress, AssistantConsultation } from "./assistantStates";
+import { t } from "../i18n";
 import { apiRequest, prepareAiSession } from "../api/client";
 import type { AgentPlan, DashboardTurnMetadata } from "./aiAgentApi";
 
@@ -26,20 +37,6 @@ export interface ConversationPage<T> {
   items: T[];
   nextCursor: string | null;
 }
-export interface OrchestrationProgress {
-  version: "assistant-v2";
-  planId: string;
-  revision: number;
-  status: string;
-  pendingQuestion?: { questionId: string } | null;
-  steps: {
-    stepId: string;
-    intentId: string;
-    status: string;
-    dependsOn: string[];
-    diagnostic?: { category: string; code: string; message: string } | null;
-  }[];
-}
 export interface RequirementSnapshot {
   revision: number;
   question: { id: string; revision: number; slots: string[]; choices: unknown[] } | null;
@@ -54,7 +51,7 @@ export async function answerRequirement(
   text: string,
 ) {
   const question = snapshot.question;
-  if (!question) throw new Error("Уточнение больше недоступно.");
+  if (!question) throw new Error(t("aiAgent.clarificationIsNoLongerAvailable"));
   await prepareAiSession();
   return apiRequest<RequirementSnapshot>(
     `/ai-agent/plans/${encodeURIComponent(planId)}/requirements/answers`,
@@ -79,34 +76,21 @@ export interface ConversationDetail {
   orchestration?: OrchestrationProgress;
   acceptedReview?: AgentPlan;
 }
-export interface AssistantConsultation {
-  id: string;
-  revision: number;
-  status:
-    | "QUEUED"
-    | "RUNNING"
-    | "WAITING_DATA"
-    | "WAITING_CHILD"
-    | "WAITING_USER"
-    | "SUCCEEDED"
-    | "FAILED"
-    | "CANCELLED"
-    | "STALE"
-    | "EXPIRED";
-}
-export const listAssistantConsultations = (planId: string) =>
-  apiRequest<AssistantConsultation[]>(
-    `/ai-agent/plans/${encodeURIComponent(planId)}/consultations`,
-  );
+export const listAssistantConsultations = async (planId: string) =>
+  z
+    .array(AssistantConsultationSchema)
+    .parse(
+      await apiRequest<unknown>(`/ai-agent/plans/${encodeURIComponent(planId)}/consultations`),
+    );
 export function cancelAssistantConsultation(
   planId: string,
   task: AssistantConsultation,
   requestKey: string,
 ) {
-  return apiRequest<AssistantConsultation>(
+  return apiRequest<unknown>(
     `/ai-agent/plans/${encodeURIComponent(planId)}/consultations/${encodeURIComponent(task.id)}/cancel`,
     { method: "POST", body: JSON.stringify({ expectedTaskRevision: task.revision, requestKey }) },
-  );
+  ).then((result) => AssistantConsultationSchema.parse(result));
 }
 export interface SubmittedMessage {
   requestId: string;
@@ -126,7 +110,7 @@ export async function listConversations(before?: string) {
     activeConversationId: string | null;
   }>(`/ai-agent/conversations${before ? `?before=${encodeURIComponent(before)}` : ""}`);
   if (!Array.isArray(result?.conversations?.items))
-    throw new Error("Не удалось загрузить историю разговоров.");
+    throw new Error(t("aiAgent.unableToLoadConversationHistory"));
   return result;
 }
 export const createConversation = (conversationId: string) =>
@@ -136,17 +120,27 @@ export const createConversation = (conversationId: string) =>
   });
 export const selectConversation = (id: string) =>
   apiRequest<SavedConversation>(path(id), { method: "PATCH" });
-export const getConversation = (id: string) => apiRequest<ConversationDetail>(path(id));
+function validateConversation(detail: ConversationDetail): ConversationDetail {
+  return {
+    ...detail,
+    orchestration:
+      detail.orchestration == null
+        ? undefined
+        : OrchestrationProgressSchema.parse(detail.orchestration),
+  };
+}
+export const getConversation = (id: string) =>
+  apiRequest<ConversationDetail>(path(id)).then(validateConversation);
 export async function submitConversationMessage(id: string, body: SubmittedMessage) {
   await prepareAiSession();
   return apiRequest<ConversationDetail>(`${path(id)}/messages`, {
     method: "POST",
     body: JSON.stringify(body),
-  });
+  }).then(validateConversation);
 }
 export async function controlOrchestration(
   plan: Pick<OrchestrationProgress, "planId" | "revision">,
-  action: "CANCEL" | "RETRY" | "RESUME",
+  action: ControlAction,
   stepId: string | null = null,
 ) {
   return apiRequest(`/ai-agent/orchestrations/${encodeURIComponent(plan.planId)}/control`, {
@@ -156,7 +150,7 @@ export async function controlOrchestration(
       kind: "control.request",
       requestId: crypto.randomUUID(),
       expectedRevision: plan.revision,
-      action,
+      action: ControlActionSchema.parse(action),
       stepId,
     }),
   });
@@ -171,7 +165,7 @@ export async function conversationMessages(id: string) {
     items.push(...page.items);
     if (!page.nextCursor) break;
     if (Number(page.nextCursor) <= Number(after))
-      throw new Error("Не удалось прочитать порядок сообщений.");
+      throw new Error(t("aiAgent.unableToReadMessageOrder"));
     after = page.nextCursor;
   } while (true);
   return items;

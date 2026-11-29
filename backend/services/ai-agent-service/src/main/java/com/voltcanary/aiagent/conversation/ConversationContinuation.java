@@ -1,5 +1,7 @@
 package com.voltcanary.aiagent.conversation;
 
+import com.voltcanary.aiagent.i18n.AssistantLanguage;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.util.LinkedHashMap;
@@ -43,9 +45,7 @@ public final class ConversationContinuation {
             );
             return new Resolution(Map.copyOf(values), null);
         }
-        boolean referring = message.matches(
-            "(?isu).*(для него|для неё|для нее|этот|этого|этой|это устройство|this (bus|device)|for (it|him|her)).*"
-        );
+        boolean referring = message.matches(AssistantLanguage.PATTERN_DEVICE_PRONOUN.value());
         var resources = store.resources(scope, conversationId);
         String lower = message.toLowerCase(Locale.ROOT);
         var named = resources
@@ -79,8 +79,8 @@ public final class ConversationContinuation {
             return new Resolution(
                 Map.copyOf(values),
                 candidates.isEmpty()
-                    ? "Для какого устройства создать дашборд? Выберите устройство: в этом разговоре нет подтверждённого результата его создания."
-                    : "Для какого устройства создать дашборд: " +
+                    ? AssistantMessages.WHICH_DEVICE_SHOULD_THIS_DASHBOARD_USE_SELECT_A_DEVICE.text()
+                    : AssistantMessages.WHICH_DEVICE_SHOULD_THIS_DASHBOARD_USE.text() +
                           String.join(
                               ", ",
                               candidates.stream().map(ConversationResource::name).toList()

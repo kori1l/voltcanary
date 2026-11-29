@@ -2,6 +2,7 @@ package com.voltcanary.alert.notification.repository;
 
 import com.voltcanary.alert.notification.domain.NotificationAttempt;
 import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
+import com.voltcanary.alert.notification.domain.NotificationEventType;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -37,7 +38,7 @@ public interface NotificationAttemptRepository extends JpaRepository<Notificatio
     Optional<NotificationAttempt> findFirstByChannelIdAndAccountIdAndDeliveryEventTypeOrderByCreatedAtDesc(
         UUID channelId,
         UUID accountId,
-        String deliveryEventType
+        NotificationEventType deliveryEventType
     );
 
     long countByChannelIdAndAccountIdAndStatus(

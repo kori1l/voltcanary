@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import {
   createDataSource,
   createDataSourceToken,
@@ -49,9 +50,7 @@ export type DeviceSetupStage =
   "location" | "device" | "source" | "credential" | "configuration" | "run";
 export class UnknownDeviceSetupResult extends Error {
   constructor(public readonly stage: DeviceSetupStage) {
-    super(
-      `The ${stage} response was not confirmed. Review existing records before continuing setup.`,
-    );
+    super(t("devices.theValueResponseWasNotConfirmedReviewExistingRecords", { value0: stage }));
   }
 }
 export async function deviceSetupStep<T>(
@@ -74,7 +73,7 @@ export async function deviceSetupStep<T>(
 async function registerDevice(request: CreateDeviceRequest) {
   const device = await createDevice(request);
   if (typeof device.id !== "string" || !device.id || typeof device.name !== "string")
-    throw new SyntaxError("Device confirmation is incomplete");
+    throw new SyntaxError(t("devices.deviceConfirmationIsIncomplete"));
   return device;
 }
 async function configureSource(deviceId: string, request: Parameters<typeof createDataSource>[1]) {
@@ -87,7 +86,7 @@ async function configureSource(deviceId: string, request: Parameters<typeof crea
     source.protocol !== request.protocol ||
     source.sourceType !== request.sourceType
   )
-    throw new SyntaxError("Source confirmation is incomplete");
+    throw new SyntaxError(t("devices.sourceConfirmationIsIncomplete"));
   return source;
 }
 
@@ -149,7 +148,7 @@ export async function createDemoDevice(
     progress.sourceToken = await deviceSetupStep("credential", progress, async () => {
       const response = await createDataSourceToken(device.id, dataSource.id);
       if (typeof response.token !== "string" || !response.token)
-        throw new SyntaxError("Credential confirmation is incomplete");
+        throw new SyntaxError(t("devices.credentialConfirmationIsIncomplete"));
       return response.token;
     });
   if (
@@ -157,7 +156,7 @@ export async function createDemoDevice(
     !progress.sourceToken &&
     !progress.simulationConfig.hasSourceToken
   )
-    throw new ApiError("Review the saved simulator source credential before starting.", 422);
+    throw new ApiError(t("devices.reviewTheSavedSimulatorSourceCredentialBeforeStarting"), 422);
   if (!progress.simulationConfig) {
     const template = await getSimulationTemplate(source.profile, source.externalId, source.preset);
     progress.simulationConfig = await deviceSetupStep("configuration", progress, () =>

@@ -1,3 +1,4 @@
+import { t } from "../../../i18n";
 import { Dialog } from "../../../components/Dialog";
 import {
   commandKey,
@@ -49,7 +50,11 @@ export function DashboardWidgetConfigurationDialog({
   onScreenChange,
 }: Props) {
   return (
-    <Dialog title={`Configure ${widget.title}`} onClose={() => setConfigured(null)} side>
+    <Dialog
+      title={t("features.configureValue", { value0: widget.title })}
+      onClose={() => setConfigured(null)}
+      side
+    >
       <WidgetConfiguration
         key={widget.id}
         layoutControls={

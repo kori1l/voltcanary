@@ -1,8 +1,11 @@
+import i18n from "../../../i18n";
+import { t } from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 const n = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value)
-    ? value.toLocaleString(undefined, { maximumFractionDigits: 3 })
-    : "Unknown";
+    ? value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 3 })
+    : t("aiAgent.unknown");
 export function DashboardOperationalEvidence({
   widget,
   data,
@@ -10,6 +13,7 @@ export function DashboardOperationalEvidence({
   widget: DashboardWidget;
   data: Record<string, unknown>;
 }) {
+  const { t } = useTranslation();
   const operations = Array.isArray(data.operations)
     ? (data.operations as Record<string, unknown>[])
     : [];
@@ -31,27 +35,33 @@ export function DashboardOperationalEvidence({
       <>
         <dl className="dashboard-kpis">
           <div>
-            <dt>Подтверждённые циклы</dt>
+            <dt>{t("features.confirmedCycles")}</dt>
             <dd>{n(cycles)}</dd>
           </div>
           <div>
-            <dt>Простой оборудования</dt>
-            <dd>{n(downtime / 3600)} h</dd>
+            <dt>{t("features.equipmentDowntime")}</dt>
+            <dd>
+              <Trans i18nKey="features.h2" values={{ value0: n(downtime / 3600) }} />
+            </dd>
           </div>
           <div>
-            <dt>Работа за наблюдаемое время</dt>
-            <dd>{observed > 0 ? n(((observed - downtime) / observed) * 100) + "%" : "Unknown"}</dd>
+            <dt>{t("features.activityDuringObservedTime")}</dt>
+            <dd>
+              {observed > 0
+                ? n(((observed - downtime) / observed) * 100) + "%"
+                : t("aiAgent.unknown")}
+            </dd>
           </div>
         </dl>
         {operations.some(
           (item) => (item.uptime as Record<string, unknown>)?.coverage !== "COMPLETE",
         ) ? (
-          <span className="dashboard-state-badge">Partial or unknown observation</span>
+          <span className="dashboard-state-badge">{t("features.partialOrUnknownObservation")}</span>
         ) : null}
         {operations.some((item) => item.cycleCoverage !== "COMPLETE") ? (
-          <span className="dashboard-state-badge">Partial or unknown cycle energy</span>
+          <span className="dashboard-state-badge">{t("features.partialOrUnknownCycleEnergy")}</span>
         ) : null}
-        <small>{operations.length} устройств · подтверждённые интервалы наблюдения</small>
+        <small>{t("common.observedDeviceCount", { count: operations.length })}</small>
       </>
     );
   }
@@ -63,51 +73,67 @@ export function DashboardOperationalEvidence({
           <section key={index}>
             {widget.presentation.showLegend === true ? (
               <strong>
-                {String(devices.find((d) => d.id === item.deviceId)?.name ?? "Equipment")}
+                {String(
+                  devices.find((d) => d.id === item.deviceId)?.name ?? t("features.equipment"),
+                )}
               </strong>
             ) : null}
             <dl className="dashboard-kpis">
               <div>
-                <dt>Energy per qualified cycle</dt>
-                <dd>{n(item.energyPerCycleKWh)} kWh</dd>
+                <dt>{t("features.energyPerQualifiedCycle")}</dt>
+                <dd>
+                  <Trans i18nKey="features.kwh4" values={{ value0: n(item.energyPerCycleKWh) }} />
+                </dd>
               </div>
               <div>
-                <dt>Confirmed completed cycles</dt>
+                <dt>{t("features.confirmedCompletedCycles")}</dt>
                 <dd>{n(item.completedCycles)}</dd>
               </div>
               <div>
-                <dt>Observed uptime</dt>
+                <dt>{t("features.observedUptime")}</dt>
                 <dd>
                   {typeof uptime.uptimeRatio === "number"
                     ? n(uptime.uptimeRatio * 100) + "%"
-                    : "Unknown"}
+                    : t("aiAgent.unknown")}
                 </dd>
               </div>
             </dl>
             {uptime.coverage !== "COMPLETE" ? (
               <span className="dashboard-state-badge">
-                {String(uptime.coverage ?? "UNKNOWN")} observation
+                <Trans
+                  i18nKey="features.observation2"
+                  values={{ value0: String(uptime.coverage ?? "UNKNOWN") }}
+                />
               </span>
             ) : null}
             {item.cycleCoverage !== "COMPLETE" ? (
               <span className="dashboard-state-badge">
-                {String(item.cycleCoverage ?? "UNKNOWN")} cycle energy
+                <Trans
+                  i18nKey="features.cycleEnergy2"
+                  values={{ value0: String(item.cycleCoverage ?? "UNKNOWN") }}
+                />
               </span>
             ) : null}
             {widget.presentation.showCalculation === true ? (
               <p>
-                {n(item.qualifiedCycles)} qualified; {n(item.abortedCycles)} aborted;{" "}
-                {n(item.incompleteCycles)} incomplete. Observed denominator{" "}
-                {n(uptime.observedSeconds)} s; confirmed downtime {n(uptime.downtimeSeconds)} s;
-                planned downtime {n(uptime.plannedSeconds)} s. Telemetry gaps do not establish
-                downtime.
+                <Trans
+                  i18nKey="features.qualifiedAbortedIncompleteObservedDenominatorSConfirmedDowntimeS"
+                  values={{
+                    value0: n(item.qualifiedCycles),
+                    value1: n(item.abortedCycles),
+                    value2: n(item.incompleteCycles),
+                    value3: n(uptime.observedSeconds),
+                    value4: n(uptime.downtimeSeconds),
+                    value5: n(uptime.plannedSeconds),
+                  }}
+                />
               </p>
             ) : null}
           </section>
         );
       })}
       {!operations.length ? (
-        <span className="dashboard-state-badge">No confirmed operational facts</span>
+        <span className="dashboard-state-badge">{t("features.noConfirmedOperationalFacts")}</span>
       ) : null}
     </>
   );

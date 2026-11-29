@@ -1,8 +1,10 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { nativeDataApi, type Summary } from "./nativeDataApi";
 import { NativeHistoryPane } from "./NativeHistoryPane";
 
 export function NativeArchivePane({ revision }: { revision: number }) {
+  const { t } = useTranslation();
   const [tables, setTables] = useState<Summary[] | null>(null);
   const [selected, setSelected] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -24,16 +26,16 @@ export function NativeArchivePane({ revision }: { revision: number }) {
   }, [revision]);
 
   return (
-    <section className="panel form-stack" aria-label="Archived tables">
-      <h2>Archived tables</h2>
+    <section className="panel form-stack" aria-label={t("features.archivedTables")}>
+      <h2>{t("features.archivedTables")}</h2>
       {error ? <p role="alert">{error}</p> : null}
-      {!tables && !error ? <p role="status">Loading archived tables…</p> : null}
-      {tables?.length === 0 ? <p>No archived tables.</p> : null}
+      {!tables && !error ? <p role="status">{t("features.loadingArchivedTables")}</p> : null}
+      {tables?.length === 0 ? <p>{t("features.noArchivedTables")}</p> : null}
       {tables?.length ? (
         <label>
-          Archived table
+          {t("features.archivedTable")}{" "}
           <select value={selected} onChange={(event) => setSelected(event.target.value)}>
-            <option value="">Select table</option>
+            <option value="">{t("features.selectTable")}</option>
             {tables.map((table) => (
               <option key={table.id} value={table.id}>
                 {table.label}

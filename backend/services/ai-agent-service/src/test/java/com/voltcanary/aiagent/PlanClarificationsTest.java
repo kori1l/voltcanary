@@ -21,6 +21,7 @@ import com.voltcanary.aiagent.service.PlanClarifications;
 import com.voltcanary.aiagent.service.PlanStore;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
 import com.voltcanary.aiagent.service.ToolExecutor;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +38,7 @@ class PlanClarificationsTest {
         var prepared = new AuthorizedPlanningContext.Prepared(scope, Map.of(), List.of());
         var intent = Map.<String, Object>of(
             "name",
-            "Мой трамвай",
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "PlanClarificationsTest.sample1"),
             "period",
             "LAST_24_HOURS",
             "deviceIds",
@@ -66,7 +67,9 @@ class PlanClarificationsTest {
         var memory = replies.remember(prepared, reviewed, Map.of(), 0, null, List.of());
         var state = (Map<?, ?>) memory.context().get("_clarification");
         var input = (Map<?, ?>) state.get("input");
-        assertThat(input.get("name")).isEqualTo("Мой трамвай");
+        assertThat(input.get("name")).isEqualTo(
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "PlanClarificationsTest.sample2")
+        );
         assertThat(input.get("previousDashboardIntent")).isEqualTo(intent);
         var retained = replies.remember(
             prepared,
@@ -74,7 +77,12 @@ class PlanClarificationsTest {
             (Map<String, Object>) input,
             1,
             parent.id(),
-            List.of("Измени ширину")
+            List.of(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PlanClarificationsTest.sample3"
+                )
+            )
         );
         var retainedState = (Map<?, ?>) retained.context().get("_clarification");
         assertThat(retainedState.get("input")).isEqualTo(input);
@@ -99,9 +107,9 @@ class PlanClarificationsTest {
     private final AgentPlan parent = new AgentPlan(
         UUID.randomUUID(),
         user.userId(),
-        "Создай дашборд для выбранного устройства",
-        "Нужно имя",
-        "Как назвать дашборд? Предлагаю My devices.",
+        LanguageFixtures.text("ai-agent-service-ru-fixtures", "PlanClarificationsTest.sample4"),
+        LanguageFixtures.text("ai-agent-service-ru-fixtures", "PlanClarificationsTest.sample5"),
+        LanguageFixtures.text("ai-agent-service-ru-fixtures", "PlanClarificationsTest.sample6"),
         List.of(),
         List.of(),
         Instant.now(),
@@ -130,12 +138,28 @@ class PlanClarificationsTest {
 
     @Test
     void preservesOriginalIntentSelectionAndModelWithoutChangingTheOldTask() {
-        var reply = replies.prepare(user, parent.id(), "Мой автобус", "Bearer current");
-        assertThat(reply.message()).contains(parent.userMessage(), "Мой автобус");
+        var reply = replies.prepare(
+            user,
+            parent.id(),
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "PlanClarificationsTest.sample7"),
+            "Bearer current"
+        );
+        assertThat(reply.message()).contains(
+            parent.userMessage(),
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "PlanClarificationsTest.sample8")
+        );
         assertThat(reply.input())
             .containsEntry("deviceIds", List.of(selected))
             .containsEntry("priorAssistantQuestion", parent.explanation())
-            .containsEntry("clarificationAnswers", List.of("Мой автобус"));
+            .containsEntry(
+                "clarificationAnswers",
+                List.of(
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "PlanClarificationsTest.sample9"
+                    )
+                )
+            );
         assertThat(reply.parent().plan().providerId()).isEqualTo(parent.providerId());
         assertThat(reply.round()).isEqualTo(1);
         verify(store, never()).claim(any(), any(), any(), any());
@@ -147,7 +171,10 @@ class PlanClarificationsTest {
         var panels = List.of(Map.of("key", "temperature-series", "width", "FULL", "height", 6));
         var intent = Map.<String, Object>of(
             "name",
-            "Кухня",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "PlanClarificationsTest.sample10"
+            ),
             "deviceIds",
             List.of(selected),
             "period",
@@ -168,7 +195,10 @@ class PlanClarificationsTest {
             user.userId(),
             parent.userMessage(),
             "Review",
-            "Проверьте макет",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "PlanClarificationsTest.sample11"
+            ),
             List.of(),
             List.of(action),
             Instant.now()
@@ -185,9 +215,23 @@ class PlanClarificationsTest {
                 List.of()
             )
         );
-        var answer = replies.prepare(user, parent.id(), "Убери события", "Bearer current");
+        var answer = replies.prepare(
+            user,
+            parent.id(),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "PlanClarificationsTest.sample12"
+            ),
+            "Bearer current"
+        );
         assertThat(answer.input())
-            .containsEntry("name", "Кухня")
+            .containsEntry(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PlanClarificationsTest.sample13"
+                )
+            )
             .containsEntry("deviceIds", List.of(selected));
         var previous = (Map<?, ?>) answer.input().get("previousDashboardIntent");
         assertThat(previous.get("panelLayout")).isEqualTo(panels);
@@ -213,7 +257,17 @@ class PlanClarificationsTest {
             Map.of("selectedDashboardDeviceRefs", List.of("chosen"))
         );
         assertThat(
-            replies.prepare(user, parent.id(), "Первый шаблон", "Bearer current").input()
+            replies
+                .prepare(
+                    user,
+                    parent.id(),
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "PlanClarificationsTest.sample14"
+                    ),
+                    "Bearer current"
+                )
+                .input()
         ).containsEntry("deviceIds", List.of(selected));
     }
 
@@ -223,7 +277,15 @@ class PlanClarificationsTest {
             new ResponseStatusException(HttpStatus.NOT_FOUND)
         );
         assertThatThrownBy(() ->
-            replies.prepare(user, parent.id(), "Ответ", "Bearer current")
+            replies.prepare(
+                user,
+                parent.id(),
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PlanClarificationsTest.sample15"
+                ),
+                "Bearer current"
+            )
         ).isInstanceOf(ResponseStatusException.class);
         verify(store, never()).context(any(), any());
     }
@@ -234,7 +296,17 @@ class PlanClarificationsTest {
             when(store.find(parent.id(), scope)).thenReturn(
                 saved(state, Instant.now().plusSeconds(600), List.of())
             );
-            assertThatThrownBy(() -> replies.prepare(user, parent.id(), "Ответ", "Bearer current"))
+            assertThatThrownBy(() ->
+                replies.prepare(
+                    user,
+                    parent.id(),
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "PlanClarificationsTest.sample16"
+                    ),
+                    "Bearer current"
+                )
+            )
                 .as(state)
                 .isInstanceOf(ResponseStatusException.class);
         }
@@ -242,7 +314,15 @@ class PlanClarificationsTest {
             saved("READY", Instant.now().minusSeconds(1), List.of())
         );
         assertThatThrownBy(() ->
-            replies.prepare(user, parent.id(), "Ответ", "Bearer current")
+            replies.prepare(
+                user,
+                parent.id(),
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PlanClarificationsTest.sample17"
+                ),
+                "Bearer current"
+            )
         ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
             assertThat(error.getStatusCode().value()).isEqualTo(410)
         );
@@ -259,7 +339,15 @@ class PlanClarificationsTest {
             Map.of("_clarification", Map.of("round", 30, "input", Map.of()))
         );
         assertThatThrownBy(() ->
-            replies.prepare(user, parent.id(), "Ответ", "Bearer current")
+            replies.prepare(
+                user,
+                parent.id(),
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PlanClarificationsTest.sample18"
+                ),
+                "Bearer current"
+            )
         ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
             assertThat(error.getStatusCode().value()).isEqualTo(422)
         );
@@ -287,7 +375,15 @@ class PlanClarificationsTest {
         );
         when(store.context(parent.id(), scope)).thenReturn(Map.of());
         assertThatThrownBy(() ->
-            replies.prepare(user, parent.id(), "Ответ", "Bearer current")
+            replies.prepare(
+                user,
+                parent.id(),
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PlanClarificationsTest.sample19"
+                ),
+                "Bearer current"
+            )
         ).isInstanceOf(ResponseStatusException.class);
     }
 
@@ -303,12 +399,31 @@ class PlanClarificationsTest {
             Map.of("deviceIds", List.of(selected), "accountId", "ignored"),
             1,
             parent.id(),
-            List.of("Первое имя")
+            List.of(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PlanClarificationsTest.sample20"
+                )
+            )
         );
         when(store.context(parent.id(), scope)).thenReturn(remembered.context());
-        var next = replies.prepare(user, parent.id(), "Первый шаблон", "Bearer current");
+        var next = replies.prepare(
+            user,
+            parent.id(),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "PlanClarificationsTest.sample21"
+            ),
+            "Bearer current"
+        );
         assertThat(next.round()).isEqualTo(2);
-        assertThat(next.answers()).containsExactly("Первое имя", "Первый шаблон");
+        assertThat(next.answers()).containsExactly(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "PlanClarificationsTest.sample22"
+            ),
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "PlanClarificationsTest.sample23")
+        );
         assertThat(next.input()).doesNotContainKeys("accountId", "dashboardDevices");
     }
 
@@ -360,7 +475,17 @@ class PlanClarificationsTest {
             replies
         );
         assertThat(
-            service.clarify(user, parent.id(), "Мой автобус", "Bearer current").planId()
+            service
+                .clarify(
+                    user,
+                    parent.id(),
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "PlanClarificationsTest.sample24"
+                    ),
+                    "Bearer current"
+                )
+                .planId()
         ).isEqualTo(child.id());
         verifyNoInteractions(executor);
         var failed = new AgentPlan(
@@ -369,7 +494,7 @@ class PlanClarificationsTest {
             "clarified",
             "Failed",
             "Retry",
-            List.of("Provider request failed; no alternate model was selected."),
+            List.of("PROVIDER_FAILED"),
             List.of(),
             Instant.now()
         );
@@ -385,7 +510,15 @@ class PlanClarificationsTest {
             )
         ).thenReturn(new CreationTaskPlanning.PreparedTask(failed, prepared));
         assertThatThrownBy(() ->
-            service.clarify(user, parent.id(), "Мой автобус", "Bearer current")
+            service.clarify(
+                user,
+                parent.id(),
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PlanClarificationsTest.sample25"
+                ),
+                "Bearer current"
+            )
         ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
             assertThat(error.getStatusCode().value()).isEqualTo(502)
         );
@@ -405,7 +538,10 @@ class PlanClarificationsTest {
                 "externalSourceId",
                 "GPS B",
                 "sourceChoiceLabel",
-                "Источник 2"
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PlanClarificationsTest.sample26"
+                )
             )
         );
         var question = new com.voltcanary.aiagent.model.PlanningQuestion(
@@ -448,7 +584,15 @@ class PlanClarificationsTest {
         ).isEqualTo(source);
         assertThat(
             replies
-                .prepare(user, parent.id(), "Источник 2", "Bearer current")
+                .prepare(
+                    user,
+                    parent.id(),
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "PlanClarificationsTest.sample27"
+                    ),
+                    "Bearer current"
+                )
                 .input()
                 .get("sourceId")
         ).isEqualTo(source);

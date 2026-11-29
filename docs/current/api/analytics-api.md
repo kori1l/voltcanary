@@ -176,3 +176,8 @@ HTTP transports (default `2s`). Training uses `app.ml-training-timeout`
 (default `10m`) so its long request does not inherit the inference budget.
 All requests have a bounded connection timeout. Network waits run outside the
 analytics result and job-state transactions.
+
+ML model inventory and lifecycle responses expose `compatibleDeviceTypes` and
+`supportedMetrics` as arrays and `evaluationMetrics` as an object. JSON storage
+column names are not wire fields. Promotion readiness comes from the complete
+server `approvalGates` profile and criteria; missing gates mean unavailable readiness.

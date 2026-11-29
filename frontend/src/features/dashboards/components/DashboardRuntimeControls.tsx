@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
 import { useConsoleQuery } from "../../../app/useConsoleQuery";
 import type { RuntimeContext } from "../../../dashboards/dashboardsApi";
@@ -56,6 +57,7 @@ export function DashboardRuntimeControls({
   onDefaults?: (context: RuntimeContext) => void;
   disabled?: boolean;
 }) {
+  const { t } = useTranslation();
   const devices = useMemo(
     () =>
       context.scope?.workspaceId && context.scope.accountId
@@ -89,7 +91,7 @@ export function DashboardRuntimeControls({
           Date.parse(from) >= Date.parse(to) ||
           Date.parse(to) - Date.parse(from) > 31 * 86400000)
       )
-        throw new Error("Choose a positive interval of at most 31 days.");
+        throw new Error(t("features.chooseAPositiveIntervalOfAtMost31Days"));
       const time: DashboardTime = fixed
         ? {
             mode: "FIXED",
@@ -122,7 +124,7 @@ export function DashboardRuntimeControls({
           to: fixed ? time.to : null,
         });
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Invalid time context");
+      setError(error instanceof Error ? error.message : t("features.invalidTimeContext"));
     }
   }
   return (
@@ -134,7 +136,7 @@ export function DashboardRuntimeControls({
       }}
     >
       <EntitySelector
-        label="Runtime device"
+        label={t("features.runtimeDevice")}
         options={[]}
         value={deviceId}
         loadOptions={devices}
@@ -145,7 +147,7 @@ export function DashboardRuntimeControls({
         }}
       />
       <EntitySelector
-        label="Runtime location"
+        label={t("features.runtimeLocation")}
         options={[]}
         value={locationId}
         loadOptions={locations}
@@ -156,20 +158,20 @@ export function DashboardRuntimeControls({
         }}
       />
       <label>
-        Time mode{" "}
+        {t("features.timeMode")}{" "}
         <select
           disabled={disabled}
           value={fixed ? "fixed" : "preset"}
           onChange={(event) => setFixed(event.target.value === "fixed")}
         >
-          <option value="preset">Preset</option>
-          <option value="fixed">Fixed UTC interval</option>
+          <option value="preset">{t("devices.preset")}</option>
+          <option value="fixed">{t("features.fixedUtcInterval")}</option>
         </select>
       </label>
       {fixed ? (
         <>
           <label>
-            From (UTC)
+            {t("features.fromUtc")}
             <input
               type="datetime-local"
               value={from}
@@ -177,7 +179,7 @@ export function DashboardRuntimeControls({
             />
           </label>
           <label>
-            To (UTC)
+            {t("features.toUtc")}
             <input
               type="datetime-local"
               value={to}
@@ -187,7 +189,7 @@ export function DashboardRuntimeControls({
         </>
       ) : (
         <label>
-          Period{" "}
+          {t("features.period")}{" "}
           <select
             value={preset}
             onChange={(event) => setPreset(event.target.value as typeof preset)}
@@ -208,7 +210,7 @@ export function DashboardRuntimeControls({
         </label>
       )}
       <label>
-        Timezone{" "}
+        {t("features.timezone")}{" "}
         <input
           value={timezone}
           maxLength={80}
@@ -216,7 +218,7 @@ export function DashboardRuntimeControls({
         />
       </label>
       <button type="submit" className="ghost-button" disabled={disabled}>
-        Apply runtime context
+        {t("features.applyRuntimeContext")}
       </button>
       {onDefaults ? (
         <button
@@ -225,10 +227,10 @@ export function DashboardRuntimeControls({
           disabled={disabled}
           onClick={() => apply(true)}
         >
-          Save as draft defaults
+          {t("features.saveAsDraftDefaults")}
         </button>
       ) : null}
-      <small>Runtime changes do not publish defaults.</small>
+      <small>{t("features.runtimeChangesDoNotPublishDefaults")}</small>
       {error ? <p role="alert">{error}</p> : null}
     </form>
   );

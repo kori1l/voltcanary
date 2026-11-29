@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import GridLayout, { noCompactor, type Layout, type Compactor } from "react-grid-layout";
 import { GripVertical } from "lucide-react";
@@ -46,6 +47,7 @@ export function DashboardCanvas({
   onWidgetDrop,
   showGuides = true,
 }: Props) {
+  const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null),
     [width, setWidth] = useState(0),
     [message, setMessage] = useState("");
@@ -76,7 +78,7 @@ export function DashboardCanvas({
         gesture.current = false;
         gestureLayout.current = null;
         setGridRevision((value) => value + 1);
-        setMessage("Layout change cancelled.");
+        setMessage(t("features.layoutChangeCancelled"));
       }
     };
     document.addEventListener("keydown", cancel);
@@ -158,8 +160,8 @@ export function DashboardCanvas({
               {editable ? (
                 <div
                   className="dashboard-grid-drag-header"
-                  title="Drag to move this panel"
-                  aria-label={`Drag ${widget.title}`}
+                  title={t("features.dragToMoveThisPanel")}
+                  aria-label={t("features.dragValue", { value0: widget.title })}
                 >
                   <GripVertical size={16} aria-hidden="true" />
                   <h3>{widget.title || widget.type}</h3>
@@ -249,7 +251,7 @@ export function DashboardCanvas({
       )
         return;
       onLayoutCommit?.(positions, breakpoint);
-      setMessage(`Layout updated on ${breakpoint}. Use Undo to restore it.`);
+      setMessage(t("features.layoutUpdatedOnValueUseUndoToRestoreIt", { value0: breakpoint }));
     }
     return (
       <GridLayout
@@ -322,7 +324,7 @@ export function DashboardCanvas({
           ) {
             gestureLayout.current = null;
             setGridRevision((value) => value + 1);
-            setMessage("Move cancelled outside the canvas.");
+            setMessage(t("features.moveCancelledOutsideTheCanvas"));
             return;
           }
           finish(next);
@@ -338,9 +340,12 @@ export function DashboardCanvas({
     <div ref={ref} className="dashboard-canvas">
       {editable ? (
         <div className="dashboard-grid-guidance">
-          <span>Drag a panel header to move · Pull the corner or edge to resize</span>
+          <span>{t("features.dragAPanelHeaderToMovePullTheCornerOr")}</span>
           <span>
-            {breakpoint} · {totalColumns} columns
+            <Trans
+              i18nKey="features.columns2"
+              values={{ value0: breakpoint, value1: totalColumns }}
+            />
           </span>
         </div>
       ) : null}
@@ -361,8 +366,8 @@ export function DashboardCanvas({
       {!definition.widgets.length ? (
         <p>
           {tools
-            ? "Add a widget and choose its data to preview recorded evidence."
-            : "No published widgets on this screen."}
+            ? t("features.addAWidgetAndChooseItsDataToPreviewRecorded")
+            : t("features.noPublishedWidgetsOnThisScreen")}
         </p>
       ) : null}
     </div>

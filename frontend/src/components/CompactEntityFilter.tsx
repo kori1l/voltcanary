@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { EntitySelector, type EntityOption } from "./EntitySelector";
 import type { EntityOptionLoader } from "./usePagedEntityOptions";
@@ -23,7 +24,7 @@ export function CompactEntityFilter({
   const id = `compact-${label.toLowerCase().replace(/\s+/g, "-")}`;
   const name =
     options.find((item) => item.id === value)?.name ??
-    (value ? `Selected ${label.toLowerCase()}` : allLabel);
+    (value ? t("components.selectedValue", { value0: label.toLowerCase() }) : allLabel);
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {

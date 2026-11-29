@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
@@ -66,18 +67,18 @@ public final class DashboardCompositionCompiler {
         var values = proposed.parameters();
         if (!FIELDS.containsAll(values.keySet())) return question(
             plan,
-            "Уточните состав виджетов без шаблона или технических полей."
+            AssistantMessages.SPECIFY_THE_WIDGETS_WITHOUT_A_TEMPLATE_OR_TECHNICAL_FIELDS.text()
         );
         List<ResourceRef> devices = resolve(context, "device", values.get("deviceRefs"));
         if (devices == null) return question(
             plan,
-            "Выберите конкретные доступные устройства для дашборда."
+            AssistantMessages.SELECT_SPECIFIC_AVAILABLE_DEVICES_FOR_THE_DASHBOARD.text()
         );
         if (
             !(values.get("widgets") instanceof List<?> panels) ||
             panels.isEmpty() ||
             panels.size() > 12
-        ) return question(plan, "Выберите от1 до12 виджетов.");
+        ) return question(plan, AssistantMessages.SELECT_1_TO_12_WIDGETS.text());
         var widgets = new ArrayList<Map<String, Object>>();
         for (Object item : panels) {
             if (
@@ -85,7 +86,7 @@ public final class DashboardCompositionCompiler {
                 !PANEL_FIELDS.containsAll(original.keySet())
             ) return question(
                 plan,
-                "Модель не смогла подготовить корректные настройки виджетов. Повторите запрос — описание формата от вас не требуется."
+                AssistantMessages.THE_MODEL_COULD_NOT_PREPARE_VALID_WIDGET_SETTINGS_RETRY.text()
             );
             Map<?, ?> panel = DashboardDataReferences.resolve(original, context);
             for (String flag : List.of(
@@ -97,7 +98,7 @@ public final class DashboardCompositionCompiler {
                 if (panel.get(flag) != null && !(panel.get(flag) instanceof Boolean)) {
                     return question(
                         plan,
-                        "Модель передала некорректные настройки отображения. Повторите запрос."
+                        AssistantMessages.THE_MODEL_SUPPLIED_INVALID_PRESENTATION_SETTINGS_RETRY_THE_REQUEST.text()
                     );
                 }
             }
@@ -122,7 +123,7 @@ public final class DashboardCompositionCompiler {
                         .containsAll(selection.stream().map(ResourceRef::resourceId).toList())
                 ) return question(
                     plan,
-                    "Устройство виджета должно входить в выбранные устройства дашборда."
+                    AssistantMessages.A_WIDGET_DEVICE_MUST_BELONG_TO_THE_SELECTED_DASHBOARD.text()
                 );
                 widget.put("deviceIds", selection.stream().map(ResourceRef::resourceId).toList());
             }
@@ -137,7 +138,7 @@ public final class DashboardCompositionCompiler {
                     .findFirst();
                 if (source.isEmpty()) return question(
                     plan,
-                    "Выберите источник из текущего каталога устройства."
+                    AssistantMessages.SELECT_A_SOURCE_FROM_THE_CURRENT_DEVICE_CATALOG.text()
                 );
                 widget.put("sourceId", source.get().resourceId());
             }
@@ -150,7 +151,7 @@ public final class DashboardCompositionCompiler {
         Object period = values.get("period");
         if (period != null && !(period instanceof String)) return question(
             plan,
-            "Уточните период дашборда."
+            AssistantMessages.SPECIFY_THE_DASHBOARD_PERIOD.text()
         );
         request.put("period", period == null ? "LAST_24_HOURS" : period);
         request.put("widgets", widgets);
@@ -176,28 +177,30 @@ public final class DashboardCompositionCompiler {
             throw new DashboardPreparationRejected(
                 category,
                 "COMPOSITION_HTTP_" + status,
-                "Доменная подготовка отклонена (HTTP " + status + "). Предыдущий вариант сохранён.",
+                AssistantMessages.DOMAIN_PREPARATION_REJECTED_HTTP.text() +
+                    status +
+                    AssistantMessages.THE_PREVIOUS_VERSION_HAS_BEEN_PRESERVED.text(),
                 status == 400 || status == 422
             );
         } catch (RestClientException invalid) {
             throw new DashboardPreparationRejected(
                 "DEPENDENCY",
                 "COMPOSITION_UNAVAILABLE",
-                "Доменная подготовка недоступна. Предыдущий вариант сохранён.",
+                AssistantMessages.DOMAIN_PREPARATION_UNAVAILABLE_THE_PREVIOUS_VERSION_HAS_BEEN_PRESERVED.text(),
                 false
             );
         }
         if (response == null || !"READY".equals(response.path("status").asText())) {
             String diagnostics =
                 response == null
-                    ? "Подготовка дашборда недоступна."
+                    ? AssistantMessages.DASHBOARD_PREPARATION_UNAVAILABLE.text()
                     : java.util.stream.StreamSupport.stream(
                           response.path("diagnostics").spliterator(),
                           false
                       )
                           .map(JsonNode::asText)
                           .reduce((a, b) -> a + " " + b)
-                          .orElse("Уточните виджеты дашборда.");
+                          .orElse(AssistantMessages.SPECIFY_THE_DASHBOARD_WIDGETS.text());
             return question(plan, diagnostics);
         }
         var bindings = new ArrayList<Map<String, Object>>();
@@ -229,18 +232,18 @@ public final class DashboardCompositionCompiler {
         var action = new AgentAction(
             proposed.id(),
             proposed.tool(),
-            "Создать дашборд «" + values.get("name") + "»",
-            "Проверьте расположение и данные выбранных виджетов. Будет создан личный черновик.",
+            AssistantMessages.CREATE_DASHBOARD.text() + values.get("name") + "»",
+            AssistantMessages.REVIEW_THE_SELECTED_WIDGETS_LAYOUT_AND_DATA_A_PRIVATE.text(),
             true,
             parameters
         );
         return replace(
             plan,
-            "Предпросмотр дашборда",
+            AssistantMessages.DASHBOARD_PREVIEW.text(),
             (context.context().containsKey("previousDashboardIntent")
                 ? plan.explanation() +
-                  "\n\nПроверьте обновлённый вариант. Предыдущие варианты доступны в истории."
-                : "Проверьте виджеты, их расположение и данные. Изменить макет можно сообщением в чате.") +
+                  AssistantMessages.REVIEW_THE_UPDATED_VERSION_PREVIOUS_VERSIONS_ARE_AVAILABLE_IN.text()
+                : AssistantMessages.REVIEW_THE_WIDGETS_LAYOUT_AND_DATA_YOU_CAN_CHANGE.text()) +
                 textHistoryNotice(widgets, context),
             List.of(action)
         );
@@ -270,9 +273,7 @@ public final class DashboardCompositionCompiler {
                                     ids.equals(List.of(ref.summary().get("deviceId")))))
                     )
         );
-        return text
-            ? "\n\nТекстовые значения показаны списком: числовая линия для них недоступна."
-            : "";
+        return text ? AssistantMessages.TEXT_VALUES_ARE_SHOWN_AS_A_LIST_A_NUMERIC.text() : "";
     }
 
     private List<ResourceRef> resolve(Prepared context, String kind, Object supplied) {

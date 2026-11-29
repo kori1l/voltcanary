@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.i18n.DashboardMessages;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
 import com.voltcanary.dashboard.query.WidgetManifests;
@@ -294,7 +295,7 @@ public class DashboardCompositionPreparation {
         }
         String period = request.period() == null ? "LAST_24_HOURS" : request.period();
         if (!PERIODS.contains(period)) return question(
-            "Выберите поддерживаемый относительный период."
+            DashboardMessages.SELECT_A_SUPPORTED_RELATIVE_PERIOD.text()
         );
         // Authorize the whole selection before retrieving any labels or measurements.
         for (UUID id : request.deviceIds())
@@ -346,7 +347,7 @@ public class DashboardCompositionPreparation {
             }
             String widgetPeriod = panel.period() == null ? period : panel.period();
             if (!PERIODS.contains(widgetPeriod)) return question(
-                panel.title() + ": выберите поддерживаемый период."
+                panel.title() + DashboardMessages.SELECT_A_SUPPORTED_PERIOD.text()
             );
             ObjectNode query = mapper.createObjectNode();
             query.set("time", time(widgetPeriod));
@@ -362,7 +363,8 @@ public class DashboardCompositionPreparation {
             ObjectNode payload = mapper.createObjectNode();
             if (panel.visualization() != null) {
                 if (!visualizations(panel.type()).contains(panel.visualization())) return question(
-                    panel.title() + ": этот вид отображения несовместим с виджетом."
+                    panel.title() +
+                        DashboardMessages.THIS_PRESENTATION_IS_INCOMPATIBLE_WITH_THE_WIDGET.text()
                 );
                 presentation.put("visualization", panel.visualization());
             }
@@ -387,10 +389,10 @@ public class DashboardCompositionPreparation {
                     panel.metric().startsWith("var_")
                 ) return question(
                     panel.title() +
-                        ": выберите зарегистрированную метрику и единицу; source-bound переменные настраиваются в редакторе."
+                        DashboardMessages.SELECT_A_REGISTERED_METRIC_AND_UNIT_SOURCE_BOUND_VARIABLES.text()
                 );
                 if (panel.type().equals("latest-value") && ids.size() != 1) return question(
-                    panel.title() + ": выберите одно устройство для текущего значения."
+                    panel.title() + DashboardMessages.SELECT_ONE_DEVICE_FOR_THE_CURRENT_VALUE.text()
                 );
                 for (UUID id : ids)
                     if (
@@ -406,11 +408,11 @@ public class DashboardCompositionPreparation {
                     ) {
                         return question(
                             devices.get(id).name() +
-                                ": метрика " +
+                                DashboardMessages.METRIC.text() +
                                 panel.metric() +
                                 " (" +
                                 panel.unit() +
-                                ") недоступна. Выберите зарегистрированную метрику."
+                                DashboardMessages.UNAVAILABLE_SELECT_A_REGISTERED_METRIC.text()
                         );
                     }
                 query.put("metric", panel.metric()).put("unit", panel.unit());
@@ -432,7 +434,10 @@ public class DashboardCompositionPreparation {
                     )
                 );
             } else if (panel.metric() != null || panel.unit() != null || panel.reducer() != null) {
-                return question(panel.title() + ": параметры измерений не подходят этому виджету.");
+                return question(
+                    panel.title() +
+                        DashboardMessages.MEASUREMENT_PARAMETERS_ARE_INCOMPATIBLE_WITH_THIS_WIDGET.text()
+                );
             }
             if (com.voltcanary.dashboard.query.PositionWidgets.contains(panel.type())) {
                 if (
@@ -442,7 +447,7 @@ public class DashboardCompositionPreparation {
                         !panel.vehicleField().matches("[A-Za-z][A-Za-z0-9_.]{0,99}"))
                 ) {
                     return question(
-                        panel.title() + ": выберите одно транспортное средство и поле источника."
+                        panel.title() + DashboardMessages.SELECT_ONE_VEHICLE_AND_SOURCE_FIELD.text()
                     );
                 }
                 if (panel.vehicleField() != null) presentation.put(
@@ -458,13 +463,13 @@ public class DashboardCompositionPreparation {
                     panel.showMapDetails() != null && panel.showMapDetails()
                 );
                 if (Set.of("LAST_7_DAYS", "LAST_30_DAYS").contains(widgetPeriod)) return question(
-                    "Для карты выберите период до24 часов; графики могут использовать более длинный период отдельно."
+                    DashboardMessages.FOR_MAPS_SELECT_A_PERIOD_UP_TO_24_HOURS.text()
                 );
                 var sources = new LinkedHashMap<String, String>();
                 for (UUID id : ids) {
                     var device = devices.get(id);
                     if (!device.type().equals("VEHICLE")) return question(
-                        device.name() + ": карта движения требует транспортное средство."
+                        device.name() + DashboardMessages.MOVEMENT_MAPS_REQUIRE_A_VEHICLE.text()
                     );
                     var available = device
                         .sources()
@@ -475,7 +480,8 @@ public class DashboardCompositionPreparation {
                         )
                         .toList();
                     if (available.size() != 1) return question(
-                        device.name() + ": выберите один зарегистрированный источник координат."
+                        device.name() +
+                            DashboardMessages.SELECT_ONE_REGISTERED_COORDINATE_SOURCE.text()
                     );
                     sources.put(id.toString(), available.getFirst().sourceId());
                 }
@@ -485,7 +491,7 @@ public class DashboardCompositionPreparation {
             } else if (panel.sourceId() != null) {
                 return question(
                     panel.title() +
-                        ": выбор отдельного источника поддерживается картой; для source-bound графика используйте редактор переменных."
+                        DashboardMessages.SEPARATE_SOURCE_SELECTION_IS_SUPPORTED_FOR_MAPS_USE_THE.text()
                 );
             }
             if (

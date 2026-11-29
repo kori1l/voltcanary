@@ -1,3 +1,5 @@
+import { t } from "../../../i18n";
+import i18n from "../../../i18n";
 import type {
   MlDatasetMetricCoverage,
   MlDatasetWorkbenchPreviewRequest,
@@ -17,7 +19,9 @@ const dayMs = 24 * hourMs;
 export const maxPreviewRangeDays = 30;
 
 export const defaultDatasetWorkbenchDraft: DatasetWorkbenchDraft = {
-  name: "Internal telemetry training set",
+  get name() {
+    return t("features.internalTelemetryTrainingSet");
+  },
   description: "",
   modelFamily: "ANOMALY_DETECTION",
   horizonDays: 30,
@@ -189,8 +193,12 @@ export function validateWorkbench(
     ? draft.selectedMetrics.filter((metric) => !availableNames.includes(metric))
     : [];
   const blockingReasons = [
-    ...staleDeviceIds.map((id) => `Device ${id} is no longer available in the selector.`),
-    ...staleMetrics.map((metric) => `Metric ${metric} is not available in the latest preview.`),
+    ...staleDeviceIds.map((id) =>
+      t("features.deviceValueIsNoLongerAvailableInTheSelector", { value0: id }),
+    ),
+    ...staleMetrics.map((metric) =>
+      t("features.metricValueIsNotAvailableInTheLatestPreview", { value0: metric }),
+    ),
     ...(preview?.blockingReasons ?? []),
     ...(preview?.qualityGates ?? [])
       .filter((gate) => gate.status === "BLOCK" && gate.blocking)
@@ -205,25 +213,27 @@ export function validateWorkbench(
 
   let createDisabledReason: string | null = null;
   if (!draft.name.trim()) {
-    createDisabledReason = "Dataset name is required.";
+    createDisabledReason = t("features.datasetNameIsRequired");
   } else if (draft.deviceIds.length === 0) {
-    createDisabledReason = "Select at least one device.";
+    createDisabledReason = t("features.selectAtLeastOneDevice");
   } else if (draft.selectedMetrics.length === 0) {
-    createDisabledReason = "Select at least one preview metric.";
+    createDisabledReason = t("features.selectAtLeastOnePreviewMetric");
   } else if (!isValidRange(draft.from, draft.to)) {
-    createDisabledReason = "From must be before To.";
+    createDisabledReason = t("features.fromMustBeBeforeTo");
   } else if (!isSupportedPreviewRange(draft.from, draft.to)) {
-    createDisabledReason = `Preview range must be ${maxPreviewRangeDays} days or less.`;
+    createDisabledReason = t("features.previewRangeMustBeValueDaysOrLess", {
+      value0: maxPreviewRangeDays,
+    });
   } else if (previewStatus === "idle") {
-    createDisabledReason = "Run preview before creating a dataset.";
+    createDisabledReason = t("features.runPreviewBeforeCreatingADataset");
   } else if (previewStatus === "loading") {
-    createDisabledReason = "Preview is still loading.";
+    createDisabledReason = t("features.previewIsStillLoading");
   } else if (previewStatus === "stale") {
-    createDisabledReason = "Preview is stale; refresh preview first.";
+    createDisabledReason = t("features.previewIsStaleRefreshPreviewFirst");
   } else if (previewStatus === "error") {
-    createDisabledReason = "Preview failed; retry before creating.";
+    createDisabledReason = t("features.previewFailedRetryBeforeCreating");
   } else if (preview?.status === "BLOCKED") {
-    createDisabledReason = "Preview is blocked.";
+    createDisabledReason = t("features.previewIsBlocked");
   } else if (blockingReasons.length > 0) {
     createDisabledReason = blockingReasons[0];
   }
@@ -284,8 +294,8 @@ export function formatNumber(value: number | null | undefined) {
     return "N/A";
   }
   return Number.isInteger(value)
-    ? value.toLocaleString()
-    : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    ? value.toLocaleString(i18n.resolvedLanguage)
+    : value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 2 });
 }
 
 export function formatSeconds(value: number | null | undefined) {
@@ -347,7 +357,9 @@ export function metricStatusReason(metric: MlDatasetMetricCoverage) {
 }
 
 export function humanizeModelFamily(value: DatasetWorkbenchModelFamily) {
-  return value === "FAILURE_PREDICTION" ? "Failure prediction" : "Anomaly detection";
+  return value === "FAILURE_PREDICTION"
+    ? t("design.failurePrediction")
+    : t("features.anomalyDetection");
 }
 
 export function humanizeFeatureName(value: string) {

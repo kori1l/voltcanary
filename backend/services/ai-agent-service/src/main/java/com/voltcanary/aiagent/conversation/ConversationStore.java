@@ -6,6 +6,7 @@ import com.voltcanary.aiagent.conversation.ConversationContracts.Conversation;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Message;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Page;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.common.web.JdbcInsertIfAbsent;
 import java.sql.ResultSet;
@@ -53,7 +54,7 @@ public class ConversationStore {
             id,
             user.userId(),
             user.accountId(),
-            "Новый разговор",
+            AssistantMessages.NEW_CONVERSATION.text(),
             0,
             time(now),
             time(now),
@@ -218,12 +219,14 @@ public class ConversationStore {
                 request.requestId()
             );
             jdbc.update(
-                "update ai_conversations set title=? where id=? and title='Новый разговор'",
+                "update ai_conversations set title=? where id=? and not exists (select 1 from ai_conversation_messages where conversation_id=? and kind='INPUT' and request_id<>?)",
                 ConversationRedaction.text(input).substring(
                     0,
                     Math.min(65, ConversationRedaction.text(input).length())
                 ),
-                id
+                id,
+                id,
+                request.requestId()
             );
             return new Attempt("PENDING", null, true);
         });
@@ -288,7 +291,7 @@ public class ConversationStore {
                     request,
                     "assistant",
                     "REPLY",
-                    "Запрос был прерван. Результат неизвестен; автоматический повтор не выполнялся.",
+                    AssistantMessages.THE_REQUEST_WAS_INTERRUPTED_ITS_OUTCOME_IS_UNKNOWN_NO.text(),
                     null,
                     null,
                     "UNKNOWN"
@@ -367,7 +370,7 @@ public class ConversationStore {
                             ) continue;
                             Object device = action.result().get("deviceId");
                             if (device == null || action.actionId() == null) continue;
-                            String name = "Устройство " + device;
+                            String name = AssistantMessages.DEVICE.text() + device;
                             if (
                                 action.result().get("device") instanceof
                                     java.util.Map<?, ?> value &&
@@ -413,12 +416,12 @@ public class ConversationStore {
                 .map(String.class::cast)
                 .toList();
             return (
-                "Результат выполнения: " +
+                AssistantMessages.EXECUTION_RESULT.text() +
                 receipt.status() +
                 (summaries.isEmpty() ? "" : "\n\n" + String.join("\n\n", summaries))
             );
         } catch (Exception invalid) {
-            return "Результат выполнения: " + receipt.status();
+            return AssistantMessages.EXECUTION_RESULT.text() + receipt.status();
         }
     }
 

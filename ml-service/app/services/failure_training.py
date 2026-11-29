@@ -7,7 +7,7 @@ from app.schemas.training import TrainingRequest, TrainingRunResponse
 from app.services.approval_gates import ApprovalGateEvaluator
 from app.services.model_artifact_publisher import ModelArtifactPublisher
 from app.services.model_cards import ModelCardBuilder
-from app.services.model_registry_service import model_registry_service
+from app.services.model_registry_service import ModelRegistryService
 from app.services.training_coordinator import TrainingRunCoordinator
 from app.services.training_fit import fit_with_deadline
 
@@ -19,7 +19,10 @@ class FailurePredictionTrainingRunner:
         coordinator: TrainingRunCoordinator,
         gate_evaluator: ApprovalGateEvaluator | None = None,
         model_card_builder: ModelCardBuilder | None = None,
+        *,
+        registry: ModelRegistryService,
     ) -> None:
+        self.registry = registry
         self.publisher = publisher
         self.coordinator = coordinator
         self.gate_evaluator = gate_evaluator or ApprovalGateEvaluator()
@@ -141,7 +144,7 @@ class FailurePredictionTrainingRunner:
             },
         )
         self.coordinator.checkpoint(request, started_at)
-        model_registry_service.register_model(
+        self.registry.register_model(
             {
                 "name": model_name,
                 "version": model_version,

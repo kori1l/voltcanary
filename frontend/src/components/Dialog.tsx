@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import {
   createContext,
@@ -32,6 +33,7 @@ function lockPageScroll() {
 }
 
 export function DialogClose({ children = "Cancel" }: { children?: ReactNode }) {
+  useTranslation();
   const close = useContext(CloseContext);
   return (
     <button type="button" className="ghost-button" onClick={close}>
@@ -64,6 +66,7 @@ export function Dialog({
   guardChanges?: boolean;
   side?: boolean | "left";
 }) {
+  const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [discarding, setDiscarding] = useState(false);
@@ -123,8 +126,8 @@ export function Dialog({
           <button
             type="button"
             className="ghost-button console-dialog-close"
-            aria-label="Close"
-            title="Close"
+            aria-label={t("components.close")}
+            title={t("components.close")}
             onClick={requestClose}
             disabled={busy}
           >
@@ -141,17 +144,17 @@ export function Dialog({
         </div>
         {discarding ? (
           <footer className="console-dialog-footer" role="alert">
-            <p>You have unsaved changes. Discard them?</p>
+            <p>{t("components.youHaveUnsavedChangesDiscardThem")}</p>
             <button
               ref={keepEditing}
               type="button"
               className="ghost-button"
               onClick={() => setDiscarding(false)}
             >
-              Keep editing
+              {t("components.keepEditing")}
             </button>
             <button type="button" className="danger-button" onClick={onClose}>
-              Discard changes
+              {t("components.discardChanges")}
             </button>
           </footer>
         ) : footer ? (

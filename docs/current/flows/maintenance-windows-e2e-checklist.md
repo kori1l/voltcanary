@@ -67,4 +67,11 @@ alert-service, api-gateway, frontend, and Redpanda.
 
 ## Console workflow guidance
 
+Search on the loaded operation page includes operation title/description and
+device identity; location/type/status filters still apply. Later pages require
+explicit navigation. Agenda actions must fit the desktop container and stack
+on narrow containers. After recording an outcome, closing without further edits
+must not ask to discard that saved draft. New edits or a failed save must retain
+the unsaved-change guard; closure is blocked while a save is pending.
+
 See [Console interface workflows](console-interface.md) for the shared review, validation, responsive layout and evidence-state behavior. UI fixtures do not replace this guide’s live backend verification.

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { CompactEntityFilter } from "../../components/CompactEntityFilter";
 import { ReadRefresh } from "../../components/ReadRefresh";
 import { loadDeviceOptions } from "../../devices/fleetEntityOptions";
@@ -26,6 +27,7 @@ interface Props {
   refresh: () => Promise<unknown>;
 }
 export function AlertInboxControls(p: Props) {
+  const { t } = useTranslation();
   return (
     <section className="panel compact-console-controls">
       <div className="device-inventory-controls">
@@ -35,30 +37,30 @@ export function AlertInboxControls(p: Props) {
             className={p.view === "inbox" ? "primary-button" : "ghost-button"}
             onClick={() => p.onView("inbox")}
           >
-            Inbox
+            {t("features.inbox")}
           </button>
           <button
             type="button"
             className={p.view === "rules" ? "primary-button" : "ghost-button"}
             onClick={() => p.onView("rules")}
           >
-            Rules
+            {t("features.rules")}
           </button>
         </div>
         {p.view === "inbox" ? (
           <>
             <CompactEntityFilter
-              label="Device"
-              allLabel="All devices"
+              label={t("devices.device")}
+              allLabel={t("features.allDevices")}
               value={p.device === "all" ? "" : p.device}
               options={p.devices.map((d) => ({ id: d.id, name: d.name }))}
               loadOptions={loadDeviceOptions}
               onChange={p.onDevice}
             />
             <label>
-              <span className="sr-only">Severity</span>
+              <span className="sr-only">{t("devices.severity")}</span>
               <select value={p.severity} onChange={(e) => p.onSeverity(e.target.value)}>
-                <option value="all">All severities</option>
+                <option value="all">{t("features.allSeverities")}</option>
                 {p.severities.map((s) => (
                   <option key={s} value={s}>
                     {formatEnum(s)}
@@ -67,19 +69,19 @@ export function AlertInboxControls(p: Props) {
               </select>
             </label>
             <label>
-              <span className="sr-only">Status</span>
+              <span className="sr-only">{t("devices.status")}</span>
               <select value={p.status} onChange={(e) => p.onStatus(e.target.value)}>
-                <option value="active">Active only</option>
-                <option value="all">All statuses</option>
-                <option value="OPEN">Open</option>
-                <option value="ACKNOWLEDGED">Acknowledged</option>
-                <option value="RESOLVED">Resolved</option>
+                <option value="active">{t("devices.activeOnly")}</option>
+                <option value="all">{t("devices.allStatuses")}</option>
+                <option value="OPEN">{t("devices.open")}</option>
+                <option value="ACKNOWLEDGED">{t("devices.acknowledged")}</option>
+                <option value="RESOLVED">{t("devices.resolved")}</option>
               </select>
             </label>
             <label>
-              <span className="sr-only">Rule</span>
+              <span className="sr-only">{t("features.rule")}</span>
               <select value={p.rule} onChange={(e) => p.onRule(e.target.value)}>
-                <option value="all">All rules</option>
+                <option value="all">{t("features.allRules")}</option>
                 {p.rules.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.name}
@@ -89,24 +91,24 @@ export function AlertInboxControls(p: Props) {
             </label>
             {p.rule !== "all" ? (
               <button type="button" className="ghost-button" onClick={() => p.onRule("all")}>
-                Clear rule
+                {t("features.clearRule")}
               </button>
             ) : null}
             <button type="button" className="ghost-button" onClick={p.onClear}>
-              Clear filters
+              {t("devices.clearFilters")}
             </button>
           </>
         ) : null}
         <details className="device-inventory-more">
-          <summary>Options</summary>
+          <summary>{t("devices.options")}</summary>
           <div className="device-inventory-popover">
             {p.view === "inbox" ? (
               <label>
-                Sort alerts
+                {t("features.sortAlerts")}{" "}
                 <select value={p.sort} onChange={(e) => p.onSort(e.target.value)}>
-                  <option value="severity">Severity, then newest</option>
-                  <option value="time">Newest first</option>
-                  <option value="status">Status, then newest</option>
+                  <option value="severity">{t("features.severityThenNewest")}</option>
+                  <option value="time">{t("features.newestFirst")}</option>
+                  <option value="status">{t("features.statusThenNewest")}</option>
                 </select>
               </label>
             ) : null}

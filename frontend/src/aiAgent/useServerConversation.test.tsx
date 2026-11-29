@@ -1,3 +1,4 @@
+import { russianFixture } from "../test/russianFixtures";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { clearTokens, setSession } from "../api/client";
@@ -10,7 +11,7 @@ const login = (owner = "history-owner") =>
 const response = {
   planId: "saved",
   summary: "Review bus22",
-  explanation: "Проверьте bus22",
+  explanation: russianFixture("useServerConversation.sample1"),
   confirmationRequired: true,
   planningStatus: "READY",
   executionStatus: "READY",
@@ -66,7 +67,7 @@ it.each([200, 409])(
     });
     const hook = renderHook(() => useServerConversation());
     await waitFor(() => expect(hook.result.current.busy).toBe(false));
-    await act(() => hook.result.current.send("Создай устройство"));
+    await act(() => hook.result.current.send(russianFixture("useServerConversation.sample2")));
     await act(() => hook.result.current.reload());
     expect(hook.result.current.conversation.orchestration?.planId).toBe("displayed-plan");
     replaced = true;
@@ -78,7 +79,7 @@ it.each([200, 409])(
       },
     ]);
     expect(hook.result.current.conversation.orchestration?.planId).toBe("new-plan");
-    if (status === 409) expect(hook.result.current.error).toContain("Состояние плана обновлено");
+    if (status === 409) expect(hook.result.current.error).toContain("Plan status updated");
   },
 );
 
@@ -126,16 +127,16 @@ it("sends a saved name question through the typed answer endpoint", async () => 
   });
   const hook = renderHook(() => useServerConversation());
   await waitFor(() => expect(hook.result.current.busy).toBe(false));
-  await act(() => hook.result.current.send("Создай дашборд"));
+  await act(() => hook.result.current.send(russianFixture("useServerConversation.sample4")));
   await act(() => hook.result.current.reload());
-  await act(() => hook.result.current.send("Скорость"));
+  await act(() => hook.result.current.send(russianFixture("useServerConversation.sample5")));
   expect(writes).toEqual([
     expect.objectContaining({
       planId: "root",
       questionId: "question",
       expectedQuestionRevision: 2,
       expectedRequirementsRevision: 4,
-      answer: { kind: "TEXT", text: "Скорость" },
+      answer: { kind: "TEXT", text: russianFixture("useServerConversation.sample6") },
     }),
   ]);
   expect(domain).toHaveBeenCalledTimes(1);
@@ -181,7 +182,7 @@ it("restores the server accepted dashboard preview after a failed edit using GET
   });
   const first = renderHook(() => useServerConversation());
   await waitFor(() => expect(first.result.current.busy).toBe(false));
-  await act(() => first.result.current.send("Измени выбранный дашборд"));
+  await act(() => first.result.current.send(russianFixture("useServerConversation.sample7")));
   first.unmount();
   const restored = renderHook(() => useServerConversation());
   await waitFor(() => expect(restored.result.current.busy).toBe(false));
@@ -201,15 +202,17 @@ it("restores complete ordered history, active conversation and a separate draft 
   const domain = mockAssistantFetch().mockResolvedValue(new Response(JSON.stringify(response)));
   const first = renderHook(() => useServerConversation());
   await waitFor(() => expect(first.result.current.busy).toBe(false));
-  await act(() => first.result.current.send("Создай bus22"));
-  act(() => first.result.current.patch({ draft: "Добавь карту" }));
+  await act(() => first.result.current.send(russianFixture("useServerConversation.sample8")));
+  act(() => first.result.current.patch({ draft: russianFixture("useServerConversation.sample9") }));
   const before = first.result.current.conversation;
   first.unmount();
   const restored = renderHook(() => useServerConversation());
   await waitFor(() => expect(restored.result.current.busy).toBe(false));
   expect(restored.result.current.conversation.id).toBe(before.id);
   expect(restored.result.current.conversation.turns).toEqual(before.turns);
-  expect(restored.result.current.conversation.draft).toBe("Добавь карту");
+  expect(restored.result.current.conversation.draft).toBe(
+    russianFixture("useServerConversation.sample10"),
+  );
   expect(restored.result.current.conversation.allowAutoReply).toBe(false);
   expect(domain).toHaveBeenCalledTimes(1);
 });
@@ -222,11 +225,15 @@ it("preserves a second tab's draft while refreshing a stale revision without sub
   await act(() => first.result.current.newConversation());
   const second = renderHook(() => useServerConversation());
   await waitFor(() => expect(second.result.current.busy).toBe(false));
-  await act(() => first.result.current.send("Создай bus22"));
-  act(() => second.result.current.patch({ draft: "Моя правка" }));
+  await act(() => first.result.current.send(russianFixture("useServerConversation.sample11")));
+  act(() =>
+    second.result.current.patch({ draft: russianFixture("useServerConversation.sample12") }),
+  );
   await act(() => second.result.current.send());
   expect(second.result.current.error).toBeTruthy();
-  expect(second.result.current.conversation.draft).toBe("Моя правка");
+  expect(second.result.current.conversation.draft).toBe(
+    russianFixture("useServerConversation.sample13"),
+  );
   expect(second.result.current.conversation.turns).toHaveLength(2);
   expect(domain).toHaveBeenCalledTimes(1);
 });
@@ -244,7 +251,7 @@ it("restores a pending submission without invoking the provider again", async ()
   await waitFor(() => expect(first.result.current.busy).toBe(false));
   let sending: Promise<void>;
   act(() => {
-    sending = first.result.current.send("Создай bus22");
+    sending = first.result.current.send(russianFixture("useServerConversation.sample14"));
   });
   await waitFor(() => expect(domain).toHaveBeenCalledTimes(1));
   const restored = renderHook(() => useServerConversation());
@@ -265,14 +272,20 @@ it("keeps conversations independent and restores each unsent draft", async () =>
   mockAssistantFetch().mockResolvedValue(new Response(JSON.stringify(response)));
   const hook = renderHook(() => useServerConversation());
   await waitFor(() => expect(hook.result.current.busy).toBe(false));
-  await act(() => hook.result.current.send("Первый bus22"));
+  await act(() => hook.result.current.send(russianFixture("useServerConversation.sample15")));
   const id = hook.result.current.conversation.id;
-  act(() => hook.result.current.patch({ draft: "Правка первого" }));
-  await act(() => hook.result.current.newConversation({}, "Второй запрос"));
+  act(() => hook.result.current.patch({ draft: russianFixture("useServerConversation.sample16") }));
+  await act(() =>
+    hook.result.current.newConversation({}, russianFixture("useServerConversation.sample17")),
+  );
   expect(hook.result.current.conversation.turns).toHaveLength(0);
   await act(() => hook.result.current.select(id));
-  expect(hook.result.current.conversation.draft).toBe("Правка первого");
-  expect(hook.result.current.conversation.turns[0].text).toBe("Первый bus22");
+  expect(hook.result.current.conversation.draft).toBe(
+    russianFixture("useServerConversation.sample18"),
+  );
+  expect(hook.result.current.conversation.turns[0].text).toBe(
+    russianFixture("useServerConversation.sample19"),
+  );
 });
 
 it("clears visible history and ignores a late response after logout", async () => {
@@ -288,7 +301,7 @@ it("clears visible history and ignores a late response after logout", async () =
   await waitFor(() => expect(hook.result.current.busy).toBe(false));
   let sending: Promise<void>;
   act(() => {
-    sending = hook.result.current.send("Создай bus22");
+    sending = hook.result.current.send(russianFixture("useServerConversation.sample20"));
   });
   await waitFor(() => expect(hook.result.current.conversation.saved).toBe(true));
   act(() => clearTokens());
@@ -330,7 +343,7 @@ it("retains the dashboard task after failed preparation so a short name reply ca
           ...response,
           planningStatus: "FAILED",
           actions: [],
-          summary: "Не удалось подготовить изменения",
+          summary: russianFixture("useServerConversation.sample21"),
           clarification: null,
           task: { taskId: "failed-task", branchId: "failed-task", revision: 1, status: "FAILED" },
         }),
@@ -338,8 +351,8 @@ it("retains the dashboard task after failed preparation so a short name reply ca
   );
   const hook = renderHook(() => useServerConversation());
   await waitFor(() => expect(hook.result.current.busy).toBe(false));
-  await act(() => hook.result.current.send("Создай для этого автобуса дашборд"));
-  await act(() => hook.result.current.send("Назови Мой любимый трамвай"));
+  await act(() => hook.result.current.send(russianFixture("useServerConversation.sample22")));
+  await act(() => hook.result.current.send(russianFixture("useServerConversation.sample23")));
   const [url, init] = domain.mock.calls[1];
   expect(url).toBe("http://localhost:8080/ai-agent/plans/saved/clarifications");
   expect(JSON.parse(String(init?.body)).taskId).toBe("failed-task");

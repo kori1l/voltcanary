@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { TelemetryTemplatePanel } from "./TelemetryTemplatePanel";
 import { formatEnum } from "./deviceDetailsFormatting";
 import { Link } from "react-router-dom";
@@ -15,6 +16,7 @@ export function DeviceConfigurationPanel({
   registry: ReturnType<typeof useDeviceRegistryActions>;
   sourceToken: string | null;
 }) {
+  const { t } = useTranslation();
   const {
     dataSources,
     sensors,
@@ -60,46 +62,43 @@ export function DeviceConfigurationPanel({
       <TelemetryTemplatePanel sources={dataSources} onAssigned={() => loadRegistry()} />
       {dataSources[0] ? (
         <section className="panel">
-          <h2>Device variables</h2>
-          <p>
-            Calculate and store values from retained source fields, then use them in charts and
-            threshold alerts.
-          </p>
+          <h2>{t("devices.deviceVariables")}</h2>
+          <p>{t("devices.calculateAndStoreValuesFromRetainedSourceFieldsThenUse")}</p>
           <Link
             className="ghost-button button-link"
             to={`/devices/${dataSources[0].deviceId}/variables`}
           >
-            Configure variables for this device type
+            {t("devices.configureVariablesForThisDeviceType")}
           </Link>
         </section>
       ) : null}
       <section className="panel">
         <div className="section-header">
           <div>
-            <h2>Data sources</h2>
-            <p>Manage ingestion identities and source credentials.</p>
+            <h2>{t("devices.dataSources")}</h2>
+            <p>{t("devices.manageIngestionIdentitiesAndSourceCredentials")}</p>
           </div>
           <button className="ghost-button" type="button" onClick={() => void exportSourcesCsv()}>
-            Export CSV
+            {t("devices.exportCsv")}
           </button>
         </div>
         {lastSourceToken ? (
           <div className="success-message">
-            New source token: <code>{lastSourceToken}</code>
+            {t("devices.newSourceToken")} <code>{lastSourceToken}</code>
           </div>
         ) : null}
         <div className="form-stack registry-form">
           <div className="form-grid-three">
             <label>
-              External ID
+              {t("devices.externalId")}{" "}
               <input
                 value={dataSourceExternalId}
                 onChange={(event) => setDataSourceExternalId(event.target.value)}
-                placeholder="plug-001"
+                placeholder={t("devices.plug001")}
               />
             </label>
             <label>
-              Source type
+              {t("devices.sourceType")}{" "}
               <select
                 value={dataSourceType}
                 onChange={(event) => setDataSourceType(event.target.value)}
@@ -114,7 +113,7 @@ export function DeviceConfigurationPanel({
               </select>
             </label>
             <label>
-              Protocol
+              {t("devices.protocol")}{" "}
               <select
                 value={dataSourceProtocol}
                 onChange={(event) => setDataSourceProtocol(event.target.value)}
@@ -133,7 +132,7 @@ export function DeviceConfigurationPanel({
             onClick={() => void addDataSource()}
             disabled={isRegistryBusy || !dataSourceExternalId.trim()}
           >
-            Add source
+            {t("devices.addSource")}
           </button>
         </div>
         <div className="registry-list">
@@ -150,7 +149,7 @@ export function DeviceConfigurationPanel({
                   className="ghost-button button-link"
                   to={activationRoute(source.deviceId, source.id)}
                 >
-                  Open activation
+                  {t("devices.openActivation")}
                 </Link>
                 <SourceMappingLauncher sourceId={source.id} deviceId={source.deviceId} />
                 <button
@@ -159,7 +158,7 @@ export function DeviceConfigurationPanel({
                   onClick={() => void rotateSourceToken(source.id)}
                   disabled={isRegistryBusy}
                 >
-                  Rotate token
+                  {t("devices.rotateToken")}
                 </button>
                 <button
                   className="ghost-button"
@@ -167,7 +166,7 @@ export function DeviceConfigurationPanel({
                   onClick={() => void revokeSourceToken(source.id)}
                   disabled={isRegistryBusy}
                 >
-                  Revoke
+                  {t("devices.revoke")}
                 </button>
                 <button
                   className="ghost-button"
@@ -175,19 +174,19 @@ export function DeviceConfigurationPanel({
                   onClick={() => void disableSource(source.id)}
                   disabled={isRegistryBusy}
                 >
-                  Disable
+                  {t("devices.disable")}
                 </button>
               </div>
             </article>
           ))}
           {registry.registryLoaded && dataSources.length === 0 ? (
-            <div className="empty-state">No data sources configured.</div>
+            <div className="empty-state">{t("devices.noDataSourcesConfigured")}</div>
           ) : null}
         </div>
         <details className="advanced-yaml">
-          <summary>Import data sources CSV</summary>
+          <summary>{t("devices.importDataSourcesCsv")}</summary>
           <div className="form-stack">
-            <p className="muted-text">Header: externalId,sourceType,protocol</p>
+            <p className="muted-text">{t("devices.headerExternalidSourcetypeProtocol")}</p>
             <CsvImportPreview
               text={sourceCsvText}
               onChange={setSourceCsvText}
@@ -209,7 +208,7 @@ export function DeviceConfigurationPanel({
                 !inspectImportCsv(sourceCsvText, ["externalId", "sourceType", "protocol"]).valid
               }
             >
-              Import sources
+              {t("devices.importSources")}
             </button>
           </div>
         </details>
@@ -218,38 +217,38 @@ export function DeviceConfigurationPanel({
       <section className="panel">
         <div className="section-header">
           <div>
-            <h2>Sensors</h2>
-            <p>Map physical sensors to telemetry metrics.</p>
+            <h2>{t("devices.sensors")}</h2>
+            <p>{t("devices.mapPhysicalSensorsToTelemetryMetrics")}</p>
           </div>
         </div>
         <div className="form-stack registry-form">
           <div className="form-grid-two">
             <label>
-              Name
+              {t("design.name")}{" "}
               <input
                 value={sensorName}
                 onChange={(event) => setSensorName(event.target.value)}
-                placeholder="Main power clamp"
+                placeholder={t("devices.mainPowerClamp")}
               />
             </label>
             <label>
-              Type
+              {t("devices.type")}{" "}
               <input
                 value={sensorType}
                 onChange={(event) => setSensorType(event.target.value)}
-                placeholder="power"
+                placeholder={t("devices.power")}
               />
             </label>
             <label>
-              Unit
+              {t("devices.unit")}{" "}
               <input
                 value={sensorUnit}
                 onChange={(event) => setSensorUnit(event.target.value)}
-                placeholder="W"
+                placeholder={t("devices.w")}
               />
             </label>
             <label>
-              Metric mapping
+              {t("devices.metricMapping")}{" "}
               <input
                 list="sensor-metric-options"
                 value={sensorMetricMapping}
@@ -260,7 +259,7 @@ export function DeviceConfigurationPanel({
                   );
                   if (metric) setSensorUnit(metric.unit);
                 }}
-                placeholder="activePowerW"
+                placeholder={t("devices.activepowerw")}
               />
               <datalist id="sensor-metric-options">
                 {DEFAULT_METRIC_DEFINITIONS.map((metric) => (
@@ -269,15 +268,13 @@ export function DeviceConfigurationPanel({
                   </option>
                 ))}
               </datalist>
-              <small>
-                Choosing a known metric fills its unit. Custom mappings remain supported.
-              </small>
+              <small>{t("devices.choosingAKnownMetricFillsItsUnitCustomMappingsRemain")}</small>
             </label>
           </div>
           <details>
-            <summary>Advanced sensor metadata</summary>
+            <summary>{t("devices.advancedSensorMetadata")}</summary>
             <label>
-              Metadata JSON
+              {t("devices.metadataJson")}{" "}
               <textarea
                 className="small-textarea"
                 value={sensorMetadataText}
@@ -291,7 +288,7 @@ export function DeviceConfigurationPanel({
             onClick={() => void addSensor()}
             disabled={isRegistryBusy || !sensorName.trim() || !sensorType.trim()}
           >
-            Add sensor
+            {t("devices.addSensor")}
           </button>
         </div>
         <div className="registry-list">
@@ -300,7 +297,7 @@ export function DeviceConfigurationPanel({
               <div>
                 <strong>{sensor.name}</strong>
                 <span>
-                  {sensor.type} - {sensor.metricMapping ?? "No metric"}{" "}
+                  {sensor.type} - {sensor.metricMapping ?? t("devices.noMetric")}{" "}
                   {sensor.unit ? `(${sensor.unit})` : ""}
                 </span>
               </div>
@@ -310,12 +307,12 @@ export function DeviceConfigurationPanel({
                 onClick={() => void removeSensor(sensor.id)}
                 disabled={isRegistryBusy}
               >
-                Delete
+                {t("devices.delete")}
               </button>
             </article>
           ))}
           {registry.registryLoaded && sensors.length === 0 ? (
-            <div className="empty-state">No sensors configured.</div>
+            <div className="empty-state">{t("devices.noSensorsConfigured")}</div>
           ) : null}
         </div>
       </section>
@@ -323,8 +320,8 @@ export function DeviceConfigurationPanel({
       <section className="panel">
         <div className="section-header">
           <div>
-            <h2>Analytics config</h2>
-            <p>Device-specific analytics settings.</p>
+            <h2>{t("devices.analyticsConfig")}</h2>
+            <p>{t("devices.deviceSpecificAnalyticsSettings")}</p>
           </div>
           <label className="inline-toggle">
             <input
@@ -337,8 +334,8 @@ export function DeviceConfigurationPanel({
                   config: current?.config ?? {},
                 }))
               }
-            />
-            Enabled
+            />{" "}
+            {t("devices.enabled")}
           </label>
         </div>
         <AnalyticsConfigurationFields
@@ -352,7 +349,7 @@ export function DeviceConfigurationPanel({
             onClick={() => void saveAnalyticsConfig()}
             disabled={isRegistryBusy || !analyticsConfig}
           >
-            Save analytics config
+            {t("devices.saveAnalyticsConfig")}
           </button>
         </div>
       </section>

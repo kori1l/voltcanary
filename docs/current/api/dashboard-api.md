@@ -335,7 +335,7 @@ retain their contracts. Numeric panel width/height use the same column/row units
 
 Widget manifest sizeConstraints now allow one column and one row on every
 profile. These are resize minima; the console maintains separate, useful
-insertion defaults. Placement validation continues to accept 1–100 rows.
+insertion defaults. Placement validation continues to accept 1â€“100 rows.
 
 ### Prediction presentation settings
 

@@ -1,7 +1,10 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.i18n.AssistantLanguage;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import java.util.Map;
 import java.util.UUID;
@@ -115,7 +118,7 @@ public class CreationTaskPlanning {
                 context.context().containsKey("name") &&
                 plan.actions().isEmpty() &&
                 plan.explanation() != null &&
-                plan.explanation().matches("(?isu).*(как назвать|укажите имя|device name).*")
+                plan.explanation().matches(AssistantLanguage.PATTERN_DEVICE_NAME_QUESTION.value())
             ) {
                 context = withContext(
                     context,
@@ -132,21 +135,23 @@ public class CreationTaskPlanning {
                 "DASHBOARD".equals(input.get("taskKind")) &&
                 TaskConversationMemory.asksKnown(plan.clarification(), context.context())
             ) {
-                plan = new AgentPlan(
-                    plan.id(),
-                    plan.userId(),
-                    plan.userMessage(),
-                    "Не удалось подготовить изменения",
-                    "Не удалось завершить подготовку. Уже указанные значения сохранены; повторно вводить их не нужно.",
-                    plan.safetyNotes(),
-                    java.util.List.of(),
-                    plan.createdAt(),
-                    plan.providerType(),
-                    plan.providerName(),
-                    plan.modelId(),
-                    plan.providerId(),
-                    plan.modelConfigId(),
-                    plan.fallbackUsed()
+                plan = PlanningFailure.PREPARATION_FAILED.mark(
+                    new AgentPlan(
+                        plan.id(),
+                        plan.userId(),
+                        plan.userMessage(),
+                        AssistantMessages.UNABLE_TO_PREPARE_CHANGES.text(),
+                        AssistantMessages.UNABLE_TO_FINISH_PREPARATION_SUPPLIED_VALUES_HAVE_BEEN_PRESERVED.text(),
+                        plan.safetyNotes(),
+                        java.util.List.of(),
+                        plan.createdAt(),
+                        plan.providerType(),
+                        plan.providerName(),
+                        plan.modelId(),
+                        plan.providerId(),
+                        plan.modelConfigId(),
+                        plan.fallbackUsed()
+                    )
                 );
                 break;
             }
@@ -311,24 +316,26 @@ public class CreationTaskPlanning {
                 );
                 context = withContext(context, repair);
                 if (attempt >= 2) {
-                    plan = new AgentPlan(
-                        plan.id(),
-                        plan.userId(),
-                        plan.userMessage(),
-                        "Не удалось подготовить изменения",
-                        "Не удалось подобрать совместимые настройки после повторных попыток. Название и запрос сохранены." +
-                            (context.context().containsKey("previousDashboardIntent")
-                                ? " Предыдущий вариант доступен в истории."
-                                : " Можно повторить запрос."),
-                        plan.safetyNotes(),
-                        java.util.List.of(),
-                        plan.createdAt(),
-                        plan.providerType(),
-                        plan.providerName(),
-                        plan.modelId(),
-                        plan.providerId(),
-                        plan.modelConfigId(),
-                        plan.fallbackUsed()
+                    plan = PlanningFailure.PREPARATION_FAILED.mark(
+                        new AgentPlan(
+                            plan.id(),
+                            plan.userId(),
+                            plan.userMessage(),
+                            AssistantMessages.UNABLE_TO_PREPARE_CHANGES.text(),
+                            AssistantMessages.UNABLE_TO_SELECT_COMPATIBLE_SETTINGS_AFTER_REPEATED_ATTEMPTS_THE.text() +
+                                (context.context().containsKey("previousDashboardIntent")
+                                    ? AssistantMessages.THE_PREVIOUS_VERSION_IS_AVAILABLE_IN_HISTORY.text()
+                                    : AssistantMessages.YOU_CAN_RETRY_THE_REQUEST.text()),
+                            plan.safetyNotes(),
+                            java.util.List.of(),
+                            plan.createdAt(),
+                            plan.providerType(),
+                            plan.providerName(),
+                            plan.modelId(),
+                            plan.providerId(),
+                            plan.modelConfigId(),
+                            plan.fallbackUsed()
+                        )
                     );
                     break;
                 }

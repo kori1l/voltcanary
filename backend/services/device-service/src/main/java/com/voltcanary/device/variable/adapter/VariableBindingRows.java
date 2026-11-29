@@ -13,18 +13,9 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class VariableBindingRows {
-
-    public record Source(
-        UUID accountId,
-        UUID deviceId,
-        UUID sourceId,
-        String externalId,
-        String deviceType,
-        String sourceType,
-        String mappingJson,
-        boolean active
-    ) {}
+public class VariableBindingRows
+    implements com.voltcanary.device.variable.port.VariableBindingAccess
+{
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -91,6 +82,49 @@ public class VariableBindingRows {
             return mapper.readValue(json, new TypeReference<Map<String, String>>() {});
         } catch (Exception failure) {
             throw new IllegalStateException("Invalid variable input paths", failure);
+        }
+    }
+
+    @Override
+    public void save(UUID actor, VariableBinding binding, boolean insert) {
+        String inputPaths;
+        try {
+            inputPaths = mapper.writeValueAsString(binding.inputPaths());
+        } catch (Exception failure) {
+            throw new IllegalArgumentException("Invalid binding", failure);
+        }
+        var now = java.sql.Timestamp.from(java.time.Instant.now());
+        if (insert) {
+            jdbc.update(
+                """
+                insert into source_variable_bindings
+                (data_source_id,variable_id,revision,version,input_paths_json,enabled,inherited,updated_by,updated_at)
+                values(?,?,?,1,?,?,?,?,?)
+                """,
+                binding.dataSourceId(),
+                binding.variableId(),
+                binding.revision(),
+                inputPaths,
+                binding.enabled(),
+                binding.inherited(),
+                actor,
+                now
+            );
+        } else {
+            jdbc.update(
+                """
+                update source_variable_bindings set revision=?,version=version+1,input_paths_json=?,
+                enabled=?,inherited=?,updated_by=?,updated_at=? where data_source_id=? and variable_id=?
+                """,
+                binding.revision(),
+                inputPaths,
+                binding.enabled(),
+                binding.inherited(),
+                actor,
+                now,
+                binding.dataSourceId(),
+                binding.variableId()
+            );
         }
     }
 }

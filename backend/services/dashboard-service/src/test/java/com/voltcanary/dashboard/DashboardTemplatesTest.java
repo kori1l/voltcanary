@@ -5,10 +5,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.controller.DashboardTemplateController;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.query.QueryTimeResolver;
-import com.voltcanary.dashboard.query.QueryTypes;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import com.voltcanary.dashboard.templates.DashboardTaskTemplates;
 import java.time.Duration;

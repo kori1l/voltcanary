@@ -1,3 +1,6 @@
+import { t } from "../i18n";
+
+import { useTranslation } from "react-i18next";
 import { TimezoneNote } from "../components/TimeDisplay";
 export interface MaintenanceDraft {
   title: string;
@@ -18,7 +21,15 @@ export function validMaintenanceInterval(start: string, end: string) {
 export function maintenanceImpact(
   draft: Pick<MaintenanceDraft, "suppressAlerts" | "excludeFromAnalytics" | "excludeFromMl">,
 ) {
-  return `${draft.suppressAlerts ? "Alerts suppressed" : "Alerts remain enabled"}; ${draft.excludeFromAnalytics ? "samples excluded from analytics" : "samples included in analytics"}; ${draft.excludeFromMl ? "samples excluded from ML" : "samples included in ML"}. Applies only to selected devices and this interval.`;
+  return t("maintenance.valueValueValueAppliesOnlyToSelectedDevicesAnd", {
+    value0: draft.suppressAlerts
+      ? t("maintenance.alertsSuppressed")
+      : t("maintenance.alertsRemainEnabled"),
+    value1: draft.excludeFromAnalytics
+      ? "samples excluded from analytics"
+      : "samples included in analytics",
+    value2: draft.excludeFromMl ? "samples excluded from ML" : "samples included in ML",
+  });
 }
 export function MaintenanceFields({
   draft,
@@ -27,13 +38,14 @@ export function MaintenanceFields({
   draft: MaintenanceDraft;
   onChange: (update: Partial<MaintenanceDraft>) => void;
 }) {
+  const { t } = useTranslation();
   const valid = validMaintenanceInterval(draft.startAt, draft.endAt);
   return (
     <div className="form-stack">
       <TimezoneNote />
       <div className="form-grid-two">
         <label>
-          Title
+          {t("features.title")}{" "}
           <input
             required
             value={draft.title}
@@ -41,14 +53,14 @@ export function MaintenanceFields({
           />
         </label>
         <label>
-          Description
+          {t("features.description")}{" "}
           <input
             value={draft.description}
             onChange={(event) => onChange({ description: event.target.value })}
           />
         </label>
         <label>
-          Start
+          {t("devices.start")}{" "}
           <input
             type="datetime-local"
             step="1"
@@ -58,7 +70,7 @@ export function MaintenanceFields({
           />
         </label>
         <label>
-          End
+          {t("features.end")}{" "}
           <input
             type="datetime-local"
             step="1"
@@ -71,15 +83,15 @@ export function MaintenanceFields({
       </div>
       {!valid ? (
         <p className="error-message" role="alert">
-          Maintenance end must be after start.
+          {t("maintenance.maintenanceEndMustBeAfterStart")}
         </p>
       ) : Date.parse(draft.startAt) < Date.now() ? (
         <p className="status-note">
-          This interval starts in the past. Review the dates before saving.
+          {t("maintenance.thisIntervalStartsInThePastReviewTheDatesBefore")}
         </p>
       ) : null}
       <fieldset>
-        <legend>Downstream impact</legend>
+        <legend>{t("maintenance.downstreamImpact")}</legend>
         {(
           [
             ["suppressAlerts", "Suppress alerts"],

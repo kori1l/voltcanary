@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import {
   nativeDataApi,
@@ -9,6 +10,7 @@ import {
 import { displayLiteral } from "./nativeDocuments";
 
 export function NativeHistoryPane({ id, shared }: { id: string; shared?: SharedTableContext }) {
+  const { t } = useTranslation();
   const [generations, setGenerations] = useState<HistoryGeneration[]>([]);
   const [after, setAfter] = useState<string | null>(null);
   const [next, setNext] = useState<string | null>(null);
@@ -78,15 +80,15 @@ export function NativeHistoryPane({ id, shared }: { id: string; shared?: SharedT
     setRequest({ version: cut, cursor });
   }
   return (
-    <section className="panel form-stack" aria-label="Table history">
-      <h2>Table history</h2>
+    <section className="panel form-stack" aria-label={t("features.tableHistory")}>
+      <h2>{t("features.tableHistory")}</h2>
       {error ? <p role="alert">{error}</p> : null}
-      {!loaded && !error ? <p role="status">Loading history…</p> : null}
-      {loaded && !generations.length ? <p>No captured history for this table.</p> : null}
+      {!loaded && !error ? <p role="status">{t("features.loadingHistory")}</p> : null}
+      {loaded && !generations.length ? <p>{t("features.noCapturedHistoryForThisTable")}</p> : null}
       {generations.length ? (
         <div className="action-row">
           <label>
-            Generation
+            {t("features.generation2")}{" "}
             <select
               value={generation}
               onChange={(event) => {
@@ -100,11 +102,18 @@ export function NativeHistoryPane({ id, shared }: { id: string; shared?: SharedT
                 setVersion(item ? String(item.firstDataVersion) : "");
               }}
             >
-              <option value="">Select generation</option>
+              <option value="">{t("features.selectGeneration")}</option>
               {generations.map((item) => (
                 <option key={item.generation} value={item.generation}>
-                  Schema {item.schemaRevision}, versions {item.firstDataVersion}–
-                  {item.lastDataVersion} ({item.status.toLowerCase()})
+                  <Trans
+                    i18nKey="features.schemaVersions"
+                    values={{
+                      value0: item.schemaRevision,
+                      value1: item.firstDataVersion,
+                      value2: item.lastDataVersion,
+                      value3: item.status.toLowerCase(),
+                    }}
+                  />
                 </option>
               ))}
             </select>
@@ -116,7 +125,7 @@ export function NativeHistoryPane({ id, shared }: { id: string; shared?: SharedT
               disabled={next === after}
               onClick={() => setAfter(next)}
             >
-              Load more generations
+              {t("features.loadMoreGenerations")}
             </button>
           ) : null}
         </div>
@@ -137,7 +146,7 @@ export function NativeHistoryPane({ id, shared }: { id: string; shared?: SharedT
           }}
         >
           <label>
-            Data version
+            {t("features.dataVersion")}{" "}
             <input
               type="number"
               required
@@ -149,14 +158,23 @@ export function NativeHistoryPane({ id, shared }: { id: string; shared?: SharedT
             />
           </label>
           <button className="primary-button" type="submit">
-            Read history
+            {t("features.readHistory")}
           </button>
         </form>
       ) : null}
-      {request && !page && !error ? <p role="status">Reading version {request.version}…</p> : null}
+      {request && !page && !error ? (
+        <p role="status">
+          <Trans i18nKey="features.readingVersion2" values={{ value0: request.version }} />
+        </p>
+      ) : null}
       {schema && page && request ? (
         <>
-          <p role="status">Data version {page.readManifest.dataVersion}</p>
+          <p role="status">
+            <Trans
+              i18nKey="features.dataVersion2"
+              values={{ value0: page.readManifest.dataVersion }}
+            />
+          </p>
           {page.rows.length ? (
             <div className="native-table-scroll">
               <table>
@@ -181,7 +199,7 @@ export function NativeHistoryPane({ id, shared }: { id: string; shared?: SharedT
               </table>
             </div>
           ) : (
-            <p>No records at this version.</p>
+            <p>{t("features.noRecordsAtThisVersion")}</p>
           )}
           {page.nextCursor ? (
             <button
@@ -189,7 +207,7 @@ export function NativeHistoryPane({ id, shared }: { id: string; shared?: SharedT
               className="ghost-button"
               onClick={() => openPage(request.version, page.nextCursor)}
             >
-              Next history page
+              {t("features.nextHistoryPage")}
             </button>
           ) : null}
         </>

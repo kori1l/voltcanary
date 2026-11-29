@@ -119,7 +119,7 @@ public class TelemetryMeasurementRepository {
 
     public Optional<Instant> latestTimestamp(UUID deviceId) {
         List<Instant> timestamps = jdbcTemplate.query(
-            "select max(recorded_at) as recorded_at from telemetry.measurements where device_id = ?",
+            "select recorded_at from telemetry.measurements where device_id = ? order by recorded_at desc limit 1",
             (rs, rowNum) -> toInstant(rs, "recorded_at"),
             deviceId
         );

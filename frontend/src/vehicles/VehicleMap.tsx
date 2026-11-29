@@ -1,3 +1,5 @@
+import i18n from "../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { VehicleCurrentSpeed } from "./VehicleCurrentSpeed";
 import { PositionFieldDetails } from "./PositionFieldDetails";
 import { useEffect, useRef, useState } from "react";
@@ -31,6 +33,7 @@ export function VehicleMap({
   showDetails?: boolean;
   showNotices?: boolean;
 }) {
+  const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null),
     map = useRef<LibreMap | null>(null),
     marker = useRef<Marker | null>(null);
@@ -68,7 +71,7 @@ export function VehicleMap({
         map.current = instance;
         instance.addControl(new lib.NavigationControl({ showCompass: false }), "top-right");
         instance.on("error", () => {
-          if (!disposed) setError("Map unavailable. GPS measurements remain available below.");
+          if (!disposed) setError(t("vehicles.mapUnavailableGpsMeasurementsRemainAvailableBelow"));
         });
         instance.on("dragstart", (event) => {
           if (event.originalEvent) setFollow(false);
@@ -81,7 +84,7 @@ export function VehicleMap({
           const arrow = document.createElement("div");
           arrow.className = "vehicle-marker";
           arrow.textContent = "▲";
-          arrow.setAttribute("aria-label", "Vehicle position");
+          arrow.setAttribute("aria-label", t("vehicles.vehiclePosition"));
           if (current.current?.latest.position)
             marker.current = new lib.Marker({ element: arrow, rotationAlignment: "map" })
               .setLngLat([point.longitude, point.latitude])
@@ -136,7 +139,7 @@ export function VehicleMap({
         observer.observe(container.current);
       })
       .catch(() => {
-        if (!disposed) setError("Map unavailable. GPS measurements remain available below.");
+        if (!disposed) setError(t("vehicles.mapUnavailableGpsMeasurementsRemainAvailableBelow"));
       });
     return () => {
       disposed = true;
@@ -172,7 +175,7 @@ export function VehicleMap({
   return (
     <section
       className={`vehicle-map-view${compact ? " vehicle-map-view-compact" : ""}`}
-      aria-label="Vehicle movement map"
+      aria-label={t("vehicles.vehicleMovementMap")}
     >
       {hasMap ? (
         <>
@@ -183,21 +186,16 @@ export function VehicleMap({
                 type="checkbox"
                 checked={follow}
                 onChange={(event) => setFollow(event.target.checked)}
-              />
-              Follow vehicle
+              />{" "}
+              {t("vehicles.followVehicle")}
             </label>
           ) : null}
         </>
       ) : (
-        <p role="status">
-          Waiting for GPS measurements. Start the vehicle simulator in Demo Tools.
-        </p>
+        <p role="status">{t("vehicles.waitingForGpsMeasurementsStartTheVehicleSimulatorInDemo")}</p>
       )}
       {zoneEditing && !hasPosition ? (
-        <p role="status">
-          No GPS position. Select a zone centre on the map; the map centre is not a vehicle
-          observation.
-        </p>
+        <p role="status">{t("vehicles.noGpsPositionSelectAZoneCentreOnTheMap")}</p>
       ) : null}
       {error ? (
         <p role="alert">
@@ -207,14 +205,16 @@ export function VehicleMap({
             className="ghost-button"
             onClick={() => setRetry((value) => value + 1)}
           >
-            Retry map
+            {t("vehicles.retryMap")}
           </button>
         </p>
       ) : null}
       {position && showDetails ? (
         <div className="vehicle-position-summary" aria-live="polite">
           <span>
-            {evidence?.latest.freshness === "STALE" ? "Stale position" : "Recorded position"}
+            {evidence?.latest.freshness === "STALE"
+              ? t("vehicles.stalePosition")
+              : t("vehicles.recordedPosition")}
           </span>
           {visibleFields === undefined && !Object.keys(position.fields ?? {}).length ? (
             <>
@@ -225,20 +225,22 @@ export function VehicleMap({
             </>
           ) : null}
           <time dateTime={position.recordedAt}>
-            {new Date(position.recordedAt).toLocaleString()}
+            {new Date(position.recordedAt).toLocaleString(i18n.resolvedLanguage)}
           </time>
         </div>
       ) : null}
       {showNotices && position && stale ? (
         <p role="status">
-          Текущая скорость недоступна. Последние измерения устарели —{" "}
-          {new Date(position.recordedAt).toLocaleString()}.
+          <Trans
+            i18nKey="vehicles.currentSpeedUnavailableLatestMeasurementsAreStale2"
+            values={{ value0: new Date(position.recordedAt).toLocaleString(i18n.resolvedLanguage) }}
+          />
         </p>
       ) : null}
       {position && showDetails ? (
         compact ? (
           <details className="vehicle-map-details">
-            <summary>Данные GPS и рейса</summary>
+            <summary>{t("vehicles.gpsAndTripData")}</summary>
             <PositionFieldDetails point={position} visibleFields={visibleFields} stale={stale} />
           </details>
         ) : (
@@ -246,7 +248,7 @@ export function VehicleMap({
         )
       ) : null}
       {showNotices && evidence?.history.truncated ? (
-        <p role="status">Latest 1000 points shown. Narrow the period to see the complete trail.</p>
+        <p role="status">{t("vehicles.latest1000PointsShownNarrowThePeriodToSeeThe")}</p>
       ) : null}
     </section>
   );

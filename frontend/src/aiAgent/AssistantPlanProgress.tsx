@@ -1,34 +1,42 @@
+import {
+  PlanStatus,
+  StepStatus,
+  terminalPlanStatuses,
+  type ControlAction,
+} from "./assistantStates";
+import type { MessageKey } from "../i18n";
+import { useTranslation } from "react-i18next";
 import type { OrchestrationProgress } from "./conversationApi";
 
-const labels: Record<string, string> = {
-  READY: "Готов к подготовке",
-  BLOCKED: "Ожидает предыдущего шага",
-  PREPARING: "Подготовка",
-  WAITING_INPUT: "Нужен ответ",
-  WAITING_CONFIRMATION: "Ожидает подтверждения",
-  WAITING_DATA: "Ожидает данных",
-  EXECUTING: "Выполняется",
-  SUCCEEDED: "Выполнен",
-  FAILED: "Не выполнен",
-  UNKNOWN: "Результат уточняется",
-  CANCELLED: "Отменён",
-  SUPERSEDED: "Заменён новым шагом",
+const labels: Record<StepStatus, MessageKey> = {
+  READY: "aiAgent.readyForPreparation",
+  BLOCKED: "aiAgent.waitingForThePreviousStep",
+  PREPARING: "aiAgent.preparing",
+  WAITING_INPUT: "aiAgent.answerRequired",
+  WAITING_CONFIRMATION: "aiAgent.waitingForConfirmation",
+  WAITING_DATA: "aiAgent.waitingForData",
+  EXECUTING: "aiAgent.running",
+  SUCCEEDED: "aiAgent.succeeded",
+  FAILED: "aiAgent.failed",
+  UNKNOWN: "aiAgent.checkingOutcome",
+  CANCELLED: "aiAgent.cancelled",
+  SUPERSEDED: "aiAgent.supersededByANewStep",
 };
-const intents: Record<string, string> = {
-  CREATE_DEVICE: "Создание устройства",
-  CREATE_DASHBOARD: "Подготовка дашборда",
-  UPDATE_DASHBOARD_DRAFT: "Изменение черновика дашборда",
-  CREATE_DATA_SOURCE: "Подключение источника",
-  CREATE_SIMULATOR_CONFIG: "Настройка симулятора",
-  VALIDATE_SIMULATOR_YAML: "Проверка конфигурации",
-  CREATE_ALERT_RULE: "Создание правила",
-  UPDATE_ALERT_RULE: "Изменение правила",
-  TEST_ALERT_RULE: "Проверка правила",
-  EXPLAIN_ALERT: "Объяснение оповещения",
-  OPEN_TELEMETRY_WINDOW: "Просмотр телеметрии",
-  CREATE_DEMO_DEVICE: "Создание демо-устройства",
-  START_SIMULATION: "Запуск симуляции",
-  STOP_SIMULATION: "Остановка симуляции",
+const intents: Partial<Record<string, MessageKey>> = {
+  CREATE_DEVICE: "aiAgent.creatingDevice",
+  CREATE_DASHBOARD: "aiAgent.preparingDashboard",
+  UPDATE_DASHBOARD_DRAFT: "aiAgent.updatingDashboardDraft",
+  CREATE_DATA_SOURCE: "aiAgent.connectingSource",
+  CREATE_SIMULATOR_CONFIG: "aiAgent.configuringSimulator",
+  VALIDATE_SIMULATOR_YAML: "aiAgent.validatingConfiguration",
+  CREATE_ALERT_RULE: "aiAgent.creatingRule",
+  UPDATE_ALERT_RULE: "aiAgent.updatingRule",
+  TEST_ALERT_RULE: "aiAgent.testingRule",
+  EXPLAIN_ALERT: "aiAgent.explainingAlert",
+  OPEN_TELEMETRY_WINDOW: "aiAgent.viewingTelemetry",
+  CREATE_DEMO_DEVICE: "aiAgent.creatingDemoDevice",
+  START_SIMULATION: "aiAgent.startingSimulation",
+  STOP_SIMULATION: "aiAgent.stoppingSimulation",
 };
 export function AssistantPlanProgress({
   plan,
@@ -38,33 +46,34 @@ export function AssistantPlanProgress({
 }: {
   plan: OrchestrationProgress;
   busy: boolean;
-  onControl: (action: "CANCEL" | "RETRY" | "RESUME", stepId?: string | null) => void;
+  onControl: (action: ControlAction, stepId?: string | null) => void;
   onContinue?: (stepId: string) => void;
 }) {
-  const terminal = ["SUCCEEDED", "CANCELLED", "EXPIRED"].includes(plan.status);
+  const { t } = useTranslation();
+  const terminal = terminalPlanStatuses.has(plan.status);
   return (
-    <section aria-label="План действий" className="assistant-plan-progress">
-      <strong>План действий</strong>
+    <section aria-label={t("aiAgent.actionPlan")} className="assistant-plan-progress">
+      <strong>{t("aiAgent.actionPlan")}</strong>
       <ol>
         {plan.steps.map((step) => (
           <li key={step.stepId}>
             <span>
-              {intents[step.intentId] ?? "Действие"}: {labels[step.status] ?? step.status}
+              {t(intents[step.intentId] ?? "aiAgent.action")}: {t(labels[step.status])}
             </span>
             {step.diagnostic ? <p role="status">{step.diagnostic.message}</p> : null}
-            {onContinue && plan.status === "ACTIVE" && step.status === "READY" ? (
+            {onContinue && plan.status === PlanStatus.ACTIVE && step.status === StepStatus.READY ? (
               <button type="button" disabled={busy} onClick={() => onContinue(step.stepId)}>
-                Продолжить подготовку
+                {t("aiAgent.continuePreparation")}
               </button>
             ) : null}
-            {!terminal && step.status === "FAILED" ? (
+            {!terminal && step.status === StepStatus.FAILED ? (
               <button type="button" disabled={busy} onClick={() => onControl("RETRY", step.stepId)}>
-                Разрешить повторную подготовку
+                {t("aiAgent.allowPreparationRetry")}
               </button>
             ) : null}
-            {step.status === "UNKNOWN" && plan.status !== "EXPIRED" ? (
+            {step.status === StepStatus.UNKNOWN && plan.status !== PlanStatus.EXPIRED ? (
               <button type="button" disabled={busy} onClick={() => onControl("RETRY", step.stepId)}>
-                Проверить результат выполнения
+                {t("aiAgent.checkExecutionResult")}
               </button>
             ) : null}
           </li>
@@ -72,11 +81,11 @@ export function AssistantPlanProgress({
       </ol>
       {!terminal ? (
         <button type="button" onClick={() => onControl("CANCEL")}>
-          Отменить план
+          {t("aiAgent.cancelPlan")}
         </button>
       ) : null}
-      {plan.status === "CANCELLED" ? (
-        <p>Выполненные действия сохранены. Для новой работы начните новый план.</p>
+      {plan.status === PlanStatus.CANCELLED ? (
+        <p>{t("aiAgent.completedActionsHaveBeenPreservedStartANewPlanFor")}</p>
       ) : null}
     </section>
   );

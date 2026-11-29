@@ -12,7 +12,8 @@ public record InternalDataSourceResponse(
     String status,
     String tokenPrefix,
     String tokenHash,
-    java.util.Map<String, Object> mapping
+    java.util.Map<String, Object> mapping,
+    long configVersion
 ) {
     public InternalDataSourceResponse(
         UUID accountId,
@@ -35,7 +36,8 @@ public record InternalDataSourceResponse(
             status,
             tokenPrefix,
             tokenHash,
-            java.util.Map.of()
+            java.util.Map.of(),
+            0L
         );
     }
 }

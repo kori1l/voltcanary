@@ -1,13 +1,18 @@
+import { t } from "../../../i18n";
 import { MetricDefinition, MetricThreshold } from "./telemetry.types";
 
 export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
   {
     id: "activePowerW",
     key: "activePowerW",
-    name: "Active power",
+    get name() {
+      return t("devices.activePower");
+    },
     unit: "W",
     kind: "gauge",
-    description: "Current device power draw.",
+    get description() {
+      return t("features.currentDevicePowerDraw");
+    },
     defaultVisible: true,
     order: 10,
   },
@@ -17,7 +22,9 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
     name: "Voltage",
     unit: "V",
     kind: "gauge",
-    description: "Input voltage reported by the device.",
+    get description() {
+      return t("features.inputVoltageReportedByTheDevice");
+    },
     defaultVisible: true,
     order: 20,
   },
@@ -27,7 +34,9 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
     name: "Current",
     unit: "A",
     kind: "gauge",
-    description: "Current derived from power and voltage.",
+    get description() {
+      return t("features.currentDerivedFromPowerAndVoltage");
+    },
     defaultVisible: true,
     order: 30,
   },
@@ -37,17 +46,23 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
     name: "Energy",
     unit: "Wh",
     kind: "accumulator",
-    description: "Accumulated energy consumption.",
+    get description() {
+      return t("features.accumulatedEnergyConsumption");
+    },
     defaultVisible: true,
     order: 40,
   },
   {
     id: "rssi",
     key: "rssi",
-    name: "Signal strength",
+    get name() {
+      return t("devices.signalStrength");
+    },
     unit: "dBm",
     kind: "signal",
-    description: "Telemetry radio or network signal strength.",
+    get description() {
+      return t("features.telemetryRadioOrNetworkSignalStrength");
+    },
     defaultVisible: false,
     order: 50,
   },
@@ -57,7 +72,9 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
     name: "Temperature",
     unit: "C",
     kind: "gauge",
-    description: "Device or asset temperature.",
+    get description() {
+      return t("features.deviceOrAssetTemperature");
+    },
     defaultVisible: false,
     order: 60,
   },
@@ -67,7 +84,9 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
     name: "Vibration",
     unit: "mm/s",
     kind: "gauge",
-    description: "Vibration velocity reported by rotating or moving assets.",
+    get description() {
+      return t("features.vibrationVelocityReportedByRotatingOrMovingAssets");
+    },
     defaultVisible: false,
     order: 70,
   },
@@ -77,17 +96,23 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
     name: "Runtime",
     unit: "h",
     kind: "accumulator",
-    description: "Accumulated powered or active runtime.",
+    get description() {
+      return t("features.accumulatedPoweredOrActiveRuntime");
+    },
     defaultVisible: false,
     order: 80,
   },
   {
     id: "powerFactor",
     key: "powerFactor",
-    name: "Power factor",
+    get name() {
+      return t("features.powerFactor");
+    },
     unit: "ratio",
     kind: "gauge",
-    description: "Ratio of real power to apparent power.",
+    get description() {
+      return t("features.ratioOfRealPowerToApparentPower");
+    },
     defaultVisible: false,
     order: 90,
   },
@@ -97,7 +122,9 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
     name: "Frequency",
     unit: "Hz",
     kind: "gauge",
-    description: "Input electrical frequency.",
+    get description() {
+      return t("features.inputElectricalFrequency");
+    },
     defaultVisible: false,
     order: 100,
   },

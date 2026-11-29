@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { CircleAlert, CircleCheck, HelpCircle, LoaderCircle } from "lucide-react";
 import type { SectionResource } from "../components/useSectionResource";
 
@@ -6,18 +7,19 @@ export function SimulatorStatusIcon({
 }: {
   resource: Pick<SectionResource<unknown>, "status" | "error" | "refreshing">;
 }) {
+  const { t } = useTranslation();
   const unavailable = ["error", "stale", "no-access"].includes(resource.status);
   const loading = resource.status === "loading" || resource.refreshing;
   const available = ["ready", "empty"].includes(resource.status) && !unavailable;
   const label = unavailable
     ? resource.status === "no-access"
-      ? "Simulator access unavailable"
-      : "Simulator unavailable"
+      ? t("simulation.simulatorAccessUnavailable")
+      : t("simulation.simulatorUnavailable")
     : loading
-      ? "Checking simulator"
+      ? t("simulation.checkingSimulator")
       : available
-        ? "Simulator available"
-        : "Simulator status not checked";
+        ? t("simulation.simulatorAvailable")
+        : t("simulation.simulatorStatusNotChecked");
   const Icon = unavailable
     ? CircleAlert
     : loading

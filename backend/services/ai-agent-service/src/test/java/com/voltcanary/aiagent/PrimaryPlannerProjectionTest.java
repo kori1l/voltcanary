@@ -18,6 +18,7 @@ import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.service.PrimaryPlannerGuide;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -308,7 +309,10 @@ class PrimaryPlannerProjectionTest {
         );
         var request = request().put(
             "message",
-            "Создай ещё один новый дашборд; прежний вариант сохрани."
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "PrimaryPlannerProjectionTest.sample1"
+            )
         );
         var review = request
             .withArray("resourceChoices")

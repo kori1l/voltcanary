@@ -21,13 +21,15 @@ it("recovers task status and reuses the cancellation key after a lost response",
     .mockResolvedValueOnce(cancelled);
   const user = userEvent.setup();
   render(<AssistantConsultations planId="plan" revision={5} />);
-  expect(await screen.findByText("Ожидает ответа")).toBeInTheDocument();
-  const button = screen.getByRole("button", { name: "Отменить консультацию" });
+  expect(await screen.findByText("Waiting for an answer")).toBeInTheDocument();
+  const button = screen.getByRole("button", { name: "Cancel consultation" });
   await user.click(button);
-  await screen.findByText(/Ответ на запрос отмены недоступен/);
+  await screen.findByText(
+    new RegExp("Cancellation response unavailable\\. Check the current status\\.", ""),
+  );
   await waitFor(() => expect(button).toBeEnabled());
   await user.click(button);
-  expect(await screen.findByText("Отменена")).toBeInTheDocument();
+  expect(await screen.findByText("Cancelled")).toBeInTheDocument();
   const calls = vi.mocked(cancelAssistantConsultation).mock.calls;
   expect(calls).toHaveLength(2);
   expect(calls[0]?.slice(0, 2)).toEqual(["plan", task]);

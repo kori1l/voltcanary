@@ -1,3 +1,5 @@
+import { t } from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useState } from "react";
 import { ChartLine, Hash, Table2, FileText, Plus, X, GripVertical, Search } from "lucide-react";
 import type { WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
@@ -10,99 +12,183 @@ const descriptions: Record<
   { name: string; detail: string; kind: "chart" | "number" | "table" | "note" }
 > = {
   "configured-records": {
-    name: "Table records",
-    detail: "Selected columns from a table in your account",
+    get name() {
+      return t("features.tableRecords");
+    },
+    get detail() {
+      return t("features.selectedColumnsFromATableInYourAccount");
+    },
     kind: "table",
   },
   "rule-window-result": {
-    name: "Saved rule result",
-    detail: "A finalized interval measure and its available observation references",
+    get name() {
+      return t("features.savedRuleResult");
+    },
+    get detail() {
+      return t("features.aFinalizedIntervalMeasureAndItsAvailableObservationReferences");
+    },
     kind: "number",
   },
   "vehicle-value": {
-    name: "Vehicle field",
-    detail: "Current speed, door state, next stop or another recorded field",
+    get name() {
+      return t("vehicles.vehicleField");
+    },
+    get detail() {
+      return t("features.currentSpeedDoorStateNextStopOrAnotherRecorded");
+    },
     kind: "number",
   },
   "vehicle-timeline": {
-    name: "Vehicle state history",
-    detail: "Timestamped door and journey observations",
+    get name() {
+      return t("features.vehicleStateHistory");
+    },
+    get detail() {
+      return t("features.timestampedDoorAndJourneyObservations");
+    },
     kind: "table",
   },
   "vehicle-map": {
-    name: "Vehicle map",
-    detail: "GPS position and movement trail of one automobile",
+    get name() {
+      return t("features.vehicleMap");
+    },
+    get detail() {
+      return t("features.gpsPositionAndMovementTrailOfOneAutomobile");
+    },
     kind: "chart",
   },
   "time-series": {
-    name: "Time series",
-    detail: "Power, temperature and sensor history",
+    get name() {
+      return t("features.timeSeries");
+    },
+    get detail() {
+      return t("features.powerTemperatureAndSensorHistory");
+    },
     kind: "chart",
   },
   "latest-value": {
-    name: "Current value",
-    detail: "The latest measurement and its unit",
+    get name() {
+      return t("features.currentValue");
+    },
+    get detail() {
+      return t("features.theLatestMeasurementAndItsUnit");
+    },
     kind: "number",
   },
   "metric-summary": {
-    name: "Statistic",
-    detail: "Average, minimum, maximum or percentile",
+    get name() {
+      return t("features.statistic");
+    },
+    get detail() {
+      return t("features.averageMinimumMaximumOrPercentile");
+    },
     kind: "number",
   },
   "fleet-count": {
-    name: "Equipment overview",
-    detail: "Equipment count and measurement freshness",
+    get name() {
+      return t("features.equipmentOverview");
+    },
+    get detail() {
+      return t("features.equipmentCountAndMeasurementFreshness");
+    },
     kind: "number",
   },
   "energy-period": {
-    name: "Energy consumption",
-    detail: "Covered consumption for a selected period",
+    get name() {
+      return t("features.energyConsumption");
+    },
+    get detail() {
+      return t("features.coveredConsumptionForASelectedPeriod");
+    },
     kind: "number",
   },
   "peak-and-ranking": {
-    name: "Energy ranking",
-    detail: "Compare equipment consumption and peaks",
+    get name() {
+      return t("features.energyRanking");
+    },
+    get detail() {
+      return t("features.compareEquipmentConsumptionAndPeaks");
+    },
     kind: "table",
   },
   "incident-list": {
-    name: "Incidents",
-    detail: "Active incidents or events in a period",
+    get name() {
+      return t("features.incidents");
+    },
+    get detail() {
+      return t("features.activeIncidentsOrEventsInAPeriod");
+    },
     kind: "table",
   },
   "maintenance-agenda": {
-    name: "Maintenance",
-    detail: "Scheduled work for your equipment",
+    get name() {
+      return t("app.maintenance2");
+    },
+    get detail() {
+      return t("features.scheduledWorkForYourEquipment");
+    },
     kind: "table",
   },
   "risk-list": {
-    name: "Risk evidence",
-    detail: "Recorded equipment risk assessments",
+    get name() {
+      return t("features.riskEvidence");
+    },
+    get detail() {
+      return t("features.recordedEquipmentRiskAssessments");
+    },
     kind: "table",
   },
   "quality-and-freshness": {
-    name: "Data quality",
-    detail: "Measurement age and quality indicators",
+    get name() {
+      return t("design.dataQuality");
+    },
+    get detail() {
+      return t("features.measurementAgeAndQualityIndicators");
+    },
     kind: "number",
   },
   "location-matrix": {
-    name: "Locations",
-    detail: "Equipment evidence grouped by location",
+    get name() {
+      return t("features.locations");
+    },
+    get detail() {
+      return t("features.equipmentEvidenceGroupedByLocation");
+    },
     kind: "table",
   },
   "prediction-evidence": {
-    name: "Predictions",
-    detail: "Recorded predictions and model evidence",
+    get name() {
+      return t("features.predictions");
+    },
+    get detail() {
+      return t("features.recordedPredictionsAndModelEvidence");
+    },
     kind: "table",
   },
-  "context-note": { name: "Note", detail: "Your own text or working instructions", kind: "note" },
+  "context-note": {
+    get name() {
+      return t("features.note");
+    },
+    get detail() {
+      return t("features.yourOwnTextOrWorkingInstructions");
+    },
+    kind: "note",
+  },
   "estimated-cost": {
-    name: "Estimated cost",
-    detail: "Energy costs with versioned tariffs",
+    get name() {
+      return t("features.estimatedCost");
+    },
+    get detail() {
+      return t("features.energyCostsWithVersionedTariffs");
+    },
     kind: "number",
   },
   "uptime-or-cycle": {
-    name: "Cycles and uptime",
-    detail: "Confirmed operating cycles and downtime",
+    get name() {
+      return t("features.cyclesAndUptime");
+    },
+    get detail() {
+      return t("features.confirmedOperatingCyclesAndDowntime");
+    },
     kind: "number",
   },
 };
@@ -121,6 +207,7 @@ export function DashboardWidgetPalette({
   onAdd: (type: string, visualization?: Visualization) => void;
   onDragType: (type: string | null, visualization?: Visualization) => void;
 }) {
+  const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const visible = manifests.filter((m) =>
     `${descriptions[m.type]?.name} ${descriptions[m.type]?.detail} ${m.title} ${m.type} ${widgetManifestVisualizations(
@@ -132,40 +219,37 @@ export function DashboardWidgetPalette({
       .includes(search.toLowerCase()),
   );
   return (
-    <aside className="dashboard-widget-palette" aria-label="Widget palette">
+    <aside className="dashboard-widget-palette" aria-label={t("features.widgetPalette")}>
       <header>
-        <h2>Widgets</h2>
+        <h2>{t("features.widgets2")}</h2>
         <button
           type="button"
           className="ghost-button"
-          aria-label="Close widget palette"
+          aria-label={t("features.closeWidgetPalette")}
           onClick={onClose}
         >
           <X size={18} />
         </button>
       </header>
-      <p>
-        Choose a diagram below to add it directly, or drag it onto the grid. Bind recorded
-        measurements in its settings.
-      </p>
+      <p>{t("features.chooseADiagramBelowToAddItDirectlyOrDrag")}</p>
       <label className="dashboard-palette-search">
         <Search size={16} />
         <input
-          aria-label="Search widgets"
+          aria-label={t("features.searchWidgets")}
           type="search"
-          placeholder="Search widgets…"
+          placeholder={t("features.searchWidgets2")}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
       </label>
       {limitReached ? (
-        <p role="status">24 widgets maximum. Remove a panel to add another.</p>
+        <p role="status">{t("features.24WidgetsMaximumRemoveAPanelToAddAnother")}</p>
       ) : null}
       <div className="dashboard-palette-cards">
         {visible.map((m) => {
           const description = descriptions[m.type] ?? {
             name: m.title,
-            detail: m.dependency ?? "Recorded equipment evidence",
+            detail: m.dependency ?? t("features.recordedEquipmentEvidence"),
             kind: "table",
           };
           const locked = disabled || limitReached || !m.supported;
@@ -216,12 +300,15 @@ export function DashboardWidgetPalette({
                 {!locked ? <GripVertical size={14} aria-hidden="true" /> : null}
               </div>
               <small>{description.detail}</small>
-              <div className="dashboard-palette-diagrams" aria-label="Compatible visualizations">
+              <div
+                className="dashboard-palette-diagrams"
+                aria-label={t("features.compatibleVisualizations")}
+              >
                 {widgetManifestVisualizations(m).map((kind) => (
                   <button
                     type="button"
                     key={kind}
-                    title={`Add ${visualizationLabels[kind]}`}
+                    title={t("features.addValue", { value0: visualizationLabels[kind] })}
                     aria-label={`Add ${visualizationLabels[kind]} — ${description.name}`}
                     disabled={locked}
                     draggable={!locked}
@@ -275,21 +362,24 @@ export function DashboardWidgetPalette({
                   type="button"
                   className="ghost-button"
                   disabled={locked}
-                  aria-label={`Add ${description.name}`}
+                  aria-label={t("features.addValue", { value0: description.name })}
                   onClick={() => onAdd(m.type)}
                 >
-                  <Plus size={14} /> Add
+                  <Plus size={14} /> {t("features.add")}
                 </button>
               ) : (
                 <small className="dashboard-palette-unavailable">
-                  Unavailable: {m.dependency ?? "Capability not installed"}
+                  <Trans
+                    i18nKey="features.unavailable2"
+                    values={{ value0: m.dependency ?? t("features.capabilityNotInstalled") }}
+                  />
                 </small>
               )}
             </div>
           );
         })}
       </div>
-      {!visible.length ? <p>No matching widgets.</p> : null}
+      {!visible.length ? <p>{t("features.noMatchingWidgets")}</p> : null}
     </aside>
   );
 }

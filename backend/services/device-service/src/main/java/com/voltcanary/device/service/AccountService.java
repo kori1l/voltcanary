@@ -20,6 +20,8 @@ public class AccountService {
     private final AccountRepository accountRepository;
     private final AccountProvisioning provisioning;
     private final AccountDeletionCleanupService accountDeletionCleanupService;
+    private final SourceRuntimeLifecycle sourceRuntimeLifecycle;
+    private final jakarta.persistence.EntityManager entities;
 
     @Transactional
     public Account currentAccount(AuthenticatedUser user) {
@@ -44,11 +46,24 @@ public class AccountService {
     }
 
     @Transactional
+    public Account lockActiveAccount(AuthenticatedUser user) {
+        currentAccount(user);
+        Account account = accountRepository.lockByUserId(user.id()).orElseThrow();
+        // The lookup may reuse an entity read before a concurrent status change.
+        entities.refresh(account);
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            throw new AccountInactiveException("Device account is " + account.getStatus().name().toLowerCase());
+        }
+        return account;
+    }
+
+    @Transactional
     public Account syncUser(UUID userId, String email, AccountStatus status) {
         Account account = accountRepository
-            .findByUserId(userId)
+            .lockByUserId(userId)
             .orElseGet(() -> createAccount(userId, email));
         Instant now = Instant.now();
+        AccountStatus previousStatus = account.getStatus();
         account.setStatus(status);
         account.setUpdatedAt(now);
         if (status == AccountStatus.DISABLED) {
@@ -60,7 +75,10 @@ public class AccountService {
             account.setDisabledAt(null);
             account.setDeletedAt(null);
         }
-        return accountRepository.save(account);
+        Account saved = accountRepository.saveAndFlush(account);
+        if (previousStatus != status) sourceRuntimeLifecycle.accountChanged(saved.getId());
+        else sourceRuntimeLifecycle.repairInactive(saved.getId(), status);
+        return saved;
     }
 
     @Transactional(readOnly = true)

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 export function RecommendationPanel({
   summary,
   possibleCause,
@@ -7,19 +8,20 @@ export function RecommendationPanel({
   possibleCause?: string;
   recommendedAction?: string;
 }) {
+  const { t } = useTranslation();
   return (
     <section className="analysis-panel recommendation-analysis">
-      <h3>Analysis</h3>
-      <p>{summary ?? "No analysis is available for the selected event."}</p>
+      <h3>{t("features.analysis")}</h3>
+      <p>{summary ?? t("features.noAnalysisIsAvailableForTheSelectedEvent")}</p>
       {possibleCause ? (
         <div>
-          <strong>Likely reason</strong>
+          <strong>{t("features.likelyReason")}</strong>
           <span>{possibleCause}</span>
         </div>
       ) : null}
       {recommendedAction ? (
         <div>
-          <strong>Recommended action</strong>
+          <strong>{t("devices.recommendedAction")}</strong>
           <span>{recommendedAction}</span>
         </div>
       ) : null}

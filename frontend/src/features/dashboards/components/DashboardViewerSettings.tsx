@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { DashboardSharingSettings } from "./DashboardSharingSettings";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -32,13 +33,17 @@ export function DashboardViewerSettings({
   onLifecycle,
   onClose,
 }: Props) {
-  const [section, setSection] = useState("Data and time");
+  const { t } = useTranslation();
+  const [section, setSection] = useState(t("features.dataAndTime"));
   const active = !!view.definition && view.dashboard.status === "ACTIVE";
   return (
-    <Dialog title="Dashboard settings" side onClose={onClose}>
+    <Dialog title={t("features.dashboardSettings")} side onClose={onClose}>
       <div className="dashboard-view-settings">
-        <nav className="dashboard-config-sections" aria-label="Dashboard settings sections">
-          {["Data and time", "Refresh", "Manage"].map((name) => (
+        <nav
+          className="dashboard-config-sections"
+          aria-label={t("features.dashboardSettingsSections")}
+        >
+          {[t("features.dataAndTime"), "Refresh", "Manage"].map((name) => (
             <button
               className="ghost-button"
               aria-pressed={section === name}
@@ -51,45 +56,44 @@ export function DashboardViewerSettings({
         </nav>
         {section === "Data and time" ? (
           <section className="dashboard-settings-data">
-            <h3>Data and time</h3>
+            <h3>{t("features.dataAndTime")}</h3>
             {active ? (
               <>
                 <DashboardRuntimeControls key={JSON.stringify(context)} context={context} />
                 <button className="ghost-button" disabled={busy} onClick={onSaveDefaults}>
-                  Save personal runtime defaults
+                  {t("features.savePersonalRuntimeDefaults")}
                 </button>
               </>
             ) : (
-              <p>Runtime filters are available for an active published dashboard.</p>
+              <p>{t("features.runtimeFiltersAreAvailableForAnActivePublishedDashboard")}</p>
             )}
           </section>
         ) : null}
         {section === "Refresh" ? (
           <section className="dashboard-settings-section">
-            <h3>Refresh</h3>
+            <h3>{t("features.refresh")}</h3>
             {active ? (
               <>
                 <ReadRefreshControl interval={refreshInterval} onChange={onInterval} />
                 <button className="ghost-button" disabled={refreshing} onClick={onRefresh}>
-                  Refresh evidence
+                  {t("features.refreshEvidence")}
                 </button>
                 <p className="muted-text">
-                  Automatic refresh continues after settings close and pauses while the browser tab
-                  is hidden.
+                  {t("features.automaticRefreshContinuesAfterSettingsCloseAndPausesWhileThe")}
                 </p>
               </>
             ) : (
-              <p>Refresh is available for an active published dashboard.</p>
+              <p>{t("features.refreshIsAvailableForAnActivePublishedDashboard")}</p>
             )}
           </section>
         ) : null}
         {section === "Manage" ? (
           <>
             <section className="dashboard-settings-section">
-              <h3>Navigation</h3>
+              <h3>{t("app.navigation")}</h3>
               <div className="action-row">
-                <Link to="/dashboards">All dashboards</Link>
-                {active ? <Link to={kioskUrl}>Open kiosk</Link> : null}
+                <Link to="/dashboards">{t("features.allDashboards")}</Link>
+                {active ? <Link to={kioskUrl}>{t("features.openKiosk")}</Link> : null}
               </div>
             </section>
             <DashboardManagement
@@ -104,14 +108,20 @@ export function DashboardViewerSettings({
             ) : null}
             {view.permissions.some((permission) => ["archive", "restore"].includes(permission)) ? (
               <section className="dashboard-settings-section">
-                <h3>{view.dashboard.status === "ACTIVE" ? "Archive" : "Restore"}</h3>
+                <h3>
+                  {view.dashboard.status === "ACTIVE"
+                    ? t("features.archive")
+                    : t("features.restore")}
+                </h3>
                 <p className="muted-text">
                   {view.dashboard.status === "ACTIVE"
-                    ? "Preserves the dashboard and revisions. You can restore it later."
-                    : "Restores access to this dashboard."}
+                    ? t("features.preservesTheDashboardAndRevisionsYouCanRestoreItLater2")
+                    : t("features.restoresAccessToThisDashboard")}
                 </p>
                 <button className="ghost-button" disabled={busy} onClick={onLifecycle}>
-                  {view.dashboard.status === "ACTIVE" ? "Archive dashboard" : "Restore dashboard"}
+                  {view.dashboard.status === "ACTIVE"
+                    ? t("features.archiveDashboard")
+                    : t("features.restoreDashboard")}
                 </button>
               </section>
             ) : null}

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.aiagent.llm.LlmActionDraft;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -57,7 +58,10 @@ class DeviceOutputNormalizationTest {
 
     @Test
     void acceptsOnlyExactRedundantFixedHslHintAndRetainsUnsafeOrUnknownFieldsForRejection() {
-        String original = "Создай автобус bus22 и подключи HSL 0012-02512 bus MQTT";
+        String original = LanguageFixtures.text(
+            "ai-agent-service-ru-fixtures",
+            "DeviceOutputNormalizationTest.sample1"
+        );
         var context = Map.<String, Object>of(
             "originalDeviceRequest",
             original,

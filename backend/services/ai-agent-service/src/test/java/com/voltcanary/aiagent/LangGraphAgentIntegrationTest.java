@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.plan.AgentGraphRunner;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -115,7 +116,14 @@ class LangGraphAgentIntegrationTest {
     static void verifyQuestionRestart(IntentScenarioSupport f) throws Exception {
         var calls = new AtomicInteger();
         var model = questionModel(f, calls);
-        var request = f.submit("Нужно уточнение", 0, null);
+        var request = f.submit(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "LangGraphAgentIntegrationTest.sample1"
+            ),
+            0,
+            null
+        );
         var state = f
             .orchestration(model)
             .submit(f.session, f.conversation, null, request, "policy", "1", f.skills);
@@ -146,7 +154,14 @@ class LangGraphAgentIntegrationTest {
         var f = new IntentScenarioSupport();
         var calls = new AtomicInteger();
         var model = questionModel(f, calls);
-        var original = f.submit("Уточни", 0, null);
+        var original = f.submit(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "LangGraphAgentIntegrationTest.sample2"
+            ),
+            0,
+            null
+        );
         var state = f
             .orchestration(model)
             .submit(f.session, f.conversation, null, original, "policy", "1", f.skills);
@@ -180,7 +195,16 @@ class LangGraphAgentIntegrationTest {
                     f.skills
                 )
         ).isEqualTo(incompatible);
-        assertThatThrownBy(() -> f.send(f.orchestration(model), incompatible, "Ответ"))
+        assertThatThrownBy(() ->
+            f.send(
+                f.orchestration(model),
+                incompatible,
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "LangGraphAgentIntegrationTest.sample3"
+                )
+            )
+        )
             .isInstanceOf(IntentPlans.Rejected.class)
             .hasMessage("GRAPH_ENGINE_VERSION_CHANGED");
         var legacy = state.execution(null);
@@ -190,7 +214,16 @@ class LangGraphAgentIntegrationTest {
             state.planId()
         );
         assertThat(f.store.read(f.session.owner(), state.planId()).execution()).isNull();
-        assertThatThrownBy(() -> f.send(f.orchestration(model), legacy, "Ответ"))
+        assertThatThrownBy(() ->
+            f.send(
+                f.orchestration(model),
+                legacy,
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "LangGraphAgentIntegrationTest.sample4"
+                )
+            )
+        )
             .isInstanceOf(IntentPlans.Rejected.class)
             .hasMessage("GRAPH_ENGINE_MIGRATION_REQUIRED");
         assertThat(calls).hasValue(1);
@@ -204,7 +237,14 @@ class LangGraphAgentIntegrationTest {
     static void verifyConcurrentResume(IntentScenarioSupport f) throws Exception {
         var calls = new AtomicInteger();
         var initial = questionModel(f, calls);
-        var state = f.send(f.orchestration(initial), null, "Уточни");
+        var state = f.send(
+            f.orchestration(initial),
+            null,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "LangGraphAgentIntegrationTest.sample5"
+            )
+        );
         var entered = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
         var blocking = new OrchestrationPorts.Models() {
@@ -234,7 +274,14 @@ class LangGraphAgentIntegrationTest {
             }
         };
         try (var pool = java.util.concurrent.Executors.newSingleThreadExecutor()) {
-            var request = f.submit("Ответ", state.revision(), state.pendingQuestion().questionId());
+            var request = f.submit(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "LangGraphAgentIntegrationTest.sample6"
+                ),
+                state.revision(),
+                state.pendingQuestion().questionId()
+            );
             var first = pool.submit(() ->
                 f
                     .orchestration(blocking)
@@ -250,7 +297,16 @@ class LangGraphAgentIntegrationTest {
             );
             try {
                 assertThat(entered.await(20, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-                assertThatThrownBy(() -> f.send(f.orchestration(initial), state, "Другой ответ"))
+                assertThatThrownBy(() ->
+                    f.send(
+                        f.orchestration(initial),
+                        state,
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "LangGraphAgentIntegrationTest.sample7"
+                        )
+                    )
+                )
                     .isInstanceOf(IntentPlans.Rejected.class)
                     .hasMessage("REVISION_CHANGED");
             } finally {
@@ -274,7 +330,14 @@ class LangGraphAgentIntegrationTest {
         );
         var calls = new AtomicInteger();
         var model = questionModel(f, calls);
-        var request = f.submit("Спроси", 0, null);
+        var request = f.submit(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "LangGraphAgentIntegrationTest.sample8"
+            ),
+            0,
+            null
+        );
         assertThatThrownBy(() ->
             f
                 .orchestration(model)
@@ -322,10 +385,20 @@ class LangGraphAgentIntegrationTest {
                     "assistant-v2",
                     "planner.response",
                     "ASK",
-                    "Уточните",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "LangGraphAgentIntegrationTest.sample9"
+                    ),
                     null,
                     List.of(),
-                    new AssistantProtocol.Question("Как назвать?", List.of("name"), List.of()),
+                    new AssistantProtocol.Question(
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "LangGraphAgentIntegrationTest.sample10"
+                        ),
+                        List.of("name"),
+                        List.of()
+                    ),
                     List.of(),
                     List.of(),
                     List.of()

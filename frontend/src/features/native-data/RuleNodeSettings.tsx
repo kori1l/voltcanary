@@ -1,3 +1,5 @@
+import { t } from "../../i18n";
+import { useTranslation } from "react-i18next";
 type SchemaValue = {
   type?: unknown;
   enum?: unknown;
@@ -16,6 +18,7 @@ export function RuleNodeSettings({
   json: string;
   onChange: (json: string) => void;
 }) {
+  const { t } = useTranslation();
   const settings = parseSettings(json);
   const properties = Object.entries(schema?.properties ?? {});
   const scalar = properties.filter(([, property]) => isScalar(property));
@@ -57,7 +60,7 @@ export function RuleNodeSettings({
                     );
                   }}
                 >
-                  <option value="">Select value</option>
+                  <option value="">{t("features.selectValue")}</option>
                   {options.map((item) => (
                     <option key={item}>{item}</option>
                   ))}
@@ -86,15 +89,15 @@ export function RuleNodeSettings({
           );
         })
       ) : (
-        <p role="status">Correct the JSON to use the parameter fields.</p>
+        <p role="status">{t("features.correctTheJsonToUseTheParameterFields")}</p>
       )}
       <details open={!settings || hasComplexSettings || undefined}>
-        <summary>Node settings JSON</summary>
+        <summary>{t("features.nodeSettingsJson")}</summary>
         {hasComplexSettings ? (
-          <p>Use JSON for expressions and other structured parameters.</p>
+          <p>{t("features.useJsonForExpressionsAndOtherStructuredParameters")}</p>
         ) : null}
         <label>
-          Node settings (JSON)
+          {t("features.nodeSettingsJson2")}
           <textarea
             required
             rows={4}
@@ -134,7 +137,7 @@ function parseSettings(json: string): Record<string, unknown> | null {
         typeof value === "number" &&
         (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))
       ) {
-        throw new Error("Invalid numeric setting");
+        throw new Error(t("features.invalidNumericSetting"));
       }
       return value;
     });

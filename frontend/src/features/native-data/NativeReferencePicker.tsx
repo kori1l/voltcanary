@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { nativeDataApi, type Dataset, type Page, type Row } from "./nativeDataApi";
 import { displayLiteral } from "./nativeDocuments";
@@ -13,6 +14,7 @@ export function NativeReferencePicker({
   fieldLabel: string;
   onSelect: (id: string) => void;
 }) {
+  const { t } = useTranslation();
   const [request, setRequest] = useState<{ cursor: string | null } | null>(null);
   const [candidates, setCandidates] = useState<Candidates | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export function NativeReferencePicker({
     async function load() {
       try {
         const table = await nativeDataApi.describe(datasetId, signal);
-        if (!table.liveQueryReady) throw new Error("The linked table cannot be read live.");
+        if (!table.liveQueryReady) throw new Error(t("features.theLinkedTableCannotBeReadLive"));
         if (signal.aborted) return;
         const page = await nativeDataApi.query(table, cursor, signal);
         if (!signal.aborted) setCandidates({ table, page });
@@ -46,13 +48,13 @@ export function NativeReferencePicker({
   if (!request)
     return (
       <button type="button" className="ghost-button" onClick={() => browse(null)}>
-        Browse records
+        {t("features.browseRecords")}
       </button>
     );
   return (
-    <section aria-label={`Records for ${fieldLabel}`}>
+    <section aria-label={t("features.recordsForValue", { value0: fieldLabel })}>
       {error ? <p role="alert">{error}</p> : null}
-      {!candidates && !error ? <p role="status">Loading linked records…</p> : null}
+      {!candidates && !error ? <p role="status">{t("features.loadingLinkedRecords")}</p> : null}
       {candidates ? (
         <>
           <p>{candidates.table.definition.label}</p>
@@ -74,19 +76,17 @@ export function NativeReferencePicker({
               ))}
             </ul>
           ) : (
-            <p>No records on this page.</p>
+            <p>{t("features.noRecordsOnThisPage")}</p>
           )}
           {candidates.page.completeness === "UNKNOWN" ? (
-            <p role="status">
-              The linked table changed while paging. Reload to refresh the results.
-            </p>
+            <p role="status">{t("features.theLinkedTableChangedWhilePagingReloadToRefreshThe")}</p>
           ) : candidates.page.nextCursor ? (
             <button
               type="button"
               className="ghost-button"
               onClick={() => browse(candidates.page.nextCursor)}
             >
-              Next linked records
+              {t("features.nextLinkedRecords")}
             </button>
           ) : null}
         </>
@@ -94,11 +94,11 @@ export function NativeReferencePicker({
       <div className="action-row">
         {error || request.cursor || candidates?.page.completeness === "UNKNOWN" ? (
           <button type="button" className="ghost-button" onClick={() => browse(null)}>
-            Reload linked records
+            {t("features.reloadLinkedRecords")}
           </button>
         ) : null}
         <button type="button" className="ghost-button" onClick={() => setRequest(null)}>
-          Close record picker
+          {t("features.closeRecordPicker")}
         </button>
       </div>
     </section>

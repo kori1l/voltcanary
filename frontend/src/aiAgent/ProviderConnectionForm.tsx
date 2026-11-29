@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { FormEvent } from "react";
 import { ModelProviderCapability } from "./aiAgentApi";
 export type ProviderForm = {
@@ -29,15 +30,16 @@ export function ProviderConnectionForm({
   onSubmit: (event: FormEvent) => void;
   busy: boolean;
 }) {
+  const { t } = useTranslation();
   const capability = capabilities.find((item) => item.providerType === draft.providerType);
   return (
     <form className="panel form-stack" onSubmit={onSubmit}>
-      <h2>Add provider</h2>
+      <h2>{t("aiAgent.addProvider")}</h2>
       <fieldset>
-        <legend>Connection</legend>
+        <legend>{t("aiAgent.connection")}</legend>
         <div className="form-grid-two">
           <label>
-            Provider
+            {t("aiAgent.provider2")}{" "}
             <select
               value={draft.providerType}
               onChange={(event) => {
@@ -53,7 +55,7 @@ export function ProviderConnectionForm({
             </select>
           </label>
           <label>
-            Provider name
+            {t("aiAgent.providerName")}{" "}
             <input
               required
               value={draft.name}
@@ -61,7 +63,7 @@ export function ProviderConnectionForm({
             />
           </label>
           <label>
-            Base URL
+            {t("aiAgent.baseUrl")}{" "}
             <input
               type="url"
               disabled={!capability?.supportsCustomBaseUrl}
@@ -71,7 +73,7 @@ export function ProviderConnectionForm({
           </label>
           {capability?.apiKeyRequired ? (
             <label>
-              API key
+              {t("aiAgent.apiKey")}{" "}
               <input
                 type="password"
                 autoComplete="off"
@@ -81,15 +83,15 @@ export function ProviderConnectionForm({
               />
             </label>
           ) : (
-            <p>This provider does not require an API key.</p>
+            <p>{t("aiAgent.thisProviderDoesNotRequireAnApiKey")}</p>
           )}
         </div>
       </fieldset>
       <fieldset>
-        <legend>Default model</legend>
+        <legend>{t("aiAgent.defaultModel")}</legend>
         <div className="form-grid-two">
           <label>
-            Model ID
+            {t("aiAgent.modelId")}{" "}
             <input
               required
               list="provider-models"
@@ -105,7 +107,7 @@ export function ProviderConnectionForm({
             </datalist>
           </label>
           <label>
-            Model label
+            {t("aiAgent.modelLabel")}{" "}
             <input
               value={draft.modelDisplayName}
               onChange={(event) => onChange({ modelDisplayName: event.target.value })}
@@ -114,10 +116,10 @@ export function ProviderConnectionForm({
         </div>
       </fieldset>
       <details>
-        <summary>Advanced model tuning</summary>
+        <summary>{t("aiAgent.advancedModelTuning")}</summary>
         <div className="form-grid-two">
           <label>
-            Temperature
+            {t("aiAgent.temperature")}{" "}
             <input
               type="number"
               min="0"
@@ -128,7 +130,7 @@ export function ProviderConnectionForm({
             />
           </label>
           <label>
-            Maximum output tokens
+            {t("aiAgent.maximumOutputTokens")}{" "}
             <input
               type="number"
               min="128"
@@ -138,7 +140,7 @@ export function ProviderConnectionForm({
             />
           </label>
           <label>
-            Connection timeout (seconds)
+            {t("aiAgent.connectionTimeoutSeconds")}
             <input
               type="number"
               min="1"
@@ -157,8 +159,8 @@ export function ProviderConnectionForm({
             disabled={!capability?.supportsJson}
             checked={draft.supportsJson && Boolean(capability?.supportsJson)}
             onChange={(event) => onChange({ supportsJson: event.target.checked })}
-          />
-          JSON mode {capability?.supportsJson ? "supported" : "unsupported"}
+          />{" "}
+          {t("aiAgent.jsonMode")} {capability?.supportsJson ? "supported" : "unsupported"}
         </label>
         <label className="checkbox-row">
           <input
@@ -166,8 +168,8 @@ export function ProviderConnectionForm({
             disabled={!capability?.supportsTools}
             checked={draft.supportsTools && Boolean(capability?.supportsTools)}
             onChange={(event) => onChange({ supportsTools: event.target.checked })}
-          />
-          Tool support {capability?.supportsTools ? "supported" : "unsupported"}
+          />{" "}
+          {t("aiAgent.toolSupport")} {capability?.supportsTools ? "supported" : "unsupported"}
         </label>
       </details>
       <label className="checkbox-row">
@@ -175,11 +177,11 @@ export function ProviderConnectionForm({
           type="checkbox"
           checked={draft.makeDefault}
           onChange={(event) => onChange({ makeDefault: event.target.checked })}
-        />
-        Set as default
+        />{" "}
+        {t("aiAgent.setAsDefault")}
       </label>
       <button className="primary-button" disabled={busy || !capability}>
-        {busy ? "Saving..." : "Save provider"}
+        {busy ? t("aiAgent.saving") : t("aiAgent.saveProvider")}
       </button>
     </form>
   );

@@ -1,6 +1,8 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.model.PlanningQuestion;
 import java.util.List;
 import java.util.Map;
@@ -65,17 +67,17 @@ final class DashboardSourceChoiceRequired extends RuntimeException {
         var question = new PlanningQuestion(
             List.of("sourceId"),
             labels.getFirst(),
-            "Выберите источник данных",
+            AssistantMessages.SELECT_A_DATA_SOURCE.text(),
             Map.of("sourceId", labels.getFirst())
         );
         return new AgentPlan(
             plan.id(),
             plan.userId(),
             plan.userMessage(),
-            "Выберите источник данных",
-            "У транспорта несколько подходящих источников: " +
+            AssistantMessages.SELECT_A_DATA_SOURCE.text(),
+            AssistantMessages.THE_VEHICLE_HAS_SEVERAL_SUITABLE_SOURCES.text() +
                 options +
-                ". Какой использовать? Ответьте названием источника.",
+                AssistantMessages.WHICH_SHOULD_BE_USED_REPLY_WITH_THE_SOURCE_NAME.text(),
             plan.safetyNotes(),
             List.of(),
             plan.createdAt(),
@@ -94,11 +96,7 @@ final class DashboardSourceChoiceRequired extends RuntimeException {
             !plan.actions().isEmpty() ||
             (plan.clarification() != null && !plan.clarification().requiresExplicitChoice()) ||
             !(context.context().get("name") instanceof String) ||
-            plan.summary().equals("Не удалось подготовить изменения") ||
-            plan
-                .safetyNotes()
-                .stream()
-                .anyMatch(note -> note.contains("Provider request failed"))
+            PlanningFailure.fromNotes(plan.safetyNotes()).isPresent()
         ) return plan;
         var options = new java.util.LinkedHashMap<String, String>();
         context
@@ -129,9 +127,9 @@ final class DashboardSourceChoiceRequired extends RuntimeException {
             plan.userMessage(),
             plan.summary(),
             plan.explanation() +
-                "\n\nДоступные источники: " +
+                AssistantMessages.AVAILABLE_SOURCES.text() +
                 offered +
-                ". Выбор можно указать коротким названием источника.",
+                AssistantMessages.YOU_CAN_SELECT_A_SOURCE_USING_ITS_SHORT_NAME.text(),
             plan.safetyNotes(),
             plan.actions(),
             plan.createdAt(),

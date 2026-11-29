@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Dialog } from "../../../components/Dialog";
 import {
@@ -39,6 +40,7 @@ export function MetricDetailPanel({
   onSelectEvent: (eventId: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [isBrushZoomEnabled, setIsBrushZoomEnabled] = useState(true);
   const lastSample = detail.series[detail.series.length - 1];
   const localTime = (value: string) => {
@@ -66,27 +68,46 @@ export function MetricDetailPanel({
               <StatusBadge status={detail.status} />
             </div>
             <p>
-              {detail.statistics.samplesCount} samples - {rangeLabel}
-              {detail.series[0] ? ` - ${formatShortDateTime(detail.series[0].timestamp)}` : ""}
-              {lastSample ? ` to ${formatShortDateTime(lastSample.timestamp)}` : ""}
+              <Trans
+                i18nKey="features.samples4"
+                values={{
+                  value0: detail.statistics.samplesCount,
+                  value1: rangeLabel,
+                  value2: detail.series[0]
+                    ? ` - ${formatShortDateTime(detail.series[0].timestamp)}`
+                    : "",
+                  value3: lastSample ? ` to ${formatShortDateTime(lastSample.timestamp)}` : "",
+                }}
+              />
             </p>
           </div>
         </div>
 
-        <div className="metric-detail-toolbar" aria-label="Analysis tools">
+        <div className="metric-detail-toolbar" aria-label={t("features.analysisTools")}>
           <span>{rangeLabel}</span>
-          <span>{detail.statistics.samplesCount} samples</span>
-          <span>{detail.events.length} metric events</span>
-          <span>{allEvents.length} total events</span>
-          <span>{showPoints ? "Points on" : "Points off"}</span>
-          <span>Display budget: {maxDisplayPoints}</span>
+          <span>
+            <Trans
+              i18nKey="features.samples5"
+              values={{ value0: detail.statistics.samplesCount }}
+            />
+          </span>
+          <span>
+            <Trans i18nKey="features.metricEvents2" values={{ value0: detail.events.length }} />
+          </span>
+          <span>
+            <Trans i18nKey="features.totalEvents2" values={{ value0: allEvents.length }} />
+          </span>
+          <span>{showPoints ? t("features.pointsOn") : t("features.pointsOff")}</span>
+          <span>
+            <Trans i18nKey="features.displayBudget2" values={{ value0: maxDisplayPoints }} />
+          </span>
           <label className="chart-option metric-detail-option">
             <input
               type="checkbox"
               checked={isBrushZoomEnabled}
               onChange={(event) => setIsBrushZoomEnabled(event.target.checked)}
             />
-            <span>Brush zoom</span>
+            <span>{t("features.brushZoom")}</span>
           </label>
         </div>
 
@@ -113,7 +134,7 @@ export function MetricDetailPanel({
           }}
         >
           <label>
-            Analyze from
+            {t("features.analyzeFrom")}{" "}
             <input
               type="datetime-local"
               step="1"
@@ -123,7 +144,7 @@ export function MetricDetailPanel({
             />
           </label>
           <label>
-            Analyze to
+            {t("features.analyzeTo")}{" "}
             <input
               type="datetime-local"
               step="1"
@@ -133,39 +154,48 @@ export function MetricDetailPanel({
             />
           </label>
           <small>
-            Exact interval in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Keyboard
-            alternative to brush selection.
+            <Trans
+              i18nKey="features.exactIntervalInKeyboardAlternativeToBrushSelection"
+              values={{ value0: Intl.DateTimeFormat().resolvedOptions().timeZone }}
+            />
           </small>
           <button className="ghost-button" disabled={!validRange}>
-            Apply analysis interval
+            {t("features.applyAnalysisInterval")}
           </button>
         </form>
         <p className="muted-text">
-          Measurements are recorded samples. Thresholds and related-signal explanations are inferred
-          evidence; recommended checks are not a confirmed diagnosis.
+          {t("features.measurementsAreRecordedSamplesThresholdsAndRelatedSignalExplanationsAre")}
         </p>
 
         <MetricStatsBar metric={detail.metric} statistics={detail.statistics} />
         <p>
-          Interval: {range.from} to {range.to} (UTC).{" "}
-          {Intl.DateTimeFormat().resolvedOptions().timeZone} is used for local time controls. Min{" "}
-          {formatMetricValue(detail.statistics.min, detail.metric.unit)}
-          {detail.evidence?.summary?.minAt ? ` at ${detail.evidence.summary.minAt}` : ""}; max{" "}
-          {formatMetricValue(detail.statistics.max, detail.metric.unit)}
-          {detail.evidence?.summary?.maxAt ? ` at ${detail.evidence.summary.maxAt}` : ""}.{" "}
-          {detail.evidence?.summary
-            ? "Statistics cover all persisted samples in this interval."
-            : "Statistics cover the returned source points; full interval coverage is unconfirmed."}
+          <Trans
+            i18nKey="features.intervalToUtcIsUsedForLocalTimeControls"
+            values={{
+              value0: range.from,
+              value1: range.to,
+              value2: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              value3: formatMetricValue(detail.statistics.min, detail.metric.unit),
+              value4: detail.evidence?.summary?.minAt ? ` at ${detail.evidence.summary.minAt}` : "",
+              value5: formatMetricValue(detail.statistics.max, detail.metric.unit),
+              value6: detail.evidence?.summary?.maxAt ? ` at ${detail.evidence.summary.maxAt}` : "",
+              value7: detail.evidence?.summary
+                ? t("features.statisticsCoverAllPersistedSamplesInThisInterval")
+                : t("features.statisticsCoverTheReturnedSourcePointsFullIntervalCoverageIs"),
+            }}
+          />
         </p>
         <p>
-          Sample quality:{" "}
-          {detail.evidence?.qualityCounts
-            ? Object.entries(detail.evidence.qualityCounts)
-                .map(([flag, count]) => `${flag}: ${count}`)
-                .join(", ") || "No persisted samples"
-            : "Unknown"}
-          . Imported BACKFILL samples retain their flag. Missing intervals contain no invented
-          zeros.
+          <Trans
+            i18nKey="features.sampleQualityImportedBackfillSamplesRetainTheirFlagMissing"
+            values={{
+              value0: detail.evidence?.qualityCounts
+                ? Object.entries(detail.evidence.qualityCounts)
+                    .map(([flag, count]) => `${flag}: ${count}`)
+                    .join(", ") || t("features.noPersistedSamples")
+                : t("aiAgent.unknown"),
+            }}
+          />
         </p>
         <TelemetryValuesTable
           deviceId={detail.deviceId}

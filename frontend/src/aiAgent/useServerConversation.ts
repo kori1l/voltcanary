@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ApiError,
@@ -9,9 +10,7 @@ import {
   executeAgentPlan,
   getAgentPlan,
   getDashboardTask,
-  type AgentPlan,
   type ExecutePlanResponse,
-  type DashboardTaskSummary,
 } from "./aiAgentApi";
 import {
   lastAssistantTask,
@@ -22,84 +21,30 @@ import {
 } from "./assistantTaskRecovery";
 import {
   controlOrchestration,
-  conversationMessages,
   createConversation,
   getConversation,
   listConversations,
   selectConversation,
   submitConversationMessage,
-  type ConversationDetail,
-  type OrchestrationProgress,
   type SavedConversation,
   type SubmittedMessage,
 } from "./conversationApi";
-import { readConversationDraft, saveConversationDraft } from "./conversationDrafts";
+import { saveConversationDraft } from "./conversationDrafts";
 import { answerRequirement, getRequirements, type RequirementSnapshot } from "./conversationApi";
-import { planMutates } from "./PlanReview";
+import { planMutates } from "./planPolicy";
 import type { AssistantPhase } from "./AssistantProgress";
 
-export interface ConversationTurn {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  planId?: string;
-  turnId?: string;
-  automatic?: boolean;
-  redacted?: boolean;
-  kind?: string;
-  outcome?: string;
-}
-interface Conversation {
-  id: string;
-  title: string;
-  turns: ConversationTurn[];
-  plan: AgentPlan | null;
-  draft: string;
-  context: Record<string, unknown>;
-  revision: number;
-  saved: boolean;
-  allowAutoReply?: boolean;
-  pendingStatus?: string | null;
-  resourceStatus?: string;
-  task?: DashboardTaskSummary;
-  retainedPreview?: AgentPlan;
-  autoAnsweredFields?: string[];
-  reviewIds?: string[];
-  reviewIndex?: number;
-  orchestration?: OrchestrationProgress;
-}
-function dashboardReview(plan: AgentPlan) {
-  return (
-    plan.actions.some(
-      (action) =>
-        ["CREATE_DASHBOARD", "UPDATE_DASHBOARD_DRAFT"].includes(action.tool) &&
-        action.parameters.definition,
-    ) && plan.planningStatus !== "NEEDS_INPUT"
-  );
-}
-function reviewSelection(plan: AgentPlan, previous?: Conversation) {
-  const inherited =
-    plan.previousReviewIds ??
-    (previous?.reviewIds ?? []).slice(
-      0,
-      (previous?.reviewIndex ?? (previous?.reviewIds?.length ?? 0) - 1) + 1,
-    );
-  const reviewIds = [...new Set([...inherited, ...(dashboardReview(plan) ? [plan.planId] : [])])];
-  return { reviewIds, reviewIndex: reviewIds.length - 1 };
-}
-const fresh = (): Conversation => ({
-  id: crypto.randomUUID(),
-  title: "Новый разговор",
-  turns: [],
-  plan: null,
-  draft: readConversationDraft("new"),
-  context: {},
-  revision: 0,
-  saved: false,
-  allowAutoReply: false,
-});
+export type { ConversationTurn } from "./conversationState";
+import {
+  fresh,
+  hydrate,
+  reviewSelection,
+  dashboardReview,
+  type Conversation,
+} from "./conversationState";
 
 export function useServerConversation() {
+  const { t } = useTranslation();
   const identity = useSyncExternalStore(
     subscribeSession,
     sessionIdentityRevision,
@@ -135,66 +80,6 @@ export function useServerConversation() {
   }, []);
   function active(version: number, actor: number) {
     return mounted.current && version === generation.current && actor === sessionIdentityRevision();
-  }
-  async function hydrate(
-    detail: ConversationDetail,
-    previous?: Conversation,
-  ): Promise<Conversation> {
-    const saved = detail.conversation,
-      messages = await conversationMessages(saved.id);
-    let plan = detail.plan;
-    const reviews: Pick<Conversation, "reviewIds" | "reviewIndex"> = plan
-      ? reviewSelection(plan, previous)
-      : {};
-    const pointer = lastDashboardTask();
-    if (
-      !previous &&
-      plan?.task &&
-      pointer?.selectedReviewId &&
-      pointer.taskId === plan.task.taskId &&
-      pointer.branchId === plan.task.branchId &&
-      plan.executionStatus === "READY"
-    ) {
-      try {
-        const selected = await getAgentPlan(pointer.selectedReviewId);
-        if (
-          dashboardReview(selected) &&
-          selected.task?.taskId === pointer.taskId &&
-          selected.task.branchId === pointer.branchId &&
-          selected.executionStatus === "READY"
-        ) {
-          plan = selected;
-          reviews.reviewIndex = reviews.reviewIds?.indexOf(selected.planId) ?? 0;
-        }
-      } catch {
-        /* The latest server review remains available if an old snapshot expired. */
-      }
-    }
-    const retainedPreview =
-      plan && dashboardReview(plan)
-        ? undefined
-        : detail.acceptedReview && dashboardReview(detail.acceptedReview)
-          ? detail.acceptedReview
-          : (previous?.retainedPreview ??
-            (previous?.plan && dashboardReview(previous.plan) ? previous.plan : undefined));
-    return {
-      ...fresh(),
-      ...(previous ?? {}),
-      id: saved.id,
-      title: saved.title,
-      revision: saved.revision,
-      saved: true,
-      turns: messages.map((message) => ({ ...message, planId: message.planId ?? undefined })),
-      plan,
-      task: plan?.task ?? undefined,
-      draft: readConversationDraft(saved.id),
-      resourceStatus: detail.resourceStatus,
-      pendingStatus: detail.pendingStatus,
-      orchestration: detail.orchestration,
-      retainedPreview,
-      allowAutoReply: false,
-      ...reviews,
-    };
   }
   async function refreshHistory(version: number, actor: number, before?: string) {
     const result = await listConversations(before);
@@ -242,7 +127,9 @@ export function useServerConversation() {
       } catch (failure) {
         if (active(version, actor))
           setError(
-            failure instanceof Error ? failure.message : "История недоступна. Обновите разговор.",
+            failure instanceof Error
+              ? failure.message
+              : t("aiAgent.historyUnavailableRefreshTheConversation"),
           );
       } finally {
         if (active(version, actor)) {
@@ -280,7 +167,9 @@ export function useServerConversation() {
       }
     } catch (failure) {
       if (active(version, actor))
-        setError(failure instanceof Error ? failure.message : "Не удалось сохранить разговор.");
+        setError(
+          failure instanceof Error ? failure.message : t("aiAgent.unableToSaveConversation"),
+        );
     } finally {
       if (active(version, actor)) {
         pending.current = false;
@@ -305,7 +194,7 @@ export function useServerConversation() {
       }
     } catch (failure) {
       if (active(version, actor))
-        setError(failure instanceof Error ? failure.message : "Разговор недоступен.");
+        setError(failure instanceof Error ? failure.message : t("aiAgent.conversationUnavailable"));
     } finally {
       if (active(version, actor)) {
         pending.current = false;
@@ -334,7 +223,9 @@ export function useServerConversation() {
       if (active(version, actor)) setError(null);
     } catch (failure) {
       if (active(version, actor))
-        setError(failure instanceof Error ? failure.message : "Не удалось обновить разговор.");
+        setError(
+          failure instanceof Error ? failure.message : t("aiAgent.unableToRefreshConversation"),
+        );
     } finally {
       if (active(version, actor)) {
         pending.current = false;
@@ -367,7 +258,7 @@ export function useServerConversation() {
       if (!active(version, actor)) return true;
       if (!snapshot.question) return false;
       if (snapshot.question.id !== question.questionId)
-        throw new Error("Уточнение изменилось. Обновите разговор.");
+        throw new Error(t("aiAgent.clarificationChangedRefreshTheConversation"));
       const [slot] = snapshot.question.slots;
       if (
         snapshot.question.slots.length !== 1 ||
@@ -484,7 +375,7 @@ export function useServerConversation() {
         : previous.autoAnsweredFields;
       setConversation(restored);
       if (response.pendingStatus === "FAILED" || response.pendingStatus === "UNKNOWN")
-        setError("Сообщение сохранено. Ответ не подготовлен; можно отправить новое сообщение.");
+        setError(t("aiAgent.messageSavedAResponseWasNotPreparedYouCanSend"));
       const plan = response.plan;
       if (plan) {
         rememberAssistantTask(plan.planId);
@@ -510,7 +401,7 @@ export function useServerConversation() {
         setError(
           failure instanceof Error
             ? failure.message
-            : "Не удалось получить ответ. Повторите сообщение с тем же запросом.",
+            : t("aiAgent.unableToReceiveAResponseRetryTheMessageWithThe"),
         );
         if (failure instanceof ApiError && failure.status === 409) {
           retry.current = null;
@@ -548,7 +439,7 @@ export function useServerConversation() {
       if (active(version, actor))
         setConversation({
           ...fresh(),
-          title: "Восстановленная задача",
+          title: t("aiAgent.restoredTask"),
           plan,
           task,
           ...(plan ? reviewSelection(plan) : {}),
@@ -556,14 +447,14 @@ export function useServerConversation() {
             {
               id: crypto.randomUUID(),
               role: "assistant",
-              text: "Восстановлена сохранённая задача. Переписка до включения истории недоступна.",
+              text: t("aiAgent.savedTaskRestoredMessagesFromBeforeHistoryWasEnabledAre"),
               planId: plan?.planId,
             },
           ],
         });
     } catch (failure) {
       if (active(version, actor))
-        setError(failure instanceof Error ? failure.message : "Задача недоступна");
+        setError(failure instanceof Error ? failure.message : t("aiAgent.taskUnavailable"));
     } finally {
       if (active(version, actor)) {
         pending.current = false;
@@ -590,7 +481,7 @@ export function useServerConversation() {
             plan.executionStatus,
           )
         )
-          throw new Error("Этот вариант больше недоступен для редактирования.");
+          throw new Error(t("aiAgent.thisVersionIsNoLongerAvailableForEditing"));
         rememberAssistantTask(plan.planId);
         retry.current = null;
         if (plan.task) rememberDashboardTask(plan.task.taskId, plan.task.branchId, plan.planId);
@@ -604,7 +495,7 @@ export function useServerConversation() {
       }
     } catch (failure) {
       if (active(version, actor))
-        setError(failure instanceof Error ? failure.message : "Не удалось открыть вариант.");
+        setError(failure instanceof Error ? failure.message : t("aiAgent.unableToOpenVersion"));
     } finally {
       if (active(version, actor)) {
         pending.current = false;
@@ -644,8 +535,8 @@ export function useServerConversation() {
           setConversation(restored);
           setError(
             failure.status === 409
-              ? "Состояние плана обновлено. Проверьте его перед следующим действием."
-              : "Ответ на команду не получен. Проверьте обновлённое состояние плана.",
+              ? t("aiAgent.planStatusUpdatedCheckItBeforeTheNextAction")
+              : t("aiAgent.commandResponseNotReceivedCheckTheRefreshedPlanStatus"),
           );
           return;
         } catch {
@@ -654,7 +545,7 @@ export function useServerConversation() {
       }
       if (active(version, actor))
         setError(
-          failure instanceof Error ? failure.message : "Не удалось изменить состояние плана.",
+          failure instanceof Error ? failure.message : t("aiAgent.unableToChangePlanStatus"),
         );
     } finally {
       if (active(version, actor)) {
@@ -672,7 +563,7 @@ export function useServerConversation() {
         await refreshHistory(version, actor, historyCursor);
       } catch (failure) {
         if (active(version, actor))
-          setError(failure instanceof Error ? failure.message : "История недоступна.");
+          setError(failure instanceof Error ? failure.message : t("aiAgent.historyUnavailable"));
       }
   }
   const ids = conversation.reviewIds ?? [],

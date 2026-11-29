@@ -46,9 +46,9 @@ it("shows pending purge separately and offers read-only retained telemetry", asy
       <DeviceDeletionsPage />
     </MemoryRouter>,
   );
-  expect(await screen.findByText("Очистка выполняется")).toBeInTheDocument();
-  expect(screen.getAllByRole("button", { name: "Посмотреть историю" })).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Посмотреть историю" }));
+  expect(await screen.findByText("Cleanup in progress")).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "View history" })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "View history" }));
   expect(await screen.findByText("37")).toBeInTheDocument();
   expect(getTelemetryReadings).toHaveBeenCalledWith(
     "retained",
@@ -66,5 +66,5 @@ it("reports errors without pretending that no deleted devices exist", async () =
     </MemoryRouter>,
   );
   expect(await screen.findByRole("alert")).toHaveTextContent("Unavailable");
-  expect(screen.queryByText("Удалённых устройств пока нет.")).not.toBeInTheDocument();
+  expect(screen.queryByText("No deleted devices yet.")).not.toBeInTheDocument();
 });

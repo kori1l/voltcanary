@@ -8,7 +8,7 @@ description: VoltCanary React TypeScript frontend workflow for the Vite web cons
 ## Before Editing
 
 Use `$voltcanary-openspec` first for frontend workflows backed by backend or ML
-behavior. Read API contracts in `docs/api/*.md` and active OpenSpec specs before
+behavior. Read API contracts in `docs/current/api/*.md` and active OpenSpec specs before
 changing request/response assumptions.
 
 Start from these files:
@@ -106,6 +106,13 @@ preview succeeds. Keep out-of-order preview response guards covered by tests
 when changing the workbench state flow.
 
 ## Validation
+
+Presentation text belongs in `src/i18n/locales/{en,ru}.json`. Use react-i18next
+hooks, complete sentences with `Trans`, interpolation and plural resources. Keep
+machine states independent from translated labels; validate closed API sets with
+the owning Zod schemas. Multilingual test inputs belong in `src/test/fixtures`.
+See `docs/current/architecture/localization-and-domain-values.md`. Typecheck also
+runs `i18n:check` for catalog parity and source-language boundaries.
 
 From `frontend/`:
 

@@ -1,0 +1,115 @@
+package com.voltcanary.aiagent.orchestration.plan;
+
+import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import java.util.List;
+import java.util.Map;
+
+/** Failure classification and durable-state projection; never retries provider or domain work. */
+final class IntentPreparationFailures {
+
+    record Result(IntentPlans.State state, String reply) {}
+
+    static Result resolve(
+        IntentPlans.Token token,
+        IntentPlans.State state,
+        String selectedStep,
+        RuntimeException failure,
+        AssistantTraceRecorder traces,
+        AssistantTraceRecorder.Correlation correlation
+    ) {
+        boolean budgetStop =
+            failure instanceof com.voltcanary.aiagent.orchestration.routing.ModelRouting.Stop;
+        String code =
+            failure instanceof StepPreparationFailure preparation
+                ? preparation.diagnostic().code()
+                : failure instanceof IntentPlans.Rejected || budgetStop
+                  ? failure.getMessage()
+                  : "PREPARATION_FAILED";
+        if (
+            failure instanceof IllegalArgumentException &&
+            failure.getMessage() != null &&
+            failure.getMessage().matches("[A-Z0-9_:.]{1,160}")
+        ) code = failure.getMessage();
+        try {
+            traces.append(
+                correlation,
+                token.primaryCallId(),
+                "PREPARATION",
+                "FAILED",
+                code,
+                null,
+                Map.of(
+                    "failureType",
+                    failure.getClass().getSimpleName(),
+                    "locations",
+                    java.util.Arrays.stream(failure.getStackTrace())
+                        .filter(frame -> frame.getClassName().startsWith("com.voltcanary."))
+                        .limit(5)
+                        .map(
+                            frame ->
+                                frame.getClassName() +
+                                "." +
+                                frame.getMethodName() +
+                                ":" +
+                                frame.getLineNumber()
+                        )
+                        .toList()
+                )
+            );
+        } catch (RuntimeException diagnosticFailure) {
+            /* A diagnostic failure must never replay provider or domain work. */
+        }
+        String category =
+            failure instanceof StepPreparationFailure preparation
+                ? preparation.diagnostic().category()
+                : code.startsWith("PROVIDER_")
+                  ? "PROVIDER"
+                  : failure instanceof
+                          com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected
+                    ? "MODEL_FORMAT"
+                    : budgetStop
+                      ? "BUDGET"
+                      : code.equals("CONTEXT_DEPENDENCY_UNAVAILABLE")
+                        ? "DEPENDENCY"
+                        : code.startsWith("CONTEXT_")
+                          ? "CONTEXT"
+                          : "INVALID_PLAN";
+        var diagnostic =
+            failure instanceof StepPreparationFailure preparation
+                ? preparation.diagnostic()
+                : new AssistantProtocol.Diagnostic(
+                      category,
+                      code,
+                      AssistantMessages.REQUEST_SAVED_NO_AUTOMATIC_RETRY_WAS_PERFORMED.text(),
+                      List.of(),
+                      false
+                  );
+        if (selectedStep != null) state = IntentPlans.replace(
+            state,
+            IntentPlans.step(
+                state.step(selectedStep),
+                "FAILED",
+                state.step(selectedStep).reviewId(),
+                state.step(selectedStep).receiptId(),
+                diagnostic
+            ),
+            "FAILED",
+            state.pendingQuestion()
+        );
+        else state = state.revise(
+            state.revision(),
+            "FAILED",
+            state.steps(),
+            state.goals(),
+            state.facts(),
+            state.pendingQuestion(),
+            state.focus(),
+            state.skills(),
+            state.reviews(),
+            state.outputs()
+        );
+        return new Result(state, diagnostic.message() + " (" + code + ")");
+    }
+}

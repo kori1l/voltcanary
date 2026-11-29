@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "../../../api/client";
@@ -14,6 +15,7 @@ const capabilities = [
   "EXPORT",
 ];
 export function DashboardSharingSettings({ id }: { id: string }) {
+  const { t } = useTranslation();
   const [audience, setAudience] = useState<api.DashboardAudience | null>(null),
     [workspaces, setWorkspaces] = useState<Workspace[]>([]),
     [workspace, setWorkspace] = useState("");
@@ -42,7 +44,7 @@ export function DashboardSharingSettings({ id }: { id: string }) {
       })
       .catch((e) => {
         if (!c.signal.aborted && !(e instanceof ApiError && e.status === 404))
-          setError(e instanceof Error ? e.message : "Sharing unavailable");
+          setError(e instanceof Error ? e.message : t("features.sharingUnavailable"));
       });
     void listWorkspaces(c.signal)
       .then((v) => {
@@ -64,7 +66,7 @@ export function DashboardSharingSettings({ id }: { id: string }) {
       }
     } catch (e) {
       setPreview(null);
-      setError(e instanceof Error ? e.message : "Sharing command failed");
+      setError(e instanceof Error ? e.message : t("features.sharingCommandFailed"));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -72,21 +74,18 @@ export function DashboardSharingSettings({ id }: { id: string }) {
   }
   return (
     <section className="dashboard-settings-section">
-      <h3>Team sharing</h3>
-      <Link to="/workspaces">Manage workspace resources</Link>
-      <p>
-        Sharing grants a dashboard capability. It never grants access to equipment or incident
-        actions.
-      </p>
+      <h3>{t("features.teamSharing")}</h3>
+      <Link to="/workspaces">{t("features.manageWorkspaceResources")}</Link>
+      <p>{t("features.sharingGrantsADashboardCapabilityItNeverGrantsAccessTo")}</p>
       <fieldset disabled={busy}>
         <label>
-          Workspace
+          {t("features.workspace")}{" "}
           <select
             value={workspace}
             disabled={!!audience}
             onChange={(e) => setWorkspace(e.target.value)}
           >
-            <option value="">Choose workspace</option>
+            <option value="">{t("features.chooseWorkspace")}</option>
             {workspaces.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.name}
@@ -99,8 +98,8 @@ export function DashboardSharingSettings({ id }: { id: string }) {
             type="checkbox"
             checked={reviewed}
             onChange={(e) => setReviewed(e.target.checked)}
-          />
-          I reviewed the workspace, recipient and explicit capabilities
+          />{" "}
+          {t("features.iReviewedTheWorkspaceRecipientAndExplicitCapabilities")}
         </label>
         {!audience ? (
           <button
@@ -108,12 +107,12 @@ export function DashboardSharingSettings({ id }: { id: string }) {
             disabled={!reviewed || !workspace}
             onClick={() => void command(() => api.associateDashboardWorkspace(id, workspace))}
           >
-            Associate dashboard with workspace
+            {t("features.associateDashboardWithWorkspace")}
           </button>
         ) : (
           <>
             <label>
-              Recipient kind
+              {t("features.recipientKind")}{" "}
               <select
                 value={subjectKind}
                 onChange={(e) => {
@@ -122,12 +121,12 @@ export function DashboardSharingSettings({ id }: { id: string }) {
                   setReviewed(false);
                 }}
               >
-                <option>USER</option>
-                <option>TEAM</option>
+                <option>{t("features.user")}</option>
+                <option>{t("features.team")}</option>
               </select>
             </label>
             <label>
-              Active workspace recipient ID
+              {t("features.activeWorkspaceRecipientId")}{" "}
               <input
                 value={subject}
                 onChange={(e) => {
@@ -165,7 +164,7 @@ export function DashboardSharingSettings({ id }: { id: string }) {
                   }, false)
                 }
               >
-                Preview resource usability
+                {t("features.previewResourceUsability")}
               </button>
             ) : null}
             {preview ? (
@@ -174,8 +173,10 @@ export function DashboardSharingSettings({ id }: { id: string }) {
                   r.widgets.map((w) => (
                     <li key={r.userId + w.widgetId}>
                       {w.widgetId}:{" "}
-                      {w.usable ? "Has some authorized evidence" : "Resource evidence unavailable"}.
-                      No resource access granted.
+                      {w.usable
+                        ? t("features.hasSomeAuthorizedEvidence")
+                        : t("features.resourceEvidenceUnavailable")}
+                      {t("features.noResourceAccessGranted")}
                     </li>
                   )),
                 )}
@@ -198,7 +199,7 @@ export function DashboardSharingSettings({ id }: { id: string }) {
                 )
               }
             >
-              Save reviewed dashboard grant
+              {t("features.saveReviewedDashboardGrant")}
             </button>
             <ul>
               {audience.audience.map((a) => (
@@ -216,7 +217,7 @@ export function DashboardSharingSettings({ id }: { id: string }) {
                       )
                     }
                   >
-                    Revoke dashboard grant
+                    {t("features.revokeDashboardGrant")}
                   </button>
                 </li>
               ))}
@@ -226,7 +227,7 @@ export function DashboardSharingSettings({ id }: { id: string }) {
               disabled={!reviewed || subjectKind !== "USER" || !subject}
               onClick={() => void command(() => api.transferDashboardOwner(id, subject))}
             >
-              Transfer dashboard ownership
+              {t("features.transferDashboardOwnership")}
             </button>
           </>
         )}
@@ -235,7 +236,7 @@ export function DashboardSharingSettings({ id }: { id: string }) {
         <p role="alert">
           {error}
           <button type="button" onClick={() => setReload((n) => n + 1)}>
-            Reload sharing before retry
+            {t("features.reloadSharingBeforeRetry")}
           </button>
         </p>
       ) : null}

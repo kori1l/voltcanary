@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import {
   confirmMonitoring,
@@ -30,6 +31,7 @@ export function VehicleZones({
   onDirtyChange?: (dirty: boolean) => void;
   onAiPoint?: (latitude: number, longitude: number) => void;
 }) {
+  const { t } = useTranslation();
   const [draft, setDraft] = useState(settings),
     [base, setBase] = useState<MonitoringSnapshot | null>(null),
     [review, setReview] = useState<MonitoringReview | null>(null);
@@ -71,7 +73,7 @@ export function VehicleZones({
       })
       .catch((err) => {
         if (!controller.signal.aborted)
-          setError(err instanceof Error ? err.message : "Monitoring unavailable");
+          setError(err instanceof Error ? err.message : t("vehicles.monitoringUnavailable"));
       });
     return () => controller.abort();
   }, [deviceId, reviewId]);
@@ -94,7 +96,7 @@ export function VehicleZones({
         ...draft.zones,
         {
           id,
-          name: `Zone ${draft.zones.length + 1}`,
+          name: t("vehicles.zoneValue", { value0: draft.zones.length + 1 }),
           latitude: point?.latitude ?? 44.8125,
           longitude: point?.longitude ?? 20.4612,
           radiusMetres: 200,
@@ -115,7 +117,7 @@ export function VehicleZones({
       setError(
         err instanceof Error
           ? err.message
-          : "Review failed; reload current settings before reviewing again.",
+          : t("vehicles.reviewFailedReloadCurrentSettingsBeforeReviewingAgain"),
       );
     } finally {
       setBusy(false);
@@ -131,7 +133,7 @@ export function VehicleZones({
         ? await inspectMonitoring(deviceId, review.id)
         : await confirmMonitoring(deviceId, review);
       if (result.id !== review.id || result.digest !== review.digest)
-        throw new Error("Monitoring receipt differs from the review.");
+        throw new Error(t("vehicles.monitoringReceiptDiffersFromTheReview"));
       setReview(result);
       setUnknown(false);
       if (result.status === "SUCCEEDED") {
@@ -145,7 +147,7 @@ export function VehicleZones({
       setError(
         err instanceof Error
           ? err.message
-          : "Save outcome unavailable. Inspect the original review.",
+          : t("vehicles.saveOutcomeUnavailableInspectTheOriginalReview"),
       );
     } finally {
       setBusy(false);
@@ -154,9 +156,7 @@ export function VehicleZones({
   async function reload() {
     if (
       (dirty || unknown) &&
-      !window.confirm(
-        "Discard this local draft and reload saved settings? The original review remains available.",
-      )
+      !window.confirm(t("vehicles.discardThisLocalDraftAndReloadSavedSettingsThe"))
     )
       return;
     setBusy(true);
@@ -181,11 +181,11 @@ export function VehicleZones({
         {error ? <p role="alert">{error}</p> : null}
         <MonitoringReviewPreview review={review} />
         {saved ? (
-          <p role="status">Monitoring settings saved. Current owner settings refreshed.</p>
+          <p role="status">{t("vehicles.monitoringSettingsSavedCurrentOwnerSettingsRefreshed")}</p>
         ) : null}
         {unknown ? (
           <p role="status">
-            Save outcome unknown. Inspect this review before another confirmation.
+            {t("vehicles.saveOutcomeUnknownInspectThisReviewBeforeAnotherConfirmation")}
           </p>
         ) : null}
         <div className="action-row">
@@ -196,7 +196,7 @@ export function VehicleZones({
               disabled={busy}
               onClick={() => void finish(false)}
             >
-              Confirm monitoring changes
+              {t("vehicles.confirmMonitoringChanges")}
             </button>
           ) : null}
           <button
@@ -205,7 +205,7 @@ export function VehicleZones({
             disabled={busy}
             onClick={() => void finish(true)}
           >
-            Inspect saved result
+            {t("vehicles.inspectSavedResult")}
           </button>
           <button
             type="button"
@@ -213,16 +213,16 @@ export function VehicleZones({
             disabled={busy}
             onClick={() => void reload()}
           >
-            Reload current settings
+            {t("vehicles.reloadCurrentSettings")}
           </button>
         </div>
       </section>
     );
   return (
     <section>
-      {!base && !error ? <p role="status">Loading monitoring settings…</p> : null}
+      {!base && !error ? <p role="status">{t("vehicles.loadingMonitoringSettings")}</p> : null}
       <button type="button" className="ghost-button" disabled={busy} onClick={() => void reload()}>
-        Reload current settings
+        {t("vehicles.reloadCurrentSettings")}
       </button>
       <form
         onSubmit={(event) => {
@@ -233,7 +233,7 @@ export function VehicleZones({
         <fieldset disabled={busy || !base}>
           <div className="vehicle-movement-controls">
             <label>
-              Speed limit (km/h)
+              {t("vehicles.speedLimitKmH")}
               <input
                 type="number"
                 min="1"
@@ -245,7 +245,7 @@ export function VehicleZones({
               />
             </label>
             <label>
-              Trip idle threshold (min)
+              {t("vehicles.tripIdleThresholdMin")}
               <input
                 type="number"
                 min="1"
@@ -255,23 +255,20 @@ export function VehicleZones({
               />
             </label>
             <button className="primary-button" type="submit">
-              Review monitoring changes
+              {t("vehicles.reviewMonitoringChanges")}
             </button>
           </div>
           {error ? <p role="alert">{error}</p> : null}
-          {saved ? <p role="status">Monitoring settings saved.</p> : null}
-          <h3>Geozones</h3>
-          <p>
-            Select a zone, then click the map to set its centre. Zone events are calculated from
-            accepted history; save before reviewing events.
-          </p>
+          {saved ? <p role="status">{t("vehicles.monitoringSettingsSaved")}</p> : null}
+          <h3>{t("vehicles.geozones")}</h3>
+          <p>{t("vehicles.selectAZoneThenClickTheMapToSetIts")}</p>
           <button
             type="button"
             className="ghost-button"
             disabled={draft.zones.length >= 50}
             onClick={add}
           >
-            Add zone
+            {t("vehicles.addZone")}
           </button>
           <div className="vehicle-zone-list">
             {draft.zones.map((item) => (
@@ -284,11 +281,11 @@ export function VehicleZones({
                       checked={active === item.id}
                       onChange={() => setActive(item.id)}
                     />{" "}
-                    Edit {item.name}
+                    {t("features.edit")} {item.name}
                   </label>
                 </legend>
                 <label>
-                  Name
+                  {t("design.name")}{" "}
                   <input
                     required
                     maxLength={100}
@@ -297,7 +294,7 @@ export function VehicleZones({
                   />
                 </label>
                 <label>
-                  Latitude
+                  {t("features.latitude")}{" "}
                   <input
                     type="number"
                     step="0.00001"
@@ -308,7 +305,7 @@ export function VehicleZones({
                   />
                 </label>
                 <label>
-                  Longitude
+                  {t("features.longitude")}{" "}
                   <input
                     type="number"
                     step="0.00001"
@@ -319,7 +316,7 @@ export function VehicleZones({
                   />
                 </label>
                 <label>
-                  Radius (metres)
+                  {t("features.radiusMetres")}
                   <input
                     type="number"
                     min="10"
@@ -337,7 +334,7 @@ export function VehicleZones({
                     change({ ...draft, zones: draft.zones.filter((zone) => zone.id !== item.id) })
                   }
                 >
-                  Remove zone
+                  {t("features.removeZone")}
                 </button>
               </fieldset>
             ))}
@@ -350,13 +347,11 @@ export function VehicleZones({
               aria-pressed={pickingAi}
               onClick={() => setPickingAi((value) => !value)}
             >
-              Choose a point for AI
+              {t("vehicles.chooseAPointForAi")}
             </button>
           ) : null}
           {pickingAi ? (
-            <p role="status">
-              Click the existing map to choose a centre for AI. Saved settings stay unchanged.
-            </p>
+            <p role="status">{t("vehicles.clickTheExistingMapToChooseACentreForAi")}</p>
           ) : null}
           <div className="vehicle-zone-map">
             <VehicleMap

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { FormEvent } from "react";
 import { PredictionResponse } from "../../../analytics/analyticsApi";
 import { MlSettingsResponse, MlSettingsValues } from "../../../analytics/mlSettingsApi";
@@ -24,6 +25,7 @@ export function SettingsTab(props: {
   statusError: string | null;
   values: MlSettingsValues;
 }) {
+  const { t } = useTranslation();
   const confirmation = useActionConfirmation();
   const scopeReady = Boolean(
     props.effective && (!props.deviceMode || props.effective.deviceId === props.deviceId.trim()),
@@ -34,8 +36,8 @@ export function SettingsTab(props: {
       <section className="panel ml-scope">
         <div className="section-header">
           <div>
-            <h2>Scope</h2>
-            <p>Account defaults or a per-device override.</p>
+            <h2>{t("features.scope")}</h2>
+            <p>{t("features.accountDefaultsOrAPerDeviceOverride")}</p>
           </div>
           <span className="status-badge">
             {props.effective?.source ?? (props.busy ? "LOADING" : "UNAVAILABLE")}
@@ -43,11 +45,11 @@ export function SettingsTab(props: {
         </div>
         <div className="action-row action-row-start">
           <button className="ghost-button" onClick={() => void props.loadAccount()} type="button">
-            Account defaults
+            {t("features.accountDefaults")}
           </button>
           <EntitySelector
             loadOptions={loadDeviceOptions}
-            label="Prediction device"
+            label={t("features.predictionDevice")}
             options={props.devices.map((device) => ({
               id: device.id,
               name: deviceLabel(device),
@@ -57,14 +59,14 @@ export function SettingsTab(props: {
             onChange={props.setDeviceId}
           />
           <details>
-            <summary>Advanced device identifier</summary>
+            <summary>{t("features.advancedDeviceIdentifier")}</summary>
             <label>
-              Device ID
+              {t("features.deviceId")}{" "}
               <input value={props.deviceId} onChange={(e) => props.setDeviceId(e.target.value)} />
             </label>
           </details>
           <button className="ghost-button" onClick={() => void props.loadDevice()} type="button">
-            Load device
+            {t("features.loadDevice")}
           </button>
         </div>
       </section>
@@ -72,8 +74,8 @@ export function SettingsTab(props: {
         <form className="panel ml-settings-form" onSubmit={props.save}>
           <div className="section-header">
             <div>
-              <h2>Prediction preferences</h2>
-              <p>Saved server-side and applied to analytics recalculation.</p>
+              <h2>{t("features.predictionPreferences")}</h2>
+              <p>{t("features.savedServerSideAndAppliedToAnalyticsRecalculation")}</p>
             </div>
           </div>
           <label>
@@ -85,10 +87,10 @@ export function SettingsTab(props: {
               }}
               type="checkbox"
             />{" "}
-            Enable ML-assisted predictions
+            {t("features.enableMlAssistedPredictions")}
           </label>
           <label>
-            Allowed prediction mode
+            {t("features.allowedPredictionMode")}{" "}
             <select
               value={props.values.predictionMode}
               onChange={(e) =>
@@ -98,17 +100,18 @@ export function SettingsTab(props: {
                 )
               }
             >
-              <option value="MODEL_ONLY">Trained model only</option>
-              <option value="MODEL_OR_BASELINE_HEURISTIC">Model or baseline heuristic</option>
-              <option value="RULE_BASED_ONLY">Rule-based fallback only</option>
+              <option value="MODEL_ONLY">{t("features.trainedModelOnly")}</option>
+              <option value="MODEL_OR_BASELINE_HEURISTIC">
+                {t("features.modelOrBaselineHeuristic")}
+              </option>
+              <option value="RULE_BASED_ONLY">{t("features.ruleBasedFallbackOnly")}</option>
             </select>
             <small>
-              Controls whether trained model, baseline heuristic, or only deterministic rules may be
-              used.
+              {t("features.controlsWhetherTrainedModelBaselineHeuristicOrOnlyDeterministicRules")}
             </small>
           </label>
           <label>
-            Confidence warning threshold
+            {t("features.confidenceWarningThreshold")}{" "}
             <input
               max="1"
               min="0"
@@ -117,13 +120,10 @@ export function SettingsTab(props: {
               type="number"
               value={props.values.confidenceWarningThreshold}
             />
-            <small>
-              A threshold for warning on inference confidence. It is not measured prediction
-              accuracy.
-            </small>
+            <small>{t("features.aThresholdForWarningOnInferenceConfidenceItIsNot")}</small>
           </label>
           <label>
-            Maintenance exclusions
+            {t("features.maintenanceExclusions")}{" "}
             <select
               value={props.values.maintenanceBehavior}
               onChange={(e) =>
@@ -133,11 +133,13 @@ export function SettingsTab(props: {
                 )
               }
             >
-              <option value="SUPPRESS_ML">Suppress ML calls</option>
-              <option value="REDUCE_CONFIDENCE">Reduce confidence</option>
+              <option value="SUPPRESS_ML">{t("features.suppressMlCalls")}</option>
+              <option value="REDUCE_CONFIDENCE">{t("features.reduceConfidence")}</option>
             </select>
             <small>
-              Controls whether excluded maintenance data prevents inference or lowers confidence.
+              {t(
+                "features.controlsWhetherExcludedMaintenanceDataPreventsInferenceOrLowersConfidence",
+              )}
             </small>
           </label>
           <label>
@@ -146,11 +148,11 @@ export function SettingsTab(props: {
               onChange={(e) => props.setValue("explanationsVisible", e.target.checked)}
               type="checkbox"
             />{" "}
-            Show prediction explanations
+            {t("features.showPredictionExplanations")}
           </label>
           <div className="action-row action-row-start">
             <button className="primary-button" disabled={props.busy || !scopeReady}>
-              Save settings
+              {t("features.saveSettings")}
             </button>
             {props.deviceMode && props.effective?.source === "DEVICE_OVERRIDE" && (
               <button
@@ -159,19 +161,18 @@ export function SettingsTab(props: {
                 onClick={async () => {
                   if (
                     (await confirmation.confirm({
-                      title: "Clear device override",
+                      title: t("features.clearDeviceOverride"),
                       object:
                         props.devices.find((device) => device.id === props.deviceId)?.name ??
-                        "Selected device",
-                      impact:
-                        "Remove this device's prediction preferences. The device will inherit the current account defaults.",
+                        t("features.selectedDevice"),
+                      impact: t("features.removeThisDeviceSPredictionPreferencesTheDeviceWill"),
                     })) !== null
                   )
                     await props.clearOverride();
                 }}
                 type="button"
               >
-                Clear override
+                {t("features.clearOverride")}
               </button>
             )}
           </div>

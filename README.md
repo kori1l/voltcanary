@@ -244,13 +244,13 @@ Environment variables are documented in `.env.example`.
 ## Local Kubernetes
 
 The current local Kubernetes deployment is documented in
-`docs/operations/k8s-local.md`. It uses Docker Desktop Kubernetes, Kustomize, local
+[local Kubernetes guide](docs/current/operations/k8s-local.md). It uses Docker Desktop Kubernetes, Kustomize, local
 `hostPath` source mounts, and production-like controls for stateless services.
 
 Start the stack:
 
 ```powershell
-kubectl apply -k deploy/k8s/overlays/local
+pwsh -NoProfile -File scripts/render-local-k8s.ps1 | kubectl apply -f -
 kubectl get deploy,hpa,pdb,pods -n voltcanary
 ```
 
@@ -279,21 +279,39 @@ http://localhost:3001
 
 ## Documentation
 
-Start with `docs/README.md`.
+Start with the [documentation index](docs/README.md).
 
-The documentation tree is organized by role:
+- [Current architecture](docs/current/architecture/README.md), including service ownership and event flows.
+- [HTTP contracts](docs/current/api/README.md) and [event contracts](docs/current/events/README.md).
+- [Operations](docs/current/operations/README.md) and [verification runbooks](docs/current/flows/README.md).
+- [Target architecture](docs/target/README.md) for work that is not fully implemented.
+- [Architecture decisions](docs/adr/README.md) for context and tradeoffs.
+- [Simulation](docs/current/simulation/README.md) and [integrations](docs/current/integrations/README.md).
 
-- `docs/architecture/` for current and target architecture.
-- `docs/api/` for HTTP contracts.
-- `docs/events/` for Kafka/event contracts.
-- `docs/operations/` for local operations and runtime guides.
-- `docs/flows/` for verification runbooks and reports.
-- `docs/adr/` for durable architecture decisions.
-- `docs/simulation/` and `docs/integrations/` for focused domain notes.
+## Reviewing the Code
+
+A useful reading path is the [service ownership map](docs/current/architecture/02-service-boundaries.md),
+then telemetry ingestion, durable event publication, and their failure-case tests:
+
+- [Ingestion pipeline](backend/services/ingestion-service/src/main/java/com/voltcanary/ingestion/pipeline/DefaultTelemetryIngestionPipeline.java).
+- [Telemetry outbox publisher](backend/services/telemetry-service/src/main/java/com/voltcanary/telemetry/producer/TelemetryOutboxPublisher.java)
+  and [late-result tests](backend/services/telemetry-service/src/test/java/com/voltcanary/telemetry/OutboxLeaseBoundaryTest.java).
+- [Browser session recovery tests](frontend/src/api/sessionRecovery.test.ts) for concurrent refresh and account changes.
+
+The separate services make ownership and failure boundaries explicit, at the cost
+of a larger local stack and cross-service consistency work. This is a
+pre-production project; passing local tests does not establish production
+capacity or availability. CI checks are defined in [the workflow](.github/workflows/ci.yml).
+
+Backend tests without Docker use the local profile:
+
+```bash
+cd backend
+mvn -Plocal-tests test
+```
 
 ## Roadmap Source
 
-Roadmap-level product or architecture changes should be captured as OpenSpec
-changes, not as standalone backlog markdown files. The current target direction
-lives in `docs/architecture/12-target-architecture.md`; active requirements
-live in `openspec/specs/`.
+Roadmap-level product or architecture changes are tracked in [OpenSpec](openspec/).
+The [target architecture](docs/target/architecture.md) describes the direction;
+[active specifications](openspec/specs/) define the contracts.

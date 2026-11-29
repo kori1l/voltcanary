@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { MetricDetailPanel } from "../components/MetricDetailPanel";
 import { MetricGrid } from "../components/MetricGrid";
 import { TelemetryToolbar, TelemetryToolbarRange } from "../components/TelemetryToolbar";
@@ -52,6 +53,7 @@ export function TelemetryOverviewPage({
   onCloseMetric: () => void;
   onSelectEvent: (eventId: string) => void;
 }) {
+  const { t } = useTranslation();
   const selectedMetrics = overview.metrics.filter((metric) =>
     selectedMetricKeys.includes(metric.definition.key),
   );
@@ -62,7 +64,7 @@ export function TelemetryOverviewPage({
   const detail = openedMetricKey
     ? mapMetricDetail(overview, openedMetricKey, selectedEventId)
     : null;
-  const rangeLabel = range === "custom" ? "Custom range" : range;
+  const rangeLabel = range === "custom" ? t("features.customRange") : range;
   const applyDetailRangeSelection = (from: string, to: string) => {
     const fromDate = new Date(from);
     const toDate = new Date(to);
@@ -84,34 +86,48 @@ export function TelemetryOverviewPage({
         !Number.isFinite(Date.parse(customTo)) ||
         Date.parse(customFrom) >= Date.parse(customTo)) ? (
         <p className="error-message" role="alert">
-          Custom interval end must be after start. Displayed evidence belongs to the last valid
-          interval.
+          {t("features.customIntervalEndMustBeAfterStartDisplayedEvidenceBelongs")}
         </p>
       ) : null}
       <div className="compact-telemetry-head">
         <div>
-          <h2>Telemetry monitoring</h2>
+          <h2>{t("features.telemetryMonitoring")}</h2>
           <p>
-            Interval evidence: {overview.health.status.replace("_", " ")} - {overview.health.reason}
+            <Trans
+              i18nKey="features.intervalEvidence2"
+              values={{
+                value0: overview.health.status.replace("_", " "),
+                value1: overview.health.reason,
+              }}
+            />
           </p>
         </div>
         <div className="compact-telemetry-meta">
-          <span>Quality: {overview.health.dataQuality}</span>
-          <span>Range: {rangeLabel}</span>
           <span>
-            Metrics shown: {selectedMetrics.length} / {overview.metrics.length} available
+            <Trans i18nKey="features.quality4" values={{ value0: overview.health.dataQuality }} />
+          </span>
+          <span>
+            <Trans i18nKey="features.range4" values={{ value0: rangeLabel }} />
+          </span>
+          <span>
+            <Trans
+              i18nKey="features.metricsShownAvailable"
+              values={{ value0: selectedMetrics.length, value1: overview.metrics.length }}
+            />
           </span>
         </div>
       </div>
       {unavailable.length ? (
         <p className="status-note">
-          Selected metrics unavailable in this response: {unavailable.join(", ")}. Selection is
-          preserved for later data.
+          <Trans
+            i18nKey="features.selectedMetricsUnavailableInThisResponseSelectionIsPreserved"
+            values={{ value0: unavailable.join(", ") }}
+          />
         </p>
       ) : null}
       {!selectedMetrics.some((metric) => metric.series.length) ? (
         <p className="status-note">
-          No samples for the selected metrics and interval. Change the range or check the source.
+          {t("features.noSamplesForTheSelectedMetricsAndIntervalChangeThe")}
         </p>
       ) : null}
       {overview.health.lastSampleAt ? (
@@ -126,7 +142,7 @@ export function TelemetryOverviewPage({
             );
           }}
         >
-          Show range around latest sample
+          {t("features.showRangeAroundLatestSample")}
         </button>
       ) : null}
       <TelemetryToolbar

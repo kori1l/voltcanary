@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.common.test.LanguageFixtures;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationHandler;
 import io.micrometer.observation.ObservationRegistry;
@@ -62,7 +63,10 @@ class SpringAiExchangeTest {
             var first = ai.call(
                 model(server, AiModelProviderType.OPENAI, "account-a", "a-secret"),
                 "server instructions",
-                "{\"pendingQuestion\":\"Имя?\",\"answer\":\"Трамвай\"}",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "SpringAiExchangeTest.sample1"
+                ),
                 schema,
                 false,
                 3000
@@ -80,7 +84,18 @@ class SpringAiExchangeTest {
             assertEquals(List.of("Bearer a-secret", "Bearer b-secret"), keys);
             assertEquals("account-a", bodies.get(0).path("model").asText());
             assertEquals("account-b", bodies.get(1).path("model").asText());
-            assertTrue(bodies.get(0).at("/messages/1/content").asText().contains("Трамвай"));
+            assertTrue(
+                bodies
+                    .get(0)
+                    .at("/messages/1/content")
+                    .asText()
+                    .contains(
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "SpringAiExchangeTest.sample2"
+                        )
+                    )
+            );
             assertEquals("other conversation", bodies.get(1).at("/messages/1/content").asText());
             assertEquals("json_schema", bodies.get(0).at("/response_format/type").asText());
             assertFalse(bodies.get(1).has("response_format"));
@@ -508,24 +523,48 @@ class SpringAiExchangeTest {
         var input = mapper
             .createObjectNode()
             .put("kind", "planner.request")
-            .put("message", "Трамвай");
+            .put(
+                "message",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "SpringAiExchangeTest.sample3"
+                )
+            );
         var dialogue = input.putObject("dialogue");
         dialogue
             .putArray("messages")
             .addObject()
             .put("messageId", "prior-user")
             .put("role", "USER")
-            .put("text", "Создай устройство");
+            .put(
+                "text",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "SpringAiExchangeTest.sample4"
+                )
+            );
         dialogue
             .withArray("messages")
             .addObject()
             .put("messageId", "question")
             .put("role", "ASSISTANT")
-            .put("text", "Как назвать?");
+            .put(
+                "text",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "SpringAiExchangeTest.sample5"
+                )
+            );
         dialogue
             .putObject("pendingQuestion")
             .put("assistantMessageId", "question")
-            .put("text", "Как назвать?");
+            .put(
+                "text",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "SpringAiExchangeTest.sample6"
+                )
+            );
         var messages = com.voltcanary.aiagent.adapter.springai.SpringAiConversationContext.messages(
             mapper,
             "trusted",
@@ -545,10 +584,19 @@ class SpringAiExchangeTest {
             messages.get(2).getMessageType()
         );
         var current = mapper.readTree(messages.getLast().getText());
-        assertEquals("Трамвай", current.path("message").asText());
-        assertEquals("Как назвать?", current.at("/dialogue/pendingQuestion/text").asText());
+        assertEquals(
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "SpringAiExchangeTest.sample7"),
+            current.path("message").asText()
+        );
+        assertEquals(
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "SpringAiExchangeTest.sample8"),
+            current.at("/dialogue/pendingQuestion/text").asText()
+        );
         assertFalse(current.at("/dialogue/messages/0").has("text"));
-        assertEquals("Создай устройство", input.at("/dialogue/messages/0/text").asText());
+        assertEquals(
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "SpringAiExchangeTest.sample9"),
+            input.at("/dialogue/messages/0/text").asText()
+        );
     }
 
     @Test

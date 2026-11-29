@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import type { Map as LibreMap, Marker } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -24,6 +25,7 @@ export function NativePointEditor({
   cell: CellDraft;
   onChange: (value: Partial<CellDraft>) => void;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const point = readPoint(cell.value, cell.secondary);
   return (
@@ -35,7 +37,7 @@ export function NativePointEditor({
         min={-180}
         max={180}
         step="any"
-        placeholder="Longitude"
+        placeholder={t("features.longitude")}
         value={cell.value}
         onChange={(event) => onChange({ value: event.target.value })}
       />
@@ -46,7 +48,7 @@ export function NativePointEditor({
         min={-90}
         max={90}
         step="any"
-        placeholder="Latitude"
+        placeholder={t("features.latitude")}
         value={cell.secondary ?? ""}
         onChange={(event) => onChange({ secondary: event.target.value })}
       />
@@ -56,7 +58,7 @@ export function NativePointEditor({
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        {open ? "Close map" : "Choose on map"}
+        {open ? t("features.closeMap") : t("features.chooseOnMap")}
       </button>
       {open ? (
         <PointMap
@@ -80,6 +82,7 @@ function PointMap({
   point: Point | null;
   onPick: (point: Point) => void;
 }) {
+  const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const initialPoint = useRef(point);
   const pick = useRef(onPick);
@@ -140,11 +143,9 @@ function PointMap({
 
   return (
     <section aria-label={`${label} map`}>
-      <p>Select a location on the map or enter coordinates above.</p>
+      <p>{t("features.selectALocationOnTheMapOrEnterCoordinatesAbove")}</p>
       <div className="native-point-map" ref={container} />
-      {error ? (
-        <p role="status">Some map content could not load. You can enter the coordinates above.</p>
-      ) : null}
+      {error ? <p role="status">{t("features.someMapContentCouldNotLoadYouCanEnterThe")}</p> : null}
     </section>
   );
 }

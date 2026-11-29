@@ -61,7 +61,9 @@ class MlModelRegistryServiceTest {
         auditRepository,
         objectMapper
     );
-    private final MlModelRegistryResponseMapper mapper = new MlModelRegistryResponseMapper();
+    private final MlModelRegistryResponseMapper mapper = new MlModelRegistryResponseMapper(
+        new com.fasterxml.jackson.databind.ObjectMapper()
+    );
     private final MlModelRegistryService service = new MlModelRegistryService(
         new MlModelQueryService(
             modelRepository,

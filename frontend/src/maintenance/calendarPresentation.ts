@@ -1,4 +1,16 @@
+import { t } from "../i18n";
 import { Location } from "../devices/devicesApi";
+import type { MaintenanceOperation } from "./maintenanceApi";
+
+export function matchesMaintenanceSearch(
+  operation: Pick<MaintenanceOperation, "title" | "description">,
+  device: MaintenanceOperation["devices"][number],
+  search: string,
+) {
+  return `${operation.title} ${operation.description ?? ""} ${device.deviceName} ${device.deviceType ?? ""} ${device.locationName ?? ""}`
+    .toLowerCase()
+    .includes(search.trim().toLowerCase());
+}
 export interface CreateDefaults {
   startAt: string;
   endAt: string;
@@ -111,7 +123,10 @@ export function buildWeeklySlots(start: Date, end: Date) {
       start: cursor,
       end: next,
       label: formatCompactDate(cursor),
-      subLabel: next > addDays(cursor, 1) ? `to ${formatCompactDate(addDays(next, -1))}` : "",
+      subLabel:
+        next > addDays(cursor, 1)
+          ? t("maintenance.toValue", { value0: formatCompactDate(addDays(next, -1)) })
+          : "",
     });
     cursor = next;
   }

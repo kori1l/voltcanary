@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { maintenanceImpact, validMaintenanceInterval } from "./MaintenanceFields";
 import { MaintenanceOutcomeEditor } from "./MaintenanceOutcomeEditor";
 import { MaintenanceOperation } from "./maintenanceApi";
+import { MaintenanceOperationDetailsDrawer } from "./MaintenanceDrawers";
+import { matchesMaintenanceSearch } from "./calendarPresentation";
+import { MemoryRouter } from "react-router-dom";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -39,6 +42,80 @@ const operation: MaintenanceOperation = {
   version: 1,
 };
 describe("maintenance evidence", () => {
+  it("finds operation titles and descriptions as well as device identities", () => {
+    const device = operation.devices[0];
+    expect(matchesMaintenanceSearch(operation, device, "kitchen inspection")).toBe(true);
+    expect(
+      matchesMaintenanceSearch(
+        { ...operation, description: "Seasonal service" },
+        device,
+        "seasonal",
+      ),
+    ).toBe(true);
+    expect(matchesMaintenanceSearch(operation, device, "fridge")).toBe(true);
+    expect(matchesMaintenanceSearch(operation, device, "unrelated")).toBe(false);
+  });
+  it("closes a saved outcome without a discard warning and protects subsequent edits", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+      if (init?.method === "POST") {
+        return new Response(JSON.stringify({ ...JSON.parse(init.body as string), id: "saved" }), {
+          status: 200,
+        });
+      }
+      return new Response("[]", { status: 200 });
+    });
+    const close = vi.fn();
+    render(
+      <MemoryRouter>
+        <MaintenanceOperationDetailsDrawer
+          operation={operation}
+          onClose={close}
+          onEdit={vi.fn()}
+          onCancel={vi.fn()}
+          onFinish={vi.fn()}
+          onOutcomeSaved={vi.fn()}
+          isBusy={false}
+        />
+      </MemoryRouter>,
+    );
+    await userEvent.type(screen.getByLabelText("Technician notes"), "Saved inspection");
+    await userEvent.click(screen.getByRole("button", { name: "Record outcome" }));
+    await screen.findByText("Saved inspection", { selector: "p" });
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(close).toHaveBeenCalledOnce();
+    expect(screen.queryByText("You have unsaved changes. Discard them?")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Technician notes"), " revised");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByText("You have unsaved changes. Discard them?")).toBeInTheDocument();
+    expect(close).toHaveBeenCalledOnce();
+  });
+  it("retains the unsaved outcome guard when recording fails", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) =>
+      init?.method === "POST"
+        ? new Response("{}", { status: 503 })
+        : new Response("[]", { status: 200 }),
+    );
+    const close = vi.fn();
+    render(
+      <MemoryRouter>
+        <MaintenanceOperationDetailsDrawer
+          operation={operation}
+          onClose={close}
+          onEdit={vi.fn()}
+          onCancel={vi.fn()}
+          onFinish={vi.fn()}
+          onOutcomeSaved={vi.fn()}
+          isBusy={false}
+        />
+      </MemoryRouter>,
+    );
+    await userEvent.type(screen.getByLabelText("Technician notes"), "Keep this evidence");
+    await userEvent.click(screen.getByRole("button", { name: "Record outcome" }));
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByText("You have unsaved changes. Discard them?")).toBeInTheDocument();
+    expect(close).not.toHaveBeenCalled();
+  });
   it("validates intervals and describes each exclusion independently", () => {
     expect(validMaintenanceInterval("2026-10-01T11:00", "2026-10-01T10:00")).toBe(false);
     expect(validMaintenanceInterval("2026-10-01T10:00", "2026-10-01T11:00")).toBe(true);

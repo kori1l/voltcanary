@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import {
   AlertInbox,
   formatEnum,
@@ -35,6 +36,7 @@ import { useTaskEvidence } from "../aiAgent/taskEvidence";
 const ALERT_LIMIT = 100;
 
 export function AlertsPage() {
+  const { t } = useTranslation();
   const confirmation = useActionConfirmation();
   const commands = useEntityCommands();
   const query = useConsoleQuery();
@@ -99,9 +101,9 @@ export function AlertsPage() {
         action === "resolve"
           ? async () => {
               const answer = await confirmation.confirm({
-                title: "Resolve alert",
+                title: t("devices.resolveAlert"),
                 object: alert?.title ?? alertId,
-                impact: "This marks the incident resolved and records your reason in its history.",
+                impact: t("pages.thisMarksTheIncidentResolvedAndRecordsYourReason"),
                 reasonRequired: true,
               });
               reason = answer ?? "";
@@ -155,12 +157,12 @@ export function AlertsPage() {
 
   async function removeRule(rule: AlertRule) {
     await commands.run(`rule:${rule.id}:delete`, {
-      label: `Delete ${rule.name}`,
+      label: t("pages.deleteValue", { value0: rule.name }),
       review: async () =>
         (await confirmation.confirm({
-          title: "Delete rule",
+          title: t("pages.deleteRule"),
           object: rule.name,
-          impact: "Removes this rule from future evaluation. Existing alert history remains.",
+          impact: t("pages.removesThisRuleFromFutureEvaluationExistingAlertHistory"),
         })) !== null,
       mutate: () => deleteAlertRule(rule.id),
       onCommitted: () => {
@@ -200,8 +202,8 @@ export function AlertsPage() {
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
       <header className="page-header page-header-row">
         <div>
-          <h1>Alerts</h1>
-          <p>Review active issues, delivery status, and source context from analytics.</p>
+          <h1>{t("app.alerts2")}</h1>
+          <p>{t("pages.reviewActiveIssuesDeliveryStatusAndSourceContextFromAnalytics")}</p>
         </div>
         <button
           className="ghost-button"
@@ -209,7 +211,7 @@ export function AlertsPage() {
           onClick={() => void load()}
           disabled={isLoading}
         >
-          Refresh
+          {t("features.refresh")}
         </button>
       </header>
 
@@ -240,17 +242,20 @@ export function AlertsPage() {
 
       <section className="alert-summary-panel compact-alert-summary">
         <div className="alert-summary-counts">
-          <SummaryMetric label="Open" value={summary ? (summary.byStatus.OPEN ?? 0) : undefined} />
           <SummaryMetric
-            label="Acknowledged"
+            label={t("devices.open")}
+            value={summary ? (summary.byStatus.OPEN ?? 0) : undefined}
+          />
+          <SummaryMetric
+            label={t("devices.acknowledged")}
             value={summary ? (summary.byStatus.ACKNOWLEDGED ?? 0) : undefined}
           />
           <SummaryMetric
-            label="Resolved"
+            label={t("devices.resolved")}
             value={summary ? (summary.byStatus.RESOLVED ?? 0) : undefined}
           />
           <SummaryMetric
-            label="Critical"
+            label={t("features.critical")}
             value={summary ? (summary.bySeverity.CRITICAL ?? 0) : undefined}
           />
         </div>
@@ -258,32 +263,32 @@ export function AlertsPage() {
 
       <SectionFeedback
         resource={data.summary}
-        label="alert summary"
+        label={t("pages.alertSummary")}
         onRetry={() => void data.summary.load(() => getAlertSummary(requestFilters))}
       />
       <SectionFeedback
         resource={data.alerts}
-        label="alert inbox"
+        label={t("pages.alertInbox")}
         onRetry={() => void load(false)}
       />
       <SectionFeedback
         resource={data.devices}
-        label="device names"
+        label={t("pages.deviceNames")}
         onRetry={() => void data.devices.load(listDevices)}
       />
       <SectionFeedback
         resource={data.locations}
-        label="location names"
+        label={t("pages.locationNames")}
         onRetry={() => void data.locations.load(listLocations)}
       />
       <SectionFeedback
         resource={data.rules}
-        label="alert rules"
+        label={t("pages.alertRules")}
         onRetry={() => void data.reloadRules()}
       />
       <SectionFeedback
         resource={data.channels}
-        label="notification channels"
+        label={t("pages.notificationChannels")}
         onRetry={() => void data.channels.load(listNotificationChannels)}
       />
 
@@ -291,8 +296,10 @@ export function AlertsPage() {
         <section className="panel">
           <div className="section-header">
             <div>
-              <h2>Alert Rules</h2>
-              <p>{rules.length} on this page</p>
+              <h2>{t("pages.alertRules2")}</h2>
+              <p>
+                <Trans i18nKey="pages.onThisPage2" values={{ value0: rules.length }} />
+              </p>
             </div>
           </div>
           <PageNavigation
@@ -317,7 +324,7 @@ export function AlertsPage() {
             onSaved={(rule) => {
               setRules((current) => [rule, ...current.filter((item) => item.id !== rule.id)]);
               setEditingRule(null);
-              setRuleMessage("Rule saved");
+              setRuleMessage(t("pages.ruleSaved"));
             }}
           />
           {ruleMessage ? (
@@ -333,7 +340,7 @@ export function AlertsPage() {
                   <span>
                     {formatEnum(rule.ruleType)} - {formatEnum(rule.metric)} -{" "}
                     {formatRuleScope(rule)} - {formatEnum(rule.severity)} -{" "}
-                    {rule.enabled ? "Enabled" : "Disabled"}
+                    {rule.enabled ? t("devices.enabled") : t("features.disabled")}
                   </span>
                 </div>
                 <div className="action-row">
@@ -342,7 +349,7 @@ export function AlertsPage() {
                     className="ghost-button"
                     onClick={() => setEditingRule(rule)}
                   >
-                    Edit rule
+                    {t("pages.editRule")}
                   </button>
                   <button
                     className="ghost-button"
@@ -350,13 +357,13 @@ export function AlertsPage() {
                     disabled={commands.isPending(`rule:${rule.id}:toggle`)}
                     onClick={() => void setRuleEnabled(rule, !rule.enabled)}
                   >
-                    {rule.enabled ? "Disable" : "Enable"}
+                    {rule.enabled ? t("devices.disable") : t("devices.enable")}
                   </button>
                   <Link
                     className="ghost-button button-link"
                     to={`/alerts?ruleId=${encodeURIComponent(rule.id)}`}
                   >
-                    View alerts
+                    {t("devices.viewAlerts")}
                   </Link>
                   <button
                     className="ghost-button"
@@ -364,7 +371,7 @@ export function AlertsPage() {
                     disabled={commands.isPending(`rule:${rule.id}:delete`)}
                     onClick={() => void removeRule(rule)}
                   >
-                    Delete
+                    {t("devices.delete")}
                   </button>
                 </div>
               </article>
@@ -375,7 +382,7 @@ export function AlertsPage() {
 
       {error ? <div className="error-message">{error}</div> : null}
       {activeView === "inbox" && isLoading ? (
-        <section className="panel">Loading alerts...</section>
+        <section className="panel">{t("pages.loadingAlerts")}</section>
       ) : null}
 
       {activeView === "inbox" && (data.pagination?.hasNext || offset > 0) ? (
@@ -408,9 +415,10 @@ export function AlertsPage() {
 }
 
 function SummaryMetric({ label, value }: { label: string; value: number | undefined }) {
+  const { t } = useTranslation();
   return (
     <article>
-      <strong title={value === undefined ? "Count unavailable" : "Recorded count"}>
+      <strong title={value === undefined ? t("pages.countUnavailable") : t("pages.recordedCount")}>
         {value ?? "—"}
       </strong>
       <span>{label}</span>

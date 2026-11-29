@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
 import type {
   DatasetWorkbenchDraft,
@@ -26,6 +27,7 @@ export function MetricCoverageMatrix({
   staleMetrics: string[];
   onPatch: (patch: Partial<DatasetWorkbenchDraft>, affectsPreview?: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const metrics = preview?.availableMetrics ?? [];
 
   return (
@@ -35,20 +37,23 @@ export function MetricCoverageMatrix({
     >
       <div className="workbench-section-header">
         <div>
-          <h3 id="workbench-metrics-title">Metric coverage</h3>
+          <h3 id="workbench-metrics-title">{t("features.metricCoverage")}</h3>
           <span>
-            {metrics.length} preview metrics / {draft.selectedMetrics.length} selected
+            <Trans
+              i18nKey="features.previewMetricsSelected"
+              values={{ value0: metrics.length, value1: draft.selectedMetrics.length }}
+            />
           </span>
         </div>
-        <fieldset className="workbench-segment" aria-label="Metric selection mode">
+        <fieldset className="workbench-segment" aria-label={t("features.metricSelectionMode")}>
           <label>
             <input
               checked={draft.metricSelectionMode === "COMMON"}
               name="metric-selection-mode"
               onChange={() => onPatch({ metricSelectionMode: "COMMON", selectedMetrics: [] })}
               type="radio"
-            />
-            Common metrics
+            />{" "}
+            {t("features.commonMetrics")}
           </label>
           <label>
             <input
@@ -58,46 +63,50 @@ export function MetricCoverageMatrix({
                 onPatch({ metricSelectionMode: "ALL_AVAILABLE", selectedMetrics: [] })
               }
               type="radio"
-            />
-            All available with coverage
+            />{" "}
+            {t("features.allAvailableWithCoverage")}
           </label>
         </fieldset>
       </div>
 
       {previewStatus === "idle" && (
-        <div className="empty-state">Run preview to discover real telemetry metrics.</div>
+        <div className="empty-state">{t("features.runPreviewToDiscoverRealTelemetryMetrics")}</div>
       )}
-      {previewStatus === "loading" && <div className="empty-state">Loading preview metrics...</div>}
+      {previewStatus === "loading" && (
+        <div className="empty-state">{t("features.loadingPreviewMetrics")}</div>
+      )}
       {previewStatus === "error" && (
-        <div className="empty-state">Metric coverage is unavailable until preview succeeds.</div>
+        <div className="empty-state">
+          {t("features.metricCoverageIsUnavailableUntilPreviewSucceeds")}
+        </div>
       )}
       {previewStatus === "stale" && (
         <div className="warning-message">
-          Preview metrics are stale. Refresh preview before creating.
+          {t("features.previewMetricsAreStaleRefreshPreviewBeforeCreating")}
         </div>
       )}
       {staleMetrics.length > 0 && (
         <div className="warning-message">
-          Unavailable metrics in draft: {staleMetrics.join(", ")}
+          {t("features.unavailableMetricsInDraft")} {staleMetrics.join(", ")}
         </div>
       )}
 
       {preview && metrics.length === 0 ? (
         <div className="empty-state">
-          Selected devices expose no telemetry metrics in the preview scope.
+          {t("features.selectedDevicesExposeNoTelemetryMetricsInThePreviewScope")}
         </div>
       ) : null}
 
       {metrics.length > 0 ? (
-        <div className="workbench-metric-table" aria-label="Metric selector">
+        <div className="workbench-metric-table" aria-label={t("features.metricSelector")}>
           <div className="workbench-metric-head">
-            <span>Metric</span>
-            <span>Devices</span>
-            <span>Coverage</span>
-            <span>Samples</span>
-            <span>Max gap</span>
-            <span>Quality</span>
-            <span>Status</span>
+            <span>{t("devices.metric")}</span>
+            <span>{t("app.devices2")}</span>
+            <span>{t("features.coverage")}</span>
+            <span>{t("features.samples")}</span>
+            <span>{t("features.maxGap")}</span>
+            <span>{t("features.quality3")}</span>
+            <span>{t("devices.status")}</span>
           </div>
           {metrics.map((metric) => {
             const checked = draft.selectedMetrics.includes(metric.metricName);
@@ -135,10 +144,16 @@ export function MetricCoverageMatrix({
                 <span>{formatNumber(metric.sampleCount)}</span>
                 <span>{formatSeconds(metric.maxSamplingGapSeconds)}</span>
                 <span>
-                  {metric.duplicateTimestampRate > 0
-                    ? `${formatPercent(metric.duplicateTimestampRate)} duplicates`
-                    : "Clean"}{" "}
-                  / {metric.nonFiniteImpossibleValueCount} invalid
+                  <Trans
+                    i18nKey="features.invalid3"
+                    values={{
+                      value0:
+                        metric.duplicateTimestampRate > 0
+                          ? `${formatPercent(metric.duplicateTimestampRate)} duplicates`
+                          : t("features.clean"),
+                      value1: metric.nonFiniteImpossibleValueCount,
+                    }}
+                  />
                 </span>
                 <span
                   className={`workbench-status-pill ${workbenchStatusClass(metric.status)}`}
@@ -154,12 +169,12 @@ export function MetricCoverageMatrix({
 
       {metrics.length > 0 ? (
         <label className="workbench-focused-metric">
-          Focused metric
+          {t("features.focusedMetric")}{" "}
           <select
             value={draft.focusedMetric}
             onChange={(event) => onPatch({ focusedMetric: event.target.value })}
           >
-            <option value="">Coverage density</option>
+            <option value="">{t("features.coverageDensity")}</option>
             {metrics.map((metric) => (
               <option key={metric.metricName} value={metric.metricName}>
                 {metric.displayName || metric.metricName}

@@ -42,7 +42,7 @@ it("keeps textual GPS evidence and explicit stale/truncated states when WebGL fa
   render(<VehicleMap evidence={evidence} />);
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Map unavailable"));
   expect(screen.getByText("44.80000, 20.40000")).toBeInTheDocument();
-  expect(screen.getByText("Текущая скорость недоступна")).toBeInTheDocument();
+  expect(screen.getByText("Current speed unavailable")).toBeInTheDocument();
   expect(screen.queryByText(/0[.,]0 km\/h/)).not.toBeInTheDocument();
   expect(screen.getByText("Stale position")).toBeInTheDocument();
   expect(screen.getByText(/Latest 1000/)).toBeInTheDocument();
@@ -85,7 +85,7 @@ it("keeps dashboard journey details collapsed so the map retains room", () => {
     },
   };
   render(<VehicleMap compact evidence={recorded} />);
-  expect(screen.getByText("Данные GPS и рейса")).toBeVisible();
+  expect(screen.getByText("GPS and trip data")).toBeVisible();
   expect(screen.queryByText("Recorded speed")).not.toBeInTheDocument();
   expect(screen.getByRole("checkbox", { name: "Follow vehicle" })).toBeVisible();
   expect(screen.getByText("Stale position")).toBeVisible();
@@ -94,15 +94,23 @@ it("keeps dashboard journey details collapsed so the map retains room", () => {
 it("hides map metadata independently while retaining stale and failure warnings", async () => {
   render(<VehicleMap compact showDetails={false} evidence={evidence} />);
   expect(screen.queryByRole("checkbox", { name: "Follow vehicle" })).not.toBeInTheDocument();
-  expect(screen.queryByText("Данные GPS и рейса")).not.toBeInTheDocument();
+  expect(screen.queryByText("GPS and trip data")).not.toBeInTheDocument();
   expect(screen.queryByText("Stale position")).not.toBeInTheDocument();
-  expect(screen.getByText(/Последние измерения устарели/)).toBeVisible();
+  expect(
+    screen.getByText(
+      new RegExp("Current speed unavailable\\. Latest measurements are stale —", ""),
+    ),
+  ).toBeVisible();
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Map unavailable"));
 });
 
 it("hides optional stale and truncation footers but keeps map failures visible", async () => {
   render(<VehicleMap compact showDetails={false} showNotices={false} evidence={evidence} />);
-  expect(screen.queryByText(/Последние измерения устарели/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(
+      new RegExp("Current speed unavailable\\. Latest measurements are stale —", ""),
+    ),
+  ).not.toBeInTheDocument();
   expect(screen.queryByText(/Latest 1000/)).not.toBeInTheDocument();
   expect(screen.getByLabelText("Vehicle movement map")).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Map unavailable"));

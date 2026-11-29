@@ -32,8 +32,9 @@ public class NotificationAttempt {
     @Column(name = "channel_type", nullable = false)
     private String channelType;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "delivery_event_type", nullable = false)
-    private String deliveryEventType;
+    private NotificationEventType deliveryEventType;
 
     @Column(name = "idempotency_key", nullable = false)
     private String idempotencyKey;

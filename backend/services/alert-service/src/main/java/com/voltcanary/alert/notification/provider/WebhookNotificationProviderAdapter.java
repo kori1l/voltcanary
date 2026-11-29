@@ -29,6 +29,25 @@ public class WebhookNotificationProviderAdapter implements NotificationProviderA
     }
 
     @Override
+    public void validateConfig(Map<String, Object> config) {
+        String url = deliveryUrl(config);
+        try {
+            URI uri = url == null ? null : URI.create(url);
+            if (uri != null && uri.getHost() != null && !uri.getHost().isBlank() &&
+                ("http".equalsIgnoreCase(uri.getScheme()) ||
+                    "https".equalsIgnoreCase(uri.getScheme()))) {
+                return;
+            }
+        } catch (IllegalArgumentException invalid) {
+            // Use the same bounded validation error for malformed URI syntax.
+        }
+        throw new org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.BAD_REQUEST,
+            "Webhook config.url must be an absolute HTTP(S) URL with a host"
+        );
+    }
+
+    @Override
     public NotificationDeliveryResult deliver(NotificationDeliveryCommand command) {
         String url = deliveryUrl(command.channelConfig());
         if (url == null) {

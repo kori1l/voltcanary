@@ -1,3 +1,4 @@
+import { t } from "../../../i18n";
 import { AnomalyResponse, BaselineResponse } from "../../../analytics/analyticsApi";
 import { TelemetryChart } from "../../../telemetry/telemetryApi";
 import {
@@ -118,8 +119,7 @@ export function mapTelemetryOverview({
     latestTimestamp,
   );
   if (metrics.some((metric) => metric.evidence?.aggregationMode === "MIN_MAX_ENVELOPE"))
-    health.reason =
-      "Threshold comparison uses historical interval evidence; it does not establish current device state.";
+    health.reason = t("features.thresholdComparisonUsesHistoricalIntervalEvidenceItDoesNot");
   const qualityCounts = metrics.flatMap((metric) =>
     Object.entries(metric.evidence?.qualityCounts ?? {}),
   );

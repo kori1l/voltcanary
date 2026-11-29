@@ -62,6 +62,7 @@ public class MlClient {
 
     public MlTrainingResponse requestTraining(MlTrainingRequest request) {
         Timer.Sample sample = Timer.start(meterRegistry);
+        String correlationId = UUID.randomUUID().toString();
         try {
             String body = objectMapper.writeValueAsString(request);
             MlTrainingResponse response = trainingClient
@@ -69,6 +70,7 @@ public class MlClient {
                 .uri("/train")
                 .contentType(MediaType.APPLICATION_JSON)
                 .headers(headers -> {
+                    headers.set("X-Correlation-Id", correlationId);
                     headers.set("X-Source-Service", internalServiceName);
                     if (!internalServiceToken.isBlank()) {
                         headers.set("X-Internal-Service-Token", internalServiceToken);
@@ -101,9 +103,9 @@ public class MlClient {
                 )
             );
             log.warn(
-                "mlTrainingRequestFailed datasetVersionId={} reason={} phase=serialize",
+                "mlTrainingRequestFailed datasetVersionId={} reason={} phase=serialize runId={} correlationId={}",
                 request.datasetVersionId(),
-                exception.getClass().getSimpleName()
+                MlRequestDiagnostics.causes(exception), request.trainingRunId(), correlationId
             );
             return null;
         } catch (RestClientResponseException exception) {
@@ -122,9 +124,9 @@ public class MlClient {
                 )
             );
             log.warn(
-                "mlTrainingRequestFailed datasetVersionId={} status={} phase=request",
+                "mlTrainingRequestFailed datasetVersionId={} status={} phase=request runId={} correlationId={}",
                 request.datasetVersionId(),
-                exception.getStatusCode()
+                exception.getStatusCode(), request.trainingRunId(), correlationId
             );
             return null;
         } catch (RestClientException exception) {
@@ -143,9 +145,9 @@ public class MlClient {
                 )
             );
             log.warn(
-                "mlTrainingRequestFailed datasetVersionId={} reason={} phase=request",
+                "mlTrainingRequestFailed datasetVersionId={} reason={} phase=request runId={} correlationId={}",
                 request.datasetVersionId(),
-                exception.getClass().getSimpleName()
+                MlRequestDiagnostics.causes(exception), request.trainingRunId(), correlationId
             );
             return null;
         }
@@ -170,6 +172,7 @@ public class MlClient {
         MlInferenceModelPreference modelPreference
     ) {
         Timer.Sample sample = Timer.start(meterRegistry);
+        String correlationId = UUID.randomUUID().toString();
         try {
             String body = objectMapper.writeValueAsString(
                 new MlInferenceRequest(
@@ -187,6 +190,7 @@ public class MlClient {
                 .uri("/inference")
                 .contentType(MediaType.APPLICATION_JSON)
                 .headers(headers -> {
+                    headers.set("X-Correlation-Id", correlationId);
                     headers.set("X-Source-Service", internalServiceName);
                     if (!internalServiceToken.isBlank()) {
                         headers.set("X-Internal-Service-Token", internalServiceToken);
@@ -227,9 +231,9 @@ public class MlClient {
                 )
             );
             log.warn(
-                "mlInferenceFailed deviceId={} reason={} phase=serialize",
+                "mlInferenceFailed deviceId={} reason={} phase=serialize correlationId={}",
                 deviceId,
-                exception.getClass().getSimpleName()
+                MlRequestDiagnostics.causes(exception), correlationId
             );
             return null;
         } catch (RestClientResponseException exception) {
@@ -252,9 +256,9 @@ public class MlClient {
                 )
             );
             log.warn(
-                "mlInferenceFailed deviceId={} status={} phase=request",
+                "mlInferenceFailed deviceId={} status={} phase=request correlationId={}",
                 deviceId,
-                exception.getStatusCode()
+                exception.getStatusCode(), correlationId
             );
             return null;
         } catch (RestClientException exception) {
@@ -277,9 +281,9 @@ public class MlClient {
                 )
             );
             log.warn(
-                "mlInferenceFailed deviceId={} reason={} phase=request",
+                "mlInferenceFailed deviceId={} reason={} phase=request correlationId={}",
                 deviceId,
-                exception.getClass().getSimpleName()
+                MlRequestDiagnostics.causes(exception), correlationId
             );
             return null;
         }

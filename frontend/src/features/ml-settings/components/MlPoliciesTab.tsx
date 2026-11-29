@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import {
   MlDeploymentMode,
@@ -34,6 +35,7 @@ export function MlPoliciesTab(props: {
   onLifecycle: (policy: MlDeploymentPolicy, action: "disable" | "delete") => Promise<void>;
   setError: (value: string | null) => void;
 }) {
+  const { t } = useTranslation();
   const deployableModels = props.models.filter(
     (model) => (model.status === "APPROVED" || model.status === "ACTIVE") && !model.demoModel,
   );
@@ -91,13 +93,30 @@ export function MlPoliciesTab(props: {
     };
     let reason = "";
     await commands.run("policy:save", {
-      label: "Apply deployment policy",
+      label: t("features.applyDeploymentPolicy"),
       nonIdempotent: true,
       review: async () => {
         const answer = await confirmation.confirm({
-          title: "Apply deployment policy",
-          object: `${scope === "DEVICE" ? (props.devices.find((device) => device.id === deviceId)?.name ?? deviceId) : scope === "DEVICE_TYPE" ? deviceType : "Account defaults"} · ${mode}`,
-          impact: `${mode === "SHADOW" ? "Evaluates the model separately from the primary serving path." : mode === "CANARY" ? `Uses the model for ${canaryPercent}% of the configured canary cohort.` : mode === "ACTIVE" ? "Uses this approved model for eligible predictions." : "Disables the selected deployment scope."} Model: ${mode === "DISABLED" ? "none" : (deployableModels.find((model) => model.id === modelVersionId)?.modelKey ?? modelVersionId)}. Baseline fallback ${fallbackEnabled ? "enabled" : "disabled"}. More specific device policies take precedence over type and account settings.`,
+          title: t("features.applyDeploymentPolicy"),
+          object: `${scope === "DEVICE" ? (props.devices.find((device) => device.id === deviceId)?.name ?? deviceId) : scope === "DEVICE_TYPE" ? deviceType : t("features.accountDefaults")} · ${mode}`,
+          impact: t("features.valueModelValueBaselineFallbackValueMoreSpecificDevice", {
+            value0:
+              mode === "SHADOW"
+                ? t("features.evaluatesTheModelSeparatelyFromThePrimaryServingPath")
+                : mode === "CANARY"
+                  ? t("features.usesTheModelForValueOfTheConfiguredCanary", {
+                      value0: canaryPercent,
+                    })
+                  : mode === "ACTIVE"
+                    ? t("features.usesThisApprovedModelForEligiblePredictions")
+                    : t("features.disablesTheSelectedDeploymentScope"),
+            value1:
+              mode === "DISABLED"
+                ? "none"
+                : (deployableModels.find((model) => model.id === modelVersionId)?.modelKey ??
+                  modelVersionId),
+            value2: fallbackEnabled ? "enabled" : "disabled",
+          }),
           reasonRequired: true,
         });
         reason = answer ?? "";
@@ -140,7 +159,7 @@ export function MlPoliciesTab(props: {
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
       {commands.outcomes["policy:save"]?.phase === "unknown-result" ? (
         <div>
-          <p>Review deployment policies before submitting again.</p>
+          <p>{t("features.reviewDeploymentPoliciesBeforeSubmittingAgain")}</p>
           {props.policies
             .filter(
               (policy) =>
@@ -160,33 +179,36 @@ export function MlPoliciesTab(props: {
                   props.onPolicySelected?.(policy.id);
                 }}
               >
-                Use matching policy {policy.id} · {policy.mode}
+                <Trans
+                  i18nKey="features.useMatchingPolicy2"
+                  values={{ value0: policy.id, value1: policy.mode }}
+                />
               </button>
             ))}
         </div>
       ) : null}
       <form className="panel ml-workflow-form" data-draft-id="ml-policy" onSubmit={submit}>
-        <h2>Deployment policy editor</h2>
+        <h2>{t("features.deploymentPolicyEditor")}</h2>
         <div className="ml-control-grid">
           <label>
-            Scope
+            {t("features.scope")}{" "}
             <select value={scope} onChange={(e) => setScope(e.target.value as MlDeploymentScope)}>
-              <option value="ACCOUNT">Account</option>
-              <option value="DEVICE_TYPE">Device type</option>
-              <option value="DEVICE">Device</option>
+              <option value="ACCOUNT">{t("features.account")}</option>
+              <option value="DEVICE_TYPE">{t("devices.deviceType")}</option>
+              <option value="DEVICE">{t("devices.device")}</option>
             </select>
           </label>
           <label>
-            Mode
+            {t("features.mode")}{" "}
             <select value={mode} onChange={(e) => setMode(e.target.value as MlDeploymentMode)}>
-              <option value="SHADOW">Shadow</option>
-              <option value="CANARY">Canary</option>
-              <option value="ACTIVE">Active</option>
-              <option value="DISABLED">Disabled</option>
+              <option value="SHADOW">{t("features.shadow")}</option>
+              <option value="CANARY">{t("components.canary")}</option>
+              <option value="ACTIVE">{t("features.active2")}</option>
+              <option value="DISABLED">{t("features.disabled")}</option>
             </select>
           </label>
           <label>
-            Model
+            {t("devices.model")}{" "}
             <select
               value={modelVersionId}
               onChange={(e) => {
@@ -194,19 +216,26 @@ export function MlPoliciesTab(props: {
                 props.onModelSelected?.(e.target.value);
               }}
             >
-              <option value="">No model</option>
+              <option value="">{t("features.noModel")}</option>
               {deployableModels.map((model) => (
                 <option key={model.id} value={model.id}>
-                  {model.modelKey} v{model.version} / {modelOriginLabel(model)}
+                  <Trans
+                    i18nKey="features.v8"
+                    values={{
+                      value0: model.modelKey,
+                      value1: model.version,
+                      value2: modelOriginLabel(model),
+                    }}
+                  />
                 </option>
               ))}
             </select>
           </label>
           {scope === "DEVICE" && (
             <label>
-              Device
+              {t("devices.device")}{" "}
               <select value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
-                <option value="">Select device</option>
+                <option value="">{t("features.selectDevice")}</option>
                 {props.devices.map((device) => (
                   <option key={device.id} value={device.id}>
                     {deviceLabel(device)}
@@ -217,9 +246,9 @@ export function MlPoliciesTab(props: {
           )}
           {scope === "DEVICE_TYPE" && (
             <label>
-              Device type
+              {t("devices.deviceType")}{" "}
               <select value={deviceType} onChange={(e) => setDeviceType(e.target.value)}>
-                <option value="">Select device type</option>
+                <option value="">{t("features.selectDeviceType")}</option>
                 {props.deviceTypes.map((type) => (
                   <option key={type.code} value={type.code}>
                     {type.displayName} / {type.code}
@@ -230,7 +259,7 @@ export function MlPoliciesTab(props: {
           )}
           {mode === "CANARY" && (
             <label>
-              Canary percent
+              {t("features.canaryPercent")}{" "}
               <input
                 max="100"
                 min="0"
@@ -247,19 +276,17 @@ export function MlPoliciesTab(props: {
             onChange={(e) => setFallbackEnabled(e.target.checked)}
             type="checkbox"
           />{" "}
-          Baseline fallback enabled
+          {t("features.baselineFallbackEnabled")}
         </label>
         <p className="status-note">
-          Shadow records comparison evidence; Canary serves a percentage; Active serves the approved
-          model. Fallback is a configured alternative, not a measured success rate. Select a device
-          and resolve its effective policy to inspect inheritance before applying changes.
+          {t("features.shadowRecordsComparisonEvidenceCanaryServesAPercentageActiveServes")}
         </p>
         <div className="action-row action-row-start">
           <button className="primary-button" disabled={!validPolicy || saving}>
-            Save policy
+            {t("features.savePolicy")}
           </button>
           <button className="ghost-button" onClick={() => void resolve()} type="button">
-            Resolve policy
+            {t("features.resolvePolicy")}
           </button>
         </div>
         {resolved && <div className="success-message">{resolved}</div>}
@@ -267,18 +294,18 @@ export function MlPoliciesTab(props: {
       <section className="panel">
         <div className="section-header">
           <div>
-            <h2>Current policies</h2>
+            <h2>{t("features.currentPolicies")}</h2>
           </div>
           <StatusFilterSelect
-            label="Policy status filter"
+            label={t("features.policyStatusFilter")}
             value={props.statusFilter}
             onChange={props.onFilterChange}
           />
         </div>
         {props.policiesAvailable === false ? (
-          <p>Policy records unavailable or loading.</p>
+          <p>{t("features.policyRecordsUnavailableOrLoading")}</p>
         ) : props.policies.length === 0 ? (
-          <div className="empty-state">No deployment policies yet.</div>
+          <div className="empty-state">{t("features.noDeploymentPoliciesYet")}</div>
         ) : (
           props.policies.map((policy) => (
             <div className="ml-readout" key={policy.id}>
@@ -286,30 +313,41 @@ export function MlPoliciesTab(props: {
                 {policy.scope} / {policy.mode}
               </strong>
               <span>
-                {policy.modelVersionId ?? "baseline fallback"} / fallback{" "}
-                {policy.fallbackEnabled ? "on" : "off"}
+                <Trans
+                  i18nKey="features.fallback3"
+                  values={{
+                    value0: policy.modelVersionId ?? "baseline fallback",
+                    value1: policy.fallbackEnabled ? "on" : "off",
+                  }}
+                />
               </span>
               <div className="action-row action-row-start">
                 {policy.mode !== "DISABLED" && (
                   <button
-                    aria-label={`Disable policy ${policy.scope} ${policy.id}`}
+                    aria-label={t("features.disablePolicyValueValue", {
+                      value0: policy.scope,
+                      value1: policy.id,
+                    })}
                     className="ghost-button"
                     disabled={props.isLifecyclePending?.(policy.id, "disable")}
                     onClick={() => void props.onLifecycle(policy, "disable")}
                     type="button"
                   >
-                    Disable
+                    {t("devices.disable")}
                   </button>
                 )}
                 {policy.mode === "DISABLED" && (
                   <button
-                    aria-label={`Delete policy ${policy.scope} ${policy.id}`}
+                    aria-label={t("features.deletePolicyValueValue", {
+                      value0: policy.scope,
+                      value1: policy.id,
+                    })}
                     className="ghost-button"
                     disabled={props.isLifecyclePending?.(policy.id, "delete")}
                     onClick={() => void props.onLifecycle(policy, "delete")}
                     type="button"
                   >
-                    Delete
+                    {t("devices.delete")}
                   </button>
                 )}
               </div>

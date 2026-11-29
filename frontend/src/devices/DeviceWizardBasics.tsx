@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { DeviceType } from "./devicesApi";
 export function DeviceWizardBasics({
   name,
@@ -20,20 +21,21 @@ export function DeviceWizardBasics({
   setManufacturer: (value: string) => void;
   setModel: (value: string) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="wizard-panel">
       <div className="form-grid-two">
         <label>
-          Name
+          {t("design.name")}{" "}
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
             required
-            placeholder="Kitchen fridge"
+            placeholder={t("devices.kitchenFridge")}
           />
         </label>
         <label>
-          Device type
+          {t("devices.deviceType")}{" "}
           <select value={type} onChange={(event) => setType(event.target.value)}>
             {deviceTypes.map((deviceType) => (
               <option value={deviceType.code} key={deviceType.code}>
@@ -43,19 +45,19 @@ export function DeviceWizardBasics({
           </select>
         </label>
         <label>
-          Manufacturer
+          {t("devices.manufacturer")}{" "}
           <input
             value={manufacturer}
             onChange={(event) => setManufacturer(event.target.value)}
-            placeholder="Bosch"
+            placeholder={t("devices.bosch")}
           />
         </label>
         <label>
-          Model
+          {t("devices.model")}{" "}
           <input
             value={model}
             onChange={(event) => setModel(event.target.value)}
-            placeholder="Unknown"
+            placeholder={t("aiAgent.unknown")}
           />
         </label>
       </div>

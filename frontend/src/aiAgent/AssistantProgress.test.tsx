@@ -1,3 +1,4 @@
+import { russianFixture } from "../test/russianFixtures";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AssistantProgress } from "./AssistantProgress";
@@ -13,11 +14,13 @@ it("keeps showing elapsed wait beyond both former limits without inventing stage
   act(() => {
     vi.advanceTimersByTime(95_000);
   });
-  expect(screen.getByRole("status")).toHaveTextContent("Подготавливаю запрос…");
+  expect(screen.getByRole("status")).toHaveTextContent("Preparing request…");
   expect(screen.getByRole("timer")).toHaveTextContent("1:35");
-  expect(screen.queryByText(/Проверяю виджеты/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(new RegExp(russianFixture("AssistantProgress.sample1"), "")),
+  ).not.toBeInTheDocument();
   view.rerender(<AssistantProgress phase="reading" />);
-  expect(screen.getByRole("status")).toHaveTextContent("Читаю данные…");
+  expect(screen.getByRole("status")).toHaveTextContent("Reading data…");
   view.unmount();
   expect(vi.getTimerCount()).toBe(0);
 });

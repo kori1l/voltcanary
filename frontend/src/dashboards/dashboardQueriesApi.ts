@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { apiRequest, apiResponseRequest, ApiError, sessionIdentityRevision } from "../api/client";
 import type { DashboardDefinition } from "./dashboardsApi";
 
@@ -186,7 +187,7 @@ async function progressiveDashboard(
     `/dashboards/${encodeURIComponent(id)}/query-progressive`,
     { method: "POST", body: JSON.stringify(request), signal },
   );
-  if (!response.body) throw new ApiError("Progressive response unavailable", 503);
+  if (!response.body) throw new ApiError(t("dashboards.progressiveResponseUnavailable"), 503);
   const reader = response.body.getReader(),
     decoder = new TextDecoder();
   let buffered = "",
@@ -196,7 +197,7 @@ async function progressiveDashboard(
   const consume = (line: string) => {
     if (signal?.aborted) throw new DOMException("Obsolete read", "AbortError");
     if (identity !== sessionIdentityRevision())
-      throw new ApiError("Authentication scope changed", 401);
+      throw new ApiError(t("dashboards.authenticationScopeChanged"), 401);
     const value = JSON.parse(line) as DashboardQueryBatch & {
       complete?: boolean;
       errorCode?: string;
@@ -204,18 +205,18 @@ async function progressiveDashboard(
     };
     if (value.errorCode)
       throw new ApiError(
-        value.explanation ?? "Dashboard read unavailable",
+        value.explanation ?? t("dashboards.dashboardReadUnavailable"),
         value.errorCode === "NO_ACCESS" ? 403 : 503,
         value.errorCode,
       );
     if (value.complete) {
       if (value.contextHash !== result?.contextHash)
-        throw new ApiError("Invalid dashboard completion", 503);
+        throw new ApiError(t("dashboards.invalidDashboardCompletion"), 503);
       complete = true;
       return;
     }
     if (result && (result.contextHash !== value.contextHash || result.asOf !== value.asOf))
-      throw new ApiError("Dashboard snapshot changed during delivery", 503);
+      throw new ApiError(t("dashboards.dashboardSnapshotChangedDuringDelivery"), 503);
     Object.assign(scopes, value.scopes);
     const group = expandDashboardBatch(id, { ...value, scopes });
     const panels = new Map(result?.panels.map((panel) => [panel.widgetId, panel]) ?? []);
@@ -229,7 +230,7 @@ async function progressiveDashboard(
       if (chunk.done) break;
       buffered += decoder.decode(chunk.value, { stream: true });
       if (buffered.length > 20_000_000)
-        throw new ApiError("Dashboard response exceeds delivery budget", 503);
+        throw new ApiError(t("dashboards.dashboardResponseExceedsDeliveryBudget"), 503);
       let newline: number;
       while ((newline = buffered.indexOf("\n")) >= 0) {
         const line = buffered.slice(0, newline);
@@ -239,7 +240,8 @@ async function progressiveDashboard(
     }
     buffered += decoder.decode();
     if (buffered.trim()) consume(buffered);
-    if (!complete || !result) throw new ApiError("Dashboard delivery ended before completion", 503);
+    if (!complete || !result)
+      throw new ApiError(t("dashboards.dashboardDeliveryEndedBeforeCompletion"), 503);
     return result;
   } finally {
     await reader.cancel().catch(() => {});

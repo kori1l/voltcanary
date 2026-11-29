@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
 import type { DatasetWorkbenchDraft } from "../model/datasetWorkbench.types";
 import {
@@ -19,18 +20,26 @@ export function CandidateWindowList({
   preview: MlDatasetWorkbenchPreviewResponse | null;
   onPatch: (patch: Partial<DatasetWorkbenchDraft>, affectsPreview?: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const candidates = preview?.candidateWindows ?? [];
 
   return (
     <section className="workbench-section" aria-labelledby="workbench-candidates-title">
       <div className="workbench-section-header">
         <div>
-          <h3 id="workbench-candidates-title">Candidate windows</h3>
-          <span>{candidates.length} preview recommendations</span>
+          <h3 id="workbench-candidates-title">{t("features.candidateWindows")}</h3>
+          <span>
+            <Trans
+              i18nKey="features.previewRecommendations2"
+              values={{ value0: candidates.length }}
+            />
+          </span>
         </div>
       </div>
       {candidates.length === 0 ? (
-        <div className="empty-state">No candidate windows returned for the current scope.</div>
+        <div className="empty-state">
+          {t("features.noCandidateWindowsReturnedForTheCurrentScope")}
+        </div>
       ) : (
         <div className="workbench-candidate-list">
           {candidates.map((candidate) => {
@@ -55,32 +64,43 @@ export function CandidateWindowList({
                 </div>
                 <dl className="workbench-candidate-grid">
                   <div>
-                    <dt>Score</dt>
+                    <dt>{t("features.score")}</dt>
                     <dd>{formatPercent(candidate.score)}</dd>
                   </div>
                   <div>
-                    <dt>Samples</dt>
+                    <dt>{t("features.samples")}</dt>
                     <dd>{formatNumber(candidate.sampleCount)}</dd>
                   </div>
                   <div>
-                    <dt>Coverage</dt>
+                    <dt>{t("features.coverage")}</dt>
                     <dd>{formatPercent(candidate.coverageRatio)}</dd>
                   </div>
                   <div>
-                    <dt>Max gap</dt>
+                    <dt>{t("features.maxGap")}</dt>
                     <dd>{formatSeconds(candidate.maxSamplingGapSeconds)}</dd>
                   </div>
                   <div>
-                    <dt>Labels</dt>
+                    <dt>{t("features.labels")}</dt>
                     <dd>
-                      {candidate.positiveLabels} positive / {candidate.normalLabels} normal
+                      <Trans
+                        i18nKey="features.positiveNormal"
+                        values={{
+                          value0: candidate.positiveLabels,
+                          value1: candidate.normalLabels,
+                        }}
+                      />
                     </dd>
                   </div>
                   <div>
-                    <dt>Excluded</dt>
+                    <dt>{t("features.excluded")}</dt>
                     <dd>
-                      {candidate.maintenanceExcludedLabels} maintenance /{" "}
-                      {candidate.unobservableLabels} unobservable
+                      <Trans
+                        i18nKey="features.maintenanceUnobservable"
+                        values={{
+                          value0: candidate.maintenanceExcludedLabels,
+                          value1: candidate.unobservableLabels,
+                        }}
+                      />
                     </dd>
                   </div>
                 </dl>
@@ -103,7 +123,7 @@ export function CandidateWindowList({
                   }
                   type="button"
                 >
-                  Use window
+                  {t("features.useWindow")}
                 </button>
               </article>
             );

@@ -9,6 +9,7 @@ import com.voltcanary.aiagent.config.AiTaskProperties;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
 import com.voltcanary.aiagent.domain.DashboardTurn;
 import com.voltcanary.aiagent.port.DashboardTasks;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -68,7 +69,10 @@ class DashboardWorkingStatePostgresTest {
         var accepted = tasks.accept(state, turn, 0L, true);
         assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
         var named = accepted.confirmName(
-            "Мой любимый трамвай",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardWorkingStatePostgresTest.sample1"
+            ),
             DashboardTaskState.Provenance.USER_EXPLICIT
         );
         tasks.checkpoint(named);
@@ -81,7 +85,12 @@ class DashboardWorkingStatePostgresTest {
             state.taskId(),
             state.branchId()
         );
-        assertThat(restored.name().value()).isEqualTo("Мой любимый трамвай");
+        assertThat(restored.name().value()).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardWorkingStatePostgresTest.sample2"
+            )
+        );
         assertThat(restored.originalRequest()).isEqualTo(state.originalRequest());
         assertThat(restored.selection().origin()).isEqualTo(state.selection().origin()).isNotNull();
         assertThat(restored.pending()).hasSize(1);
@@ -141,7 +150,10 @@ class DashboardWorkingStatePostgresTest {
             first.userId(),
             first.accountId(),
             0,
-            "Другой запрос",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardWorkingStatePostgresTest.sample3"
+            ),
             null,
             first.selection(),
             null,
@@ -183,7 +195,13 @@ class DashboardWorkingStatePostgresTest {
         var turn = turn(initial, UUID.randomUUID(), Instant.now().minusSeconds(10));
         var accepted = tasks
             .accept(initial, turn, 0L, true)
-            .confirmName("Ночной автобус", DashboardTaskState.Provenance.USER_EXPLICIT);
+            .confirmName(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardWorkingStatePostgresTest.sample4"
+                ),
+                DashboardTaskState.Provenance.USER_EXPLICIT
+            );
         tasks.checkpoint(accepted);
         ((JdbcDashboardTasks) tasks).recoverInterrupted();
         var recovered = tasks.find(
@@ -193,7 +211,12 @@ class DashboardWorkingStatePostgresTest {
             initial.branchId()
         );
         assertThat(recovered.failureCategory()).isEqualTo("INTERRUPTED");
-        assertThat(recovered.name().value()).isEqualTo("Ночной автобус");
+        assertThat(recovered.name().value()).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardWorkingStatePostgresTest.sample5"
+            )
+        );
         assertThatThrownBy(() -> tasks.checkpoint(accepted)).isInstanceOf(
             ResponseStatusException.class
         );
@@ -253,13 +276,25 @@ class DashboardWorkingStatePostgresTest {
         var first = turn(initial, UUID.randomUUID(), Instant.now().plusSeconds(900));
         var snapshot = tasks
             .accept(initial, first, 0L, true)
-            .confirmName("Первое имя", DashboardTaskState.Provenance.USER_EXPLICIT)
+            .confirmName(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardWorkingStatePostgresTest.sample6"
+                ),
+                DashboardTaskState.Provenance.USER_EXPLICIT
+            )
             .finish(null, false, null);
         tasks.finish(snapshot, completed(first, snapshot));
         var second = turn(snapshot, UUID.randomUUID(), Instant.now().plusSeconds(900));
         var newer = tasks
             .accept(snapshot, second, 1L, false)
-            .confirmName("Новое имя", DashboardTaskState.Provenance.USER_EXPLICIT)
+            .confirmName(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardWorkingStatePostgresTest.sample7"
+                ),
+                DashboardTaskState.Provenance.USER_EXPLICIT
+            )
             .finish(null, false, "PREPARATION_FAILED");
         tasks.finish(newer, completed(second, newer));
         var branch = new DashboardTaskState(
@@ -287,13 +322,23 @@ class DashboardWorkingStatePostgresTest {
             1L,
             true
         );
-        assertThat(branched.name().value()).isEqualTo("Первое имя");
+        assertThat(branched.name().value()).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardWorkingStatePostgresTest.sample8"
+            )
+        );
         assertThat(
             tasks
                 .find(newer.userId(), newer.accountId(), newer.taskId(), newer.branchId())
                 .name()
                 .value()
-        ).isEqualTo("Новое имя");
+        ).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardWorkingStatePostgresTest.sample9"
+            )
+        );
         assertThat(branched.pending()).hasSize(2);
         assertThat(newer.pending()).hasSize(2);
     }
@@ -307,7 +352,10 @@ class DashboardWorkingStatePostgresTest {
             UUID.randomUUID(),
             UUID.randomUUID(),
             0,
-            "Создай дашборд: карта, скорость, двери",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardWorkingStatePostgresTest.sample10"
+            ),
             null,
             new DashboardTaskState.Selection(
                 List.of(UUID.randomUUID()),
@@ -344,7 +392,10 @@ class DashboardWorkingStatePostgresTest {
             "fixture-hash",
             null,
             state.revision() + 1,
-            "Назови Мой любимый трамвай",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardWorkingStatePostgresTest.sample11"
+            ),
             "PENDING",
             null,
             null,

@@ -1,3 +1,5 @@
+import i18n from "../../../i18n";
+import { useTranslation } from "react-i18next";
 import { useChartViewport } from "../hooks/useChartViewport";
 import { useState } from "react";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
@@ -15,6 +17,7 @@ export function DashboardDiagram({
   panel: WidgetQueryPanel;
   kind: Visualization;
 }) {
+  const { t } = useTranslation();
   const { ref, width, height } = useChartViewport();
   const left = 52,
     right = width - 16,
@@ -65,21 +68,23 @@ export function DashboardDiagram({
       Date.parse(values[index].at!) - Date.parse(values[index - 1].at!) > gapThreshold);
   let offset = 0;
   const accessible = (index: number) =>
-    `${values[index].label}: ${values[index].value.toLocaleString()} ${values[index].unit}${circular ? ` (${((values[index].value / (total ?? 1)) * 100).toFixed(1)}%)` : ""}`;
+    `${values[index].label}: ${values[index].value.toLocaleString(i18n.resolvedLanguage)} ${values[index].unit}${circular ? ` (${((values[index].value / (total ?? 1)) * 100).toFixed(1)}%)` : ""}`;
   return (
     <div
       className={`dashboard-diagram ${circular && widget.presentation.showLegend === true ? "dashboard-diagram-circular" : ""}`}
     >
       {evidence.partial ? (
-        <span className="dashboard-state-badge">Partial authorized scope</span>
+        <span className="dashboard-state-badge">{t("features.partialAuthorizedScope")}</span>
       ) : null}
-      {recordedGaps ? <span className="dashboard-state-badge">Recorded gaps</span> : null}
+      {recordedGaps ? (
+        <span className="dashboard-state-badge">{t("features.recordedGaps")}</span>
+      ) : null}
       <svg
         ref={ref}
         viewBox={circular ? "45 0 110 100" : `0 0 ${width} ${height}`}
         preserveAspectRatio={circular ? "xMidYMid meet" : "none"}
         role="group"
-        aria-label={`${kind} recorded evidence`}
+        aria-label={t("features.valueRecordedEvidence", { value0: kind })}
       >
         {!circular &&
         kind !== "stacked-bar" &&
@@ -92,7 +97,7 @@ export function DashboardDiagram({
                 <g key={fraction}>
                   <line x1={left} x2={right} y1={y(value)} y2={y(value)} />
                   <text x={left - 8} y={y(value) + 4} textAnchor="end">
-                    {value.toLocaleString(undefined, {
+                    {value.toLocaleString(i18n.resolvedLanguage, {
                       maximumFractionDigits: 1,
                       notation: "compact",
                     })}
@@ -102,7 +107,7 @@ export function DashboardDiagram({
             })}
             <text x={left} y={height - 8}>
               {panel.time
-                ? new Date(panel.time.from).toLocaleTimeString(undefined, {
+                ? new Date(panel.time.from).toLocaleTimeString(i18n.resolvedLanguage, {
                     hour: "2-digit",
                     minute: "2-digit",
                   })
@@ -110,7 +115,7 @@ export function DashboardDiagram({
             </text>
             <text x={right} y={height - 8} textAnchor="end">
               {panel.time
-                ? new Date(panel.time.to).toLocaleTimeString(undefined, {
+                ? new Date(panel.time.to).toLocaleTimeString(i18n.resolvedLanguage, {
                     hour: "2-digit",
                     minute: "2-digit",
                   })
@@ -247,7 +252,9 @@ export function DashboardDiagram({
       {focused !== null ? <output>{accessible(focused)}</output> : null}
       {circular && total !== undefined ? (
         <p className="dashboard-diagram-total">
-          <strong>{total.toLocaleString(undefined, { maximumFractionDigits: 1 })}</strong>{" "}
+          <strong>
+            {total.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 1 })}
+          </strong>{" "}
           {widget.type === "energy-period"
             ? "kWh · covered consumption"
             : "equipment in this scope"}
@@ -263,12 +270,13 @@ export function DashboardDiagram({
                 aria-hidden="true"
               />
               {widget.type === "time-series"
-                ? new Date(item.at!).toLocaleTimeString(undefined, {
+                ? new Date(item.at!).toLocaleTimeString(i18n.resolvedLanguage, {
                     hour: "2-digit",
                     minute: "2-digit",
                   })
                 : item.label.replace(/^DEMO /, "")}
-              : {item.value.toLocaleString(undefined, { maximumFractionDigits: 1 })} {item.unit}
+              : {item.value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 1 })}{" "}
+              {item.unit}
             </li>
           ))}
         </ul>

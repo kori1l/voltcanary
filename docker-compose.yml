@@ -22,6 +22,7 @@ x-java-app: &java-app
     - ./backend:/workspace/backend
     - maven-cache:/root/.m2
   environment: &java-app-env
+    JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
     SPRING_PROFILES_ACTIVE: local
     SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
     POSTGRES_HOST: postgres
@@ -376,6 +377,7 @@ services:
     <<: *java-app
     command: sh -c "flock /root/.m2/.voltcanary-maven-install.lock -c 'mvn -pl services/identity-service -am -Dmaven.test.skip=true install' && mvn -f services/identity-service/pom.xml spring-boot:run"
     environment:
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
       SPRING_PROFILES_ACTIVE: local
       SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       POSTGRES_HOST: postgres
@@ -422,6 +424,7 @@ services:
     <<: *java-app
     command: sh -c "flock /root/.m2/.voltcanary-maven-install.lock -c 'mvn -pl services/device-service -am -Dmaven.test.skip=true install' && mvn -f services/device-service/pom.xml spring-boot:run"
     environment:
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
       JWT_KEY_ID: ${JWT_KEY_ID:-dev-rsa}
       JWT_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:-}
       JWT_ISSUER: ${JWT_ISSUER:-voltcanary-identity}
@@ -481,6 +484,7 @@ services:
     <<: *java-app
     command: sh -c "flock /root/.m2/.voltcanary-maven-install.lock -c 'mvn -pl services/analytics-service -am -Dmaven.test.skip=true install' && mvn -f services/analytics-service/pom.xml spring-boot:run"
     environment:
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
       JWT_KEY_ID: ${JWT_KEY_ID:-dev-rsa}
       JWT_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:-}
       JWT_ISSUER: ${JWT_ISSUER:-voltcanary-identity}
@@ -517,6 +521,7 @@ services:
     <<: *java-app
     command: sh -c "flock /root/.m2/.voltcanary-maven-install.lock -c 'mvn -pl services/alert-service -am -Dmaven.test.skip=true install' && mvn -f services/alert-service/pom.xml spring-boot:run"
     environment:
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
       JWT_KEY_ID: ${JWT_KEY_ID:-dev-rsa}
       JWT_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:-}
       JWT_ISSUER: ${JWT_ISSUER:-voltcanary-identity}
@@ -542,6 +547,7 @@ services:
     <<: *java-app
     command: sh -c "flock /root/.m2/.voltcanary-maven-install.lock -c 'mvn -pl services/simulator-service -am -Dmaven.test.skip=true install' && mvn -f services/simulator-service/pom.xml spring-boot:run"
     environment:
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
       JWT_KEY_ID: ${JWT_KEY_ID:-dev-rsa}
       JWT_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:-}
       JWT_ISSUER: ${JWT_ISSUER:-voltcanary-identity}
@@ -568,6 +574,7 @@ services:
       - maven-cache:/root/.m2
     command: sh -c "flock /root/.m2/.voltcanary-maven-install.lock -c 'mvn -pl services/ai-agent-service -am -Dmaven.test.skip=true install' && mvn -f services/ai-agent-service/pom.xml spring-boot:run"
     environment:
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
       JWT_KEY_ID: ${JWT_KEY_ID:-dev-rsa}
       JWT_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:-}
       JWT_ISSUER: ${JWT_ISSUER:-voltcanary-identity}

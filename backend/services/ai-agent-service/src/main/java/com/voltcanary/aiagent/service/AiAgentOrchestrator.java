@@ -6,8 +6,10 @@ import com.voltcanary.aiagent.dto.AgentActionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponse;
 import com.voltcanary.aiagent.exception.ModelPlanningFailedException;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -143,14 +145,12 @@ public class AiAgentOrchestrator {
                       confirmedName
                   );
         if (
-            prepared
-                .plan()
-                .safetyNotes()
-                .stream()
-                .anyMatch(note -> note.contains("Provider request failed"))
+            PlanningFailure.fromNotes(prepared.plan().safetyNotes())
+                .filter(value -> value != PlanningFailure.PREPARATION_FAILED)
+                .isPresent()
         ) {
             throw new ModelPlanningFailedException(
-                prepared.plan().safetyNotes().contains("MODEL_OUTPUT_LIMIT")
+                prepared.plan().safetyNotes().contains(PlanningFailure.MODEL_OUTPUT_LIMIT.name())
             );
         }
         var current = planStore.find(parentId, prepared.context().scope());
@@ -370,7 +370,7 @@ public class AiAgentOrchestrator {
                 )
             )
             .toList();
-        boolean failed = "Не удалось подготовить изменения".equals(plan.summary());
+        boolean failed = PlanningFailure.fromNotes(plan.safetyNotes()).isPresent();
         return new PlanResponse(
             plan.id(),
             plan.summary(),

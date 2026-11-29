@@ -190,7 +190,7 @@ function Submit-IngestionBackfill {
         $rejected += [int] $response.rejectedCount
         foreach ($item in @($response.items)) {
             if ("$($item.status)" -eq "rejected") {
-                $message = "$($item.message)"
+                $message = "$($item.reason)"
                 if ($message -eq "") {
                     $message = "unspecified"
                 }
@@ -224,7 +224,7 @@ function Wait-For-IngestionSourceReadModel {
             return $true
         }
 
-        $reason = @($response.items | Where-Object { "$($_.status)" -eq "rejected" } | Select-Object -First 1).message
+        $reason = @($response.items | Where-Object { "$($_.status)" -eq "rejected" } | Select-Object -First 1).reason
         if ("$reason" -eq "Unknown device data source" -or "$reason" -eq "Data source is not active" -or "$reason" -eq "Invalid source token") {
             return $false
         }
@@ -411,7 +411,8 @@ $previewBody = @{
     to = To-IsoInstant $end
     horizonDays = $horizonDays
     splitStrategy = "TIME_BASED"
-    splitConfigJson = '{"train":0.7,"validation":0.15,"test":0.15}'
+    # Retain enough validation exposure for the unchanged per-device-month false-alert gate.
+    splitConfigJson = '{"train":0.6,"validation":0.25,"test":0.15}'
     featureConfigVersion = "docker-smoke-feature-config-v1"
     minSamplesPerMetric = 24
     maxSamplingGapSeconds = 21600
@@ -444,7 +445,7 @@ $dataset = Invoke-Api -Method POST -Path "/analytics/ml/datasets/internal-teleme
     from = To-IsoInstant $start
     to = To-IsoInstant $end
     splitStrategy = "TIME_BASED"
-    splitConfigJson = '{"train":0.7,"validation":0.15,"test":0.15}'
+    splitConfigJson = '{"train":0.6,"validation":0.25,"test":0.15}'
     featureConfigVersion = "docker-smoke-feature-config-v1"
     minSamplesPerMetric = 24
     maxSamplingGapSeconds = 21600
@@ -555,6 +556,12 @@ Require-True ("$($model.featureSchemaHash)" -eq "$($features.featureSchemaHash)"
 Require-True ($model.artifactSizeBytes -gt 0) "Candidate model artifactSizeBytes is not positive"
 
 Write-Step "Approving candidate model and deploying active device policy"
+$gates = $model.evaluationMetrics.approvalGates
+Require-True ($null -ne $gates) "Candidate has no approval gate evidence"
+$failedGates = @($gates.criteria | Where-Object { -not $_.passed } | ForEach-Object {
+    "$($_.name): observed=$($_.observed), threshold=$($_.threshold)"
+})
+Require-True ($gates.promotionEligible -eq $true) "Candidate approval gates failed: $($failedGates -join '; ')"
 $approved = Invoke-Api -Method POST -Path "/analytics/ml/models/$($model.id)/approve" -Headers $authHeaders -Body @{
     reason = "Docker failure prediction smoke verification $RunId"
 }

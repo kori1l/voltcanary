@@ -1,8 +1,10 @@
+import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../../../api/client";
 import { commandKey, type DashboardMetadata } from "../../../dashboards/dashboardsApi";
 export function DashboardTemplateImport() {
+  const { t } = useTranslation();
   const [source, setSource] = useState(""),
     [reviewed, setReviewed] = useState(false),
     [busy, setBusy] = useState(false),
@@ -22,7 +24,7 @@ export function DashboardTemplateImport() {
       });
       navigate(`/dashboards/${item.id}/edit`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Import failed");
+      setError(e instanceof Error ? e.message : t("features.importFailed"));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -31,11 +33,10 @@ export function DashboardTemplateImport() {
   return (
     <section>
       <p>
-        Imported widgets require new resource bindings. Resource grants, telemetry, navigation and
-        source references are removed.
+        {t("features.importedWidgetsRequireNewResourceBindingsResourceGrantsTelemetryNavigation")}
       </p>
       <label>
-        Template JSON
+        {t("features.templateJson")}{" "}
         <textarea
           value={source}
           maxLength={500000}
@@ -46,15 +47,15 @@ export function DashboardTemplateImport() {
         />
       </label>
       <label>
-        <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
-        I reviewed this template and will bind my authorized resources
+        <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />{" "}
+        {t("features.iReviewedThisTemplateAndWillBindMyAuthorizedResources")}
       </label>
       <button
         type="button"
         disabled={busy || !reviewed || !source}
         onClick={() => void importTemplate()}
       >
-        Import private draft
+        {t("features.importPrivateDraft")}
       </button>
       {error ? <p role="alert">{error}</p> : null}
     </section>

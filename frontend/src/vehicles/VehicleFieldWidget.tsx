@@ -1,3 +1,5 @@
+import i18n from "../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { VehicleFieldChart } from "./VehicleFieldChart";
 import type { DashboardWidget } from "../dashboards/dashboardsApi";
 import type { PositionEvidence, PositionPoint } from "./positionApi";
@@ -25,19 +27,22 @@ export function VehicleFieldWidget({
   widget: DashboardWidget;
   evidence: PositionEvidence | null;
 }) {
+  const { t } = useTranslation();
   const key = String(widget.presentation.vehicleField ?? ""),
     latest = evidence?.latest;
   const format = (field: Observed) =>
     typeof field.value === "boolean"
       ? String(
           field.value
-            ? (widget.presentation.trueLabel ?? (key.endsWith("doorsOpen") ? "Открыты" : "Да"))
-            : (widget.presentation.falseLabel ?? (key.endsWith("doorsOpen") ? "Закрыты" : "Нет")),
+            ? (widget.presentation.trueLabel ??
+                (key.endsWith("doorsOpen") ? t("vehicles.open") : t("vehicles.yes")))
+            : (widget.presentation.falseLabel ??
+                (key.endsWith("doorsOpen") ? t("vehicles.closed") : t("vehicles.no"))),
         )
       : typeof field.value === "number"
-        ? field.value.toLocaleString(undefined, { maximumFractionDigits: 1 })
+        ? field.value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 1 })
         : field.value;
-  if (!key) return <p role="status">Select a vehicle field in panel settings.</p>;
+  if (!key) return <p role="status">{t("vehicles.selectAVehicleFieldInPanelSettings")}</p>;
   if (widget.type === "vehicle-timeline") {
     const samples = (evidence?.history.points ?? [])
       .map((point) => ({ point, field: observedVehicleField(point, key) }))
@@ -54,10 +59,12 @@ export function VehicleFieldWidget({
             return { at: point.recordedAt, value: field?.value ?? null };
           })}
           falseLabel={String(
-            widget.presentation.falseLabel ?? (key.endsWith("doorsOpen") ? "Закрыты" : "Нет"),
+            widget.presentation.falseLabel ??
+              (key.endsWith("doorsOpen") ? t("vehicles.closed") : t("vehicles.no")),
           )}
           trueLabel={String(
-            widget.presentation.trueLabel ?? (key.endsWith("doorsOpen") ? "Открыты" : "Да"),
+            widget.presentation.trueLabel ??
+              (key.endsWith("doorsOpen") ? t("vehicles.open") : t("vehicles.yes")),
           )}
           truncated={evidence?.history.truncated === true}
         />
@@ -65,13 +72,13 @@ export function VehicleFieldWidget({
     return (
       <div className="vehicle-field-history">
         {!samples.length ? (
-          <p role="status">Нет записанных состояний за выбранный период.</p>
+          <p role="status">{t("vehicles.noRecordedStatesForTheSelectedInterval")}</p>
         ) : (
           <ol aria-label={widget.title}>
             {samples.map(({ point, field }, index) => (
               <li key={`${point.recordedAt}:${index}`}>
                 <time dateTime={point.recordedAt}>
-                  {new Date(point.recordedAt).toLocaleString()}
+                  {new Date(point.recordedAt).toLocaleString(i18n.resolvedLanguage)}
                 </time>
                 <strong
                   className={
@@ -88,10 +95,10 @@ export function VehicleFieldWidget({
             ))}
           </ol>
         )}
-        <small>Записанные наблюдения. Между измерениями состояние неизвестно.</small>
+        <small>{t("vehicles.recordedObservationsStateBetweenMeasurementsIsUnknown")}</small>
         {evidence?.history.truncated ? (
           <p role="status">
-            Показаны последние 1000 наблюдений. Сократите период для полной истории.
+            {t("vehicles.showingTheLatest1000ObservationsNarrowTheIntervalForThe")}
           </p>
         ) : null}
       </div>
@@ -111,7 +118,7 @@ export function VehicleFieldWidget({
         </strong>
         {!field ? (
           <span role="status" className="vehicle-field-age">
-            Нет данных
+            {t("vehicles.noData")}
           </span>
         ) : stale ? (
           <span
@@ -119,11 +126,13 @@ export function VehicleFieldWidget({
             className="vehicle-field-age"
             title={
               position
-                ? `Последнее наблюдение: ${new Date(position.recordedAt).toLocaleString()}`
+                ? t("vehicles.lastObservationValue", {
+                    value0: new Date(position.recordedAt).toLocaleString(i18n.resolvedLanguage),
+                  })
                 : undefined
             }
           >
-            Устарело
+            {t("vehicles.stale")}
           </span>
         ) : null}
       </div>
@@ -135,21 +144,22 @@ export function VehicleFieldWidget({
           {format(field)} <span>{field.unit}</span>
         </p>
       ) : (
-        <p role="status">Текущее значение недоступно.</p>
+        <p role="status">{t("vehicles.currentValueUnavailable")}</p>
       )}
       {field && stale ? (
         <p>
-          Последнее наблюдение:{" "}
-          <strong>
-            {format(field)} {field.unit}
-          </strong>
+          <Trans
+            i18nKey="vehicles.lastObservation2"
+            values={{ value0: format(field), value1: field.unit }}
+            components={{ part0: <strong /> }}
+          />
         </p>
       ) : null}
       {widget.presentation.showLegend === true && field ? <small>{field.label}</small> : null}
       {position ? (
         <time dateTime={position.recordedAt}>
-          {stale ? "Устаревшие данные · " : "Измерено · "}
-          {new Date(position.recordedAt).toLocaleString()}
+          {stale ? t("vehicles.staleData") : t("vehicles.measured")}
+          {new Date(position.recordedAt).toLocaleString(i18n.resolvedLanguage)}
         </time>
       ) : null}
     </div>

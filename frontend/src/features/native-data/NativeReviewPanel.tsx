@@ -1,3 +1,5 @@
+import i18n from "../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { nativeDataApi, type Dataset, type Literal, type Review } from "./nativeDataApi";
 import { displayLiteral } from "./nativeDocuments";
@@ -20,6 +22,7 @@ export function NativeReviewPanel({
   onClose: () => void;
   scopedDataset?: Dataset;
 }) {
+  const { t } = useTranslation();
   const [loadedDataset, setDataset] = useState<Dataset | null>(null);
   const dataset = scopedDataset ?? loadedDataset;
   const [clock, setClock] = useState(Date.now());
@@ -46,51 +49,61 @@ export function NativeReviewPanel({
     ...((review.typedDiff?.values ?? []) as { fieldId: string; literal: Literal }[]),
   ];
   return (
-    <section className="panel native-review" aria-label="Prepared review">
+    <section className="panel native-review" aria-label={t("features.preparedReview")}>
       <h2>
-        {operation
-          ? `${operation === "INSERT" ? "Add" : operation === "UPDATE" ? "Update" : "Delete"} row`
-          : "Create table"}{" "}
-        · Review {review.revision}
+        <Trans
+          i18nKey="features.review3"
+          values={{
+            value0: operation
+              ? `${operation === "INSERT" ? t("features.add") : operation === "UPDATE" ? t("features.update") : t("devices.delete")} row`
+              : t("features.createTable"),
+            value1: review.revision,
+          }}
+        />
       </h2>
       <p role="status">
         {dispatched
-          ? "Outcome unconfirmed. Inspect the existing operation before continuing."
+          ? t("features.outcomeUnconfirmedInspectTheExistingOperationBeforeContinuing")
           : review.status === "SUCCEEDED"
-            ? "Saved successfully."
+            ? t("features.savedSuccessfully")
             : review.status === "FAILED"
-              ? "The operation failed."
+              ? t("features.theOperationFailed")
               : review.status}
       </p>
       {review.outcomeCode ? <p role="alert">{review.outcomeCode}</p> : null}
       {collection ? (
         <NativeCollectionPreview definition={collection} />
       ) : !operation && review.typedDiff ? (
-        <p role="alert">Table preview unavailable. Inspect the saved review.</p>
+        <p role="alert">{t("features.tablePreviewUnavailableInspectTheSavedReview")}</p>
       ) : null}
       {operation ? (
         <>
-          <h3>{dataset?.definition.label ?? "Loading table…"}</h3>
+          <h3>{dataset?.definition.label ?? t("features.loadingTable")}</h3>
           <dl>
             {pairs.map((pair) => (
               <div key={pair.fieldId}>
                 <dt>
                   {dataset?.definition.fields.find((field) => field.id === pair.fieldId)?.label ??
-                    "Row identity"}
+                    t("features.rowIdentity")}
                 </dt>
                 <dd>{displayLiteral(pair.literal)}</dd>
               </div>
             ))}
           </dl>
-          {operation === "DELETE" ? <p>This removes the selected row.</p> : null}
+          {operation === "DELETE" ? <p>{t("features.thisRemovesTheSelectedRow")}</p> : null}
         </>
       ) : null}
       {operation === "UPDATE" ? (
-        <p>Only the listed fields change. Other values remain unchanged.</p>
+        <p>{t("features.onlyTheListedFieldsChangeOtherValuesRemainUnchanged")}</p>
       ) : null}
       <p>
-        Expires: {new Date(review.expiresAt).toLocaleString()}
-        {expired ? " · Expired" : ""}
+        <Trans
+          i18nKey="features.expires3"
+          values={{
+            value0: new Date(review.expiresAt).toLocaleString(i18n.resolvedLanguage),
+            value1: expired ? t("features.expired") : "",
+          }}
+        />
       </p>
       <div className="action-row">
         {review.status === "PREPARED" && !dispatched ? (
@@ -105,27 +118,27 @@ export function NativeReviewPanel({
             }
             onClick={onApply}
           >
-            Confirm and save
+            {t("features.confirmAndSave")}
           </button>
         ) : null}
         <button type="button" className="ghost-button" disabled={busy} onClick={onInspect}>
-          Inspect saved outcome
+          {t("features.inspectSavedOutcome")}
         </button>
         {!dispatched ? (
           <button type="button" className="ghost-button" disabled={busy} onClick={onClose}>
-            {review.status === "SUCCEEDED" ? "Done" : "Close review"}
+            {review.status === "SUCCEEDED" ? t("devices.done") : t("features.closeReview")}
           </button>
         ) : null}
       </div>
       <details>
-        <summary>Review details</summary>
+        <summary>{t("features.reviewDetails")}</summary>
         <dl>
-          <dt>Review</dt>
+          <dt>{t("features.review")}</dt>
           <dd>{review.reviewId}</dd>
-          <dt>Receipt</dt>
+          <dt>{t("features.receipt")}</dt>
           <dd>{review.receiptId}</dd>
-          <dt>Digest</dt>
-          <dd>{review.reviewDigest ?? "Not prepared"}</dd>
+          <dt>{t("features.digest2")}</dt>
+          <dd>{review.reviewDigest ?? t("features.notPrepared")}</dd>
         </dl>
       </details>
     </section>

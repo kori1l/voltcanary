@@ -1,9 +1,11 @@
+import { useTranslation } from "react-i18next";
 import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
 import { forgotPassword } from "../auth/authApi";
 import { AuthShell } from "../auth/AuthShell";
 
 export function ForgotPasswordPage() {
+  const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -17,13 +19,9 @@ export function ForgotPasswordPage() {
     setIsSubmitting(true);
     try {
       await forgotPassword(email);
-      setMessage(
-        "If this email is eligible for recovery, a reset token has been requested. Follow the configured delivery instructions; this screen cannot verify email delivery. If delivery is unavailable, ask your administrator for the approved manual token recovery process.",
-      );
+      setMessage(t("pages.ifThisEmailIsEligibleForRecoveryAReset"));
     } catch {
-      setError(
-        "Could not confirm recovery. Check the configured delivery instructions or manual recovery process before trying again.",
-      );
+      setError(t("pages.couldNotConfirmRecoveryCheckTheConfiguredDeliveryInstructions"));
     } finally {
       setIsSubmitting(false);
     }
@@ -31,12 +29,12 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      title="Reset password"
-      description="Request a recovery token using your account email."
+      title={t("pages.resetPassword")}
+      description={t("pages.requestARecoveryTokenUsingYourAccountEmail")}
     >
       <form className="form-stack" onSubmit={onSubmit}>
         <label>
-          Email
+          {t("pages.email")}{" "}
           <input
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -56,14 +54,14 @@ export function ForgotPasswordPage() {
           </div>
         ) : null}
         <button className="primary-button" type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Requesting..." : "Request reset token"}
+          {isSubmitting ? t("pages.requesting") : t("pages.requestResetToken")}
         </button>
       </form>
       <Link className="auth-link" to="/reset-password">
-        I have a token
+        {t("pages.iHaveAToken")}
       </Link>
       <Link className="auth-link auth-link-secondary" to="/login">
-        Back to sign in
+        {t("pages.backToSignIn")}
       </Link>
     </AuthShell>
   );

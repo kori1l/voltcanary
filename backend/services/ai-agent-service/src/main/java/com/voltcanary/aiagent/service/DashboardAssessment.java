@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
@@ -70,7 +71,7 @@ public final class DashboardAssessment {
             new AssistantProtocol.Diagnostic(
                 "OUTCOME",
                 "INTENT_OUTCOME_" + report.verdict(),
-                "Проверка соответствия запросу не пройдена: " +
+                AssistantMessages.REQUEST_COMPLIANCE_CHECK_FAILED.text() +
                     report
                         .checks()
                         .stream()

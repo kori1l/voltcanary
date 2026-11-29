@@ -9,6 +9,10 @@ analytics-service owns the dataset, label, feature, training, model registry,
 policy, and prediction metadata, and analytics-service calls `ml-service` across
 the internal service boundary.
 
+Screenshots are generated as local verification evidence, rather than bundled
+with this guide. Use the [full verification runbook](ml-full-verification.md)
+and the visual checkpoints below to inspect the current console.
+
 ## Prerequisites
 
 - Local stack is running: `docker compose --profile app --profile observability up -d`
@@ -51,7 +55,6 @@ failure model, the rail should move through these states:
 Dataset -> Labels -> Feature snapshot -> Training -> Model -> Policy -> Monitoring
 ```
 
-![ML Settings desktop](../../artifacts/screenshots/ml-full-verification/ml-settings-desktop.png)
 
 ## 2. Create A Dataset Version
 
@@ -77,7 +80,6 @@ Expected result:
 - Detail view includes accepted rows, validation summary, immutable row
   reference or artifact hash, and lineage.
 
-![Dataset workbench](../../artifacts/ml-frontend-datasets.png)
 
 ## 3. Generate Horizon Labels
 
@@ -133,7 +135,6 @@ The failure-prediction training form should show the prerequisite checklist and
 block submission when the snapshot family or horizon does not match the
 training request.
 
-![Training before queue](../../artifacts/ml-frontend-training-before-queue.png)
 
 Expected result:
 
@@ -143,7 +144,6 @@ Expected result:
 - A successful run records artifact URI, artifact hash, metrics, and registers
   a candidate model version.
 
-![Training after queue](../../artifacts/ml-frontend-training-after-queue.png)
 
 ## 6. Review And Approve The Model
 
@@ -161,7 +161,6 @@ Expected result:
 - A model missing artifact metadata, feature schema compatibility, or required
   failure-prediction approval gates cannot be approved.
 
-![Models](../../artifacts/ml-frontend-models.png)
 
 ## 7. Deploy A Policy
 
@@ -204,7 +203,6 @@ Expected result for an active trained failure model:
 - The view shows `failureRiskScore`, `failureHorizonDays`, risk drivers, label
   coverage, training data window, and input hash.
 
-![Latest prediction](../../artifacts/ml-frontend-device-prediction-loaded.png)
 
 ## 9. Verify Alert Creation
 
@@ -238,13 +236,10 @@ Expected result:
 - Repeated recalculation deduplicates unresolved alerts.
 - After resolve, a repeated high-risk condition can reopen a new alert.
 
-![Alerts desktop](../../artifacts/screenshots/ml-full-verification/alerts-desktop.png)
 
 Mobile screenshots are also captured for the main ML and alert screens:
 
-![ML Settings mobile](../../artifacts/screenshots/ml-full-verification/ml-settings-mobile.png)
 
-![Alerts mobile](../../artifacts/screenshots/ml-full-verification/alerts-mobile.png)
 
 ## Verification Commands
 

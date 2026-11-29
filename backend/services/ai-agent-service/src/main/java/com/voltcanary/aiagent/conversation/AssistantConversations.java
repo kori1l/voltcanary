@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.voltcanary.aiagent.dto.DashboardTurnMetadata;
 import com.voltcanary.aiagent.dto.PlanRequest;
 import com.voltcanary.aiagent.dto.PlanResponse;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.port.AssistantTraces;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
@@ -158,11 +160,8 @@ public class AssistantConversations {
                       );
             boolean failed =
                 (response.task() != null && "FAILED".equals(response.task().status())) ||
-                response
-                    .safetyNotes()
-                    .stream()
-                    .anyMatch(note -> note.contains("Provider request failed")) ||
-                "Не удалось подготовить изменения".equals(response.summary());
+                PlanningFailure.fromNotes(response.safetyNotes()).isPresent() ||
+                "FAILED".equals(response.planningStatus());
             store.finish(
                 scope,
                 id,
@@ -192,12 +191,12 @@ public class AssistantConversations {
                     : "PLANNING_FAILED";
             String explanation =
                 "HTTP_404".equals(category) || "HTTP_403".equals(category)
-                    ? "Выбранное устройство или другой ресурс недоступен. Выберите доступное устройство и повторите запрос."
+                    ? AssistantMessages.THE_SELECTED_DEVICE_OR_ANOTHER_RESOURCE_IS_UNAVAILABLE_SELECT.text()
                     : "HTTP_503".equals(category)
-                      ? "Сервис данных временно недоступен. Запрос сохранён; можно повторить его позже."
-                      : "Не удалось подготовить ответ (" +
+                      ? AssistantMessages.THE_DATA_SERVICE_IS_TEMPORARILY_UNAVAILABLE_YOUR_REQUEST_HAS.text()
+                      : AssistantMessages.UNABLE_TO_PREPARE_A_RESPONSE.text() +
                         category +
-                        "). Можно отправить новое сообщение.";
+                        AssistantMessages.YOU_CAN_SEND_A_NEW_MESSAGE.text();
             store.finish(scope, id, safe.requestId(), null, null, explanation, "FAILED");
         }
         return detail(user, id, authorization);

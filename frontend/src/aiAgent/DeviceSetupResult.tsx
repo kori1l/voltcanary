@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { readDeviceSetup } from "./deviceSetupApi";
 
@@ -8,6 +9,7 @@ export function DeviceSetupResult({
   deviceId: string;
   initialStatus: string;
 }) {
+  const { t } = useTranslation();
   const [status, setStatus] = useState(initialStatus),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null);
@@ -24,7 +26,7 @@ export function DeviceSetupResult({
       if (!controller.signal.aborted) setStatus(result.setupStatus);
     } catch {
       if (!controller.signal.aborted)
-        setError("Не удалось проверить источник. Последний подтверждённый результат сохранён.");
+        setError(t("aiAgent.unableToVerifyTheSourceTheLastConfirmedResultHas"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -33,11 +35,11 @@ export function DeviceSetupResult({
     <div>
       <p>
         {status === "TELEMETRY_READY"
-          ? "Устройство и источник подключены. Получена свежая реальная телеметрия."
-          : "Устройство и источник подключены. Ожидаем свежие данные; передача телеметрии пока не подтверждена."}
+          ? t("aiAgent.deviceAndSourceConnectedFreshRealTelemetryReceived")
+          : t("aiAgent.deviceAndSourceConnectedWaitingForFreshDataTelemetryDelivery")}
       </p>
       <button type="button" disabled={busy} onClick={() => void refresh()}>
-        Проверить поступление данных
+        {t("aiAgent.checkIncomingData")}
       </button>
       {error ? <p role="alert">{error}</p> : null}
     </div>

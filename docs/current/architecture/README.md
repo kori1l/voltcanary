@@ -22,6 +22,7 @@ direction lives under `docs/target`.
 
 | Topic | Document |
 | --- | --- |
+| EN/RU localization, typed values and language-independent state | [localization-and-domain-values.md](localization-and-domain-values.md) |
 | Spring AI models, context, tools and durable execution | [spring-ai-assistant.md](spring-ai-assistant.md) |
 | Detailed Russian walkthrough: UI click, LLM planning, project architecture, context, embeddings, review and execution | [ai-agent-request-walkthrough.ru.md](ai-agent-request-walkthrough.ru.md) |
 | VCL parser, scalar kernels, bundles and initial native owner metadata | [vcl-compiler-front-end.md](vcl-compiler-front-end.md); [native collection owner API](../api/configurable-native-data.md). Full runtime/UI/AI integration remains pending |

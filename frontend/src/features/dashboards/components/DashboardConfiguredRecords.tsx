@@ -1,3 +1,5 @@
+import { t } from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 import type { Literal } from "../../native-data/nativeDataApi";
@@ -18,15 +20,18 @@ export function DashboardConfiguredRecords({
   widget: DashboardWidget;
   value: unknown;
 }) {
+  const { t } = useTranslation();
   const data = value as Records | undefined;
   const labels = widget.payload?.columnLabels as Record<string, unknown> | undefined;
   const points = useMemo(() => collectPoints(data, labels), [data, labels]);
   const [showMap, setShowMap] = useState(false);
   if (!data || !Array.isArray(data.columns) || !Array.isArray(data.rows))
-    return <p role="status">Table evidence unavailable.</p>;
+    return <p role="status">{t("features.tableEvidenceUnavailable")}</p>;
   return (
     <>
-      {data.completeness !== "COMPLETE" ? <p role="status">The result may be incomplete.</p> : null}
+      {data.completeness !== "COMPLETE" ? (
+        <p role="status">{t("features.theResultMayBeIncomplete")}</p>
+      ) : null}
       {points.length ? (
         <button
           className="ghost-button"
@@ -34,7 +39,7 @@ export function DashboardConfiguredRecords({
           aria-expanded={showMap}
           onClick={() => setShowMap((value) => !value)}
         >
-          {showMap ? "Hide recorded locations" : "Show recorded locations"}
+          {showMap ? t("features.hideRecordedLocations") : t("features.showRecordedLocations")}
         </button>
       ) : null}
       {showMap && points.length ? <DashboardRecordMap points={points} /> : null}
@@ -47,7 +52,7 @@ export function DashboardConfiguredRecords({
                   <th key={id} scope="col">
                     {typeof labels?.[id] === "string"
                       ? (labels[id] as string)
-                      : `Field ${index + 1}`}
+                      : t("features.fieldValue", { value0: index + 1 })}
                   </th>
                 ))}
               </tr>
@@ -64,9 +69,13 @@ export function DashboardConfiguredRecords({
           </table>
         </div>
       ) : (
-        <p role="status">No records on this page.</p>
+        <p role="status">{t("features.noRecordsOnThisPage")}</p>
       )}
-      {data.hasMore ? <p>Showing the first {data.rows.length} records.</p> : null}
+      {data.hasMore ? (
+        <p>
+          <Trans i18nKey="features.showingTheFirstRecords" values={{ value0: data.rows.length }} />
+        </p>
+      ) : null}
     </>
   );
 }
@@ -91,8 +100,14 @@ function collectPoints(
         Math.abs(latitude) > 90
       )
         return [];
-      const name = typeof labels?.[column] === "string" ? labels[column] : "Location";
-      return [{ label: `${name}, row ${index + 1}`, longitude, latitude }];
+      const name = typeof labels?.[column] === "string" ? labels[column] : t("devices.location");
+      return [
+        {
+          label: t("features.valueRowValue", { value0: name, value1: index + 1 }),
+          longitude,
+          latitude,
+        },
+      ];
     }),
   );
 }

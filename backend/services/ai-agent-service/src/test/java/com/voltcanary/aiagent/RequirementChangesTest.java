@@ -14,6 +14,7 @@ import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Slot;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Snapshot;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Status;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -70,7 +71,7 @@ class RequirementChangesTest {
             0,
             state.revision(),
             List.of(slot),
-            "Уточните значение",
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "RequirementChangesTest.sample1"),
             choices,
             Set.of(),
             now.plusSeconds(60)

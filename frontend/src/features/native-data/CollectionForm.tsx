@@ -1,3 +1,5 @@
+import { t } from "../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useState, type FormEvent } from "react";
 import {
   businessKeyTypes,
@@ -23,6 +25,7 @@ export function CollectionForm({
   onPrepare: (draft: CollectionDraft) => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   const [draft, setDraft] = useState<CollectionDraft>({
     label: "",
     fields: [newField("field0")],
@@ -38,10 +41,10 @@ export function CollectionForm({
   }
   return (
     <form className="panel native-editor" onSubmit={submit}>
-      <h2>Create table</h2>
+      <h2>{t("features.createTable")}</h2>
       <fieldset disabled={busy}>
         <label>
-          Table name
+          {t("features.tableName")}{" "}
           <input
             required
             maxLength={256}
@@ -60,21 +63,25 @@ export function CollectionForm({
               });
             const complex = field.type === "INTERVAL" || field.type === "POINT";
             return (
-              <section className="native-field" key={field.key} aria-label={`Column ${index + 1}`}>
+              <section
+                className="native-field"
+                key={field.key}
+                aria-label={t("features.columnValue", { value0: index + 1 })}
+              >
                 <label>
-                  Column name
+                  {t("features.columnName")}{" "}
                   <input
                     required
-                    aria-label={`Column ${index + 1} name`}
+                    aria-label={t("features.columnValueName", { value0: index + 1 })}
                     maxLength={256}
                     value={field.label}
                     onChange={(event) => update({ label: event.target.value })}
                   />
                 </label>
                 <label>
-                  Type
+                  {t("devices.type")}{" "}
                   <select
-                    aria-label={`Column ${index + 1} type`}
+                    aria-label={t("features.columnValueType", { value0: index + 1 })}
                     value={field.type}
                     onChange={(event) => {
                       const type = event.target.value;
@@ -94,7 +101,7 @@ export function CollectionForm({
                 </label>
                 {field.type === "REF" ? (
                   <label>
-                    Reference target
+                    {t("features.referenceTarget")}{" "}
                     <select
                       required
                       value={
@@ -120,16 +127,16 @@ export function CollectionForm({
                         });
                       }}
                     >
-                      <option value="">Select target</option>
-                      <optgroup label="Tables">
-                        <option value="self">This table</option>
+                      <option value="">{t("features.selectTarget")}</option>
+                      <optgroup label={t("features.tables")}>
+                        <option value="self">{t("features.thisTable")}</option>
                         {tables.map((table) => (
                           <option key={table.id} value={"table:" + table.id}>
                             {table.label}
                           </option>
                         ))}
                       </optgroup>
-                      <optgroup label="Resources">
+                      <optgroup label={t("features.resources")}>
                         {resourceKinds.map((kind) => (
                           <option key={kind} value={"resource:" + kind}>
                             {kind.toLowerCase().replace(/_/g, " ")}
@@ -141,7 +148,7 @@ export function CollectionForm({
                 ) : null}
                 {field.type === "ENUM" ? (
                   <label>
-                    Allowed values (one per line)
+                    {t("features.allowedValuesOnePerLine")}
                     <textarea
                       required
                       value={field.choices ?? ""}
@@ -154,10 +161,10 @@ export function CollectionForm({
                 ) : null}
                 {["INT64", "DECIMAL"].includes(field.type) ? (
                   <label>
-                    Unit
+                    {t("devices.unit")}{" "}
                     <input
                       required
-                      aria-label={`Column ${index + 1} unit`}
+                      aria-label={t("features.columnValueUnit", { value0: index + 1 })}
                       value={field.unit}
                       onChange={(event) => update({ unit: event.target.value })}
                     />
@@ -174,8 +181,8 @@ export function CollectionForm({
                         nullable: event.target.checked ? false : field.nullable,
                       })
                     }
-                  />
-                  Unique key component
+                  />{" "}
+                  {t("features.uniqueKeyComponent")}
                 </label>
                 <label>
                   <input
@@ -183,8 +190,8 @@ export function CollectionForm({
                     disabled={field.businessKey}
                     checked={field.nullable}
                     onChange={(event) => update({ nullable: event.target.checked })}
-                  />
-                  Allow empty values
+                  />{" "}
+                  {t("features.allowEmptyValues")}
                 </label>
                 <label>
                   <input
@@ -192,8 +199,8 @@ export function CollectionForm({
                     disabled={complex}
                     checked={field.indexed}
                     onChange={(event) => update({ indexed: event.target.checked })}
-                  />
-                  Enable indexed filtering
+                  />{" "}
+                  {t("features.enableIndexedFiltering")}
                 </label>
                 <button
                   className="ghost-button"
@@ -206,16 +213,13 @@ export function CollectionForm({
                     })
                   }
                 >
-                  Remove column {index + 1}
+                  <Trans i18nKey="features.removeColumn2" values={{ value0: index + 1 }} />
                 </button>
               </section>
             );
           })}
         </div>
-        <p className="muted">
-          Text: up to 120 characters. Decimal: 18 digits, up to 3 fractional digits. Integer and
-          decimal values keep exact precision.
-        </p>
+        <p className="muted">{t("features.textUpTo120CharactersDecimal18DigitsUpTo")}</p>
         <button
           type="button"
           className="ghost-button"
@@ -225,25 +229,25 @@ export function CollectionForm({
             setSequence(sequence + 1);
           }}
         >
-          Add column
+          {t("features.addColumn")}
         </button>
         <label>
           <input
             type="checkbox"
             checked={draft.history}
             onChange={(event) => setDraft({ ...draft, history: event.target.checked })}
-          />
-          Keep row revisions
+          />{" "}
+          {t("features.keepRowRevisions")}
         </label>
         {draft.history ? (
-          <p className="muted">Earlier versions will appear in Table history.</p>
+          <p className="muted">{t("features.earlierVersionsWillAppearInTableHistory")}</p>
         ) : null}
         <div className="action-row">
           <button type="submit" className="primary-button" disabled={invalidChoices}>
-            Review table
+            {t("features.reviewTable")}
           </button>
           <button type="button" className="ghost-button" onClick={onCancel}>
-            Cancel
+            {t("components.cancel")}
           </button>
         </div>
       </fieldset>
@@ -253,8 +257,9 @@ export function CollectionForm({
 
 function choiceError(input?: string): string | undefined {
   const values = enumChoices(input);
-  if (values.length < 1 || values.length > 64) return "Enter between 1 and 64 values.";
+  if (values.length < 1 || values.length > 64)
+    return t("features.enterBetween1And64Valuesundefined");
   if (values.some((value) => Array.from(value).length > 256))
-    return "Each value can contain up to 256 characters.";
-  if (new Set(values).size !== values.length) return "Enter each value only once.";
+    return t("features.eachValueCanContainUpTo256Charactersundefined");
+  if (new Set(values).size !== values.length) return t("features.enterEachValueOnlyOnceundefined");
 }

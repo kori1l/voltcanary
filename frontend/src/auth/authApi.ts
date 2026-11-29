@@ -1,3 +1,5 @@
+import { IdentitySchema, type UserRole, type UserStatus } from "./identityStates";
+import { t } from "../i18n";
 import { ApiError, apiRequest } from "../api/client";
 
 export interface RegisterRequest {
@@ -25,8 +27,8 @@ export interface LoginResponse {
 export interface MeResponse {
   id: string;
   email: string;
-  role: string;
-  status: string;
+  role: UserRole;
+  status: UserStatus;
   emailVerified: boolean;
 }
 
@@ -37,8 +39,8 @@ export interface MessageResponse {
 export interface AdminUserResponse {
   id: string;
   email: string;
-  role: "USER" | "ADMIN" | "SUPPORT";
-  status: "ACTIVE" | "DISABLED" | "LOCKED" | "PENDING_VERIFICATION" | "DELETED";
+  role: UserRole;
+  status: UserStatus;
   emailVerified: boolean;
   createdAt: string;
   updatedAt: string;
@@ -72,12 +74,12 @@ export async function login(request: LoginRequest) {
     typeof response.accessToken !== "string" ||
     !response.accessToken.trim()
   )
-    throw new ApiError("Sign-in response is invalid.", 503);
+    throw new ApiError(t("auth.signInResponseIsInvalid"), 503);
   return response;
 }
 
 export function me() {
-  return apiRequest<MeResponse>("/auth/me");
+  return apiRequest<unknown>("/auth/me").then((result) => IdentitySchema.parse(result));
 }
 
 export function refresh(sessionId: string) {

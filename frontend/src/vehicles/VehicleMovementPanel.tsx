@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { listDataSources, type DataSource } from "../devices/devicesApi";
@@ -5,6 +6,7 @@ import { getPositionEvidence, type PositionEvidence } from "./positionApi";
 import { VehicleMap } from "./VehicleMap";
 
 export function VehicleMovementPanel({ deviceId }: { deviceId: string }) {
+  const { t } = useTranslation();
   const [sources, setSources] = useState<DataSource[]>([]),
     [source, setSource] = useState(""),
     [minutes, setMinutes] = useState(15);
@@ -24,7 +26,7 @@ export function VehicleMovementPanel({ deviceId }: { deviceId: string }) {
       })
       .catch((err) => {
         if (active) {
-          setError(err instanceof Error ? err.message : "Sources unavailable");
+          setError(err instanceof Error ? err.message : t("features.sourcesUnavailable"));
           setLoaded(true);
         }
       });
@@ -81,9 +83,9 @@ export function VehicleMovementPanel({ deviceId }: { deviceId: string }) {
     <section className="panel">
       <div className="vehicle-movement-controls">
         <label>
-          GPS source
+          {t("vehicles.gpsSource")}{" "}
           <select value={source} onChange={(event) => setSource(event.target.value)}>
-            <option value="">Select source</option>
+            <option value="">{t("vehicles.selectSource")}</option>
             {sources.map((item) => (
               <option key={item.id} value={item.externalId}>
                 {item.externalId}
@@ -92,25 +94,27 @@ export function VehicleMovementPanel({ deviceId }: { deviceId: string }) {
           </select>
         </label>
         <label>
-          Trail
+          {t("vehicles.trail")}{" "}
           <select value={minutes} onChange={(event) => setMinutes(Number(event.target.value))}>
-            <option value={15}>Last 15 minutes</option>
-            <option value={60}>Last hour</option>
-            <option value={1440}>Last 24 hours</option>
+            <option value={15}>{t("vehicles.last15Minutes")}</option>
+            <option value={60}>{t("vehicles.lastHour")}</option>
+            <option value={1440}>{t("features.last24Hours")}</option>
           </select>
         </label>
-        <Link to={`/devices/${deviceId}?tab=configuration`}>Configure sources</Link>
+        <Link to={`/devices/${deviceId}?tab=configuration`}>{t("vehicles.configureSources")}</Link>
         {sources.find((item) => item.externalId === source)?.sourceType === "SIMULATOR" ? (
-          <Link to={`/devices/${deviceId}?tab=simulation`}>Open Demo Tools</Link>
+          <Link to={`/devices/${deviceId}?tab=simulation`}>{t("vehicles.openDemoTools")}</Link>
         ) : null}
       </div>
       {error ? (
         <p role="alert">
           {error}
-          {evidence ? " · Previous GPS snapshot retained; refresh failed." : ""}
+          {evidence ? t("vehicles.previousGpsSnapshotRetainedRefreshFailed") : ""}
         </p>
       ) : null}
-      {loaded && !sources.length ? <p>No REST GPS source. Add a source in Configuration.</p> : null}
+      {loaded && !sources.length ? (
+        <p>{t("vehicles.noRestGpsSourceAddASourceInConfiguration")}</p>
+      ) : null}
       {source ? (
         <div className="vehicle-movement-panel">
           <VehicleMap key={`${deviceId}:${source}:${minutes}`} evidence={evidence} />

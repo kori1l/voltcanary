@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { sessionIdentityRevision } from "../../api/client";
@@ -11,6 +12,7 @@ export function SourceMappingLauncher({
   sourceId: string;
   deviceId: string;
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -26,7 +28,7 @@ export function SourceMappingLauncher({
       const profile = await getAssistantProfile();
       if (identity !== sessionIdentityRevision()) return;
       if (profile.sourceMappingEnabled !== true) {
-        setError("Подготовка маппинга в ассистенте отключена.");
+        setError(t("devices.assistantMappingPreparationIsDisabled"));
         return;
       }
       const source = await describeSourceBinding(sourceId);
@@ -39,7 +41,7 @@ export function SourceMappingLauncher({
         !Number.isSafeInteger(source.schemaRevision) ||
         source.schemaRevision < 1
       ) {
-        setError("Актуальная схема источника недоступна.");
+        setError(t("devices.currentSourceSchemaUnavailable"));
         return;
       }
       const query = new URLSearchParams({
@@ -49,7 +51,7 @@ export function SourceMappingLauncher({
       navigate(`/ai-agent?${query}`);
     } catch {
       if (identity === sessionIdentityRevision())
-        setError("Не удалось открыть подготовку маппинга.");
+        setError(t("devices.unableToOpenMappingPreparation"));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -59,7 +61,7 @@ export function SourceMappingLauncher({
   return (
     <>
       <button className="ghost-button" type="button" disabled={busy} onClick={() => void open()}>
-        {busy ? "Проверяем схему…" : "Подготовить маппинг"}
+        {busy ? t("devices.checkingSchema") : t("devices.prepareMapping")}
       </button>
       {error ? <span role="alert">{error}</span> : null}
     </>

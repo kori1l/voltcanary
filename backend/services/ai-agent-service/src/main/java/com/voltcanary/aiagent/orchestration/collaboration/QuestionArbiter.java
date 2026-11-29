@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.orchestration.collaboration;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Task;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Choice;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Question;
@@ -140,7 +141,7 @@ public final class QuestionArbiter {
                 sources
             );
             choices = List.of();
-            text = "Источники предлагают разные значения. " + text;
+            text = AssistantMessages.SOURCES_SUGGEST_DIFFERENT_VALUES.text() + text;
         }
         if (text.length() > 6000) throw Requirements.invalid("ROOT_QUESTION_SIZE_LIMIT");
         long revision = current.question() == null ? 0 : current.question().revision() + 1;

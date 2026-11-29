@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.llm;
 
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
@@ -216,8 +217,8 @@ public class LlmPlanSanitizer {
                     UUID.randomUUID(),
                     user.userId(),
                     message,
-                    "Не удалось подготовить изменения",
-                    "Модель предложила несовместимые параметры. Устройство и другие изменения не создавались. Можно повторить запрос; уже указанные имя и тип менять не нужно.",
+                    AssistantMessages.UNABLE_TO_PREPARE_CHANGES.text(),
+                    AssistantMessages.THE_MODEL_PROPOSED_INCOMPATIBLE_PARAMETERS_NO_DEVICE_OR_OTHER.text(),
                     List.of("MODEL_CONTRACT_REJECTED"),
                     List.of(),
                     Instant.now()

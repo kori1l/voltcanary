@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import type { RuleCompilation, RuleCutoverIntent } from "./configurableRuleApi";
 
 export type RuleActivationContext = {
@@ -41,6 +42,6 @@ export function saveRuleActivation(actorId: string, recovery: RuleActivationReco
     if (recovery) sessionStorage.setItem(storageKey(actorId), JSON.stringify(recovery));
     else sessionStorage.removeItem(storageKey(actorId));
   } catch {
-    throw new Error("This browser could not save the activation for recovery.");
+    throw new Error(t("features.thisBrowserCouldNotSaveTheActivationForRecovery"));
   }
 }

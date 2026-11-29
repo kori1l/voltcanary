@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrandLogo } from "../components/BrandLogo";
@@ -12,6 +13,7 @@ const screens = ["Devices", "Telemetry", "Alerts", "Maintenance", "ML Training"]
 const states = ["Normal", "Loading", "Empty", "Error", "Stale"];
 
 function ConsoleReference() {
+  const { t } = useTranslation();
   const [screen, setScreen] = useState(screens[0]);
   const [state, setState] = useState(states[0]);
   const [dialog, setDialog] = useState(false);
@@ -20,7 +22,7 @@ function ConsoleReference() {
     <div className="app-shell">
       <aside className="sidebar">
         <BrandLogo />
-        <nav className="nav nav-open" aria-label="Reference screens">
+        <nav className="nav nav-open" aria-label={t("design.referenceScreens")}>
           {screens.map((name) => (
             <button
               key={name}
@@ -31,26 +33,26 @@ function ConsoleReference() {
             </button>
           ))}
         </nav>
-        <small>Design fixtures · no API requests</small>
+        <small>{t("design.designFixturesNoApiRequests")}</small>
       </aside>
       <main className="main-content">
         <PageHeader
           title={screen}
-          context="Design reference · October 2026"
-          description="Operational context, readable objects, one primary action per task."
+          context={t("design.designReferenceOctober2026")}
+          description={t("design.operationalContextReadableObjectsOnePrimaryActionPerTask")}
           actions={
             <button className="primary-button" onClick={() => setDialog(true)}>
               {screen === "Devices"
-                ? "Add device"
+                ? t("devices.addDevice")
                 : screen === "Maintenance"
-                  ? "Schedule operation"
+                  ? t("design.scheduleOperation")
                   : screen === "ML Training"
-                    ? "Create training run"
-                    : "Review selection"}
+                    ? t("features.createTrainingRun")
+                    : t("design.reviewSelection")}
             </button>
           }
         />
-        <div className="tab-row" aria-label="State variants">
+        <div className="tab-row" aria-label={t("design.stateVariants")}>
           {states.map((name) => (
             <button
               key={name}
@@ -64,108 +66,110 @@ function ConsoleReference() {
         </div>
         {state === "Loading" ? (
           <section className="panel" role="status">
-            Loading {screen.toLowerCase()}…
+            {t("app.loading")} {screen.toLowerCase()}…
           </section>
         ) : state === "Error" ? (
           <section className="panel">
             <div className="error-message" role="alert">
-              Could not load this section. Last successful values remain available.
+              {t("design.couldNotLoadThisSectionLastSuccessfulValuesRemainAvailable")}
             </div>
             <button className="ghost-button" onClick={() => setState("Normal")}>
-              Retry
+              {t("components.retry")}
             </button>
           </section>
         ) : state === "Empty" ? (
           <section className="panel empty-state">
-            <strong>No {screen.toLowerCase()} yet</strong>
-            <span>Choose a scope or create the first item.</span>
+            <strong>
+              <Trans i18nKey="design.noYet" values={{ value0: screen.toLowerCase() }} />
+            </strong>
+            <span>{t("design.chooseAScopeOrCreateTheFirstItem")}</span>
           </section>
         ) : (
           <>
             {state === "Stale" ? (
               <div className="warning-message" role="status">
-                Showing data from 10 minutes ago. Refresh to verify current state.
+                {t("design.showingDataFrom10MinutesAgoRefreshToVerifyCurrent")}
               </div>
             ) : null}
             <section className="content-grid">
               <section className="panel">
                 <h2>
                   {screen === "Devices"
-                    ? "Fleet"
+                    ? t("design.fleet")
                     : screen === "Telemetry"
-                      ? "Signals"
+                      ? t("design.signals")
                       : screen === "Alerts"
-                        ? "Needs attention"
+                        ? t("design.needsAttention")
                         : screen === "Maintenance"
-                          ? "Upcoming operations"
-                          : "Training inputs"}
+                          ? t("design.upcomingOperations")
+                          : t("design.trainingInputs")}
                 </h2>
                 {screen === "ML Training" ? (
                   <form className="form-stack">
                     <div className="ml-control-grid">
-                      <Field label="Snapshot">
+                      <Field label={t("design.snapshot")}>
                         {(props) => (
                           <select {...props}>
-                            <option>Kitchen · power · 7 days · Ready</option>
+                            <option>{t("design.kitchenPower7DaysReady")}</option>
                           </select>
                         )}
                       </Field>
-                      <Field label="Model family">
+                      <Field label={t("design.modelFamily")}>
                         {(props) => (
                           <select {...props}>
-                            <option>Failure prediction</option>
+                            <option>{t("design.failurePrediction")}</option>
                           </select>
                         )}
                       </Field>
-                      <Field label="Horizon (days)">
+                      <Field label={t("design.horizonDays")}>
                         {(props) => <input {...props} type="number" defaultValue={7} />}
                       </Field>
                     </div>
                     <label className="checkbox-label">
-                      <input type="checkbox" defaultChecked /> Enforce quality gates
+                      <input type="checkbox" defaultChecked /> {t("design.enforceQualityGates")}
                     </label>
                   </form>
                 ) : (
                   <div className="form-stack">
                     {[
-                      "Kitchen fridge",
-                      "Workshop pump",
-                      "Office server with a long descriptive name",
+                      t("devices.kitchenFridge"),
+                      t("design.workshopPump"),
+                      t("design.officeServerWithALongDescriptiveName"),
                     ].map((name) => (
                       <article className="panel" key={name}>
                         <strong>{name}</strong>
                         <p>
                           {screen === "Telemetry"
-                            ? "Power · 124 W · 360 samples"
+                            ? t("design.power124W360Samples")
                             : screen === "Alerts"
-                              ? "High power · Open · Needs review"
+                              ? t("design.highPowerOpenNeedsReview")
                               : screen === "Maintenance"
-                                ? "Inspection · Scheduled · 10:00–11:00"
-                                : "Active · Latest signal 2 minutes ago"}
+                                ? t("design.inspectionScheduled10001100")
+                                : t("design.activeLatestSignal2MinutesAgo")}
                         </p>
-                        <button className="ghost-button">View details</button>
+                        <button className="ghost-button">{t("design.viewDetails")}</button>
                       </article>
                     ))}
                   </div>
                 )}
               </section>
               <section className="panel">
-                <h2>Selected context</h2>
-                <p>Kitchen fridge · Building A / Ground floor</p>
+                <h2>{t("design.selectedContext")}</h2>
+                <p>{t("design.kitchenFridgeBuildingAGroundFloor")}</p>
                 <dl className="detail-list">
                   <div>
-                    <dt>Data quality</dt>
-                    <dd>Available · 360 samples</dd>
+                    <dt>{t("design.dataQuality")}</dt>
+                    <dd>{t("design.available360Samples")}</dd>
                   </div>
                   <div>
-                    <dt>Last refreshed</dt>
-                    <dd>6 October 2026, 10:02</dd>
+                    <dt>{t("design.lastRefreshed")}</dt>
+                    <dd>{t("design.6October20261002")}</dd>
                   </div>
                 </dl>
                 <TimezoneNote />
                 <details className="technical-details">
-                  <summary>Technical identifiers</summary>
-                  <code>fixture-kitchen-fridge</code>
+                  <summary>{t("design.technicalIdentifiers")}</summary>
+                  <code>{t("design.fixtureKitchenFridge")}</code>
                 </details>
               </section>
             </section>
@@ -173,16 +177,16 @@ function ConsoleReference() {
         )}
         {dialog ? (
           <Dialog
-            title={`Review ${screen.toLowerCase()}`}
+            title={t("design.reviewValue", { value0: screen.toLowerCase() })}
             dirty={!!draft}
             onClose={() => setDialog(false)}
             footer={
               <button className="primary-button" onClick={() => setDialog(false)}>
-                Save fixture
+                {t("design.saveFixture")}
               </button>
             }
           >
-            <Field label="Name" required>
+            <Field label={t("design.name")} required>
               {(props) => (
                 <input
                   {...props}
@@ -191,7 +195,7 @@ function ConsoleReference() {
                 />
               )}
             </Field>
-            <p>Changes in this reference stay in memory.</p>
+            <p>{t("design.changesInThisReferenceStayInMemory")}</p>
           </Dialog>
         ) : null}
       </main>

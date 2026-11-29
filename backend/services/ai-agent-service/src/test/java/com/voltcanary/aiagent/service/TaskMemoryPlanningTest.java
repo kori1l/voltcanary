@@ -20,6 +20,7 @@ import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.model.PlanningQuestion;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -84,10 +85,16 @@ class TaskMemoryPlanningTest {
             );
             var result = planner.plan(
                 user,
-                "Создай автобус bus22",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "TaskMemoryPlanningTest.sample1"
+                ),
                 Map.of(
                     "originalDeviceRequest",
-                    "Создай автобус bus22",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "TaskMemoryPlanningTest.sample2"
+                    ),
                     "name",
                     "bus22",
                     "type",
@@ -111,9 +118,7 @@ class TaskMemoryPlanningTest {
                 requests.getAllValues().getFirst().resolvedModel()
             );
             assertThat(result.actions()).hasSize(repaired ? 1 : 0);
-            if (!repaired) assertThat(result.summary()).isEqualTo(
-                "Не удалось подготовить изменения"
-            );
+            if (!repaired) assertThat(result.summary()).isEqualTo("Unable to prepare changes");
         }
     }
 
@@ -158,7 +163,15 @@ class TaskMemoryPlanningTest {
                         "CREATE_DASHBOARD",
                         "Review",
                         "Review",
-                        Map.of("name", "Мой трамвай", "widgets", List.of())
+                        Map.of(
+                            "name",
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "TaskMemoryPlanningTest.sample3"
+                            ),
+                            "widgets",
+                            List.of()
+                        )
                     )
                 )
             )
@@ -172,8 +185,14 @@ class TaskMemoryPlanningTest {
         );
         var result = planner.plan(
             user,
-            "Измени ширину дашборда",
-            Map.of("name", "Мой трамвай"),
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "TaskMemoryPlanningTest.sample4"),
+            Map.of(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "TaskMemoryPlanningTest.sample5"
+                )
+            ),
             null,
             null
         );
@@ -349,7 +368,13 @@ class TaskMemoryPlanningTest {
                     "CREATE_DASHBOARD",
                     "Review",
                     "Review",
-                    Map.of("name", "Мой трамвай")
+                    Map.of(
+                        "name",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "TaskMemoryPlanningTest.sample6"
+                        )
+                    )
                 )
             )
         );

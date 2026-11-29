@@ -127,7 +127,12 @@ class NotificationChannelApiTest extends SignedUserTest {
                     "channelType",
                     "webhook",
                     "config",
-                    Map.of("urlRef", "ops-primary-webhook", "headers", Map.of("X-Team", "ops")),
+                    Map.of(
+                        "url",
+                        "http://127.0.0.1:19999/ops-primary-webhook",
+                        "headers",
+                        Map.of("X-Team", "ops")
+                    ),
                     "credentialsRef",
                     "vault://alerts/webhooks/ops",
                     "enabled",
@@ -142,7 +147,10 @@ class NotificationChannelApiTest extends SignedUserTest {
         assertThat(created.accountId()).isEqualTo(ACCOUNT_ID);
         assertThat(created.channelType()).isEqualTo("WEBHOOK");
         assertThat(created.credentialsRef()).isEqualTo("vault://alerts/webhooks/ops");
-        assertThat(created.config()).containsEntry("urlRef", "ops-primary-webhook");
+        assertThat(created.config()).containsEntry(
+            "url",
+            "http://127.0.0.1:19999/ops-primary-webhook"
+        );
         assertThat(created.enabled()).isTrue();
 
         ResponseEntity<List<NotificationChannelResponse>> listResponse = restTemplate.exchange(
@@ -183,7 +191,7 @@ class NotificationChannelApiTest extends SignedUserTest {
                     "name",
                     "Ops webhook updated",
                     "config",
-                    Map.of("urlRef", "ops-secondary-webhook")
+                    Map.of("url", "http://127.0.0.1:19999/ops-secondary-webhook")
                 )
             ),
             NotificationChannelResponse.class,
@@ -192,8 +200,8 @@ class NotificationChannelApiTest extends SignedUserTest {
         assertThat(updateResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(updateResponse.getBody().name()).isEqualTo("Ops webhook updated");
         assertThat(updateResponse.getBody().config()).containsEntry(
-            "urlRef",
-            "ops-secondary-webhook"
+            "url",
+            "http://127.0.0.1:19999/ops-secondary-webhook"
         );
 
         ResponseEntity<Void> deleteResponse = restTemplate.exchange(
@@ -317,7 +325,7 @@ class NotificationChannelApiTest extends SignedUserTest {
                     "channelType",
                     "WEBHOOK",
                     "config",
-                    Map.of("urlRef", "safe-webhook"),
+                    Map.of("url", "http://127.0.0.1:19999/safe-webhook"),
                     "enabled",
                     true
                 )
@@ -544,7 +552,7 @@ class NotificationChannelApiTest extends SignedUserTest {
                     "channelType",
                     "WEBHOOK",
                     "config",
-                    Map.of("urlRef", "attempt-webhook"),
+                    Map.of("url", "http://127.0.0.1:19999/attempt-webhook"),
                     "credentialsRef",
                     "vault://alerts/webhooks/attempt"
                 )
@@ -556,7 +564,7 @@ class NotificationChannelApiTest extends SignedUserTest {
             .orElseThrow();
 
         var pending = notificationAttemptService.createPendingAttempt(
-            notificationRequest(alert, UUID.randomUUID(), "MANUAL"),
+            notificationRequest(alert, UUID.randomUUID(), "ALERT_CREATED"),
             channel
         );
         var retrying = notificationAttemptService.markRetrying(
@@ -611,7 +619,7 @@ class NotificationChannelApiTest extends SignedUserTest {
                     "channelType",
                     "WEBHOOK",
                     "config",
-                    Map.of("urlRef", "claim-webhook"),
+                    Map.of("url", "http://127.0.0.1:19999/claim-webhook"),
                     "enabled",
                     true
                 )
@@ -776,6 +784,76 @@ class NotificationChannelApiTest extends SignedUserTest {
         assertThat(
             notificationAttemptRepository.findByAlertIdOrderByCreatedAtDesc(alert.getId())
         ).hasSize(1);
+    }
+
+    @Test
+    void webhookDestinationIsRequiredAndInvalidUpdatesPreserveSavedConfig() {
+        for (var url : List.of(
+            "not-a-url",
+            "/relative",
+            "ftp://example.invalid/path",
+            "http://",
+            "https://bad host"
+        )) {
+            var rejected = restTemplate.exchange(
+                "/alerts/notification-channels",
+                HttpMethod.POST,
+                entity(
+                    ACCOUNT_ID,
+                    Map.of(
+                        "name",
+                        "Invalid destination",
+                        "channelType",
+                        "WEBHOOK",
+                        "config",
+                        Map.of("url", url)
+                    )
+                ),
+                String.class
+            );
+            assertThat(rejected.getStatusCode()).as(url).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+        var missing = restTemplate.exchange(
+            "/alerts/notification-channels",
+            HttpMethod.POST,
+            entity(ACCOUNT_ID, Map.of("name", "Missing destination", "channelType", "WEBHOOK")),
+            String.class
+        );
+        assertThat(missing.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        var created = restTemplate.exchange(
+            "/alerts/notification-channels",
+            HttpMethod.POST,
+            entity(
+                ACCOUNT_ID,
+                Map.of(
+                    "name",
+                    "Local fixture",
+                    "channelType",
+                    "WEBHOOK",
+                    "enabled",
+                    false,
+                    "config",
+                    Map.of("url", "http://127.0.0.1:19999/fixture")
+                )
+            ),
+            NotificationChannelResponse.class
+        );
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        var id = created.getBody().id();
+        var rejected = restTemplate.exchange(
+            "/alerts/notification-channels/" + id,
+            HttpMethod.PUT,
+            entity(
+                ACCOUNT_ID,
+                Map.of("name", "Invalid update", "config", Map.of("url", "not-a-url"))
+            ),
+            String.class
+        );
+        assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        var saved = notificationChannelRepository.findById(id).orElseThrow();
+        assertThat(saved.getName()).isEqualTo("Local fixture");
+        assertThat(saved.getConfigJson()).contains("http://127.0.0.1:19999/fixture");
+        assertThat(saved.isEnabled()).isFalse();
     }
 
     private AlertNotificationRequest notificationRequest(

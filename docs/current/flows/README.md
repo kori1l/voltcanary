@@ -26,7 +26,7 @@ manual or agent-driven runs.
 | ML failure prediction Docker verification | [ml-failure-prediction-docker-verification.md](ml-failure-prediction-docker-verification.md) |
 | ML model training alert guide | [ml-model-training-alert-guide.md](ml-model-training-alert-guide.md) |
 | Project structure check | [project-structure-check.md](project-structure-check.md) |
-| Historical system verification report | [system-verification-report.md](system-verification-report.md) |
+| System verification results, open regressions and historical evidence | [system-verification-report.md](system-verification-report.md) |
 
 ## Related Docs
 

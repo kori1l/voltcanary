@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { DeviceCreationWizard } from "../devices/DeviceCreationWizard";
 import {
   DeviceIcon,
@@ -36,6 +37,7 @@ import { PageNavigation } from "../components/PageNavigation";
 import { useTaskEvidence } from "../aiAgent/taskEvidence";
 
 export function DevicesPage() {
+  const { t } = useTranslation();
   const [ownerAccount, setOwnerAccount] = useState<DeviceAccount | null>(null);
   const query = useConsoleQuery();
   const [locations, setLocations] = useState<Location[]>([]);
@@ -95,8 +97,8 @@ export function DevicesPage() {
         locationId,
         name:
           locationId === "unassigned"
-            ? "No location"
-            : (locationById.get(locationId) ?? "Unknown location"),
+            ? t("features.noLocation")
+            : (locationById.get(locationId) ?? t("maintenance.unknownLocation")),
         devices: roomDevices.sort((left, right) => left.name.localeCompare(right.name)),
         order:
           locationId === "unassigned"
@@ -154,11 +156,13 @@ export function DevicesPage() {
     }
     const unavailable = results.flatMap((result, index) =>
       result.status === "rejected"
-        ? ["Locations", "Device types", "Account recovery scope"][index]
+        ? ["Locations", t("maintenance.deviceTypes"), t("pages.accountRecoveryScope")][index]
         : [],
     );
     setReferenceError(
-      unavailable.length ? `${unavailable.join(", ")} unavailable. Retry these references.` : null,
+      unavailable.length
+        ? t("pages.valueUnavailableRetryTheseReferences", { value0: unavailable.join(", ") })
+        : null,
     );
     setReferencesReady(true);
   }
@@ -207,11 +211,13 @@ export function DevicesPage() {
       setCsvMessage(
         response.errors.length > 0
           ? `Imported ${response.importedCount}; ${response.errors.join("; ")}`
-          : `Imported ${response.importedCount} devices`,
+          : t("pages.importedValueDevices", { value0: response.importedCount }),
       );
       await load();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Failed to import devices");
+      setError(
+        requestError instanceof Error ? requestError.message : t("pages.failedToImportDevices"),
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -222,7 +228,9 @@ export function DevicesPage() {
     try {
       downloadText(await exportDevicesCsv(), "devices.csv", "text/csv");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Failed to export devices");
+      setError(
+        requestError instanceof Error ? requestError.message : t("pages.failedToExportDevices"),
+      );
     }
   }
 
@@ -230,12 +238,12 @@ export function DevicesPage() {
     <>
       <header className="page-header page-header-row">
         <div>
-          <h1>Devices</h1>
-          <p>Devices connected to your account.</p>
+          <h1>{t("app.devices2")}</h1>
+          <p>{t("pages.devicesConnectedToYourAccount")}</p>
         </div>
         <div className="header-actions">
           <Link className="ghost-button" to="/devices/deletions">
-            Удалённые устройства
+            {t("pages.deletedDevices")}
           </Link>
           <button
             className="ghost-button"
@@ -243,13 +251,13 @@ export function DevicesPage() {
             onClick={() => void refreshInventory()}
             disabled={isLoading}
           >
-            Refresh devices
+            {t("pages.refreshDevices")}
           </button>
           <button className="ghost-button" type="button" onClick={() => setIsCsvOpen(true)}>
-            Import CSV
+            {t("pages.importCsv")}
           </button>
           <button className="ghost-button" type="button" onClick={() => void onExportDevicesCsv()}>
-            Export CSV
+            {t("devices.exportCsv")}
           </button>
           <DeviceCreationWizard
             ownerAccount={ownerAccount}
@@ -286,16 +294,16 @@ export function DevicesPage() {
         />
         <SectionFeedback
           resource={inventory}
-          label="devices"
+          label={t("app.devices")}
           onRetry={() => void refreshInventory()}
         />
-        {applyingSearch ? <p role="status">Applying search…</p> : null}
+        {applyingSearch ? <p role="status">{t("components.applyingSearch")}</p> : null}
         {referenceError ? (
           <details className="inventory-reference-warning">
-            <summary>Some device options are unavailable</summary>
+            <summary>{t("pages.someDeviceOptionsAreUnavailable")}</summary>
             <p>{referenceError}</p>
             <button type="button" className="ghost-button" onClick={() => void loadReferences()}>
-              Retry references
+              {t("maintenance.retryReferences")}
             </button>
           </details>
         ) : null}
@@ -306,8 +314,8 @@ export function DevicesPage() {
         ) : null}
         {!isLoading && hasInventory && devices.length === 0 ? (
           <div className="empty-state">
-            <strong>No devices match these filters</strong>
-            <span>Clear search or add a new device.</span>
+            <strong>{t("maintenance.noDevicesMatchTheseFilters")}</strong>
+            <span>{t("pages.clearSearchOrAddANewDevice")}</span>
           </div>
         ) : inventoryView === "table" ? (
           <DeviceInventoryTable
@@ -329,7 +337,9 @@ export function DevicesPage() {
                 <div className="room-section-header">
                   <div>
                     <h2 id={`room-${group.locationId}`}>{group.name}</h2>
-                    <span>{group.devices.length} devices</span>
+                    <span>
+                      <Trans i18nKey="pages.devices" values={{ value0: group.devices.length }} />
+                    </span>
                   </div>
                 </div>
                 <div className="device-icon-grid">
@@ -362,15 +372,15 @@ export function DevicesPage() {
                                 ? formatEnum(risk.level)
                                 : !evidence.risk[device.id] ||
                                     evidence.risk[device.id].status === "loading"
-                                  ? "Risk pending"
+                                  ? t("pages.riskPending")
                                   : evidence.risk[device.id].status === "empty"
-                                    ? "Risk not calculated"
-                                    : "Risk unavailable"}
+                                    ? t("pages.riskNotCalculated")
+                                    : t("devices.riskUnavailable")}
                             </span>
                             <span>
                               {latest?.readings.activePowerW !== undefined
                                 ? `${formatNumber(latest.readings.activePowerW)} W`
-                                : "No data"}
+                                : t("devices.noData")}
                             </span>
                           </div>
                           <span className="device-card-telemetry">
@@ -378,16 +388,16 @@ export function DevicesPage() {
                               ? formatRelativeTime(latest.timestamp)
                               : !evidence.telemetry[device.id] ||
                                   evidence.telemetry[device.id].status === "loading"
-                                ? "Telemetry pending"
+                                ? t("pages.telemetryPending")
                                 : evidence.telemetry[device.id].status === "empty"
-                                  ? "No readings"
-                                  : "Telemetry unavailable"}
+                                  ? t("devices.noReadings")
+                                  : t("pages.telemetryUnavailable")}
                           </span>
                         </Link>
                         {evidence.telemetry[device.id] ? (
                           <SectionFeedback
                             resource={evidence.telemetry[device.id]}
-                            label="telemetry"
+                            label={t("devices.telemetry3")}
                             context={device.name}
                             onRetry={() => void evidence.reloadTelemetry(device.id)}
                           />
@@ -395,7 +405,7 @@ export function DevicesPage() {
                         {evidence.risk[device.id] ? (
                           <SectionFeedback
                             resource={evidence.risk[device.id]}
-                            label="risk"
+                            label={t("devices.risk")}
                             context={device.name}
                             onRetry={() => void evidence.reloadRisk(device.id)}
                           />
@@ -419,14 +429,16 @@ export function DevicesPage() {
               onChange={(next) => query.update({ offset: next || null })}
             />
           ) : hasInventory ? (
-            <small>{devices.length} devices on this page</small>
+            <small>
+              <Trans i18nKey="pages.devicesOnThisPage2" values={{ value0: devices.length }} />
+            </small>
           ) : null}
         </footer>
       </section>
 
       {isCsvOpen ? (
         <Dialog
-          title="Import devices"
+          title={t("pages.importDevices")}
           onClose={() => setIsCsvOpen(false)}
           dirty={csvText.trim() !== "name,type,locationId,manufacturer,model"}
           busy={isSubmitting}
@@ -448,12 +460,12 @@ export function DevicesPage() {
                   ]).valid
                 }
               >
-                {isSubmitting ? "Importing..." : "Import devices"}
+                {isSubmitting ? "Importing..." : t("pages.importDevices")}
               </button>
             </>
           }
         >
-          <p>CSV header: name,type,locationId,manufacturer,model.</p>
+          <p>{t("pages.csvHeaderNameTypeLocationidManufacturerModel")}</p>
           <div className="form-stack">
             <CsvImportPreview
               text={csvText}

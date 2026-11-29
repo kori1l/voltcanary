@@ -24,12 +24,19 @@ export function createTransportMarker(kind: TransportKind) {
   const root = createRoot(glyph);
   const Icon = kind === "tram" ? TramFront : kind === "bus" ? BusFront : CarFront;
   root.render(<Icon size={18} strokeWidth={2} aria-hidden="true" />);
+  let disposed = false;
   return {
     element,
     setHeading: (heading: number | null) => {
       direction.hidden = heading == null;
       direction.style.transform = `rotate(${heading ?? 0}deg)`;
     },
-    dispose: () => root.unmount(),
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      // The map can be removed during its parent's React commit. Release the
+      // independent glyph root after that commit instead of nesting unmounts.
+      queueMicrotask(() => root.unmount());
+    },
   };
 }

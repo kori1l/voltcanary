@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { FormEvent, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { safeReturnTo } from "../app/consoleRouteContext";
@@ -7,6 +8,7 @@ import { AuthShell } from "../auth/AuthShell";
 import { PasswordField } from "../auth/PasswordField";
 
 export function LoginPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [email, setEmail] = useState("");
@@ -26,20 +28,23 @@ export function LoginPage() {
         replace: true,
       });
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Login failed");
+      setError(requestError instanceof Error ? requestError.message : t("pages.loginFailed"));
     } finally {
       setIsSubmitting(false);
     }
   }
 
   return (
-    <AuthShell title="Sign in" description="Access your devices and operational console.">
+    <AuthShell
+      title={t("pages.signIn")}
+      description={t("pages.accessYourDevicesAndOperationalConsole")}
+    >
       {params.get("reason") === "expired" ? (
-        <p role="status">Your session expired. Sign in to return to your task.</p>
+        <p role="status">{t("pages.yourSessionExpiredSignInToReturnToYourTask")}</p>
       ) : null}
       <form className="form-stack" onSubmit={onSubmit}>
         <label>
-          Email
+          {t("pages.email")}{" "}
           <input
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -49,7 +54,7 @@ export function LoginPage() {
           />
         </label>
         <PasswordField
-          label="Password"
+          label={t("pages.password")}
           value={password}
           onChange={setPassword}
           disabled={isSubmitting}
@@ -60,14 +65,14 @@ export function LoginPage() {
           </div>
         ) : null}
         <button className="primary-button" type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Signing in..." : "Sign in"}
+          {isSubmitting ? t("pages.signingIn") : t("pages.signIn")}
         </button>
       </form>
       <Link className="auth-link" to="/register">
-        Register
+        {t("pages.register")}
       </Link>
       <Link className="auth-link auth-link-secondary" to="/forgot-password">
-        Forgot password
+        {t("pages.forgotPassword")}
       </Link>
     </AuthShell>
   );

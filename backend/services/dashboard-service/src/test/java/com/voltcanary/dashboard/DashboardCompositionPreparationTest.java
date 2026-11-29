@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.test.LanguageFixtures;
 import com.voltcanary.dashboard.application.DefinitionBindings;
 import com.voltcanary.dashboard.application.DefinitionValidation;
 import com.voltcanary.dashboard.domain.DashboardActor;
@@ -389,7 +390,10 @@ class DashboardCompositionPreparationTest {
         var card = new DashboardCompositionPreparation.Panel(
             "doors",
             "vehicle-value",
-            "Двери",
+            LanguageFixtures.text(
+                "dashboard-service-ru-fixtures",
+                "DashboardCompositionPreparationTest.sample1"
+            ),
             null,
             null,
             null,
@@ -419,7 +423,10 @@ class DashboardCompositionPreparationTest {
         var invalid = new DashboardCompositionPreparation.Panel(
             "doors",
             "vehicle-value",
-            "Двери",
+            LanguageFixtures.text(
+                "dashboard-service-ru-fixtures",
+                "DashboardCompositionPreparationTest.sample2"
+            ),
             null,
             null,
             null,
@@ -446,7 +453,7 @@ class DashboardCompositionPreparationTest {
         var map = new DashboardCompositionPreparation.Panel(
             "map",
             "vehicle-map",
-            "Карта",
+            "Map",
             null,
             null,
             null,
@@ -557,7 +564,10 @@ class DashboardCompositionPreparationTest {
         var graph = new DashboardCompositionPreparation.Panel(
             "door-history",
             "vehicle-timeline",
-            "Двери",
+            LanguageFixtures.text(
+                "dashboard-service-ru-fixtures",
+                "DashboardCompositionPreparationTest.sample3"
+            ),
             null,
             null,
             null,

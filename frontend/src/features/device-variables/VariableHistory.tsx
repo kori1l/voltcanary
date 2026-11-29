@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { apiRequest } from "../../api/client";
 import * as api from "./variablesApi";
@@ -15,6 +16,7 @@ export function VariableHistory({
   bindings: api.VariableBinding[];
   refreshKey: number;
 }) {
+  const { t } = useTranslation();
   const [descriptors, setDescriptors] = useState<api.VariableDescriptor[]>([]);
   const [variableId, setVariableId] = useState("");
   const [series, setSeries] = useState<api.VariableSeries | null>(null);
@@ -108,7 +110,7 @@ export function VariableHistory({
   }
   function rule() {
     if (!selected || !Number.isFinite(threshold))
-      throw new Error("Choose a variable and finite threshold.");
+      throw new Error(t("features.chooseAVariableAndFiniteThreshold"));
     return {
       name: selected.label + " threshold",
       ruleType: "THRESHOLD",
@@ -135,16 +137,18 @@ export function VariableHistory({
   }
   return (
     <section className="panel form-stack">
-      <h2>Variable telemetry</h2>
+      <h2>{t("features.variableTelemetry")}</h2>
       {error ? <p role="status">{error}</p> : null}
       <div className="form-grid">
         <label>
-          Stored variable
+          {t("features.storedVariable")}{" "}
           <select
             value={selected?.variableId ?? ""}
             onChange={(event) => setVariableId(event.target.value)}
           >
-            {!descriptors.length ? <option value="">No applied variable definitions</option> : null}
+            {!descriptors.length ? (
+              <option value="">{t("features.noAppliedVariableDefinitions")}</option>
+            ) : null}
             {descriptors.map((item) => (
               <option key={item.variableId} value={item.variableId}>
                 {item.label} · {item.unit}
@@ -153,7 +157,7 @@ export function VariableHistory({
           </select>
         </label>
         <label>
-          From (UTC)
+          {t("features.fromUtc")}
           <input
             type="datetime-local"
             value={from}
@@ -161,7 +165,7 @@ export function VariableHistory({
           />
         </label>
         <label>
-          To (UTC)
+          {t("features.toUtc")}
           <input type="datetime-local" value={to} onChange={(event) => setTo(event.target.value)} />
         </label>
       </div>
@@ -171,26 +175,43 @@ export function VariableHistory({
         disabled={busy || !sourceId}
         onClick={() => setRefresh((value) => value + 1)}
       >
-        Refresh activation and telemetry
+        {t("features.refreshActivationAndTelemetry")}
       </button>
       <p role="status">
-        {sourceId ? state : "UNBOUND — choose a source"} · requested generation {desiredGeneration}{" "}
-        · applied {selected?.generation ?? "unknown"}
+        <Trans
+          i18nKey="features.requestedGenerationApplied"
+          values={{
+            value0: sourceId ? state : "UNBOUND — choose a source",
+            value1: desiredGeneration,
+            value2: selected?.generation ?? "unknown",
+          }}
+        />
       </p>
       {outcome?.status && outcome.status !== "OK" ? (
-        <p>Latest calculation: {outcome.status}</p>
+        <p>
+          <Trans i18nKey="features.latestCalculation2" values={{ value0: outcome.status }} />
+        </p>
       ) : null}
       <p>
-        Latest stored value:{" "}
-        <strong>{point ? `${point.value} ${selected?.unit ?? ""}` : "No valid measurement"}</strong>
-        {point ? ` · ${point.timestamp} · v${point.revision}` : ""}
+        <Trans
+          i18nKey="features.latestStoredValue2"
+          values={{
+            value0: point
+              ? `${point.value} ${selected?.unit ?? ""}`
+              : t("features.noValidMeasurement"),
+            value1: point ? ` · ${point.timestamp} · v${point.revision}` : "",
+          }}
+          components={{ part0: <strong /> }}
+        />
       </p>
       {series?.points.length ? (
         <VariableChart points={series.points} unit={series.unit} />
       ) : (
-        <p>No measurements in this period.</p>
+        <p>{t("features.noMeasurementsInThisPeriod")}</p>
       )}
-      {series?.hasMore ? <p>The graph reached its result limit. Narrow the time range.</p> : null}
+      {series?.hasMore ? (
+        <p>{t("features.theGraphReachedItsResultLimitNarrowTheTimeRange")}</p>
+      ) : null}
       <button
         className="ghost-button"
         type="button"
@@ -227,27 +248,28 @@ export function VariableHistory({
                 return;
               }
               if (!batch.nextCursor || batch.nextCursor === cursor)
-                throw new Error("Export cursor did not advance.");
+                throw new Error(t("features.exportCursorDidNotAdvance"));
               cursor = batch.nextCursor;
             }
-            throw new Error("Export exceeds 20000 measurements. Narrow the period.");
+            throw new Error(t("features.exportExceeds20000MeasurementsNarrowThePeriod"));
           })
         }
       >
-        Export raw CSV
+        {t("features.exportRawCsv")}
       </button>
       <fieldset disabled={busy || !selected?.enabled}>
-        <legend>Threshold alert for this source</legend>
+        <legend>{t("features.thresholdAlertForThisSource")}</legend>
         <div className="form-grid">
           <label>
-            Condition
+            {t("features.condition")}{" "}
             <select value={condition} onChange={(event) => setCondition(event.target.value)}>
-              <option>ABOVE_THRESHOLD</option>
-              <option>BELOW_THRESHOLD</option>
+              <option>{t("features.aboveThreshold")}</option>
+              <option>{t("features.belowThreshold")}</option>
             </select>
           </label>
           <label>
-            Threshold ({selected?.unit ?? ""})
+            {t("features.threshold")}
+            {selected?.unit ?? ""})
             <input
               type="number"
               step="any"
@@ -280,7 +302,7 @@ export function VariableHistory({
               })
             }
           >
-            Test against raw history
+            {t("features.testAgainstRawHistory")}
           </button>
           <button
             className="ghost-button"
@@ -288,16 +310,15 @@ export function VariableHistory({
             onClick={() =>
               void act(async () => {
                 await apiRequest("/alert-rules", { method: "POST", body: JSON.stringify(rule()) });
-                setError("Threshold rule created. Eligible new observations can create alerts.");
+                setError(t("features.thresholdRuleCreatedEligibleNewObservationsCanCreateAlerts"));
               })
             }
           >
-            Create threshold rule
+            {t("features.createThresholdRule")}
           </button>
         </div>
         <small>
-          Live rules use fresh valid observations. Historical testing compares thresholds and does
-          not send notifications.
+          {t("features.liveRulesUseFreshValidObservationsHistoricalTestingComparesThresholds")}
         </small>
       </fieldset>
     </section>
@@ -305,6 +326,7 @@ export function VariableHistory({
 }
 
 function VariableChart({ points, unit }: { points: api.VariablePoint[]; unit: string }) {
+  const { t } = useTranslation();
   const start = Math.min(...points.map((point) => Date.parse(point.timestamp))),
     end = Math.max(...points.map((point) => Date.parse(point.timestamp)));
   const minimum = Math.min(...points.map((point) => point.minimum)),
@@ -324,8 +346,12 @@ function VariableChart({ points, unit }: { points: api.VariablePoint[]; unit: st
         {points.map((point, index) => (
           <g key={index}>
             <title>
-              {point.timestamp}: {point.value} {unit}; min {point.minimum}, max {point.maximum}; v
-              {point.revision}, generation {point.generation}
+              {point.timestamp}: {point.value} {unit}
+              {t("features.min")} {point.minimum}
+              {t("features.max")} {point.maximum}
+              {t("features.v2")}
+              {point.revision}
+              {t("features.generation")} {point.generation}
             </title>
             <line
               x1={x(point)}
@@ -338,10 +364,7 @@ function VariableChart({ points, unit }: { points: api.VariablePoint[]; unit: st
           </g>
         ))}
       </svg>
-      <small>
-        Sample averages with recorded minimum/maximum ranges. Points are not joined across gaps or
-        formula versions.
-      </small>
+      <small>{t("features.sampleAveragesWithRecordedMinimumMaximumRangesPointsAreNot")}</small>
     </div>
   );
 }

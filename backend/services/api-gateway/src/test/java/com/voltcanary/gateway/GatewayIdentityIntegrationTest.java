@@ -98,7 +98,8 @@ class GatewayIdentityIntegrationTest {
             .bodyValue(Map.of("email", email, "password", "Password123!"))
             .exchange()
             .expectStatus()
-            .isOk();
+            .isOk()
+            .expectBody(Void.class);
 
         AuthTokenResponse tokens = webTestClient
             .post()
@@ -118,9 +119,16 @@ class GatewayIdentityIntegrationTest {
             .bodyValue(Map.of("refreshToken", tokens.refreshToken()))
             .exchange()
             .expectStatus()
-            .isOk();
+            .isOk()
+            .expectBody(Void.class);
 
-        webTestClient.get().uri("/protected").exchange().expectStatus().isUnauthorized();
+        webTestClient
+            .get()
+            .uri("/protected")
+            .exchange()
+            .expectStatus()
+            .isUnauthorized()
+            .expectBody(Void.class);
 
         webTestClient
             .get()
@@ -128,7 +136,8 @@ class GatewayIdentityIntegrationTest {
             .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken())
             .exchange()
             .expectStatus()
-            .isOk();
+            .isOk()
+            .expectBody(Void.class);
 
         webTestClient
             .get()
@@ -136,7 +145,8 @@ class GatewayIdentityIntegrationTest {
             .header(HttpHeaders.AUTHORIZATION, "Bearer " + expiredAccessToken())
             .exchange()
             .expectStatus()
-            .isUnauthorized();
+            .isUnauthorized()
+            .expectBody(Void.class);
     }
 
     private static void startIdentityService() {

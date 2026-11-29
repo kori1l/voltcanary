@@ -42,12 +42,12 @@ it("recovers the recorded consultation state from the turn trace", async () => {
       async () => new Response(JSON.stringify({ items: [consultation], nextCursor: null })),
     );
   const view = render(<AssistantTurnTrace conversationId="chat" turnId="turn" />);
-  fireEvent.click(screen.getByText("Этапы запроса"));
-  expect(await screen.findByText("Консультация: Ожидает ответа")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Request stages"));
+  expect(await screen.findByText("Consultation: Waiting for an answer")).toBeInTheDocument();
   view.unmount();
   render(<AssistantTurnTrace conversationId="chat" turnId="turn" />);
-  fireEvent.click(screen.getByText("Этапы запроса"));
-  expect(await screen.findByText("Консультация: Ожидает ответа")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Request stages"));
+  expect(await screen.findByText("Consultation: Waiting for an answer")).toBeInTheDocument();
   expect(fetch.mock.calls.every(([, options]) => (options?.method ?? "GET") === "GET")).toBe(true);
 });
 
@@ -57,13 +57,13 @@ it("loads only observed stages on demand and keeps rejected fields in expandable
     .mockResolvedValue(new Response(JSON.stringify({ items: [event], nextCursor: null })));
   render(<AssistantTurnTrace conversationId="chat" turnId="turn" />);
   expect(fetch).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText("Этапы запроса"));
-  expect(await screen.findByText("Проверка полей: Ошибка")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Request stages"));
+  expect(await screen.findByText("Checking fields: Error")).toBeInTheDocument();
   expect(screen.getByText("UNSUPPORTED_FIELDS")).toBeInTheDocument();
-  expect(screen.getByText(/Подробности сокращены/)).toBeInTheDocument();
+  expect(screen.getByText(new RegExp("· Details truncated", ""))).toBeInTheDocument();
   expect(screen.getByText(/dataRefs/)).toBeInTheDocument();
   expect(String(fetch.mock.calls[0][0])).toContain("/conversations/chat/turns/turn/trace");
-  expect(screen.getByRole("button", { name: "Экспорт диагностики" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Export diagnostics" })).toBeEnabled();
 });
 
 it("does not turn missing diagnostics into a guessed successful stage", async () => {
@@ -71,10 +71,8 @@ it("does not turn missing diagnostics into a guessed successful stage", async ()
     new Response(JSON.stringify({ items: [], nextCursor: null })),
   );
   render(<AssistantTraceProgress conversationId="chat" turnId="turn" phase="planning" />);
-  await waitFor(() =>
-    expect(screen.getByRole("status")).toHaveTextContent("Подготавливаю запрос…"),
-  );
-  expect(screen.queryByText(/Завершён/)).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Preparing request…"));
+  expect(screen.queryByText(new RegExp("Completed", ""))).not.toBeInTheDocument();
 });
 
 it("downloads the authenticated export without calling planning or execution", async () => {
@@ -116,11 +114,11 @@ it("uses the actual emitted failure for progress and ignores a late response aft
   await act(async () => {
     finish(new Response(JSON.stringify({ items: [event], nextCursor: null })));
   });
-  expect(screen.getByRole("status")).toHaveTextContent("Подготавливаю запрос…");
+  expect(screen.getByRole("status")).toHaveTextContent("Preparing request…");
   view.unmount();
   vi.spyOn(globalThis, "fetch").mockResolvedValue(
     new Response(JSON.stringify({ items: [event], nextCursor: null })),
   );
   render(<AssistantTraceProgress conversationId="chat" turnId="turn" phase="planning" />);
-  expect(await screen.findByText("Проверка полей: Ошибка")).toBeInTheDocument();
+  expect(await screen.findByText("Checking fields: Error")).toBeInTheDocument();
 });

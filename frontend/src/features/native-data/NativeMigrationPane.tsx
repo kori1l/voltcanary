@@ -1,3 +1,5 @@
+import { t } from "../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ApiError } from "../../api/client";
@@ -5,12 +7,24 @@ import { nativeDataApi, type Dataset, type MigrationReview } from "./nativeDataA
 
 type Mode = "PRESERVE" | "RESET" | "ARCHIVE";
 const dependencyLabels: Record<string, string> = {
-  DASHBOARD_DRAFT: "Dashboard draft",
-  PUBLISHED_DASHBOARD: "Published dashboard",
-  RULE_BUNDLE: "Rule bundle",
-  RULE_DEPLOYMENT: "Deployed rule",
-  AUTOMATION_GRANT: "Alert automation grant",
-  GRANT_REVIEW: "Alert grant review",
+  get DASHBOARD_DRAFT() {
+    return t("features.dashboardDraft");
+  },
+  get PUBLISHED_DASHBOARD() {
+    return t("features.publishedDashboard");
+  },
+  get RULE_BUNDLE() {
+    return t("features.ruleBundle");
+  },
+  get RULE_DEPLOYMENT() {
+    return t("features.deployedRule");
+  },
+  get AUTOMATION_GRANT() {
+    return t("features.alertAutomationGrant");
+  },
+  get GRANT_REVIEW() {
+    return t("features.alertGrantReview");
+  },
 };
 const requiresNewReview = (code?: string | null) =>
   code === "VALIDATION_STALE" || code === "REVIEW_EXPIRED";
@@ -24,6 +38,7 @@ export function NativeMigrationPane({
   dataset: Dataset | null;
   onClose: (archived: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const savedId = params.get("migrationReview");
   const [review, setReview] = useState<MigrationReview | null>(null);
@@ -150,19 +165,16 @@ export function NativeMigrationPane({
   }
 
   return (
-    <section className="panel form-stack" aria-label="Change table schema">
-      <h2>Change table schema</h2>
+    <section className="panel form-stack" aria-label={t("features.changeTableSchema")}>
+      <h2>{t("features.changeTableSchema")}</h2>
       {error ? <p role="alert">{error}</p> : null}
       {renew ? (
-        <p role="alert">
-          This review is no longer current. Start a new review to refresh the schema and
-          dependencies.
-        </p>
+        <p role="alert">{t("features.thisReviewIsNoLongerCurrentStartANewReview")}</p>
       ) : null}
       {!savedId ? (
         <>
           <label>
-            New field keys
+            {t("features.newFieldKeys")}{" "}
             <input value={keys} onChange={(event) => setKeys(event.target.value)} disabled={busy} />
           </label>
           <button
@@ -171,7 +183,7 @@ export function NativeMigrationPane({
             disabled={busy || !dataset}
             onClick={() => void run("reserve")}
           >
-            Reserve field IDs
+            {t("features.reserveFieldIds")}
           </button>
         </>
       ) : null}
@@ -187,21 +199,21 @@ export function NativeMigrationPane({
             </ul>
           ) : null}
           <label>
-            Operation
+            {t("features.operation")}{" "}
             <select
               value={mode}
               disabled={busy}
               onChange={(event) => setMode(event.target.value as Mode)}
             >
-              <option value="PRESERVE">Migrate and preserve records</option>
-              <option value="RESET">Migrate and clear records</option>
-              <option value="ARCHIVE">Archive table</option>
+              <option value="PRESERVE">{t("features.migrateAndPreserveRecords")}</option>
+              <option value="RESET">{t("features.migrateAndClearRecords")}</option>
+              <option value="ARCHIVE">{t("features.archiveTable")}</option>
             </select>
           </label>
           {mode === "ARCHIVE" ? null : (
             <>
               <label>
-                Collection schema (JSON)
+                {t("features.collectionSchemaJson")}
                 <textarea
                   rows={12}
                   value={schema}
@@ -210,7 +222,7 @@ export function NativeMigrationPane({
                 />
               </label>
               <label>
-                Field mappings (JSON)
+                {t("features.fieldMappingsJson")}
                 <textarea
                   rows={5}
                   value={mappings}
@@ -226,7 +238,7 @@ export function NativeMigrationPane({
             disabled={busy || (mode !== "ARCHIVE" && !schema)}
             onClick={() => void run("prepare")}
           >
-            Review impact
+            {t("features.reviewImpact")}
           </button>
         </>
       ) : null}
@@ -239,29 +251,42 @@ export function NativeMigrationPane({
       {visible?.impact ? (
         <>
           <p>
-            {visible.impact.addedFieldIds.length} fields added ·{" "}
-            {visible.impact.changedFieldIds.length} changed ·{" "}
-            {visible.impact.removedFieldIds.length} removed
+            <Trans
+              i18nKey="features.fieldsAddedChangedRemoved"
+              values={{
+                value0: visible.impact.addedFieldIds.length,
+                value1: visible.impact.changedFieldIds.length,
+                value2: visible.impact.removedFieldIds.length,
+              }}
+            />
           </p>
-          {visible.impact.blocked ? <p role="alert">Dependencies block this operation.</p> : null}
+          {visible.impact.blocked ? (
+            <p role="alert">{t("features.dependenciesBlockThisOperation")}</p>
+          ) : null}
           {visible.impact.owners.some((owner) => owner.dependencies.length > 0) ? (
-            <ul aria-label="Affected rules, dashboards and grants">
+            <ul aria-label={t("features.affectedRulesDashboardsAndGrants")}>
               {visible.impact.owners.flatMap((owner) =>
                 owner.dependencies.map((dependency) => (
                   <li key={`${owner.owner}/${dependency.kind}/${dependency.id}`}>
                     {dependencyLabels[dependency.kind] ?? dependency.kind} ·{" "}
                     <code>{dependency.id}</code>
-                    {dependency.blocking ? " · Blocks this change" : " · Review before reuse"}
+                    {dependency.blocking
+                      ? t("features.blocksThisChange")
+                      : t("features.reviewBeforeReuse")}
                   </li>
                 )),
               )}
             </ul>
           ) : null}
           <details>
-            <summary>Impact details</summary>
+            <summary>{t("features.impactDetails")}</summary>
             {visible.reviewDigest ? (
               <p>
-                Review digest <code>{visible.reviewDigest}</code>
+                <Trans
+                  i18nKey="features.reviewDigest4"
+                  values={{ value0: visible.reviewDigest }}
+                  components={{ part0: <code /> }}
+                />
               </p>
             ) : null}
             <pre>{JSON.stringify(visible.impact, null, 2)}</pre>
@@ -271,7 +296,7 @@ export function NativeMigrationPane({
       {visible?.receipt ? (
         <p role="status">
           {visible.receipt.status === "ARCHIVED"
-            ? "Table archived"
+            ? t("features.tableArchived")
             : "Schema revision " + visible.receipt.schemaRevision + " applied"}
         </p>
       ) : null}
@@ -287,7 +312,9 @@ export function NativeMigrationPane({
             disabled={busy || Date.parse(visible.expiresAt) <= Date.now()}
             onClick={() => void run("apply")}
           >
-            {visible.impact?.operation === "ARCHIVE" ? "Confirm archive" : "Confirm migration"}
+            {visible.impact?.operation === "ARCHIVE"
+              ? t("features.confirmArchive")
+              : t("features.confirmMigration")}
           </button>
         ) : null}
         {savedId ? (
@@ -297,7 +324,7 @@ export function NativeMigrationPane({
             disabled={busy}
             onClick={() => void run("inspect")}
           >
-            Check saved outcome
+            {t("features.checkSavedOutcome")}
           </button>
         ) : null}
         <button
@@ -309,7 +336,7 @@ export function NativeMigrationPane({
             onClose(visible?.receipt?.status === "ARCHIVED");
           }}
         >
-          Back to records
+          {t("features.backToRecords")}
         </button>
       </div>
     </section>

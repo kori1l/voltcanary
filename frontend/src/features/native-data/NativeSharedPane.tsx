@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { listWorkspaces, type Workspace } from "../workspaces/workspacesApi";
@@ -27,6 +28,7 @@ const reviewParams = [
 ] as const;
 
 export function NativeSharedPane() {
+  const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const [savedReview, savedWorkspace, savedAccount, savedDataset, savedGrant] = reviewParams.map(
     (key) => params.get(key),
@@ -56,8 +58,8 @@ export function NativeSharedPane() {
     );
   }
   return (
-    <section className="panel form-stack" aria-label="Shared tables">
-      <h2>Shared tables</h2>
+    <section className="panel form-stack" aria-label={t("features.sharedTables")}>
+      <h2>{t("features.sharedTables")}</h2>
       {error ? <p role="alert">{error}</p> : null}
       {savedReview ? (
         savedWorkspace && savedAccount && savedDataset && savedGrant ? (
@@ -72,18 +74,18 @@ export function NativeSharedPane() {
           />
         ) : (
           <>
-            <p role="alert">The saved review link is incomplete.</p>
+            <p role="alert">{t("features.theSavedReviewLinkIsIncomplete")}</p>
             <button type="button" onClick={closeSaved}>
-              Back to shared tables
+              {t("features.backToSharedTables")}
             </button>
           </>
         )
       ) : (
         <>
           <label>
-            Workspace
+            {t("features.workspace")}{" "}
             <select value={workspace} onChange={(event) => setWorkspace(event.target.value)}>
-              <option value="">Select workspace</option>
+              <option value="">{t("features.selectWorkspace")}</option>
               {workspaces.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
@@ -113,6 +115,7 @@ function SavedSharedReview({
   reviewId: string;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [saved, setSaved] = useState<{ review: Review; dataset: Dataset } | null>(null);
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -192,22 +195,25 @@ function SavedSharedReview({
         ) : (
           <>
             <p role="status">
-              Review status {saved.review.status}. The row change has no prepared document.
+              <Trans
+                i18nKey="features.reviewStatusTheRowChangeHasNoPreparedDocument"
+                values={{ value0: saved.review.status }}
+              />
             </p>
             <button
               type="button"
               className="ghost-button"
               onClick={() => setReload((value) => value + 1)}
             >
-              Check saved outcome
+              {t("features.checkSavedOutcome")}
             </button>
             <button type="button" className="ghost-button" onClick={onClose}>
-              Back to shared tables
+              {t("features.backToSharedTables")}
             </button>
           </>
         )
       ) : busy ? (
-        <p role="status">Loading saved shared review…</p>
+        <p role="status">{t("features.loadingSavedSharedReview")}</p>
       ) : null}
       {error || (!saved && !busy) ? (
         <div className="action-row">
@@ -217,10 +223,10 @@ function SavedSharedReview({
             disabled={busy}
             onClick={() => setReload((value) => value + 1)}
           >
-            Retry inspection
+            {t("features.retryInspection")}
           </button>
           <button type="button" className="ghost-button" disabled={busy} onClick={onClose}>
-            Back to shared tables
+            {t("features.backToSharedTables")}
           </button>
         </div>
       ) : null}
@@ -229,6 +235,7 @@ function SavedSharedReview({
 }
 
 function SharedWorkspace({ workspace }: { workspace: string }) {
+  const { t } = useTranslation();
   const [tables, setTables] = useState<SharedTable[]>([]);
   const [selected, setSelected] = useState("");
   const [after, setAfter] = useState<string | null>(null);
@@ -258,13 +265,15 @@ function SharedWorkspace({ workspace }: { workspace: string }) {
   return (
     <>
       {error ? <p role="alert">{error}</p> : null}
-      {loading ? <p role="status">Loading shared tables…</p> : null}
-      {!loading && !error && !tables.length ? <p>No shared tables in this workspace.</p> : null}
+      {loading ? <p role="status">{t("features.loadingSharedTables")}</p> : null}
+      {!loading && !error && !tables.length ? (
+        <p>{t("features.noSharedTablesInThisWorkspace")}</p>
+      ) : null}
       {tables.length ? (
         <label>
-          Table
+          {t("features.table")}{" "}
           <select value={selected} onChange={(event) => setSelected(event.target.value)}>
-            <option value="">Select shared table</option>
+            <option value="">{t("features.selectSharedTable")}</option>
             {tables.map((item) => (
               <option key={item.grantId} value={item.grantId}>
                 {item.label}
@@ -280,7 +289,7 @@ function SharedWorkspace({ workspace }: { workspace: string }) {
           disabled={loading || next === after}
           onClick={() => setAfter(next)}
         >
-          Load more tables
+          {t("features.loadMoreTables")}
         </button>
       ) : null}
       {table ? <SharedRecords key={table.grantId} workspace={workspace} table={table} /> : null}
@@ -289,6 +298,7 @@ function SharedWorkspace({ workspace }: { workspace: string }) {
 }
 
 function SharedRecords({ workspace, table }: { workspace: string; table: SharedTable }) {
+  const { t } = useTranslation();
   const [, setParams] = useSearchParams();
   const shared = useMemo(() => ({ workspace, table }), [workspace, table]);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -438,7 +448,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
             setReload((value) => value + 1);
           }}
         >
-          Refresh shared records
+          {t("features.refreshSharedRecords")}
         </button>
         {insertable ? (
           <button
@@ -447,7 +457,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
             disabled={Boolean(editor)}
             onClick={() => setEditor({ operation: "INSERT" })}
           >
-            Add shared row
+            {t("features.addSharedRow")}
           </button>
         ) : null}
         {description?.policy.actions.includes("HISTORY") ? (
@@ -457,7 +467,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
             aria-expanded={historyOpen}
             onClick={() => setHistoryOpen((open) => !open)}
           >
-            Table history
+            {t("features.tableHistory")}
           </button>
         ) : null}
         {description?.fields.some((field) => field.type === "INTERVAL") ? (
@@ -467,7 +477,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
             aria-expanded={temporalOpen}
             onClick={() => setTemporalOpen((open) => !open)}
           >
-            Find by event time
+            {t("features.findByEventTime")}
           </button>
         ) : null}
       </div>
@@ -485,7 +495,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
           }}
         />
       ) : null}
-      {!result && !error ? <p role="status">Loading shared records…</p> : null}
+      {!result && !error ? <p role="status">{t("features.loadingSharedRecords")}</p> : null}
       {result ? (
         <>
           {result.page.rows.length ? (
@@ -498,7 +508,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
                         {field.label}
                       </th>
                     ))}
-                    {updatable || deletable ? <th scope="col">Actions</th> : null}
+                    {updatable || deletable ? <th scope="col">{t("features.actions")}</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -516,7 +526,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
                               disabled={Boolean(editor)}
                               onClick={() => setEditor({ operation: "UPDATE", row })}
                             >
-                              Edit
+                              {t("features.edit")}
                             </button>
                           ) : null}
                           {deletable ? (
@@ -526,7 +536,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
                               disabled={Boolean(editor)}
                               onClick={() => setEditor({ operation: "DELETE", row })}
                             >
-                              Delete
+                              {t("devices.delete")}
                             </button>
                           ) : null}
                         </td>
@@ -537,10 +547,10 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
               </table>
             </div>
           ) : (
-            <p>No shared records on this page.</p>
+            <p>{t("features.noSharedRecordsOnThisPage")}</p>
           )}
           {result.page.completeness === "UNKNOWN" ? (
-            <p role="status">Records changed while paging. Refresh to start again.</p>
+            <p role="status">{t("features.recordsChangedWhilePagingRefreshToStartAgain")}</p>
           ) : null}
           {result.page.nextCursor ? (
             <button
@@ -549,7 +559,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
               disabled={Boolean(editor)}
               onClick={() => setCursor(result.page.nextCursor)}
             >
-              Next shared page
+              {t("features.nextSharedPage")}
             </button>
           ) : null}
         </>

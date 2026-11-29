@@ -1,3 +1,5 @@
+import i18n from "../../../i18n";
+import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useState } from "react";
 import { sessionIdentityRevision } from "../../../api/client";
 import {
@@ -12,6 +14,7 @@ import { DashboardCanvas } from "./DashboardCanvas";
 
 /** The reviewed definition is never transformed into a second preview-only dashboard. */
 export function DashboardDefinitionPreview({ definition }: { definition: DashboardDefinition }) {
+  const { t } = useTranslation();
   const encoded = JSON.stringify(definition);
   const stable = useMemo<DashboardDefinition>(() => JSON.parse(encoded), [encoded]);
   const [result, setResult] = useState<{ key: string; batch: DashboardQueryBatch } | null>(null);
@@ -36,7 +39,7 @@ export function DashboardDefinitionPreview({ definition }: { definition: Dashboa
         if (!controller.signal.aborted && identity === sessionIdentityRevision())
           setFailure({
             key: encoded,
-            message: error instanceof Error ? error.message : "Предпросмотр недоступен",
+            message: error instanceof Error ? error.message : t("features.previewUnavailable"),
           });
       });
     return () => controller.abort();
@@ -46,27 +49,30 @@ export function DashboardDefinitionPreview({ definition }: { definition: Dashboa
   const batch = result?.key === encoded ? result.batch : null,
     error = failure?.key === encoded ? failure.message : null;
   return (
-    <section className="dashboard-definition-preview" aria-label="Расположение панелей дашборда">
+    <section
+      className="dashboard-definition-preview"
+      aria-label={t("features.dashboardPanelLayout")}
+    >
       <header className="dashboard-preview-heading">
         <div>
           <strong>{stable.name}</strong>
-          <small>Предпросмотр</small>
+          <small>{t("features.preview")}</small>
         </div>
         <label>
-          Размер экрана
+          {t("features.screenSize")}{" "}
           <select
-            aria-label="Размер экрана предпросмотра"
+            aria-label={t("features.previewScreenSize")}
             value={breakpoint}
             onChange={(event) => setBreakpoint(event.target.value as Breakpoint)}
           >
-            <option value="desktop">Компьютер</option>
-            <option value="tablet">Планшет</option>
-            <option value="mobile">Телефон</option>
+            <option value="desktop">{t("features.desktop")}</option>
+            <option value="tablet">{t("features.tablet")}</option>
+            <option value="mobile">{t("features.phone")}</option>
           </select>
         </label>
       </header>
       {screens.length > 1 ? (
-        <div className="action-row" aria-label="Экраны дашборда">
+        <div className="action-row" aria-label={t("features.dashboardScreens")}>
           {screens.map((screen) => (
             <button
               type="button"
@@ -81,10 +87,12 @@ export function DashboardDefinitionPreview({ definition }: { definition: Dashboa
       ) : null}
       <p className="muted-text" role="status">
         {error
-          ? `Данные недоступны: ${error}`
+          ? t("features.dataUnavailableValue", { value0: error })
           : batch
-            ? `Реальные данные на ${new Date(batch.asOf).toLocaleString()}. Пустые панели означают отсутствие данных.`
-            : "Загружаю данные для панелей…"}
+            ? t("features.realDataAsOfValueEmptyPanelsIndicateMissingData", {
+                value0: new Date(batch.asOf).toLocaleString(i18n.resolvedLanguage),
+              })
+            : t("features.loadingPanelData")}
       </p>
       <DashboardCanvas
         definition={screenDefinition(stable, active.id)}
@@ -95,7 +103,7 @@ export function DashboardDefinitionPreview({ definition }: { definition: Dashboa
       />
       {error ? (
         <button type="button" onClick={() => setRetry((value) => value + 1)}>
-          Повторить загрузку данных
+          {t("features.retryLoadingData")}
         </button>
       ) : null}
     </section>

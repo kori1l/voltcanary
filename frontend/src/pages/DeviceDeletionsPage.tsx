@@ -1,3 +1,5 @@
+import i18n from "../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { listDeviceDeletions, type DeviceDeletionReceipt } from "../devices/devicesApi";
@@ -9,6 +11,7 @@ import {
 } from "../telemetry/telemetryApi";
 
 export function DeviceDeletionsPage() {
+  const { t } = useTranslation();
   const [loaded, setLoaded] = useState(false);
   const [rows, setRows] = useState<DeviceDeletionReceipt[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -82,12 +85,9 @@ export function DeviceDeletionsPage() {
   return (
     <section>
       <header className="page-header">
-        <Link to="/devices">Устройства</Link>
-        <h1>Удалённые устройства</h1>
-        <p>
-          Удаление необратимо. Очистка продолжится автоматически при восстановлении недоступных
-          сервисов.
-        </p>
+        <Link to="/devices">{t("aiAgent.devices")}</Link>
+        <h1>{t("pages.deletedDevices")}</h1>
+        <p>{t("pages.deletionIsPermanentCleanupWillResumeAutomaticallyWhenUnavailableServices")}</p>
       </header>
       {error ? (
         <p role="alert" className="error-message">
@@ -98,9 +98,9 @@ export function DeviceDeletionsPage() {
         <table>
           <thead>
             <tr>
-              <th>Устройство</th>
-              <th>История</th>
-              <th>Состояние</th>
+              <th>{t("pages.device")}</th>
+              <th>{t("pages.history")}</th>
+              <th>{t("pages.status")}</th>
               <th />
             </tr>
           </thead>
@@ -110,29 +110,29 @@ export function DeviceDeletionsPage() {
                 <td>
                   {row.name}
                   <br />
-                  <small>{new Date(row.createdAt).toLocaleString()}</small>
+                  <small>{new Date(row.createdAt).toLocaleString(i18n.resolvedLanguage)}</small>
                 </td>
                 <td>
                   {row.deleteHistory
                     ? row.status === "COMPLETED"
-                      ? "Удалена"
-                      : "Удаляется"
-                    : "Сохранена"}
+                      ? t("pages.deleted")
+                      : t("pages.deleting")
+                    : t("pages.preserved")}
                 </td>
                 <td>
-                  {row.status === "COMPLETED" ? "Удалено" : "Очистка выполняется"}
+                  {row.status === "COMPLETED" ? t("pages.deleted") : t("pages.cleanupInProgress")}
                   {row.lastError ? (
                     <p>
                       {row.lastError.includes("dependent ML")
-                        ? "Очистка ожидает удаления связанных ML-датасетов или снимков признаков."
-                        : "Ожидается доступность сервиса очистки. Повтор выполняется автоматически."}
+                        ? t("pages.cleanupIsWaitingForRelatedMlDatasetsOrFeatureSnapshots")
+                        : t("pages.waitingForTheCleanupServiceRetriesAreAutomatic")}
                     </p>
                   ) : null}
                 </td>
                 <td>
                   {!row.deleteHistory ? (
                     <button type="button" className="ghost-button" onClick={() => setSelected(row)}>
-                      Посмотреть историю
+                      {t("pages.viewHistory")}
                     </button>
                   ) : null}
                 </td>
@@ -141,14 +141,16 @@ export function DeviceDeletionsPage() {
           </tbody>
         </table>
         {!loaded && !error ? (
-          <p role="status">Загрузка удалённых устройств…</p>
+          <p role="status">{t("pages.loadingDeletedDevices")}</p>
         ) : loaded && !rows.length ? (
-          <p>Удалённых устройств пока нет.</p>
+          <p>{t("pages.noDeletedDevicesYet")}</p>
         ) : null}
       </div>
       {selected ? (
         <section className="panel">
-          <h2>История: {selected.name}</h2>
+          <h2>
+            <Trans i18nKey="pages.history3" values={{ value0: selected.name }} />
+          </h2>
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -159,7 +161,7 @@ export function DeviceDeletionsPage() {
             }}
           >
             <label>
-              С (UTC)
+              {t("pages.fromUtc")}
               <input
                 required
                 type="datetime-local"
@@ -168,7 +170,7 @@ export function DeviceDeletionsPage() {
               />
             </label>
             <label>
-              По (UTC)
+              {t("pages.toUtc")}
               <input
                 required
                 type="datetime-local"
@@ -178,11 +180,11 @@ export function DeviceDeletionsPage() {
               />
             </label>
             <button type="submit" className="ghost-button">
-              Показать период
+              {t("pages.showInterval")}
             </button>
           </form>
           <label>
-            Показатель
+            {t("pages.metric")}{" "}
             <select value={metric} onChange={(event) => setMetric(event.target.value)}>
               {metrics.map((item) => (
                 <option key={item.name} value={item.name}>
@@ -192,21 +194,23 @@ export function DeviceDeletionsPage() {
             </select>
           </label>
           {loading ? (
-            <p role="status">Загрузка истории…</p>
+            <p role="status">{t("pages.loadingHistory")}</p>
           ) : !chart?.points.length ? (
-            <p>Нет измерений за выбранный период.</p>
+            <p>{t("pages.noMeasurementsForTheSelectedInterval")}</p>
           ) : (
             <table>
               <thead>
                 <tr>
-                  <th>Время</th>
-                  <th>Значение {chart.unit}</th>
+                  <th>{t("pages.time")}</th>
+                  <th>
+                    <Trans i18nKey="pages.value2" values={{ value0: chart.unit }} />
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {chart.points.map((point, index) => (
                   <tr key={index}>
-                    <td>{new Date(point.timestamp).toLocaleString()}</td>
+                    <td>{new Date(point.timestamp).toLocaleString(i18n.resolvedLanguage)}</td>
                     <td>{point.value}</td>
                   </tr>
                 ))}

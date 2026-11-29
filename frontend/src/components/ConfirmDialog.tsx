@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useId, useState } from "react";
 import { Dialog } from "./Dialog";
 import { Field } from "./Field";
@@ -21,6 +22,7 @@ export function ConfirmDialog({
   onCancel: () => void;
   onConfirm: (reason: string) => void;
 }) {
+  const { t } = useTranslation();
   const [reason, setReason] = useState("");
   const formId = useId();
   return (
@@ -31,7 +33,7 @@ export function ConfirmDialog({
       footer={
         <>
           <button type="button" className="ghost-button" onClick={onCancel} disabled={busy}>
-            Cancel
+            {t("components.cancel")}
           </button>
           <button
             type="submit"
@@ -57,7 +59,7 @@ export function ConfirmDialog({
         }}
       >
         {reasonRequired ? (
-          <Field label="Reason" required>
+          <Field label={t("components.reason")} required>
             {(props) => (
               <textarea
                 {...props}

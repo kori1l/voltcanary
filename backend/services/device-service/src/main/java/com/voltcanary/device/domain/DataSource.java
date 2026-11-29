@@ -89,4 +89,27 @@ public class DataSource {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    public long runtimeConfigVersion() {
+        if (updatedAt == null) return 0L;
+        return Math.addExact(
+            Math.multiplyExact(updatedAt.getEpochSecond(), 1_000_000_000L),
+            updatedAt.getNano()
+        );
+    }
+
+    public SourceStatus runtimeStatus(AccountStatus accountStatus, DeviceStatus deviceStatus) {
+        if (status == SourceStatus.REVOKED) return SourceStatus.REVOKED;
+        return enabled && status == SourceStatus.ACTIVE &&
+            accountStatus == AccountStatus.ACTIVE && deviceStatus == DeviceStatus.ACTIVE
+            ? SourceStatus.ACTIVE : SourceStatus.DISABLED;
+    }
+
+    public void advanceRuntimeVersion(Instant now) {
+        Instant next = now.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        if (updatedAt != null && !next.isAfter(updatedAt)) {
+            next = updatedAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS).plusNanos(1_000);
+        }
+        updatedAt = next;
+    }
 }

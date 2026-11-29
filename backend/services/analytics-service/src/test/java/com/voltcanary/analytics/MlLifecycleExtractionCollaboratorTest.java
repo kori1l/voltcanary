@@ -259,6 +259,17 @@ class MlLifecycleExtractionCollaboratorTest {
         return version;
     }
 
+    private java.util.List<String> jsonStrings(String json) {
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().readValue(
+                json,
+                new com.fasterxml.jackson.core.type.TypeReference<java.util.List<String>>() {}
+            );
+        } catch (Exception failure) {
+            throw new IllegalArgumentException(failure);
+        }
+    }
+
     private MlModelVersionDto modelDto(UUID modelId, String deviceTypesJson, String metricsJson) {
         return new MlModelVersionDto(
             modelId,
@@ -275,9 +286,9 @@ class MlLifecycleExtractionCollaboratorTest {
             "artifact://manifest",
             "sha256:artifact",
             10L,
-            deviceTypesJson,
-            metricsJson,
-            "{}",
+            jsonStrings(deviceTypesJson),
+            jsonStrings(metricsJson),
+            java.util.Map.of(),
             "TRAINED",
             false,
             false,

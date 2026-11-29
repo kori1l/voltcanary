@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import type { Field } from "./nativeDataApi";
 import { typeLabels } from "./nativeDocuments";
 import "./NativeCollectionPreview.css";
@@ -74,26 +75,30 @@ export function NativeCollectionPreview({
 }: {
   definition: NativeCollectionDefinition;
 }) {
+  const { t } = useTranslation();
   const fields = definition.fields;
   const labels = (ids: string[]) =>
     ids.map((id) => fields.find((field) => field.id === id)!.label).join(", ");
   return (
-    <section className="native-schema-preview" aria-label="Table schema preview">
+    <section className="native-schema-preview" aria-label={t("features.tableSchemaPreview")}>
       <h3>{definition.label}</h3>
       <ul>
         {fields.map((field) => (
           <li key={field.id}>
             {field.label}: {typeLabels[field.type] ?? field.type}
             {field.unit && field.unit !== "1" ? ` (${field.unit})` : ""}
-            {field.nullable ? " · Allows empty" : " · Required"}
+            {field.nullable ? t("features.allowsEmpty") : t("features.required2")}
             {field.type === "TEXT" && field.maxLength
-              ? ` · Maximum ${field.maxLength} characters`
+              ? t("features.maximumValueCharacters", { value0: field.maxLength })
               : ""}
             {field.type === "ENUM" && field.values?.length
-              ? ` · Allowed values: ${field.values.join(", ")}`
+              ? t("features.allowedValuesValue", { value0: field.values.join(", ") })
               : ""}
             {field.type === "DECIMAL" && field.precision !== undefined && field.scale !== undefined
-              ? ` · Precision ${field.precision}, scale ${field.scale}`
+              ? t("features.precisionValueScaleValue", {
+                  value0: field.precision,
+                  value1: field.scale,
+                })
               : ""}
             {field.target
               ? ` · ${field.target.kind === "DATASET" ? "Table " + field.target.datasetId : field.target.resourceKind.toLowerCase().replace(/_/g, " ")}`
@@ -101,9 +106,29 @@ export function NativeCollectionPreview({
           </li>
         ))}
       </ul>
-      <p>Unique key: {labels(definition.keyFieldIds) || "Automatically assigned row identity"}</p>
-      <p>Indexed columns: {labels(definition.storage.indexedFieldIds) || "None"}</p>
-      <p>Keep row revisions: {definition.storage.history === "REVISIONS" ? "Yes" : "No"}</p>
+      <p>
+        <Trans
+          i18nKey="features.uniqueKey2"
+          values={{
+            value0:
+              labels(definition.keyFieldIds) || t("features.automaticallyAssignedRowIdentity"),
+          }}
+        />
+      </p>
+      <p>
+        <Trans
+          i18nKey="features.indexedColumns2"
+          values={{ value0: labels(definition.storage.indexedFieldIds) || t("features.none") }}
+        />
+      </p>
+      <p>
+        <Trans
+          i18nKey="features.keepRowRevisions3"
+          values={{
+            value0: definition.storage.history === "REVISIONS" ? t("features.yes") : t("design.no"),
+          }}
+        />
+      </p>
     </section>
   );
 }

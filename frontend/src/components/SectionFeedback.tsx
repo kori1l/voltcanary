@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import type { SectionResource } from "./useSectionResource";
 import { EvidenceAge } from "./EvidenceAge";
 
@@ -16,6 +17,7 @@ export function SectionFeedback({
   showFreshness?: boolean;
   context?: string;
 }) {
+  const { t } = useTranslation();
   const showTimestamp = Boolean(
     resource.receivedAt && (showFreshness || resource.status === "stale" || resource.refreshing),
   );
@@ -28,20 +30,34 @@ export function SectionFeedback({
     return null;
   return (
     <div className="section-feedback" aria-busy={resource.refreshing}>
-      {resource.status === "loading" ? <p role="status">Loading {label}…</p> : null}
-      {resource.status === "idle" ? <p>{label}: not requested.</p> : null}
-      {resource.status === "waiting-dependency" ? <p>{label}: waiting for dependency.</p> : null}
+      {resource.status === "loading" ? (
+        <p role="status">
+          <Trans i18nKey="components.loading" values={{ value0: label }} />
+        </p>
+      ) : null}
+      {resource.status === "idle" ? (
+        <p>
+          <Trans i18nKey="components.notRequested2" values={{ value0: label }} />
+        </p>
+      ) : null}
+      {resource.status === "waiting-dependency" ? (
+        <p>
+          <Trans i18nKey="components.waitingForDependency2" values={{ value0: label }} />
+        </p>
+      ) : null}
       {showTimestamp ? (
         <small>
-          {label} last refreshed: <EvidenceAge value={resource.receivedAt} />
-          {resource.refreshing ? " · Refreshing…" : ""}
+          {label} {t("components.lastRefreshed")} <EvidenceAge value={resource.receivedAt} />
+          {resource.refreshing ? t("components.refreshing") : ""}
         </small>
       ) : null}
       {resource.error ? (
         <div
           className={resource.status === "stale" ? "warning-message" : "error-message"}
           role="alert"
-          aria-label={context ? `${label} for ${context}` : undefined}
+          aria-label={
+            context ? t("components.valueForValue", { value0: label, value1: context }) : undefined
+          }
         >
           <strong>
             {label}: {resource.status === "stale" ? "showing stale data" : "unavailable"}.
@@ -51,11 +67,15 @@ export function SectionFeedback({
             <button
               type="button"
               className="ghost-button"
-              aria-label={context ? `Retry ${label} for ${context}` : undefined}
+              aria-label={
+                context
+                  ? t("components.retryValueForValue", { value0: label, value1: context })
+                  : undefined
+              }
               onClick={onRetry}
               disabled={resource.refreshing}
             >
-              Retry {label}
+              <Trans i18nKey="components.retry2" values={{ value0: label }} />
             </button>
           ) : null}
         </div>

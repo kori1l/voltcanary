@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import type { Device } from "../../../devices/devicesApi";
 import type { DatasetWorkbenchDraft } from "../model/datasetWorkbench.types";
 import { filterDevices, selectedDeviceSummary, statusLabel } from "../model/datasetWorkbench.utils";
@@ -17,6 +18,7 @@ export function DeviceScopeSelector({
   onPatch: (patch: Partial<DatasetWorkbenchDraft>, affectsPreview?: boolean) => void;
   onDeviceAdded?: (device: Device) => void;
 }) {
+  const { t } = useTranslation();
   const filteredDevices = filterDevices(devices, draft);
   const summary = selectedDeviceSummary(devices, draft.deviceIds, preview);
   const deviceTypes = Array.from(new Set(devices.map((device) => device.type))).sort();
@@ -27,30 +29,36 @@ export function DeviceScopeSelector({
       {onDeviceAdded ? <DeviceChoiceAdder onAdd={onDeviceAdded} /> : null}
       <div className="workbench-section-header">
         <div>
-          <h3 id="workbench-device-scope-title">Device scope</h3>
+          <h3 id="workbench-device-scope-title">{t("features.deviceScope")}</h3>
           <span>
-            {summary.selectedCount} selected / {summary.activeCount} active /{" "}
-            {summary.telemetryPresentCount} telemetry-present
+            <Trans
+              i18nKey="features.selectedActiveTelemetryPresent"
+              values={{
+                value0: summary.selectedCount,
+                value1: summary.activeCount,
+                value2: summary.telemetryPresentCount,
+              }}
+            />
           </span>
         </div>
       </div>
       <div className="workbench-control-grid">
         <label>
-          Search
+          {t("features.search")}{" "}
           <input
-            aria-label="Device search"
-            placeholder="Name, id, type, status, location"
+            aria-label={t("features.deviceSearch")}
+            placeholder={t("features.nameIdTypeStatusLocation")}
             value={draft.deviceQuery}
             onChange={(event) => onPatch({ deviceQuery: event.target.value }, false)}
           />
         </label>
         <label>
-          Type
+          {t("devices.type")}{" "}
           <select
             value={draft.deviceTypeFilter}
             onChange={(event) => onPatch({ deviceTypeFilter: event.target.value })}
           >
-            <option value="all">All types</option>
+            <option value="all">{t("features.allTypes")}</option>
             {deviceTypes.map((type) => (
               <option key={type} value={type}>
                 {type}
@@ -59,12 +67,12 @@ export function DeviceScopeSelector({
           </select>
         </label>
         <label>
-          Status
+          {t("devices.status")}{" "}
           <select
             value={draft.deviceStatusFilter}
             onChange={(event) => onPatch({ deviceStatusFilter: event.target.value }, false)}
           >
-            <option value="all">All statuses</option>
+            <option value="all">{t("devices.allStatuses")}</option>
             {statuses.map((status) => (
               <option key={status} value={status}>
                 {statusLabel(status)}
@@ -75,18 +83,24 @@ export function DeviceScopeSelector({
       </div>
       {devices.length === 0 ? (
         <div className="empty-state">
-          Device list unavailable. Retry after the device service is reachable.
+          {t("features.deviceListUnavailableRetryAfterTheDeviceServiceIsReachable")}
         </div>
       ) : (
-        <div className="workbench-device-checklist" role="group" aria-label="Device selector">
+        <div
+          className="workbench-device-checklist"
+          role="group"
+          aria-label={t("features.deviceSelector")}
+        >
           {filteredDevices.length === 0 ? (
-            <div className="empty-state">No devices match the current search and filters.</div>
+            <div className="empty-state">
+              {t("features.noDevicesMatchTheCurrentSearchAndFilters")}
+            </div>
           ) : (
             filteredDevices.map((device) => {
               const selected = draft.deviceIds.includes(device.id);
               const telemetryState = deviceHasTelemetryMetadata(device, preview)
-                ? "Telemetry present"
-                : "Telemetry unknown";
+                ? t("features.telemetryPresent2")
+                : t("features.telemetryUnknown");
               return (
                 <label
                   className={`workbench-device-row ${selected ? "workbench-device-row-selected" : ""}`}
@@ -121,25 +135,25 @@ export function DeviceScopeSelector({
       )}
       <dl className="workbench-summary-grid">
         <div>
-          <dt>Known selected</dt>
+          <dt>{t("features.knownSelected")}</dt>
           <dd>{summary.knownCount}</dd>
         </div>
         <div>
-          <dt>Inactive</dt>
+          <dt>{t("features.inactive")}</dt>
           <dd>{summary.inactiveCount}</dd>
         </div>
         <div>
-          <dt>Missing telemetry</dt>
+          <dt>{t("features.missingTelemetry")}</dt>
           <dd>{summary.missingTelemetryCount}</dd>
         </div>
         <div>
-          <dt>Unavailable</dt>
+          <dt>{t("aiAgent.unavailable")}</dt>
           <dd>{summary.staleDeviceIds.length}</dd>
         </div>
       </dl>
       {summary.staleDeviceIds.length > 0 && (
         <div className="warning-message">
-          Unavailable devices in draft: {summary.staleDeviceIds.join(", ")}
+          {t("features.unavailableDevicesInDraft")} {summary.staleDeviceIds.join(", ")}
         </div>
       )}
     </section>

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,7 +28,13 @@ class DashboardSkillContractTest {
             var schema = DashboardSkillContract.schema(
                 mapper,
                 intent,
-                Map.of("requestedDashboardName", "Новое имя")
+                Map.of(
+                    "requestedDashboardName",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardSkillContractTest.sample1"
+                    )
+                )
             );
             var payload = mapper
                 .createObjectNode()
@@ -37,7 +44,13 @@ class DashboardSkillContractTest {
                 .addObject()
                 .put("op", "rename_dashboard")
                 .put("id", "name");
-            rename.put("name", "Новое имя");
+            rename.put(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardSkillContractTest.sample2"
+                )
+            );
             if (DashboardSkillContract.CREATE.equals(intent)) {
                 payload
                     .withArray("operations")
@@ -47,7 +60,13 @@ class DashboardSkillContractTest {
                     .put("dataRef", "current_ref");
             }
             validator.validateRegistered(schema, payload);
-            rename.put("name", "Старое имя");
+            rename.put(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardSkillContractTest.sample3"
+                )
+            );
             assertThrows(ProtocolValidator.RegisteredViolation.class, () ->
                 validator.validateRegistered(schema, payload)
             );
@@ -244,7 +263,13 @@ class DashboardSkillContractTest {
             assertEquals("vehicle-value", widgets.get(0).path("type").asText());
             if (widgets.size() > 1) {
                 assertEquals(3, widgets.size());
-                assertEquals("Скорость сейчас", widgets.get(0).path("title").asText());
+                assertEquals(
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardSkillContractTest.sample4"
+                    ),
+                    widgets.get(0).path("title").asText()
+                );
                 assertEquals("vehicle-map", widgets.get(1).path("type").asText());
                 assertEquals("vehicle-timeline", widgets.get(2).path("type").asText());
                 assertEquals("line", widgets.get(2).path("visualization").asText());

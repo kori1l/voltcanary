@@ -75,6 +75,15 @@ The event carries source identity, account/device ownership, adapter selection,
 source status, versioned mapping/config payloads, credential references,
 optional token prefix/hash, home region, and monotonic `configVersion`.
 
+`status` is effective runtime authority: an independently enabled ACTIVE source
+also requires an ACTIVE account and device. Account/device lifecycle transitions
+publish newer source revisions in the same owner transaction; deletion preserves
+REVOKED. Source updates use persisted microsecond-precision timestamps for their
+comparable configuration version, including authenticated recovery snapshots.
+Device-owned reconciliation repairs mismatching inactive-owner publications in
+bounded batches without repeating matching states. Binding-schema publication's
+`sourceActive` flag is fenced by the same effective runtime authority.
+
 A confirmed source conversion is published under
 `mapping.reviewedBooleanMappings` with the same runtime configuration and
 `bindingSchemaPin`. Ingestion applies the token conversion before emitting the

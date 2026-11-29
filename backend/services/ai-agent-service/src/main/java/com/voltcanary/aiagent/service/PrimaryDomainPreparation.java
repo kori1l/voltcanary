@@ -2,7 +2,6 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
@@ -39,6 +38,7 @@ public final class PrimaryDomainPreparation
     private final WorkflowContextStore contexts;
     private final PrimaryDeviceReads devices;
     private final DashboardDraftTarget draftTarget;
+    private final PrimaryCommandPreparation commands;
 
     public PrimaryDomainPreparation(
         ObjectMapper mapper,
@@ -64,6 +64,17 @@ public final class PrimaryDomainPreparation
         this.contexts = contexts;
         this.devices = devices;
         this.draftTarget = draftTarget;
+        this.commands = new PrimaryCommandPreparation(
+            mapper,
+            validator,
+            plans,
+            reviews,
+            authority,
+            compositions,
+            journal,
+            devices,
+            draftTarget
+        );
     }
 
     @Override
@@ -384,7 +395,7 @@ public final class PrimaryDomainPreparation
         if (!outcome.equals("PREPARED")) return;
         if (AgentTool.CREATE_DATA_SOURCE.name().equals(intent)) {
             try {
-                sourceDevice(
+                PrimaryCommandPreparation.sourceDevice(
                     input.resolvedInputs().get("deviceId"),
                     response.at("/command/payload/deviceId")
                 );
@@ -509,452 +520,17 @@ public final class PrimaryDomainPreparation
         com.voltcanary.aiagent.llm.adapter.AiResolvedModel selected,
         java.util.function.BiConsumer<AgentPlan, AuthorizedPlanningContext.Prepared> candidateCheck
     ) {
-        var context = cached(input);
-        if (context == null || !context.scope().equals(session.owner())) throw IntentPlans.reject(
-            "WORKFLOW_CONTEXT_MISSING"
+        return commands.prepare(
+            input,
+            skill,
+            command,
+            session,
+            selected,
+            candidateCheck,
+            cached(input),
+            skill.intentId().equals(DashboardSkillContract.CREATE) ? null : base(input, session),
+            step(input)
         );
-        authority.revalidate(context.refs(), session.authorization());
-        var tool = skill.intentId().equals(DashboardSkillContract.REFINE)
-            ? AgentTool.CREATE_DASHBOARD
-            : AgentTool.valueOf(skill.intentId());
-        Map<String, Object> payload = mapper.convertValue(
-            command.payload(),
-            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
-        );
-        new PlanningInputGuard().inspect(payload);
-        if (tool == AgentTool.CREATE_DEVICE) {
-            payload = new PrimaryDeviceProposal(payload, context.refs()).reviewPayload(
-                (String) context.context().get("locationId")
-            );
-        } else if (
-            tool == AgentTool.CREATE_ALERT_RULE ||
-            tool == AgentTool.UPDATE_ALERT_RULE ||
-            tool == AgentTool.TEST_ALERT_RULE
-        ) {
-            var submitted = validator.parse(
-                plans.request(session.owner(), input.state().planId(), input.token().requestId())
-            );
-            requireLegacyRuleSourceCompatibility(submitted.path("selection"));
-            if (tool == AgentTool.UPDATE_ALERT_RULE) {
-                requireRuleBinding(
-                    input.resolvedInputs().get("ruleId"),
-                    command.payload().path("ruleId")
-                );
-            }
-            payload = alertRulePayload(tool, payload);
-        } else if (tool == AgentTool.CREATE_SIMULATOR_CONFIG) {
-            String deviceId = sourceDevice(
-                input.resolvedInputs().get("deviceId"),
-                command.payload().path("deviceId")
-            );
-            context = retainSimulatorSource(
-                context,
-                deviceId,
-                input.resolvedInputs().get("dataSourceId"),
-                command.payload().path("dataSourceId")
-            );
-            var source = context.refs().getLast();
-            var actual = devices.source(
-                UUID.fromString(deviceId),
-                UUID.fromString(source.resourceId()),
-                session.authorization()
-            );
-            if (!source.resourceId().equals(actual.path("id").asText())) throw IntentPlans.reject(
-                "SIMULATOR_SOURCE_UNAVAILABLE"
-            );
-            payload = simulatorPayload(payload, actual.path("externalId").asText());
-        }
-        var action = new AgentAction(
-            UUID.randomUUID(),
-            tool,
-            skill.intentId(),
-            "РџСЂРѕРІРµСЂСЊС‚Рµ РїРѕРґРіРѕС‚РѕРІР»РµРЅРЅРѕРµ РґРµР№СЃС‚РІРёРµ",
-            true,
-            payload
-        );
-        var plan = new AgentPlan(
-            UUID.randomUUID(),
-            session.owner().userId(),
-            input.currentMessage().text(),
-            "РџРѕРґРіРѕС‚РѕРІР»РµРЅРѕ С‡РµСЂРµР· assistant-v2",
-            "РџСЂРѕРІРµСЂСЊС‚Рµ СЂРµР·СѓР»СЊС‚Р°С‚ РїРµСЂРµРґ РїРѕРґС‚РІРµСЂР¶РґРµРЅРёРµРј.",
-            List.of("assistant-v2"),
-            List.of(action),
-            Instant.now()
-        );
-        if (selected != null) plan = new AgentPlan(
-            plan.id(),
-            plan.userId(),
-            plan.userMessage(),
-            plan.summary(),
-            plan.explanation(),
-            plan.safetyNotes(),
-            plan.actions(),
-            plan.createdAt(),
-            selected.provider().getProviderType().name(),
-            selected.provider().getName(),
-            selected.modelConfig().getModelId(),
-            selected.provider().getId(),
-            selected.modelConfig().getId(),
-            false
-        );
-        var prior = skill.intentId().equals(DashboardSkillContract.CREATE)
-            ? null
-            : base(input, session);
-        Object pinnedDraftTarget = context.context().get("dashboardDraftTarget");
-        if (tool == AgentTool.CREATE_DASHBOARD || tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
-            DashboardSkillContract.validate(
-                mapper,
-                validator,
-                skill.intentId(),
-                command.payload(),
-                context.context()
-            );
-            var domainPayload = DashboardSkillContract.domainPayload(
-                mapper,
-                skill.intentId(),
-                command.payload()
-            );
-            var envelope = DashboardOperationProtocol.parse(domainPayload, mapper);
-            var compiled = DashboardOperationCompiler.compile(
-                envelope,
-                context,
-                input.token().requestId().toString()
-            );
-            if (compiled.restoreSteps() != null) {
-                if (prior == null) throw IntentPlans.reject("UNDO_REVIEW_UNAVAILABLE");
-                Map<String, Object> restore =
-                    compiled.restoreSteps() == 0
-                        ? Map.of("keepReview", true)
-                        : Map.of("restoreSteps", compiled.restoreSteps());
-                plan = replace(
-                    plan,
-                    new AgentAction(
-                        action.id(),
-                        tool,
-                        action.title(),
-                        action.description(),
-                        true,
-                        restore
-                    )
-                );
-                var history = new DashboardReviewHistory(reviews, authority);
-                CreationTaskPlanning.PreparedTask restored;
-                if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
-                    if (
-                        !(pinnedDraftTarget instanceof Map<?, ?> target) ||
-                        !(target.get("dashboardId") instanceof String dashboardId)
-                    ) {
-                        throw IntentPlans.reject("DASHBOARD_DRAFT_INVALID");
-                    }
-                    restored = history.restoreDraft(
-                        plan,
-                        prior,
-                        session.authorization(),
-                        draftTarget,
-                        dashboardId
-                    );
-                } else {
-                    restored = history.restore(
-                        plan,
-                        prior,
-                        session.authorization(),
-                        "v2ParentReviewId"
-                    );
-                }
-                plan = restored.plan();
-                context = restored.context();
-            } else {
-                var proposed = new AgentAction(
-                    action.id(),
-                    tool,
-                    action.title(),
-                    action.description(),
-                    true,
-                    compiled.intent()
-                );
-                plan = compositions.compile(plan, context, proposed, session.authorization());
-                if (plan.actions().size() != 1) throw new DashboardPreparationRejected(
-                    plan.explanation()
-                );
-                PrimaryDashboardVerification.verify(
-                    mapper,
-                    prior,
-                    plan,
-                    compiled,
-                    envelope,
-                    context
-                );
-                var metadata = new LinkedHashMap<>(plan.actions().getFirst().parameters());
-                metadata.put("planningProtocol", DashboardOperationProtocol.VERSION);
-                metadata.put("operationChanges", compiled.allowedChanges());
-                metadata.put("expectedOutcomes", compiled.expectedOutcomes());
-                metadata.put("responsiveReflow", compiled.responsiveReflow());
-                plan = replace(
-                    plan,
-                    new AgentAction(
-                        action.id(),
-                        tool,
-                        action.title(),
-                        action.description(),
-                        true,
-                        Map.copyOf(metadata)
-                    )
-                );
-            }
-            if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
-                var target = draftTarget.load(prior, session.authorization());
-                if (!target.equals(pinnedDraftTarget)) throw IntentPlans.conflict(
-                    "DASHBOARD_DRAFT_VERSION_CHANGED"
-                );
-                var prepared = plan.actions().getFirst();
-                var values = new LinkedHashMap<>(prepared.parameters());
-                values.putAll(target);
-                plan = replace(
-                    plan,
-                    new AgentAction(
-                        prepared.id(),
-                        AgentTool.UPDATE_DASHBOARD_DRAFT,
-                        "РћР±РЅРѕРІРёС‚СЊ С‡РµСЂРЅРѕРІРёРє РґР°С€Р±РѕСЂРґР°",
-                        "Р‘СѓРґРµС‚ РѕР±РЅРѕРІР»С‘РЅ СЌС‚РѕС‚ РґР°С€Р±РѕСЂРґ РїРѕСЃР»Рµ РїСЂРѕРІРµСЂРєРё РµРіРѕ РІРµСЂСЃРёРё.",
-                        true,
-                        Map.copyOf(values)
-                    )
-                );
-            }
-        } else if (tool == AgentTool.CREATE_DATA_SOURCE) {
-            if (
-                !authority.hslSourceAvailable() ||
-                !(context.context().get("deviceSetupCapabilities") instanceof List<?> installed) ||
-                !installed.contains("HSL_HFP") ||
-                !"HSL_HFP".equals(payload.get("provider"))
-            ) throw IntentPlans.reject("SOURCE_INTEGRATION_UNAVAILABLE");
-            String deviceId = sourceDevice(
-                input.resolvedInputs().get("deviceId"),
-                command.payload().path("deviceId")
-            );
-            var device = devices.device(UUID.fromString(deviceId), session.authorization());
-            if (
-                !deviceId.equals(device.path("id").asText()) ||
-                !"VEHICLE".equals(device.path("type").asText()) ||
-                !"ACTIVE".equals(device.path("status").asText())
-            ) throw IntentPlans.reject("SOURCE_DEVICE_INCOMPATIBLE");
-            context = retainSourceDevice(context, deviceId);
-        } else if (tool != AgentTool.CREATE_DEVICE) {
-            var validated = authority.prepare(
-                session.user(),
-                session.authorization(),
-                input.currentMessage().text(),
-                payload
-            );
-            if (!context.scope().equals(validated.scope())) throw IntentPlans.reject(
-                "CONTEXT_SCOPE_CHANGED"
-            );
-            var refs = new ArrayList<>(context.refs());
-            validated
-                .refs()
-                .stream()
-                .filter(ref -> List.of("device", "location", "alert", "rule").contains(ref.kind()))
-                .filter(ref ->
-                    refs
-                        .stream()
-                        .noneMatch(
-                            existing ->
-                                existing.kind().equals(ref.kind()) &&
-                                existing.resourceId().equals(ref.resourceId())
-                        )
-                )
-                .forEach(refs::add);
-            context = new AuthorizedPlanningContext.Prepared(
-                context.scope(),
-                context.context(),
-                List.copyOf(refs)
-            );
-        }
-        if (DashboardSkillContract.supports(skill.intentId())) candidateCheck.accept(plan, context);
-        authority.revalidate(context.refs(), session.authorization());
-        if (
-            tool == AgentTool.UPDATE_DASHBOARD_DRAFT &&
-            !draftTarget.load(prior, session.authorization()).equals(pinnedDraftTarget)
-        ) throw IntentPlans.conflict("DASHBOARD_DRAFT_VERSION_CHANGED");
-        var metadata = new LinkedHashMap<>(context.context());
-        if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) metadata.put(
-            "dashboardDraftTarget",
-            pinnedDraftTarget
-        );
-        if (prior != null) metadata.put("v2ParentReviewId", prior.plan().id().toString());
-        var saved = reviews.save(
-            plan,
-            new AuthorizedPlanningContext.Prepared(
-                session.owner(),
-                Map.copyOf(metadata),
-                context.refs()
-            )
-        );
-        journal.bind(saved.plan().id(), input.state().planId(), step(input));
-        var review = new IntentPlans.Review(
-            saved.plan().id(),
-            saved.version(),
-            saved.digest(),
-            List.of(saved.plan().actions().getFirst().id()),
-            true
-        );
-        var outputs = skill
-            .outputs()
-            .stream()
-            .map(output ->
-                new IntentPlans.Output(
-                    output.key(),
-                    output.type(),
-                    review.reviewId(),
-                    review.actions().getFirst(),
-                    "/" + output.key(),
-                    output.type().equals("device-id")
-                        ? "device"
-                        : output.type().equals("dashboard-id")
-                          ? "dashboard"
-                          : output.type().equals("source-id")
-                            ? "source"
-                            : null
-                )
-            )
-            .toList();
-        return new OrchestrationPorts.Prepared(review, outputs);
-    }
-
-    static Map<String, Object> simulatorPayload(Map<String, Object> payload, String externalId) {
-        if (externalId.isBlank()) throw IntentPlans.reject("SIMULATOR_SOURCE_UNAVAILABLE");
-        Object proposed = payload.get("sourceId");
-        if (proposed != null && !externalId.equals(proposed)) throw IntentPlans.reject(
-            "SIMULATOR_EXTERNAL_ID_CHANGED"
-        );
-        var reviewed = new LinkedHashMap<>(payload);
-        reviewed.values().removeIf(java.util.Objects::isNull);
-        reviewed.put("sourceId", externalId);
-        return Map.copyOf(reviewed);
-    }
-
-    static void requireRuleBinding(JsonNode boundRule, JsonNode proposedRule) {
-        if (
-            boundRule != null &&
-            !UUID.fromString(boundRule.asText()).equals(UUID.fromString(proposedRule.asText()))
-        ) {
-            throw IntentPlans.reject("RULE_BINDING_CHANGED");
-        }
-    }
-
-    static Map<String, Object> alertRulePayload(AgentTool tool, Map<String, Object> payload) {
-        var result = new LinkedHashMap<>(payload);
-        result.values().removeIf(java.util.Objects::isNull);
-        Object deviceId = payload.get("deviceId");
-        if (deviceId != null) {
-            result.put("scopeType", "DEVICE");
-            result.put("scopeId", deviceId);
-        } else if (tool != AgentTool.UPDATE_ALERT_RULE) {
-            result.put("scopeType", "FLEET");
-        }
-        return Map.copyOf(result);
-    }
-
-    static String sourceDevice(JsonNode boundDevice, JsonNode proposedDevice) {
-        String deviceId = UUID.fromString(proposedDevice.asText()).toString();
-        if (
-            boundDevice != null &&
-            !deviceId.equals(UUID.fromString(boundDevice.asText()).toString())
-        ) {
-            throw IntentPlans.reject("SOURCE_DEVICE_BINDING_CHANGED");
-        }
-        return deviceId;
-    }
-
-    static AuthorizedPlanningContext.Prepared retainSourceDevice(
-        AuthorizedPlanningContext.Prepared context,
-        String deviceId
-    ) {
-        var refs = new ArrayList<>(context.refs());
-        if (
-            refs
-                .stream()
-                .noneMatch(ref -> "device".equals(ref.kind()) && deviceId.equals(ref.resourceId()))
-        ) {
-            refs.add(
-                new AuthorizedPlanningContext.ResourceRef(
-                    UUID.randomUUID().toString(),
-                    "device",
-                    deviceId,
-                    Map.of()
-                )
-            );
-        }
-        return new AuthorizedPlanningContext.Prepared(
-            context.scope(),
-            context.context(),
-            List.copyOf(refs)
-        );
-    }
-
-    static AuthorizedPlanningContext.Prepared retainSimulatorSource(
-        AuthorizedPlanningContext.Prepared context,
-        String deviceId,
-        JsonNode boundSource,
-        JsonNode proposedSource
-    ) {
-        String sourceId = UUID.fromString(proposedSource.asText()).toString();
-        if (
-            boundSource != null &&
-            !sourceId.equals(UUID.fromString(boundSource.asText()).toString())
-        ) {
-            throw IntentPlans.reject("SIMULATOR_SOURCE_BINDING_CHANGED");
-        }
-        var refs = new ArrayList<>(context.refs());
-        refs.add(
-            new AuthorizedPlanningContext.ResourceRef(
-                UUID.randomUUID().toString(),
-                "source",
-                sourceId,
-                Map.of("deviceId", deviceId)
-            )
-        );
-        return new AuthorizedPlanningContext.Prepared(
-            context.scope(),
-            context.context(),
-            List.copyOf(refs)
-        );
-    }
-
-    private AgentPlan replace(AgentPlan plan, AgentAction action) {
-        return new AgentPlan(
-            plan.id(),
-            plan.userId(),
-            plan.userMessage(),
-            plan.summary(),
-            plan.explanation(),
-            plan.safetyNotes(),
-            List.of(action),
-            plan.createdAt(),
-            plan.providerType(),
-            plan.providerName(),
-            plan.modelId(),
-            plan.providerId(),
-            plan.modelConfigId(),
-            plan.fallbackUsed()
-        );
-    }
-
-    static void requireLegacyRuleSourceCompatibility(JsonNode selection) {
-        for (var selected : selection) {
-            if ("sourceBinding".equals(selected.path("field").asText())) {
-                throw new com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure(
-                    new AssistantProtocol.Diagnostic(
-                        "RESOURCE",
-                        "VCL_SOURCE_RULE_EXECUTION_UNAVAILABLE",
-                        "Р”Р»СЏ РІС‹Р±СЂР°РЅРЅРѕР№ РїСЂРёРІСЏР·РєРё VCL РІС‹РїРѕР»РЅРµРЅРёРµ РїСЂР°РІРёР» РЅРµРґРѕСЃС‚СѓРїРЅРѕ. РџРѕРґРіРѕС‚РѕРІРєР° РїСЂР°РІРёР»Р° РґР»СЏ СЌС‚РѕРіРѕ РёСЃС‚РѕС‡РЅРёРєР° РѕСЃС‚Р°РЅРѕРІР»РµРЅР°.",
-                        List.of(),
-                        false
-                    )
-                );
-            }
-        }
     }
 
     private AuthorizedPlanningContext.Prepared cached(IntentPlans.ModelInput input) {

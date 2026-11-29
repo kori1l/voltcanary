@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useState, useRef } from "react";
 import type {
   Breakpoint,
@@ -45,12 +46,13 @@ export function DashboardPanelLayoutSettings({
   onDuplicate,
   onDelete,
 }: Props) {
+  const { t } = useTranslation();
   const widthInput = useRef<HTMLInputElement>(null),
     heightInput = useRef<HTMLInputElement>(null);
   const [anchor, setAnchor] = useState(""),
     [direction, setDirection] = useState<RelativePosition>("below");
   const widget = definition.widgets.find((w) => w.id === id);
-  if (!widget) return <p>Updating panel location…</p>;
+  if (!widget) return <p>{t("features.updatingPanelLocation")}</p>;
   const totalColumns = workingGrid(definition, breakpoint, id).columns;
   const peers =
     definition.sections.find((s) => s.widgetIds.includes(id))?.widgetIds ??
@@ -70,10 +72,15 @@ export function DashboardPanelLayoutSettings({
     : null;
   return (
     <fieldset className="dashboard-panel-layout-settings" disabled={disabled}>
-      <legend>Layout and panel actions</legend>
-      <small>{breakpoint} layout · Changes save to the draft. Use Undo to restore.</small>
+      <legend>{t("features.layoutAndPanelActions")}</legend>
+      <small>
+        <Trans
+          i18nKey="features.layoutChangesSaveToTheDraftUseUndoTo"
+          values={{ value0: breakpoint }}
+        />
+      </small>
       <label>
-        Size
+        {t("features.size")}{" "}
         <select
           defaultValue=""
           onChange={(e) => {
@@ -94,16 +101,16 @@ export function DashboardPanelLayoutSettings({
             e.target.value = "";
           }}
         >
-          <option value="">Choose size…</option>
-          <option value="normal">Default</option>
-          <option value="half">Half width</option>
-          <option value="wide">Full width</option>
-          <option value="tall">Tall</option>
+          <option value="">{t("features.chooseSize")}</option>
+          <option value="normal">{t("features.default2")}</option>
+          <option value="half">{t("features.halfWidth")}</option>
+          <option value="wide">{t("features.fullWidth")}</option>
+          <option value="tall">{t("features.tall")}</option>
         </select>
       </label>
       <div className="dashboard-grid-numeric">
         <label>
-          Width (columns)
+          {t("features.widthColumns")}
           <input
             key={`w:${breakpoint}:${position?.w}`}
             ref={widthInput}
@@ -115,7 +122,7 @@ export function DashboardPanelLayoutSettings({
           />
         </label>
         <label>
-          Height (rows)
+          {t("features.heightRows")}
           <input
             key={`h:${breakpoint}:${position?.h}`}
             ref={heightInput}
@@ -138,9 +145,13 @@ export function DashboardPanelLayoutSettings({
           if (Number.isInteger(w) && Number.isInteger(h) && w > 0 && h > 0) onResize(w, h);
         }}
       >
-        Apply panel size
+        {t("features.applyPanelSize")}
       </button>
-      <div className="dashboard-settings-movement" role="group" aria-label="Keyboard movement">
+      <div
+        className="dashboard-settings-movement"
+        role="group"
+        aria-label={t("features.keyboardMovement")}
+      >
         {(["up", "down", "left", "right"] as const).map((side) => (
           <button
             type="button"
@@ -157,14 +168,14 @@ export function DashboardPanelLayoutSettings({
             }
             onClick={() => onMove(side)}
           >
-            Move {side}
+            <Trans i18nKey="features.move2" values={{ value0: side }} />
           </button>
         ))}
       </div>
       <label>
-        Place beside
+        {t("features.placeBeside")}{" "}
         <select value={anchor} onChange={(e) => setAnchor(e.target.value)}>
-          <option value="">Choose another panel</option>
+          <option value="">{t("features.chooseAnotherPanel")}</option>
           {definition.widgets
             .filter((w) => w.id !== id)
             .map((w) => (
@@ -177,7 +188,7 @@ export function DashboardPanelLayoutSettings({
       {anchor ? (
         <>
           <label>
-            Position
+            {t("features.position")}{" "}
             <select
               value={direction}
               onChange={(e) => setDirection(e.target.value as RelativePosition)}
@@ -196,12 +207,12 @@ export function DashboardPanelLayoutSettings({
             disabled={!!reason}
             onClick={() => onPlace(anchor, direction)}
           >
-            Move to selected position
+            {t("features.moveToSelectedPosition")}
           </button>
         </>
       ) : null}
       <label>
-        Screen
+        {t("features.screen")}{" "}
         <select
           value={screenId}
           onChange={(e) => {
@@ -217,7 +228,7 @@ export function DashboardPanelLayoutSettings({
         </select>
       </label>
       <label>
-        Section
+        {t("features.section")}{" "}
         <select
           value={definition.sections.find((s) => s.widgetIds.includes(id))?.id ?? ""}
           onChange={(e) => {
@@ -225,7 +236,7 @@ export function DashboardPanelLayoutSettings({
             onSection(e.target.value);
           }}
         >
-          <option value="">No section</option>
+          <option value="">{t("features.noSection")}</option>
           {definition.sections.map((s) => (
             <option key={s.id} value={s.id}>
               {s.title}
@@ -240,10 +251,10 @@ export function DashboardPanelLayoutSettings({
           disabled={limitReached}
           onClick={onDuplicate}
         >
-          Duplicate panel
+          {t("features.duplicatePanel")}
         </button>
         <button type="button" className="ghost-button dashboard-delete-panel" onClick={onDelete}>
-          Delete panel
+          {t("features.deletePanel")}
         </button>
       </div>
     </fieldset>

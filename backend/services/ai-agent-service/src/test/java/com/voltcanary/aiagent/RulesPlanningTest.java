@@ -10,6 +10,7 @@ import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.ActionPlanner;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -63,10 +64,13 @@ class RulesPlanningTest {
 
     @Test
     void unsupportedRequestAndAbsentYamlDoNotInventAnExecutableValidation() {
-        for (String message : List.of("Подключи реальный автобус", "Validate YAML")) {
+        for (String message : List.of(
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "RulesPlanningTest.sample1"),
+            "Validate YAML"
+        )) {
             var plan = planner.plan(user, message, Map.of());
             assertThat(plan.actions()).isEmpty();
-            assertThat(plan.explanation()).contains("AI-модель", "YAML");
+            assertThat(plan.explanation()).contains("AI model", "YAML");
         }
     }
 

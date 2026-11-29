@@ -32,6 +32,20 @@ const manifest = {
   type: "fleet-count",
   typeVersion: 1,
   supported: true,
+  resultType: "COUNT",
+  capabilities: {
+    version: 1,
+    dataKind: "DOMAIN_EVIDENCE",
+    valueTypes: [],
+    binding: {
+      modes: ["ALL", "DYNAMIC", "FIXED", "UNBOUND"],
+      maxDevices: 20,
+      sourceRequired: false,
+      metricRequired: false,
+    },
+    visualizations: [],
+    settings: [],
+  },
   reducers: [],
   timeBasis: "SNAPSHOT",
 } as unknown as WidgetManifest;
@@ -101,13 +115,26 @@ function manifestFor(type: string): WidgetManifest {
   return {
     ...manifest,
     type,
+    resultType: (
+      {
+        "fleet-count": "COUNT",
+        "risk-list": "RISK",
+        "prediction-evidence": "PREDICTION",
+        "vehicle-map": "POSITIONS",
+        "latest-value": "VALUE",
+      } as Record<string, string>
+    )[type],
     reducers: type === "latest-value" ? ["RAW"] : [],
     capabilities: {
       version: 1,
       dataKind: "DOMAIN_EVIDENCE",
-      valueTypes: [],
+      valueTypes:
+        type === "vehicle-map" ? ["coordinates"] : type === "latest-value" ? ["number"] : [],
       binding: {
-        modes: [],
+        modes:
+          type === "vehicle-map" || type === "latest-value"
+            ? ["FIXED"]
+            : ["ALL", "DYNAMIC", "FIXED", "UNBOUND"],
         maxDevices: 20,
         sourceRequired: type === "vehicle-map",
         metricRequired: type === "latest-value",

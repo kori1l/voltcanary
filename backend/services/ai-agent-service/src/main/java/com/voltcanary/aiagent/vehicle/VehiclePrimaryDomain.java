@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.vehicle;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
@@ -289,8 +290,10 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         var action = new AgentAction(
             UUID.randomUUID(),
             AgentTool.UPDATE_VEHICLE_MONITORING,
-            "Настроить мониторинг «" + context.path("vehicle").path("name").asText() + "»",
-            "Изменения геозон и порогов в существующей вкладке Vehicles",
+            AssistantMessages.CONFIGURE_MONITORING_FOR.text() +
+                context.path("vehicle").path("name").asText() +
+                "»",
+            AssistantMessages.GEOZONE_AND_THRESHOLD_CHANGES_IN_THE_EXISTING_VEHICLES_TAB.text(),
             true,
             parameters
         );
@@ -298,8 +301,8 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
             UUID.randomUUID(),
             session.owner().userId(),
             input.currentMessage().text(),
-            "Настройки мониторинга транспорта",
-            "Проверьте изменения перед подтверждением. Фоновые уведомления не включаются.",
+            AssistantMessages.VEHICLE_MONITORING_SETTINGS.text(),
+            AssistantMessages.REVIEW_CHANGES_BEFORE_CONFIRMING_BACKGROUND_NOTIFICATIONS_WILL_NOT_BE.text(),
             List.of("assistant-v2"),
             List.of(action),
             Instant.now()

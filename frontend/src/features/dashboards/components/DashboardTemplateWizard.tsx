@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Dialog } from "../../../components/Dialog";
@@ -23,6 +24,7 @@ import {
 } from "../model/dashboardTemplates";
 
 export function DashboardTemplateWizard() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [templates, setTemplates] = useState<DashboardTemplate[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +51,9 @@ export function DashboardTemplateWizard() {
       .then(setTemplates)
       .catch((error) => {
         if (!controller.signal.aborted)
-          setError(error instanceof Error ? error.message : "Template catalog unavailable");
+          setError(
+            error instanceof Error ? error.message : t("features.templateCatalogUnavailable"),
+          );
       });
     return () => controller.abort();
   }, []);
@@ -69,7 +73,7 @@ export function DashboardTemplateWizard() {
     try {
       if (selected.id === "energy" && !independentMetersConfirmed)
         throw new Error(
-          "Review and confirm independent physical meters before checking this energy scope.",
+          t("features.reviewAndConfirmIndependentPhysicalMetersBeforeCheckingThisEnergy"),
         );
       let offset = 0;
       const permitted: Device[] = [];
@@ -84,18 +88,17 @@ export function DashboardTemplateWizard() {
         if (page.length < 100) break;
         offset += 100;
         if (offset >= 500)
-          throw new Error("Scope exceeds 500 devices. Select a narrower location.");
+          throw new Error(t("features.scopeExceeds500DevicesSelectANarrowerLocation"));
       }
       const chosen = ids.filter(Boolean);
-      if (new Set(chosen).size !== chosen.length) throw new Error("Choose each device only once.");
+      if (new Set(chosen).size !== chosen.length)
+        throw new Error(t("features.chooseEachDeviceOnlyOnce"));
       if (chosen.some((id) => !permitted.some((device) => device.id === id)))
-        throw new Error(
-          "A binding is no longer authorized in this scope. Rebind using current choices.",
-        );
+        throw new Error(t("features.aBindingIsNoLongerAuthorizedInThisScopeRebind"));
       const scoped = chosen.length
         ? permitted.filter((device) => chosen.includes(device.id))
         : permitted;
-      if (!scoped.length) throw new Error("No authorized equipment in this scope.");
+      if (!scoped.length) throw new Error(t("features.noAuthorizedEquipmentInThisScope"));
       const primary = chosen[0];
       const gaps: string[] = [];
       if (selected.panels.some((panel) => panel.metric)) {
@@ -139,7 +142,7 @@ export function DashboardTemplateWizard() {
       }
     } catch (error) {
       if (identity === sessionIdentityRevision())
-        setError(error instanceof Error ? error.message : "Binding check failed");
+        setError(error instanceof Error ? error.message : t("features.bindingCheckFailed"));
     } finally {
       setChecking(false);
     }
@@ -175,7 +178,7 @@ export function DashboardTemplateWizard() {
       }
     } catch (error) {
       if (identity === sessionIdentityRevision())
-        setError(error instanceof Error ? error.message : "Template creation failed");
+        setError(error instanceof Error ? error.message : t("features.templateCreationFailed"));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -183,13 +186,10 @@ export function DashboardTemplateWizard() {
   }
   return (
     <section className="panel">
-      <h2>Start from a business task</h2>
-      <p>
-        Optional task guidance: Café, Store, Laundry, Property, Workshop, IT, Service or Home. These
-        labels do not change your role or permissions.
-      </p>
+      <h2>{t("features.startFromABusinessTask")}</h2>
+      <p>{t("features.optionalTaskGuidanceCafStoreLaundryPropertyWorkshopItService")}</p>
       <label>
-        Search task templates
+        {t("features.searchTaskTemplates")}{" "}
         <input
           type="search"
           value={search}
@@ -208,11 +208,14 @@ export function DashboardTemplateWizard() {
           .map((template) => (
             <article key={`${template.id}-${template.version}`}>
               <h3>
-                {template.title} · v{template.version}
+                <Trans
+                  i18nKey="features.v3"
+                  values={{ value0: template.title, value1: template.version }}
+                />
               </h3>
               <div
                 className="dashboard-template-thumbnail"
-                aria-label={`${template.title} layout preview`}
+                aria-label={t("features.valueLayoutPreview", { value0: template.title })}
               >
                 {template.panels.map((panel) => (
                   <span key={panel.key}>{panel.title}</span>
@@ -234,19 +237,17 @@ export function DashboardTemplateWizard() {
                   key.current = null;
                 }}
               >
-                Bind {template.title}
+                <Trans i18nKey="features.bind2" values={{ value0: template.title }} />
               </button>
               {template.version !== 1 ? (
-                <p>
-                  This version is unsupported; use an available version 1 snapshot or start blank.
-                </p>
+                <p>{t("features.thisVersionIsUnsupportedUseAnAvailableVersion1Snapshot")}</p>
               ) : null}
             </article>
           ))}
       </div>
       {selected ? (
         <Dialog
-          title={`Bind ${selected.title}`}
+          title={t("features.bindValue", { value0: selected.title })}
           busy={busy}
           wide
           onClose={() => {
@@ -262,7 +263,7 @@ export function DashboardTemplateWizard() {
             }}
           >
             <label>
-              Template dashboard name
+              {t("features.templateDashboardName")}{" "}
               <input
                 required
                 maxLength={80}
@@ -271,7 +272,7 @@ export function DashboardTemplateWizard() {
               />
             </label>
             <EntitySelector
-              label="Template location"
+              label={t("features.templateLocation")}
               options={[]}
               value={locationId}
               loadOptions={dashboardLocationOptions}
@@ -281,7 +282,10 @@ export function DashboardTemplateWizard() {
             {ids.map((id, index) => (
               <EntitySelector
                 key={index}
-                label={`Equipment slot ${index + 1}${index === 0 ? " (primary measurement)" : ""}`}
+                label={t("features.equipmentSlotValueValue", {
+                  value0: index + 1,
+                  value1: index === 0 ? t("features.primaryMeasurement") : "",
+                })}
                 options={[]}
                 value={id}
                 loadOptions={
@@ -297,7 +301,7 @@ export function DashboardTemplateWizard() {
             ))}
             {selected.id === "my-devices" && ids.length < 6 ? (
               <button type="button" className="ghost-button" onClick={() => setIds([...ids, ""])}>
-                Add equipment slot
+                {t("features.addEquipmentSlot")}
               </button>
             ) : null}
             {selected.id === "energy" ? (
@@ -310,14 +314,10 @@ export function DashboardTemplateWizard() {
                       setIndependentMetersConfirmed(event.target.checked);
                       setChecked(false);
                     }}
-                  />
-                  I reviewed the independent physical meters in this scope
+                  />{" "}
+                  {t("features.iReviewedTheIndependentPhysicalMetersInThisScope")}
                 </label>
-                <p>
-                  Select one upstream meter or its independent children. Missing metering remains
-                  partial; duplicate identities and known parent/submeter overlap are rejected.
-                  Configure each meter from its energy widget before publication.
-                </p>
+                <p>{t("features.selectOneUpstreamMeterOrItsIndependentChildrenMissingMetering")}</p>
               </>
             ) : null}
             <button
@@ -326,49 +326,63 @@ export function DashboardTemplateWizard() {
               disabled={checking || busy}
               onClick={() => void inspect()}
             >
-              {checking ? "Checking bindings…" : "Check current bindings and capabilities"}
+              {checking
+                ? t("features.checkingBindings")
+                : t("features.checkCurrentBindingsAndCapabilities")}
             </button>
             {checked ? (
               <>
                 <p role="status">
-                  Resolved scope: {devices.length} authorized devices · {selected.period}.{" "}
-                  {devices.some((device) => /^Demo\b/i.test(device.name))
-                    ? "DEMO equipment selected; recorded values remain labeled."
-                    : ""}
+                  <Trans
+                    i18nKey="features.resolvedScopeAuthorizedDevices"
+                    values={{
+                      value0: devices.length,
+                      value1: selected.period,
+                      value2: devices.some((device) => /^Demo\b/i.test(device.name))
+                        ? "DEMO equipment selected; recorded values remain labeled."
+                        : "",
+                    }}
+                  />
                 </p>
                 <p>
-                  Assignment, tariff and confirmed cycle data are unavailable. Refrigeration
-                  defaults use FRIDGE equipment; only the reviewed scope is used.
+                  {t(
+                    "features.assignmentTariffAndConfirmedCycleDataAreUnavailableRefrigerationDefaults",
+                  )}
                 </p>
                 {missing.length ? (
                   <>
                     <p role="alert">
-                      Missing registered metric or canonical unit for:{" "}
-                      {selected.panels
-                        .filter((panel) =>
-                          missing.some(
-                            (key) => key === panel.key || key.startsWith(`${panel.key}:`),
-                          ),
-                        )
-                        .map((panel) => `${panel.title} (${panel.metric} · ${panel.unit})`)
-                        .join(", ")}
-                      . No measurement will be fabricated.
+                      <Trans
+                        i18nKey="features.missingRegisteredMetricOrCanonicalUnitForNoMeasurement"
+                        values={{
+                          value0: selected.panels
+                            .filter((panel) =>
+                              missing.some(
+                                (key) => key === panel.key || key.startsWith(`${panel.key}:`),
+                              ),
+                            )
+                            .map((panel) => `${panel.title} (${panel.metric} · ${panel.unit})`)
+                            .join(", "),
+                        }}
+                      />
                     </p>
                     <label>
-                      Unavailable panels
+                      {t("features.unavailablePanels")}{" "}
                       <select
                         value={keepMissing ? "keep" : "remove"}
                         onChange={(event) => setKeepMissing(event.target.value === "keep")}
                       >
-                        <option value="keep">Keep annotated and unbound</option>
-                        <option value="remove">Remove unavailable panels</option>
+                        <option value="keep">{t("features.keepAnnotatedAndUnbound")}</option>
+                        <option value="remove">{t("features.removeUnavailablePanels")}</option>
                       </select>
                     </label>
                   </>
                 ) : null}
                 <p>
-                  Creates an independent v{selected.version} draft. Review real saved-draft evidence
-                  in Edit before publishing.
+                  <Trans
+                    i18nKey="features.createsAnIndependentVDraftReviewRealSavedDraft"
+                    values={{ value0: selected.version }}
+                  />
                 </p>
               </>
             ) : null}
@@ -377,7 +391,7 @@ export function DashboardTemplateWizard() {
               className="primary-button"
               disabled={!checked || busy || !name.trim()}
             >
-              {busy ? "Creating…" : "Create template draft and preview"}
+              {busy ? t("features.creating2") : t("features.createTemplateDraftAndPreview")}
             </button>
           </form>
         </Dialog>

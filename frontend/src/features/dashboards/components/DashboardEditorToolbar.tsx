@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Settings2, Plus, Undo2, Redo2, Eye, Grid2X2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { SidebarToggle } from "../../../components/NavigationVisibility";
@@ -36,6 +37,7 @@ export function DashboardEditorToolbar({
   onSettings,
   reviewPublication,
 }: Props) {
+  const { t } = useTranslation();
   return (
     <header className="dashboard-workspace-header">
       <div className="dashboard-workspace-title">
@@ -45,31 +47,38 @@ export function DashboardEditorToolbar({
           {editor.status}
         </span>
         <span className="sr-only">
-          Edit private draft · base revision {editor.draft.baseRevision}
+          <Trans
+            i18nKey="features.editPrivateDraftBaseRevision2"
+            values={{ value0: editor.draft.baseRevision }}
+          />
         </span>
       </div>
       <div className="dashboard-header-links">
         <div ref={setScreenToolbar} className="dashboard-screen-slot" />{" "}
         <fieldset className="dashboard-editor-actions" disabled={locked}>
           <div className="action-row">
-            <button className="ghost-button" onClick={onGridSettings} aria-label="Grid settings">
-              <Grid2X2 size={16} /> Grid
+            <button
+              className="ghost-button"
+              onClick={onGridSettings}
+              aria-label={t("features.gridSettings")}
+            >
+              <Grid2X2 size={16} /> {t("features.grid")}
             </button>
             <button
               className="primary-button"
               disabled={!catalogAvailable || editor.definition.widgets.length >= 24}
               onClick={onTogglePalette}
               aria-expanded={paletteOpen}
-              aria-label="Add widget"
+              aria-label={t("features.addWidget")}
             >
-              <Plus size={16} /> Panel
+              <Plus size={16} /> {t("features.panel")}
             </button>
             <button
               className="ghost-button"
               disabled={!editor.canUndo}
               onClick={editor.undo}
-              aria-label="Undo"
-              title="Undo"
+              aria-label={t("features.undo")}
+              title={t("features.undo")}
             >
               <Undo2 size={16} />
             </button>
@@ -77,42 +86,42 @@ export function DashboardEditorToolbar({
               className="ghost-button"
               disabled={!editor.canRedo}
               onClick={editor.redo}
-              aria-label="Redo"
-              title="Redo"
+              aria-label={t("features.redo")}
+              title={t("features.redo")}
             >
               <Redo2 size={16} />
             </button>
             <button
               className="ghost-button"
               onClick={() => void editor.save()}
-              aria-label="Save draft now"
+              aria-label={t("features.saveDraftNow")}
             >
-              Save
+              {t("features.save")}
             </button>
             {canPublish ? (
               <button
                 className="primary-button"
                 disabled={!editor.definition.name.trim() || editor.dirty || publicationBlocked}
                 onClick={() => void reviewPublication()}
-                aria-label="Review publication"
+                aria-label={t("features.reviewPublication")}
               >
-                {confirmationBusy ? "CheckingвЂ¦" : "Publish"}
+                {confirmationBusy ? t("features.checking") : t("features.publish")}
               </button>
             ) : null}
           </div>
         </fieldset>
         <Link
           to={`/dashboards/${dashboardId}?screenId=${screenId}`}
-          aria-label="View published dashboard"
-          title="View published dashboard"
+          aria-label={t("features.viewPublishedDashboard")}
+          title={t("features.viewPublishedDashboard")}
         >
           <Eye size={16} />
         </Link>
         <button
           className="ghost-button"
           onClick={onSettings}
-          aria-label="Dashboard settings"
-          title="Dashboard settings"
+          aria-label={t("features.dashboardSettings")}
+          title={t("features.dashboardSettings")}
         >
           <Settings2 size={16} />
         </button>

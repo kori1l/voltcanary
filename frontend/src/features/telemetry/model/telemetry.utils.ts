@@ -1,3 +1,5 @@
+import { t } from "../../../i18n";
+import i18n from "../../../i18n";
 import { DEFAULT_METRIC_DEFINITIONS } from "./telemetry.constants";
 import { MetricDefinition } from "./telemetry.types";
 
@@ -25,7 +27,7 @@ export function formatMetricValue(
   metricKey?: string,
 ) {
   if (value === null || value === undefined || Number.isNaN(value)) {
-    return "No data";
+    return t("vehicles.noData");
   }
   if (unit === "boolean") {
     const doors = metricKey?.endsWith("doorsOpen");
@@ -37,7 +39,7 @@ export function formatMetricValue(
         ? doors
           ? "Open"
           : "True"
-        : "Mixed states";
+        : t("features.mixedStates");
   }
   return `${formatCompactNumber(value)}${unit ? ` ${unit}` : ""}`;
 }
@@ -45,7 +47,7 @@ export function formatMetricValue(
 export function formatCompactNumber(value: number) {
   const abs = Math.abs(value);
   const maximumFractionDigits = abs < 10 ? 2 : abs < 100 ? 1 : 0;
-  return value.toLocaleString(undefined, { maximumFractionDigits });
+  return value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits });
 }
 
 export function formatShortDateTime(value: string) {

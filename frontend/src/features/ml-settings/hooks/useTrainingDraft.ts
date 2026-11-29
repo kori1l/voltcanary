@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { t } from "../../../i18n";
 import { MlFeatureSnapshotResponse } from "../../../analytics/mlModuleApi";
 import { decodeDraftFields, draftScope } from "../../../components/scopedDrafts";
 import { useScopedDraftValue } from "../../../components/useScopedDraftValue";
@@ -21,6 +23,7 @@ export function useTrainingDraft(
     horizonDays: number | null;
   },
 ) {
+  useTranslation();
   const initial: TrainingDraft = {
     datasetVersionId: datasetVersionId === "new" ? "" : datasetVersionId,
     featureSnapshotId: selection?.snapshotId ?? "",
@@ -61,26 +64,32 @@ export function trainingBlockReason(
   failureHorizonDays: number,
 ) {
   if (!datasetVersionId) {
-    return "Select a READY dataset before queueing training.";
+    return t("features.selectAReadyDatasetBeforeQueueingTraining");
   }
   if (!featureSnapshotId) {
-    return "Select or generate a feature snapshot before queueing training.";
+    return t("features.selectOrGenerateAFeatureSnapshotBeforeQueueingTraining");
   }
   if (!selectedSnapshot) {
-    return "Selected feature snapshot is unavailable. Generate or select a current feature snapshot.";
+    return t("features.selectedFeatureSnapshotIsUnavailableGenerateOrSelectA");
   }
   if (selectedSnapshot.modelFamily && selectedSnapshot.modelFamily !== modelFamily) {
-    return `Feature snapshot family ${selectedSnapshot.modelFamily} must match training family ${modelFamily}.`;
+    return t("features.featureSnapshotFamilyValueMustMatchTrainingFamilyValue", {
+      value0: selectedSnapshot.modelFamily,
+      value1: modelFamily,
+    });
   }
   if (modelFamily === "FAILURE_PREDICTION" && (!failureHorizonDays || failureHorizonDays < 1)) {
-    return "Failure prediction requires a positive horizon.";
+    return t("features.failurePredictionRequiresAPositiveHorizon");
   }
   if (
     modelFamily === "FAILURE_PREDICTION" &&
     selectedSnapshot.horizonDays &&
     selectedSnapshot.horizonDays !== failureHorizonDays
   ) {
-    return `Feature snapshot horizon ${selectedSnapshot.horizonDays} must match training horizon ${failureHorizonDays}.`;
+    return t("features.featureSnapshotHorizonValueMustMatchTrainingHorizonValue", {
+      value0: selectedSnapshot.horizonDays,
+      value1: failureHorizonDays,
+    });
   }
   return null;
 }

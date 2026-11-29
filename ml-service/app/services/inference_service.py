@@ -5,6 +5,7 @@ from app.services.baseline_scoring import BaselineHeuristicScorer
 from app.services.failure_scoring import FailureModelScorer
 from app.services.inference_responses import InferenceResponseFactory
 from app.services.inference_values import MetricValueExtractor
+from app.services.model_registry_service import ModelRegistryService
 from app.services.serving_cache import ServingArtifactCache
 from app.services.trained_model_resolution import TrainedModelResolver
 
@@ -14,12 +15,13 @@ class InferenceService:
         self,
         artifact_store: ArtifactStore | None = None,
         serving_cache: ServingArtifactCache | None = None,
+        registry: ModelRegistryService | None = None,
     ) -> None:
         self.artifact_store = artifact_store or ArtifactStore()
         self.serving_cache = serving_cache or ServingArtifactCache(self.artifact_store)
         self.extractor = MetricValueExtractor()
         self.response_factory = InferenceResponseFactory()
-        self.model_resolver = TrainedModelResolver(self.extractor)
+        self.model_resolver = TrainedModelResolver(self.extractor, registry)
         self.baseline_scorer = BaselineHeuristicScorer(self.extractor, self.response_factory)
         self.anomaly_scorer = AnomalyModelScorer(self.response_factory)
         self.failure_scorer = FailureModelScorer(self.response_factory)
@@ -50,8 +52,10 @@ class InferenceService:
             return self.response_factory.model_unavailable_response(request, model, str(exc))
 
         artifact = runtime.artifact
-        self.model_resolver.apply_runtime_metadata(model, artifact, runtime.model_type)
-        if model["modelType"] == "trained_failure_prediction":
+        model = self.model_resolver.apply_runtime_metadata(
+            model, runtime.metadata, runtime.model_type
+        )
+        if model.model_type == "trained_failure_prediction":
             return self.failure_scorer.predict(
                 request, model, artifact, runtime.pipeline, metric_values
             )

@@ -1,9 +1,9 @@
 import hashlib
 import json
-from typing import Any
 
 from app.schemas.inference import InferenceRequest, InferenceResponse
 from app.services.model_registry_service import MODEL_NAME, MODEL_STATUS, MODEL_TYPE, MODEL_VERSION
+from app.services.runtime_metadata import ModelIdentity
 
 
 class InferenceResponseFactory:
@@ -106,16 +106,16 @@ class InferenceResponseFactory:
     def model_unavailable_response(
         self,
         request: InferenceRequest,
-        model: dict[str, Any],
+        model: ModelIdentity,
         reason: str,
     ) -> InferenceResponse:
         return InferenceResponse(
             deviceId=request.device_id,
-            modelVersionId=model.get("modelVersionId"),
-            modelName=model["name"],
-            modelVersion=model["version"],
-            modelType=model["modelType"],
-            modelStatus=model["status"],
+            modelVersionId=model.model_version_id,
+            modelName=model.name,
+            modelVersion=model.version,
+            modelType=model.model_type,
+            modelStatus=model.status,
             predictionStatus="MODEL_UNAVAILABLE",
             anomalyScore=0.0,
             degradationScore=0.0,
@@ -130,15 +130,15 @@ class InferenceResponseFactory:
         )
 
     def model_incompatible_response(
-        self, request: InferenceRequest, model: dict[str, Any]
+        self, request: InferenceRequest, model: ModelIdentity
     ) -> InferenceResponse:
         return InferenceResponse(
             deviceId=request.device_id,
-            modelVersionId=model.get("modelVersionId"),
-            modelName=model["name"],
-            modelVersion=model["version"],
-            modelType=model["modelType"],
-            modelStatus=model["status"],
+            modelVersionId=model.model_version_id,
+            modelName=model.name,
+            modelVersion=model.version,
+            modelType=model.model_type,
+            modelStatus=model.status,
             predictionStatus="MODEL_INCOMPATIBLE",
             anomalyScore=0.0,
             degradationScore=0.0,

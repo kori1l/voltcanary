@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, sessionIdentityRevision } from "../api/client";
 
@@ -14,19 +16,18 @@ export interface CommandOutcome {
 }
 export function commandGuidance(error: unknown) {
   const status = error instanceof ApiError ? error.status : 0;
-  if (status === 401)
-    return "Your session changed or expired. Sign in and review the current task.";
-  if (status === 403) return "Access denied. Check your permissions for this resource.";
+  if (status === 401) return t("components.yourSessionChangedOrExpiredSignInAndReview");
+  if (status === 403) return t("components.accessDeniedCheckYourPermissionsForThisResource");
   if ([400, 422].includes(status))
-    return "The server rejected these values. Review the form fields before submitting.";
-  if (status === 409)
-    return "The resource changed or has blocking dependencies. Refresh and review its current state.";
-  if (status === 429) return "Too many requests. Wait before trying again.";
+    return t("components.theServerRejectedTheseValuesReviewTheFormFields");
+  if (status === 409) return t("components.theResourceChangedOrHasBlockingDependenciesRefreshAnd");
+  if (status === 429) return t("components.tooManyRequestsWaitBeforeTryingAgain");
   if (status >= 500)
     return "A required service is unavailable. Refresh the records before trying another command.";
-  return "The response was not confirmed. Refresh and review existing records before another command.";
+  return t("components.theResponseWasNotConfirmedRefreshAndReviewExisting");
 }
 export function useEntityCommands() {
+  const { t } = useTranslation();
   const [outcomes, setOutcomes] = useState<Record<string, CommandOutcome>>({});
   const locked = useRef(new Set<string>());
   const reads = useRef(new Map<string, () => Promise<unknown>>());
@@ -47,7 +48,7 @@ export function useEntityCommands() {
     const identity = sessionIdentityRevision();
     try {
       const result = await refresh();
-      if (result === false || result === null) throw new Error("Unavailable read");
+      if (result === false || result === null) throw new Error(t("components.unavailableRead"));
       if (active.current && identity === sessionIdentityRevision())
         setOutcomes((current) =>
           current[key]
@@ -62,8 +63,7 @@ export function useEntityCommands() {
                 ...current,
                 [key]: {
                   ...current[key],
-                  refreshError:
-                    "Records unavailable. Retry this read; the command will not be repeated.",
+                  refreshError: t("components.recordsUnavailableRetryThisReadTheCommandWillNot"),
                 },
               }
             : current,
@@ -104,7 +104,7 @@ export function useEntityCommands() {
         reads.current.set(key, options.refresh);
         try {
           const read = await options.refresh();
-          if (read === false || read === null) throw new Error("Unavailable read");
+          if (read === false || read === null) throw new Error(t("components.unavailableRead"));
         } catch {
           outcome = {
             ...outcome,
@@ -156,7 +156,7 @@ export function useEntityCommands() {
             ...current,
             [key]: {
               ...current[key],
-              label: "Existing record confirmed",
+              label: t("components.existingRecordConfirmed"),
               phase: "committed",
               result,
               error: undefined,

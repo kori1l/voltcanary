@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.voltcanary.aiagent.domain.DashboardTaskState;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -16,17 +17,51 @@ class DashboardTaskStateTest {
         var initial = initial();
         UUID oldReview = UUID.randomUUID();
         var snapshot = initial
-            .begin(UUID.randomUUID(), "Создай карту")
-            .confirmName("Первое имя", DashboardTaskState.Provenance.USER_EXPLICIT)
+            .begin(
+                UUID.randomUUID(),
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskStateTest.sample1"
+                )
+            )
+            .confirmName(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskStateTest.sample2"
+                ),
+                DashboardTaskState.Provenance.USER_EXPLICIT
+            )
             .finish(oldReview, true, null);
         var changed = snapshot
-            .begin(UUID.randomUUID(), "Назови Второе имя")
-            .confirmName("Второе имя", DashboardTaskState.Provenance.USER_EXPLICIT)
+            .begin(
+                UUID.randomUUID(),
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskStateTest.sample3"
+                )
+            )
+            .confirmName(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskStateTest.sample4"
+                ),
+                DashboardTaskState.Provenance.USER_EXPLICIT
+            )
             .finish(null, false, "PROVIDER_FAILURE");
-        var restoring = changed.begin(UUID.randomUUID(), "Верни предыдущий вариант");
+        var restoring = changed.begin(
+            UUID.randomUUID(),
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "DashboardTaskStateTest.sample5")
+        );
         UUID restoredReview = UUID.randomUUID();
         var restored = restoring
-            .restoreTo(snapshot, "Первое имя", snapshot.selection())
+            .restoreTo(
+                snapshot,
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskStateTest.sample6"
+                ),
+                snapshot.selection()
+            )
             .finish(restoredReview, true, null);
         assertThat(restored.name()).isEqualTo(snapshot.name());
         assertThat(restored.originalRequest()).isEqualTo(initial.originalRequest());
@@ -42,10 +77,20 @@ class DashboardTaskStateTest {
 
     @Test
     void evenAnExistingReviewCannotRestoreAnotherTasksFacts() {
-        var current = initial().begin(UUID.randomUUID(), "Верни вариант");
+        var current = initial().begin(
+            UUID.randomUUID(),
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "DashboardTaskStateTest.sample7")
+        );
         var other = initial();
         assertThatThrownBy(() ->
-            current.restoreTo(other, "Чужое имя", other.selection())
+            current.restoreTo(
+                other,
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskStateTest.sample8"
+                ),
+                other.selection()
+            )
         ).isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -107,7 +152,7 @@ class DashboardTaskStateTest {
             UUID.randomUUID(),
             UUID.randomUUID(),
             0,
-            "Создай карту и скорость",
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "DashboardTaskStateTest.sample9"),
             null,
             new DashboardTaskState.Selection(List.of(), null, null, null, null),
             null,

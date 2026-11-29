@@ -15,9 +15,9 @@ Read these sources before changing local operations behavior:
 - `README.md`
 - `.env.example`
 - `docker-compose.yml`
-- `docs/operations/k8s-local.md`
-- `docs/architecture/06-kubernetes-deployment.md`
-- `docs/architecture/07-observability.md`
+- `docs/current/operations/k8s-local.md`
+- `docs/current/architecture/06-kubernetes-deployment.md`
+- `docs/current/architecture/07-observability.md`
 - `deploy/k8s/`, `deploy/helm/`, `scripts/`
 
 ## Compose
@@ -51,16 +51,19 @@ Default local ports:
 For Docker Desktop Kubernetes:
 
 ```powershell
-kubectl apply -k deploy/k8s/overlays/local
+pwsh -NoProfile -File scripts/render-local-k8s.ps1 | kubectl apply -f -
 kubectl get deploy,hpa,pdb,pods -n voltcanary
 kubectl -n voltcanary port-forward svc/frontend 3000:3000
 kubectl -n voltcanary port-forward svc/api-gateway 8080:8080
 ```
 
-Keep local manifests aligned with `docs/operations/k8s-local.md` and Helm values when a
+Keep local manifests aligned with `docs/current/operations/k8s-local.md` and Helm values when a
 behavior is shared.
 
 ## Diagnostics
+
+For repository quality-script changes, run `npm run quality-tools:test` and the
+affected guardrail (`npm run structure:check` or `npm run architecture:check`).
 
 Check health endpoints before deeper debugging:
 

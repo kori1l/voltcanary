@@ -3,6 +3,8 @@ package com.voltcanary.analytics.dto;
 import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlModelStatus;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public record MlModelVersionDto(
@@ -20,9 +22,9 @@ public record MlModelVersionDto(
     String artifactManifestUri,
     String artifactHash,
     Long artifactSizeBytes,
-    String compatibleDeviceTypesJson,
-    String supportedMetricsJson,
-    String evaluationMetricsJson,
+    List<String> compatibleDeviceTypes,
+    List<String> supportedMetrics,
+    Map<String, Object> evaluationMetrics,
     String modelOrigin,
     boolean demoModel,
     boolean systemHeuristic,
@@ -30,4 +32,12 @@ public record MlModelVersionDto(
     Instant approvedAt,
     Instant createdAt,
     UUID trainingRunId
-) {}
+) {
+    public MlModelVersionDto {
+        compatibleDeviceTypes = List.copyOf(compatibleDeviceTypes);
+        supportedMetrics = List.copyOf(supportedMetrics);
+        evaluationMetrics = java.util.Collections.unmodifiableMap(
+            new java.util.LinkedHashMap<>(evaluationMetrics)
+        );
+    }
+}

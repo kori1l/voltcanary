@@ -1,6 +1,8 @@
+import { Trans, useTranslation } from "react-i18next";
 export function TimeDisplay({ value }: { value: string | null | undefined }) {
+  const { t } = useTranslation();
   const parsed = value ? new Date(value) : null;
-  if (!parsed || Number.isNaN(parsed.getTime())) return <span>Unknown time</span>;
+  if (!parsed || Number.isNaN(parsed.getTime())) return <span>{t("components.unknownTime")}</span>;
   return (
     <time dateTime={parsed.toISOString()} title={parsed.toISOString()}>
       {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
@@ -11,9 +13,13 @@ export function TimeDisplay({ value }: { value: string | null | undefined }) {
 }
 
 export function TimezoneNote() {
+  useTranslation();
   return (
     <small className="field-hint">
-      Times in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Locale affects formatting only.
+      <Trans
+        i18nKey="components.timesInLocaleAffectsFormattingOnly"
+        values={{ value0: Intl.DateTimeFormat().resolvedOptions().timeZone }}
+      />
     </small>
   );
 }

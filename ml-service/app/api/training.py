@@ -1,19 +1,22 @@
-from fastapi import APIRouter, HTTPException
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.runtime import MlRuntime, runtime_for
 from app.schemas.training import TrainingRequest, TrainingRunResponse
 from app.services.artifact_providers import ArtifactConflictError
 from app.services.training_coordinator import IdempotencyConflictError
 from app.services.training_execution_lock import TrainingBusyError
-from app.services.training_service import TrainingService
 
 router = APIRouter(tags=["training"])
-training_service = TrainingService()
 
 
 @router.post("/train")
-def train_model(request: TrainingRequest) -> TrainingRunResponse:
+def train_model(
+    request: TrainingRequest, runtime: Annotated[MlRuntime, Depends(runtime_for)]
+) -> TrainingRunResponse:
     try:
-        return training_service.start_training(request)
+        return runtime.training.start_training(request)
     except (IdempotencyConflictError, ArtifactConflictError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except TrainingBusyError as exc:
@@ -21,5 +24,7 @@ def train_model(request: TrainingRequest) -> TrainingRunResponse:
 
 
 @router.get("/runs/{run_id}")
-def get_training_run(run_id: str) -> TrainingRunResponse:
-    return training_service.get_run(run_id)
+def get_training_run(
+    run_id: str, runtime: Annotated[MlRuntime, Depends(runtime_for)]
+) -> TrainingRunResponse:
+    return runtime.training.get_run(run_id)

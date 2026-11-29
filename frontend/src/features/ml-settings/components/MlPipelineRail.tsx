@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { DatasetPipelineStep } from "../../../features/ml-datasets/model/datasetWorkbench.types";
 
 import { WorkflowMode } from "../model/mlConsolePresentation";
@@ -7,28 +8,34 @@ export function WorkflowPipelineRail(props: {
   steps: DatasetPipelineStep[];
   onStep: (id: string) => void;
 }) {
+  const { t } = useTranslation();
   return (
-    <section className="ml-pipeline-rail" aria-label="ML lifecycle pipeline">
-      <div className="ml-pipeline-mode" role="group" aria-label="Workflow mode">
+    <section className="ml-pipeline-rail" aria-label={t("features.mlLifecyclePipeline")}>
+      <div className="ml-pipeline-mode" role="group" aria-label={t("features.workflowMode")}>
         <button
           className={props.mode === "ANOMALY_DETECTION" ? "ml-pipeline-mode-active" : ""}
           onClick={() => props.onModeChange("ANOMALY_DETECTION")}
           type="button"
         >
-          Anomaly detection
+          {t("features.anomalyDetection")}
         </button>
         <button
           className={props.mode === "FAILURE_PREDICTION" ? "ml-pipeline-mode-active" : ""}
           onClick={() => props.onModeChange("FAILURE_PREDICTION")}
           type="button"
         >
-          Failure prediction
+          {t("design.failurePrediction")}
         </button>
       </div>
       <details>
         <summary>
-          Pipeline prerequisites · {props.steps.filter((step) => step.status === "ready").length} /{" "}
-          {props.steps.length} ready
+          <Trans
+            i18nKey="features.pipelinePrerequisitesReady"
+            values={{
+              value0: props.steps.filter((step) => step.status === "ready").length,
+              value1: props.steps.length,
+            }}
+          />
         </summary>
         <ol className="ml-pipeline-steps">
           {props.steps.map((step) => (
@@ -38,12 +45,12 @@ export function WorkflowPipelineRail(props: {
               <small>{step.detail}</small>
               <button type="button" className="ghost-button" onClick={() => props.onStep(step.id)}>
                 {["queued", "running"].includes(step.status)
-                  ? "Review progress"
+                  ? t("features.reviewProgress")
                   : ["unavailable", "loading", "stale"].includes(step.status)
-                    ? "Verify"
+                    ? t("features.verify")
                     : step.status === "ready"
-                      ? "Review"
-                      : "Resolve prerequisite"}{" "}
+                      ? t("features.review")
+                      : t("features.resolvePrerequisite")}{" "}
                 {step.label}
               </button>
             </li>

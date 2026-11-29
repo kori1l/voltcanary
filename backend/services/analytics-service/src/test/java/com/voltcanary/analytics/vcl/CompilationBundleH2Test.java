@@ -2,9 +2,7 @@ package com.voltcanary.analytics.vcl;
 
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 class CompilationBundleH2Test extends BundleStoreContract {
 
@@ -16,9 +14,7 @@ class CompilationBundleH2Test extends BundleStoreContract {
 
     @BeforeAll
     static void migrate() {
-        new ResourceDatabasePopulator(
-            new ClassPathResource("db/migration/V034__vcl_compilation_bundles.sql")
-        ).execute(SOURCE);
+        com.voltcanary.common.test.OwnerMigrationChain.apply(SOURCE, "vcl_");
     }
 
     @Override

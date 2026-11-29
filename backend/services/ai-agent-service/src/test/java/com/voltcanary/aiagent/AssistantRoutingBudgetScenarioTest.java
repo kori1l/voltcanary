@@ -22,6 +22,7 @@ import com.voltcanary.aiagent.orchestration.routing.ProviderProposalNormalizer;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -43,10 +44,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 class AssistantRoutingBudgetScenarioTest {
 
     private static final Instant NOW = Instant.parse("2026-10-26T12:00:00Z");
-    private static final String BODY =
-        "{\"message\":\"второй\",\"dialogue\":\"actual question and choices\",\"instructions\":\"server\",\"schema\":{}}";
-    private static final String RESPONSE =
-        "{\"version\":\"assistant-v2\",\"kind\":\"step.response\",\"outcome\":\"REPLAN_REQUIRED\",\"explanation\":\"Новое намерение\"}";
+    private static final String BODY = LanguageFixtures.text(
+        "ai-agent-service-ru-fixtures",
+        "AssistantRoutingBudgetScenarioTest.sample1"
+    );
+    private static final String RESPONSE = LanguageFixtures.text(
+        "ai-agent-service-ru-fixtures",
+        "AssistantRoutingBudgetScenarioTest.sample2"
+    );
     private final ObjectMapper mapper = new ObjectMapper();
     private final ProtocolValidator validator = new ProtocolValidator(mapper);
     private final ModelRouting.Size size = ModelRouting.estimate(BODY, 100, 64);

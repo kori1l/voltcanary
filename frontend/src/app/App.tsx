@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+import { useTranslation } from "react-i18next";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useSyncExternalStore, type ReactElement } from "react";
 import { RouteDelivery } from "./RouteDelivery";
@@ -45,6 +47,7 @@ const loadWorkspaces = () =>
   }));
 
 export function RequireAuth({ children }: { children: ReactElement }) {
+  useTranslation();
   const status = useSyncExternalStore(subscribeSession, sessionStatus);
   const location = useLocation();
   const query = new URLSearchParams({
@@ -55,6 +58,7 @@ export function RequireAuth({ children }: { children: ReactElement }) {
 }
 
 export function App() {
+  useTranslation();
   return <Routes>{appRouteElements()}</Routes>;
 }
 export function appRouteElements() {
@@ -68,61 +72,84 @@ export function appRouteElements() {
       <Route
         element={
           <RequireAuth>
-            <RouteDelivery load={loadLayout} label="console" />
+            <RouteDelivery load={loadLayout} label={t("app.console")} />
           </RequireAuth>
         }
       >
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route
           path="/dashboard"
-          element={<RouteDelivery load={loadDashboard} label="dashboard" />}
+          element={<RouteDelivery load={loadDashboard} label={t("app.dashboard")} />}
         />
         <Route
           path="/dashboards"
-          element={<RouteDelivery load={loadDashboards} label="my dashboards" />}
+          element={<RouteDelivery load={loadDashboards} label={t("app.myDashboards")} />}
         />
         <Route
           path="/dashboards/:dashboardId"
-          element={<RouteDelivery load={loadPersonalDashboard} label="personal dashboard" />}
+          element={
+            <RouteDelivery load={loadPersonalDashboard} label={t("app.personalDashboard")} />
+          }
         />
         <Route
           path="/dashboards/:dashboardId/edit"
-          element={<RouteDelivery load={loadPersonalDashboard} label="dashboard editor" />}
+          element={<RouteDelivery load={loadPersonalDashboard} label={t("app.dashboardEditor")} />}
         />
-        <Route path="/devices" element={<RouteDelivery load={loadDevices} label="devices" />} />
-        <Route path="/data" element={<RouteDelivery load={loadDataTables} label="data tables" />} />
-        <Route path="/vehicles" element={<RouteDelivery load={loadVehicles} label="vehicles" />} />
+        <Route
+          path="/devices"
+          element={<RouteDelivery load={loadDevices} label={t("app.devices")} />}
+        />
+        <Route
+          path="/data"
+          element={<RouteDelivery load={loadDataTables} label={t("app.dataTables")} />}
+        />
+        <Route
+          path="/vehicles"
+          element={<RouteDelivery load={loadVehicles} label={t("app.vehicles")} />}
+        />
         <Route
           path="/maintenance"
-          element={<RouteDelivery load={loadMaintenance} label="maintenance" />}
+          element={<RouteDelivery load={loadMaintenance} label={t("app.maintenance")} />}
         />
         <Route
           path="/devices/deletions"
-          element={<RouteDelivery load={loadDeviceDeletions} label="deleted devices" />}
+          element={<RouteDelivery load={loadDeviceDeletions} label={t("app.deletedDevices")} />}
         />
         <Route
           path="/devices/:deviceId"
-          element={<RouteDelivery load={loadDevice} label="device details" />}
+          element={<RouteDelivery load={loadDevice} label={t("app.deviceDetails")} />}
         />
         <Route
           path="/devices/:deviceId/variables"
-          element={<RouteDelivery load={loadDeviceVariables} label="device variables" />}
+          element={<RouteDelivery load={loadDeviceVariables} label={t("app.deviceVariables")} />}
         />
-        <Route path="/alerts" element={<RouteDelivery load={loadAlerts} label="alerts" />} />
-        <Route path="/settings" element={<RouteDelivery load={loadSettings} label="settings" />} />
-        <Route path="/settings/ml" element={<RouteDelivery load={loadMl} label="ML workspace" />} />
-        <Route path="/ai-agent" element={<RouteDelivery load={loadAi} label="AI agent" />} />
+        <Route
+          path="/alerts"
+          element={<RouteDelivery load={loadAlerts} label={t("app.alerts")} />}
+        />
+        <Route
+          path="/settings"
+          element={<RouteDelivery load={loadSettings} label={t("app.settings")} />}
+        />
+        <Route
+          path="/settings/ml"
+          element={<RouteDelivery load={loadMl} label={t("app.mlWorkspace")} />}
+        />
+        <Route
+          path="/ai-agent"
+          element={<RouteDelivery load={loadAi} label={t("app.aiAgent")} />}
+        />
         <Route
           path="/ai-agent/settings"
-          element={<RouteDelivery load={loadAiSettings} label="AI settings" />}
+          element={<RouteDelivery load={loadAiSettings} label={t("app.aiSettings")} />}
         />
         <Route
           path="/account"
-          element={<RouteDelivery load={loadAccount} label="administration" />}
+          element={<RouteDelivery load={loadAccount} label={t("app.administration")} />}
         />
         <Route
           path="/workspaces"
-          element={<RouteDelivery load={loadWorkspaces} label="workspaces" />}
+          element={<RouteDelivery load={loadWorkspaces} label={t("app.workspaces")} />}
         />
       </Route>
       <Route

@@ -9,6 +9,7 @@ import com.voltcanary.analytics.vcl.KeyedStateStore.Key;
 import com.voltcanary.analytics.vcl.KeyedStateStore.State;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Transition;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore;
+import com.voltcanary.common.test.LanguageFixtures;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -792,7 +793,16 @@ abstract class KeyedStateContract {
         )) {
             assertThrows(VclException.class, () -> State.parse(invalid));
         }
-        code("KEY_STATE_LIMIT", () -> State.parse("{\"x\":\"" + "Ж".repeat(40000) + "\"}"));
+        code("KEY_STATE_LIMIT", () ->
+            State.parse(
+                "{\"x\":\"" +
+                    LanguageFixtures.text(
+                        "analytics-service-ru-fixtures",
+                        "KeyedStateContract.sample1"
+                    ).repeat(40000) +
+                    "\"}"
+            )
+        );
     }
 
     private void expire(Key key) {

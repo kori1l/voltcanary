@@ -1,3 +1,4 @@
+import { t } from "../../../i18n";
 import { DEFAULT_THRESHOLDS, STALE_AFTER_MS } from "./telemetry.constants";
 import {
   DeviceHealth,
@@ -97,8 +98,11 @@ export function detectTelemetryEvents(
         type: "data_gap",
         severity: "warning",
         metricKey: metric.key,
-        title: "Data gap",
-        description: `No ${metric.name.toLowerCase()} samples for ${Math.round((timestamp - previousTimestamp) / 60000)} minutes.`,
+        title: t("features.dataGap"),
+        description: t("features.noValueSamplesForValueMinutes", {
+          value0: metric.name.toLowerCase(),
+          value1: Math.round((timestamp - previousTimestamp) / 60000),
+        }),
       });
     }
     previousTimestamp = timestamp;
@@ -115,7 +119,9 @@ export function detectTelemetryEvents(
         severity,
         metricKey: metric.key,
         title: `${metric.name} ${severity === "critical" ? "critical" : "warning"}`,
-        description: `${formatMetricValue(sample.value, metric.unit)} is outside the expected range.`,
+        description: t("features.valueIsOutsideTheExpectedRange", {
+          value0: formatMetricValue(sample.value, metric.unit),
+        }),
         value: sample.value,
         threshold:
           threshold?.criticalMax ??
@@ -133,7 +139,9 @@ export function detectTelemetryEvents(
         severity: "warning",
         metricKey: metric.key,
         title: `${metric.name} spike`,
-        description: `${formatMetricValue(sample.value, metric.unit)} exceeded spike threshold.`,
+        description: t("features.valueExceededSpikeThreshold", {
+          value0: formatMetricValue(sample.value, metric.unit),
+        }),
         value: sample.value,
         threshold: spikeThreshold,
       });
@@ -179,7 +187,7 @@ export function determineDeviceHealth(
   if (metrics.length === 0) {
     return {
       status: "no_data",
-      reason: "No telemetry samples are available for the selected range.",
+      reason: t("features.noTelemetrySamplesAreAvailableForTheSelectedRange"),
       lastSampleAt,
       dataQuality: "unknown",
       activeAlertsCount: 0,
@@ -211,13 +219,18 @@ export function metricConclusion(
   status: MetricStatus,
   statistics: MetricStatistics,
 ) {
-  if (status === "no_data") return `${metric.name} has no samples in this range.`;
-  if (status === "stale") return `${metric.name} data is stale.`;
-  if (status === "critical") return `${metric.name} reached a critical value.`;
-  if (status === "warning") return `${metric.name} needs attention.`;
-  if (metric.key === "voltageV") return "Voltage is stable.";
-  if (metric.key === "activePowerW") return "Power draw is within the expected range.";
-  return `${metric.name} looks normal. Latest value is ${formatMetricValue(statistics.latest, metric.unit)}.`;
+  if (status === "no_data")
+    return t("features.valueHasNoSamplesInThisRange", { value0: metric.name });
+  if (status === "stale") return t("features.valueDataIsStale", { value0: metric.name });
+  if (status === "critical")
+    return t("features.valueReachedACriticalValue", { value0: metric.name });
+  if (status === "warning") return t("features.valueNeedsAttention", { value0: metric.name });
+  if (metric.key === "voltageV") return t("features.voltageIsStable");
+  if (metric.key === "activePowerW") return t("features.powerDrawIsWithinTheExpectedRange");
+  return t("features.valueLooksNormalLatestValueIsValue", {
+    value0: metric.name,
+    value1: formatMetricValue(statistics.latest, metric.unit),
+  });
 }
 
 export function analyzeRelatedSignals(
@@ -235,9 +248,9 @@ export function analyzeRelatedSignals(
         metricKey: metric.definition.key,
         name: metric.definition.name,
         correlation: "unknown",
-        note: "Select an event to compare related signals.",
+        note: t("features.selectAnEventToCompareRelatedSignals"),
       })),
-      summary: "Select an event from the timeline to see related signal analysis.",
+      summary: t("features.selectAnEventFromTheTimelineToSeeRelated"),
     };
   }
 
@@ -250,7 +263,10 @@ export function analyzeRelatedSignals(
         metricKey: metric.definition.key,
         name: metric.definition.name,
         correlation: change,
-        note: `${metric.definition.name} ${change === "unknown" ? "has insufficient data" : change} around the event.`,
+        note: t("features.valueValueAroundTheEvent", {
+          value0: metric.definition.name,
+          value1: change === "unknown" ? "has insufficient data" : change,
+        }),
       };
     });
 
@@ -276,9 +292,9 @@ export function analyzeRelatedSignals(
   ) {
     return {
       relatedSignals,
-      summary: "Power increased together with current while voltage stayed stable.",
-      possibleCause: "Likely load increase, not power supply instability.",
-      recommendedAction: "Check the connected load or power-consuming component.",
+      summary: t("features.powerIncreasedTogetherWithCurrentWhileVoltageStayedStable"),
+      possibleCause: t("features.likelyLoadIncreaseNotPowerSupplyInstability"),
+      recommendedAction: t("features.checkTheConnectedLoadOrPowerConsumingComponent"),
     };
   }
   if (
@@ -288,24 +304,24 @@ export function analyzeRelatedSignals(
   ) {
     return {
       relatedSignals,
-      summary: "Voltage changed around the event and may have affected other metrics.",
-      possibleCause: "Possible power supply instability.",
-      recommendedAction: "Inspect the supply line and device power conditions.",
+      summary: t("features.voltageChangedAroundTheEventAndMayHaveAffected"),
+      possibleCause: t("features.possiblePowerSupplyInstability"),
+      recommendedAction: t("features.inspectTheSupplyLineAndDevicePowerConditions"),
     };
   }
   if (signalDropped || event.type === "data_gap") {
     return {
       relatedSignals,
       summary: "Connectivity-related signals degraded around the event.",
-      possibleCause: "Possible network or signal quality issue.",
-      recommendedAction: "Check device connectivity and signal strength.",
+      possibleCause: t("features.possibleNetworkOrSignalQualityIssue"),
+      recommendedAction: t("features.checkDeviceConnectivityAndSignalStrength"),
     };
   }
   return {
     relatedSignals,
-    summary: `${event.title} appears isolated in the selected range.`,
-    possibleCause: "No strong related signal pattern was detected.",
-    recommendedAction: "Monitor the device and inspect the metric if this repeats.",
+    summary: t("features.valueAppearsIsolatedInTheSelectedRange", { value0: event.title }),
+    possibleCause: t("features.noStrongRelatedSignalPatternWasDetected"),
+    recommendedAction: t("features.monitorTheDeviceAndInspectTheMetricIfThis"),
   };
 }
 
@@ -354,10 +370,12 @@ function compactEvents(events: TelemetryEvent[]) {
 }
 
 function statusReason(metric: TelemetryMetricOverview) {
-  if (metric.status === "normal") return "All selected metrics are within expected ranges.";
-  if (metric.status === "stale") return `${metric.definition.name} telemetry is stale.`;
+  if (metric.status === "normal")
+    return t("features.allSelectedMetricsAreWithinExpectedRangesundefined");
+  if (metric.status === "stale")
+    return t("features.valueTelemetryIsStale", { value0: metric.definition.name });
   if (metric.status === "no_data")
-    return `${metric.definition.name} has no data in the selected range.`;
+    return t("features.valueHasNoDataInTheSelectedRange", { value0: metric.definition.name });
   return `${metric.definition.name} is ${metric.status}.`;
 }
 

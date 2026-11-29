@@ -1,9 +1,11 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { acknowledgeAlert, AlertResponse, listAlerts, resolveAlert } from "../../alerts/alertsApi";
 import { useActionConfirmation } from "../../components/useActionConfirmation";
 import { useSectionResource } from "../../components/useSectionResource";
 
 export function useDeviceAlertsWorkspace(deviceId: string | undefined) {
+  const { t } = useTranslation();
   const confirmation = useActionConfirmation();
   const resource = useSectionResource<AlertResponse[]>(deviceId);
   const deviceAlerts = resource.data ?? [];
@@ -43,9 +45,9 @@ export function useDeviceAlertsWorkspace(deviceId: string | undefined) {
         await acknowledgeAlert(alertId);
       } else {
         const reason = await confirmation.confirm({
-          title: "Resolve alert",
+          title: t("devices.resolveAlert"),
           object: deviceAlerts.find((alert) => alert.id === alertId)?.title ?? alertId,
-          impact: "The incident will be marked resolved. Its history will retain this reason.",
+          impact: t("devices.theIncidentWillBeMarkedResolvedItsHistoryWill"),
           reasonRequired: true,
         });
         if (reason === null) {
@@ -55,7 +57,9 @@ export function useDeviceAlertsWorkspace(deviceId: string | undefined) {
       }
       await loadDeviceAlerts(deviceId);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Failed to update alert");
+      setError(
+        requestError instanceof Error ? requestError.message : t("devices.failedToUpdateAlert"),
+      );
     }
   }
 

@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { listDataSources, type DataSource } from "../../../devices/devicesApi";
 import {
@@ -18,6 +19,7 @@ export function OperationalFactsSetup({
   accountId?: string;
   workspaceId?: string;
 }) {
+  const { t } = useTranslation();
   const [sources, setSources] = useState<DataSource[]>([]),
     [source, setSource] = useState(""),
     [sourceEvent, setSourceEvent] = useState("");
@@ -95,7 +97,7 @@ export function OperationalFactsSetup({
         if (active) setSources(s);
       })
       .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : "Sources unavailable");
+        if (active) setError(e instanceof Error ? e.message : t("features.sourcesUnavailable"));
       });
     return () => {
       active = false;
@@ -144,10 +146,10 @@ export function OperationalFactsSetup({
           accountId,
           workspaceId,
         );
-      setMessage(schedule ? "Schedule revision saved" : "Confirmed fact saved");
+      setMessage(schedule ? t("features.scheduleRevisionSaved") : t("features.confirmedFactSaved"));
       setReviewed(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Operational fact save failed");
+      setError(e instanceof Error ? e.message : t("features.operationalFactSaveFailed"));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -155,20 +157,20 @@ export function OperationalFactsSetup({
   }
   return (
     <details>
-      <summary>Confirmed operations and schedule</summary>
+      <summary>{t("features.confirmedOperationsAndSchedule")}</summary>
       <fieldset disabled={busy}>
         <button
           type="button"
           onClick={() =>
             void loadHistory().catch((e) =>
-              setError(e instanceof Error ? e.message : "History unavailable"),
+              setError(e instanceof Error ? e.message : t("features.historyUnavailable")),
             )
           }
         >
-          Load recent facts and schedule revisions
+          {t("features.loadRecentFactsAndScheduleRevisions")}
         </button>
         <label>
-          Fact revision
+          {t("features.factRevision")}{" "}
           <select
             value={factRevision?.eventId ?? ""}
             onChange={(e) => {
@@ -186,22 +188,22 @@ export function OperationalFactsSetup({
               }
             }}
           >
-            <option value="">New fact</option>
+            <option value="">{t("features.newFact")}</option>
             {facts.map((f) => (
               <option key={f.eventId} value={f.eventId!}>
-                {f.kind} {f.startAt} v{f.version}
+                <Trans
+                  i18nKey="features.v5"
+                  values={{ value0: f.kind, value1: f.startAt, value2: f.version }}
+                />
               </option>
             ))}
           </select>
         </label>
-        <p>
-          Record confirmed source facts. Power peaks and telemetry gaps do not create cycles or
-          downtime.
-        </p>
+        <p>{t("features.recordConfirmedSourceFactsPowerPeaksAndTelemetryGapsDo")}</p>
         <label>
-          Source
+          {t("devices.source")}{" "}
           <select value={source} onChange={(e) => setSource(e.target.value)}>
-            <option value="">Registered source</option>
+            <option value="">{t("features.registeredSource")}</option>
             {sources.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.externalId}
@@ -210,7 +212,7 @@ export function OperationalFactsSetup({
           </select>
         </label>
         <label>
-          Source event identity
+          {t("features.sourceEventIdentity")}{" "}
           <input
             maxLength={160}
             value={sourceEvent}
@@ -218,7 +220,7 @@ export function OperationalFactsSetup({
           />
         </label>
         <label>
-          Fact
+          {t("features.fact")}{" "}
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
             {["CYCLE", "DOWNTIME", "PLANNED_DOWNTIME", "OBSERVATION"].map((k) => (
               <option key={k}>{k}</option>
@@ -226,7 +228,7 @@ export function OperationalFactsSetup({
           </select>
         </label>
         <label>
-          Completeness
+          {t("features.completeness")}{" "}
           <select value={completeness} onChange={(e) => setCompleteness(e.target.value)}>
             {["COMPLETED", "ABORTED", "INCOMPLETE"].map((k) => (
               <option key={k}>{k}</option>
@@ -234,15 +236,15 @@ export function OperationalFactsSetup({
           </select>
         </label>
         <label>
-          Starts (UTC)
+          {t("features.startsUtc")}
           <input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
         </label>
         <label>
-          Ends (UTC, leave blank if incomplete)
+          {t("features.endsUtcLeaveBlankIfIncomplete")}
           <input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
         </label>
         <label>
-          Reason
+          {t("components.reason")}{" "}
           <input maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
         <label>
@@ -250,8 +252,8 @@ export function OperationalFactsSetup({
             type="checkbox"
             checked={reviewed}
             onChange={(e) => setReviewed(e.target.checked)}
-          />
-          I reviewed the confirmed fact or schedule
+          />{" "}
+          {t("features.iReviewedTheConfirmedFactOrSchedule")}
         </label>
         <button
           type="button"
@@ -266,12 +268,12 @@ export function OperationalFactsSetup({
           }
           onClick={() => void save()}
         >
-          Save confirmed fact
+          {t("features.saveConfirmedFact")}
         </button>
         <details>
-          <summary>Operating schedule</summary>
+          <summary>{t("features.operatingSchedule")}</summary>
           <label>
-            Schedule revision
+            {t("features.scheduleRevision")}{" "}
             <select
               value={scheduleRevision?.scheduleId ?? ""}
               onChange={(e) => {
@@ -295,7 +297,7 @@ export function OperationalFactsSetup({
                 }
               }}
             >
-              <option value="">New schedule</option>
+              <option value="">{t("features.newSchedule")}</option>
               {[...new Set(schedules.map((s) => s.scheduleId))].map((id) => (
                 <option key={id} value={id!}>
                   {id}
@@ -304,7 +306,7 @@ export function OperationalFactsSetup({
             </select>
           </label>
           <label>
-            Weekday
+            {t("features.weekday")}{" "}
             <select value={day} onChange={(e) => setDay(Number(e.target.value))}>
               {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(
                 (d, i) => (
@@ -316,15 +318,15 @@ export function OperationalFactsSetup({
             </select>
           </label>
           <label>
-            Local start
+            {t("features.localStart")}{" "}
             <input type="time" value={slotFrom} onChange={(e) => setSlotFrom(e.target.value)} />
           </label>
           <label>
-            Local end
+            {t("features.localEnd")}{" "}
             <input type="time" value={slotTo} onChange={(e) => setSlotTo(e.target.value)} />
           </label>
           <label>
-            Effective from (UTC)
+            {t("features.effectiveFromUtc")}
             <input
               type="datetime-local"
               value={scheduleFrom}
@@ -332,7 +334,7 @@ export function OperationalFactsSetup({
             />
           </label>
           <label>
-            Effective to (UTC)
+            {t("features.effectiveToUtc")}
             <input
               type="datetime-local"
               value={scheduleTo}
@@ -340,11 +342,11 @@ export function OperationalFactsSetup({
             />
           </label>
           <label>
-            Holidays (YYYY-MM-DD, comma separated)
+            {t("features.holidaysYyyyMmDdCommaSeparated")}
             <input value={holidays} onChange={(e) => setHolidays(e.target.value)} />
           </label>
           <label>
-            Schedule timezone
+            {t("features.scheduleTimezone")}{" "}
             <input
               value={timezone}
               onChange={(e) => {
@@ -353,13 +355,13 @@ export function OperationalFactsSetup({
               }}
             />
           </label>
-          <p>DST gaps shift forward; overlap uses the earlier offset.</p>
+          <p>{t("features.dstGapsShiftForwardOverlapUsesTheEarlierOffset")}</p>
           <button
             type="button"
             disabled={!reviewed || !reason.trim()}
             onClick={() => void save(true)}
           >
-            Save schedule
+            {t("features.saveSchedule")}
           </button>
         </details>
       </fieldset>

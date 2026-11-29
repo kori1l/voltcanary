@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -16,6 +17,7 @@ import {
 } from "./nativeDataApi";
 
 export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onClose: () => void }) {
+  const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const savedId = params.get("sharingReview");
   const [grants, setGrants] = useState<SharingGrant[]>([]);
@@ -159,22 +161,22 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
   }
 
   return (
-    <section className="panel form-stack" aria-label="Workspace access">
-      <h2>Workspace access</h2>
+    <section className="panel form-stack" aria-label={t("features.workspaceAccess")}>
+      <h2>{t("features.workspaceAccess")}</h2>
       {error ? <p role="alert">{error}</p> : null}
       {grants.length ? (
         <ul>
           {grants.map((grant) => (
             <li key={grant.grantId}>
               {grant.subjectKind} {grant.subjectId} · {grant.policy.actions.join(", ")} ·{" "}
-              {grant.policy.readFieldIds.length} readable fields
+              {grant.policy.readFieldIds.length} {t("features.readableFields")}{" "}
               <button
                 type="button"
                 className="ghost-button"
                 disabled={busy || Boolean(pendingRevoke)}
                 onClick={() => setPendingRevoke({ grant, key: crypto.randomUUID() })}
               >
-                Revoke
+                {t("devices.revoke")}
               </button>
             </li>
           ))}
@@ -182,14 +184,19 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
       ) : null}
       {pendingRevoke ? (
         <div className="action-row">
-          <span>Revoke access for {pendingRevoke.grant.subjectId}?</span>
+          <span>
+            <Trans
+              i18nKey="features.revokeAccessFor2"
+              values={{ value0: pendingRevoke.grant.subjectId }}
+            />
+          </span>
           <button
             type="button"
             className="primary-button"
             disabled={busy}
             onClick={() => void run("revoke")}
           >
-            Confirm revoke
+            {t("features.confirmRevoke")}
           </button>
           <button
             type="button"
@@ -197,7 +204,7 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
             disabled={busy}
             onClick={() => setPendingRevoke(null)}
           >
-            Cancel
+            {t("components.cancel")}
           </button>
         </div>
       ) : null}
@@ -210,7 +217,7 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
           }}
         >
           <label>
-            Workspace
+            {t("features.workspace")}{" "}
             <select
               required
               value={workspace}
@@ -220,7 +227,7 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
                 setSubject("");
               }}
             >
-              <option value="">Select workspace</option>
+              <option value="">{t("features.selectWorkspace")}</option>
               {workspaces.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
@@ -229,7 +236,7 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
             </select>
           </label>
           <label>
-            Recipient type
+            {t("features.recipientType")}{" "}
             <select
               value={kind}
               disabled={busy}
@@ -238,20 +245,20 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
                 setSubject("");
               }}
             >
-              <option value="USER">User</option>
-              <option value="TEAM">Team</option>
+              <option value="USER">{t("features.user2")}</option>
+              <option value="TEAM">{t("features.team2")}</option>
             </select>
           </label>
           {recipients ? (
             <label>
-              {kind === "USER" ? "Member" : "Team"}
+              {kind === "USER" ? t("features.member") : t("features.team2")}
               <select
                 required
                 value={subject}
                 disabled={busy || directoryLoading}
                 onChange={(event) => setSubject(event.target.value)}
               >
-                <option value="">Select recipient</option>
+                <option value="">{t("features.selectRecipient")}</option>
                 {recipients.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.label}
@@ -261,7 +268,7 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
             </label>
           ) : (
             <label>
-              {kind === "USER" ? "User ID" : "Team ID"}
+              {kind === "USER" ? t("features.userId") : t("features.teamId")}
               <input
                 required
                 value={subject}
@@ -271,7 +278,7 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
             </label>
           )}
           <fieldset disabled={busy}>
-            <legend>Fields</legend>
+            <legend>{t("features.fields")}</legend>
             {dataset.definition.fields.map((field) => (
               <div className="action-row" key={field.id}>
                 <label>
@@ -287,8 +294,8 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
                       if (!event.target.checked)
                         setWrite((values) => values.filter((id) => id !== field.id));
                     }}
-                  />
-                  Read {field.label}
+                  />{" "}
+                  {t("features.read")} {field.label}
                 </label>
                 <label>
                   <input
@@ -302,25 +309,25 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
                           : values.filter((id) => id !== field.id),
                       )
                     }
-                  />
-                  Write {field.label}
+                  />{" "}
+                  {t("features.write")} {field.label}
                 </label>
               </div>
             ))}
           </fieldset>
           <fieldset disabled={busy}>
-            <legend>Rows and actions</legend>
+            <legend>{t("features.rowsAndActions")}</legend>
             <label>
               <input
                 type="checkbox"
                 checked={allRows}
                 onChange={(event) => setAllRows(event.target.checked)}
-              />
-              All rows
+              />{" "}
+              {t("features.allRows")}
             </label>
             {!allRows ? (
               <label>
-                Record IDs
+                {t("features.recordIds")}{" "}
                 <textarea value={rows} onChange={(event) => setRows(event.target.value)} />
               </label>
             ) : null}
@@ -346,24 +353,30 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
             className="primary-button"
             disabled={busy || directoryLoading || !workspace || !subject || !read.length}
           >
-            Review access
+            {t("features.reviewAccess")}
           </button>
         </form>
       ) : visible ? (
         <>
           <p role="status">{visible.status}</p>
           <p>
-            {visible.definition.subject.kind} {visible.definition.subject.id} in workspace{" "}
-            {visible.definition.workspaceId}
+            <Trans
+              i18nKey="features.inWorkspace2"
+              values={{
+                value0: visible.definition.subject.kind,
+                value1: visible.definition.subject.id,
+                value2: visible.definition.workspaceId,
+              }}
+            />
           </p>
           <p>
             {visible.definition.policy.actions.join(", ")} ·{" "}
             {visible.definition.policy.rows.mode === "ALL"
-              ? "All rows"
+              ? t("features.allRows")
               : visible.definition.policy.rows.recordIds.length + " selected rows"}
           </p>
           <details>
-            <summary>Field and row IDs</summary>
+            <summary>{t("features.fieldAndRowIds")}</summary>
             <pre>{JSON.stringify(visible.definition.policy, null, 2)}</pre>
           </details>
           {visible.status === "PREPARED" ? (
@@ -373,12 +386,12 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
               disabled={busy || Date.parse(visible.expiresAt) <= Date.now()}
               onClick={() => void run("apply")}
             >
-              Grant access
+              {t("features.grantAccess")}
             </button>
           ) : null}
         </>
       ) : (
-        <p role="status">Loading saved access review…</p>
+        <p role="status">{t("features.loadingSavedAccessReview")}</p>
       )}
       <button
         type="button"
@@ -389,7 +402,7 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
           onClose();
         }}
       >
-        Back to records
+        {t("features.backToRecords")}
       </button>
     </section>
   );

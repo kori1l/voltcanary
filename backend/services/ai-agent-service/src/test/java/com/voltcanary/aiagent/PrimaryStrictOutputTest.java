@@ -12,6 +12,7 @@ import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.StrictOutputProjection;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -100,13 +101,16 @@ class PrimaryStrictOutputTest {
         var canonical = validator.projection("stepResponse");
         var projection = new StrictOutputProjection(mapper, canonical);
         var wire = mapper.readTree(
-            """
-            {"proposal":{"version":"assistant-v2","kind":"step.response","outcome":"PREPARED","explanation":"review",
-            "command":{"schemaId":"fixture","schemaVersion":"1","payload":"{\\"name\\":\\"Трамвай\\"}"}}}
-            """
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "PrimaryStrictOutputTest.sample1")
         );
         var normalized = projection.normalize(wire);
-        assertEquals("Трамвай", normalized.at("/command/payload/name").asText());
+        assertEquals(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "PrimaryStrictOutputTest.sample2"
+            ),
+            normalized.at("/command/payload/name").asText()
+        );
         validator.validate("stepResponse", normalized);
         ((com.fasterxml.jackson.databind.node.ObjectNode) normalized).put("unexpected", true);
         assertThrows(IllegalArgumentException.class, () ->

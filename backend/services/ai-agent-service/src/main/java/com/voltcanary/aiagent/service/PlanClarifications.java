@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import java.util.LinkedHashMap;
@@ -95,7 +96,7 @@ public class PlanClarifications {
                 : saved.plan().userMessage();
         String message =
             originalRequest +
-            "\n\nОтвет пользователя на предыдущий вопрос ассистента:\n«" +
+            AssistantMessages.USER_ANSWER_TO_THE_PREVIOUS_ASSISTANT_QUESTION.text() +
             answer.trim() +
             "»";
         var answers = new java.util.ArrayList<String>();
@@ -117,7 +118,12 @@ public class PlanClarifications {
                     .summary()
                     .getOrDefault(
                         "name",
-                        ref.summary().getOrDefault("displayName", "предыдущий выбор")
+                        ref
+                            .summary()
+                            .getOrDefault(
+                                "displayName",
+                                AssistantMessages.PREVIOUS_SELECTION.text()
+                            )
                     )
             );
             question = question.replace(ref.ref(), label);

@@ -12,6 +12,7 @@ import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
 import com.voltcanary.aiagent.trace.AssistantTrace;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -157,7 +158,10 @@ class CreationReconciliationTest {
         var plan = new AgentPlan(
             UUID.randomUUID(),
             actor.userId(),
-            "Создай «Reviewed»",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "CreationReconciliationTest.sample1"
+            ),
             "Review",
             "One device",
             List.of(),

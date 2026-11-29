@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { listDataSources, type DataSource } from "../devices/devicesApi";
 
@@ -10,6 +11,7 @@ export function VehicleSourceSelector({
   value: string;
   onChange: (source: string) => void;
 }) {
+  const { t } = useTranslation();
   const [sources, setSources] = useState<DataSource[]>([]),
     [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -22,7 +24,8 @@ export function VehicleSourceSelector({
           if (active) setSources(items.filter((item) => item.protocol === "REST"));
         })
         .catch((err) => {
-          if (active) setError(err instanceof Error ? err.message : "Sources unavailable");
+          if (active)
+            setError(err instanceof Error ? err.message : t("features.sourcesUnavailable"));
         });
     return () => {
       active = false;
@@ -30,9 +33,9 @@ export function VehicleSourceSelector({
   }, [deviceId]);
   return (
     <label>
-      GPS source
+      {t("vehicles.gpsSource")}{" "}
       <select required value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">Select GPS source</option>
+        <option value="">{t("vehicles.selectGpsSource")}</option>
         {sources.map((source) => (
           <option key={source.id} value={source.externalId}>
             {source.externalId}

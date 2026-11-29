@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Device } from "./devicesApi";
 import { LatestTelemetry } from "../telemetry/telemetryApi";
@@ -21,22 +22,23 @@ export function DeviceInventoryTable({
   riskByDevice: Record<string, RiskResponse | null>;
   evidence: ReturnType<typeof useInventoryEvidence>;
 }) {
+  const { t } = useTranslation();
   return (
     <div
       className="console-table-region inventory-table"
       role="region"
-      aria-label="Device inventory"
+      aria-label={t("devices.deviceInventory")}
       tabIndex={0}
     >
       <table>
         <thead>
           <tr>
-            <th>Device</th>
-            <th>Location</th>
-            <th>Type</th>
-            <th>Registration</th>
-            <th>Last telemetry</th>
-            <th>Risk</th>
+            <th>{t("devices.device")}</th>
+            <th>{t("devices.location")}</th>
+            <th>{t("devices.type")}</th>
+            <th>{t("devices.registration")}</th>
+            <th>{t("devices.lastTelemetry")}</th>
+            <th>{t("devices.risk2")}</th>
           </tr>
         </thead>
         <tbody>
@@ -46,25 +48,25 @@ export function DeviceInventoryTable({
                 <Link to={`/devices/${device.id}`}>{device.name}</Link>
               </td>
               <td data-label="Location">
-                {locationById.get(device.locationId ?? "") ?? "Unassigned"}
+                {locationById.get(device.locationId ?? "") ?? t("devices.unassigned")}
               </td>
               <td data-label="Type">{typeByCode.get(device.type) ?? formatEnum(device.type)}</td>
               <td data-label="Registration">{formatEnum(device.status)}</td>
-              <td data-label="Last telemetry">
+              <td data-label={t("devices.lastTelemetry")}>
                 {latestByDevice[device.id] ? (
                   <TimeDisplay value={latestByDevice[device.id]!.timestamp} />
                 ) : !evidence.telemetry[device.id] ||
                   evidence.telemetry[device.id].status === "loading" ? (
-                  "Pending telemetry"
+                  t("devices.pendingTelemetry")
                 ) : evidence.telemetry[device.id].status === "empty" ? (
-                  "No readings"
+                  t("devices.noReadings")
                 ) : (
-                  "Unavailable"
+                  t("aiAgent.unavailable")
                 )}
                 {evidence.telemetry[device.id] ? (
                   <SectionFeedback
                     resource={evidence.telemetry[device.id]}
-                    label="telemetry"
+                    label={t("devices.telemetry3")}
                     context={device.name}
                     onRetry={() => void evidence.reloadTelemetry(device.id)}
                   />
@@ -74,14 +76,14 @@ export function DeviceInventoryTable({
                 {riskByDevice[device.id]
                   ? `${formatEnum(riskByDevice[device.id]!.level)} · ${riskByDevice[device.id]!.score} / 100`
                   : !evidence.risk[device.id] || evidence.risk[device.id].status === "loading"
-                    ? "Pending risk"
+                    ? t("devices.pendingRisk")
                     : evidence.risk[device.id].status === "empty"
-                      ? "Not calculated"
-                      : "Unavailable"}
+                      ? t("devices.notCalculated")
+                      : t("aiAgent.unavailable")}
                 {evidence.risk[device.id] ? (
                   <SectionFeedback
                     resource={evidence.risk[device.id]}
-                    label="risk"
+                    label={t("devices.risk")}
                     context={device.name}
                     onRetry={() => void evidence.reloadRisk(device.id)}
                   />

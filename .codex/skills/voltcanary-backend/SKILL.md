@@ -249,10 +249,23 @@ in `db/vendor/{vendor}` (PostgreSQL/Timescale and H2), both configured in Flyway
 Use the vendor location for PostgreSQL-only covering/partial indexes and retain
 H2 compatibility; verify migrations in both environments.
 
-For Kafka changes, update the owning common event type and `docs/events/*.md`
+For Kafka changes, update the owning common event type and `docs/current/events/*.md`
 with topic names, versions, and compatibility expectations.
 
 ## Validation
+
+Keep executable source and comments in English. Localized presentation belongs
+in the owning service's typed message enum and UTF-8 message bundles, using
+`LocalizedMessages`. Recognition patterns and model examples are invariant
+resources, independent of request locale. Multilingual test data belongs in
+properties fixtures, read through common-test's `LanguageFixtures`. Never compare
+translated labels to make domain or lifecycle decisions. See
+`docs/current/architecture/localization-and-domain-values.md`.
+
+Current SQL `timestamp` storage uses UTC. Surefire test forks and Docker Compose
+Java processes pin `-Duser.timezone=UTC`; use the same JVM option for other local
+Java launchers. Do not weaken historical range assertions to accommodate a
+regional default timezone or its repeated DST hour.
 
 Run the narrowest meaningful Maven command:
 

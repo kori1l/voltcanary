@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -294,7 +295,14 @@ class PrimaryResponsibilityTest {
                 }
             }
         );
-        f.send(runtime, null, "Создай дашборд");
+        f.send(
+            runtime,
+            null,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "PrimaryResponsibilityTest.sample1"
+            )
+        );
         for (var entry : registry.catalogue(intents, Set.of())) {
             assertEquals(
                 Set.of("deviceId", "deviceIds", "sourceId"),
@@ -331,9 +339,27 @@ class PrimaryResponsibilityTest {
         contract.putObject("resolvedInputs").put("deviceId", "confirmed resource");
         request
             .putObject("context")
-            .put("message", "Текущие карточки наверх")
-            .put("history", "Предыдущий точный текст")
-            .put("pendingQuestion", "Какие карточки?")
+            .put(
+                "message",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PrimaryResponsibilityTest.sample2"
+                )
+            )
+            .put(
+                "history",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PrimaryResponsibilityTest.sample3"
+                )
+            )
+            .put(
+                "pendingQuestion",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PrimaryResponsibilityTest.sample4"
+                )
+            )
             .put("review.base", "accepted definition");
         var dynamic = DashboardSkillContract.schema(
             mapper,
@@ -346,7 +372,15 @@ class PrimaryResponsibilityTest {
             .put("loaderId", "workflow.context")
             .putObject("data");
         loaded.set("operationSchema", dynamic);
-        loaded.putObject("context").put("name", "Подтверждено");
+        loaded
+            .putObject("context")
+            .put(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PrimaryResponsibilityTest.sample5"
+                )
+            );
         var before = request.deepCopy();
         for (String mode : List.of("JSON_TEXT", "STRICT_JSON", "NATIVE_TOOLS")) {
             var body = mapper.readTree(
@@ -412,7 +446,14 @@ class PrimaryResponsibilityTest {
                 }
             }
         );
-        var state = f.send(runtime, null, "Создай дашборд");
+        var state = f.send(
+            runtime,
+            null,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "PrimaryResponsibilityTest.sample6"
+            )
+        );
         var oldReview = state.focus().reviewId();
         assertNotNull(oldReview);
         var sources = f.store.sourceMessages(f.session.owner(), f.conversation);

@@ -1,3 +1,6 @@
+import { CatalogTab, catalogTabLabels } from "../model/dashboardUiStates";
+
+import { useTranslation } from "react-i18next";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../../../components/PageHeader";
@@ -20,6 +23,7 @@ import { listTeamDashboards } from "../model/dashboardSharingApi";
 import { DashboardCreation } from "./DashboardCreation";
 
 export function DashboardCatalog({ actorId: providedActor }: { actorId?: string } = {}) {
+  const { t } = useTranslation();
   const [actorId, setActorId] = useState(providedActor);
   useEffect(() => {
     if (providedActor) {
@@ -41,13 +45,13 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
   const [selected, setSelected] = useState<DashboardMetadata | null>(null);
   const resource = useSectionResource<DashboardMetadata[]>("dashboard-catalog");
   const preferences = useSectionResource<DashboardPreferences>("dashboard-preferences");
-  const [tab, setTab] = useState("All");
+  const [tab, setTab] = useState<CatalogTab>(CatalogTab.All);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("name");
   const [creating, setCreating] = useState(false);
   async function reload() {
     return resource.load(async () => {
-      if (tab === "Team") return listTeamDashboards();
+      if (tab === CatalogTab.Team) return listTeamDashboards();
       let cursor: string | undefined;
       const all: DashboardMetadata[] = [];
       do {
@@ -65,9 +69,9 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
   const visible = (resource.data ?? [])
     .filter(
       (item) =>
-        (tab === "Archived" ? item.status === "ARCHIVED" : item.status === "ACTIVE") &&
-        (tab !== "Favorites" || preferences.data?.favorites.includes(item.id)) &&
-        (tab !== "Hidden" || menu.hidden.includes(item.id)) &&
+        (tab === CatalogTab.Archived ? item.status === "ARCHIVED" : item.status === "ACTIVE") &&
+        (tab !== CatalogTab.Favorites || preferences.data?.favorites.includes(item.id)) &&
+        (tab !== CatalogTab.Hidden || menu.hidden.includes(item.id)) &&
         `${item.name} ${item.description ?? ""}`.toLowerCase().includes(query.toLowerCase()),
     )
     .sort((a, b) =>
@@ -76,18 +80,18 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
   const actions = (
     <div className="action-row dashboard-catalog-actions">
       <button className="primary-button" onClick={() => setCreating(true)}>
-        New dashboard
+        {t("features.newDashboard")}
       </button>
       <button type="button" className="ghost-button" onClick={() => void reload()}>
-        Refresh list
+        {t("features.refreshList")}
       </button>
     </div>
   );
   return (
     <>
-      <PageHeader title="Dashboards" actions={actions} />
+      <PageHeader title={t("app.dashboards")} actions={actions} />
       <div className="action-row dashboard-catalog-filters">
-        {["All", "Team", "Favorites", "Hidden", "Archived"].map((value) => (
+        {Object.values(CatalogTab).map((value) => (
           <button
             type="button"
             className="ghost-button"
@@ -95,10 +99,10 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
             key={value}
             onClick={() => setTab(value)}
           >
-            {value}
+            {t(catalogTabLabels[value])}
           </button>
         ))}
-        <Link to="/dashboard?overview=true">System overview</Link>
+        <Link to="/dashboard?overview=true">{t("features.systemOverview")}</Link>
         <button
           className="ghost-button"
           disabled={!actorId}
@@ -110,13 +114,15 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
               }));
           }}
         >
-          {menu.collapsed ? "Show sidebar dashboards" : "Hide sidebar dashboards"}
+          {menu.collapsed
+            ? t("features.showSidebarDashboards")
+            : t("features.hideSidebarDashboards")}
         </button>
       </div>
       <div className="dashboard-toolbar">
-        <Link to="/workspaces">Workspace resources</Link>
+        <Link to="/workspaces">{t("features.workspaceResources")}</Link>
         <label>
-          Search dashboards{" "}
+          {t("features.searchDashboards")}{" "}
           <input
             type="search"
             value={query}
@@ -125,10 +131,10 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
           />
         </label>
         <label>
-          Sort dashboards{" "}
+          {t("features.sortDashboards")}{" "}
           <select value={sort} onChange={(event) => setSort(event.target.value)}>
-            <option value="name">Name</option>
-            <option value="updated">Recently updated</option>
+            <option value="name">{t("design.name")}</option>
+            <option value="updated">{t("features.recentlyUpdated")}</option>
           </select>
         </label>
       </div>
@@ -143,12 +149,12 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
               void preferences.load(() => getDashboardPreferences());
             }}
           >
-            Retry catalog and preferences
+            {t("features.retryCatalogAndPreferences")}
           </button>
         </p>
       ) : null}
       {!resource.data ? (
-        <p role="status">Loading dashboards…</p>
+        <p role="status">{t("features.loadingDashboards")}</p>
       ) : visible.length ? (
         <ul className="dashboard-catalog dashboard-catalog-list">
           {visible.map((item) => (
@@ -161,16 +167,16 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
               </Link>
               <small>
                 {item.status === "ARCHIVED"
-                  ? "Archived"
+                  ? t("features.archived")
                   : item.publishedRevision
                     ? `Published / v${item.publishedRevision}`
-                    : "Draft"}
-                {preferences.data?.defaultDashboardId === item.id ? " / Default" : ""}
+                    : t("features.draft")}
+                {preferences.data?.defaultDashboardId === item.id ? t("features.default") : ""}
               </small>
               <button
                 className="dashboard-menu-icon"
-                aria-label={`Actions for ${item.name}`}
-                title={`Actions for ${item.name}`}
+                aria-label={t("features.actionsForValue", { value0: item.name })}
+                title={t("features.actionsForValue", { value0: item.name })}
                 onClick={() => setSelected(item)}
               >
                 <Ellipsis size={18} />
@@ -179,7 +185,7 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
           ))}
         </ul>
       ) : (
-        <p>No dashboards match this view. Use New dashboard to create one.</p>
+        <p>{t("features.noDashboardsMatchThisViewUseNewDashboardToCreate")}</p>
       )}
       {selected ? (
         <DashboardItemActions item={selected} actorId={actorId} onClose={() => setSelected(null)} />

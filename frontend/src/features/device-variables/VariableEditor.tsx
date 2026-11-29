@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import type { DataSource, Device } from "../../devices/devicesApi";
 import { getTelemetryFields } from "../../telemetry/telemetryFieldsApi";
@@ -18,13 +19,14 @@ interface Field {
   unit: string;
 }
 export function VariableEditor({ device, sources }: { device: Device; sources: DataSource[] }) {
+  const { t } = useTranslation();
   const [sourceId, setSourceId] = useState(sources.length === 1 ? sources[0].id : "");
   const source = sources.find((item) => item.id === sourceId);
   const [definitions, setDefinitions] = useState<api.VariableDefinition[]>([]);
   const [detail, setDetail] = useState<api.VariableDetail | null>(null);
   const [fields, setFields] = useState<Field[]>([]);
   const [key, setKey] = useState("chamberTemperature"),
-    [label, setLabel] = useState("Chamber temperature");
+    [label, setLabel] = useState(t("features.chamberTemperature"));
   const [unit, setUnit] = useState("C"),
     [mode, setMode] = useState("scale");
   const [scale, setScale] = useState(0.1),
@@ -115,14 +117,12 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
       inputs.map((item) => {
         const field = fields.find((candidate) => candidate.path === item.path);
         if (!field || !item.alias || !Number.isFinite(item.sample))
-          throw new Error(
-            "Select a retained numeric field and a finite preview value for every input.",
-          );
+          throw new Error(t("features.selectARetainedNumericFieldAndAFinitePreviewValue"));
         return [item.alias, { unit: field.unit, minimum: null, maximum: null }];
       }),
     );
     if (Object.keys(metadata).length !== inputs.length)
-      throw new Error("Input aliases must be distinct.");
+      throw new Error(t("features.inputAliasesMustBeDistinct"));
     const ast =
       mode === "saved"
         ? revision!.contract.expression
@@ -198,22 +198,21 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
   return (
     <div className="form-stack">
       <section className="panel">
-        <h2>Variables for {device.type}</h2>
-        <p>
-          Definitions are shared by this account’s device type. Choose a source explicitly before
-          checking or activating a calculation.
-        </p>
+        <h2>
+          <Trans i18nKey="features.variablesFor2" values={{ value0: device.type }} />
+        </h2>
+        <p>{t("features.definitionsAreSharedByThisAccountSDeviceTypeChoose")}</p>
         {message ? <p role="status">{message}</p> : null}
         <fieldset disabled={busy}>
           <div className="form-grid">
             <label>
-              Source
+              {t("devices.source")}{" "}
               <select
-                aria-label="Variable source"
+                aria-label={t("features.variableSource")}
                 value={sourceId}
                 onChange={(event) => setSourceId(event.target.value)}
               >
-                <option value="">Choose source</option>
+                <option value="">{t("features.chooseSource")}</option>
                 {sources.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.externalId}
@@ -222,23 +221,23 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
               </select>
             </label>
             <label>
-              Variable
+              {t("features.variable")}{" "}
               <select
-                aria-label="Variable definition"
+                aria-label={t("features.variableDefinition")}
                 value={detail?.definition.id ?? ""}
                 onChange={(event) => void act(() => choose(event.target.value))}
               >
-                <option value="">New variable</option>
+                <option value="">{t("features.newVariable")}</option>
                 {definitions.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.label}
-                    {item.archived ? " · archived" : ""}
+                    {item.archived ? t("features.archived2") : ""}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              Key
+              {t("features.key")}{" "}
               <input
                 value={key}
                 disabled={!!detail}
@@ -246,7 +245,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
               />
             </label>
             <label>
-              Name
+              {t("design.name")}{" "}
               <input
                 value={label}
                 maxLength={80}
@@ -254,7 +253,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
               />
             </label>
             <label>
-              Output unit
+              {t("features.outputUnit")}{" "}
               <select
                 value={unit}
                 disabled={!!detail}
@@ -279,13 +278,13 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                   "",
                 ].map((value) => (
                   <option key={value} value={value}>
-                    {value || "No unit"}
+                    {value || t("features.noUnit")}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              Calculation
+              {t("features.calculation")}{" "}
               <select
                 value={mode}
                 onChange={(event) => {
@@ -294,16 +293,16 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                     setInputs((prior) => [{ ...prior[0], alias: "x" }]);
                 }}
               >
-                <option value="scale">Scale, convert units and apply offset</option>
-                <option value="expression">Arithmetic expression</option>
-                {revision ? <option value="saved">Saved expression</option> : null}
+                <option value="scale">{t("features.scaleConvertUnitsAndApplyOffset")}</option>
+                <option value="expression">{t("features.arithmeticExpression")}</option>
+                {revision ? <option value="saved">{t("features.savedExpression")}</option> : null}
               </select>
             </label>
           </div>
           {mode === "scale" ? (
             <div className="form-grid">
               <label>
-                Scale
+                {t("features.scale")}{" "}
                 <input
                   type="number"
                   step="any"
@@ -312,7 +311,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                 />
               </label>
               <label>
-                Offset in output unit
+                {t("features.offsetInOutputUnit")}{" "}
                 <input
                   type="number"
                   step="any"
@@ -323,13 +322,13 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
             </div>
           ) : mode === "expression" ? (
             <label>
-              Expression
+              {t("features.expression")}{" "}
               <input
                 value={expression}
                 maxLength={2048}
                 onChange={(event) => setExpression(event.target.value)}
               />
-              <small>Use input aliases, numbers, + − * / and parentheses.</small>
+              <small>{t("features.useInputAliasesNumbersAndParentheses")}</small>
             </label>
           ) : (
             <p>
@@ -339,7 +338,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
           {inputs.map((item, index) => (
             <div className="form-grid-three" key={index}>
               <label>
-                Input alias
+                {t("features.inputAlias")}{" "}
                 <input
                   value={item.alias}
                   disabled={mode !== "expression"}
@@ -354,7 +353,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                 />
               </label>
               <label>
-                Retained numeric field
+                {t("features.retainedNumericField")}{" "}
                 <select
                   value={item.path}
                   onChange={(event) =>
@@ -365,7 +364,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                     )
                   }
                 >
-                  <option value="">Choose field</option>
+                  <option value="">{t("features.chooseField")}</option>
                   {fields.map((field) => (
                     <option key={field.path} value={field.path}>
                       {field.label} · {field.unit || "no unit"}
@@ -374,7 +373,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                 </select>
               </label>
               <label>
-                Preview input
+                {t("features.previewInput")}{" "}
                 <input
                   type="number"
                   step="any"
@@ -403,7 +402,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                   ])
                 }
               >
-                Add input
+                {t("features.addInput")}
               </button>
               <button
                 className="ghost-button"
@@ -411,14 +410,11 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                 disabled={inputs.length <= 1}
                 onClick={() => setInputs((prior) => prior.slice(0, -1))}
               >
-                Remove last input
+                {t("features.removeLastInput")}
               </button>
             </div>
           ) : null}
-          <p>
-            Inputs are values after protocol decoding. An existing Modbus scale is already applied.
-            Retain required numeric fields in source settings first.
-          </p>
+          <p>{t("features.inputsAreValuesAfterProtocolDecodingAnExistingModbusScale")}</p>
           <div className="action-row">
             <button
               className="ghost-button"
@@ -431,11 +427,11 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                   setMode("saved");
                   setPreview(null);
                   setRefresh((value) => value + 1);
-                  setMessage("Draft saved. Check it with sample data before publishing.");
+                  setMessage(t("features.draftSavedCheckItWithSampleDataBeforePublishing"));
                 })
               }
             >
-              Save draft
+              {t("features.saveDraft")}
             </button>
             <button
               className="ghost-button"
@@ -455,7 +451,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                 })
               }
             >
-              Preview calculation
+              {t("features.previewCalculation")}
             </button>
             <button
               className="ghost-button"
@@ -473,11 +469,11 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                   );
                   setPreview(null);
                   setRefresh((value) => value + 1);
-                  setMessage("Revision published. Activate it on the selected source when ready.");
+                  setMessage(t("features.revisionPublishedActivateItOnTheSelectedSourceWhen"));
                 })
               }
             >
-              Publish revision
+              {t("features.publishRevision")}
             </button>
             <button
               className="ghost-button"
@@ -495,12 +491,12 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                   );
                   setRefresh((value) => value + 1);
                   setMessage(
-                    "Activation requested. Waiting for processing configuration and a new reading.",
+                    t("features.activationRequestedWaitingForProcessingConfigurationAndANew"),
                   );
                 })
               }
             >
-              Activate on this source
+              {t("features.activateOnThisSource")}
             </button>
           </div>
           {preview?.signature === signature ? (
@@ -513,7 +509,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
               <p>{preview.result.steps.map((step) => `${step.value} ${step.unit}`).join(" → ")}</p>
             </div>
           ) : preview ? (
-            <p>Preview is stale. Check the current inputs again.</p>
+            <p>{t("features.previewIsStaleCheckTheCurrentInputsAgain")}</p>
           ) : null}
           {detail ? (
             <div className="action-row">
@@ -538,12 +534,12 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                     setDetail(await api.variableDetail(device.type, detail.definition.id));
                     setRefresh((value) => value + 1);
                     setMessage(
-                      `Type default saved. ${outcomes.map((item) => `${item.deviceId}: ${item.status}${item.diagnostic ? " — " + item.diagnostic : ""}`).join("; ") || "Existing bindings remain pinned; future eligible sources inherit the default."}`,
+                      `Type default saved. ${outcomes.map((item) => `${item.deviceId}: ${item.status}${item.diagnostic ? " — " + item.diagnostic : ""}`).join("; ") || t("features.existingBindingsRemainPinnedFutureEligibleSourcesInheritThe")}`,
                     );
                   })
                 }
               >
-                Use for new unbound sources of this type
+                {t("features.useForNewUnboundSourcesOfThisType")}
               </button>
               <button
                 className="ghost-button"
@@ -564,7 +560,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                   })
                 }
               >
-                Disable source calculation
+                {t("features.disableSourceCalculation")}
               </button>
               <button
                 className="ghost-button"
@@ -582,7 +578,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                   })
                 }
               >
-                Archive variable, keep history
+                {t("features.archiveVariableKeepHistory")}
               </button>
             </div>
           ) : null}

@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -104,7 +105,7 @@ final class DashboardCapabilityContext {
             ) {
                 sourceLabels.computeIfAbsent(
                     sourceId,
-                    ignored -> "Источник " + (sourceLabels.size() + 1)
+                    ignored -> AssistantMessages.SOURCE.text() + (sourceLabels.size() + 1)
                 );
             }
         String namespace = Long.toUnsignedString(UUID.randomUUID().getLeastSignificantBits(), 36);
@@ -140,7 +141,7 @@ final class DashboardCapabilityContext {
                     "sourceChoiceLabel",
                     sourceLabels.computeIfAbsent(
                         sourceId,
-                        ignored -> "Источник " + (sourceLabels.size() + 1)
+                        ignored -> AssistantMessages.SOURCE.text() + (sourceLabels.size() + 1)
                     )
                 );
             }

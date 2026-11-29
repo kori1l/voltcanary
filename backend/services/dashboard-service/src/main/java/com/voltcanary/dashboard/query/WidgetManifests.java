@@ -1,7 +1,8 @@
 package com.voltcanary.dashboard.query;
 
-import com.voltcanary.dashboard.query.QueryTypes.Manifest;
-import com.voltcanary.dashboard.query.QueryTypes.Reducer;
+import com.voltcanary.dashboard.contract.QueryTypes;
+import com.voltcanary.dashboard.contract.QueryTypes.Manifest;
+import com.voltcanary.dashboard.contract.QueryTypes.Reducer;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Component;

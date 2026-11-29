@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { FormEvent, useState } from "react";
 import {
   AlertRule,
@@ -52,6 +53,7 @@ export function AlertRuleEditor({
   onSaved: (rule: AlertRule) => void;
   onCancel?: () => void;
 }) {
+  const { t } = useTranslation();
   const commands = useEntityCommands();
   const [matchingRecords, setMatchingRecords] = useState<AlertRule[]>([]);
   const [matchingPaging, setMatchingPaging] = useState({ page: 0, loaded: 0, loading: false });
@@ -78,7 +80,7 @@ export function AlertRuleEditor({
         config: existing.config,
       }
     : {
-        name: "Power spike rule",
+        name: t("features.powerSpikeRule"),
         ruleType: "POWER_SPIKE",
         enabled: true,
         scopeType: deviceId ? "DEVICE" : "FLEET",
@@ -191,7 +193,7 @@ export function AlertRuleEditor({
         { metric: draft.metric, scopeType: draft.scopeType, ruleType: draft.ruleType },
         page,
       );
-      if (!Array.isArray(records)) throw new Error("Unavailable rules");
+      if (!Array.isArray(records)) throw new Error(t("features.unavailableRules"));
       setMatchingRecords(
         records.filter((rule) => rule.name === draft.name && rule.scopeId === draft.scopeId),
       );
@@ -199,7 +201,7 @@ export function AlertRuleEditor({
       return true;
     } catch (failure) {
       setMatchingPaging({ page, loaded: 0, loading: false });
-      setError(failure instanceof Error ? failure.message : "Rule records unavailable");
+      setError(failure instanceof Error ? failure.message : t("features.ruleRecordsUnavailable"));
       throw failure;
     }
   }
@@ -220,7 +222,7 @@ export function AlertRuleEditor({
         );
       else {
         await commands.run(commandKey, {
-          label: existing ? "Save rule" : "Create rule",
+          label: existing ? t("features.saveRule") : t("features.createRule"),
           nonIdempotent: !existing,
           mutate: () =>
             existing ? updateAlertRule(existing.id, payload()) : createAlertRule(payload()),
@@ -233,7 +235,7 @@ export function AlertRuleEditor({
         });
       }
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Rule request failed");
+      setError(error instanceof Error ? error.message : t("features.ruleRequestFailed"));
     } finally {
       setBusy(false);
     }
@@ -250,9 +252,7 @@ export function AlertRuleEditor({
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
       {commands.outcomes[commandKey]?.phase === "unknown-result" ? (
         <div>
-          <p>
-            Review matching rules before creating another. Names do not establish request identity.
-          </p>
+          <p>{t("features.reviewMatchingRulesBeforeCreatingAnotherNamesDoNotEstablish")}</p>
           {matchingRecords.map((rule) => (
             <button
               type="button"
@@ -263,7 +263,10 @@ export function AlertRuleEditor({
                 onSaved(rule);
               }}
             >
-              Use matching rule {rule.name} · {rule.id}
+              <Trans
+                i18nKey="features.useMatchingRule2"
+                values={{ value0: rule.name, value1: rule.id }}
+              />
             </button>
           ))}
           <PageNavigation
@@ -279,14 +282,14 @@ export function AlertRuleEditor({
         </div>
       ) : null}
       {recovered ? (
-        <p role="status">
-          Recovered rule draft for this account and base version. Review before saving.
-        </p>
+        <p role="status">{t("features.recoveredRuleDraftForThisAccountAndBaseVersionReview")}</p>
       ) : null}
-      <h3>{existing ? `Edit ${existing.name}` : "Create rule"}</h3>
+      <h3>
+        {existing ? t("features.editValue", { value0: existing.name }) : t("features.createRule")}
+      </h3>
       <div className="form-grid-two">
         <label>
-          Rule name
+          {t("features.ruleName")}{" "}
           <input
             required
             value={draft.name}
@@ -294,7 +297,7 @@ export function AlertRuleEditor({
           />
         </label>
         <label>
-          Rule type
+          {t("features.ruleType")}{" "}
           <select
             value={draft.ruleType}
             onChange={(event) => update({ ruleType: event.target.value })}
@@ -307,10 +310,12 @@ export function AlertRuleEditor({
           </select>
         </label>
         <label>
-          Metric
+          {t("devices.metric")}{" "}
           <select value={draft.metric} onChange={(event) => update({ metric: event.target.value })}>
             {!DEFAULT_METRIC_DEFINITIONS.some((metric) => metric.key === draft.metric) ? (
-              <option value={draft.metric}>{draft.metric} (saved custom metric)</option>
+              <option value={draft.metric}>
+                <Trans i18nKey="features.savedCustomMetric2" values={{ value0: draft.metric }} />
+              </option>
             ) : null}
             {DEFAULT_METRIC_DEFINITIONS.map((metric) => (
               <option key={metric.key} value={metric.key}>
@@ -320,7 +325,7 @@ export function AlertRuleEditor({
           </select>
         </label>
         <label>
-          Condition
+          {t("features.condition")}{" "}
           <select
             value={draft.conditionType}
             onChange={(event) => update({ conditionType: event.target.value })}
@@ -332,7 +337,8 @@ export function AlertRuleEditor({
         </label>
         {thresholdRequired ? (
           <label>
-            Threshold ({getMetricDefinition(draft.metric).unit || "metric units"})
+            {t("features.threshold")}
+            {getMetricDefinition(draft.metric).unit || "metric units"})
             <input
               required
               type="number"
@@ -346,7 +352,7 @@ export function AlertRuleEditor({
         ) : null}
         {multiplierRequired ? (
           <label>
-            Baseline multiplier
+            {t("features.baselineMultiplier")}{" "}
             <input
               required
               type="number"
@@ -359,7 +365,7 @@ export function AlertRuleEditor({
         ) : null}
         {pointsRequired ? (
           <label>
-            Minimum points
+            {t("features.minimumPoints")}{" "}
             <input
               required
               type="number"
@@ -371,13 +377,10 @@ export function AlertRuleEditor({
           </label>
         ) : null}
         {draft.conditionType === "MISSING_TELEMETRY" ? (
-          <p>
-            Missing telemetry is evaluated using the server offline criteria; no multiplier is
-            required.
-          </p>
+          <p>{t("features.missingTelemetryIsEvaluatedUsingTheServerOfflineCriteriaNo")}</p>
         ) : null}
         <label>
-          Severity
+          {t("devices.severity")}{" "}
           <select
             value={draft.severity}
             onChange={(event) => update({ severity: event.target.value })}
@@ -388,7 +391,7 @@ export function AlertRuleEditor({
           </select>
         </label>
         <label>
-          Scope
+          {t("features.scope")}{" "}
           <select
             value={draft.scopeType}
             onChange={(event) =>
@@ -403,7 +406,9 @@ export function AlertRuleEditor({
       </div>
       {draft.scopeType === "DEVICE" || draft.scopeType === "LOCATION" ? (
         <EntitySelector
-          label={draft.scopeType === "DEVICE" ? "Rule device" : "Rule location"}
+          label={
+            draft.scopeType === "DEVICE" ? t("features.ruleDevice") : t("features.ruleLocation")
+          }
           value={draft.scopeId || ""}
           onChange={(scopeId) => update({ scopeId })}
           options={
@@ -415,7 +420,7 @@ export function AlertRuleEditor({
       ) : null}
       {draft.scopeType === "DEVICE_TYPE" ? (
         <label>
-          Device type
+          {t("devices.deviceType")}{" "}
           <input
             required
             list="rule-device-types"
@@ -430,7 +435,7 @@ export function AlertRuleEditor({
         </label>
       ) : null}
       <fieldset>
-        <legend>Notification channels</legend>
+        <legend>{t("features.notificationChannels")}</legend>
         {channels.map((channel) => (
           <label className="checkbox-row" key={channel.id}>
             <input
@@ -444,32 +449,39 @@ export function AlertRuleEditor({
                 })
               }
             />
-            {channel.name} · {channel.channelType} · {channel.enabled ? "Enabled" : "Disabled"}
+            {channel.name} · {channel.channelType} ·{" "}
+            {channel.enabled ? t("devices.enabled") : t("features.disabled")}
           </label>
         ))}
         {!channels.length ? (
-          <p>No channel context available. Rule can be saved without delivery channels.</p>
+          <p>{t("features.noChannelContextAvailableRuleCanBeSavedWithoutDelivery")}</p>
         ) : null}
       </fieldset>
       <p className="status-note">
-        If {getMetricDefinition(draft.metric).name} satisfies{" "}
-        {draft.conditionType.replace(/_/g, " ").toLowerCase()}{" "}
-        {thresholdRequired
-          ? draft.threshold
-          : multiplierRequired
-            ? `× ${draft.baselineMultiplier}`
-            : pointsRequired
-              ? `over at least ${draft.minPoints ?? "?"} points`
-              : ""}
-        , then create a {draft.severity.toLowerCase()} alert for {draft.scopeType.toLowerCase()} and
-        route to {draft.notificationChannelIds?.length ?? 0} selected channels.
+        <Trans
+          i18nKey="features.ifSatisfiesThenCreateAAlertForAndRoute"
+          values={{
+            value0: getMetricDefinition(draft.metric).name,
+            value1: draft.conditionType.replace(/_/g, " ").toLowerCase(),
+            value2: thresholdRequired
+              ? draft.threshold
+              : multiplierRequired
+                ? `× ${draft.baselineMultiplier}`
+                : pointsRequired
+                  ? `over at least ${draft.minPoints ?? "?"} points`
+                  : "",
+            value3: draft.severity.toLowerCase(),
+            value4: draft.scopeType.toLowerCase(),
+            value5: draft.notificationChannelIds?.length ?? 0,
+          }}
+        />
       </p>
       <fieldset>
-        <legend>Test interval</legend>
+        <legend>{t("features.testInterval")}</legend>
         <TimezoneNote />
         <div className="form-grid-two">
           <label>
-            Test from
+            {t("features.testFrom")}{" "}
             <input
               type="datetime-local"
               step="1"
@@ -481,7 +493,7 @@ export function AlertRuleEditor({
             />
           </label>
           <label>
-            Test to
+            {t("features.testTo")}{" "}
             <input
               type="datetime-local"
               step="1"
@@ -499,13 +511,20 @@ export function AlertRuleEditor({
           disabled={busy || !valid || !validInterval}
           onClick={() => void execute(true)}
         >
-          Test rule
+          {t("features.testRule")}
         </button>
       </fieldset>
       {result ? (
         <p className="status-note" role="status">
-          Test only: {result.previewTitle}. {result.previewDescription} Evaluation:{" "}
-          {result.evaluationStatus}; matches: {result.matchCount}. No rule was created by this test.
+          <Trans
+            i18nKey="features.testOnlyEvaluationMatchesNoRuleWasCreatedBy"
+            values={{
+              value0: result.previewTitle,
+              value1: result.previewDescription,
+              value2: result.evaluationStatus,
+              value3: result.matchCount,
+            }}
+          />
         </p>
       ) : null}
       {error ? (
@@ -516,14 +535,18 @@ export function AlertRuleEditor({
       <div className="action-row">
         {onCancel ? (
           <button className="ghost-button" type="button" onClick={onCancel}>
-            Cancel editing
+            {t("features.cancelEditing")}
           </button>
         ) : null}
         <button
           className="primary-button"
           disabled={busy || commands.isBlocked(commandKey) || !valid}
         >
-          {busy ? "Saving..." : existing ? "Save rule" : "Create rule"}
+          {busy
+            ? t("aiAgent.saving")
+            : existing
+              ? t("features.saveRule")
+              : t("features.createRule")}
         </button>
       </div>
     </form>

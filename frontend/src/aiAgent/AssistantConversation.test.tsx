@@ -1,3 +1,4 @@
+import { russianFixture } from "../test/russianFixtures";
 import { mockAssistantFetch } from "../test/assistantConversationServer";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -14,9 +15,9 @@ afterEach(() => {
 });
 const question = {
   planId: "first",
-  summary: "Уточнение",
-  explanation: "Как назвать?",
-  questions: ["Как назвать?"],
+  summary: russianFixture("AssistantConversation.sample1"),
+  explanation: russianFixture("AssistantConversation.sample2"),
+  questions: [russianFixture("AssistantConversation.sample3")],
   planningStatus: "NEEDS_INPUT",
   executionStatus: "NEEDS_INPUT",
   confirmationRequired: false,
@@ -24,17 +25,17 @@ const question = {
   safetyNotes: [],
   clarification: {
     missingFields: ["name"],
-    suggestedReply: "Назови дашборд «Обзор рейса». Покажи предпросмотр.",
-    suggestionLabel: "Название: «Обзор рейса»",
-    suggestedValues: { name: "Обзор рейса" },
+    suggestedReply: russianFixture("AssistantConversation.sample4"),
+    suggestionLabel: russianFixture("AssistantConversation.sample5"),
+    suggestedValues: { name: russianFixture("AssistantConversation.sample6") },
   },
 };
 it("visibly sends a default name after a minute without executing or looping on another question", async () => {
   vi.useFakeTimers();
   const nameQuestion = {
     ...question,
-    explanation: "Как назвать дашборд?",
-    questions: ["Как назвать дашборд?"],
+    explanation: russianFixture("AssistantConversation.sample7"),
+    questions: [russianFixture("AssistantConversation.sample8")],
   };
   const fetch = mockAssistantFetch()
     .mockResolvedValueOnce(new Response(JSON.stringify(nameQuestion), { status: 200 }))
@@ -47,20 +48,33 @@ it("visibly sends a default name after a minute without executing or looping on 
     </MemoryRouter>,
   );
   fireEvent.click(screen.getByRole("button", { name: "AI" }));
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Создай дашборд" } });
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Отправить сообщение" }));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: russianFixture("AssistantConversation.sample9") },
   });
-  expect(screen.getByText(/выберу: Обзор рейса/)).toBeInTheDocument();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  });
+  expect(
+    screen.getByText(
+      new RegExp(`I will select: ${russianFixture("AssistantConversation.sample6")}`, ""),
+    ),
+  ).toBeInTheDocument();
   await act(async () => {
     vi.advanceTimersByTime(60_000);
   });
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(JSON.parse(String(fetch.mock.calls[1][1]?.body)).message).toContain(
-    '"name":"Обзор рейса"',
+    russianFixture("AssistantConversation.sample11"),
   );
-  expect(screen.getByText("Выбрано автоматически после минуты ожидания")).toBeInTheDocument();
-  expect(screen.queryByText(/Используй предложенные значения:/)).not.toBeInTheDocument();
+  expect(screen.getByText("Automatically selected after one minute")).toBeInTheDocument();
+  expect(
+    screen.queryByText(
+      new RegExp(
+        "Use the suggested values: \\{\\{value0\\}\\}\\. Keep the other parameters unchanged\\.",
+        "",
+      ),
+    ),
+  ).not.toBeInTheDocument();
   await act(async () => {
     vi.advanceTimersByTime(120_000);
   });
@@ -77,11 +91,15 @@ it("does not auto-answer after typing starts even if the draft is then erased", 
     </MemoryRouter>,
   );
   fireEvent.click(screen.getByRole("button", { name: "AI" }));
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Создай дашборд" } });
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Отправить сообщение" }));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: russianFixture("AssistantConversation.sample12") },
   });
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Мой" } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  });
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: russianFixture("AssistantConversation.sample13") },
+  });
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "" } });
   await act(async () => {
     vi.advanceTimersByTime(120_000);
@@ -95,8 +113,8 @@ it("allows a new missing field while preventing repeated defaults for that field
     planId: "period",
     clarification: {
       missingFields: ["period"],
-      suggestedReply: "Используй последние 24 часа",
-      suggestionLabel: "Последние 24 часа",
+      suggestedReply: russianFixture("AssistantConversation.sample14"),
+      suggestionLabel: russianFixture("AssistantConversation.sample15"),
       suggestedValues: { period: "LAST_24_HOURS" },
     },
   };
@@ -112,9 +130,11 @@ it("allows a new missing field while preventing repeated defaults for that field
     </MemoryRouter>,
   );
   fireEvent.click(screen.getByRole("button", { name: "AI" }));
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Создай дашборд" } });
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: russianFixture("AssistantConversation.sample16") },
+  });
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Отправить сообщение" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   });
   await act(async () => {
     vi.advanceTimersByTime(60_000);
@@ -144,9 +164,11 @@ it("retains a slow request when minimized, shows elapsed time, and accepts its l
     </MemoryRouter>,
   );
   fireEvent.click(screen.getByRole("button", { name: "AI" }));
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Создай дашборд" } });
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: russianFixture("AssistantConversation.sample17") },
+  });
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Отправить сообщение" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   });
   act(() => {
     vi.advanceTimersByTime(65_000);
@@ -154,10 +176,10 @@ it("retains a slow request when minimized, shows elapsed time, and accepts its l
   expect(
     screen
       .getAllByRole("status")
-      .some((element) => element.textContent?.includes("Подготавливаю запрос…")),
+      .some((element) => element.textContent?.includes("Preparing request…")),
   ).toBe(true);
   expect(screen.getByRole("timer")).toHaveTextContent("1:05");
-  fireEvent.click(screen.getByRole("button", { name: "Свернуть помощника" }));
+  fireEvent.click(screen.getByRole("button", { name: "Minimize assistant" }));
   act(() => {
     vi.advanceTimersByTime(30_000);
   });
@@ -167,7 +189,7 @@ it("retains a slow request when minimized, shows elapsed time, and accepts its l
   await act(async () => {
     finish(new Response(JSON.stringify(question), { status: 200 }));
   });
-  expect(screen.getByText("Как назвать?")).toBeInTheDocument();
+  expect(screen.getByText(russianFixture("AssistantConversation.sample19"))).toBeInTheDocument();
   expect(screen.queryByRole("timer")).not.toBeInTheDocument();
   expect(screen.getByRole("textbox")).toHaveValue("");
 });
@@ -182,18 +204,23 @@ it("retains a reviewed conversation across all modes and unsent refinements with
   );
   await userEvent.click(screen.getByRole("button", { name: "AI" }));
   await userEvent.type(
-    screen.getByRole("textbox", { name: "Сообщение помощнику" }),
-    "Создай дашборд",
+    screen.getByRole("textbox", { name: "Message to assistant" }),
+    russianFixture("AssistantConversation.sample20"),
   );
-  await userEvent.click(screen.getByRole("button", { name: "Отправить сообщение" }));
-  await screen.findByText("Как назвать?");
-  await userEvent.type(screen.getByRole("textbox", { name: "Сообщение помощнику" }), "Мой обзор");
-  for (const mode of ["Боковая панель", "Развернуть", "Плавающее окно"]) {
-    await userEvent.click(screen.getByRole("button", { name: "Вид и расположение" }));
+  await userEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await screen.findByText(russianFixture("AssistantConversation.sample21"));
+  await userEvent.type(
+    screen.getByRole("textbox", { name: "Message to assistant" }),
+    russianFixture("AssistantConversation.sample22"),
+  );
+  for (const mode of ["Sidebar", "Expand", "Floating window"]) {
+    await userEvent.click(screen.getByRole("button", { name: "View and position" }));
     await userEvent.click(screen.getByRole("button", { name: mode }));
   }
-  expect(screen.getByRole("textbox", { name: "Сообщение помощнику" })).toHaveValue("Мой обзор");
-  expect(screen.getByText("Как назвать?")).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Message to assistant" })).toHaveValue(
+    russianFixture("AssistantConversation.sample26"),
+  );
+  expect(screen.getByText(russianFixture("AssistantConversation.sample27"))).toBeInTheDocument();
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(JSON.parse(localStorage.getItem("voltcanary.assistant.window.v1")!)).toEqual({
     mode: "floating",
@@ -214,11 +241,16 @@ it("ignores late planning responses after identity changes", async () => {
     </MemoryRouter>,
   );
   await userEvent.click(screen.getByRole("button", { name: "AI" }));
-  await userEvent.type(screen.getByRole("textbox"), "Создай дашборд");
-  await userEvent.click(screen.getByRole("button", { name: "Отправить сообщение" }));
+  await userEvent.type(
+    screen.getByRole("textbox"),
+    russianFixture("AssistantConversation.sample28"),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Send message" }));
   act(() => clearTokens());
   await act(async () => resolve(new Response(JSON.stringify(question), { status: 200 })));
-  expect(screen.queryByText("Как назвать?")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(russianFixture("AssistantConversation.sample29")),
+  ).not.toBeInTheDocument();
   expect(screen.getByRole("textbox")).toHaveValue("");
 });
 it("automatically runs read-only analysis and shows the returned explanation", async () => {
@@ -235,7 +267,7 @@ it("automatically runs read-only analysis and shows the returned explanation", a
                     actionId: "read",
                     tool: "EXPLAIN_ALERT",
                     status: "SUCCESS",
-                    result: { summary: "Температура превысила порог на 1,4 °C." },
+                    result: { summary: russianFixture("AssistantConversation.sample30") },
                     error: null,
                   },
                 ],
@@ -248,7 +280,7 @@ it("automatically runs read-only analysis and shows the returned explanation", a
                   {
                     id: "read",
                     tool: "EXPLAIN_ALERT",
-                    title: "Разбор события",
+                    title: russianFixture("AssistantConversation.sample31"),
                     description: "Read only",
                     requiresConfirmation: false,
                     parameters: {},
@@ -265,8 +297,13 @@ it("automatically runs read-only analysis and shows the returned explanation", a
     </MemoryRouter>,
   );
   await userEvent.click(screen.getByRole("button", { name: "AI" }));
-  await userEvent.type(screen.getByRole("textbox"), "Объясни событие");
-  await userEvent.click(screen.getByRole("button", { name: "Отправить сообщение" }));
-  expect(await screen.findByText("Температура превысила порог на 1,4 °C.")).toBeInTheDocument();
+  await userEvent.type(
+    screen.getByRole("textbox"),
+    russianFixture("AssistantConversation.sample32"),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Send message" }));
+  expect(
+    await screen.findByText(russianFixture("AssistantConversation.sample33")),
+  ).toBeInTheDocument();
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
 });

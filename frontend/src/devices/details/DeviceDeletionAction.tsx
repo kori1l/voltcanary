@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Dialog } from "../../components/Dialog";
@@ -12,6 +13,7 @@ export function DeviceDeletionAction({
   name: string;
   disabled?: boolean;
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false),
     [deleteHistory, setDeleteHistory] = useState(false),
@@ -26,9 +28,7 @@ export function DeviceDeletionAction({
       setOpen(false);
       navigate("/devices/deletions");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Не удалось удалить устройство. Повторите попытку.",
-      );
+      setError(err instanceof Error ? err.message : t("devices.unableToDeleteDeviceTryAgain"));
     } finally {
       setBusy(false);
     }
@@ -45,11 +45,11 @@ export function DeviceDeletionAction({
           setDeleteHistory(false);
         }}
       >
-        Удалить устройство
+        {t("devices.deleteDevice")}
       </button>
       {open ? (
         <Dialog
-          title="Удалить устройство"
+          title={t("devices.deleteDevice")}
           busy={busy}
           onClose={() => setOpen(false)}
           footer={
@@ -60,7 +60,7 @@ export function DeviceDeletionAction({
                 disabled={busy}
                 onClick={() => setOpen(false)}
               >
-                Отмена
+                {t("devices.cancel")}
               </button>
               <button
                 type="button"
@@ -69,10 +69,10 @@ export function DeviceDeletionAction({
                 onClick={() => void remove()}
               >
                 {busy
-                  ? "Удаление…"
+                  ? t("devices.deleting")
                   : deleteHistory
-                    ? "Удалить устройство и историю"
-                    : "Удалить устройство, сохранить историю"}
+                    ? t("devices.deleteDeviceAndHistory")
+                    : t("devices.deleteDeviceKeepHistory")}
               </button>
             </>
           }
@@ -80,12 +80,9 @@ export function DeviceDeletionAction({
           <p>
             <strong>{name}</strong>
           </p>
-          <p>
-            Устройство будет удалено из списка и карты. Сбор новых данных прекратится. Восстановить
-            устройство будет нельзя.
-          </p>
+          <p>{t("devices.theDeviceWillBeRemovedFromTheListAndMap")}</p>
           <fieldset disabled={busy}>
-            <legend>Что сделать с историей?</legend>
+            <legend>{t("devices.whatShouldHappenToTheHistory")}</legend>
             <label>
               <input
                 type="radio"
@@ -93,7 +90,7 @@ export function DeviceDeletionAction({
                 checked={!deleteHistory}
                 onChange={() => setDeleteHistory(false)}
               />{" "}
-              Сохранить историю удалённого устройства
+              {t("devices.keepHistoryForTheDeletedDevice")}
             </label>
             <label>
               <input
@@ -102,12 +99,12 @@ export function DeviceDeletionAction({
                 checked={deleteHistory}
                 onChange={() => setDeleteHistory(true)}
               />{" "}
-              Удалить историю вместе с устройством
+              {t("devices.deleteHistoryWithTheDevice")}
             </label>
           </fieldset>
           {deleteHistory ? (
             <p className="error-message">
-              История измерений и событий будет удалена без возможности восстановления.
+              {t("devices.measurementAndEventHistoryWillBePermanentlyDeleted")}
             </p>
           ) : null}
           {error ? (

@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { TelemetryChart } from "../../telemetry/telemetryApi";
 import { humanizeMetricKey, inferMetricUnit } from "../../features/telemetry/model/telemetry.utils";
 import { toDateTimeLocalValue } from "./deviceDetailsFormatting";
@@ -23,11 +24,41 @@ export type DashboardChartPreferences = {
 };
 
 export const CHART_METRICS: ChartMetricConfig[] = [
-  { key: "activePowerW", label: "Active power", unit: "W" },
-  { key: "voltageV", label: "Voltage", unit: "V" },
-  { key: "currentA", label: "Current", unit: "A" },
-  { key: "energyWh", label: "Energy", unit: "Wh" },
-  { key: "rssi", label: "Signal strength", unit: "dBm" },
+  {
+    key: "activePowerW",
+    get label() {
+      return t("devices.activePower");
+    },
+    unit: "W",
+  },
+  {
+    key: "voltageV",
+    get label() {
+      return t("devices.voltage");
+    },
+    unit: "V",
+  },
+  {
+    key: "currentA",
+    get label() {
+      return t("devices.current");
+    },
+    unit: "A",
+  },
+  {
+    key: "energyWh",
+    get label() {
+      return t("devices.energy");
+    },
+    unit: "Wh",
+  },
+  {
+    key: "rssi",
+    get label() {
+      return t("devices.signalStrength");
+    },
+    unit: "dBm",
+  },
 ];
 
 export const CHART_METRIC_LOOKUP = new Map(CHART_METRICS.map((metric) => [metric.key, metric]));
@@ -38,12 +69,47 @@ export const CHART_DENSITY_LIMITS: Record<ChartDensity, number> = {
   detailed: 160,
 };
 export const CHART_TIME_RANGES: { value: ChartTimeRange; label: string; durationMs?: number }[] = [
-  { value: "15m", label: "15m", durationMs: 15 * 60 * 1000 },
-  { value: "1h", label: "1h", durationMs: 60 * 60 * 1000 },
-  { value: "6h", label: "6h", durationMs: 6 * 60 * 60 * 1000 },
-  { value: "24h", label: "24h", durationMs: 24 * 60 * 60 * 1000 },
-  { value: "7d", label: "7d", durationMs: 7 * 24 * 60 * 60 * 1000 },
-  { value: "custom", label: "Custom" },
+  {
+    value: "15m",
+    get label() {
+      return t("devices.15m");
+    },
+    durationMs: 15 * 60 * 1000,
+  },
+  {
+    value: "1h",
+    get label() {
+      return t("devices.1h");
+    },
+    durationMs: 60 * 60 * 1000,
+  },
+  {
+    value: "6h",
+    get label() {
+      return t("devices.6h");
+    },
+    durationMs: 6 * 60 * 60 * 1000,
+  },
+  {
+    value: "24h",
+    get label() {
+      return t("devices.24h");
+    },
+    durationMs: 24 * 60 * 60 * 1000,
+  },
+  {
+    value: "7d",
+    get label() {
+      return t("devices.7d");
+    },
+    durationMs: 7 * 24 * 60 * 60 * 1000,
+  },
+  {
+    value: "custom",
+    get label() {
+      return t("devices.custom");
+    },
+  },
 ];
 
 export const DEFAULT_DASHBOARD_CHART_PREFERENCES: DashboardChartPreferences = {

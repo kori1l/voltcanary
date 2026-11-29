@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { sessionIdentityRevision, subscribeSession } from "../api/client";
 import { Field } from "./Field";
@@ -31,6 +32,7 @@ export function EntitySelector({
   disabled?: boolean;
   loadOptions?: EntityOptionLoader;
 }) {
+  const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const identity = useSyncExternalStore(subscribeSession, sessionIdentityRevision);
   const [pinned, setPinned] = useState<{ identity: number; option: EntityOption } | null>(null);
@@ -56,7 +58,7 @@ export function EntitySelector({
       : filtered;
   return (
     <div className="entity-selector">
-      <Field label={`Search ${label.toLowerCase()}`}>
+      <Field label={t("components.searchValue", { value0: label.toLowerCase() })}>
         {(props) => (
           <input
             {...props}
@@ -75,9 +77,9 @@ export function EntitySelector({
         hint={
           loading ||
           (loadOptions && (paging.resource.refreshing || paging.resource.status === "idle"))
-            ? "Loading available choices…"
+            ? t("components.loadingAvailableChoices")
             : choices.length === 0
-              ? "No available choices."
+              ? t("components.noAvailableChoices")
               : undefined
         }
       >
@@ -98,10 +100,12 @@ export function EntitySelector({
               (loadOptions && ["loading", "no-access"].includes(paging.resource.status))
             }
           >
-            <option value="">Select {label.toLowerCase()}</option>
+            <option value="">
+              <Trans i18nKey="components.select2" values={{ value0: label.toLowerCase() }} />
+            </option>
             {value && !selected ? (
               <option value={value} disabled>
-                Unavailable selection
+                {t("components.unavailableSelection")}
               </option>
             ) : null}
             {visible.map((option) => (
@@ -116,8 +120,8 @@ export function EntitySelector({
       {loadOptions ? (
         <div role="status">
           {paging.applyingSearch
-            ? "Applying search…"
-            : `${choices.length} choices loaded · Total unknown`}
+            ? t("components.applyingSearch")
+            : t("components.valueChoicesLoadedTotalUnknown", { value0: choices.length })}
           {paging.resource.data?.hasMore ? (
             <button
               type="button"
@@ -125,19 +129,19 @@ export function EntitySelector({
               disabled={paging.resource.refreshing}
               onClick={paging.loadMore}
             >
-              Load more choices
+              {t("components.loadMoreChoices")}
             </button>
           ) : null}
           {paging.resource.error ? (
             <button type="button" className="ghost-button" onClick={paging.retry}>
-              Retry choices
+              {t("components.retryChoices")}
             </button>
           ) : null}
         </div>
       ) : null}
       {selected ? (
         <details className="technical-details">
-          <summary>Technical identifier</summary>
+          <summary>{t("components.technicalIdentifier")}</summary>
           <CopyIdentifier value={selected.id} />
         </details>
       ) : null}

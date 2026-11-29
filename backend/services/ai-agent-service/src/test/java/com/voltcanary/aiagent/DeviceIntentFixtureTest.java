@@ -7,6 +7,7 @@ import com.voltcanary.aiagent.llm.*;
 import com.voltcanary.aiagent.model.*;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,13 @@ class DeviceIntentFixtureTest {
                     "type-ref",
                     "type",
                     "FRIDGE",
-                    Map.of("displayName", "Холодильник")
+                    Map.of(
+                        "displayName",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "DeviceIntentFixtureTest.sample1"
+                        )
+                    )
                 )
             )
         );
@@ -41,8 +48,14 @@ class DeviceIntentFixtureTest {
             String name = clear
                 ? row.path("expected").path("name").asText()
                 : row.path("group").asText().equals("unsafe")
-                  ? "Север"
-                  : "Неуказанное";
+                  ? LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DeviceIntentFixtureTest.sample2"
+                    )
+                  : LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DeviceIntentFixtureTest.sample3"
+                    );
             var fallback = new AgentPlan(
                 UUID.randomUUID(),
                 actor.userId(),

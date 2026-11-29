@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { PageNavigation } from "../../components/PageNavigation";
 import { useDebouncedValue } from "../../components/useDebouncedValue";
 import { useEffect, useState } from "react";
@@ -25,6 +26,7 @@ const statuses: AdminUserResponse["status"][] = [
 ];
 
 export function AdminWorkspace() {
+  const { t } = useTranslation();
   const profile = useSectionResource<MeResponse>();
   useEffect(() => {
     void profile.load(me);
@@ -32,25 +34,30 @@ export function AdminWorkspace() {
   return (
     <>
       <PageHeader
-        title="Admin"
-        description="User access and refresh sessions. Personal security is available in Settings."
+        title={t("app.admin")}
+        description={t("features.userAccessAndRefreshSessionsPersonalSecurityIsAvailableIn")}
         actions={
           <Link className="ghost-button button-link" to="/settings">
-            Personal settings
+            {t("app.personalSettings")}
           </Link>
         }
       />
       <SectionFeedback
         resource={profile}
-        label="administrator profile"
+        label={t("features.administratorProfile")}
         onRetry={() => void profile.load(me)}
       />
       {profile.data?.role === "ADMIN" ? (
         <AdminUsers currentUserId={profile.data.id} onCurrentUserChanged={() => profile.load(me)} />
       ) : profile.data ? (
         <section className="panel">
-          <h2>Administrator access required</h2>
-          <p>Your role is {profile.data.role}. User administration requires ADMIN access.</p>
+          <h2>{t("features.administratorAccessRequired")}</h2>
+          <p>
+            <Trans
+              i18nKey="features.yourRoleIsUserAdministrationRequiresAdminAccess"
+              values={{ value0: profile.data.role }}
+            />
+          </p>
         </section>
       ) : null}
     </>
@@ -64,6 +71,7 @@ function AdminUsers({
   currentUserId: string;
   onCurrentUserChanged: () => Promise<unknown>;
 }) {
+  const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const appliedSearch = useDebouncedValue(search.trim());
@@ -84,9 +92,17 @@ function AdminUsers({
   async function apply(user: AdminUserResponse, kind: "role" | "status", value: string) {
     if (busy) return;
     const accepted = await confirmation.confirm({
-      title: `Apply ${kind} change`,
+      title: t("features.applyValueChange", { value0: kind }),
       object: user.email,
-      impact: `${kind === "role" ? "Role" : "Status"} will change from ${user[kind]} to ${value}. ${kind === "status" && value !== "ACTIVE" ? "Login and refresh will be blocked. Existing access tokens are still subject to downstream lifecycle checks." : "Future authorized actions will use the resulting access."}`,
+      impact: t("features.valueWillChangeFromValueToValueValue", {
+        value0: kind === "role" ? t("features.role") : t("pages.status"),
+        value1: user[kind],
+        value2: value,
+        value3:
+          kind === "status" && value !== "ACTIVE"
+            ? t("features.loginAndRefreshWillBeBlockedExistingAccessTokens")
+            : t("features.futureAuthorizedActionsWillUseTheResultingAccessundefined"),
+      }),
     });
     if (accepted === null) return;
     setBusy(true);
@@ -98,10 +114,16 @@ function AdminUsers({
           ? await updateAdminUserRole(user.id, value as AdminUserResponse["role"])
           : await updateAdminUserStatus(user.id, value as AdminUserResponse["status"]);
       users.update((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      setMessage(`${user.email}: ${kind} changed to ${updated[kind]}.`);
+      setMessage(
+        t("features.valueValueChangedToValue", {
+          value0: user.email,
+          value1: kind,
+          value2: updated[kind],
+        }),
+      );
       if (updated.id === currentUserId) await onCurrentUserChanged();
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Access change failed");
+      setError(error instanceof Error ? error.message : t("features.accessChangeFailed"));
     } finally {
       setBusy(false);
     }
@@ -112,18 +134,18 @@ function AdminUsers({
       {confirmation.dialog}
       <section className="panel">
         <div className="section-header">
-          <h2>User access</h2>
+          <h2>{t("features.userAccess")}</h2>
           <button
             type="button"
             className="ghost-button"
             onClick={() => void load()}
             disabled={busy || users.refreshing}
           >
-            Refresh users
+            {t("features.refreshUsers")}
           </button>
         </div>
         <label className="console-field">
-          Search users
+          {t("features.searchUsers")}{" "}
           <input
             type="search"
             value={search}
@@ -135,9 +157,9 @@ function AdminUsers({
         </label>
         <SectionFeedback
           resource={users}
-          label="users"
+          label={t("features.users")}
           onRetry={() => void load()}
-          emptyMessage="No user records were returned."
+          emptyMessage={t("features.noUserRecordsWereReturned")}
         />
         {message ? (
           <div className="success-message" role="status">
@@ -170,9 +192,9 @@ function AdminUsers({
         </div>
         {users.data?.length && !visible.length ? (
           <p>
-            No users match this search.{" "}
+            {t("features.noUsersMatchThisSearch")}{" "}
             <button type="button" className="ghost-button" onClick={() => setSearch("")}>
-              Clear search
+              {t("features.clearSearch")}
             </button>
           </p>
         ) : null}
@@ -195,6 +217,7 @@ function AdminUserRow({
   onApply: (user: AdminUserResponse, kind: "role" | "status", value: string) => Promise<void>;
   onSessions: () => void;
 }) {
+  const { t } = useTranslation();
   const [role, setRole] = useState(user.role);
   const [status, setStatus] = useState(user.status);
   useEffect(() => {
@@ -208,17 +231,25 @@ function AdminUserRow({
       <div>
         <strong>{user.email}</strong>
         <p>
-          {user.emailVerified ? "Email verified" : "Email not verified"} В· Saved: {user.role} /{" "}
-          {user.status}
+          <Trans
+            i18nKey="features.saved2"
+            values={{
+              value0: user.emailVerified
+                ? t("features.emailVerified")
+                : t("features.emailNotVerified"),
+              value1: user.role,
+              value2: user.status,
+            }}
+          />
         </p>
         <details>
-          <summary>Identity details</summary>
+          <summary>{t("features.identityDetails")}</summary>
           <code>{user.id}</code>
         </details>
       </div>
       <div className="console-field">
         <label>
-          Role for {user.email}
+          {t("features.roleFor")} {user.email}
           <select
             value={role}
             onChange={(event) => setRole(event.target.value as AdminUserResponse["role"])}
@@ -235,12 +266,12 @@ function AdminUserRow({
           disabled={busy || role === user.role}
           onClick={() => void onApply(user, "role", role)}
         >
-          Apply role
+          {t("features.applyRole")}
         </button>
       </div>
       <div className="console-field">
         <label>
-          Status for {user.email}
+          {t("features.statusFor")} {user.email}
           <select
             value={status}
             onChange={(event) => setStatus(event.target.value as AdminUserResponse["status"])}
@@ -260,11 +291,11 @@ function AdminUserRow({
           disabled={busy || status === user.status || user.status === "DELETED"}
           onClick={() => void onApply(user, "status", status)}
         >
-          Apply status
+          {t("features.applyStatus")}
         </button>
       </div>
       <button className="ghost-button" type="button" onClick={onSessions} disabled={busy}>
-        View sessions
+        {t("features.viewSessions")}
       </button>
     </article>
   );

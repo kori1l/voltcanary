@@ -13,6 +13,7 @@ import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +42,17 @@ class DashboardOperationNameCheckpointTest {
             DashboardOperationProtocol.VERSION,
             "operations",
             List.of(
-                Map.of("op", "rename_dashboard", "id", "name", "name", "Мой трамвай"),
+                Map.of(
+                    "op",
+                    "rename_dashboard",
+                    "id",
+                    "name",
+                    "name",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardOperationNameCheckpointTest.sample1"
+                    )
+                ),
                 Map.of("op", "show_current", "id", "speed", "dataRef", "unavailable")
             )
         );
@@ -56,7 +67,10 @@ class DashboardOperationNameCheckpointTest {
         var draft = new AgentPlan(
             UUID.randomUUID(),
             user.userId(),
-            "Мой трамвай",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardOperationNameCheckpointTest.sample2"
+            ),
             "Review",
             "Review",
             List.of(),
@@ -64,7 +78,18 @@ class DashboardOperationNameCheckpointTest {
             Instant.now()
         );
         when(planner.plan(eq(user), anyString(), anyMap(), isNull(), isNull())).thenReturn(draft);
-        when(compiler.explicitName(anyString(), any(), eq("Мой трамвай"))).thenReturn(true);
+        when(
+            compiler.explicitName(
+                anyString(),
+                any(),
+                eq(
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardOperationNameCheckpointTest.sample3"
+                    )
+                )
+            )
+        ).thenReturn(true);
         when(compiler.compile(any(), any(), eq(true), eq("auth"))).thenThrow(
             new DashboardPreparationRejected("Unavailable data")
         );
@@ -79,7 +104,10 @@ class DashboardOperationNameCheckpointTest {
         var names = new ArrayList<String>();
         var result = planning.prepare(
             user,
-            "Мой трамвай",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardOperationNameCheckpointTest.sample4"
+            ),
             Map.of("taskKind", "DASHBOARD"),
             null,
             null,
@@ -87,8 +115,19 @@ class DashboardOperationNameCheckpointTest {
             null,
             names::add
         );
-        assertThat(names).contains("Мой трамвай");
-        assertThat(result.context().context()).containsEntry("name", "Мой трамвай");
+        assertThat(names).contains(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardOperationNameCheckpointTest.sample5"
+            )
+        );
+        assertThat(result.context().context()).containsEntry(
+            "name",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardOperationNameCheckpointTest.sample6"
+            )
+        );
         assertThat(result.plan().actions()).isEmpty();
     }
 }

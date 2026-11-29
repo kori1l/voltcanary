@@ -1,3 +1,4 @@
+import { russianFixture } from "../../../test/russianFixtures";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -24,7 +25,7 @@ const definition: DashboardDefinition = {
       id: "temperature",
       type: "latest-value",
       typeVersion: 1,
-      title: "Температура",
+      title: russianFixture("DashboardDefinitionPreview.sample1"),
       binding: { mode: "FIXED", deviceIds: ["device"] },
       query: { metric: "temperatureC", unit: "C" },
       presentation: { showTitle: true },
@@ -68,7 +69,9 @@ it("queries the exact reviewed definition and uses ordinary canvas placement and
     </MemoryRouter>,
   );
   expect(await screen.findByText("No data")).toBeInTheDocument();
-  expect(screen.getByRole("article", { name: "Температура" })).toHaveStyle({
+  expect(
+    screen.getByRole("article", { name: russianFixture("DashboardDefinitionPreview.sample2") }),
+  ).toHaveStyle({
     gridColumn: "7 / span 6",
     gridRow: "1 / span 3",
   });
@@ -136,13 +139,13 @@ it("never displays a late response from an obsolete definition", async () => {
 
 it("renders the genuine vehicle map beside a chart from one reviewed composition", async () => {
   const composed: DashboardDefinition = {
-    ...blankDashboard("Автобус"),
+    ...blankDashboard(russianFixture("DashboardDefinitionPreview.sample3")),
     widgets: [
       {
         id: "map",
         type: "vehicle-map",
         typeVersion: 1,
-        title: "Карта движения",
+        title: russianFixture("DashboardDefinitionPreview.sample4"),
         binding: { mode: "FIXED", deviceIds: ["bus"] },
         query: { sourceId: "hsl-bus" },
         presentation: { showTitle: true },
@@ -153,7 +156,7 @@ it("renders the genuine vehicle map beside a chart from one reviewed composition
         id: "speed",
         type: "time-series",
         typeVersion: 1,
-        title: "Скорость",
+        title: russianFixture("DashboardDefinitionPreview.sample5"),
         binding: { mode: "FIXED", deviceIds: ["bus"] },
         query: {
           metric: "speedKmh",
@@ -221,10 +224,14 @@ it("renders the genuine vehicle map beside a chart from one reviewed composition
   expect(await screen.findByRole("region", { name: "Vehicle movement map" })).toHaveTextContent(
     "Recorded GPS map",
   );
-  expect(screen.getByRole("article", { name: "Карта движения" })).toHaveStyle({
+  expect(
+    screen.getByRole("article", { name: russianFixture("DashboardDefinitionPreview.sample6") }),
+  ).toHaveStyle({
     gridColumn: "1 / span 6",
   });
-  expect(screen.getByRole("article", { name: "Скорость" })).toHaveStyle({
+  expect(
+    screen.getByRole("article", { name: russianFixture("DashboardDefinitionPreview.sample7") }),
+  ).toHaveStyle({
     gridColumn: "7 / span 6",
   });
   expect(screen.getByText("No data")).toBeInTheDocument();

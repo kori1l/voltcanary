@@ -26,14 +26,14 @@ class PrimaryAlertRuleContractTest {
     void selectedVclSourceCannotFallBackToAnUnboundLegacyRule() {
         var selection = new com.fasterxml.jackson.databind.ObjectMapper().createArrayNode();
         selection.addObject().put("field", "deviceId").put("ref", UUID.randomUUID().toString());
-        PrimaryDomainPreparation.requireLegacyRuleSourceCompatibility(selection);
+        PrimaryCommandPreparation.requireLegacyRuleSourceCompatibility(selection);
         selection
             .addObject()
             .put("field", "sourceBinding")
             .put("ref", UUID.randomUUID() + ":2");
         var failure = assertThrows(
             com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure.class,
-            () -> PrimaryDomainPreparation.requireLegacyRuleSourceCompatibility(selection)
+            () -> PrimaryCommandPreparation.requireLegacyRuleSourceCompatibility(selection)
         );
         assertEquals("VCL_SOURCE_RULE_EXECUTION_UNAVAILABLE", failure.diagnostic().code());
         assertEquals(false, failure.diagnostic().retriable());
@@ -104,7 +104,7 @@ class PrimaryAlertRuleContractTest {
         var server = MockRestServiceServer.bindTo(builder).build();
         String deviceId = UUID.randomUUID().toString();
         String ruleId = UUID.randomUUID().toString();
-        var parameters = PrimaryDomainPreparation.alertRulePayload(
+        var parameters = PrimaryCommandPreparation.alertRulePayload(
             AgentTool.CREATE_ALERT_RULE,
             Map.of(
                 "deviceId",
@@ -162,7 +162,7 @@ class PrimaryAlertRuleContractTest {
         );
         assertEquals(
             payload,
-            PrimaryDomainPreparation.alertRulePayload(AgentTool.UPDATE_ALERT_RULE, payload)
+            PrimaryCommandPreparation.alertRulePayload(AgentTool.UPDATE_ALERT_RULE, payload)
         );
         var builder = JacksonRestClients.builder().baseUrl("http://alerts");
         var server = MockRestServiceServer.bindTo(builder).build();
@@ -193,9 +193,9 @@ class PrimaryAlertRuleContractTest {
     @Test
     void rejectsChangingTheRuleSelectedByThePlan() {
         var selected = TextNode.valueOf(UUID.randomUUID().toString());
-        PrimaryDomainPreparation.requireRuleBinding(selected, selected);
+        PrimaryCommandPreparation.requireRuleBinding(selected, selected);
         var error = assertThrows(IntentPlans.Rejected.class, () ->
-            PrimaryDomainPreparation.requireRuleBinding(
+            PrimaryCommandPreparation.requireRuleBinding(
                 selected,
                 TextNode.valueOf(UUID.randomUUID().toString())
             )

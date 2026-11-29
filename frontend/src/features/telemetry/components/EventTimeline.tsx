@@ -1,3 +1,5 @@
+import i18n from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { TelemetryEvent } from "../model/telemetry.types";
 import { useState } from "react";
 import { formatShortDateTime } from "../model/telemetry.utils";
@@ -13,6 +15,7 @@ export function EventTimeline({
   onSelectEvent: (eventId: string) => void;
   incompleteEvidence?: boolean;
 }) {
+  const { t } = useTranslation();
   const scope = events.map((event) => `${event.id}:${event.timestamp}`).join("|");
   const [position, setPosition] = useState({ scope, offset: 0 });
   const offset = position.scope === scope ? position.offset : 0;
@@ -20,19 +23,16 @@ export function EventTimeline({
     <section className="telemetry-timeline">
       <div className="section-header">
         <div>
-          <h2>Event timeline</h2>
+          <h2>{t("features.eventTimeline")}</h2>
           <p>
             {events.length > 0
-              ? `${events.length} loaded events in selected range.`
+              ? t("features.valueLoadedEventsInSelectedRange", { value0: events.length })
               : incompleteEvidence
-                ? "No recorded events loaded."
-                : "No threshold or stale-data events."}
+                ? t("features.noRecordedEventsLoaded")
+                : t("features.noThresholdOrStaleDataEvents")}
           </p>
           {incompleteEvidence ? (
-            <p>
-              Envelope ranges do not enumerate exact threshold transitions or their order. Review
-              raw values for those details; event counts cover loaded analytics evidence.
-            </p>
+            <p>{t("features.envelopeRangesDoNotEnumerateExactThresholdTransitionsOrTheir")}</p>
           ) : null}
         </div>
       </div>
@@ -49,7 +49,9 @@ export function EventTimeline({
                 <strong>{event.title}</strong>
                 <em>
                   {event.value !== undefined
-                    ? event.value.toLocaleString(undefined, { maximumFractionDigits: 1 })
+                    ? event.value.toLocaleString(i18n.resolvedLanguage, {
+                        maximumFractionDigits: 1,
+                      })
                     : "-"}
                 </em>
                 <small>{event.metricKey ?? "device"}</small>
@@ -60,12 +62,14 @@ export function EventTimeline({
       ) : (
         <div className="empty-state">
           <strong>
-            {incompleteEvidence ? "No recorded events loaded" : "No events in selected range"}
+            {incompleteEvidence
+              ? t("features.noRecordedEventsLoaded2")
+              : t("features.noEventsInSelectedRange")}
           </strong>
           <span>
             {incompleteEvidence
-              ? "Envelope extrema remain readable; absence of recorded events does not prove absence of threshold transitions."
-              : "Charts still show raw telemetry, but no threshold or stale-data events were detected."}
+              ? t("features.envelopeExtremaRemainReadableAbsenceOfRecordedEventsDoesNot")
+              : t("features.chartsStillShowRawTelemetryButNoThresholdOrStale")}
           </span>
         </div>
       )}
@@ -77,11 +81,17 @@ export function EventTimeline({
             disabled={!offset}
             onClick={() => setPosition({ scope, offset: Math.max(0, offset - 7) })}
           >
-            Previous events
+            {t("features.previousEvents")}
           </button>
           <span>
-            Events {offset + 1}–{Math.min(offset + 7, events.length)} of {events.length} loaded
-            events
+            <Trans
+              i18nKey="features.eventsOfLoadedEvents"
+              values={{
+                value0: offset + 1,
+                value1: Math.min(offset + 7, events.length),
+                value2: events.length,
+              }}
+            />
           </span>
           <button
             type="button"
@@ -89,7 +99,7 @@ export function EventTimeline({
             disabled={offset + 7 >= events.length}
             onClick={() => setPosition({ scope, offset: offset + 7 })}
           >
-            Next events
+            {t("features.nextEvents")}
           </button>
         </div>
       ) : null}

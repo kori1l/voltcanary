@@ -48,6 +48,7 @@ public class SourceRuntimeConfigEventPublisher {
             return;
         }
         Instant occurredAt = Instant.now();
+        var runtimeStatus = runtimeStatus(accountId, source);
         var publication = bindings.publication(accountId, source.getId());
         SourceRuntimeConfigEvent event = new SourceRuntimeConfigEvent(
             UUID.randomUUID(),
@@ -59,7 +60,7 @@ public class SourceRuntimeConfigEventPublisher {
             adapterType(source.getProtocol()),
             protocol(source.getProtocol()),
             transport(source.getProtocol()),
-            source.getStatus().name(),
+            runtimeStatus.name(),
             "v1",
             "v1",
             processingMapping(source, publication),
@@ -68,7 +69,7 @@ public class SourceRuntimeConfigEventPublisher {
             source.getTokenPrefix(),
             source.getIngestionTokenHash(),
             homeRegion(source),
-            configVersion(source),
+            source.runtimeConfigVersion(),
             occurredAt,
             null,
             "device-service"
@@ -78,7 +79,7 @@ public class SourceRuntimeConfigEventPublisher {
             TOPIC,
             source.getId(),
             source.getSourceId(),
-            source.getStatus(),
+            runtimeStatus,
             event.configVersion()
         );
         outboxService.enqueue(event.eventId().toString(), TOPIC, source.getId().toString(), event);
@@ -87,9 +88,42 @@ public class SourceRuntimeConfigEventPublisher {
                 schema.eventId().toString(),
                 BINDING_SCHEMA_TOPIC,
                 source.getId() + ":" + schema.pin().schemaRevision(),
-                schema.envelope()
+                new com.voltcanary.common.events.device.SourceBindingSchemaEvent(
+                    schema.eventId(), schema.eventVersion(), schema.pin(), schema.canonicalDefinition(),
+                    schema.sourceActive() && runtimeStatus == com.voltcanary.device.domain.SourceStatus.ACTIVE,
+                    schema.occurredAt(), schema.producer()
+                ).envelope()
             )
         );
+    }
+
+    private com.voltcanary.device.domain.SourceStatus runtimeStatus(UUID accountId, DataSource source) {
+        var statuses = jdbc.query(
+            "SELECT a.status AS account_status,d.status AS device_status FROM devices d " +
+                "JOIN accounts a ON a.id=d.account_id WHERE d.id=? AND a.id=?",
+            (row, index) -> source.runtimeStatus(
+                com.voltcanary.device.domain.AccountStatus.valueOf(row.getString("account_status")),
+                com.voltcanary.device.domain.DeviceStatus.valueOf(row.getString("device_status"))
+            ),
+            source.getDeviceId(), accountId
+        );
+        return statuses.isEmpty() ? com.voltcanary.device.domain.SourceStatus.DISABLED : statuses.getFirst();
+    }
+
+    public boolean requiresRuntimeRepair(UUID accountId, DataSource source) {
+        if (!publishEnabled) return false;
+        var latest = jdbc.query(
+            "SELECT payload_json FROM device_event_outbox WHERE topic=? AND message_key=? ORDER BY created_at DESC LIMIT 1",
+            (row, index) -> {
+                try {
+                    return objectMapper.readTree(row.getString("payload_json")).path("status").asText();
+                } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+                    throw new IllegalStateException("Invalid stored source runtime publication");
+                }
+            },
+            TOPIC, source.getId().toString()
+        );
+        return latest.isEmpty() || !runtimeStatus(accountId, source).name().equals(latest.getFirst());
     }
 
     private Map<String, String> credentialReferences(DataSource source) {
@@ -168,17 +202,6 @@ public class SourceRuntimeConfigEventPublisher {
         } catch (Exception exception) {
             throw new IllegalStateException("Invalid source credential references JSON", exception);
         }
-    }
-
-    private long configVersion(DataSource source) {
-        Instant updatedAt = source.getUpdatedAt();
-        if (updatedAt == null) {
-            return 0L;
-        }
-        return Math.addExact(
-            Math.multiplyExact(updatedAt.getEpochSecond(), 1_000_000_000L),
-            updatedAt.getNano()
-        );
     }
 
     private String adapterType(DataSourceProtocol protocol) {

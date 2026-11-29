@@ -10,6 +10,7 @@ import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -148,9 +149,15 @@ class IntentWorkflowScenarioTest {
                         "assistant-v2",
                         "step.response",
                         "QUESTION",
-                        "Нужно имя",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "IntentWorkflowScenarioTest.sample1"
+                        ),
                         new AssistantProtocol.Question(
-                            "Как назвать устройство?",
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "IntentWorkflowScenarioTest.sample2"
+                            ),
                             List.of("name"),
                             List.of(
                                 new AssistantProtocol.QuestionChoicesItem(
@@ -169,7 +176,10 @@ class IntentWorkflowScenarioTest {
                         )
                     );
                     assertEquals(
-                        "Как назвать устройство?",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "IntentWorkflowScenarioTest.sample3"
+                        ),
                         input.token().answeredQuestion().question().text()
                     );
                     assertEquals("bus22", input.currentMessage().text());
@@ -180,13 +190,22 @@ class IntentWorkflowScenarioTest {
                 }
                 var payload = f.mapper.createObjectNode();
                 input.resolvedInputs().forEach(payload::set);
-                if (step.intentId().equals("CREATE_DASHBOARD")) payload.put("name", "Транспорт");
+                if (step.intentId().equals("CREATE_DASHBOARD")) payload.put(
+                    "name",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "IntentWorkflowScenarioTest.sample4"
+                    )
+                );
                 return f.prepared(step.intentId(), payload);
             }
         };
         var runtime = f.orchestration(fixtureModel);
         var first = f.submit(
-            "Создай автобус, подключи источник и собери дашборд. Сначала спроси имя.",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "IntentWorkflowScenarioTest.sample5"
+            ),
             0,
             null
         );
@@ -255,7 +274,14 @@ class IntentWorkflowScenarioTest {
         );
         assertEquals(originalMessage, state.facts().getFirst().fact().sourceMessageId());
         f.outcomes.put(AgentTool.CREATE_DATA_SOURCE, new ArrayList<>(List.of("FAILED", "SUCCESS")));
-        state = f.send(runtime, state, "Подключи источник для него");
+        state = f.send(
+            runtime,
+            state,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "IntentWorkflowScenarioTest.sample6"
+            )
+        );
         state = f.confirm(state, "feed");
         assertEquals("FAILED", state.step("feed").status());
         assertEquals("SUCCEEDED", state.step("device").status());
@@ -311,7 +337,14 @@ class IntentWorkflowScenarioTest {
         f.store.resources(f.session.owner(), f.conversation, 0, 100);
         assertEquals(beforeRead, plannerCalls.get() + stepCalls.get());
         runtime = f.orchestration(fixtureModel);
-        var newPlan = f.send(runtime, null, "Ещё один дашборд для этого автобуса");
+        var newPlan = f.send(
+            runtime,
+            null,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "IntentWorkflowScenarioTest.sample7"
+            )
+        );
         assertFalse(newPlan.planId().equals(plan));
         assertEquals(
             deviceId,
@@ -329,7 +362,14 @@ class IntentWorkflowScenarioTest {
         assertEquals(1, f.mutations.get(AgentTool.CREATE_DEVICE).get());
         f.deletedResources.add(deviceId);
         int beforeDeletedSelection = plannerCalls.get() + stepCalls.get();
-        var unavailable = f.send(runtime, newPlan, "Продолжи для того же устройства");
+        var unavailable = f.send(
+            runtime,
+            newPlan,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "IntentWorkflowScenarioTest.sample8"
+            )
+        );
         assertEquals("FAILED", unavailable.status());
         assertEquals(
             beforeDeletedSelection,

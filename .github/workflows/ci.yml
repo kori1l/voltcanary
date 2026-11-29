@@ -83,6 +83,12 @@ jobs:
       - name: Check formatting
         run: npm run format:check
 
+      - name: Test quality guardrails
+        run: npm run quality-tools:test
+
+      - name: Check current documentation
+        run: npm run docs:check
+
       - name: Check architecture boundaries
         run: npm run architecture:check
 
@@ -170,6 +176,29 @@ jobs:
       - name: Build
         working-directory: frontend
         run: npm run build
+
+  supporting-python:
+    name: Evaluation tools and HSL connector
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: deploy/connectors/hsl/requirements.txt
+      - name: Install connector dependencies
+        run: python -m pip install -r deploy/connectors/hsl/requirements.txt
+      - name: Check Python syntax
+        run: python -m compileall -q scripts deploy/connectors/hsl
+      - name: Test evaluation tools
+        run: python -m unittest discover -s scripts/ai_dashboard_eval -t scripts -p 'test_*.py'
+      - name: Test source coverage attestor
+        run: python -m unittest discover -s scripts -p test_attest_source_coverage.py
+      - name: Test HSL connector
+        run: python -m unittest discover -s deploy/connectors/hsl -p 'test_*.py'
 
   ml-production-smoke:
     name: ML Production Smoke

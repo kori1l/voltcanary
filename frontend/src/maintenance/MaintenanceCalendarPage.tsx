@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { useMaintenanceCommands } from "./useMaintenanceCommands";
 import {
   startOfDay,
   startOfWeek,
@@ -13,19 +15,17 @@ import {
   formatShortDateTime,
   formatEnum,
   locationLabel,
-  CreateDefaults,
+  matchesMaintenanceSearch,
 } from "./calendarPresentation";
 import { MaintenanceTimelineGrid } from "./MaintenanceTimeline";
 import { MaintenanceAgenda } from "./MaintenanceAgenda";
 import {
   MaintenanceOperationDetailsDrawer,
   MaintenanceOperationDrawer,
-  MaintenanceOperationFormRequest,
 } from "./MaintenanceDrawers";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useActionConfirmation } from "../components/useActionConfirmation";
 import { ConsoleRouteContext, useConsoleQuery } from "../app/useConsoleQuery";
 import { useSectionResource } from "../components/useSectionResource";
 import { SectionFeedback } from "../components/SectionFeedback";
@@ -42,21 +42,17 @@ import {
   Location,
 } from "../devices/devicesApi";
 import {
-  cancelMaintenanceOperation,
-  createMaintenanceOperation,
-  finishMaintenanceOperationNow,
   getMaintenanceOperation,
   listMaintenanceOperations,
   MaintenanceOperation,
-  updateMaintenanceOperation,
 } from "./maintenanceApi";
 
 type CalendarView = "timeline" | "agenda";
-type DrawerMode = "create" | "edit" | null;
 
 const statusOptions = ["all", "SCHEDULED", "ACTIVE", "FINISHED", "CANCELLED"];
 
 export function MaintenanceCalendarPage() {
+  useTranslation();
   return (
     <ConsoleRouteContext fallbackPath="/maintenance">
       <MaintenanceCalendarScreen />
@@ -64,8 +60,8 @@ export function MaintenanceCalendarPage() {
   );
 }
 function MaintenanceCalendarScreen() {
+  const { t } = useTranslation();
   const query = useConsoleQuery();
-  const confirmation = useActionConfirmation();
   const today = startOfDay(new Date());
   const [view, setView] = query.state<CalendarView>(
     "view",
@@ -102,18 +98,27 @@ function MaintenanceCalendarScreen() {
   const [referenceError, setReferenceError] = useState<string | null>(null);
   const rosterOffset = useRef(0);
   const hasOperations = operationSection.data !== null;
-  const [drawerMode, setDrawerMode] = useState<DrawerMode>(null);
-  const [editingOperation, setEditingOperation] = useState<MaintenanceOperation | null>(null);
-  const [createDefaults, setCreateDefaults] = useState<CreateDefaults | null>(null);
   const [selectedOperationId, setSelectedOperationId] = query.state<string | null>(
     "operationId",
     null,
   );
+  const {
+    drawerMode,
+    editingOperation,
+    createDefaults,
+    isBusy,
+    message,
+    error,
+    openCreateDrawer,
+    openEditDrawer,
+    closeFormDrawer,
+    saveOperation,
+    cancelOperation,
+    finishOperation,
+    dialog,
+  } = useMaintenanceCommands({ reload: load, onSelect: setSelectedOperationId });
   const [isLoading, setIsLoading] = useState(true);
   const [hasDevices, setHasDevices] = useState(false);
-  const [isBusy, setIsBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const locationById = useMemo(
     () => new Map(locations.map((location) => [location.id, locationLabel(location)])),
@@ -176,10 +181,7 @@ function MaintenanceCalendarScreen() {
             (device) =>
               (locationFilter === "all" || device.locationId === locationFilter) &&
               (typeFilter === "all" || device.deviceType === typeFilter) &&
-              (!appliedSearch ||
-                `${device.deviceName} ${device.deviceType ?? ""} ${device.locationName ?? ""}`
-                  .toLowerCase()
-                  .includes(appliedSearch.toLowerCase())),
+              matchesMaintenanceSearch(operation, device, appliedSearch),
           );
         })
         .sort(
@@ -231,11 +233,15 @@ function MaintenanceCalendarScreen() {
     if (locationResult.status === "fulfilled") setLocations(locationResult.value.slice(0, 100));
     if (typeResult.status === "fulfilled") setDeviceTypes(typeResult.value);
     const failures = results.flatMap((result, index) =>
-      result.status === "rejected" ? [["Devices", "Locations", "Device types"][index]] : [],
+      result.status === "rejected"
+        ? [[t("app.devices2"), t("maintenance.locations"), t("maintenance.deviceTypes")][index]]
+        : [],
     );
     setReferenceError(
       failures.length
-        ? `${failures.join(", ")} unavailable. Retry references; loaded counts do not represent the whole fleet.`
+        ? t("maintenance.valueUnavailableRetryReferencesLoadedCountsDoNotRepresent", {
+            value0: failures.join(", "),
+          })
         : null,
     );
   }
@@ -252,7 +258,9 @@ function MaintenanceCalendarScreen() {
       rosterOffset.current += 100;
       setHasMoreDevices(records.length > 100);
     } catch {
-      setReferenceError("More device choices unavailable. Retry loading the roster.");
+      setReferenceError(
+        t("maintenance.moreDeviceChoicesUnavailableRetryLoadingTheRosterundefined"),
+      );
     } finally {
       setIsLoadingRoster(false);
     }
@@ -286,112 +294,6 @@ function MaintenanceCalendarScreen() {
     void load();
     return () => operationRequest.current?.abort();
   }, [operationScope]);
-
-  function openCreateDrawer(defaults?: CreateDefaults) {
-    setSelectedOperationId(null);
-    setEditingOperation(null);
-    setCreateDefaults(defaults ?? null);
-    setDrawerMode("create");
-  }
-
-  function openEditDrawer(operation: MaintenanceOperation) {
-    setSelectedOperationId(operation.id);
-    setEditingOperation(operation);
-    setDrawerMode("edit");
-  }
-
-  function closeFormDrawer() {
-    setDrawerMode(null);
-    setEditingOperation(null);
-    setCreateDefaults(null);
-  }
-
-  async function saveOperation(request: MaintenanceOperationFormRequest) {
-    setIsBusy(true);
-    setMessage(null);
-    setError(null);
-    try {
-      const wasEditing = Boolean(editingOperation);
-      const payload = {
-        ...request,
-        description: request.description.trim() || null,
-        startAt: new Date(request.startAt).toISOString(),
-        endAt: new Date(request.endAt).toISOString(),
-      };
-      const saved = editingOperation
-        ? await updateMaintenanceOperation(editingOperation.id, payload)
-        : await createMaintenanceOperation(payload);
-      setMessage(
-        wasEditing ? "Maintenance operation updated." : "Maintenance operation scheduled.",
-      );
-      setSelectedOperationId(wasEditing ? saved.id : null);
-      closeFormDrawer();
-      await load();
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Failed to save maintenance operation",
-      );
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  async function cancelOperation(operation: MaintenanceOperation) {
-    if (isBusy) return;
-    const reason = await confirmation.confirm({
-      title: "Cancel maintenance",
-      object: operation.title,
-      impact:
-        "Cancel the scheduled windows for every device in this operation. Alert suppression and ML exclusions end with those windows.",
-      reasonRequired: true,
-    });
-    if (reason === null) return;
-    setIsBusy(true);
-    setError(null);
-    try {
-      const updated = await cancelMaintenanceOperation(operation.id, reason);
-      setSelectedOperationId(updated.id);
-      await load();
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Failed to cancel maintenance operation",
-      );
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  async function finishOperation(operation: MaintenanceOperation) {
-    if (
-      isBusy ||
-      (await confirmation.confirm({
-        title: "Finish maintenance now",
-        object: operation.title,
-        impact:
-          "End all active windows in this operation at the current time. Record observed outcomes separately.",
-      })) === null
-    )
-      return;
-    setIsBusy(true);
-    setError(null);
-    try {
-      const updated = await finishMaintenanceOperationNow(operation.id);
-      setSelectedOperationId(updated.id);
-      await load();
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Failed to finish maintenance operation",
-      );
-    } finally {
-      setIsBusy(false);
-    }
-  }
 
   function shiftRange(direction: -1 | 1) {
     query.update({ offset: null });
@@ -430,29 +332,29 @@ function MaintenanceCalendarScreen() {
 
   return (
     <>
-      {confirmation.dialog}
+      {dialog}
       <header className="page-header page-header-row maintenance-page-header">
         <div>
-          <h1>Maintenance</h1>
-          <p>Plan service windows across any fleet interval and control downstream suppression.</p>
+          <h1>{t("app.maintenance2")}</h1>
+          <p>{t("maintenance.planServiceWindowsAcrossAnyFleetIntervalAndControlDownstream")}</p>
         </div>
         <div className="header-actions">
           <button className="ghost-button" type="button" onClick={() => shiftRange(-1)}>
-            Previous
+            {t("devices.previous")}
           </button>
           <button className="ghost-button" type="button" onClick={setTodayRange}>
-            Today
+            {t("maintenance.today")}
           </button>
           <button className="ghost-button" type="button" onClick={() => shiftRange(1)}>
-            Next
+            {t("devices.next")}
           </button>
           <select
-            aria-label="Calendar view"
+            aria-label={t("maintenance.calendarView")}
             value={view}
             onChange={(event) => setView(event.target.value as CalendarView)}
           >
-            <option value="timeline">Timeline</option>
-            <option value="agenda">Agenda</option>
+            <option value="timeline">{t("maintenance.timeline")}</option>
+            <option value="agenda">{t("maintenance.agenda")}</option>
           </select>
           <button
             className="ghost-button"
@@ -460,7 +362,7 @@ function MaintenanceCalendarScreen() {
             onClick={() => void load()}
             disabled={isLoading}
           >
-            Refresh
+            {t("features.refresh")}
           </button>
           <button
             className="primary-button"
@@ -468,7 +370,7 @@ function MaintenanceCalendarScreen() {
             disabled={!hasDevices}
             onClick={() => openCreateDrawer()}
           >
-            Schedule maintenance
+            {t("devices.scheduleMaintenance")}
           </button>
         </div>
       </header>
@@ -514,9 +416,15 @@ function MaintenanceCalendarScreen() {
             <div>
               <h2>{formatDateRange(rangeStart, addDays(rangeEnd, -1))}</h2>
               <span>
-                {hasOperations ? visibleOperations.length : "Unavailable"} loaded page operations,{" "}
-                {hasDevices ? filteredDevices.length : "Unavailable"} loaded devices,{" "}
-                {rangeDayCount} days, {timelineSlots.length} columns
+                <Trans
+                  i18nKey="maintenance.loadedPageOperationsLoadedDevicesDaysColumns"
+                  values={{
+                    value0: hasOperations ? visibleOperations.length : t("aiAgent.unavailable"),
+                    value1: hasDevices ? filteredDevices.length : t("aiAgent.unavailable"),
+                    value2: rangeDayCount,
+                    value3: timelineSlots.length,
+                  }}
+                />
               </span>
             </div>
             {message ? <span className="success-message compact-message">{message}</span> : null}
@@ -524,7 +432,7 @@ function MaintenanceCalendarScreen() {
           {error ? <div className="error-message">{error}</div> : null}
           <SectionFeedback
             resource={operationSection}
-            label="maintenance operations"
+            label={t("maintenance.maintenanceOperations")}
             onRetry={() => void load()}
           />
           <PageNavigation
@@ -542,27 +450,29 @@ function MaintenanceCalendarScreen() {
               disabled={isLoadingRoster}
               onClick={() => void loadMoreDevices()}
             >
-              Load more devices
+              {t("maintenance.loadMoreDevices")}
             </button>
           ) : null}
           {referenceError ? (
             <div className="error-message">
               {referenceError}
               <button type="button" className="ghost-button" onClick={() => void loadReferences()}>
-                Retry references
+                {t("maintenance.retryReferences")}
               </button>
             </div>
           ) : null}
           {selectedOperationId && !selectedOperation ? (
             <SectionFeedback
               resource={selectedResource}
-              label="selected operation"
+              label={t("maintenance.selectedOperation")}
               onRetry={() =>
                 void selectedResource.load(() => getMaintenanceOperation(selectedOperationId))
               }
             />
           ) : null}
-          {isLoading ? <div className="empty-state">Loading maintenance calendar...</div> : null}
+          {isLoading ? (
+            <div className="empty-state">{t("maintenance.loadingMaintenanceCalendar")}</div>
+          ) : null}
           {!isLoading && hasDevices && view === "timeline" ? (
             <>
               <MaintenanceTimelineGrid
@@ -582,10 +492,12 @@ function MaintenanceCalendarScreen() {
                 onFinish={finishOperation}
                 isBusy={isBusy}
               />
-              <section className="maintenance-timeline-list" aria-label="Timeline operations">
+              <section
+                className="maintenance-timeline-list"
+                aria-label={t("maintenance.timelineOperations")}
+              >
                 <p className="muted-text">
-                  Short windows use a minimum marker width. Exact intervals and titles are listed
-                  here.
+                  {t("maintenance.shortWindowsUseAMinimumMarkerWidthExactIntervalsAnd")}
                 </p>
                 {visibleOperations.map((operation) => (
                   <button

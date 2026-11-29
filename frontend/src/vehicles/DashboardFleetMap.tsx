@@ -1,3 +1,5 @@
+import i18n from "../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useState, useId } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { FleetMap } from "./FleetMap";
@@ -20,6 +22,7 @@ export function DashboardFleetMap({
   visibleFields?: string[];
   showDetails?: boolean;
 }) {
+  const { t } = useTranslation();
   const [selected, setSelected] = useState("");
   const [tableOpen, setTableOpen] = useState(false);
   const tableId = useId();
@@ -54,18 +57,22 @@ export function DashboardFleetMap({
             onClick={() => setTableOpen((value) => !value)}
           >
             <span>
-              Vehicles <span className="fleet-table-count">{items.length}</span>
+              <Trans
+                i18nKey="vehicles.vehicles"
+                values={{ value0: items.length }}
+                components={{ part0: <span className="fleet-table-count" /> }}
+              />
             </span>
             {tableOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
           <div id={tableId} className="dashboard-fleet-table" hidden={!tableOpen}>
-            <table aria-label="Vehicle measurements">
+            <table aria-label={t("vehicles.vehicleMeasurements")}>
               <thead>
                 <tr>
-                  <th>Vehicle</th>
-                  <th>Status</th>
-                  {showSpeed ? <th className="fleet-speed">km/h</th> : null}
-                  <th>Updated</th>
+                  <th>{t("vehicles.vehicle")}</th>
+                  <th>{t("devices.status")}</th>
+                  {showSpeed ? <th className="fleet-speed">{t("vehicles.kmH")}</th> : null}
+                  <th>{t("maintenance.updated")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -89,10 +96,10 @@ export function DashboardFleetMap({
                       <span className={`fleet-table-status ${item.latest.freshness.toLowerCase()}`}>
                         <span aria-hidden="true" />
                         {item.latest.freshness === "FRESH"
-                          ? "Fresh"
+                          ? t("vehicles.fresh")
                           : item.latest.freshness === "STALE"
-                            ? "Stale"
-                            : "No data"}
+                            ? t("features.stale")
+                            : t("devices.noData")}
                       </span>
                     </td>
                     {showSpeed ? (
@@ -128,12 +135,14 @@ export function DashboardFleetMap({
                   ·{" "}
                 </>
               ) : null}
-              {new Date(active.position.recordedAt).toLocaleTimeString()}
+              {new Date(active.position.recordedAt).toLocaleTimeString(i18n.resolvedLanguage)}
             </small>
           ) : (
             <small>
-              Select a vehicle marker or name. Recorded positions
-              {attribution ? ` · Source: ${attribution}` : ""}.
+              <Trans
+                i18nKey="vehicles.selectAVehicleMarkerOrNameRecordedPositions2"
+                values={{ value0: attribution ? ` · Source: ${attribution}` : "" }}
+              />
             </small>
           )}
           {active?.position ? (

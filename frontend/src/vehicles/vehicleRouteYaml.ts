@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { parseDocument } from "yaml";
 export interface RouteWaypoint {
   latitude: number;
@@ -14,9 +15,9 @@ export interface VehicleRouteDraft {
 }
 export function routeDraft(yaml: string): VehicleRouteDraft {
   const doc = parseDocument(yaml);
-  if (doc.errors.length) throw new Error("Fix YAML syntax before editing the route.");
+  if (doc.errors.length) throw new Error(t("vehicles.fixYamlSyntaxBeforeEditingTheRoute"));
   const gps = (doc.toJS({ maxAliasCount: 100 }) as { gps?: Record<string, unknown> })?.gps;
-  if (!gps) throw new Error("Vehicle GPS configuration is required.");
+  if (!gps) throw new Error(t("vehicles.vehicleGpsConfigurationIsRequired"));
   return {
     waypoints: Array.isArray(gps.waypoints) ? gps.waypoints : [],
     vehicleMetrics: gps.vehicleMetrics === true,
@@ -28,7 +29,7 @@ export function routeDraft(yaml: string): VehicleRouteDraft {
 }
 export function updateRouteYaml(yaml: string, draft: VehicleRouteDraft): string {
   const doc = parseDocument(yaml);
-  if (doc.errors.length) throw new Error("Fix YAML syntax before editing the route.");
+  if (doc.errors.length) throw new Error(t("vehicles.fixYamlSyntaxBeforeEditingTheRoute"));
   for (const [key, value] of Object.entries(draft)) {
     if (key === "waypoints" && !draft.waypoints.length) doc.deleteIn(["gps", key]);
     else doc.setIn(["gps", key], value);

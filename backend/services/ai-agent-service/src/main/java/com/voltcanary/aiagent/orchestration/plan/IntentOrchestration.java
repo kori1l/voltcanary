@@ -4,6 +4,7 @@ import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.conflict;
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.reject;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Focus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PendingQuestion;
@@ -333,118 +334,37 @@ public final class IntentOrchestration {
     }
 
     private String acceptStep(Work work) {
-        String stepId = work.selectedStep;
-        var old = work.state.step(stepId);
-        var response = work.response;
-        if (response instanceof AssistantProtocol.StepResponseReplanRequired) {
-            if (!work.allowReplan || work.repaired) throw reject("REPLAN_LIMIT_REACHED");
-            work.state = IntentPlans.replace(
-                work.state,
-                IntentPlans.step(
-                    work.state.step(stepId),
-                    "WAITING_INPUT",
-                    old.reviewId(),
-                    old.receiptId(),
-                    null
-                ),
-                "ACTIVE",
-                work.state.pendingQuestion()
-            );
-            work.replanning = true;
-            work.allowReplan = false;
-            return "plan";
-        } else if (response instanceof AssistantProtocol.StepResponseQuestion asked) {
-            if (
-                "CREATE_DASHBOARD".equals(old.intentId()) &&
-                old.reviewId() == null &&
-                asked.question().missingFields().equals(List.of("name")) &&
-                asked.question().choices().isEmpty() &&
+        var loaders =
+            work.response instanceof AssistantProtocol.StepResponseNeedContext
+                ? graph
+                      .skill(
+                          work.state,
+                          work.selectedStep,
+                          work.skills.authorized(),
+                          work.skills.capabilities()
+                      )
+                      .loaderIds()
+                : java.util.Set.<String>of();
+        var decision = IntentStepTransitions.accept(
+            work.state,
+            work.selectedStep,
+            work.response,
+            work.allowReplan,
+            work.repaired,
+            java.util.Set.copyOf(loaders),
+            () ->
                 runtime
                     .consultation()
-                    .run(modelInput(work, work.resolved), stepId, work.session, true)
-            ) {
-                work.reply = asked.question().text();
-                return "finish";
-            }
-            var pending = question(work, stepId, asked.question());
-            work.state = IntentPlans.replace(
-                work.state,
-                IntentPlans.step(
-                    work.state.step(stepId),
-                    "WAITING_INPUT",
-                    old.reviewId(),
-                    old.receiptId(),
-                    null
-                ),
-                "WAITING_INPUT",
-                pending
-            );
-            work.reply = asked.question().text();
-        } else if (response instanceof AssistantProtocol.StepResponsePrepared prepared) {
-            return "compile";
-        } else if (response instanceof AssistantProtocol.StepResponseNeedContext context) {
-            var skill = graph.skill(
-                work.state,
-                stepId,
-                work.skills.authorized(),
-                work.skills.capabilities()
-            );
-            if (
-                context
-                    .requests()
-                    .stream()
-                    .anyMatch(request -> !skill.loaderIds().contains(request.loaderId()))
-            ) throw reject("LOADER_UNAVAILABLE");
-            work.state = IntentPlans.replace(
-                work.state,
-                IntentPlans.step(
-                    work.state.step(stepId),
-                    "WAITING_DATA",
-                    old.reviewId(),
-                    old.receiptId(),
-                    null
-                ),
-                "WAITING_DATA",
-                null
-            ).contextRequests(context.requests());
-            work.reply = context.explanation();
-        } else if (response instanceof AssistantProtocol.StepResponseNoChange noChange) {
-            var diagnostic = new AssistantProtocol.Diagnostic(
-                "OUTCOME",
-                "POSTCONDITIONS_REQUIRED",
-                "Ожидается серверная проверка результата",
-                List.of(),
-                false
-            );
-            work.state = IntentPlans.replace(
-                work.state,
-                IntentPlans.step(
-                    work.state.step(stepId),
-                    "WAITING_DATA",
-                    old.reviewId(),
-                    old.receiptId(),
-                    diagnostic
-                ),
-                "WAITING_DATA",
-                null
-            );
-            work.reply = noChange.explanation();
-        } else if (response instanceof AssistantProtocol.StepResponseUnsupported unsupported) {
-            work.state = IntentPlans.replace(
-                work.state,
-                IntentPlans.step(
-                    work.state.step(stepId),
-                    "FAILED",
-                    old.reviewId(),
-                    old.receiptId(),
-                    unsupported.diagnostic()
-                ),
-                "FAILED",
-                null
-            );
-            work.reply = unsupported.explanation();
+                    .run(modelInput(work, work.resolved), work.selectedStep, work.session, true),
+            question -> question(work, work.selectedStep, question)
+        );
+        work.state = decision.state();
+        if (decision.reply() != null) work.reply = decision.reply();
+        if (decision.replan()) {
+            work.replanning = true;
+            work.allowReplan = false;
         }
-        return "finish";
+        return decision.route();
     }
 
     private void run(Work work, TurnSubmit request) {
@@ -561,7 +481,7 @@ public final class IntentOrchestration {
                                 false
                             )
                     ) {
-                        work.reply = "Специалисту нужно уточнение.";
+                        work.reply = AssistantMessages.THE_SPECIALIST_NEEDS_CLARIFICATION.text();
                         return "finish";
                     }
                     ensureCurrent(work);
@@ -884,104 +804,22 @@ public final class IntentOrchestration {
             if (current.revision() == work.token.revision()) work.state = store.commit(
                 work.token,
                 current,
-                "Запрос отклонён: состояние или подтверждение изменилось",
+                AssistantMessages.REQUEST_REJECTED_STATE_OR_CONFIRMATION_CHANGED.text(),
                 true
             );
             else work.state = current;
             throw rejected;
         }
-        boolean budgetStop =
-            failure instanceof com.voltcanary.aiagent.orchestration.routing.ModelRouting.Stop;
-        String code =
-            failure instanceof StepPreparationFailure preparation
-                ? preparation.diagnostic().code()
-                : failure instanceof IntentPlans.Rejected || budgetStop
-                  ? failure.getMessage()
-                  : "PREPARATION_FAILED";
-        if (
-            failure instanceof IllegalArgumentException &&
-            failure.getMessage() != null &&
-            failure.getMessage().matches("[A-Z0-9_:.]{1,160}")
-        ) code = failure.getMessage();
-        try {
-            runtime.traces().append(
-                correlation(work),
-                work.token.primaryCallId(),
-                "PREPARATION",
-                "FAILED",
-                code,
-                null,
-                Map.of(
-                    "failureType",
-                    failure.getClass().getSimpleName(),
-                    "locations",
-                    java.util.Arrays.stream(failure.getStackTrace())
-                        .filter(frame -> frame.getClassName().startsWith("com.voltcanary."))
-                        .limit(5)
-                        .map(
-                            frame ->
-                                frame.getClassName() +
-                                "." +
-                                frame.getMethodName() +
-                                ":" +
-                                frame.getLineNumber()
-                        )
-                        .toList()
-                )
-            );
-        } catch (RuntimeException diagnosticFailure) {
-            /* A diagnostic failure must never replay provider or domain work. */
-        }
-        String category =
-            failure instanceof StepPreparationFailure preparation
-                ? preparation.diagnostic().category()
-                : code.startsWith("PROVIDER_")
-                  ? "PROVIDER"
-                  : failure instanceof
-                          com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected
-                    ? "MODEL_FORMAT"
-                    : budgetStop
-                      ? "BUDGET"
-                      : code.equals("CONTEXT_DEPENDENCY_UNAVAILABLE")
-                        ? "DEPENDENCY"
-                        : code.startsWith("CONTEXT_")
-                          ? "CONTEXT"
-                          : "INVALID_PLAN";
-        var diagnostic =
-            failure instanceof StepPreparationFailure preparation
-                ? preparation.diagnostic()
-                : new AssistantProtocol.Diagnostic(
-                      category,
-                      code,
-                      "Запрос сохранён; автоматический повтор не выполнялся",
-                      List.of(),
-                      false
-                  );
-        if (work.selectedStep != null) work.state = IntentPlans.replace(
+        var resolved = IntentPreparationFailures.resolve(
+            work.token,
             work.state,
-            IntentPlans.step(
-                work.state.step(work.selectedStep),
-                "FAILED",
-                work.state.step(work.selectedStep).reviewId(),
-                work.state.step(work.selectedStep).receiptId(),
-                diagnostic
-            ),
-            "FAILED",
-            work.state.pendingQuestion()
+            work.selectedStep,
+            failure,
+            runtime.traces(),
+            correlation(work)
         );
-        else work.state = work.state.revise(
-            work.state.revision(),
-            "FAILED",
-            work.state.steps(),
-            work.state.goals(),
-            work.state.facts(),
-            work.state.pendingQuestion(),
-            work.state.focus(),
-            work.state.skills(),
-            work.state.reviews(),
-            work.state.outputs()
-        );
-        finish(work, diagnostic.message() + " (" + code + ")");
+        work.state = resolved.state();
+        finish(work, resolved.reply());
     }
 
     private AssistantTraceRecorder.Correlation correlation(Work work) {

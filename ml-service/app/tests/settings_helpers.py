@@ -2,11 +2,11 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from app.config.settings import Settings, settings
+from app.config.settings import Settings
 
 
 class SettingsOverride:
-    def __init__(self, target: Settings = settings) -> None:
+    def __init__(self, target: Settings) -> None:
         self.target = target
         self._originals: dict[str, Any] = {}
 
@@ -23,8 +23,8 @@ class SettingsOverride:
 
 
 @contextmanager
-def override_settings(**values: Any) -> Iterator[None]:
-    override = SettingsOverride()
+def override_settings(target: Settings, **values: Any) -> Iterator[None]:
+    override = SettingsOverride(target)
     override.set(**values)
     try:
         yield

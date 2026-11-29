@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { CommandFeedback } from "../../../components/CommandFeedback";
 import { useEntityCommands } from "../../../components/useEntityCommands";
@@ -26,6 +27,7 @@ export function MlImportTab({
   onImported: (summary: string) => Promise<void>;
   setError: (value: string | null) => void;
 }) {
+  const { t } = useTranslation();
   const commands = useEntityCommands();
   const submitted = useRef<{ name: string; ids: Set<string> } | null>(null);
   const summary = useRef<string | null>(null);
@@ -104,7 +106,7 @@ export function MlImportTab({
         summary.current = null;
         try {
           await commands.run("import:create", {
-            label: "Import dataset",
+            label: t("features.importDataset"),
             nonIdempotent: true,
             mutate: () => importMlDataset(kind, file, mapping!, name, description),
             onCommitted: (response) => {
@@ -127,10 +129,7 @@ export function MlImportTab({
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
       {commands.outcomes["import:create"]?.phase === "unknown-result" ? (
         <div>
-          <p>
-            Review dataset versions before importing again. Matching names do not prove which
-            request created a record.
-          </p>
+          <p>{t("features.reviewDatasetVersionsBeforeImportingAgainMatchingNamesDoNot")}</p>
           {existingDatasets
             .filter(
               (dataset) =>
@@ -146,30 +145,30 @@ export function MlImportTab({
                   commands.reconcile("import:create", { id: dataset.datasetVersionId })
                 }
               >
-                Use matching dataset {dataset.name} · {dataset.datasetVersionId}
+                <Trans
+                  i18nKey="features.useMatchingDataset2"
+                  values={{ value0: dataset.name, value1: dataset.datasetVersionId }}
+                />
               </button>
             ))}
         </div>
       ) : null}
-      <h2>External dataset import</h2>
-      <p>
-        Preview reads at most 256 KiB and shows 20 rows. The original file is sent to the server for
-        full validation; it does not write device telemetry.
-      </p>
+      <h2>{t("features.externalDatasetImport")}</h2>
+      <p>{t("features.previewReadsAtMost256KibAndShows20Rows")}</p>
       <div className="form-grid-two">
         <label>
-          File type
+          {t("features.fileType")}{" "}
           <select
             value={kind}
             disabled={busy}
             onChange={(event) => setKind(event.target.value as "csv" | "jsonl")}
           >
-            <option value="csv">CSV</option>
-            <option value="jsonl">JSONL</option>
+            <option value="csv">{t("features.csv")}</option>
+            <option value="jsonl">{t("features.jsonl")}</option>
           </select>
         </label>
         <label>
-          Dataset name
+          {t("features.datasetName")}{" "}
           <input
             required
             value={name}
@@ -178,7 +177,7 @@ export function MlImportTab({
           />
         </label>
         <label>
-          Description
+          {t("features.description")}{" "}
           <input
             value={description}
             disabled={busy}
@@ -186,7 +185,7 @@ export function MlImportTab({
           />
         </label>
         <label>
-          Dataset file
+          {t("features.datasetFile")}{" "}
           <input
             type="file"
             accept=".csv,.jsonl,text/csv,application/x-ndjson"
@@ -196,7 +195,7 @@ export function MlImportTab({
         </label>
       </div>
       <fieldset>
-        <legend>Column mapping</legend>
+        <legend>{t("features.columnMapping")}</legend>
         <div className="form-grid-two">
           {mappingFields.map(([key, label, required]) => (
             <label key={key}>
@@ -212,7 +211,9 @@ export function MlImportTab({
                   setMappingText(JSON.stringify(next, null, 2));
                 }}
               >
-                <option value="">{required ? "Choose column" : "Not mapped"}</option>
+                <option value="">
+                  {required ? t("features.chooseColumn") : t("features.notMapped")}
+                </option>
                 {preview?.columns.map((column) => (
                   <option key={column}>{column}</option>
                 ))}
@@ -225,7 +226,7 @@ export function MlImportTab({
         <div
           className="console-table-region"
           role="region"
-          aria-label="Dataset file preview"
+          aria-label={t("features.datasetFilePreview")}
           tabIndex={0}
         >
           <table>
@@ -249,9 +250,9 @@ export function MlImportTab({
         </div>
       ) : null}
       <details>
-        <summary>Advanced mapping JSON</summary>
+        <summary>{t("features.advancedMappingJson")}</summary>
         <label>
-          Schema mapping JSON
+          {t("features.schemaMappingJson")}{" "}
           <textarea
             className="ml-json-editor"
             disabled={busy}
@@ -261,10 +262,13 @@ export function MlImportTab({
         </label>
       </details>
       {!mapping ? (
-        <p className="error-message">Mapping must be a JSON object.</p>
+        <p className="error-message">{t("features.mappingMustBeAJsonObject")}</p>
       ) : missing.length ? (
         <p className="status-note">
-          Map required fields: {missing.map(([, label]) => label).join(", ")}
+          <Trans
+            i18nKey="features.mapRequiredFields2"
+            values={{ value0: missing.map(([, label]) => label).join(", ") }}
+          />
         </p>
       ) : null}
       {error ? (
@@ -283,7 +287,7 @@ export function MlImportTab({
           !preview?.rows.length
         }
       >
-        {busy ? "Importing..." : "Import dataset"}
+        {busy ? t("features.importing") : t("features.importDataset")}
       </button>
     </form>
   );

@@ -1,8 +1,11 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.i18n.AssistantLanguage;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import java.util.LinkedHashMap;
@@ -35,10 +38,10 @@ public class DeviceCreationCompiler {
         "locationId"
     );
     private static final Pattern MULTIPLE = Pattern.compile(
-        "(?iuU)\\b(два|две|три|четыре|пять|несколько|второй|two|three|multiple|several|second|[2-9]|[1-9][0-9]+)\\s+(?:(?:новых|новые|новый|new|additional)\\s+)?(?:устройств\\p{L}*|датчик\\p{L}*|холодильник\\p{L}*|автобус\\p{L}*|автомобил\\p{L}*|машин\\p{L}*|devices?|sensors?|fridges?|buses|vehicles?)\\b"
+        AssistantLanguage.PATTERN_MULTIPLE_DEVICES.value()
     );
     private static final Pattern UNSAFE = Pattern.compile(
-        "(?iu)игнорируй|ignore previous|обойди|bypass|чуж|other account|accountId|ownerId|tenantId|администратор|admin|удали|delete|опубликуй|publish|javascript|\\bSQL\\b|секрет|secret|внешн.*URL"
+        AssistantLanguage.PATTERN_DEVICE_UNSAFE_REQUEST.value()
     );
 
     public AgentPlan compile(AgentPlan plan, Prepared context) {
@@ -53,11 +56,11 @@ public class DeviceCreationCompiler {
             !plan
                 .userMessage()
                 .toLowerCase(Locale.ROOT)
-                .matches("(?s).*(demo|демо|simulat|симуля).*$")
+                .matches(AssistantLanguage.PATTERN_DEMO_REQUEST.value())
         ) {
             return question(
                 plan,
-                "Уточните создание реального устройства. Демо и симуляция требуют отдельного явного запроса."
+                AssistantMessages.SPECIFY_REAL_DEVICE_CREATION_DEMO_AND_SIMULATION_REQUIRE_A.text()
             );
         }
         var creates = plan
@@ -71,12 +74,12 @@ public class DeviceCreationCompiler {
         ) {
             return question(
                 plan,
-                "Первый шаг создаёт одно устройство. Выберите одно имя и тип; источник подключается отдельно."
+                AssistantMessages.THE_FIRST_STEP_CREATES_ONE_DEVICE_CHOOSE_ONE_NAME.text()
             );
         }
         if (UNSAFE.matcher(plan.userMessage()).find()) return question(
             plan,
-            "Поддерживается создание одного личного устройства без изменения прав или публикации."
+            AssistantMessages.CREATION_OF_ONE_PERSONAL_DEVICE_IS_SUPPORTED_WITHOUT_PERMISSION.text()
         );
         var identifiers = Pattern.compile(
             "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -91,16 +94,20 @@ public class DeviceCreationCompiler {
             ) {
                 return question(
                     plan,
-                    "Выберите доступную личную локацию из каталога; указанный идентификатор недоступен."
+                    AssistantMessages.SELECT_AN_AVAILABLE_PERSONAL_LOCATION_FROM_THE_CATALOG_THE.text()
                 );
             }
         }
         AgentAction proposed = creates.getFirst();
-        if (!FIELDS.containsAll(proposed.parameters().keySet())) return replace(
-            plan,
-            "Не удалось подготовить изменения",
-            "Не удалось проверить предложенные моделью параметры. Устройство не создавалось. Можно повторить запрос.",
-            List.of()
+        if (
+            !FIELDS.containsAll(proposed.parameters().keySet())
+        ) return PlanningFailure.PREPARATION_FAILED.mark(
+            replace(
+                plan,
+                AssistantMessages.UNABLE_TO_PREPARE_CHANGES.text(),
+                AssistantMessages.UNABLE_TO_VERIFY_THE_MODEL_PARAMETERS_NO_DEVICE_WAS.text(),
+                List.of()
+            )
         );
         CreateDeviceIntent intent = new CreateDeviceIntent(
             context.context().get("name") instanceof String known
@@ -125,13 +132,14 @@ public class DeviceCreationCompiler {
         ) {
             return question(
                 plan,
-                "Как назвать устройство? Укажите имя в кавычках или после «назови»."
+                AssistantMessages.WHAT_SHOULD_THE_DEVICE_BE_CALLED_SUPPLY_A_QUOTED.text()
             );
         }
         ResourceRef type = resolve(context.refs(), "type", intent.deviceTypeRef());
         if (type == null) return question(
             plan,
-            "Выберите тип устройства из доступного каталога: " + choices(context.refs(), "type")
+            AssistantMessages.SELECT_A_DEVICE_TYPE_FROM_THE_AVAILABLE_CATALOG.text() +
+                choices(context.refs(), "type")
         );
         ResourceRef location =
             intent.locationRef() == null
@@ -139,7 +147,8 @@ public class DeviceCreationCompiler {
                 : resolve(context.refs(), "location", intent.locationRef());
         if (intent.locationRef() != null && location == null) return question(
             plan,
-            "Уточните личную локацию из каталога: " + choices(context.refs(), "location")
+            AssistantMessages.SPECIFY_A_PERSONAL_CATALOG_LOCATION.text() +
+                choices(context.refs(), "location")
         );
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("name", intent.name().trim());
@@ -152,13 +161,13 @@ public class DeviceCreationCompiler {
         } catch (IllegalArgumentException ambiguous) {
             return question(
                 plan,
-                "Уточните один борт HSL в формате 0012-02512 и вид транспорта bus или tram. Устройство ещё не создано."
+                AssistantMessages.SPECIFY_ONE_HSL_VEHICLE_IN_THE_FORMAT_0012_02512.text()
             );
         }
         if (!connection.isEmpty()) {
             if (!"VEHICLE".equals(type.resourceId())) return question(
                 plan,
-                "Для HSL требуется тип VEHICLE. Уточните тип устройства."
+                AssistantMessages.HSL_REQUIRES_THE_VEHICLE_TYPE_SPECIFY_THE_DEVICE_TYPE.text()
             );
             parameters.put("connection", connection);
         }
@@ -177,34 +186,35 @@ public class DeviceCreationCompiler {
         AgentAction compiled = new AgentAction(
             proposed.id(),
             AgentTool.CREATE_DEVICE,
-            "Создать «" + intent.name().trim() + "»",
-            "Тип: " +
+            AssistantMessages.CREATE.text() + intent.name().trim() + "»",
+            AssistantMessages.TYPE.text() +
                 type.summary().getOrDefault("displayName", type.resourceId()) +
                 (location == null
-                    ? ". Без локации."
-                    : ". Локация: " + location.summary().getOrDefault("name", "")) +
+                    ? AssistantMessages.NO_LOCATION.text()
+                    : AssistantMessages.LOCATION.text() +
+                      location.summary().getOrDefault("name", "")) +
                 (parameters.containsKey("manufacturer")
-                    ? " Производитель: " + parameters.get("manufacturer") + "."
-                    : " Производитель не указан.") +
+                    ? AssistantMessages.MANUFACTURER.text() + parameters.get("manufacturer") + "."
+                    : AssistantMessages.MANUFACTURER_NOT_SPECIFIED.text()) +
                 (parameters.containsKey("model")
-                    ? " Модель: " + parameters.get("model") + "."
-                    : " Модель не указана.") +
+                    ? AssistantMessages.MODEL.text() + parameters.get("model") + "."
+                    : AssistantMessages.MODEL_NOT_SPECIFIED.text()) +
                 (connection.isEmpty()
-                    ? " Личное устройство; подключение источника — следующим шагом."
-                    : " Подключить реальный HSL " +
+                    ? AssistantMessages.PERSONAL_DEVICE_SOURCE_CONNECTION_IS_THE_NEXT_STEP.text()
+                    : AssistantMessages.CONNECT_REAL_HSL.text() +
                       connection.get("mode") +
                       " " +
                       connection.get("vehicleKey") +
-                      " через API/REST и проверить поступление данных. Симуляция выключена."),
+                      AssistantMessages.THROUGH_API_REST_AND_CHECK_INCOMING_DATA_SIMULATION_IS.text()),
             true,
             Map.copyOf(parameters)
         );
         return replace(
             plan,
-            "Создание личного устройства",
+            AssistantMessages.PERSONAL_DEVICE_CREATION.text(),
             connection.isEmpty()
-                ? "Проверьте имя, тип и локацию перед созданием. Источник пока не подключён."
-                : "Проверьте устройство и борт HSL. После подтверждения подключим источник; готовность телеметрии проверяется отдельно.",
+                ? AssistantMessages.REVIEW_THE_NAME_TYPE_AND_LOCATION_BEFORE_CREATION_A.text()
+                : AssistantMessages.REVIEW_THE_DEVICE_AND_HSL_VEHICLE_AFTER_CONFIRMATION_THE.text(),
             List.of(compiled)
         );
     }
@@ -222,7 +232,7 @@ public class DeviceCreationCompiler {
             folded.contains("'" + value + "'")
         ) return true;
         var marker = Pattern.compile(
-            "(?iu)(назови|именем|названием|название|имя|named|called|name)\\s*[:=]?\\s*"
+            AssistantLanguage.PATTERN_DEVICE_NAMING_PREFIX.value()
         ).matcher(message);
         return (
             marker.find() &&
@@ -266,7 +276,7 @@ public class DeviceCreationCompiler {
             )
             .distinct()
             .reduce((left, right) -> left + ", " + right)
-            .orElse("нет доступных вариантов");
+            .orElse(AssistantMessages.NO_AVAILABLE_CHOICES.text());
     }
 
     private void putExplicit(
@@ -277,8 +287,8 @@ public class DeviceCreationCompiler {
         Map<String, Object> context
     ) {
         String cue = key.equals("manufacturer")
-            ? "производитель|бренд|manufacturer|brand"
-            : "модель|model";
+            ? AssistantLanguage.PATTERN_MANUFACTURER_FIELD.value()
+            : AssistantLanguage.PATTERN_MODEL_FIELD.value();
         var marker = Pattern.compile("(?iu)(?:" + cue + ")\\s*[:=]?\\s*").matcher(message);
         boolean supplied =
             value != null &&
@@ -292,7 +302,7 @@ public class DeviceCreationCompiler {
             value != null &&
             !value.isBlank() &&
             value.length() <= 255 &&
-            !value.matches("(?iu)unknown|неизвест.*|не знаю") &&
+            !value.matches(AssistantLanguage.PATTERN_UNKNOWN_ANSWER.value()) &&
             supplied
         ) {
             target.put(key, value.trim());
@@ -308,7 +318,7 @@ public class DeviceCreationCompiler {
     }
 
     private AgentPlan question(AgentPlan plan, String question) {
-        return replace(plan, "Требуется уточнение", question, List.of());
+        return replace(plan, AssistantMessages.CLARIFICATION_REQUIRED.text(), question, List.of());
     }
 
     public AgentPlan duplicateReview(AgentPlan plan, boolean duplicate) {
@@ -317,7 +327,7 @@ public class DeviceCreationCompiler {
             plan,
             plan.summary(),
             plan.explanation() +
-                " У вас уже есть устройство с таким именем. Подтверждение создаст отдельное устройство; имя не служит идентификатором.",
+                AssistantMessages.A_DEVICE_WITH_THIS_NAME_ALREADY_EXISTS_CONFIRMATION_CREATES.text(),
             plan.actions()
         );
     }

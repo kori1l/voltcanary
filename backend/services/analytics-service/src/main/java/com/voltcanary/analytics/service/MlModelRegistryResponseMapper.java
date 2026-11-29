@@ -1,14 +1,22 @@
 package com.voltcanary.analytics.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.analytics.domain.MlDeploymentPolicy;
 import com.voltcanary.analytics.domain.MlModelVersion;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyDto;
 import com.voltcanary.analytics.dto.MlModelVersionDto;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class MlModelRegistryResponseMapper {
+
+    private final ObjectMapper mapper;
 
     public MlModelVersionDto modelResponse(MlModelVersion model) {
         return new MlModelVersionDto(
@@ -26,9 +34,21 @@ public class MlModelRegistryResponseMapper {
             model.getArtifactManifestUri(),
             model.getArtifactHash(),
             model.getArtifactSizeBytes(),
-            model.getCompatibleDeviceTypesJson(),
-            model.getSupportedMetricsJson(),
-            model.getEvaluationMetricsJson(),
+            decode(
+                model.getCompatibleDeviceTypesJson(),
+                new TypeReference<List<String>>() {},
+                List.of()
+            ),
+            decode(
+                model.getSupportedMetricsJson(),
+                new TypeReference<List<String>>() {},
+                List.of()
+            ),
+            decode(
+                model.getEvaluationMetricsJson(),
+                new TypeReference<Map<String, Object>>() {},
+                Map.of()
+            ),
             modelOrigin(model),
             isDemoModel(model),
             isSystemHeuristic(model),
@@ -37,6 +57,17 @@ public class MlModelRegistryResponseMapper {
             model.getCreatedAt(),
             model.getTrainingRunId()
         );
+    }
+
+    private <T> T decode(String json, TypeReference<T> type, T absent) {
+        if (json == null || json.isBlank()) return absent;
+        try {
+            T value = mapper.readValue(json, type);
+            if (value == null) throw new IllegalArgumentException("Metadata cannot be null");
+            return value;
+        } catch (Exception failure) {
+            throw new IllegalStateException("Invalid stored ML model metadata", failure);
+        }
     }
 
     public MlDeploymentPolicyDto policyResponse(MlDeploymentPolicy policy) {

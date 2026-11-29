@@ -2,6 +2,7 @@ package com.voltcanary.device.service;
 
 import com.voltcanary.common.web.VehiclePositionTargets;
 import com.voltcanary.device.config.InternalServiceAuth;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.repository.DeviceTypeRepository;
@@ -60,7 +61,7 @@ public class PositionSourceReads {
         ) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
-                "Fleet requires a user and 1вЂ“100 targets"
+                DeviceMessages.FLEET_REQUIRES_A_USER_AND_1_100_TARGETS.text()
             );
         }
         for (VehiclePositionTargets.Target target : request.targets()) {

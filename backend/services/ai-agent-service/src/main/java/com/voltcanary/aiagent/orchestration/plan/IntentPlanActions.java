@@ -4,6 +4,7 @@ import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.conflict;
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.reject;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.ConfirmationRequest;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.ControlRequest;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Diagnostic;
@@ -60,7 +61,7 @@ public final class IntentPlanActions {
             request.expectedRevision(),
             "CONFIRMATION",
             json(request),
-            "Подтверждён review " + request.reviewId(),
+            AssistantMessages.CONFIRMED_REVIEW.text() + request.reviewId(),
             false
         );
         if (!claim.claimed()) return claim.state();
@@ -93,7 +94,7 @@ public final class IntentPlanActions {
                         new Diagnostic(
                             "EXECUTION",
                             "RECEIPT_RECONCILIATION_REQUIRED",
-                            "Сверьте сохранённый receipt",
+                            AssistantMessages.CHECK_THE_SAVED_RECEIPT.text(),
                             List.of(),
                             false
                         )
@@ -104,14 +105,14 @@ public final class IntentPlanActions {
                 return store.commit(
                     work.token,
                     state,
-                    "Результат неизвестен; повтор исполнения не запускался",
+                    AssistantMessages.OUTCOME_UNKNOWN_EXECUTION_WAS_NOT_RETRIED.text(),
                     true
                 );
             }
             store.commit(
                 work.token,
                 current,
-                "Подтверждение отклонено: review или доступ изменился",
+                AssistantMessages.CONFIRMATION_REJECTED_REVIEW_OR_ACCESS_CHANGED.text(),
                 true
             );
             throw failure;
@@ -229,7 +230,8 @@ public final class IntentPlanActions {
                         work.token,
                         work.state,
                         terminal
-                            ? "Результат шага: " + work.state.step(request.stepId()).status()
+                            ? AssistantMessages.STEP_RESULT.text() +
+                                  work.state.step(request.stepId()).status()
                             : null,
                         terminal
                     );
@@ -266,7 +268,7 @@ public final class IntentPlanActions {
             request.expectedRevision(),
             "CONTROL",
             json(request),
-            "Управление планом: " + request.action(),
+            AssistantMessages.PLAN_CONTROL.text() + request.action(),
             request.action().equals("CANCEL")
         );
         if (!claim.claimed()) return claim.state();
@@ -298,7 +300,12 @@ public final class IntentPlanActions {
                     state.outputs()
                 );
             } else throw reject("CONTROL_UNSUPPORTED");
-            state = store.commit(claim.token(), state, "Состояние плана: " + state.status(), true);
+            state = store.commit(
+                claim.token(),
+                state,
+                AssistantMessages.PLAN_STATUS.text() + state.status(),
+                true
+            );
             if (request.action().equals("CANCEL")) {
                 try {
                     ledger.cancel(
@@ -323,7 +330,7 @@ public final class IntentPlanActions {
             ) store.commit(
                 claim.token(),
                 claim.state(),
-                "Управление отклонено; сохранённые результаты доступны",
+                AssistantMessages.CONTROL_REJECTED_SAVED_RESULTS_REMAIN_AVAILABLE.text(),
                 true
             );
             throw failure;
@@ -349,7 +356,7 @@ public final class IntentPlanActions {
                     new Diagnostic(
                         "EXECUTION",
                         "CANCELLED_IN_FLIGHT",
-                        "Сверьте сохранённый receipt",
+                        AssistantMessages.CHECK_THE_SAVED_RECEIPT.text(),
                         List.of(),
                         false
                     )

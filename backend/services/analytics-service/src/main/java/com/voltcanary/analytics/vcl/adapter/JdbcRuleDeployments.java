@@ -3,6 +3,7 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.vcl.CompilationBundle;
 import com.voltcanary.analytics.vcl.CompilationBundleStore;
+import com.voltcanary.analytics.vcl.RuleDeploymentPolicy;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.sql.Connection;
@@ -200,10 +201,9 @@ public final class JdbcRuleDeployments {
             connection.setAutoCommit(false);
             try {
                 var current = locked(connection, account, epoch);
-                require(current.state() != State.REVOKED, "DEPLOYMENT_REVOKED");
-                require(current.state() != State.PAUSED, "DEPLOYMENT_PAUSED");
-                require(current.state() != State.DRAINING, "DEPLOYMENT_DRAINING");
-                require(current.state() != State.ACTIVATING, "DEPLOYMENT_ACTIVATING");
+                com.voltcanary.analytics.vcl.RuleDeploymentPolicy.requireActivation(
+                    current.state().name()
+                );
                 verifyBundle(current);
                 authority.verify(current);
                 if (current.state() == State.ACTIVE) {
@@ -481,35 +481,25 @@ public final class JdbcRuleDeployments {
                 if (!previousFirst && start.predecessor() != null) {
                     previous = locked(connection, account, start.predecessor());
                 }
-                require(
-                    previous == null || previous.rule().equals(next.rule()),
-                    "DEPLOYMENT_CUTOVER_SCOPE_CHANGED"
-                );
                 var bundle = verifyBundle(next);
-                var compiled = bundle.json().path("compilation");
-                require(
-                    inputs.documentDigest().equals(compiled.path("documentDigest").textValue()),
-                    "DEPLOYMENT_BUNDLE_CHANGED"
-                );
-                if (next.state() == State.ACTIVATING || next.state() == State.ACTIVE) {
-                    require(start.equals(next.start()), "START_CHECKPOINT_CHANGED");
-                    require(
+                var mode = RuleDeploymentPolicy.cutover(
+                    previous == null ? null : previous.rule(),
+                    policyHead(next),
+                    policyStart(start),
+                    inputs.documentDigest(),
+                    bundle.json().path("compilation").path("documentDigest").textValue(),
+                    (next.state() != State.ACTIVATING && next.state() != State.ACTIVE) ||
                         recipe.equals(readStartRecipe(connection, account, nextEpoch)),
-                        "START_CHECKPOINT_CHANGED"
-                    );
-                }
-                if (next.state() == State.ACTIVE) {
+                    finish
+                );
+                if (mode == RuleDeploymentPolicy.CutoverMode.REPLAY) {
                     authority.verify(previous, next, start);
                     connection.commit();
                     return next;
                 }
-                require(
-                    next.state() == State.ACTIVATING || (!finish && next.state() == State.STAGED),
-                    "DEPLOYMENT_CHANGED"
-                );
                 verifyPredecessor(connection, previous, next, start.boundary());
                 authority.verify(previous, next, start);
-                if (!finish) {
+                if (mode == RuleDeploymentPolicy.CutoverMode.PREPARE) {
                     if (next.state() == State.STAGED) saveStartRecipe(
                         connection,
                         next,
@@ -523,10 +513,11 @@ public final class JdbcRuleDeployments {
                 var ready = evaluatorReadiness(connection, account, nextEpoch).orElseThrow(() ->
                     invalid("EVALUATOR_READINESS_UNAVAILABLE")
                 );
-                require(
-                    ready.bundleDigest().equals(next.bundleDigest()) &&
-                        ready.checkpointDigest().equals(start.checkpointDigest()),
-                    "EVALUATOR_READINESS_CHANGED"
+                RuleDeploymentPolicy.requireReadiness(
+                    next.bundleDigest(),
+                    start.checkpointDigest(),
+                    ready.bundleDigest(),
+                    ready.checkpointDigest()
                 );
                 if (previous != null) {
                     requireNoPendingRoutes(connection, previous);
@@ -592,17 +583,10 @@ public final class JdbcRuleDeployments {
                 }
             }
             Instant pausedAt = lastPause(connection, next);
-            require(
-                pausedAt == null || !boundary.isBefore(pausedAt),
-                "DEPLOYMENT_RESUME_BOUNDARY_INVALID"
-            );
+            RuleDeploymentPolicy.requireResumeBoundary(pausedAt, boundary);
             return;
         }
-        require(previous.state() == State.ACTIVE, "DEPLOYMENT_CHANGED");
-        require(
-            previous.start() == null || boundary.isAfter(previous.start().boundary()),
-            "DEPLOYMENT_BOUNDARY_INVALID"
-        );
+        RuleDeploymentPolicy.requirePredecessor(policyHead(previous), boundary);
         var reservation = pendingCutover(connection, previous.account(), previous.epoch());
         require(
             reservation.isEmpty() || reservation.get().epoch().equals(next.epoch()),
@@ -610,6 +594,24 @@ public final class JdbcRuleDeployments {
         );
         verifyUnopenedBoundary(connection, previous, boundary);
         verifyBundle(previous);
+    }
+
+    private static RuleDeploymentPolicy.Head policyHead(Deployment deployment) {
+        return new RuleDeploymentPolicy.Head(
+            deployment.rule(),
+            deployment.state().name(),
+            policyStart(deployment.start())
+        );
+    }
+
+    private static RuleDeploymentPolicy.Start policyStart(CutoverStart start) {
+        return start == null
+            ? null
+            : new RuleDeploymentPolicy.Start(
+                  start.predecessor(),
+                  start.boundary(),
+                  start.checkpointDigest()
+              );
     }
 
     private static Instant lastPause(Connection connection, Deployment next) throws SQLException {

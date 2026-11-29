@@ -12,6 +12,7 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardCreationCompiler;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -65,7 +66,10 @@ class DashboardPanelIntentTest {
             boolean ready = row.path("ready").asBoolean();
             var fields = Map.<String, Object>of(
                 "name",
-                "Обзор",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardPanelIntentTest.sample1"
+                ),
                 "templateRef",
                 "template-ref",
                 "templateVersion",
@@ -144,7 +148,10 @@ class DashboardPanelIntentTest {
         );
         var fields = Map.<String, Object>of(
             "name",
-            "Обзор",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardPanelIntentTest.sample2"
+            ),
             "templateRef",
             "template-ref",
             "templateVersion",
@@ -165,7 +172,10 @@ class DashboardPanelIntentTest {
         var plan = new AgentPlan(
             UUID.randomUUID(),
             user,
-            "Создай «Обзор», удали события, график на всю ширину",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardPanelIntentTest.sample3"
+            ),
             "Draft",
             "Review",
             List.of(),
@@ -186,7 +196,10 @@ class DashboardPanelIntentTest {
             )
             .andRespond(
                 withSuccess(
-                    "{\"status\":\"READY\",\"digest\":\"layout-digest\",\"definition\":{\"name\":\"Обзор\",\"widgets\":[],\"layouts\":{\"desktop\":[]}},\"devices\":[]}",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardPanelIntentTest.sample4"
+                    ),
                     MediaType.APPLICATION_JSON
                 )
             );

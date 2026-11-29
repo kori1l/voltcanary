@@ -4,12 +4,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.dashboard.contract.QueryTypes;
+import com.voltcanary.dashboard.contract.QueryTypes.Config;
+import com.voltcanary.dashboard.contract.QueryTypes.Frame;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.WidgetEvidenceKind;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.Device;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ScopeSnapshot;
-import com.voltcanary.dashboard.query.QueryTypes.Config;
-import com.voltcanary.dashboard.query.QueryTypes.Frame;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -24,22 +26,20 @@ public class WidgetEvidenceProjection {
 
     private final ObjectMapper mapper;
 
-    public List<String> owners(String type) {
-        return switch (type) {
-            case "vehicle-map", "vehicle-value", "vehicle-timeline" -> List.of("positions");
-            case "fleet-count", "latest-value", "time-series", "metric-summary" -> List.of(
-                "telemetry"
+    private static final WidgetManifests MANIFESTS = new WidgetManifests();
+
+    private WidgetEvidenceKind kind(String type) {
+        return MANIFESTS.find(type, 1)
+            .map(manifest -> WidgetEvidenceKind.valueOf(manifest.resultType()))
+            .orElseThrow(() ->
+                new DashboardFailure("UNSUPPORTED_WIDGET", "Widget manifest is unavailable")
             );
-            case "energy-period", "peak-and-ranking" -> List.of("energy");
-            case "estimated-cost" -> List.of("cost");
-            case "uptime-or-cycle" -> List.of("operations");
-            case "quality-and-freshness" -> List.of("telemetry", "analytics");
-            case "risk-list", "prediction-evidence" -> List.of("analytics");
-            case "incident-list" -> List.of("incidents");
-            case "maintenance-agenda" -> List.of("maintenance");
-            case "location-matrix" -> List.of("telemetry", "analytics", "incidents");
-            default -> List.of();
-        };
+    }
+
+    public List<String> owners(String type) {
+        return MANIFESTS.find(type, 1)
+            .map(manifest -> WidgetEvidenceKind.valueOf(manifest.resultType()).owners())
+            .orElse(List.of());
     }
 
     public ObjectNode project(
@@ -76,24 +76,8 @@ public class WidgetEvidenceProjection {
                 "Owner response resource IDs differ from the authorized scope"
             );
         }
-        String resultType = switch (widget.type()) {
-            case "vehicle-map", "vehicle-value", "vehicle-timeline" -> "POSITIONS";
-            case "fleet-count" -> "COUNT";
-            case "latest-value" -> "VALUE";
-            case "time-series" -> "SERIES";
-            case "metric-summary" -> "SUMMARY";
-            case "incident-list" -> "INCIDENTS";
-            case "maintenance-agenda" -> "MAINTENANCE";
-            case "risk-list" -> "RISK";
-            case "quality-and-freshness" -> "QUALITY";
-            case "location-matrix" -> "MATRIX";
-            case "prediction-evidence" -> "PREDICTION";
-            case "energy-period" -> "ENERGY";
-            case "peak-and-ranking" -> "ENERGY_RANKING";
-            case "estimated-cost" -> "COST";
-            case "uptime-or-cycle" -> "OPERATIONS";
-            default -> "NOTE";
-        };
+        var kind = kind(widget.type());
+        String resultType = kind.name();
         ObjectNode result = mapper
             .createObjectNode()
             .put("resultType", resultType)
@@ -116,48 +100,41 @@ public class WidgetEvidenceProjection {
             }
             sources.set(owner, qualified);
         });
-        if (
-            List.of("latest-value", "metric-summary", "time-series").contains(widget.type())
-        ) registered(config, evidence.get("telemetry"));
-        switch (widget.type()) {
-            case "vehicle-map", "vehicle-value", "vehicle-timeline" -> {
+        if (kind.registeredMetric()) registered(config, evidence.get("telemetry"));
+        switch (kind) {
+            case POSITIONS -> {
                 result.set("positions", evidence.get("positions").path("positions"));
                 sources.remove("positions");
             }
-            case "fleet-count", "quality-and-freshness" -> freshness(
+            case COUNT, QUALITY -> freshness(
                 result,
                 config,
                 frame,
                 scope,
                 evidence.get("telemetry")
             );
-            case "latest-value" -> latest(result, config, scope, evidence.get("telemetry"));
-            case "time-series" -> series(result, config, evidence.get("telemetry"));
-            case "metric-summary" -> summary(result, config, evidence.get("telemetry"));
-            case "energy-period", "peak-and-ranking" -> energy(result, evidence.get("energy"));
-            case "estimated-cost" -> {
+            case VALUE -> latest(result, config, scope, evidence.get("telemetry"));
+            case SERIES -> series(result, config, evidence.get("telemetry"));
+            case SUMMARY -> summary(result, config, evidence.get("telemetry"));
+            case ENERGY, ENERGY_RANKING -> energy(result, evidence.get("energy"));
+            case COST -> {
                 result.set("estimate", evidence.get("cost").path("estimate"));
                 result.set("comparison", evidence.get("cost").path("comparison"));
                 result.set("baseline", evidence.get("cost").path("baseline"));
             }
-            case "uptime-or-cycle" -> result.set(
+            case OPERATIONS -> result.set(
                 "operations",
                 evidence.get("operations").path("operations")
             );
-            case "risk-list" -> page(
+            case RISK -> page(
                 result,
                 "risks",
                 config,
                 taskRisks(widget, scope, evidence.get("analytics"))
             );
-            case "prediction-evidence" -> page(
-                result,
-                "predictions",
-                config,
-                evidence.get("analytics")
-            );
-            case "location-matrix" -> matrix(result, config, frame, scope, evidence);
-            case "context-note" -> note(result, widget);
+            case PREDICTION -> page(result, "predictions", config, evidence.get("analytics"));
+            case MATRIX -> matrix(result, config, frame, scope, evidence);
+            case NOTE -> note(result, widget);
             default -> {
             }
         }

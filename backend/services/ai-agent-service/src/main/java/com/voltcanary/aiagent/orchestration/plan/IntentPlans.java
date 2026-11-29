@@ -19,6 +19,12 @@ public final class IntentPlans {
 
     private IntentPlans() {}
 
+    public static UUID stable(UUID request, String kind) {
+        return UUID.nameUUIDFromBytes(
+            (request + ":" + kind).getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        );
+    }
+
     public static final class Rejected extends RuntimeException {
 
         private final int status;

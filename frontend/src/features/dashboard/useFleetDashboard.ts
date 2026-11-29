@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef } from "react";
 import { listAlerts, type AlertResponse } from "../../alerts/alertsApi";
 import { listDevices, listLocations, type Device, type Location } from "../../devices/devicesApi";
@@ -18,6 +19,7 @@ export function isFreshSignal(telemetry: LatestTelemetry | null, now = Date.now(
 }
 
 export function useFleetDashboard() {
+  const { t } = useTranslation();
   const inventoryGeneration = useRef(0);
   const inventory = useSectionResource<Device[]>();
   const alerts = useSectionResource<AlertResponse[]>();
@@ -32,7 +34,7 @@ export function useFleetDashboard() {
     );
     if (generation !== inventoryGeneration.current) return null;
     if (devices) await reloadSignals(devices);
-    else signals.waitForDependency("Inventory unavailable. Retry inventory to verify signals.");
+    else signals.waitForDependency(t("features.inventoryUnavailableRetryInventoryToVerifySignals"));
     return devices;
   };
   const reloadAlerts = () =>
@@ -57,7 +59,7 @@ export function useFleetDashboard() {
                     ? null
                     : (signals.data?.find((signal) => signal.device.id === device.id)?.telemetry ??
                       null),
-                error: error instanceof Error ? error.message : "Telemetry unavailable",
+                error: error instanceof Error ? error.message : t("pages.telemetryUnavailable"),
               };
             }
           }),

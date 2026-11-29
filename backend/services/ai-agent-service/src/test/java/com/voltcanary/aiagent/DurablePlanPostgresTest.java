@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PlanStore;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -244,7 +245,12 @@ class DurablePlanPostgresTest {
                 "input",
                 Map.of("deviceIds", List.of(UUID.randomUUID().toString())),
                 "answers",
-                List.of("Название")
+                List.of(
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DurablePlanPostgresTest.sample1"
+                    )
+                )
             )
         );
         store.save(plan, new AuthorizedPlanningContext.Prepared(scope, input, List.of()));
@@ -377,7 +383,10 @@ class DurablePlanPostgresTest {
         return new AgentPlan(
             UUID.randomUUID(),
             scope.userId(),
-            "Создать устройство",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DurablePlanPostgresTest.sample2"
+            ),
             "Review",
             "Explicit review",
             List.of(),

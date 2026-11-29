@@ -1,35 +1,20 @@
-import tempfile
 import unittest
 from unittest.mock import Mock
 
-from fastapi.testclient import TestClient
-
-from app.api import training as training_api
-from app.main import app
 from app.schemas.training import TrainingRunResponse
-from app.tests.settings_helpers import SettingsOverride
+from app.tests.ml_fixtures import MlTestCase
 
 
-class MlInternalBoundaryTest(unittest.TestCase):
+class MlInternalBoundaryTest(MlTestCase):
     def setUp(self) -> None:
-        self._training_service = training_api.training_service
-        self._tempdir = tempfile.TemporaryDirectory()
-        self._settings_override = SettingsOverride()
+        super().setUp()
         self._settings_override.set(
-            model_registry_path=self._tempdir.name,
-            ml_artifact_store="local",
             ml_internal_auth_required=True,
             ml_internal_service_token="test-internal-token",
             ml_allowed_source_services="analytics-service",
             ml_max_request_bytes=4096,
         )
-        training_api.training_service = Mock()
-        self.client = TestClient(app)
-
-    def tearDown(self) -> None:
-        training_api.training_service = self._training_service
-        self._settings_override.restore()
-        self._tempdir.cleanup()
+        self.runtime.training_service = Mock()
 
     def test_probe_endpoints_remain_open_without_internal_headers(self) -> None:
         health = self.client.get("/health")
@@ -43,7 +28,7 @@ class MlInternalBoundaryTest(unittest.TestCase):
 
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.json()["detail"]["code"], "missing_internal_service_token")
-        training_api.training_service.start_training.assert_not_called()
+        self.runtime.training.start_training.assert_not_called()
 
     def test_invalid_token_is_rejected(self) -> None:
         response = self.client.post(
@@ -111,7 +96,7 @@ class MlInternalBoundaryTest(unittest.TestCase):
 
         self.assertEqual(response.status_code, 413)
         self.assertEqual(response.json()["detail"]["code"], "request_body_too_large")
-        training_api.training_service.start_training.assert_not_called()
+        self.runtime.training.start_training.assert_not_called()
 
     def test_validation_errors_are_sanitized(self) -> None:
         response = self.client.post(
@@ -125,15 +110,13 @@ class MlInternalBoundaryTest(unittest.TestCase):
         self.assertNotIn("input", response.json()["detail"][0])
 
     def test_authorized_training_alias_reaches_training_service(self) -> None:
-        training_api.training_service.start_training.return_value = (
-            TrainingRunResponse.model_validate(
-                {
-                    "runId": "run-1",
-                    "status": "SUCCEEDED",
-                    "datasetVersionId": "dataset-v1",
-                    "metrics": {},
-                }
-            )
+        self.runtime.training.start_training.return_value = TrainingRunResponse.model_validate(
+            {
+                "runId": "run-1",
+                "status": "SUCCEEDED",
+                "datasetVersionId": "dataset-v1",
+                "metrics": {},
+            }
         )
 
         response = self.client.post(
@@ -144,7 +127,7 @@ class MlInternalBoundaryTest(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["runId"], "run-1")
-        training_api.training_service.start_training.assert_called_once()
+        self.runtime.training.start_training.assert_called_once()
 
     def _authorized_headers(self) -> dict[str, str]:
         return {

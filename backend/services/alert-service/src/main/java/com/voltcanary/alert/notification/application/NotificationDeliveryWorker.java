@@ -8,6 +8,7 @@ import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.notification.config.AlertNotificationProperties;
 import com.voltcanary.alert.notification.domain.NotificationAttempt;
 import com.voltcanary.alert.notification.domain.NotificationChannel;
+import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.notification.provider.NotificationDeliveryCommand;
 import com.voltcanary.alert.notification.provider.NotificationDeliveryResult;
@@ -158,7 +159,7 @@ public class NotificationDeliveryWorker {
             channel.getId(),
             safeChannelType(channel),
             attempt.getIdempotencyKey(),
-            attempt.getDeliveryEventType(),
+            attempt.getDeliveryEventType().name(),
             readConfig(channel),
             channel.getCredentialsRef(),
             request
@@ -308,7 +309,7 @@ public class NotificationDeliveryWorker {
         }
         return AlertNotificationRequest.fromDeliveryAttempt(
             alert,
-            attempt.getDeliveryEventType(),
+            attempt.getDeliveryEventType().name(),
             attempt.getIdempotencyKey()
         );
     }
@@ -327,7 +328,7 @@ public class NotificationDeliveryWorker {
     }
 
     private boolean isTestDelivery(NotificationAttempt attempt) {
-        return "NOTIFICATION_TEST".equalsIgnoreCase(attempt.getDeliveryEventType());
+        return attempt.getDeliveryEventType() == NotificationEventType.NOTIFICATION_TEST;
     }
 
     private String safeChannelType(NotificationChannel channel) {

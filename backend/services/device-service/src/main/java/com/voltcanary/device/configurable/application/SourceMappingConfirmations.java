@@ -3,9 +3,9 @@ package com.voltcanary.device.configurable.application;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.device.configurable.domain.SourceMappingReceipt;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
-import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
-import com.voltcanary.device.repository.DataSourceRepository;
+import com.voltcanary.device.configurable.port.SourceMappingReceipts;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.variable.application.VariableRetentionGuard;
 import com.voltcanary.vcl.VclBooleanTokens;
@@ -14,7 +14,6 @@ import com.voltcanary.vcl.VclException;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,61 +23,33 @@ import org.springframework.transaction.annotation.Transactional;
 public class SourceMappingConfirmations {
 
     private final SourceBindingCatalog bindings;
-    private final DataSourceRepository sources;
-    private final SourceRuntimeConfigEventPublisher publisher;
-    private final JdbcTemplate jdbc;
+    private final SourceMappingReceipts receipts;
     private final ObjectMapper mapper;
     private final VariableRetentionGuard retention;
     private final SourceMappingHistory history;
 
-    public record Receipt(
-        UUID bindingId,
-        UUID deviceId,
-        UUID fieldId,
-        String mappingDigest,
-        long schemaRevision,
-        UUID schemaSnapshotId,
-        String definitionDigest
-    ) {}
-
     @Transactional(readOnly = true)
-    public Receipt receipt(AuthenticatedUser actor, UUID id, long revision, String digest) {
+    public SourceMappingReceipt receipt(
+        AuthenticatedUser actor,
+        UUID id,
+        long revision,
+        String digest
+    ) {
         var base = bindings.describe(actor.id(), id, revision);
         var receipt = findReceipt(base, digest);
         if (receipt == null) throw new VclException("MAPPING_RECEIPT_UNAVAILABLE", "");
         return receipt;
     }
 
-    private Receipt findReceipt(
+    private SourceMappingReceipt findReceipt(
         com.voltcanary.vcl.VclSourceBindingDescription base,
         String digest
     ) {
-        var matches = jdbc.query(
-            """
-            SELECT device_id,field_id,applied_revision,snapshot_id,definition_digest FROM cfg_source_mapping_receipt
-            WHERE source_id=? AND account_id=? AND review_digest=? AND base_revision=? AND review_scope_digest=?
-            """,
-            (row, index) ->
-                new Receipt(
-                    base.id(),
-                    row.getObject(1, UUID.class),
-                    row.getObject(2, UUID.class),
-                    digest,
-                    row.getLong(3),
-                    row.getObject(4, UUID.class),
-                    row.getString(5)
-                ),
-            base.id(),
-            base.accountId(),
-            digest,
-            base.schemaRevision(),
-            base.accessScopeDigest()
-        );
-        return matches.isEmpty() ? null : matches.getFirst();
+        return receipts.find(base, digest).orElse(null);
     }
 
     @Transactional
-    public Receipt confirm(
+    public SourceMappingReceipt confirm(
         AuthenticatedUser actor,
         UUID id,
         long revision,
@@ -87,31 +58,9 @@ public class SourceMappingConfirmations {
         String digest
     ) {
         VclBooleanTokens.parse(conversion, "/conversion");
-        if (
-            jdbc
-                .queryForList(
-                    "SELECT id FROM accounts WHERE user_id=? AND status='ACTIVE' FOR UPDATE",
-                    UUID.class,
-                    actor.id()
-                )
-                .isEmpty()
-        ) {
-            throw new VclException("ACCOUNT_ACCESS_REVOKED", "");
-        }
+        receipts.lockAccount(actor.id());
         var initial = bindings.describe(actor.id(), id, revision);
-        if (
-            jdbc
-                .queryForList(
-                    """
-                    SELECT s.id FROM data_sources s JOIN devices d ON s.device_id=d.id
-                    WHERE s.id=? AND d.account_id=? FOR UPDATE
-                    """,
-                    UUID.class,
-                    id,
-                    initial.accountId()
-                )
-                .isEmpty()
-        ) throw new VclException("SOURCE_BINDING_UNAVAILABLE", "");
+        receipts.lockSource(id, initial.accountId());
         var base = bindings.describe(actor.id(), id, revision);
         if (!base.sourceActive()) throw new VclException("SOURCE_NOT_ACTIVE", "");
         if (!SourceMappingPreviews.digest(base, fieldId, conversion).equals(digest)) {
@@ -124,12 +73,10 @@ public class SourceMappingConfirmations {
             ""
         );
         String key = fieldKey(base.definition(), fieldId);
-        var source = sources
-            .findById(id)
-            .orElseThrow(() -> new VclException("SOURCE_BINDING_UNAVAILABLE", ""));
+        var source = receipts.source(id);
         ObjectNode mapping;
         try {
-            mapping = (ObjectNode) mapper.readTree(source.getMappingJson());
+            mapping = (ObjectNode) mapper.readTree(source.mappingJson());
         } catch (java.io.IOException | ClassCastException failure) {
             throw new VclException("BINDING_CONFIGURATION_INVALID", "");
         }
@@ -166,31 +113,26 @@ public class SourceMappingConfirmations {
                 >() {}
             )
         );
-        source.setMappingJson(mapping.toString());
         Instant now = Instant.now();
-        Instant after = source.getUpdatedAt().plusNanos(1000);
-        source.setUpdatedAt(now.isAfter(after) ? now : after);
-        publisher.publish(base.accountId(), source);
-        var applied = bindings.describe(actor.id(), id, null);
-        jdbc.update(
-            """
-            INSERT INTO cfg_source_mapping_receipt(source_id,review_digest,account_id,device_id,field_id,
-                base_revision,applied_revision,snapshot_id,definition_digest,canonical_conversion,review_scope_digest)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?)
-            """,
-            id,
-            digest,
+        Instant after = source.updatedAt().plusNanos(1000);
+        receipts.updateAndPublish(
             base.accountId(),
+            id,
+            mapping.toString(),
+            now.isAfter(after) ? now : after
+        );
+        var applied = bindings.describe(actor.id(), id, null);
+        var result = new SourceMappingReceipt(
+            id,
             applied.deviceId(),
             fieldId,
-            revision,
+            digest,
             applied.schemaRevision(),
             applied.snapshotId(),
-            applied.definitionDigest(),
-            VclCanonical.encode(conversion),
-            base.accessScopeDigest()
+            applied.definitionDigest()
         );
-        return new Receipt(
+        receipts.append(base, result, VclCanonical.encode(conversion));
+        return new SourceMappingReceipt(
             id,
             applied.deviceId(),
             fieldId,

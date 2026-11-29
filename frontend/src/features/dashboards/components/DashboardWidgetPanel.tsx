@@ -1,3 +1,5 @@
+import i18n from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { Info } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { Dialog } from "../../../components/Dialog";
@@ -23,6 +25,7 @@ export function DashboardWidgetPanel({
   stale: boolean;
   onRetry: () => void;
 }) {
+  const { t } = useTranslation();
   const [infoOpen, setInfoOpen] = useState(false);
   const safeLink =
     widget.navigation?.href &&
@@ -51,46 +54,43 @@ export function DashboardWidgetPanel({
       <div className="dashboard-panel-information">
         <p>
           {status}
-          {widget.binding?.mode === "FIXED" ? " · Fixed binding" : ""}
+          {widget.binding?.mode === "FIXED" ? t("features.fixedBinding") : ""}
         </p>
         {panel?.explanation ? <p>{panel.explanation}</p> : null}
         {widget.binding?.mode === "UNBOUND" ? (
-          <p>Equipment and measurement have not been selected.</p>
+          <p>{t("features.equipmentAndMeasurementHaveNotBeenSelected")}</p>
         ) : null}
         {panel?.status === "no_data" &&
         ["energy-period", "peak-and-ranking"].includes(widget.type) ? (
-          <p>
-            No covered energy is available. Check the physical meter, recorded source, method and
-            interval boundaries; unknown consumption is not zero.
-          </p>
+          <p>{t("features.noCoveredEnergyIsAvailableCheckThePhysicalMeterRecorded")}</p>
         ) : null}
         {ready ? (
           <>
             <details>
-              <summary>Measurement fields and technical details</summary>
+              <summary>{t("features.measurementFieldsAndTechnicalDetails")}</summary>
               <Evidence value={primary} />
             </details>
             {freshness ? (
               <details>
-                <summary>Measurement age details</summary>
+                <summary>{t("features.measurementAgeDetails")}</summary>
                 <Evidence value={freshness} />
               </details>
             ) : null}
             {sources ? (
               <details>
-                <summary>Owner source evidence</summary>
+                <summary>{t("features.ownerSourceEvidence")}</summary>
                 <Evidence value={sources} />
               </details>
             ) : null}
             <details>
-              <summary>Scope and provenance</summary>
+              <summary>{t("features.scopeAndProvenance")}</summary>
               <Evidence value={{ devices, locations, ...panel.provenance }} />
             </details>
           </>
         ) : null}
         {panel ? (
           <section className="dashboard-info-summary">
-            <h3>Read summary</h3>
+            <h3>{t("features.readSummary")}</h3>
             <Evidence
               value={{
                 ...(panel.time
@@ -104,7 +104,7 @@ export function DashboardWidgetPanel({
             />
           </section>
         ) : null}
-        {safeLink ? <Link to={safeLink}>Open related view</Link> : null}
+        {safeLink ? <Link to={safeLink}>{t("features.openRelatedView")}</Link> : null}
       </div>
     );
   }
@@ -117,15 +117,15 @@ export function DashboardWidgetPanel({
       <button
         type="button"
         className="ghost-button dashboard-panel-info-button"
-        title="Panel information"
-        aria-label={`Information for ${widget.title}`}
+        title={t("features.panelInformation")}
+        aria-label={t("features.informationForValue", { value0: widget.title })}
         onClick={() => setInfoOpen(true)}
       >
         <Info size={15} />
       </button>
       {stale ? (
         <span className="dashboard-state-badge" role="status">
-          Stale
+          {t("features.stale")}
         </span>
       ) : null}
       {!ready && !emptyMaintenance ? (
@@ -135,21 +135,23 @@ export function DashboardWidgetPanel({
       ) : null}
       {emptyMaintenance ? (
         <div>
-          <p role="status">No maintenance is scheduled for this period.</p>
+          <p role="status">{t("features.noMaintenanceIsScheduledForThisPeriod")}</p>
           <p className="muted-text">
-            No operations overlap the selected period for available equipment.
+            {t("features.noOperationsOverlapTheSelectedPeriodForAvailableEquipment")}
           </p>
           {panel.time ? (
             <p className="muted-text">
-              {new Date(panel.time.from).toLocaleString()} –{" "}
-              {new Date(panel.time.to).toLocaleString()}
+              {new Date(panel.time.from).toLocaleString(i18n.resolvedLanguage)} –{" "}
+              {new Date(panel.time.to).toLocaleString(i18n.resolvedLanguage)}
             </p>
           ) : null}
-          <Link to="/maintenance">Open maintenance calendar</Link>
+          <Link to="/maintenance">{t("features.openMaintenanceCalendar")}</Link>
         </div>
       ) : null}
       {quality && quality !== "OK" ? (
-        <span className="dashboard-state-badge">Quality: {String(quality)}</span>
+        <span className="dashboard-state-badge">
+          <Trans i18nKey="features.quality4" values={{ value0: String(quality) }} />
+        </span>
       ) : null}
       {ready ? (
         widget.type === "configured-records" ? (
@@ -165,11 +167,15 @@ export function DashboardWidgetPanel({
       ) : null}
       {panel && !["ready", "no_data", "unsupported"].includes(panel.status) ? (
         <button className="ghost-button" type="button" onClick={onRetry}>
-          Retry {widget.title}
+          <Trans i18nKey="features.retry" values={{ value0: widget.title }} />
         </button>
       ) : null}
       {infoOpen ? (
-        <Dialog title={`Information for ${widget.title}`} side onClose={() => setInfoOpen(false)}>
+        <Dialog
+          title={t("features.informationForValue", { value0: widget.title })}
+          side
+          onClose={() => setInfoOpen(false)}
+        >
           <Information panel={panel}>{information}</Information>
         </Dialog>
       ) : null}
@@ -184,6 +190,7 @@ function Information({
   panel: WidgetQueryPanel | undefined;
   children: () => React.ReactNode;
 }) {
+  const { t } = useTranslation();
   useEvidenceClock();
   const path = panel?.provenance.detailsPath;
   const [details, setDetails] = useState<{ path: string; panel: WidgetQueryPanel } | null>(null),
@@ -199,7 +206,9 @@ function Information({
       })
       .catch((error) => {
         if (!controller.signal.aborted)
-          setError(error instanceof Error ? error.message : "Source information unavailable");
+          setError(
+            error instanceof Error ? error.message : t("features.sourceInformationUnavailable"),
+          );
       });
     return () => controller.abort();
   }, [path]);
@@ -209,7 +218,7 @@ function Information({
       {error ? <p role="alert">{error}</p> : null}
       {details?.path === path ? (
         <details>
-          <summary>Full owner source snapshot</summary>
+          <summary>{t("features.fullOwnerSourceSnapshot")}</summary>
           <Evidence value={details?.panel.data?.sources} />
         </details>
       ) : null}

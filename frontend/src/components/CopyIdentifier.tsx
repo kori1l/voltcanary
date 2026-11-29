@@ -1,19 +1,21 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 export function CopyIdentifier({ value }: { value: string }) {
+  const { t } = useTranslation();
   const [message, setMessage] = useState("");
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
       setMessage("ID copied.");
     } catch {
-      setMessage("Copy failed. Select the identifier and copy it manually.");
+      setMessage(t("components.copyFailedSelectTheIdentifierAndCopyItManually"));
     }
   }
   return (
     <>
       <code tabIndex={0}>{value}</code>
       <button type="button" className="ghost-button" onClick={() => void copy()}>
-        Copy ID
+        {t("components.copyId")}
       </button>
       <span role="status">{message}</span>
     </>

@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { useDeviceAlertsWorkspace } from "./useDeviceAlertsWorkspace";
 import { formatEnum, formatShortDateTime } from "./deviceDetailsFormatting";
@@ -6,6 +7,7 @@ export function DeviceAlertsPanel({
 }: {
   alerts: ReturnType<typeof useDeviceAlertsWorkspace>;
 }) {
+  const { t } = useTranslation();
   const {
     deviceAlerts,
     deviceAlertStatusFilter,
@@ -19,25 +21,28 @@ export function DeviceAlertsPanel({
     <section className="panel device-alerts-panel">
       <div className="section-header">
         <div>
-          <h2>Device alerts</h2>
+          <h2>{t("devices.deviceAlerts")}</h2>
           <p>
-            {filteredDeviceAlerts.length} shown from {deviceAlerts.length} alerts for this device.
+            <Trans
+              i18nKey="devices.shownFromAlertsForThisDevice"
+              values={{ value0: filteredDeviceAlerts.length, value1: deviceAlerts.length }}
+            />
           </p>
         </div>
         <div className="action-row">
           <select
-            aria-label="Device alert status"
+            aria-label={t("devices.deviceAlertStatus")}
             value={deviceAlertStatusFilter}
             onChange={(event) => setDeviceAlertStatusFilter(event.target.value)}
           >
-            <option value="active">Active only</option>
-            <option value="all">All statuses</option>
-            <option value="OPEN">Open</option>
-            <option value="ACKNOWLEDGED">Acknowledged</option>
-            <option value="RESOLVED">Resolved</option>
+            <option value="active">{t("devices.activeOnly")}</option>
+            <option value="all">{t("devices.allStatuses")}</option>
+            <option value="OPEN">{t("devices.open")}</option>
+            <option value="ACKNOWLEDGED">{t("devices.acknowledged")}</option>
+            <option value="RESOLVED">{t("devices.resolved")}</option>
           </select>
           <Link className="ghost-button button-link" to="/alerts">
-            All alerts
+            {t("devices.allAlerts")}
           </Link>
         </div>
       </div>
@@ -45,36 +50,36 @@ export function DeviceAlertsPanel({
         <article>
           <strong>
             {alerts.resource.data === null
-              ? "Unavailable"
+              ? t("aiAgent.unavailable")
               : deviceAlerts.filter((alert) => alert.status === "OPEN").length}
           </strong>
-          <span>Open</span>
+          <span>{t("devices.open")}</span>
         </article>
         <article>
           <strong>
             {alerts.resource.data === null
-              ? "Unavailable"
+              ? t("aiAgent.unavailable")
               : deviceAlerts.filter((alert) => alert.status === "ACKNOWLEDGED").length}
           </strong>
-          <span>Acknowledged</span>
+          <span>{t("devices.acknowledged")}</span>
         </article>
         <article>
           <strong>
             {alerts.resource.data === null
-              ? "Unavailable"
+              ? t("aiAgent.unavailable")
               : deviceAlerts.filter((alert) => alert.status === "RESOLVED").length}
           </strong>
-          <span>Resolved</span>
+          <span>{t("devices.resolved")}</span>
         </article>
       </div>
       {filteredDeviceAlerts.length > 0 ? (
         <div className="device-alert-list">
           <div className="device-alert-row device-alert-row-head">
-            <span>Created</span>
-            <span>Alert</span>
-            <span>Severity</span>
-            <span>Status</span>
-            <span>Action</span>
+            <span>{t("devices.created")}</span>
+            <span>{t("devices.alert")}</span>
+            <span>{t("devices.severity")}</span>
+            <span>{t("devices.status")}</span>
+            <span>{t("devices.action")}</span>
           </div>
           {visibleDeviceAlerts.map((alert) => (
             <article
@@ -86,7 +91,7 @@ export function DeviceAlertsPanel({
                 <strong>{alert.title || formatEnum(alert.alertType)}</strong>
                 <small>
                   {alert.description ||
-                    "The device behavior moved outside its recent normal range."}
+                    t("devices.theDeviceBehaviorMovedOutsideItsRecentNormalRange")}
                 </small>
               </div>
               <span>{formatEnum(alert.severity)}</span>
@@ -98,7 +103,7 @@ export function DeviceAlertsPanel({
                     type="button"
                     onClick={() => void updateDeviceAlert(alert.id, "ack")}
                   >
-                    Acknowledge
+                    {t("devices.acknowledge")}
                   </button>
                 ) : null}
                 {alert.status === "ACKNOWLEDGED" ? (
@@ -107,10 +112,12 @@ export function DeviceAlertsPanel({
                     type="button"
                     onClick={() => void updateDeviceAlert(alert.id, "resolve")}
                   >
-                    Resolve
+                    {t("devices.resolve")}
                   </button>
                 ) : null}
-                {alert.status === "RESOLVED" ? <span className="muted-text">Done</span> : null}
+                {alert.status === "RESOLVED" ? (
+                  <span className="muted-text">{t("devices.done")}</span>
+                ) : null}
               </div>
             </article>
           ))}
@@ -120,17 +127,17 @@ export function DeviceAlertsPanel({
               type="button"
               onClick={() => setShowAllDeviceAlerts(true)}
             >
-              Show all {filteredDeviceAlerts.length} alerts
+              <Trans
+                i18nKey="devices.showAllAlerts"
+                values={{ value0: filteredDeviceAlerts.length }}
+              />
             </button>
           ) : null}
         </div>
       ) : alerts.resource.data !== null ? (
         <div className="empty-state">
-          <strong>No device alerts match this filter</strong>
-          <span>
-            Threshold events can still appear in telemetry, but no alert records are open for this
-            device.
-          </span>
+          <strong>{t("devices.noDeviceAlertsMatchThisFilter")}</strong>
+          <span>{t("devices.thresholdEventsCanStillAppearInTelemetryButNoAlert")}</span>
         </div>
       ) : null}
     </section>

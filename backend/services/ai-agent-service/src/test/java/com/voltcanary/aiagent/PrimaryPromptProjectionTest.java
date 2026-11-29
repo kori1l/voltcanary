@@ -13,6 +13,7 @@ import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.service.CurrentWidgetInventory;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -611,7 +612,10 @@ class PrimaryPromptProjectionTest {
             .put("argumentsSchemaId", "workflow:args:1");
         loader.putObject("argumentsSchema").put("description", "AUTHORIZED_ARGUMENTS");
         loader.putObject("resultSchema").put("description", "REDUNDANT_RESULT_SCHEMA");
-        String requestedName = "Новое точное название";
+        String requestedName = LanguageFixtures.text(
+            "ai-agent-service-ru-fixtures",
+            "PrimaryPromptProjectionTest.sample1"
+        );
         var workflow = request.withObject("/loadResults/1/data");
         workflow.withObject("/context").put("requestedDashboardName", requestedName);
         workflow.set(
@@ -683,21 +687,10 @@ class PrimaryPromptProjectionTest {
 
     private ObjectNode fixture() throws Exception {
         var request = (ObjectNode) mapper.readTree(
-            """
-            {"kind":"step.request","intentId":"REFINE_DASHBOARD_REVIEW","message":"Только название",
-             "context":{"baseReviewId":"accepted","facts":[{"value":false}],
-               "dialogue":{"messages":[{"text":"Исходная просьба"}],
-                 "pendingQuestion":{"text":"Как назвать?","options":["Дом","Офис"]}}},
-             "loadResults":[{"loaderId":"review.base","data":{"reviewId":"accepted","version":7,"digest":"base-digest","actions":[
-               {"tool":"CREATE_DASHBOARD","parameters":{"prepareIntent":{"name":"Old","widgets":[{"key":"w","dataRef":"actual-ref","width":6,"height":3,"period":"LAST_6_HOURS"}]},
-                 "operationChanges":["old-mask"],"expectedOutcomes":["old-goal"],
-                 "definition":{"name":"Accepted","widgets":[{"id":"w","type":"latest-value","title":"Value","typeVersion":2,
-                   "binding":{"deviceId":"device"},"query":{"metric":"measurement"},"presentation":{"decimals":2},"settings":{"showUnit":true},
-                   "navigation":{"target":"details"},"payload":{"text":"Keep all fields"}}],
-                   "layouts":{"lg":[{"widgetId":"w","x":0,"y":0,"w":6,"h":3}]}}}}]}},
-               {"loaderId":"workflow.context","data":{"context":{"previousDashboardIntent":{"name":"Old"},
-                 "dashboardDraftTarget":{"etag":"fresh-etag","baseRevision":9},"dashboardDataChoices":[{"dataRef":"actual-ref","valueType":"number"}]}}}]}
-            """
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "PrimaryPromptProjectionTest.sample2"
+            )
         );
         var action = request.withObject("/loadResults/0/data/actions/0");
         action.set(

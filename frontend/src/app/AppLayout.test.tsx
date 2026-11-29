@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { listDashboards } from "../dashboards/dashboardsApi";
 import { AppLayout } from "./AppLayout";
+import ru from "../i18n/locales/ru.json";
 vi.mock("../auth/authApi", () => ({
   me: vi.fn(async () => ({ id: "layout-admin", role: "ADMIN" })),
   logout: vi.fn(),
@@ -34,6 +35,27 @@ function setup(width = 1280, path = "/settings/ml") {
     </MemoryRouter>,
   );
 }
+it.each([390, 1280])(
+  "preserves navigation groups and the active route when language changes at width %s",
+  async (width) => {
+    const user = userEvent.setup();
+    setup(width);
+    if (width < 768) await user.click(screen.getByRole("button", { name: "Show navigation" }));
+    await screen.findByRole("link", { name: "Admin" });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Language" }), "ru");
+    expect(screen.getByRole("navigation", { name: ru["app.mainNavigation"] })).toBeVisible();
+    expect(screen.getByRole("link", { name: ru["app.devices2"] })).toHaveAttribute(
+      "href",
+      "/devices",
+    );
+    expect(screen.getByRole("link", { name: ru["app.settings2"] })).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+    expect(screen.getByRole("link", { name: ru["app.admin"] })).toHaveAttribute("href", "/account");
+    expect(screen.getByRole("link", { name: ru["app.mlWorkspace"] })).toHaveClass("active");
+  },
+);
 it("has one desktop sidebar toggle, specific active navigation and full hide/restore", async () => {
   setup();
   await waitFor(() =>

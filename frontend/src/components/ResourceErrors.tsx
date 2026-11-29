@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import type { SectionResource } from "./useSectionResource";
 import { EvidenceAge } from "./EvidenceAge";
 
@@ -6,6 +7,7 @@ export function ResourceErrors({
 }: {
   sections: { label: string; resource: SectionResource<unknown>; retry: () => Promise<unknown> }[];
 }) {
+  const { t } = useTranslation();
   const groups = new Map<string, typeof sections>();
   sections.forEach((section) => {
     if (section.resource.error)
@@ -28,7 +30,8 @@ export function ResourceErrors({
             .filter((item) => item.resource.receivedAt)
             .map((item) => (
               <p key={item.label}>
-                {item.label} last refreshed: <EvidenceAge value={item.resource.receivedAt} />
+                {item.label} {t("components.lastRefreshed")}{" "}
+                <EvidenceAge value={item.resource.receivedAt} />
               </p>
             ))}
           {items.map((item) => (
@@ -39,7 +42,7 @@ export function ResourceErrors({
               disabled={item.resource.refreshing}
               onClick={() => void item.retry()}
             >
-              Retry {item.label}
+              <Trans i18nKey="components.retry2" values={{ value0: item.label }} />
             </button>
           ))}
         </div>

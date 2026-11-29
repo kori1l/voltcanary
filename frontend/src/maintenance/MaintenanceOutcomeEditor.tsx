@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import {
   createMaintenanceOutcome,
@@ -21,10 +22,15 @@ const outcomes: MaintenanceOutcomeType[] = [
 export function MaintenanceOutcomeEditor({
   operation,
   onSaved,
+  onDirtyChange,
+  onBusyChange,
 }: {
   operation: MaintenanceOperation;
   onSaved: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const [deviceId, setDeviceId] = useState(operation.devices[0]?.deviceId ?? "");
   const [outcomeType, setOutcomeType] = useState<MaintenanceOutcomeType>("INSPECTION_NORMAL");
   const localNow = () => {
@@ -41,6 +47,24 @@ export function MaintenanceOutcomeEditor({
   const [history, setHistory] = useState<MaintenanceOutcome[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const draftKey = JSON.stringify([
+    deviceId,
+    outcomeType,
+    observed,
+    resolved,
+    component,
+    failureMode,
+    severity,
+    downtime,
+    notes,
+  ]);
+  const [savedDraft, setSavedDraft] = useState(draftKey);
+  useEffect(() => {
+    onDirtyChange?.(draftKey !== savedDraft);
+  }, [draftKey, savedDraft, onDirtyChange]);
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
   const failureFields = [
     "CONFIRMED_FAILURE",
     "CORRECTIVE_MAINTENANCE",
@@ -58,7 +82,10 @@ export function MaintenanceOutcomeEditor({
         if (live) setHistory(items);
       })
       .catch((error) => {
-        if (live) setError(error instanceof Error ? error.message : "Outcome history unavailable");
+        if (live)
+          setError(
+            error instanceof Error ? error.message : t("maintenance.outcomeHistoryUnavailable"),
+          );
       });
     return () => {
       live = false;
@@ -89,25 +116,23 @@ export function MaintenanceOutcomeEditor({
               confidence: 1,
             });
             setHistory((current) => [saved, ...(current ?? [])]);
+            setSavedDraft(draftKey);
             onSaved();
           } catch (error) {
-            setError(error instanceof Error ? error.message : "Outcome save failed");
+            setError(error instanceof Error ? error.message : t("maintenance.outcomeSaveFailed"));
           } finally {
             setBusy(false);
           }
         }}
       >
-        <h3>Record outcome</h3>
-        <p>
-          Operator evidence can become an ML training label. Choose the observed result; this record
-          does not itself diagnose a failure.
-        </p>
+        <h3>{t("maintenance.recordOutcome")}</h3>
+        <p>{t("maintenance.operatorEvidenceCanBecomeAnMlTrainingLabelChooseThe")}</p>
         <TimezoneNote />
         <fieldset>
-          <legend>Result</legend>
+          <legend>{t("maintenance.result")}</legend>
           <div className="form-grid-two">
             <label>
-              Outcome device
+              {t("maintenance.outcomeDevice")}{" "}
               <select value={deviceId} onChange={(event) => setDeviceId(event.target.value)}>
                 {operation.devices.map((device) => (
                   <option value={device.deviceId} key={device.windowId}>
@@ -117,7 +142,7 @@ export function MaintenanceOutcomeEditor({
               </select>
             </label>
             <label>
-              Outcome
+              {t("maintenance.outcome")}{" "}
               <select
                 value={outcomeType}
                 onChange={(event) => setOutcomeType(event.target.value as MaintenanceOutcomeType)}
@@ -132,10 +157,10 @@ export function MaintenanceOutcomeEditor({
           </div>
         </fieldset>
         <fieldset>
-          <legend>Observation and recovery time</legend>
+          <legend>{t("maintenance.observationAndRecoveryTime")}</legend>
           <div className="form-grid-two">
             <label>
-              Observed
+              {t("features.observed")}{" "}
               <input
                 required
                 type="datetime-local"
@@ -145,7 +170,7 @@ export function MaintenanceOutcomeEditor({
               />
             </label>
             <label>
-              Resolved
+              {t("devices.resolved")}{" "}
               <input
                 type="datetime-local"
                 step="1"
@@ -155,7 +180,7 @@ export function MaintenanceOutcomeEditor({
               />
             </label>
             <label>
-              Downtime minutes
+              {t("maintenance.downtimeMinutes")}{" "}
               <input
                 min="0"
                 type="number"
@@ -166,28 +191,30 @@ export function MaintenanceOutcomeEditor({
             </label>
           </div>
           {!validTime ? (
-            <p className="error-message">Resolution time must not precede observation.</p>
+            <p className="error-message">
+              {t("maintenance.resolutionTimeMustNotPrecedeObservation")}
+            </p>
           ) : null}
         </fieldset>
         {failureFields ? (
           <fieldset>
-            <legend>Failure details</legend>
+            <legend>{t("maintenance.failureDetails")}</legend>
             <div className="form-grid-two">
               <label>
-                Component
+                {t("maintenance.component")}{" "}
                 <input value={component} onChange={(event) => setComponent(event.target.value)} />
               </label>
               <label>
-                Failure mode
+                {t("maintenance.failureMode")}{" "}
                 <input
                   value={failureMode}
                   onChange={(event) => setFailureMode(event.target.value)}
                 />
               </label>
               <label>
-                Outcome severity
+                {t("maintenance.outcomeSeverity")}{" "}
                 <select value={severity} onChange={(event) => setSeverity(event.target.value)}>
-                  <option value="">Unset</option>
+                  <option value="">{t("maintenance.unset")}</option>
                   {["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((value) => (
                     <option key={value}>{value}</option>
                   ))}
@@ -197,11 +224,11 @@ export function MaintenanceOutcomeEditor({
           </fieldset>
         ) : null}
         <label>
-          Technician notes
+          {t("maintenance.technicianNotes")}{" "}
           <textarea value={notes} onChange={(event) => setNotes(event.target.value)} />
         </label>
         <button className="primary-button" disabled={busy || !validTime || !deviceId}>
-          {busy ? "Recording..." : "Record outcome"}
+          {busy ? t("maintenance.recording") : t("maintenance.recordOutcome")}
         </button>
       </form>
       {error ? (
@@ -209,11 +236,11 @@ export function MaintenanceOutcomeEditor({
           {error}
         </p>
       ) : null}
-      <h3>Saved outcomes</h3>
+      <h3>{t("maintenance.savedOutcomes")}</h3>
       {history === null ? (
-        <p>History unavailable or loading.</p>
+        <p>{t("maintenance.historyUnavailableOrLoading")}</p>
       ) : !history.length ? (
-        <p>No recorded outcomes.</p>
+        <p>{t("maintenance.noRecordedOutcomes")}</p>
       ) : (
         history.map((outcome) => (
           <article className="registry-row" key={outcome.id}>
@@ -222,7 +249,7 @@ export function MaintenanceOutcomeEditor({
               <TimeDisplay value={outcome.observedAt} />
               <p>
                 {operation.devices.find((device) => device.deviceId === outcome.deviceId)
-                  ?.deviceName ?? "Device context unavailable"}
+                  ?.deviceName ?? t("features.deviceContextUnavailable")}
               </p>
               <p>{outcome.technicianNotes}</p>
             </div>

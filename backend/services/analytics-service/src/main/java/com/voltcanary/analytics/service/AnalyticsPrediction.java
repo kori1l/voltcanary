@@ -129,10 +129,7 @@ public class AnalyticsPrediction {
                 accountId,
                 policy.modelVersionId()
             );
-            Map<String, Object> modelMetrics =
-                model.evaluationMetricsJson() == null || model.evaluationMetricsJson().isBlank()
-                    ? Map.of()
-                    : predictionTraceService.readJson(model.evaluationMetricsJson());
+            Map<String, Object> modelMetrics = model.evaluationMetrics();
             preferenceBuilder.requiredFeatureSchemaHash(
                 model.featureSchemaHash() == null ? "" : model.featureSchemaHash()
             );

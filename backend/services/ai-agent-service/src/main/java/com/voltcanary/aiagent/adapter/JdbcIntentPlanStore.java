@@ -7,27 +7,22 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.config.ConversationProperties;
 import com.voltcanary.aiagent.conversation.ConversationRedaction;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
 import com.voltcanary.aiagent.orchestration.collaboration.RequirementAnswers;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.BindingLiteral;
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Focus;
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Focus;
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Input;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PendingQuestion;
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Question;
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepState;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.orchestration.plan.PlanQuestions;
+import com.voltcanary.aiagent.orchestration.plan.RequirementPlanEdits;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -46,6 +41,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
     private final Clock clock;
     private final Duration lease;
     private final JdbcCollaborationStore collaboration;
+    private final PlanQuestions questions;
 
     public JdbcIntentPlanStore(
         JdbcTemplate jdbc,
@@ -82,6 +78,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.mapper = mapper;
         this.validator = validator;
+        this.questions = new PlanQuestions(validator);
         this.clock = clock;
         this.lease = lease;
         this.collaboration = collaboration;
@@ -231,7 +228,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                 state.conversationId(),
                 item.id(),
                 "REPLY",
-                "Прерванный запрос сохранён; автоматического повтора нет.",
+                AssistantMessages.INTERRUPTED_REQUEST_SAVED_NO_AUTOMATIC_RETRY_WAS_PERFORMED.text(),
                 seed.planId(),
                 "UNKNOWN"
             );
@@ -265,9 +262,11 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             String title = ConversationRedaction.text(rawMessage).replaceAll("\\s+", " ").strip();
             if (title.length() > 64) title = title.substring(0, 64);
             jdbc.update(
-                "update ai_conversations set title=? where id=? and title='Новый разговор'",
+                "update ai_conversations set title=? where id=? and not exists (select 1 from ai_conversation_messages where conversation_id=? and kind='INPUT' and request_id<>?)",
                 title,
-                state.conversationId()
+                state.conversationId(),
+                state.conversationId(),
+                request
             );
         }
         UUID primary = stable(request, "primary");
@@ -385,88 +384,20 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         IntentPlans.Token token,
         IntentPlans.State state
     ) {
-        if (
-            state.pendingQuestion() != null ||
-            !"ACTIVE".equals(state.status()) ||
-            state
-                .steps()
-                .stream()
-                .noneMatch(step -> "PREPARING".equals(step.status()))
-        ) return state;
+        if (!PlanQuestions.canArbitrate(state)) return state;
         lockConversation(token.owner(), token.conversationId());
         var snapshot = collaboration.readInTransaction(token.owner(), token.planId());
-        var waiting = snapshot
-            .consultations()
-            .tasks()
-            .values()
-            .stream()
-            .filter(
-                task ->
-                    task.status() ==
-                        com.voltcanary.aiagent.orchestration.collaboration.Consultations.Status.WAITING_USER &&
-                    task.assignment() != null &&
-                    token.requestId().equals(task.assignment().originatingTurnId()) &&
-                    task.request().inputRefs().isEmpty()
-            )
-            .sorted(
-                java.util.Comparator.comparing(
-                    com.voltcanary.aiagent.orchestration.collaboration.Consultations.Task::id
-                )
-            )
-            .toList();
-        if (waiting.isEmpty() || snapshot.requirements().question() != null) return state;
-        var eligibleSteps = state
-            .steps()
-            .stream()
-            .filter(
-                step ->
-                    "CREATE_DASHBOARD".equals(step.intentId()) &&
-                    "PREPARING".equals(step.status()) &&
-                    step.reviewId() == null &&
-                    step.receiptId() == null
-            )
-            .toList();
-        if (eligibleSteps.size() != 1) return state;
-        var step = eligibleSteps.getFirst();
-        String prefix =
-            com.voltcanary.aiagent.orchestration.collaboration.NameConsultation.pathPrefix(
-                step.stepId()
-            );
-        var changes = new com.voltcanary.aiagent.orchestration.collaboration.RequirementChanges(
-            (type, value) -> validator.validate("collab.VclLiteral", value)
-        );
-        var arbiter = new com.voltcanary.aiagent.orchestration.collaboration.QuestionArbiter(
-            changes
-        );
-        UUID questionId = stable(token.requestId(), "consultation-question");
-        Instant now = clock.instant();
-        Instant expiry = now.plusSeconds(600).isBefore(state.expiresAt())
-            ? now.plusSeconds(600)
-            : state.expiresAt();
-        var decision = arbiter.decide(
-            snapshot.requirements(),
-            waiting,
-            Set.of(),
-            questionId,
-            token.requestId(),
-            now,
-            expiry
-        );
-        var question = decision.requirements().question();
-        if (question == null || question.slots().size() != 1) return state;
-        var slot = decision.requirements().slots().get(question.slots().getFirst());
-        if (
-            !slot.path().startsWith(prefix) ||
-            !slot.path().endsWith("/name") ||
-            !"text-v1".equals(slot.schemaId())
-        ) return state;
+        var decision = questions.arbitrate(token, state, snapshot, clock.instant());
+        if (decision == null) return state;
         collaboration.updateInTransaction(
             token,
             snapshot.revision(),
             "consultation-question:" + token.requestId(),
-            SkillRegistry.digest(json(question)),
+            SkillRegistry.digest(json(decision.question())),
             (before, time) -> {
-                if (!question.expiresAt().isAfter(time)) throw conflict("QUESTION_EXPIRED");
+                if (!decision.question().expiresAt().isAfter(time)) throw conflict(
+                    "QUESTION_EXPIRED"
+                );
                 return new CollaborationStore.State(
                     before.revision() + 1,
                     decision.requirements(),
@@ -475,116 +406,23 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             },
             (before, next) -> {}
         );
-        var pending = new PendingQuestion(
-            questionId.toString(),
-            stable(token.requestId(), "REPLY").toString(),
-            step.stepId(),
-            token.revision() + 1,
-            new Question(question.text(), List.of("name"), List.of())
-        );
-        return IntentPlans.replace(
-            state,
-            IntentPlans.step(step, "WAITING_INPUT", null, null, null),
-            "WAITING_INPUT",
-            pending
-        );
+        return decision.plan();
     }
 
     private void synchronizeRequirementQuestion(IntentPlans.Token token, IntentPlans.State state) {
         lockConversation(token.owner(), token.conversationId());
         var current = read(token.owner(), token.planId());
-        var pending = state.pendingQuestion();
-        if (pending != null && Objects.equals(token.answeredQuestion(), pending)) return;
-        boolean supported =
-            pending != null &&
-            pending.stepId() != null &&
-            pending.question().missingFields().equals(List.of("name")) &&
-            (pending.question().choices() == null || pending.question().choices().isEmpty()) &&
-            state
-                .steps()
-                .stream()
-                .anyMatch(
-                    step ->
-                        pending.stepId().equals(step.stepId()) &&
-                        Set.of("CREATE_DASHBOARD", "CREATE_DEVICE").contains(step.intentId())
-                );
-        if (
-            !supported && current.pendingQuestion() == null && token.answeredQuestion() == null
-        ) return;
+        if (!PlanQuestions.shouldSynchronize(token, state, current)) return;
         var snapshot = collaboration.readInTransaction(token.owner(), token.planId());
-        if (!supported && snapshot.requirements().question() == null) return;
-        String key = "question:" + token.requestId();
+        if (
+            !PlanQuestions.supportsNameQuestion(state) && snapshot.requirements().question() == null
+        ) return;
         collaboration.updateInTransaction(
             token,
             snapshot.revision(),
-            key,
+            "question:" + token.requestId(),
             SkillRegistry.digest(json(state)),
-            (before, now) -> {
-                var requirements = before.requirements();
-                if (supported) {
-                    UUID questionId = UUID.fromString(pending.questionId());
-                    String path =
-                        com.voltcanary.aiagent.orchestration.collaboration.NameConsultation.pathPrefix(
-                            pending.stepId()
-                        ) +
-                        questionId +
-                        "/name";
-                    var slot = new Requirements.Slot(
-                        questionId,
-                        path,
-                        "text-v1",
-                        true,
-                        Requirements.Status.UNKNOWN,
-                        null,
-                        Set.of(token.messageId()),
-                        Set.of(),
-                        Set.of(),
-                        0,
-                        Requirements.Origin.MODEL_PROPOSED
-                    );
-                    var changes =
-                        new com.voltcanary.aiagent.orchestration.collaboration.RequirementChanges(
-                            (schema, value) -> validator.validate("collab.VclLiteral", value)
-                        );
-                    requirements = changes.propose(
-                        requirements,
-                        requirements.revision(),
-                        token.requestId(),
-                        List.of(slot),
-                        Set.of(token.messageId())
-                    );
-                    var expires = now.plusSeconds(600);
-                    if (state.expiresAt().isBefore(expires)) expires = state.expiresAt();
-                    requirements = changes.question(
-                        requirements,
-                        new Requirements.Question(
-                            questionId,
-                            0,
-                            requirements.revision(),
-                            List.of(slot.id()),
-                            pending.question().text(),
-                            List.of(),
-                            Set.of(),
-                            expires
-                        ),
-                        now
-                    );
-                } else if (requirements.question() != null) {
-                    requirements = new Requirements.Snapshot(
-                        requirements.version(),
-                        requirements.planId(),
-                        requirements.revision(),
-                        requirements.slots(),
-                        null,
-                        requirements.events()
-                    );
-                }
-                return new CollaborationStore.State(
-                    before.revision() + 1,
-                    requirements,
-                    before.consultations()
-                );
-            },
+            (before, now) -> questions.synchronize(token, state, before, now),
             (before, next) -> {}
         );
     }
@@ -628,7 +466,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         var answer = body.get("answer");
         String display = answer.get("kind").textValue().equals("TEXT")
             ? answer.get("text").textValue()
-            : "Ответ на уточнение";
+            : AssistantMessages.CLARIFICATION_ANSWER.text();
         return tx.execute(transaction -> {
             var current = read(owner, planId);
             lockConversation(owner, current.conversationId());
@@ -714,7 +552,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                 );
             },
             affectedSteps,
-            "Ответ на уточнение сохранён.",
+            AssistantMessages.CLARIFICATION_ANSWER_SAVED.text(),
             kind
         );
     }
@@ -821,155 +659,18 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             boundDigest,
             mutation,
             (before, next) -> {
-                var requirements = next.requirements();
-                var question = requirements.question();
-                var pending = requirementQuestion(token, requirements);
-                var previous = before.requirements().question();
-                if (
-                    current.pendingQuestion() != null &&
-                    (previous == null ||
-                        !current.pendingQuestion().questionId().equals(previous.id().toString()))
-                ) {
-                    throw conflict("ROOT_QUESTION_ALREADY_PENDING");
-                }
-                var reviews = new HashMap<>(current.reviews());
-                var outputs = new HashMap<>(current.outputs());
-                var focus = current.focus();
-                for (String id : stepIds) {
-                    var step = current.step(id);
-                    if (
-                        !Set.of(
-                            "BLOCKED",
-                            "READY",
-                            "WAITING_DATA",
-                            "WAITING_INPUT",
-                            "WAITING_CONFIRMATION"
-                        ).contains(step.status())
-                    ) {
-                        throw conflict("REQUIREMENT_STEP_NOT_EDITABLE");
-                    }
-                    var review = reviews.remove(id);
-                    if (review != null) {
-                        invalidatePendingReview(token, review.reviewId());
-                        if (
-                            focus != null &&
-                            Objects.equals(focus.reviewId(), review.reviewId().toString())
-                        ) {
-                            focus = new Focus(
-                                focus.deviceRef(),
-                                focus.dashboardRef(),
-                                null,
-                                focus.stepId(),
-                                focus.origin()
-                            );
-                        }
-                    }
-                    outputs.remove(id);
-                }
-                var steps = current
-                    .steps()
-                    .stream()
-                    .map(step -> {
-                        if (
-                            kind.equals("REQUIREMENTS_ANSWER") &&
-                            current.pendingQuestion() != null &&
-                            step.stepId().equals(current.pendingQuestion().stepId())
-                        ) {
-                            return bindAnsweredName(step, previous, requirements);
-                        }
-                        return stepIds.contains(step.stepId())
-                            ? IntentPlans.step(step, "WAITING_INPUT", null, step.receiptId(), null)
-                            : step;
-                    })
-                    .toList();
-                var state = current.revise(
-                    current.revision(),
-                    pending == null ? "ACTIVE" : "WAITING_INPUT",
-                    steps,
-                    current.goals(),
-                    current.facts(),
-                    pending,
-                    focus,
-                    current.skills(),
-                    reviews,
-                    outputs
+                var edit = RequirementPlanEdits.apply(token, current, before, next, stepIds, kind);
+                edit.invalidatedReviews().forEach(review -> invalidatePendingReview(token, review));
+                var question = next.requirements().question();
+                commitInTransaction(
+                    token,
+                    edit.state(),
+                    question == null ? reply : question.text(),
+                    true
                 );
-                commitInTransaction(token, state, question == null ? reply : question.text(), true);
             }
         );
         return read(token.owner(), token.planId());
-    }
-
-    private static StepState bindAnsweredName(
-        StepState step,
-        Requirements.Question previous,
-        Requirements.Snapshot requirements
-    ) {
-        if (
-            previous == null ||
-            previous.slots().size() != 1 ||
-            !"WAITING_INPUT".equals(step.status()) ||
-            step.reviewId() != null ||
-            step.receiptId() != null
-        ) {
-            throw conflict("REQUIREMENT_STEP_CHANGED");
-        }
-        var slot = requirements.slots().get(previous.slots().getFirst());
-        String prefix =
-            com.voltcanary.aiagent.orchestration.collaboration.NameConsultation.pathPrefix(
-                step.stepId()
-            );
-        if (
-            slot == null ||
-            slot.status() != Requirements.Status.CONFIRMED ||
-            !slot.path().startsWith(prefix) ||
-            !slot.path().endsWith("/name") ||
-            !"text-v1".equals(slot.schemaId())
-        ) throw conflict("REQUIREMENT_STEP_CHANGED");
-        var name = slot.value().path("value");
-        int limit = "CREATE_DASHBOARD".equals(step.intentId()) ? 80 : 255;
-        if (!name.isTextual() || name.textValue().isBlank() || name.textValue().length() > limit) {
-            throw Requirements.invalid("REQUIREMENT_NAME_INVALID");
-        }
-        var inputs = new java.util.ArrayList<>(
-            step
-                .inputs()
-                .stream()
-                .filter(input -> !"name".equals(input.field()))
-                .toList()
-        );
-        inputs.add(new Input("name", new BindingLiteral("literal", name)));
-        return new StepState(
-            step.stepId(),
-            step.intentId(),
-            step.skillVersion(),
-            step.schemaVersion(),
-            step.revision() + 1,
-            step.dependsOn(),
-            List.copyOf(inputs),
-            step.goalIds(),
-            "READY",
-            null,
-            null,
-            null
-        );
-    }
-
-    private PendingQuestion requirementQuestion(
-        IntentPlans.Token token,
-        Requirements.Snapshot requirements
-    ) {
-        var question = requirements.question();
-        if (question == null) return null;
-        // Typed choices belong to the collaboration contract, not legacy assistant input bindings.
-        var fields = question.slots().stream().map(UUID::toString).toList();
-        return new PendingQuestion(
-            question.id().toString(),
-            stable(token.requestId(), "REPLY").toString(),
-            null,
-            token.revision() + 1,
-            new Question(question.text(), fields, List.of())
-        );
     }
 
     private void invalidatePendingReview(IntentPlans.Token token, UUID review) {
@@ -1294,7 +995,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
     private record Pending(UUID id, java.time.Instant until) {}
 
     public static UUID stable(UUID request, String kind) {
-        return UUID.nameUUIDFromBytes((request + ":" + kind).getBytes(StandardCharsets.UTF_8));
+        return IntentPlans.stable(request, kind);
     }
 
     private Timestamp now() {

@@ -1,0 +1,244 @@
+/* Canvas-first dashboard workspace */
+.dashboard-workspace-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+}
+.dashboard-workspace-title,
+.dashboard-header-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.dashboard-workspace-title h1 {
+  font-size: 20px;
+  line-height: 1.3;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.dashboard-save-state {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.dashboard-header-links {
+  font-size: 13px;
+}
+.dashboard-editor-actions {
+  margin: 0 0 10px;
+  padding: 0;
+  gap: 8px;
+  justify-content: space-between;
+}
+.dashboard-editor-actions .action-row {
+  gap: 6px;
+}
+.dashboard-layout-picker select {
+  min-height: 32px;
+  padding: 5px 8px;
+  width: 110px;
+}
+.dashboard-editor :is(.dashboard-workspace-header, .dashboard-editor-actions) button,
+.dashboard-screen-toolbar button,
+.dashboard-header-links button {
+  padding: 6px 10px;
+  min-height: 32px;
+  font-size: 13px;
+}
+.dashboard-working-screens {
+  position: relative;
+}
+.dashboard-working-screens-editable > .dashboard-screen-toolbar {
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  gap: 6px;
+}
+.dashboard-working-screens-editable > .console-tabs > .tab-row {
+  padding-right: 240px;
+  min-height: 36px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin-bottom: 0;
+}
+.dashboard-working-screens .tab-button {
+  padding: 6px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.dashboard-working-screens .console-tab-panel {
+  padding-top: 0;
+}
+.dashboard-grid {
+  margin: 10px 0;
+  gap: 12px;
+}
+.dashboard-card-heading {
+  flex-wrap: nowrap;
+  gap: 6px;
+  align-items: center;
+}
+.dashboard-card-heading h3 {
+  font-size: 14px;
+  margin: 0;
+  line-height: 1.3;
+}
+.dashboard-drag-handle {
+  font-size: 18px;
+  padding: 2px 6px;
+  min-height: 28px;
+}
+.dashboard-widget-tools {
+  margin: 6px 0 10px;
+  border: 0 !important;
+}
+.dashboard-widget-tools > .action-row {
+  gap: 4px;
+  align-items: center;
+}
+.dashboard-widget-tools button {
+  padding: 3px 6px;
+  min-height: 26px;
+  font-size: 13px;
+}
+.dashboard-move-buttons {
+  display: flex;
+  gap: 2px;
+}
+.dashboard-widget-tools details {
+  position: relative;
+  margin-left: auto;
+}
+.dashboard-widget-tools details summary {
+  padding: 2px 8px;
+  list-style: none;
+  font-size: 20px;
+  line-height: 1;
+}
+.dashboard-widget-tools details[open] {
+  z-index: 3;
+}
+.dashboard-widget-tools details[open] > :not(summary) {
+  position: relative;
+  background: var(--surface, #fff);
+}
+.dashboard-widget-tools details[open] {
+  position: absolute;
+  right: 12px;
+  top: 42px;
+  width: min(320px, calc(100% - 24px));
+  padding: 12px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #0002;
+}
+.dashboard-movement-status {
+  font-size: 13px;
+  margin: 4px 0;
+}
+.dashboard-view-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 6px;
+}
+.dashboard-view-controls label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.dashboard-view-controls button,
+.dashboard-view-controls select {
+  padding: 6px 8px;
+  font-size: 13px;
+  min-height: 30px;
+}
+.dashboard-snapshot {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+.dashboard-options-menu {
+  position: relative;
+}
+.dashboard-options-menu summary {
+  cursor: pointer;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.dashboard-options-menu[open] > div {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 4;
+  display: grid;
+  gap: 8px;
+  width: 240px;
+  padding: 12px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px #0002;
+}
+@media (max-width: 767px) {
+  .dashboard-workspace-header {
+    gap: 8px;
+  }
+  .dashboard-workspace-title h1 {
+    font-size: 18px;
+  }
+  .dashboard-working-screens-editable > .dashboard-screen-toolbar {
+    position: static;
+    justify-content: flex-end;
+    margin-bottom: 6px;
+  }
+  .dashboard-working-screens-editable > .console-tabs > .tab-row {
+    padding-right: 0;
+  }
+  .dashboard-editor-actions > .action-row {
+    display: flex;
+    width: auto;
+  }
+  .dashboard-header-links {
+    gap: 8px;
+  }
+  .dashboard-widget-tools details[open] {
+    width: calc(100% - 24px);
+  }
+}
+@media (max-width: 767px) {
+  .dashboard-working-screens > .console-tabs > .tab-row {
+    display: none;
+  }
+  .dashboard-working-screens .mobile-section-picker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 13px;
+  }
+  .dashboard-working-screens .mobile-section-picker select {
+    min-height: 32px;
+    padding: 6px 8px;
+  }
+  .dashboard-editor-actions .dashboard-layout-picker {
+    display: none;
+  }
+  .dashboard-editor-actions > .action-row {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .dashboard-editor-actions > .action-row button {
+    padding: 6px 8px;
+  }
+}

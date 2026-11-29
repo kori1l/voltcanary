@@ -1,0 +1,181 @@
+/* Alerts */
+.alerts-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.alert-column {
+  min-width: 0;
+}
+.alerts-grid > .panel:nth-child(1),
+.alert-column:nth-child(1) {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(255, 247, 237, 0.78)), var(--warning-bg);
+}
+.alerts-grid > .panel:nth-child(2),
+.alert-column:nth-child(2) {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(239, 246, 255, 0.78)), #eff6ff;
+}
+.alerts-grid > .panel:nth-child(3),
+.alert-column:nth-child(3) {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(236, 253, 245, 0.72)), var(--success-bg);
+}
+.alert-list {
+  display: grid;
+  gap: 12px;
+}
+.alert-inbox-panel {
+  display: grid;
+  gap: 12px;
+}
+.alert-inbox-list {
+  display: grid;
+  gap: 8px;
+}
+.alert-inbox-row {
+  display: grid;
+  grid-template-columns:
+    minmax(78px, 0.55fr) minmax(98px, 0.65fr) minmax(220px, 1.7fr) minmax(150px, 1fr)
+    minmax(150px, 1fr) minmax(52px, 0.35fr) minmax(300px, 1.55fr);
+  gap: 10px;
+  align-items: center;
+}
+.alert-inbox-head {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 760;
+  letter-spacing: 0.06em;
+  padding: 0 12px 4px;
+  text-transform: uppercase;
+}
+.alert-inbox-item {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-left: 3px solid #f59e0b;
+  border-radius: var(--radius);
+  background: #ffffff;
+  padding: 10px 12px;
+  box-shadow: var(--shadow-sm);
+}
+.alert-inbox-item.severity-critical,
+.alert-inbox-item.severity-high {
+  border-left-color: var(--danger);
+}
+.alert-inbox-item.severity-warning,
+.alert-inbox-item.severity-medium {
+  border-left-color: #f59e0b;
+}
+.alert-inbox-item.severity-info,
+.alert-inbox-item.severity-low {
+  border-left-color: var(--primary);
+}
+.alert-inbox-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.alert-inbox-main strong,
+.alert-inbox-main span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.alert-inbox-main strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 720;
+}
+.alert-inbox-main span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.alert-row-actions {
+  justify-content: flex-end;
+}
+.alert-row-actions .ghost-button,
+.alert-row-actions .primary-button {
+  min-height: 32px;
+  padding: 7px 9px;
+}
+.alert-inbox-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.75fr);
+  gap: 10px;
+}
+.severity-pill.severity-critical,
+.severity-pill.severity-high {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.severity-pill.severity-info,
+.severity-pill.severity-low {
+  border-color: rgba(37, 99, 235, 0.28);
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.alert-status-open {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.alert-status-acknowledged {
+  border-color: rgba(37, 99, 235, 0.28);
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.alert-status-resolved {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
+}
+.alert-card {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid #f59e0b;
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.06), transparent 44%), #ffffff;
+  box-shadow: var(--shadow-sm);
+  padding: 13px 14px;
+}
+.alert-column:nth-child(2) .alert-card,
+.alerts-grid > .panel:nth-child(2) .alert-card {
+  border-left-color: #2563eb;
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.06), transparent 44%), #ffffff;
+}
+.alert-column:nth-child(3) .alert-card,
+.alerts-grid > .panel:nth-child(3) .alert-card {
+  border-left-color: #059669;
+  background: linear-gradient(90deg, rgba(5, 150, 105, 0.06), transparent 44%), #ffffff;
+}
+.alert-card-header,
+.action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.action-row {
+  flex-wrap: wrap;
+}
+.alert-card-header strong {
+  color: var(--text);
+  font-weight: 720;
+}
+.alert-card-header span {
+  border: 1px solid var(--warning-border);
+  border-radius: 999px;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 760;
+  padding: 4px 8px;
+  letter-spacing: 0.01em;
+}
+.alert-card p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.42;
+}

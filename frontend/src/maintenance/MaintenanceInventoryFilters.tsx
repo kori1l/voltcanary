@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { CompactEntityFilter } from "../components/CompactEntityFilter";
 import type { EntityOption } from "../components/EntitySelector";
 import type { EntityOptionLoader } from "../components/usePagedEntityOptions";
@@ -24,38 +25,39 @@ interface Props {
   onClear: () => void;
 }
 export function MaintenanceInventoryFilters(p: Props) {
+  const { t } = useTranslation();
   return (
     <section className="panel compact-console-controls">
       <div className="device-inventory-controls">
         <label className="compact-filter-search">
-          <span className="sr-only">Search</span>
+          <span className="sr-only">{t("features.search")}</span>
           <input
             type="search"
             value={p.search}
             onChange={(e) => p.onSearch(e.target.value)}
-            placeholder="Device, type, location"
+            placeholder={t("maintenance.deviceTypeLocation")}
           />
         </label>
         <label>
-          <span className="sr-only">From</span>
+          <span className="sr-only">{t("devices.from")}</span>
           <input type="date" value={p.from} onChange={(e) => p.onFrom(e.target.value)} />
         </label>
         <label>
-          <span className="sr-only">To</span>
+          <span className="sr-only">{t("devices.to")}</span>
           <input type="date" value={p.to} onChange={(e) => p.onTo(e.target.value)} />
         </label>
         <CompactEntityFilter
-          label="Location"
-          allLabel="All locations"
+          label={t("devices.location")}
+          allLabel={t("maintenance.allLocations")}
           value={p.location === "all" ? "" : p.location}
           options={p.locations}
           loadOptions={p.loadLocations}
           onChange={p.onLocation}
         />
         <label>
-          <span className="sr-only">Type</span>
+          <span className="sr-only">{t("devices.type")}</span>
           <select value={p.type} onChange={(e) => p.onType(e.target.value)}>
-            <option value="all">All types</option>
+            <option value="all">{t("features.allTypes")}</option>
             {p.types.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
@@ -64,33 +66,30 @@ export function MaintenanceInventoryFilters(p: Props) {
           </select>
         </label>
         <label>
-          <span className="sr-only">Status</span>
+          <span className="sr-only">{t("devices.status")}</span>
           <select value={p.status} onChange={(e) => p.onStatus(e.target.value)}>
             {p.statuses.map((s) => (
               <option key={s} value={s}>
-                {s === "all" ? "All statuses" : formatEnum(s)}
+                {s === "all" ? t("devices.allStatuses") : formatEnum(s)}
               </option>
             ))}
           </select>
         </label>
         <button className="ghost-button" type="button" onClick={p.onClear}>
-          Clear filters
+          {t("devices.clearFilters")}
         </button>
         <details className="device-inventory-more">
-          <summary>Options</summary>
+          <summary>{t("devices.options")}</summary>
           <div className="device-inventory-popover">
             <label className="checkbox-row">
               <input
                 type="checkbox"
                 checked={p.cancelled}
                 onChange={(e) => p.onCancelled(e.target.checked)}
-              />
-              Show cancelled
+              />{" "}
+              {t("maintenance.showCancelled")}
             </label>
-            <small>
-              Search and type filter the loaded operation page and roster. Continue through pages
-              for later records.
-            </small>
+            <small>{t("maintenance.searchAndTypeFilterTheLoadedOperationPageAndRoster")}</small>
             <div className="maintenance-legend">
               {["Active", "Scheduled", "Finished", "Cancelled"].map((s) => (
                 <span key={s} className="maintenance-legend-item">

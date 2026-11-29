@@ -73,7 +73,7 @@ public class DataSourceService {
         UUID deviceId,
         DataSourceRequest request
     ) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = deviceService.lockSourceOwner(user, deviceId);
 
         Instant now = Instant.now();
         DataSource dataSource = new DataSource();
@@ -90,7 +90,7 @@ public class DataSourceService {
         dataSource.setEnabled(true);
         dataSource.setStatus(SourceStatus.ACTIVE);
         dataSource.setCreatedAt(now);
-        dataSource.setUpdatedAt(now);
+        dataSource.advanceRuntimeVersion(now);
 
         DataSource saved = dataSourceRepository.save(dataSource);
         auditService.record(
@@ -114,7 +114,7 @@ public class DataSourceService {
 
     @Transactional
     public DataSourceImportResponse importCsv(AuthenticatedUser user, UUID deviceId, String csv) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = deviceService.lockSourceOwner(user, deviceId);
         List<String> errors = new ArrayList<>();
         List<DataSourceRequest> requests = new ArrayList<>();
         Set<String> importedSourceIds = new HashSet<>();
@@ -194,8 +194,14 @@ public class DataSourceService {
         UUID deviceId,
         UUID dataSourceId
     ) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = deviceService.lockSourceOwner(user, deviceId);
         DataSource dataSource = lockOwnedDataSource(device, dataSourceId);
+        if (device.getStatus() != DeviceStatus.ACTIVE) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT,
+                "Active device is required to issue a source token"
+            );
+        }
 
         String token = generateToken();
         String prefix = token.substring(0, Math.min(16, token.length()));
@@ -204,7 +210,10 @@ public class DataSourceService {
         dataSource.setCredentialsRef(prefix);
         dataSource.setTokenCreatedAt(Instant.now());
         dataSource.setTokenRevokedAt(null);
-        dataSource.setUpdatedAt(Instant.now());
+        if (dataSource.getStatus() == SourceStatus.REVOKED && dataSource.isEnabled()) {
+            dataSource.setStatus(SourceStatus.ACTIVE);
+        }
+        dataSource.advanceRuntimeVersion(Instant.now());
         DataSource saved = dataSourceRepository.save(dataSource);
         auditService.record(
             user,
@@ -227,11 +236,11 @@ public class DataSourceService {
 
     @Transactional
     public void revokeToken(AuthenticatedUser user, UUID deviceId, UUID dataSourceId) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = deviceService.lockSourceOwner(user, deviceId);
         DataSource dataSource = lockOwnedDataSource(device, dataSourceId);
         dataSource.setTokenRevokedAt(Instant.now());
         dataSource.setStatus(SourceStatus.REVOKED);
-        dataSource.setUpdatedAt(Instant.now());
+        dataSource.advanceRuntimeVersion(Instant.now());
         DataSource saved = dataSourceRepository.save(dataSource);
         auditService.record(
             user,
@@ -254,11 +263,11 @@ public class DataSourceService {
     @Transactional
     public void markTokenUsed(UUID dataSourceId) {
         DataSource dataSource = dataSourceRepository
-            .findById(dataSourceId)
+            .lockById(dataSourceId)
             .orElseThrow(() -> new NotFoundException("Data source not found"));
         dataSource.setTokenLastUsedAt(Instant.now());
         dataSource.setLastSeenAt(Instant.now());
-        dataSource.setUpdatedAt(Instant.now());
+        dataSource.advanceRuntimeVersion(Instant.now());
         dataSourceRepository.save(dataSource);
     }
 
@@ -294,7 +303,7 @@ public class DataSourceService {
         UUID dataSourceId,
         DataSourceRequest request
     ) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = deviceService.lockSourceOwner(user, deviceId);
         DataSource dataSource = lockOwnedDataSource(device, dataSourceId);
         dataSource.setType(request.sourceType());
         dataSource.setSourceType(request.sourceType());
@@ -303,7 +312,7 @@ public class DataSourceService {
         String sourceId = normalizeRequired(request.externalId(), "externalId");
         dataSource.setName(sourceId);
         dataSource.setSourceId(sourceId);
-        dataSource.setUpdatedAt(Instant.now());
+        dataSource.advanceRuntimeVersion(Instant.now());
         DataSource saved = dataSourceRepository.save(dataSource);
         auditService.record(
             user,
@@ -326,7 +335,7 @@ public class DataSourceService {
 
     @Transactional
     public void disable(AuthenticatedUser user, UUID deviceId, UUID dataSourceId) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = deviceService.lockSourceOwner(user, deviceId);
         DataSource dataSource = lockOwnedDataSource(device, dataSourceId);
         Instant now = Instant.now();
         dataSource.setEnabled(false);
@@ -334,7 +343,7 @@ public class DataSourceService {
         if (dataSource.getTokenRevokedAt() == null) {
             dataSource.setTokenRevokedAt(now);
         }
-        dataSource.setUpdatedAt(now);
+        dataSource.advanceRuntimeVersion(now);
         DataSource saved = dataSourceRepository.save(dataSource);
         auditService.record(
             user,
@@ -419,10 +428,15 @@ public class DataSourceService {
             dataSource.getSourceId(),
             dataSource.getSourceType().name(),
             dataSource.getProtocol().name(),
-            dataSource.getStatus().name(),
+            dataSource.runtimeStatus(
+                accountRepository.findById(device.getAccountId())
+                    .map(com.voltcanary.device.domain.Account::getStatus).orElse(null),
+                device.getStatus()
+            ).name(),
             dataSource.getTokenPrefix(),
             dataSource.getIngestionTokenHash(),
-            runtimeConfigEventPublisher.processingMapping(dataSource)
+            runtimeConfigEventPublisher.processingMapping(dataSource),
+            dataSource.runtimeConfigVersion()
         );
     }
 

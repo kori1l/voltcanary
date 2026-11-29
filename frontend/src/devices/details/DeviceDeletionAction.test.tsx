@@ -17,25 +17,25 @@ function show() {
 }
 it("cancels without deleting and preserves history by default", async () => {
   show();
-  fireEvent.click(screen.getByRole("button", { name: "Удалить устройство" }));
-  expect(screen.getByLabelText("Сохранить историю удалённого устройства")).toBeChecked();
-  fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete device" }));
+  expect(screen.getByLabelText("Keep history for the deleted device")).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(requestDeviceDeletion).not.toHaveBeenCalled();
   vi.mocked(requestDeviceDeletion).mockResolvedValue({ deviceId: "fixture", status: "PENDING" });
-  fireEvent.click(screen.getByRole("button", { name: "Удалить устройство" }));
-  fireEvent.click(screen.getByRole("button", { name: "Удалить устройство, сохранить историю" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete device" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete device, keep history" }));
   expect(await screen.findByText("Deletion progress")).toBeInTheDocument();
   expect(requestDeviceDeletion).toHaveBeenCalledWith("fixture", false);
 });
 it("submits explicit purge policy and keeps failed confirmation available for retry", async () => {
   vi.mocked(requestDeviceDeletion).mockRejectedValueOnce(new Error("Service unavailable"));
   show();
-  fireEvent.click(screen.getByRole("button", { name: "Удалить устройство" }));
-  fireEvent.click(screen.getByLabelText("Удалить историю вместе с устройством"));
-  fireEvent.click(screen.getByRole("button", { name: "Удалить устройство и историю" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete device" }));
+  fireEvent.click(screen.getByLabelText("Delete history with the device"));
+  fireEvent.click(screen.getByRole("button", { name: "Delete device and history" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Service unavailable");
   expect(requestDeviceDeletion).toHaveBeenCalledWith("fixture", true);
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Удалить устройство и историю" })).toBeEnabled(),
+    expect(screen.getByRole("button", { name: "Delete device and history" })).toBeEnabled(),
   );
 });

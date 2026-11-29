@@ -1,3 +1,5 @@
+import i18n from "../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import type { LatestPosition } from "./positionApi";
 
 export function VehicleCurrentSpeed({
@@ -7,10 +9,18 @@ export function VehicleCurrentSpeed({
   latest: LatestPosition | undefined;
   unavailable?: boolean;
 }) {
+  const { t } = useTranslation();
   const speed = latest?.position?.speedKmh;
   if (unavailable || latest?.freshness !== "FRESH" || speed == null)
-    return <span>Текущая скорость недоступна</span>;
+    return <span>{t("vehicles.currentSpeedUnavailable")}</span>;
   return (
-    <span>Скорость: {speed.toLocaleString(undefined, { maximumFractionDigits: 1 })} km/h</span>
+    <span>
+      <Trans
+        i18nKey="vehicles.speedKmH"
+        values={{
+          value0: speed.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 1 }),
+        }}
+      />
+    </span>
   );
 }

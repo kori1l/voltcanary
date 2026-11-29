@@ -6,6 +6,11 @@ Authentication and identity endpoints.
 reset, and email verification. Browser traffic reaches these endpoints through
 `api-gateway` under `/auth/**`; the service itself listens on port `8081`.
 
+Recovery mail is optional for identity health. A blank SMTP host reports mail
+as unconfigured without probing localhost. A configured but unreachable SMTP
+server still reports DOWN. Unconfigured recovery requests return an explicit
+`503`; a healthy identity endpoint does not imply recovery delivery is available.
+
 ## Public Auth Endpoints
 
 The web console uses browser sessions:

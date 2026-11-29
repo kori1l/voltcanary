@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
 import { routeDraft, updateRouteYaml, type VehicleRouteDraft } from "./vehicleRouteYaml";
 const cityLoop = [
@@ -14,12 +15,16 @@ export function VehicleRouteEditor({
   yaml: string;
   onChange: (value: string) => void;
 }) {
+  const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   const parsed = useMemo(() => {
     try {
       return { draft: routeDraft(yaml), error: null };
     } catch (err) {
-      return { draft: null, error: err instanceof Error ? err.message : "Invalid route YAML" };
+      return {
+        draft: null,
+        error: err instanceof Error ? err.message : t("vehicles.invalidRouteYaml"),
+      };
     }
   }, [yaml]);
   const draft = parsed.draft;
@@ -29,16 +34,22 @@ export function VehicleRouteEditor({
       onChange(updateRouteYaml(yaml, { ...draft, ...patch }));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Route update failed");
+      setError(err instanceof Error ? err.message : t("vehicles.routeUpdateFailed"));
     }
   }
   if (!draft) return <p role="alert">{parsed.error}</p>;
   return (
     <div className="sim-form-section">
-      <h3>Route & vehicle simulation</h3>
+      <h3>{t("vehicles.routeVehicleSimulation")}</h3>
       <p>
-        {draft.waypoints.length ? "Custom closed route" : "Built-in CITY_LOOP"}. Changes are a
-        draft; validate, save and restart explicitly.
+        <Trans
+          i18nKey="vehicles.changesAreADraftValidateSaveAndRestartExplicitly2"
+          values={{
+            value0: draft.waypoints.length
+              ? t("vehicles.customClosedRoute")
+              : t("vehicles.builtInCityLoop"),
+          }}
+        />
       </p>
       {error ? <p role="alert">{error}</p> : null}
       <div className="action-row">
@@ -47,10 +58,10 @@ export function VehicleRouteEditor({
           className="ghost-button"
           onClick={() => update({ waypoints: cityLoop })}
         >
-          Use city route with stops
+          {t("vehicles.useCityRouteWithStops")}
         </button>
         <button type="button" className="ghost-button" onClick={() => update({ waypoints: [] })}>
-          Use built-in route
+          {t("vehicles.useBuiltInRoute")}
         </button>
         <button
           type="button"
@@ -65,12 +76,14 @@ export function VehicleRouteEditor({
             })
           }
         >
-          Add waypoint
+          {t("vehicles.addWaypoint")}
         </button>
       </div>
       {draft.waypoints.map((point, i) => (
         <div className="vehicle-movement-controls" key={i}>
-          <span>Point {i + 1}</span>
+          <span>
+            <Trans i18nKey="vehicles.point2" values={{ value0: i + 1 }} />
+          </span>
           {(["latitude", "longitude", "stopSeconds"] as const).map((field) => (
             <label key={field}>
               {field}
@@ -95,7 +108,7 @@ export function VehicleRouteEditor({
             className="ghost-button"
             onClick={() => update({ waypoints: draft.waypoints.filter((_, index) => index !== i) })}
           >
-            Remove point
+            {t("vehicles.removePoint")}
           </button>
         </div>
       ))}
@@ -105,14 +118,11 @@ export function VehicleRouteEditor({
           checked={draft.vehicleMetrics}
           onChange={(event) => update({ vehicleMetrics: event.target.checked })}
         />{" "}
-        Generate ignition, fuel and odometer
+        {t("vehicles.generateIgnitionFuelAndOdometer")}
       </label>
       {draft.vehicleMetrics ? (
         <>
-          <p>
-            Synthetic vehicle values. Odometer restarts from its configured initial value for each
-            simulation run.
-          </p>
+          <p>{t("vehicles.syntheticVehicleValuesOdometerRestartsFromItsConfiguredInitialValue")}</p>
           <div className="vehicle-movement-controls">
             {(
               [

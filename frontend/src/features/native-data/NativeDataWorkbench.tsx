@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { nativeDataApi, type Language, type Review, type Summary } from "./nativeDataApi";
@@ -18,6 +19,7 @@ import { NativeCircleEditor } from "./NativeCircleEditor";
 import "./nativeData.css";
 
 export function NativeDataWorkbench() {
+  const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const selected = params.get("datasetId") ?? "";
   const reviewId = params.get("reviewId");
@@ -202,18 +204,18 @@ export function NativeDataWorkbench() {
   return (
     <section className="native-workbench form-stack">
       <header className="page-header">
-        <h1>Data tables</h1>
-        <p>Define your own tables and review each change before saving.</p>
+        <h1>{t("app.dataTables2")}</h1>
+        <p>{t("features.defineYourOwnTablesAndReviewEachChangeBeforeSaving")}</p>
       </header>
       {error ? (
         <p className="error-message" role="alert">
           {error}
         </p>
       ) : null}
-      {!loaded && !error ? <p role="status">Loading tables…</p> : null}
+      {!loaded && !error ? <p role="status">{t("features.loadingTables")}</p> : null}
       <div className="panel action-row">
         <label>
-          Table
+          {t("features.table")}{" "}
           <select
             value={selected}
             disabled={busy || creating || rowEditing || datasetReview}
@@ -224,7 +226,7 @@ export function NativeDataWorkbench() {
               setParams(next);
             }}
           >
-            <option value="">Select table</option>
+            <option value="">{t("features.selectTable")}</option>
             {tables.map((table) => (
               <option key={table.id} value={table.id}>
                 {table.label}
@@ -238,11 +240,11 @@ export function NativeDataWorkbench() {
           disabled={!types.includes("TEXT") || blocked || rowEditing || creating}
           onClick={() => setCreating(true)}
         >
-          Create table
+          {t("features.createTable")}
         </button>
       </div>
       {loaded && !tables.length ? (
-        <p>No tables yet. Create a table to start adding records.</p>
+        <p>{t("features.noTablesYetCreateATableToStartAddingRecords")}</p>
       ) : null}
       <button
         type="button"
@@ -250,7 +252,7 @@ export function NativeDataWorkbench() {
         aria-expanded={showArchive}
         onClick={() => setShowArchive((value) => !value)}
       >
-        {showArchive ? "Hide archived tables" : "View archived tables"}
+        {showArchive ? t("features.hideArchivedTables") : t("features.viewArchivedTables")}
       </button>
       {showArchive ? <NativeArchivePane revision={reload} /> : null}
       <button
@@ -260,7 +262,7 @@ export function NativeDataWorkbench() {
         aria-expanded={showShared || sharedReview}
         onClick={() => setShowShared((value) => !value)}
       >
-        {showShared ? "Hide shared tables" : "View shared tables"}
+        {showShared ? t("features.hideSharedTables") : t("features.viewSharedTables")}
       </button>
       {showShared || sharedReview ? <NativeSharedPane /> : null}
       <button
@@ -269,7 +271,7 @@ export function NativeDataWorkbench() {
         aria-expanded={circlePanel === "open"}
         onClick={() => setCirclePanel((value) => (value === "open" ? "hidden" : "open"))}
       >
-        {circlePanel === "open" ? "Hide circle zones" : "Manage circle zones"}
+        {circlePanel === "open" ? t("features.hideCircleZones") : t("features.manageCircleZones")}
       </button>
       {circlePanel === "closed" ? null : (
         <div hidden={circlePanel === "hidden"}>
@@ -293,7 +295,7 @@ export function NativeDataWorkbench() {
           );
         }}
       >
-        {showRules ? "Hide configurable rules" : "Configure rules"}
+        {showRules ? t("features.hideConfigurableRules") : t("features.configureRules")}
       </button>
       {showRules ? (
         <ConfigurableRuleWorkbench
@@ -314,18 +316,16 @@ export function NativeDataWorkbench() {
       ) : null}
       {reviewId && !review && !busy ? (
         <div>
-          <p role="status">
-            Review not loaded. Inspect its saved outcome before retrying a change.
-          </p>
+          <p role="status">{t("features.reviewNotLoadedInspectItsSavedOutcomeBeforeRetryingA")}</p>
           <button
             type="button"
             className="ghost-button"
             onClick={() => setInspectRetry((value) => value + 1)}
           >
-            Load saved review
+            {t("features.loadSavedReview")}
           </button>
           <button type="button" className="ghost-button" onClick={close}>
-            Back to tables
+            {t("features.backToTables")}
           </button>
         </div>
       ) : null}

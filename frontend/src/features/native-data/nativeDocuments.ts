@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import {
   target,
   type Dataset,
@@ -41,14 +42,18 @@ export const enumChoices = (choices = "") =>
 export const typeLabels: Record<string, string> = {
   TEXT: "Text",
   BOOLEAN: "Boolean",
-  INT64: "Whole number",
+  get INT64() {
+    return t("features.wholeNumber");
+  },
   DECIMAL: "Decimal",
   DATE: "Date",
   INSTANT: "UTC timestamp",
   DURATION: "Duration (microseconds)",
   ENUM: "Choice",
   REF: "Reference",
-  INTERVAL: "Time interval",
+  get INTERVAL() {
+    return t("features.timeInterval");
+  },
   POINT: "Coordinates",
 };
 export function publishedCreationTypes(language: Language | null): string[] {

@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import type { CommandOutcome } from "./useEntityCommands";
 export function CommandFeedback({
   outcomes,
@@ -6,6 +7,7 @@ export function CommandFeedback({
   outcomes: Record<string, CommandOutcome>;
   onRetryRead: (key: string) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const visible = Object.entries(outcomes).filter(([, outcome]) => outcome.phase !== "idle");
   if (!visible.length) return null;
   return (
@@ -18,14 +20,14 @@ export function CommandFeedback({
         >
           <strong>{outcome.label}: </strong>
           {outcome.phase === "committed"
-            ? "Saved."
+            ? t("components.saved")
             : outcome.phase === "unknown-result"
-              ? "Result unknown."
+              ? t("components.resultUnknown")
               : outcome.phase === "failed"
-                ? "Not accepted."
+                ? t("components.notAccepted")
                 : outcome.phase === "reviewing"
-                  ? "Review required."
-                  : "Submitting…"}
+                  ? t("components.reviewRequired")
+                  : t("components.submitting")}
           {outcome.error ? <p>{outcome.error}</p> : null}
           {outcome.refreshError ? <p>{outcome.refreshError}</p> : null}
           {outcome.fieldErrors ? (
@@ -39,7 +41,7 @@ export function CommandFeedback({
           ) : null}
           {outcome.code ? (
             <details>
-              <summary>Diagnostics</summary>
+              <summary>{t("components.diagnostics")}</summary>
               <code>{outcome.code}</code>
             </details>
           ) : null}
@@ -50,12 +52,16 @@ export function CommandFeedback({
           typeof outcome.result.id === "string" &&
           /^[a-zA-Z0-9_-]{1,128}$/.test(outcome.result.id) ? (
             <p>
-              Record ID: <code>{outcome.result.id}</code>
+              <Trans
+                i18nKey="components.recordId2"
+                values={{ value0: outcome.result.id }}
+                components={{ part0: <code /> }}
+              />
             </p>
           ) : null}
           {outcome.phase === "unknown-result" || outcome.refreshError ? (
             <button type="button" className="ghost-button" onClick={() => void onRetryRead(key)}>
-              Refresh records
+              {t("components.refreshRecords")}
             </button>
           ) : null}
         </div>

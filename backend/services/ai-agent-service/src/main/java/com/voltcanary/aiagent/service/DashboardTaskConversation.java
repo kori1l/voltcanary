@@ -10,6 +10,8 @@ import com.voltcanary.aiagent.dto.DashboardTaskSummary;
 import com.voltcanary.aiagent.dto.DashboardTurnMetadata;
 import com.voltcanary.aiagent.dto.PlanRequest;
 import com.voltcanary.aiagent.dto.PlanResponse;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.port.DashboardTasks;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import java.security.MessageDigest;
@@ -408,7 +410,8 @@ public class DashboardTaskConversation {
                     checkpoint(working, candidate, DashboardTaskState.Provenance.USER_EXPLICIT);
                 }
             };
-            String combined = state.originalRequest() + "\n\nУточнение пользователя:\n" + message;
+            String combined =
+                state.originalRequest() + AssistantMessages.USER_CLARIFICATION.text() + message;
             var result =
                 parent == null
                     ? orchestrator.createPlan(
@@ -421,14 +424,13 @@ public class DashboardTaskConversation {
                           name
                       )
                     : orchestrator.clarify(user, parent, message, authorization, values, name);
-            String failure = result
-                .safetyNotes()
-                .stream()
-                .anyMatch(note -> note.contains("Provider request failed"))
-                ? "PROVIDER_FAILURE"
-                : result.summary().equals("Не удалось подготовить изменения")
-                  ? "PREPARATION_FAILED"
-                  : null;
+            String failure = PlanningFailure.fromNotes(result.safetyNotes())
+                .map(value ->
+                    value == PlanningFailure.PREPARATION_FAILED
+                        ? "PREPARATION_FAILED"
+                        : "PROVIDER_FAILURE"
+                )
+                .orElse("FAILED".equals(result.planningStatus()) ? "PREPARATION_FAILED" : null);
             if (result.restoredFromReviewId() != null) {
                 var snapshot = tasks
                     .review(state.userId(), state.accountId(), result.restoredFromReviewId())

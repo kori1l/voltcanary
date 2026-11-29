@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { FormEvent } from "react";
 import { ModelProviderCapability } from "./aiAgentApi";
 
@@ -23,13 +24,14 @@ export function ProviderModelForm({
   onChange: (value: ModelForm) => void;
   onSubmit: (event: FormEvent) => void;
 }) {
+  const { t } = useTranslation();
   const patch = (value: Partial<ModelForm>) => onChange({ ...draft, ...value });
   return (
     <form className="form-stack" onSubmit={onSubmit}>
-      <h3>Add model</h3>
+      <h3>{t("aiAgent.addModel")}</h3>
       <div className="form-grid-two">
         <label>
-          Model ID
+          {t("aiAgent.modelId")}{" "}
           <input
             required
             value={draft.modelId}
@@ -37,7 +39,7 @@ export function ProviderModelForm({
           />
         </label>
         <label>
-          Model label
+          {t("aiAgent.modelLabel")}{" "}
           <input
             value={draft.displayName}
             onChange={(event) => patch({ displayName: event.target.value })}
@@ -45,10 +47,10 @@ export function ProviderModelForm({
         </label>
       </div>
       <details>
-        <summary>Advanced model settings</summary>
+        <summary>{t("aiAgent.advancedModelSettings")}</summary>
         <div className="form-grid-three">
           <label>
-            Temperature
+            {t("aiAgent.temperature")}{" "}
             <input
               type="number"
               min="0"
@@ -59,7 +61,7 @@ export function ProviderModelForm({
             />
           </label>
           <label>
-            Max output tokens
+            {t("aiAgent.maxOutputTokens")}{" "}
             <input
               type="number"
               min="128"
@@ -69,7 +71,7 @@ export function ProviderModelForm({
             />
           </label>
           <label>
-            Connection timeout (seconds)
+            {t("aiAgent.connectionTimeoutSeconds")}
             <input
               type="number"
               min="1"
@@ -85,8 +87,8 @@ export function ProviderModelForm({
             disabled={!capability?.supportsJson}
             checked={draft.supportsJson && Boolean(capability?.supportsJson)}
             onChange={(event) => patch({ supportsJson: event.target.checked })}
-          />
-          JSON responses supported by provider
+          />{" "}
+          {t("aiAgent.jsonResponsesSupportedByProvider")}
         </label>
         <label>
           <input
@@ -94,12 +96,12 @@ export function ProviderModelForm({
             disabled={!capability?.supportsTools}
             checked={draft.supportsTools && Boolean(capability?.supportsTools)}
             onChange={(event) => patch({ supportsTools: event.target.checked })}
-          />
-          Tools supported by provider
+          />{" "}
+          {t("aiAgent.toolsSupportedByProvider")}
         </label>
       </details>
       <button className="primary-button" disabled={busy || !draft.modelId.trim() || !capability}>
-        Add model
+        {t("aiAgent.addModel")}
       </button>
     </form>
   );

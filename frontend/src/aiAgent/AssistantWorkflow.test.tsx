@@ -1,3 +1,4 @@
+import { russianFixture } from "../test/russianFixtures";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -208,12 +209,12 @@ describe("assistant review boundary", () => {
             ...plan,
             actions: [],
             planningStatus: "NEEDS_INPUT",
-            questions: ["Как назвать устройство?"],
+            questions: [russianFixture("AssistantWorkflow.sample1")],
           }}
         />
       </MemoryRouter>,
     );
-    expect(screen.getByText("Как назвать устройство?")).toBeInTheDocument();
+    expect(screen.getByText(russianFixture("AssistantWorkflow.sample2"))).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Clarification required" })).toBeDisabled();
     view.rerender(
       <MemoryRouter>

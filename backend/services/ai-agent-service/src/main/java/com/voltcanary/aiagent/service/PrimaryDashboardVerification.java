@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentPlan;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -267,7 +268,7 @@ final class PrimaryDashboardVerification {
             new com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Diagnostic(
                 "OUTCOME",
                 code,
-                "Подготовленный вариант нарушает проверяемое условие: " + code,
+                AssistantMessages.THE_PREPARED_VERSION_VIOLATES_A_CHECKED_CONDITION.text() + code,
                 List.of(),
                 true
             )

@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -9,11 +10,23 @@ class DashboardTaskNameTest {
 
     @Test
     void standaloneRenameUsesCurrentCommandEvenWithAnExistingReview() {
-        assertThat(DashboardTaskName.standaloneCommand("Назови «Мой любимый трамвай»")).isEqualTo(
-            "Мой любимый трамвай"
+        assertThat(
+            DashboardTaskName.standaloneCommand(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskNameTest.sample1"
+                )
+            )
+        ).isEqualTo(
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "DashboardTaskNameTest.sample2")
         );
         assertThat(
-            DashboardTaskName.standaloneCommand("Перемести виджет «Мой любимый трамвай»")
+            DashboardTaskName.standaloneCommand(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskNameTest.sample3"
+                )
+            )
         ).isNull();
     }
 
@@ -21,20 +34,44 @@ class DashboardTaskNameTest {
     void initialQuotedDashboardNameIsAKnownFactBeforeTheOperationModelRuns() {
         assertThat(
             DashboardTaskName.explicit(
-                "Создай дашборд «QA двери» для транспорта. Период час.",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskNameTest.sample4"
+                ),
                 Map.of()
             )
-        ).isEqualTo("QA двери");
+        ).isEqualTo(
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "DashboardTaskNameTest.sample5")
+        );
         assertThat(
             DashboardTaskName.explicit("Create dashboard \"My tram\" with a map", Map.of())
         ).isEqualTo("My tram");
-        assertThat(DashboardTaskName.explicit("Назови Мой трамвай", Map.of())).isEqualTo(
-            "Мой трамвай"
-        );
-        assertThat(DashboardTaskName.explicit("Убери заголовок «Скорость»", Map.of())).isNull();
         assertThat(
             DashboardTaskName.explicit(
-                "Создай дашборд «Другой»",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskNameTest.sample6"
+                ),
+                Map.of()
+            )
+        ).isEqualTo(
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "DashboardTaskNameTest.sample7")
+        );
+        assertThat(
+            DashboardTaskName.explicit(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskNameTest.sample8"
+                ),
+                Map.of()
+            )
+        ).isNull();
+        assertThat(
+            DashboardTaskName.explicit(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskNameTest.sample9"
+                ),
                 Map.of("previousDashboardIntent", Map.of())
             )
         ).isNull();

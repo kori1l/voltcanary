@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { PositionPoint } from "./positionApi";
 import { TransportDetails } from "./TransportDetails";
 export function PositionFieldDetails({
@@ -9,6 +10,7 @@ export function PositionFieldDetails({
   visibleFields?: string[];
   stale?: boolean;
 }) {
+  const { t } = useTranslation();
   if (visibleFields === undefined && !Object.keys(point.fields ?? {}).length)
     return <TransportDetails context={point.transport} />;
   const fields: Record<string, { value: unknown; label: string; unit: string; display: boolean }> =
@@ -42,15 +44,15 @@ export function PositionFieldDetails({
   );
   if (!entries.length) return null;
   return (
-    <dl className="transport-details" aria-label="Observed journey information">
+    <dl className="transport-details" aria-label={t("vehicles.observedJourneyInformation")}>
       {entries.map(([key, field]) => (
         <div key={key}>
           <dt>{field.label}</dt>
           <dd>
             {typeof field.value === "boolean"
               ? field.value
-                ? "True"
-                : "False"
+                ? t("features.true")
+                : t("features.false")
               : String(field.value)}{" "}
             {field.unit}
           </dd>

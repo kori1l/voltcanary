@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { MaintenanceOperation } from "./maintenanceApi";
 
 import { formatShortDateTime, formatEnum } from "./calendarPresentation";
@@ -16,11 +17,12 @@ export function MaintenanceAgenda({
   onFinish: (operation: MaintenanceOperation) => void;
   isBusy: boolean;
 }) {
+  const { t } = useTranslation();
   if (operations.length === 0) {
     return (
       <div className="empty-state">
-        <strong>No maintenance operations in this range</strong>
-        <span>Schedule maintenance or move to another range.</span>
+        <strong>{t("maintenance.noMaintenanceOperationsInThisRange")}</strong>
+        <span>{t("maintenance.scheduleMaintenanceOrMoveToAnotherRange")}</span>
       </div>
     );
   }
@@ -28,12 +30,12 @@ export function MaintenanceAgenda({
   return (
     <div className="maintenance-agenda">
       <div className="maintenance-agenda-head">
-        <span>Status</span>
-        <span>Title</span>
-        <span>Devices</span>
-        <span>Window</span>
-        <span>Policies</span>
-        <span>Actions</span>
+        <span>{t("devices.status")}</span>
+        <span>{t("features.title")}</span>
+        <span>{t("app.devices2")}</span>
+        <span>{t("maintenance.window")}</span>
+        <span>{t("features.policies")}</span>
+        <span>{t("features.actions")}</span>
       </div>
       {operations.map((operation) => (
         <article
@@ -49,39 +51,39 @@ export function MaintenanceAgenda({
             {formatShortDateTime(operation.startAt)} - {formatShortDateTime(operation.endAt)}
           </span>
           <span className="maintenance-policy-pills">
-            {operation.suppressAlerts ? <i>Alerts</i> : null}
-            {operation.excludeFromAnalytics ? <i>Analytics</i> : null}
-            {operation.excludeFromMl ? <i>ML</i> : null}
+            {operation.suppressAlerts ? <i>{t("app.alerts2")}</i> : null}
+            {operation.excludeFromAnalytics ? <i>{t("devices.analytics2")}</i> : null}
+            {operation.excludeFromMl ? <i>{t("maintenance.ml")}</i> : null}
           </span>
           <span className="maintenance-agenda-actions">
             <button
               className="ghost-button"
               type="button"
-              aria-label={`Open maintenance ${operation.title}`}
+              aria-label={t("maintenance.openMaintenanceValue", { value0: operation.title })}
               onClick={() => onSelect(operation.id)}
             >
-              Open
+              {t("devices.open")}
             </button>
             {operation.status === "ACTIVE" ? (
               <button
                 className="ghost-button"
                 type="button"
-                aria-label={`Finish maintenance ${operation.title} now`}
+                aria-label={t("maintenance.finishMaintenanceValueNow", { value0: operation.title })}
                 onClick={() => void onFinish(operation)}
                 disabled={isBusy}
               >
-                Finish now
+                {t("devices.finishNow")}
               </button>
             ) : null}
             {operation.status === "ACTIVE" || operation.status === "SCHEDULED" ? (
               <button
                 className="ghost-button"
                 type="button"
-                aria-label={`Cancel maintenance ${operation.title}`}
+                aria-label={t("maintenance.cancelMaintenanceValue", { value0: operation.title })}
                 onClick={() => void onCancel(operation)}
                 disabled={isBusy}
               >
-                Cancel
+                {t("components.cancel")}
               </button>
             ) : null}
           </span>

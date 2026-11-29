@@ -1,3 +1,4 @@
+import { DisplayMode } from "./displaySampling";
 import { expect, it } from "vitest";
 import { sampleDisplayEvidence } from "./displaySampling";
 import type { TelemetrySample } from "./telemetry.types";
@@ -13,7 +14,7 @@ it("retains separate peaks, a trough, endpoints and measured zeros within budget
   series[417].value = -20;
   series[802].value = 100;
   const result = sampleDisplayEvidence(series, 90);
-  expect(result.mode).toBe("Measured points");
+  expect(result.mode).toBe(DisplayMode.Points);
   expect(result.points.map((point) => point.value)).toEqual(
     expect.arrayContaining([90, -20, 100, 0]),
   );
@@ -35,7 +36,7 @@ it("preserves missing intervals and long gaps without inventing zero samples", (
 it("explicitly represents excessive crossings as extrema envelopes with no connecting curve", () => {
   const series = samples(1000).map((sample, index) => ({ ...sample, value: index % 2 ? 20 : -10 }));
   const result = sampleDisplayEvidence(series, 50, { metricKey: "temperatureC", criticalMin: 0 });
-  expect(result.mode).toBe("Min/max envelope");
+  expect(result.mode).toBe(DisplayMode.Envelope);
   expect(result.points).toEqual([]);
   expect(result.crossingCount).toBe(999);
   expect(result.displayCount).toBeLessThanOrEqual(50);

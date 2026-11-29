@@ -1,5 +1,7 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
-import { getLatestPrediction, PredictionResponse } from "../../../analytics/analyticsApi";
+import { t } from "../../../i18n";
+import { useTranslation } from "react-i18next";
+import { useMlScopeSettings } from "./useMlScopeSettings";
+import { useEffect, useRef, useState } from "react";
 import {
   getMlDatasetVersion,
   listDeploymentPolicies,
@@ -22,39 +24,15 @@ import {
   MlTrainingRun,
   getMlLabelAudit,
 } from "../../../analytics/mlModuleApi";
-import {
-  clearDeviceMlSettings,
-  getAccountMlSettings,
-  getDeviceMlSettings,
-  MlSettingsResponse,
-  MlSettingsValues,
-  safeMlError,
-  saveAccountMlSettings,
-  saveDeviceMlSettings,
-} from "../../../analytics/mlSettingsApi";
-import {
-  Device,
-  DeviceType,
-  getDevice,
-  listDevices,
-  listDeviceTypes,
-} from "../../../devices/devicesApi";
+import { safeMlError } from "../../../analytics/mlSettingsApi";
 import { useSectionResource } from "../../../components/useSectionResource";
 import { initialResource } from "../../../components/useSectionResource";
 import { useEntityResources } from "../../../components/useEntityResources";
 
 function isEmptyList(data: unknown): boolean {
-  if (!Array.isArray(data)) throw new Error("Inventory unavailable: invalid list response");
+  if (!Array.isArray(data)) throw new Error(t("features.inventoryUnavailableInvalidListResponse"));
   return data.length === 0;
 }
-
-const initial: MlSettingsValues = {
-  mlEnabled: true,
-  predictionMode: "MODEL_OR_BASELINE_HEURISTIC",
-  confidenceWarningThreshold: 0.6,
-  maintenanceBehavior: "REDUCE_CONFIDENCE",
-  explanationsVisible: true,
-};
 
 export function useMlWorkspaceData({
   datasetStatusFilter,
@@ -71,28 +49,42 @@ export function useMlWorkspaceData({
   selectedTrainingRunId?: string;
   selectedDatasetVersionId?: string;
 }) {
-  const scopeGeneration = useRef(0);
+  const { t } = useTranslation();
   const detailGeneration = useRef(0);
   const labelsGeneration = useRef(0);
   const auditGeneration = useRef(0);
   useEffect(
     () => () => {
-      scopeGeneration.current++;
       detailGeneration.current++;
       labelsGeneration.current++;
       auditGeneration.current++;
     },
     [],
   );
-  const [values, setValues] = useState(initial);
-  const [effective, setEffective] = useState<MlSettingsResponse | null>(null);
-  const [deviceId, setDeviceId] = useState("");
-  const [deviceMode, setDeviceMode] = useState(false);
-  const [prediction, setPrediction] = useState<PredictionResponse | null>(null);
-  const [statusError, setStatusError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const scope = useMlScopeSettings();
+  const {
+    values,
+    setValues,
+    effective,
+    deviceId,
+    setDeviceId,
+    deviceMode,
+    prediction,
+    statusError,
+    error,
+    setError,
+    message,
+    setMessage,
+    busy,
+    setBusy,
+    devices,
+    deviceTypes,
+    loadAccount,
+    loadDevice,
+    save,
+    clearOverride,
+    set,
+  } = scope;
   const [datasetPaging, setDatasetPaging] = useState({ filter: datasetStatusFilter, page: 0 });
   const datasetPage = datasetPaging.filter === datasetStatusFilter ? datasetPaging.page : 0;
   const setDatasetPage = (page: number) =>
@@ -118,7 +110,7 @@ export function useMlWorkspaceData({
     void selectedDataset.load(async () => {
       const detail = await getMlDatasetVersion(selectedDatasetVersionId);
       if (detail.dataset.datasetVersionId !== selectedDatasetVersionId)
-        throw new Error("Selected dataset version unavailable");
+        throw new Error(t("features.selectedDatasetVersionUnavailable"));
       return detail.dataset;
     });
   }, [selectedDatasetVersionId, datasetSection.data, selectedDataset.load]);
@@ -148,7 +140,8 @@ export function useMlWorkspaceData({
       return;
     void selectedRun.load(async () => {
       const run = await getTrainingRun(selectedTrainingRunId);
-      if (run.id !== selectedTrainingRunId) throw new Error("Selected training run unavailable");
+      if (run.id !== selectedTrainingRunId)
+        throw new Error(t("features.selectedTrainingRunUnavailable"));
       return run;
     });
   }, [selectedTrainingRunId, trainingSection.data]);
@@ -159,8 +152,6 @@ export function useMlWorkspaceData({
   const policySection = useSectionResource<MlDeploymentPolicy[]>(policyStatusFilter);
   const policies = policySection.data ?? [];
   const setPolicies = policySection.setData;
-  const [devices, setDevices] = useState<Device[]>([]);
-  const [deviceTypes, setDeviceTypes] = useState<DeviceType[]>([]);
   const snapshotSection = useSectionResource<MlFeatureSnapshotResponse[]>();
   const featureSnapshots = snapshotSection.data ?? [];
   const setFeatureSnapshots = snapshotSection.setData;
@@ -173,11 +164,6 @@ export function useMlWorkspaceData({
   const [labelAudit, setLabelAudit] = useState<MlLabelAudit[]>([]);
 
   useEffect(() => {
-    void loadAccount();
-    void loadSelectors();
-  }, []);
-
-  useEffect(() => {
     void refreshMlWorkspace();
   }, [
     datasetStatusFilter,
@@ -188,89 +174,13 @@ export function useMlWorkspaceData({
     datasetPage,
   ]);
 
-  function adopt(v: MlSettingsResponse) {
-    setEffective(v);
-    setValues({
-      mlEnabled: v.mlEnabled,
-      predictionMode: v.predictionMode,
-      confidenceWarningThreshold: v.confidenceWarningThreshold,
-      maintenanceBehavior: v.maintenanceBehavior,
-      explanationsVisible: v.explanationsVisible,
-    });
-  }
-
-  async function loadAccount() {
-    const generation = ++scopeGeneration.current;
-    setEffective(null);
-    setDeviceMode(false);
-    setPrediction(null);
-    setStatusError(null);
-    setBusy(true);
-    setError(null);
-    try {
-      const response = await getAccountMlSettings();
-      if (generation !== scopeGeneration.current) return;
-      adopt(response);
-      setDeviceMode(false);
-    } catch (e) {
-      if (generation !== scopeGeneration.current) return;
-      setError(safeMlError(e));
-    } finally {
-      if (generation === scopeGeneration.current) setBusy(false);
-    }
-  }
-
-  async function loadDevice(selectedDeviceId = deviceId) {
-    const generation = ++scopeGeneration.current;
-    const requestedDeviceId = selectedDeviceId.trim();
-    setPrediction(null);
-    if (!requestedDeviceId) {
-      setError("Device ID is required");
-      return;
-    }
-    setEffective(null);
-    setDeviceMode(true);
-    setBusy(true);
-    setError(null);
-    setStatusError(null);
-    try {
-      const response = await getDeviceMlSettings(requestedDeviceId);
-      if (generation !== scopeGeneration.current) return;
-      adopt(response);
-      setDeviceMode(true);
-      if (!devices.some((device) => device.id === requestedDeviceId))
-        void getDevice(requestedDeviceId)
-          .then((device) => {
-            if (generation === scopeGeneration.current && device.id === requestedDeviceId)
-              setDevices((current) => [...current.filter((item) => item.id !== device.id), device]);
-          })
-          .catch(() => {
-            /* Ownership/settings evidence remains separate from unavailable device names/type. */
-          });
-      getLatestPrediction(requestedDeviceId)
-        .then((response) => {
-          if (generation === scopeGeneration.current) setPrediction(response);
-        })
-        .catch((e) => {
-          if (generation !== scopeGeneration.current) return;
-          setPrediction(null);
-          setStatusError(safeMlError(e));
-        });
-    } catch (e) {
-      if (generation !== scopeGeneration.current) return;
-      setError(safeMlError(e));
-    } finally {
-      if (generation === scopeGeneration.current) setBusy(false);
-    }
-  }
-
   async function refreshMlWorkspace() {
     const results = await Promise.allSettled([
       datasetSection.load(() => listMlDatasets(datasetStatusFilter, datasetPage), isEmptyList),
       snapshotSection.load(async () => {
         const response = await listFeatureSnapshots();
         if (!Array.isArray(response))
-          throw new Error("Feature snapshot list is unavailable: invalid response");
+          throw new Error(t("features.featureSnapshotListIsUnavailableInvalidResponse"));
         return response;
       }, isEmptyList),
       trainingSection.load(() => listTrainingRuns(trainingStatusFilter, trainingPage), isEmptyList),
@@ -278,63 +188,6 @@ export function useMlWorkspaceData({
       policySection.load(() => listDeploymentPolicies(policyStatusFilter), isEmptyList),
     ]);
     return results.every((result) => result.status === "fulfilled" && result.value !== null);
-  }
-
-  async function loadSelectors() {
-    const [deviceResult, deviceTypeResult] = await Promise.allSettled([
-      listDevices({ limit: 100 }),
-      listDeviceTypes(),
-    ]);
-    if (deviceResult.status === "fulfilled") {
-      setDevices(deviceResult.value);
-    }
-    if (deviceTypeResult.status === "fulfilled") {
-      setDeviceTypes(deviceTypeResult.value);
-    }
-  }
-
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    if (busy || !effective || (deviceMode && effective.deviceId !== deviceId.trim())) {
-      setError("Load the selected scope before saving its settings.");
-      return;
-    }
-    if (values.confidenceWarningThreshold < 0 || values.confidenceWarningThreshold > 1) {
-      setError("Confidence threshold must be between 0 and 1");
-      return;
-    }
-    if (!values.mlEnabled && values.predictionMode !== "RULE_BASED_ONLY") {
-      setError("Disabled ML requires Rule based only mode");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      adopt(
-        deviceMode
-          ? await saveDeviceMlSettings(deviceId, values)
-          : await saveAccountMlSettings(values),
-      );
-      setMessage("ML settings saved");
-    } catch (x) {
-      setError(safeMlError(x));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function clearOverride() {
-    if (busy || !effective || effective.deviceId !== deviceId.trim()) return;
-    setBusy(true);
-    try {
-      await clearDeviceMlSettings(deviceId);
-      adopt(await getDeviceMlSettings(deviceId));
-      setMessage("Device now inherits account defaults");
-    } catch (e) {
-      setError(safeMlError(e));
-    } finally {
-      setBusy(false);
-    }
   }
 
   async function loadDatasetDetail(datasetVersionId: string) {
@@ -349,7 +202,7 @@ export function useMlWorkspaceData({
         response.dataset.datasetVersionId !== datasetVersionId ||
         !Array.isArray(response.lineage)
       )
-        throw new Error("Selected dataset detail unavailable: invalid lineage response");
+        throw new Error(t("features.selectedDatasetDetailUnavailableInvalidLineageResponse"));
       if (generation === detailGeneration.current) setDatasetDetail(response);
     } catch (e) {
       if (generation === detailGeneration.current) setError(safeMlError(e));
@@ -376,28 +229,25 @@ export function useMlWorkspaceData({
     return labelResources.load(datasetVersionId, () => listMlLabels(datasetVersionId), isEmptyList);
   }
 
-  const set = <K extends keyof MlSettingsValues>(key: K, value: MlSettingsValues[K]) =>
-    setValues((v) => ({ ...v, [key]: value }));
-
   return {
     labelResource,
     labelsDatasetVersionId,
     sections: [
       {
-        label: "datasets",
+        label: t("features.datasets2"),
         id: "dataset",
         resource: datasetSection,
         retry: () =>
           datasetSection.load(() => listMlDatasets(datasetStatusFilter, datasetPage), isEmptyList),
       },
       {
-        label: "snapshots",
+        label: t("features.snapshots"),
         id: "snapshot",
         resource: snapshotSection,
         retry: () => snapshotSection.load(listFeatureSnapshots, isEmptyList),
       },
       {
-        label: "training runs",
+        label: t("features.trainingRuns2"),
         id: "training",
         resource: trainingSection,
         retry: () =>
@@ -407,13 +257,13 @@ export function useMlWorkspaceData({
           ),
       },
       {
-        label: "models",
+        label: t("features.models2"),
         id: "model",
         resource: modelSection,
         retry: () => modelSection.load(() => listMlModels(modelStatusFilter), isEmptyList),
       },
       {
-        label: "policies",
+        label: t("features.policies2"),
         id: "policy",
         resource: policySection,
         retry: () =>

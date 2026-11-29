@@ -1,3 +1,5 @@
+import { t } from "../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { compileConfigurableRule, type RuleCompilation } from "./configurableRuleApi";
 import type { Language } from "./nativeDataApi";
@@ -38,14 +40,14 @@ function readObject(value: string, label: string): JsonObject {
         typeof item === "number" &&
         (!Number.isFinite(item) || (Number.isInteger(item) && !Number.isSafeInteger(item)))
       ) {
-        throw new Error("A number exceeds the browser's supported range.");
+        throw new Error(t("features.aNumberExceedsTheBrowserSSupportedRange"));
       }
       return item;
     });
   } catch (failure) {
     throw new Error(`${label}: ${(failure as Error).message}`);
   }
-  if (!isObject(parsed)) throw new Error(`${label} must be a JSON object.`);
+  if (!isObject(parsed)) throw new Error(t("features.valueMustBeAJsonObject", { value0: label }));
   return parsed;
 }
 
@@ -72,6 +74,7 @@ export function ConfigurableRuleWorkbench({
   activationOpen: boolean;
   onActivationChange: (active: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const [spec, setSpec] = useState(emptySpec);
   const [coverage, setCoverage] = useState(emptyRuleCoverage);
   const [readSet, setReadSet] = useState<string | null>(null);
@@ -176,23 +179,26 @@ export function ConfigurableRuleWorkbench({
     request.current = controller;
     setBusy(true);
     try {
-      const metadata = readObject(spec, "Rule settings");
+      const metadata = readObject(spec, t("features.ruleSettings"));
       if ("nodes" in metadata || "terminal" in metadata)
-        throw new Error("Choose graph nodes and the output node in the editor.");
+        throw new Error(t("features.chooseGraphNodesAndTheOutputNodeInTheEditor"));
       const ids = nodes.map((node) => node.id.trim());
       if (ids.some((id) => !id) || new Set(ids).size !== ids.length)
-        throw new Error("Each node needs a distinct name.");
-      if (!selectedTerminal) throw new Error("Choose a rule output node.");
+        throw new Error(t("features.eachNodeNeedsADistinctName"));
+      if (!selectedTerminal) throw new Error(t("features.chooseARuleOutputNode"));
       const graph = nodes.map((node) => {
         const method = methods.get(node.method);
-        if (!method) throw new Error(`Choose a published method for ${node.id}.`);
+        if (!method)
+          throw new Error(t("features.chooseAPublishedMethodForValue", { value0: node.id }));
         const inputs = Object.fromEntries(
           method.ports.flatMap((port) => {
             const from = nodes.find(
               (candidate) => candidate.key === node.inputs[port] && candidate.key !== node.key,
             );
             if (!from && method.required.includes(port))
-              throw new Error(`Choose an input for ${node.id} · ${port}.`);
+              throw new Error(
+                t("features.chooseAnInputForValueValue", { value0: node.id, value1: port }),
+              );
             return from ? [[port, from.id.trim()]] : [];
           }),
         );
@@ -200,26 +206,26 @@ export function ConfigurableRuleWorkbench({
           id: node.id.trim(),
           method: node.method,
           inputs,
-          config: readObject(node.config, `Settings for ${node.id}`),
+          config: readObject(node.config, t("features.settingsForValue", { value0: node.id })),
         };
       });
       let owners: JsonObject;
       if (readSet !== null) {
-        owners = readObject(readSet, "Owner read set");
+        owners = readObject(readSet, t("features.ownerReadSet"));
       } else {
         const sources = graph.filter((node) => node.method === "read_stream");
         if (sources.length !== 1)
-          throw new Error("Choose one Read stream node for source coverage.");
+          throw new Error(t("features.chooseOneReadStreamNodeForSourceCoverage"));
         const source = sources[0].config;
         if (
           typeof source.bindingId !== "string" ||
           typeof source.schemaRevision !== "number" ||
           source.schemaRevision < 1
         ) {
-          throw new Error("Set the source binding ID and schema revision on the Read stream node.");
+          throw new Error(t("features.setTheSourceBindingIdAndSchemaRevisionOnThe"));
         }
         if (!coverage.proofId || !coverage.from || !coverage.boundary)
-          throw new Error("Complete the source coverage settings.");
+          throw new Error(t("features.completeTheSourceCoverageSettings"));
         const account = await getCurrentDeviceAccount(controller.signal);
         if (controller.signal.aborted) return;
         owners = ownerSet(account.id, source);
@@ -270,16 +276,16 @@ export function ConfigurableRuleWorkbench({
   }
 
   return (
-    <section className="panel form-stack" aria-label="Configurable rules">
-      <h2>Configurable rules</h2>
+    <section className="panel form-stack" aria-label={t("features.configurableRules")}>
+      <h2>{t("features.configurableRules")}</h2>
       <form className="form-stack" onSubmit={(event) => void prepare(event)}>
         <fieldset className="form-stack" disabled={busy || activationOpen}>
-          <legend>Rule graph</legend>
+          <legend>{t("features.ruleGraph")}</legend>
           {!methods.size ? (
-            <p role="status">Rule methods are unavailable from the current VCL registry.</p>
+            <p role="status">{t("features.ruleMethodsAreUnavailableFromTheCurrentVclRegistry")}</p>
           ) : null}
           <label>
-            Rule settings (JSON)
+            {t("features.ruleSettingsJson")}
             <textarea
               rows={6}
               required
@@ -298,9 +304,11 @@ export function ConfigurableRuleWorkbench({
             }
             return (
               <fieldset className="native-field" key={node.key}>
-                <legend>Node {node.id.trim() || index + 1}</legend>
+                <legend>
+                  {t("features.node")} {node.id.trim() || index + 1}
+                </legend>
                 <label>
-                  Node name
+                  {t("features.nodeName")}{" "}
                   <input
                     required
                     value={node.id}
@@ -308,7 +316,7 @@ export function ConfigurableRuleWorkbench({
                   />
                 </label>
                 <label>
-                  Method
+                  {t("features.method")}{" "}
                   <select
                     required
                     value={node.method}
@@ -323,7 +331,7 @@ export function ConfigurableRuleWorkbench({
                       });
                     }}
                   >
-                    <option value="">Select method</option>
+                    <option value="">{t("features.selectMethod")}</option>
                     {Array.from(methods.keys(), (name) => (
                       <option key={name} value={name}>
                         {name.replace(/_/g, " ")}
@@ -333,7 +341,7 @@ export function ConfigurableRuleWorkbench({
                 </label>
                 {method?.ports.map((port) => (
                   <label key={port}>
-                    Input {port.replace(/_/g, " ")}
+                    {t("features.input")} {port.replace(/_/g, " ")}
                     <select
                       required={method.required.includes(port)}
                       value={
@@ -348,12 +356,12 @@ export function ConfigurableRuleWorkbench({
                         update({ inputs });
                       }}
                     >
-                      <option value="">Select input node</option>
+                      <option value="">{t("features.selectInputNode")}</option>
                       {nodes
                         .filter((candidate) => candidate.key !== node.key)
                         .map((candidate) => (
                           <option key={candidate.key} value={candidate.key}>
-                            {candidate.id.trim() || "Unnamed node"}
+                            {candidate.id.trim() || t("features.unnamedNode")}
                           </option>
                         ))}
                     </select>
@@ -374,7 +382,7 @@ export function ConfigurableRuleWorkbench({
                     })
                   }
                 >
-                  Remove node
+                  {t("features.removeNode")}
                 </button>
               </fieldset>
             );
@@ -393,11 +401,11 @@ export function ConfigurableRuleWorkbench({
               );
             }}
           >
-            Add node
+            {t("features.addNode")}
           </button>
           {nodes.length ? (
             <label>
-              Rule output
+              {t("features.ruleOutput")}{" "}
               <select
                 required
                 value={terminal ?? ""}
@@ -406,10 +414,10 @@ export function ConfigurableRuleWorkbench({
                   edit(() => setTerminal(value === "" ? null : Number(value)));
                 }}
               >
-                <option value="">Select output node</option>
+                <option value="">{t("features.selectOutputNode")}</option>
                 {nodes.map((node) => (
                   <option key={node.key} value={node.key}>
-                    {node.id.trim() || "Unnamed node"}
+                    {node.id.trim() || t("features.unnamedNode")}
                   </option>
                 ))}
               </select>
@@ -422,7 +430,7 @@ export function ConfigurableRuleWorkbench({
             />
           ) : (
             <label>
-              Owner read set (JSON)
+              {t("features.ownerReadSetJson")}
               <textarea
                 rows={5}
                 required
@@ -441,37 +449,46 @@ export function ConfigurableRuleWorkbench({
             }
           >
             {readSet === null
-              ? "Enter an advanced read set"
-              : "Discard JSON edits and use coverage fields"}
+              ? t("features.enterAnAdvancedReadSet")
+              : t("features.discardJsonEditsAndUseCoverageFields")}
           </button>
           <button type="submit" className="primary-button" disabled={!nodes.length}>
-            Prepare rule
+            {t("features.prepareRule")}
           </button>
         </fieldset>
       </form>
-      {busy ? <p role="status">Validating rule against current sources and permissions…</p> : null}
+      {busy ? (
+        <p role="status">{t("features.validatingRuleAgainstCurrentSourcesAndPermissions")}</p>
+      ) : null}
       {error ? <p role="alert">{error}</p> : null}
       {compilation ? (
-        <section className="native-field" aria-label="Prepared rule">
-          <h3>Prepared rule</h3>
+        <section className="native-field" aria-label={t("features.preparedRule")}>
+          <h3>{t("features.preparedRule")}</h3>
           <p>
-            Source window: {compilation.checkpoint.source.from} to{" "}
-            {compilation.checkpoint.source.boundary}
+            <Trans
+              i18nKey="features.sourceWindowTo"
+              values={{
+                value0: compilation.checkpoint.source.from,
+                value1: compilation.checkpoint.source.boundary,
+              }}
+            />
           </p>
           <details>
-            <summary>Bundle and dependency digests</summary>
+            <summary>{t("features.bundleAndDependencyDigests")}</summary>
             <dl>
-              <dt>Bundle ID</dt>
+              <dt>{t("features.bundleId")}</dt>
               <dd>{compilation.bundleId}</dd>
-              <dt>Bundle digest</dt>
+              <dt>{t("features.bundleDigest")}</dt>
               <dd>{compilation.bundleDigest}</dd>
-              <dt>Start checkpoint</dt>
+              <dt>{t("features.startCheckpoint")}</dt>
               <dd>{compilation.checkpoint.digest}</dd>
-              <dt>Source checkpoint</dt>
+              <dt>{t("features.sourceCheckpoint")}</dt>
               <dd>{compilation.checkpoint.source.digest}</dd>
               {Object.entries(compilation.checkpoint.references).map(([node, pin]) => (
                 <div key={node}>
-                  <dt>Reference {node}</dt>
+                  <dt>
+                    <Trans i18nKey="features.reference2" values={{ value0: node }} />
+                  </dt>
                   <dd>{pin.manifestDigest}</dd>
                 </div>
               ))}
@@ -481,7 +498,7 @@ export function ConfigurableRuleWorkbench({
             <RuleDependencyComparison
               previous={comparison}
               current={compilation}
-              title="Changes since the previous preparation"
+              title={t("features.changesSinceThePreviousPreparation")}
             />
           ) : null}
         </section>
@@ -503,7 +520,12 @@ export function ConfigurableRuleWorkbench({
         />
       ) : null}
       {identityError ? (
-        <p role="alert">Activation identity could not be loaded. {identityError}</p>
+        <p role="alert">
+          <Trans
+            i18nKey="features.activationIdentityCouldNotBeLoaded2"
+            values={{ value0: identityError }}
+          />
+        </p>
       ) : null}
       {actorId && recovery ? (
         <ConfigurableRuleActivation

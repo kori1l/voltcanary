@@ -1,6 +1,17 @@
+import { t } from "../../i18n";
+
+import { Trans, useTranslation } from "react-i18next";
 import type { Dataset, ImportReview } from "./nativeDataApi";
 
-const emptyLabels = { REJECT: "Reject", AS_NULL: "Set to null", PRESERVE_EMPTY: "Keep empty text" };
+const emptyLabels = {
+  REJECT: "Reject",
+  get AS_NULL() {
+    return t("features.setToNull");
+  },
+  get PRESERVE_EMPTY() {
+    return t("features.keepEmptyText");
+  },
+};
 const delimiterLabels: Record<string, string> = { ",": "Comma", ";": "Semicolon", "\t": "Tab" };
 
 export function NativeImportReviewMapping({
@@ -10,6 +21,7 @@ export function NativeImportReviewMapping({
   diff: ImportReview["typedDiff"];
   dataset: Dataset;
 }) {
+  const { t } = useTranslation();
   if (!diff.mapping) return null;
   const { format, columns } = diff.mapping;
   const sameRevision =
@@ -22,16 +34,20 @@ export function NativeImportReviewMapping({
     : null;
   return (
     <details>
-      <summary>Saved column mapping</summary>
+      <summary>{t("features.savedColumnMapping")}</summary>
       <p>
         {format.kind} · {format.encoding}
         {delimiter ? ` · ${delimiter} delimiter` : ""}
-        {diff.mappingRevision ? ` · Mapping revision ${diff.mappingRevision}` : ""}
+        {diff.mappingRevision
+          ? t("features.mappingRevisionValue", { value0: diff.mappingRevision })
+          : ""}
       </p>
       {diff.target && !sameRevision ? (
         <p>
-          The mapping targets table schema revision {diff.target.schemaRevision}. Its field IDs are
-          shown below.
+          <Trans
+            i18nKey="features.theMappingTargetsTableSchemaRevisionItsFieldIds"
+            values={{ value0: diff.target.schemaRevision }}
+          />
         </p>
       ) : null}
       <ul>
@@ -41,14 +57,19 @@ export function NativeImportReviewMapping({
               {column.sourceColumn} → {labels.get(column.targetFieldId) ?? column.targetFieldId}
             </strong>
             <p>
-              {column.sourceType}
-              {column.sourceUnit ? ` · ${column.sourceUnit}` : ""} · Empty values:{" "}
-              {emptyLabels[column.emptyValue]}
+              <Trans
+                i18nKey="features.emptyValues2"
+                values={{
+                  value0: column.sourceType,
+                  value1: column.sourceUnit ? ` · ${column.sourceUnit}` : "",
+                  value2: emptyLabels[column.emptyValue],
+                }}
+              />
             </p>
             <details>
               <summary>
                 {column.conversions.map((conversion) => conversion.method).join(" → ") ||
-                  "Conversions"}
+                  t("features.conversions")}
               </summary>
               <pre>{JSON.stringify(column.conversions, null, 2)}</pre>
             </details>

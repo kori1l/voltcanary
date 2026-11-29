@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.query.CompactDashboardEvidence;
 import com.voltcanary.dashboard.query.DashboardWidgetQueries;
-import com.voltcanary.dashboard.query.QueryTypes;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

@@ -1,3 +1,5 @@
+import { t } from "../../i18n";
+import { useTranslation } from "react-i18next";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import {
   createNotificationChannel,
@@ -23,7 +25,9 @@ const channelTypes: NotificationChannelType[] = ["WEBHOOK", "EMAIL", "TELEGRAM"]
 const parseModes = ["", "Markdown", "MarkdownV2", "HTML"] as const;
 
 const initialDraft: NotificationChannelDraft = {
-  name: "Ops webhook",
+  get name() {
+    return t("features.opsWebhook");
+  },
   channelType: "WEBHOOK",
   enabled: true,
   credentialsRef: "",
@@ -39,6 +43,7 @@ const initialDraft: NotificationChannelDraft = {
 };
 
 export function NotificationChannelSettings() {
+  const { t } = useTranslation();
   const [channels, setChannels] = useState<NotificationChannelResponse[]>([]);
   const [draft, setDraft] = useState<NotificationChannelDraft>(initialDraft);
   const [message, setMessage] = useState<string | null>(null);
@@ -74,7 +79,7 @@ export function NotificationChannelSettings() {
         );
       return true;
     } catch {
-      setError("Channel inventory unavailable. Retry the read to refresh current records.");
+      setError(t("features.channelInventoryUnavailableRetryTheReadToRefreshCurrent"));
       return false;
     }
   }
@@ -89,9 +94,7 @@ export function NotificationChannelSettings() {
     try {
       submitted = createNotificationChannelRequestFromDraft(draft);
     } catch {
-      setError(
-        "Review the channel fields. Provide its required destination and use a server credential reference.",
-      );
+      setError(t("features.reviewTheChannelFieldsProvideItsRequiredDestinationAnd"));
       return;
     }
     uncertainCreate.current = {
@@ -100,14 +103,14 @@ export function NotificationChannelSettings() {
       previous: new Set(channels.map((channel) => channel.id)),
     };
     await commands.run("channel:create", {
-      label: "Add notification channel",
+      label: t("features.addNotificationChannel"),
       nonIdempotent: true,
       mutate: () => createNotificationChannel(submitted),
       onCommitted: (channel) => {
         uncertainCreate.current = null;
         setMatchingRecords([]);
         setChannels((current) => [channel, ...current.filter((item) => item.id !== channel.id)]);
-        setMessage(`Notification channel added: ${channel.id}`);
+        setMessage(t("features.notificationChannelAddedValue", { value0: channel.id }));
         setDraft((current) => ({
           ...initialDraft,
           channelType: current.channelType,
@@ -126,7 +129,9 @@ export function NotificationChannelSettings() {
         enabled ? enableNotificationChannel(channel.id) : disableNotificationChannel(channel.id),
       onCommitted: (updated) => {
         setChannels((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-        setMessage(`Notification channel ${enabled ? "enabled" : "disabled"}`);
+        setMessage(
+          t("features.notificationChannelValue", { value0: enabled ? "enabled" : "disabled" }),
+        );
       },
       refresh: loadChannels,
     });
@@ -134,18 +139,17 @@ export function NotificationChannelSettings() {
 
   async function removeChannel(channel: NotificationChannelResponse) {
     await commands.run(`channel:${channel.id}:delete`, {
-      label: `Delete ${channel.name}`,
+      label: t("features.deleteValue", { value0: channel.name }),
       review: async () =>
         (await confirmation.confirm({
-          title: "Delete notification channel",
+          title: t("features.deleteNotificationChannel"),
           object: channel.name,
-          impact:
-            "Removes this delivery destination. Rules or preferences referencing it will no longer deliver through it.",
+          impact: t("features.removesThisDeliveryDestinationRulesOrPreferencesReferencingIt"),
         })) !== null,
       mutate: () => deleteNotificationChannel(channel.id),
       onCommitted: () => {
         setChannels((current) => current.filter((item) => item.id !== channel.id));
-        setMessage("Notification channel deleted");
+        setMessage(t("features.notificationChannelDeleted"));
       },
       refresh: loadChannels,
     });
@@ -157,10 +161,7 @@ export function NotificationChannelSettings() {
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
       {commands.outcomes["channel:create"]?.phase === "unknown-result" ? (
         <div className="status-note">
-          <p>
-            Review matching records before creating another channel. A matching name does not prove
-            which request created it.
-          </p>
+          <p>{t("features.reviewMatchingRecordsBeforeCreatingAnotherChannelAMatchingName")}</p>
           {matchingRecords.map((record) => (
             <div key={record.id}>
               <span>
@@ -176,7 +177,7 @@ export function NotificationChannelSettings() {
                   setMessage(`Existing channel confirmed: ${record.id}`);
                 }}
               >
-                Use matching channel
+                {t("features.useMatchingChannel")}
               </button>
             </div>
           ))}
@@ -184,11 +185,13 @@ export function NotificationChannelSettings() {
       ) : null}
       <div className="section-header">
         <div>
-          <h2>Notification Channels</h2>
-          <p>{loaded ? `${channels.length} configured` : "Channel inventory unavailable"}</p>
+          <h2>{t("features.notificationChannels2")}</h2>
+          <p>
+            {loaded ? `${channels.length} configured` : t("features.channelInventoryUnavailable")}
+          </p>
         </div>
         <button className="ghost-button" type="button" onClick={() => void loadChannels()}>
-          Refresh
+          {t("features.refresh")}
         </button>
       </div>
       {message ? <div className="success-message account-message">{message}</div> : null}
@@ -199,17 +202,17 @@ export function NotificationChannelSettings() {
         onSubmit={addChannel}
       >
         <label>
-          Channel name
+          {t("features.channelName")}{" "}
           <input
             value={draft.name}
             onChange={(event) => updateDraft({ name: event.target.value })}
-            placeholder="Channel name"
+            placeholder={t("features.channelName")}
           />
         </label>
         <label>
-          Channel type
+          {t("features.channelType")}{" "}
           <select
-            aria-label="Channel type"
+            aria-label={t("features.channelType")}
             value={draft.channelType}
             onChange={(event) =>
               updateDraft({
@@ -226,17 +229,15 @@ export function NotificationChannelSettings() {
           </select>
         </label>
         <label>
-          Credentials ref
+          {t("features.credentialsRef")}{" "}
           <input
             value={draft.credentialsRef}
             onChange={(event) => updateDraft({ credentialsRef: event.target.value })}
-            placeholder="Credentials ref"
+            placeholder={t("features.credentialsRef")}
           />
         </label>
         <p className="field-hint">
-          Reference the server's configured credential. Enter a reference, never a provider password
-          or bot token. Creating or enabling a channel does not establish adapter availability;
-          check health and send a test afterwards.
+          {t("features.referenceTheServerSConfiguredCredentialEnterAReferenceNever")}
         </p>
         <label className="notification-attempt-row notification-enabled-toggle">
           <input
@@ -244,63 +245,63 @@ export function NotificationChannelSettings() {
             checked={draft.enabled}
             onChange={(event) => updateDraft({ enabled: event.target.checked })}
           />
-          <span>Enabled</span>
+          <span>{t("devices.enabled")}</span>
         </label>
         {draft.channelType === "WEBHOOK" ? (
           <label>
-            Webhook URL
+            {t("features.webhookUrl")}{" "}
             <input
               className="notification-provider-field"
               value={draft.webhookUrl}
               onChange={(event) => updateDraft({ webhookUrl: event.target.value })}
-              placeholder="Webhook URL"
+              placeholder={t("features.webhookUrl")}
             />
           </label>
         ) : null}
         {draft.channelType === "EMAIL" ? (
           <>
             <label>
-              Recipients
+              {t("features.recipients")}{" "}
               <input
                 className="notification-provider-field"
                 value={draft.emailRecipients}
                 onChange={(event) => updateDraft({ emailRecipients: event.target.value })}
-                placeholder="Recipients"
+                placeholder={t("features.recipients")}
               />
             </label>
             <details className="notification-advanced">
-              <summary>Advanced email options</summary>
+              <summary>{t("features.advancedEmailOptions")}</summary>
               <div className="form-grid-two">
                 <label>
-                  Cc
+                  {t("features.cc")}{" "}
                   <input
                     value={draft.emailCc}
                     onChange={(event) => updateDraft({ emailCc: event.target.value })}
-                    placeholder="Cc"
+                    placeholder={t("features.cc")}
                   />
                 </label>
                 <label>
-                  Bcc
+                  {t("features.bcc")}{" "}
                   <input
                     value={draft.emailBcc}
                     onChange={(event) => updateDraft({ emailBcc: event.target.value })}
-                    placeholder="Bcc"
+                    placeholder={t("features.bcc")}
                   />
                 </label>
                 <label>
-                  From alias
+                  {t("features.fromAlias")}{" "}
                   <input
                     value={draft.emailFromAlias}
                     onChange={(event) => updateDraft({ emailFromAlias: event.target.value })}
-                    placeholder="From alias"
+                    placeholder={t("features.fromAlias")}
                   />
                 </label>
                 <label>
-                  Subject prefix
+                  {t("features.subjectPrefix")}{" "}
                   <input
                     value={draft.emailSubjectPrefix}
                     onChange={(event) => updateDraft({ emailSubjectPrefix: event.target.value })}
-                    placeholder="Subject prefix"
+                    placeholder={t("features.subjectPrefix")}
                   />
                 </label>
               </div>
@@ -310,20 +311,20 @@ export function NotificationChannelSettings() {
         {draft.channelType === "TELEGRAM" ? (
           <>
             <label>
-              Telegram chat id
+              {t("features.telegramChatId")}{" "}
               <input
                 className="notification-provider-field"
                 value={draft.telegramChatId}
                 onChange={(event) => updateDraft({ telegramChatId: event.target.value })}
-                placeholder="Telegram chat id"
+                placeholder={t("features.telegramChatId")}
               />
             </label>
             <details className="notification-advanced">
-              <summary>Advanced Telegram options</summary>
+              <summary>{t("features.advancedTelegramOptions")}</summary>
               <label>
-                Telegram parse mode
+                {t("features.telegramParseMode")}{" "}
                 <select
-                  aria-label="Telegram parse mode"
+                  aria-label={t("features.telegramParseMode")}
                   value={draft.telegramParseMode}
                   onChange={(event) =>
                     updateDraft({
@@ -334,7 +335,7 @@ export function NotificationChannelSettings() {
                 >
                   {parseModes.map((parseMode) => (
                     <option key={parseMode || "none"} value={parseMode}>
-                      {parseMode || "Plain text"}
+                      {parseMode || t("features.plainText")}
                     </option>
                   ))}
                 </select>
@@ -347,13 +348,13 @@ export function NotificationChannelSettings() {
                     updateDraft({ telegramDisableWebPagePreview: event.target.checked })
                   }
                 />
-                <span>Disable web preview</span>
+                <span>{t("features.disableWebPreview")}</span>
               </label>
             </details>
           </>
         ) : null}
         <button className="primary-button" type="submit" disabled={isBusy}>
-          Add channel
+          {t("features.addChannel")}
         </button>
       </form>
       {channels.length > 0 ? (
@@ -364,7 +365,8 @@ export function NotificationChannelSettings() {
                 <div>
                   <strong>{channel.name}</strong>
                   <span>
-                    {formatEnum(channel.channelType)} - {channel.enabled ? "Enabled" : "Disabled"}
+                    {formatEnum(channel.channelType)} -{" "}
+                    {channel.enabled ? t("devices.enabled") : t("features.disabled")}
                   </span>
                 </div>
                 <div className="action-row">
@@ -374,7 +376,7 @@ export function NotificationChannelSettings() {
                     onClick={() => void setChannelEnabled(channel, !channel.enabled)}
                     disabled={commands.isPending(`channel:${channel.id}:toggle`)}
                   >
-                    {channel.enabled ? "Disable" : "Enable"}
+                    {channel.enabled ? t("devices.disable") : t("devices.enable")}
                   </button>
                   <button
                     className="ghost-button"
@@ -382,7 +384,7 @@ export function NotificationChannelSettings() {
                     onClick={() => void removeChannel(channel)}
                     disabled={commands.isPending(`channel:${channel.id}:delete`)}
                   >
-                    Delete
+                    {t("devices.delete")}
                   </button>
                 </div>
               </div>
@@ -391,7 +393,7 @@ export function NotificationChannelSettings() {
           ))}
         </div>
       ) : loaded ? (
-        <div className="empty-state">No notification channels configured.</div>
+        <div className="empty-state">{t("features.noNotificationChannelsConfigured")}</div>
       ) : null}
     </section>
   );

@@ -1,3 +1,5 @@
+import { t } from "../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import {
   getNotificationChannelDiagnostics,
@@ -20,6 +22,7 @@ export function NotificationChannelOperations({
   channel,
   disabled = false,
 }: NotificationChannelOperationsProps) {
+  const { t } = useTranslation();
   const [diagnostics, setDiagnostics] = useState<NotificationChannelDiagnosticsResponse | null>(
     null,
   );
@@ -40,7 +43,9 @@ export function NotificationChannelOperations({
       setDiagnostics(await getNotificationChannelDiagnostics(channel.id));
     } catch (requestError) {
       setError(
-        requestError instanceof Error ? requestError.message : "Failed to load channel diagnostics",
+        requestError instanceof Error
+          ? requestError.message
+          : t("features.failedToLoadChannelDiagnostics"),
       );
     } finally {
       setIsLoading(false);
@@ -49,13 +54,13 @@ export function NotificationChannelOperations({
 
   async function runTestDelivery() {
     await commands.run(`test:${channel.id}`, {
-      label: `Delivery test ${channel.name}`,
+      label: t("features.deliveryTestValue", { value0: channel.name }),
       nonIdempotent: true,
       mutate: () =>
         testNotificationChannel(channel.id, {
           sample: {
-            title: `${channel.name} delivery check`,
-            description: "Operator-triggered notification delivery test.",
+            title: t("features.valueDeliveryCheck", { value0: channel.name }),
+            description: t("features.operatorTriggeredNotificationDeliveryTest"),
             alertType: "NOTIFICATION_TEST",
             severity: "INFO",
           },
@@ -70,8 +75,8 @@ export function NotificationChannelOperations({
   const health = diagnostics
     ? healthLabel(diagnostics)
     : isLoading
-      ? "Loading diagnostics"
-      : "Diagnostics unavailable";
+      ? t("features.loadingDiagnostics")
+      : t("features.diagnosticsUnavailable");
   const currentAttemptStatus = attempt?.status ?? diagnostics?.lastTestAttemptStatus ?? null;
 
   return (
@@ -81,8 +86,13 @@ export function NotificationChannelOperations({
       diagnostics?.lastTestAttemptId ? (
         <div className="status-note">
           <p>
-            Review the recorded test attempt {diagnostics.lastTestAttemptId} ·{" "}
-            {diagnostics.lastTestAttemptStatus}. This does not establish delivery success.
+            <Trans
+              i18nKey="features.reviewTheRecordedTestAttemptThisDoesNotEstablish"
+              values={{
+                value0: diagnostics.lastTestAttemptId,
+                value1: diagnostics.lastTestAttemptStatus,
+              }}
+            />
           </p>
           <button
             className="ghost-button"
@@ -94,7 +104,7 @@ export function NotificationChannelOperations({
               })
             }
           >
-            Confirm reviewed test attempt
+            {t("features.confirmReviewedTestAttempt")}
           </button>
         </div>
       ) : null}
@@ -102,25 +112,42 @@ export function NotificationChannelOperations({
         <span className={`status-pill status-${healthTone(diagnostics)}`}>{health}</span>
         <span>
           {!diagnostics
-            ? "Adapter status unknown"
+            ? t("features.adapterStatusUnknown")
             : diagnostics.adapterRegistered === false
-              ? "Adapter unavailable"
-              : "Adapter ready"}
+              ? t("features.adapterUnavailable")
+              : t("features.adapterReady")}
         </span>
         <span>
-          Queue {diagnostics ? diagnostics.pendingCount + diagnostics.retryingCount : "unknown"} /
-          Failed {diagnostics?.failedCount ?? "unknown"}
+          <Trans
+            i18nKey="features.queueFailed"
+            values={{
+              value0: diagnostics
+                ? diagnostics.pendingCount + diagnostics.retryingCount
+                : "unknown",
+              value1: diagnostics?.failedCount ?? "unknown",
+            }}
+          />
         </span>
         <span>{lastActivity(diagnostics)}</span>
       </div>
       {currentAttemptStatus ? (
         <div className="notification-test-result">
-          <strong>Last test: {formatEnum(currentAttemptStatus)}</strong>
+          <strong>
+            <Trans
+              i18nKey="features.lastTest2"
+              values={{ value0: formatEnum(currentAttemptStatus) }}
+            />
+          </strong>
           {attempt?.retryExhausted || diagnostics?.lastTestRetryExhausted ? (
-            <span>Retries exhausted</span>
+            <span>{t("features.retriesExhausted")}</span>
           ) : null}
           {attempt?.nextAttemptAt && attempt.status === "RETRYING" ? (
-            <span>Next retry {formatDate(attempt.nextAttemptAt)}</span>
+            <span>
+              <Trans
+                i18nKey="features.nextRetry2"
+                values={{ value0: formatDate(attempt.nextAttemptAt) }}
+              />
+            </span>
           ) : null}
           {attempt?.lastErrorCode ? <span>{sanitizeApiMessage(attempt.lastErrorCode)}</span> : null}
           {attempt?.providerResponseSummary ? (
@@ -136,7 +163,7 @@ export function NotificationChannelOperations({
           onClick={() => void loadDiagnostics()}
           disabled={disabled || isLoading || isTesting}
         >
-          Refresh health
+          {t("features.refreshHealth")}
         </button>
         <button
           className="ghost-button"
@@ -144,7 +171,7 @@ export function NotificationChannelOperations({
           onClick={() => void runTestDelivery()}
           disabled={disabled || isTesting}
         >
-          {isTesting ? "Testing..." : "Send test"}
+          {isTesting ? t("features.testing") : t("features.sendTest")}
         </button>
       </div>
     </div>
@@ -153,18 +180,18 @@ export function NotificationChannelOperations({
 
 function healthLabel(diagnostics: NotificationChannelDiagnosticsResponse) {
   if (!diagnostics.enabled) {
-    return "Disabled";
+    return t("features.disabled");
   }
   if (!diagnostics.adapterRegistered) {
-    return "Unsupported";
+    return t("features.unsupported");
   }
   if (diagnostics.retryingCount > 0) {
-    return "Retrying";
+    return t("features.retrying");
   }
   if (diagnostics.failedCount > 0 && !diagnostics.lastSuccessfulDeliveryAt) {
-    return "Failing";
+    return t("features.failing");
   }
-  return "Ready";
+  return t("features.ready");
 }
 
 function healthTone(diagnostics: NotificationChannelDiagnosticsResponse | null) {
@@ -182,15 +209,17 @@ function healthTone(diagnostics: NotificationChannelDiagnosticsResponse | null) 
 
 function lastActivity(diagnostics: NotificationChannelDiagnosticsResponse | null) {
   if (!diagnostics) {
-    return "No activity";
+    return t("features.noActivity");
   }
   if (diagnostics.lastFailureAt) {
-    return `Last failure ${formatDate(diagnostics.lastFailureAt)}`;
+    return t("features.lastFailureValue", { value0: formatDate(diagnostics.lastFailureAt) });
   }
   if (diagnostics.lastSuccessfulDeliveryAt) {
-    return `Last success ${formatDate(diagnostics.lastSuccessfulDeliveryAt)}`;
+    return t("features.lastSuccessValue", {
+      value0: formatDate(diagnostics.lastSuccessfulDeliveryAt),
+    });
   }
-  return "No deliveries yet";
+  return t("features.noDeliveriesYet");
 }
 
 function formatDate(value: string) {

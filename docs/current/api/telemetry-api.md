@@ -8,6 +8,13 @@ This read does not qualify sealed snapshots, upstream coverage or RULE execution
 
 Telemetry query and aggregation endpoints.
 
+Java processes that access SQL `timestamp` columns must run with the UTC JVM
+timezone (`-Duser.timezone=UTC`). Docker Compose pins it through
+`JAVA_TOOL_OPTIONS`; Maven test forks pin it through Surefire. Use the same
+option for Java launched outside those entrypoints. SQL timestamps carry the
+UTC convention and cannot represent the repeated local hour of a DST change.
+Running these JDBC paths with a regional JVM timezone is unsupported.
+
 All `/telemetry/devices/{deviceId}/...` endpoints require read access to the
 device unless telemetry authorization is disabled for local tests.
 

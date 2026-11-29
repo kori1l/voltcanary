@@ -1,7 +1,7 @@
 package com.voltcanary.device.configurable.application;
 
-import com.voltcanary.device.configurable.adapter.NativeDatasetMetadata;
 import com.voltcanary.device.configurable.port.NativeDatasetCatalog;
+import com.voltcanary.device.configurable.port.NativeOwnerMetadata;
 import com.voltcanary.device.domain.AccountStatus;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
@@ -9,7 +9,6 @@ import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
 import java.util.Set;
 import java.util.UUID;
-import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -31,7 +30,7 @@ public class DatasetDescriptions {
 
     private final AccountService accounts;
     private final NativeDatasetCatalog catalog;
-    private final DataSource source;
+    private final NativeOwnerMetadata ownerMetadata;
 
     public VclDatasetDescription describe(AuthenticatedUser user, UUID id, long revision) {
         return describe(user.id(), id, revision);
@@ -100,7 +99,7 @@ public class DatasetDescriptions {
         var account = accounts
             .findByUserId(actor.id())
             .orElseThrow(() -> new VclException("ACCOUNT_SETUP_REQUIRED", ""));
-        var metadata = new NativeDatasetMetadata(source, catalog, account.getId(), actor.id());
+        var metadata = ownerMetadata.forActor(account.getId(), actor.id());
         String scope = metadata.accessScopeDigest();
         var result = catalog
             .list(account.getId(), 100)
@@ -135,15 +134,14 @@ public class DatasetDescriptions {
             "ACCOUNT_ACCESS_REVOKED",
             ""
         );
-        var metadata = new NativeDatasetMetadata(source, catalog, account.getId(), actor);
+        var metadata = ownerMetadata.forActor(account.getId(), actor);
         String before = metadata.accessScopeDigest();
         var dataset = (
             revision == 0
                 ? catalog.current(account.getId(), id)
                 : catalog.ready(account.getId(), id, revision)
         ).orElseThrow(() -> new VclException("DATASET_UNAVAILABLE", ""));
-        boolean historyReady =
-            com.voltcanary.device.configurable.adapter.JdbcNativeHistoryRows.ready(source, dataset);
+        boolean historyReady = ownerMetadata.historyReady(dataset);
         if (!before.equals(metadata.accessScopeDigest())) throw new VclException(
             "ACCESS_SCOPE_CHANGED",
             ""
@@ -160,7 +158,7 @@ public class DatasetDescriptions {
             "native-dense-1",
             true,
             historyReady,
-            com.voltcanary.device.configurable.adapter.JdbcNativeRowQueries.capabilities()
+            ownerMetadata.queryCapabilities()
         );
     }
 }

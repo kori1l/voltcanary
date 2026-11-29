@@ -1,3 +1,4 @@
+import { russianFixture } from "../test/russianFixtures";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { FormEvent } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -53,22 +54,26 @@ it("keeps the parent during clarification, sends only an answer and prevents dup
           finish = resolve;
         }),
     );
-  const { result } = renderHook(() => useAssistantPlan("Создай дашборд", "{}"));
+  const { result } = renderHook(() =>
+    useAssistantPlan(russianFixture("useAssistantPlan.sample1"), "{}"),
+  );
   await act(async () => {
     await result.current.submit({ preventDefault: vi.fn() } as unknown as FormEvent);
   });
   let reply: Promise<boolean>;
   act(() => {
-    reply = result.current.clarify("Мой обзор");
+    reply = result.current.clarify(russianFixture("useAssistantPlan.sample2"));
   });
   expect(result.current.plan?.planId).toBe("parent");
   expect(result.current.isPlanning).toBe(true);
   await act(async () => {
-    expect(await result.current.clarify("Повтор")).toBe(false);
+    expect(await result.current.clarify(russianFixture("useAssistantPlan.sample3"))).toBe(false);
   });
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(String(fetch.mock.calls[1][0])).toContain("/plans/parent/clarifications");
-  expect(JSON.parse(fetch.mock.calls[1][1]!.body as string)).toEqual({ message: "Мой обзор" });
+  expect(JSON.parse(fetch.mock.calls[1][1]!.body as string)).toEqual({
+    message: russianFixture("useAssistantPlan.sample4"),
+  });
   await act(async () => {
     finish(new Response(JSON.stringify({ planId: "child", actions: [] }), { status: 200 }));
     await reply;

@@ -1,3 +1,11 @@
+import { Trans, useTranslation } from "react-i18next";
+import {
+  approvalGateSummary,
+  humanizeAlgorithm,
+  formatGateValue,
+  formatGateThreshold,
+  type ApprovalGateSummary,
+} from "../model/mlConsolePresentation";
 import { useState } from "react";
 import {
   approveMlModel,
@@ -19,7 +27,6 @@ import {
   humanizeKey,
   metricNumber,
   modelOriginLabel,
-  stringMetric,
 } from "./mlOperationalPresentation";
 
 export function MlModelsTab(props: {
@@ -35,6 +42,7 @@ export function MlModelsTab(props: {
   onFilterChange: (value: MlLifecycleStatusFilter) => Promise<void>;
   setError: (value: string | null) => void;
 }) {
+  const { t } = useTranslation();
   const confirmation = useActionConfirmation();
   const commands = useEntityCommands();
   const visibleModels = props.selectedModelId
@@ -52,10 +60,10 @@ export function MlModelsTab(props: {
           object: `${model.modelKey} v${model.version}`,
           impact:
             action === "approve"
-              ? "Make this version eligible for deployment selection. Approval does not activate a policy; server promotion gates remain required."
+              ? t("features.makeThisVersionEligibleForDeploymentSelectionApprovalDoes")
               : action === "reject"
-                ? "Reject this model version for deployment. Existing policy and lifecycle restrictions are enforced by the server."
-                : "Archives this model version while retaining its artifact and lineage history. The server validates model state and references; archive has no impact-preview endpoint.",
+                ? t("features.rejectThisModelVersionForDeploymentExistingPolicyAnd")
+                : t("features.archivesThisModelVersionWhileRetainingItsArtifactAnd"),
           reasonRequired: true,
         });
         reason = answer ?? "";
@@ -80,29 +88,29 @@ export function MlModelsTab(props: {
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
       <div className="section-header">
         <div>
-          <h2>Model registry</h2>
+          <h2>{t("features.modelRegistry")}</h2>
         </div>
         <StatusFilterSelect
-          label="Model status filter"
+          label={t("features.modelStatusFilter")}
           value={props.statusFilter}
           onChange={props.onFilterChange}
         />
       </div>
       {props.selectedModelId ? (
         <div className="action-row">
-          <span>Selected prediction model</span>
+          <span>{t("features.selectedPredictionModel")}</span>
           <button type="button" className="ghost-button" onClick={props.onClearSelection}>
-            Show all models
+            {t("features.showAllModels")}
           </button>
         </div>
       ) : null}
       {props.modelsAvailable === false ? (
-        <p>Model records unavailable or loading.</p>
+        <p>{t("features.modelRecordsUnavailableOrLoading")}</p>
       ) : visibleModels.length === 0 ? (
         <div className="empty-state">
           {props.selectedModelId
-            ? "Selected model unavailable or outside the current status filter."
-            : "No registered model versions yet."}
+            ? t("features.selectedModelUnavailableOrOutsideTheCurrentStatusFilter")
+            : t("features.noRegisteredModelVersionsYet")}
         </div>
       ) : (
         visibleModels.map((record) => {
@@ -127,49 +135,51 @@ export function MlModelsTab(props: {
               <div className="action-row">
                 {model.status !== "APPROVED" && model.status !== "ACTIVE" && (
                   <button
-                    aria-label={`Approve ${modelLabel}`}
+                    aria-label={t("features.approveValue", { value0: modelLabel })}
                     className="ghost-button"
                     disabled={approveBlocked || commands.isPending(`model:${model.id}:approve`)}
                     onClick={() => void modelCommand(model, "approve")}
                     title={
-                      approveBlocked ? "Promotion gates must pass before approval." : undefined
+                      approveBlocked
+                        ? t("features.promotionGatesMustPassBeforeApproval")
+                        : undefined
                     }
                     type="button"
                   >
-                    Approve
+                    {t("features.approve")}
                   </button>
                 )}
                 {model.status !== "REJECTED" && model.status !== "ACTIVE" && (
                   <button
-                    aria-label={`Reject ${modelLabel}`}
+                    aria-label={t("features.rejectValue", { value0: modelLabel })}
                     className="ghost-button"
                     disabled={commands.isPending(`model:${model.id}:reject`)}
                     onClick={() => void modelCommand(model, "reject")}
                     type="button"
                   >
-                    Reject
+                    {t("features.reject")}
                   </button>
                 )}
                 {model.status !== "ACTIVE" && (
                   <button
-                    aria-label={`Archive ${modelLabel}`}
+                    aria-label={t("features.archiveValue", { value0: modelLabel })}
                     className="ghost-button"
                     disabled={commands.isPending(`model:${model.id}:archive`)}
                     onClick={() => void modelCommand(model, "archive")}
                     type="button"
                   >
-                    Archive
+                    {t("features.archive")}
                   </button>
                 )}
                 {["CANDIDATE", "REJECTED"].includes(model.status) && (
                   <button
-                    aria-label={`Delete ${modelLabel}`}
+                    aria-label={t("features.deleteValue", { value0: modelLabel })}
                     className="ghost-button"
                     disabled={props.isDeletePending?.(model.id)}
                     onClick={() => void props.onDelete(model)}
                     type="button"
                   >
-                    Delete
+                    {t("devices.delete")}
                   </button>
                 )}
               </div>
@@ -188,6 +198,7 @@ function FailureModelCard({
   gates: ApprovalGateSummary | null;
   model: MlModelVersion;
 }) {
+  const { t } = useTranslation();
   const metrics = model.evaluationMetrics ?? {};
   const horizonDays = metricNumber(metrics, "failureHorizonDays");
   const precision = metricNumber(metrics, "failurePrecision");
@@ -204,65 +215,71 @@ function FailureModelCard({
   return (
     <div className="ml-model-card-summary">
       <div>
-        <h3>{horizonDays ? `${horizonDays}-day failure horizon` : "Failure model card"}</h3>
-        <p>
-          Predicts confirmed failure or corrective-maintenance risk for operator review. Use
-          alongside rule alerts and maintenance context.
-        </p>
+        <h3>
+          {horizonDays
+            ? t("features.valueDayFailureHorizon", { value0: horizonDays })
+            : t("features.failureModelCard")}
+        </h3>
+        <p>{t("features.predictsConfirmedFailureOrCorrectiveMaintenanceRiskForOperatorReview")}</p>
       </div>
       <dl className="ml-model-metric-grid">
         <div>
-          <dt>Precision</dt>
+          <dt>{t("features.precision")}</dt>
           <dd>{formatPercentMetric(precision)}</dd>
         </div>
         <div>
-          <dt>Recall</dt>
+          <dt>{t("features.recall")}</dt>
           <dd>{formatPercentMetric(recall)}</dd>
         </div>
         <div>
-          <dt>PR-AUC</dt>
+          <dt>{t("features.prAuc")}</dt>
           <dd>{formatDecimalMetric(prAuc)}</dd>
         </div>
         <div>
-          <dt>PR-AUC lift</dt>
+          <dt>{t("features.prAucLift")}</dt>
           <dd>{formatSignedMetric(prAucLift)}</dd>
         </div>
         <div>
-          <dt>False alerts</dt>
+          <dt>{t("features.falseAlerts")}</dt>
           <dd>
-            {falseAlerts === null ? "N/A" : `${formatDecimalMetric(falseAlerts)} / device-month`}
+            {falseAlerts === null
+              ? t("features.nA")
+              : `${formatDecimalMetric(falseAlerts)} / device-month`}
           </dd>
         </div>
         <div>
-          <dt>Lead time</dt>
-          <dd>{leadTime === null ? "N/A" : `${formatDecimalMetric(leadTime)} days`}</dd>
+          <dt>{t("features.leadTime")}</dt>
+          <dd>{leadTime === null ? t("features.nA") : `${formatDecimalMetric(leadTime)} days`}</dd>
         </div>
       </dl>
       <dl className="ml-model-lineage">
         <div>
-          <dt>Labels</dt>
+          <dt>{t("features.labels")}</dt>
           <dd>
             {positives === null
-              ? "N/A"
+              ? t("features.nA")
               : `${positives} positive${negatives === null ? "" : ` / ${negatives} negative`}`}
           </dd>
         </div>
         <div>
-          <dt>Coverage</dt>
+          <dt>{t("features.coverage")}</dt>
           <dd>{formatPercentMetric(labelCoverage)}</dd>
         </div>
         <div>
-          <dt>Dataset</dt>
-          <dd className="mono-value">{model.datasetVersionId ?? "Unavailable"}</dd>
+          <dt>{t("features.dataset")}</dt>
+          <dd className="mono-value">{model.datasetVersionId ?? t("aiAgent.unavailable")}</dd>
         </div>
         <div>
-          <dt>Feature hash</dt>
-          <dd className="mono-value">{model.featureSchemaHash ?? "Unavailable"}</dd>
+          <dt>{t("features.featureHash")}</dt>
+          <dd className="mono-value">{model.featureSchemaHash ?? t("aiAgent.unavailable")}</dd>
         </div>
         <div>
-          <dt>Artifact</dt>
+          <dt>{t("features.artifact")}</dt>
           <dd className="mono-value">
-            {model.artifactHash ?? model.artifactManifestUri ?? model.artifactUri ?? "Unavailable"}
+            {model.artifactHash ??
+              model.artifactManifestUri ??
+              model.artifactUri ??
+              t("aiAgent.unavailable")}
           </dd>
         </div>
       </dl>
@@ -272,6 +289,7 @@ function FailureModelCard({
 }
 
 function ApprovalGatePanel({ gates }: { gates: ApprovalGateSummary }) {
+  const { t } = useTranslation();
   return (
     <section
       className={
@@ -279,16 +297,22 @@ function ApprovalGatePanel({ gates }: { gates: ApprovalGateSummary }) {
           ? "ml-gate-panel ml-gate-panel-pass"
           : "ml-gate-panel ml-gate-panel-blocked"
       }
-      aria-label="Promotion gates"
+      aria-label={t("features.promotionGates")}
     >
       <div>
-        <strong>{gates.promotionEligible ? "Promotion gates passed" : "Promotion blocked"}</strong>
+        <strong>
+          {gates.status === "UNAVAILABLE"
+            ? t("features.promotionReadinessUnavailable")
+            : gates.promotionEligible
+              ? t("features.promotionGatesPassed")
+              : t("features.promotionBlocked")}
+        </strong>
         <span>
           {gates.profileId
             ? `${gates.profileId}${gates.profileVersion ? ` / ${gates.profileVersion}` : ""}`
             : gates.promotionEligible
-              ? "This candidate is eligible for approval."
-              : "Resolve failed gates before approval."}
+              ? t("features.thisCandidateIsEligibleForApproval")
+              : t("features.serverApprovalGatesAreRequiredBeforeApproval")}
           {gates.thresholdSource ? ` / ${gates.thresholdSource}` : ""}
         </span>
       </div>
@@ -297,11 +321,18 @@ function ApprovalGatePanel({ gates }: { gates: ApprovalGateSummary }) {
           {gates.criteria.map((gate) => (
             <div key={gate.name}>
               <dt>
-                {humanizeFeatureName(gate.name)} / {gate.passed ? "Pass" : "Fail"}
+                {humanizeFeatureName(gate.name)} /{" "}
+                {gate.passed ? t("features.pass") : t("features.fail")}
               </dt>
               <dd>
-                {gate.reason} Observed {formatGateValue(gate)} / required{" "}
-                {formatGateThreshold(gate)}.
+                <Trans
+                  i18nKey="features.observedRequired"
+                  values={{
+                    value0: gate.reason,
+                    value1: formatGateValue(gate),
+                    value2: formatGateThreshold(gate),
+                  }}
+                />
               </dd>
             </div>
           ))}
@@ -312,9 +343,10 @@ function ApprovalGatePanel({ gates }: { gates: ApprovalGateSummary }) {
 }
 
 function GenericModelMetrics({ model }: { model: MlModelVersion }) {
+  const { t } = useTranslation();
   const entries = Object.entries(model.evaluationMetrics ?? {});
   if (entries.length === 0) {
-    return <small>No evaluation metrics captured yet.</small>;
+    return <small>{t("features.noEvaluationMetricsCapturedYet")}</small>;
   }
   return (
     <dl className="ml-model-lineage">
@@ -326,196 +358,4 @@ function GenericModelMetrics({ model }: { model: MlModelVersion }) {
       ))}
     </dl>
   );
-}
-
-type ApprovalGateCriterion = {
-  name: string;
-  observed: number | null;
-  threshold: number | null;
-  passed: boolean;
-  reason: string;
-};
-
-type ApprovalGateSummary = {
-  status: string;
-  profileId: string | null;
-  profileVersion: string | null;
-  thresholdSource: string | null;
-  promotionEligible: boolean;
-  criteria: ApprovalGateCriterion[];
-  failedCriteria: ApprovalGateCriterion[];
-};
-
-function humanizeAlgorithm(value: string) {
-  return value
-    .replace(/-v\d+$/i, "")
-    .split("-")
-    .map((part) =>
-      part === "sklearn" ? "sklearn" : part.replace(/^./, (match) => match.toUpperCase()),
-    )
-    .join(" ");
-}
-
-function approvalGateSummary(model: MlModelVersion): ApprovalGateSummary {
-  const explicit = explicitApprovalGateSummary(model.evaluationMetrics ?? {});
-  if (explicit) {
-    return explicit;
-  }
-
-  const metrics = model.evaluationMetrics ?? {};
-  const positiveLabels = metricNumber(metrics, "failurePositiveLabels");
-  const minimumPositiveLabels =
-    metricNumber(metrics, "minimumPositiveLabels") ??
-    metricNumber(metrics, "failureMinimumPositiveLabels") ??
-    1;
-  const labelCoverage =
-    metricNumber(metrics, "labelCoverage") ?? metricNumber(metrics, "failureLabelCoverage");
-  const minimumLabelCoverage =
-    metricNumber(metrics, "minimumLabelCoverage") ??
-    metricNumber(metrics, "failureMinimumLabelCoverage") ??
-    0.8;
-  const validationSamples = metricNumber(metrics, "failureValidationSamples");
-  const hasEvaluation =
-    validationSamples !== null
-      ? validationSamples > 0
-      : metricNumber(metrics, "failurePrAuc") !== null;
-  const falseAlerts = metricNumber(metrics, "failureFalseAlertsPerDeviceMonth");
-  const maxFalseAlerts = metricNumber(metrics, "maximumFalseAlertsPerDeviceMonth") ?? 30;
-  const criteria: ApprovalGateCriterion[] = [
-    {
-      name: "minimum_positive_labels",
-      observed: positiveLabels,
-      threshold: minimumPositiveLabels,
-      passed: positiveLabels !== null && positiveLabels >= minimumPositiveLabels,
-      reason: "Requires enough confirmed failure or corrective maintenance labels.",
-    },
-    {
-      name: "minimum_label_coverage",
-      observed: labelCoverage,
-      threshold: minimumLabelCoverage,
-      passed: labelCoverage !== null && labelCoverage >= minimumLabelCoverage,
-      reason: "Requires enough usable horizon labels for the dataset.",
-    },
-    {
-      name: "time_based_evaluation_available",
-      observed: hasEvaluation ? 1 : 0,
-      threshold: 1,
-      passed: hasEvaluation,
-      reason: "Requires time-based holdout evaluation before promotion.",
-    },
-    {
-      name: "maximum_false_alert_rate",
-      observed: falseAlerts,
-      threshold: maxFalseAlerts,
-      passed: falseAlerts !== null && falseAlerts <= maxFalseAlerts,
-      reason: "Limits false alerts per device-month before promotion.",
-    },
-    {
-      name: "artifact_load_test",
-      observed:
-        model.artifactUri &&
-        model.artifactManifestUri &&
-        model.artifactHash &&
-        model.artifactSizeBytes
-          ? 1
-          : 0,
-      threshold: 1,
-      passed: Boolean(
-        model.artifactUri &&
-        model.artifactManifestUri &&
-        model.artifactHash &&
-        model.artifactSizeBytes,
-      ),
-      reason: "Requires a persisted, hashed, load-tested model bundle.",
-    },
-    {
-      name: "feature_schema_compatibility",
-      observed: model.featureSchemaHash ? 1 : 0,
-      threshold: 1,
-      passed: Boolean(model.featureSchemaHash),
-      reason: "Requires a feature schema hash for runtime compatibility checks.",
-    },
-  ];
-  const failedCriteria = criteria.filter((gate) => !gate.passed);
-  return {
-    status: failedCriteria.length === 0 ? "PASSED" : "NEEDS_REVIEW",
-    profileId: "fallback-ui-derived",
-    profileVersion: null,
-    thresholdSource: "ui-derived-legacy-metrics",
-    promotionEligible: failedCriteria.length === 0,
-    criteria,
-    failedCriteria,
-  };
-}
-
-function explicitApprovalGateSummary(metrics: Record<string, unknown>): ApprovalGateSummary | null {
-  const raw = metrics.approvalGates;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return null;
-  }
-  const gateObject = raw as Record<string, unknown>;
-  const criteria = Array.isArray(gateObject.criteria) ? gateObject.criteria : [];
-  const normalizedCriteria = criteria
-    .filter(
-      (item): item is Record<string, unknown> =>
-        Boolean(item) && typeof item === "object" && !Array.isArray(item),
-    )
-    .map((item) => ({
-      name: stringMetric(item, "name") ?? "approval_gate",
-      observed: metricNumber(item, "observed"),
-      threshold: metricNumber(item, "threshold"),
-      passed: Boolean(item.passed),
-      reason: stringMetric(item, "reason") ?? "Approval gate failed.",
-    }));
-  const failedCriteria = normalizedCriteria.filter((item) => !item.passed);
-  const promotionEligible =
-    typeof gateObject.promotionEligible === "boolean"
-      ? gateObject.promotionEligible
-      : failedCriteria.length === 0;
-  return {
-    status: stringMetric(gateObject, "status") ?? (promotionEligible ? "PASSED" : "NEEDS_REVIEW"),
-    profileId:
-      stringMetric(gateObject, "profileId") ?? stringMetric(metrics, "approvalGateProfileId"),
-    profileVersion:
-      stringMetric(gateObject, "profileVersion") ??
-      stringMetric(metrics, "approvalGateProfileVersion"),
-    thresholdSource:
-      stringMetric(gateObject, "thresholdSource") ??
-      stringMetric(metrics, "approvalGateThresholdSource"),
-    promotionEligible,
-    criteria: normalizedCriteria,
-    failedCriteria,
-  };
-}
-
-function formatGateValue(gate: ApprovalGateCriterion) {
-  if (gate.observed === null) {
-    return "N/A";
-  }
-  if (
-    gate.name.includes("coverage") ||
-    gate.name.includes("precision") ||
-    gate.name.includes("recall")
-  ) {
-    return formatPercentMetric(gate.observed);
-  }
-  return formatGateNumber(gate.observed);
-}
-
-function formatGateThreshold(gate: ApprovalGateCriterion) {
-  if (gate.threshold === null) {
-    return "N/A";
-  }
-  if (
-    gate.name.includes("coverage") ||
-    gate.name.includes("precision") ||
-    gate.name.includes("recall")
-  ) {
-    return formatPercentMetric(gate.threshold);
-  }
-  return formatGateNumber(gate.threshold);
-}
-
-function formatGateNumber(value: number) {
-  return Number.isInteger(value) ? String(value) : formatDecimalMetric(value);
 }

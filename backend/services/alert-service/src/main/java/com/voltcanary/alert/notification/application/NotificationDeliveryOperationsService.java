@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.notification.domain.NotificationAttempt;
 import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
 import com.voltcanary.alert.notification.domain.NotificationChannel;
+import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.dto.NotificationAttemptResponse;
 import com.voltcanary.alert.notification.dto.NotificationChannelDiagnosticsResponse;
 import com.voltcanary.alert.notification.dto.NotificationTestDeliveryRequest;
@@ -93,7 +94,7 @@ public class NotificationDeliveryOperationsService {
             .findFirstByChannelIdAndAccountIdAndDeliveryEventTypeOrderByCreatedAtDesc(
                 channelId,
                 accountScope,
-                "NOTIFICATION_TEST"
+                NotificationEventType.NOTIFICATION_TEST
             )
             .orElse(null);
         Instant oldestWaiting = attemptRepository

@@ -1,5 +1,19 @@
 # ML API
 
+## Internal transport and diagnostics
+
+Analytics training and inference clients explicitly use HTTP/1.1 with their
+configured connection/read timeouts. The current Uvicorn deployment rejects
+cleartext HTTP/2 upgrade requests; do not rely on the JDK client's default
+HTTP/2 preference for this boundary.
+
+Each Java ML call sends a generated UUID `X-Correlation-Id`. Failures log the
+operation phase, device/dataset/training run identifiers, HTTP status when
+available, and a bounded chain of exception class names. ML validation warnings
+include the same correlation ID, at most ten structural field locations and
+Pydantic error types. Unknown/free-form field names are masked. Request values,
+HTTP bodies, credentials and exception messages are excluded from diagnostics.
+
 Machine learning lifecycle, inference, and model metadata contracts.
 
 ## Current Ownership

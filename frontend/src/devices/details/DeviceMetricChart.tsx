@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { type PointerEvent, useState } from "react";
 import { AnomalyResponse } from "../../analytics/analyticsApi";
 import { ChartPoint } from "../../telemetry/telemetryApi";
@@ -37,6 +38,7 @@ export function DeviceMetricChart({
   onRangeSelect?: (from: string, to: string) => void;
   size?: "normal" | "large";
 }) {
+  const { t } = useTranslation();
   const [hovered, setHovered] = useState<{ point: RenderChartPoint; x: number; y: number } | null>(
     null,
   );
@@ -46,8 +48,8 @@ export function DeviceMetricChart({
     return (
       <div className={`chart-wrap annotated-chart chart-${size}`}>
         <div className="empty-state">
-          <strong>No samples</strong>
-          <span>Try a wider time range.</span>
+          <strong>{t("devices.noSamples")}</strong>
+          <span>{t("devices.tryAWiderTimeRange")}</span>
         </div>
       </div>
     );
@@ -250,7 +252,7 @@ export function DeviceMetricChart({
               y={yForValue(baseline) - 6}
               textAnchor="end"
             >
-              Typical range
+              {t("devices.typicalRange")}
             </text>
           </g>
         ) : null}
@@ -270,7 +272,7 @@ export function DeviceMetricChart({
               y={yForValue(threshold) - 6}
               textAnchor="end"
             >
-              Alert threshold
+              {t("devices.alertThreshold")}
             </text>
           </g>
         ) : null}
@@ -333,7 +335,7 @@ export function DeviceMetricChart({
             y={Math.max(spike.y - 14, 16)}
             textAnchor="middle"
           >
-            Power spike
+            {t("devices.powerSpike")}
           </text>
         ) : null}
 
@@ -363,10 +365,12 @@ export function DeviceMetricChart({
         >
           <strong>{formatShortTime(hovered.point.timestamp)}</strong>
           <span>
-            {hovered.point.synthetic ? "No data - 0" : formatMetricValue(hovered.point.value, unit)}
+            {hovered.point.synthetic
+              ? t("devices.noData0")
+              : formatMetricValue(hovered.point.value, unit)}
           </span>
           {threshold !== undefined && hovered.point.value >= threshold ? (
-            <em>Above threshold</em>
+            <em>{t("devices.aboveThreshold")}</em>
           ) : null}
         </div>
       ) : null}

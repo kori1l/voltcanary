@@ -7,6 +7,7 @@ from app.services.artifact_store import ArtifactStore
 from app.services.failure_training import FailurePredictionTrainingRunner
 from app.services.feature_service import FeatureService
 from app.services.model_artifact_publisher import ModelArtifactPublisher
+from app.services.model_registry_service import ModelRegistryService
 from app.services.postgres_training_history import PostgresTrainingHistory
 from app.services.training_coordinator import (
     TrainingCanceledError,
@@ -21,8 +22,10 @@ class TrainingService:
         self,
         artifact_store: ArtifactStore | None = None,
         coordinator: TrainingRunCoordinator | None = None,
+        registry: ModelRegistryService | None = None,
     ) -> None:
         self.artifact_store = artifact_store or ArtifactStore()
+        self.registry = registry if registry is not None else ModelRegistryService()
         self.feature_service = FeatureService(self.artifact_store)
         if coordinator is None:
             current = self.artifact_store.settings_provider()
@@ -53,9 +56,11 @@ class TrainingService:
         self.coordinator = coordinator
         self.publisher = ModelArtifactPublisher(self.artifact_store)
         self.anomaly_runner = AnomalyTrainingRunner(
-            self.feature_service, self.publisher, self.coordinator
+            self.feature_service, self.publisher, self.coordinator, self.registry
         )
-        self.failure_runner = FailurePredictionTrainingRunner(self.publisher, self.coordinator)
+        self.failure_runner = FailurePredictionTrainingRunner(
+            self.publisher, self.coordinator, registry=self.registry
+        )
 
     def start_training(self, request: TrainingRequest) -> TrainingRunResponse:
         fingerprint = self.coordinator.fingerprint(request)

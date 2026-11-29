@@ -4,13 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.voltcanary.common.events.telemetry.VariableContract;
 import com.voltcanary.common.events.telemetry.VariableExpression;
-import com.voltcanary.device.repository.DeviceTypeRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.variable.domain.VariableDefinition;
 import com.voltcanary.device.variable.domain.VariableRevision;
 import com.voltcanary.device.variable.domain.VariableValidation;
 import com.voltcanary.device.variable.port.VariableStore;
+import com.voltcanary.device.variable.port.VariableTypeCatalog;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
@@ -46,7 +46,7 @@ public class VariableDefinitions {
 
     private final VariableStore store;
     private final AccountService accounts;
-    private final DeviceTypeRepository types;
+    private final VariableTypeCatalog types;
     private final ObjectMapper mapper;
     private final org.springframework.context.ApplicationEventPublisher events;
 
@@ -179,7 +179,7 @@ public class VariableDefinitions {
     public record Archived(UUID variableId, UUID actor) {}
 
     private void requireType(String type) {
-        if (type == null || !types.findByCode(type).isPresent()) {
+        if (type == null || !types.exists(type)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Device type not found");
         }
     }

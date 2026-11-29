@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { apiRequest, apiResponseRequest, sessionIdentityRevision } from "../api/client";
 
 export interface AssistantTraceEvent {
@@ -32,7 +33,7 @@ export async function getAssistantTrace(conversationId: string, turnId: string) 
     events.push(...page.items);
     if (!page.nextCursor) break;
     if (Number(page.nextCursor) <= Number(after))
-      throw new Error("Не удалось прочитать порядок этапов.");
+      throw new Error(t("aiAgent.unableToReadStageOrder"));
     after = page.nextCursor;
   } while (true);
   return events;

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { login, register } from "../auth/authApi";
@@ -6,6 +7,7 @@ import { AuthShell } from "../auth/AuthShell";
 import { PasswordField } from "../auth/PasswordField";
 
 export function RegisterPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,7 +29,9 @@ export function RegisterPage() {
       setSession(tokens.accessToken, tokens.sessionId);
       navigate("/devices", { replace: true });
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Registration failed");
+      setError(
+        requestError instanceof Error ? requestError.message : t("pages.registrationFailed"),
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -35,12 +39,12 @@ export function RegisterPage() {
 
   return (
     <AuthShell
-      title="Create an account"
-      description="Register to connect and monitor your devices."
+      title={t("pages.createAnAccount")}
+      description={t("pages.registerToConnectAndMonitorYourDevices")}
     >
       <form className="form-stack" onSubmit={onSubmit}>
         <label>
-          Email
+          {t("pages.email")}{" "}
           <input
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -51,14 +55,14 @@ export function RegisterPage() {
           />
         </label>
         <PasswordField
-          label="Password"
+          label={t("pages.password")}
           value={password}
           onChange={setPassword}
           newPassword
           disabled={isSubmitting}
         />
         {registered && error ? (
-          <p role="status">Account created. Retry sign in or use the sign-in link below.</p>
+          <p role="status">{t("pages.accountCreatedRetrySignInOrUseTheSignIn")}</p>
         ) : null}
         {error ? (
           <div className="error-message" role="alert">
@@ -66,14 +70,18 @@ export function RegisterPage() {
           </div>
         ) : null}
         <button className="primary-button" type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Working..." : registered ? "Retry sign in" : "Register"}
+          {isSubmitting
+            ? t("pages.working")
+            : registered
+              ? t("pages.retrySignIn")
+              : t("pages.register")}
         </button>
       </form>
       <Link className="auth-link" to="/login">
-        Sign in
+        {t("pages.signIn")}
       </Link>
       <Link className="auth-link auth-link-secondary" to="/verify-email">
-        Verify email
+        {t("pages.verifyEmail")}
       </Link>
     </AuthShell>
   );

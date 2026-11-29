@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { PanelLeftOpen, PanelLeftClose } from "lucide-react";
 import { createContext, useContext } from "react";
 export const NavigationVisibility = createContext<{
@@ -6,14 +7,17 @@ export const NavigationVisibility = createContext<{
   mobile?: boolean;
 } | null>(null);
 export function SidebarToggle() {
+  const { t } = useTranslation();
   const navigation = useContext(NavigationVisibility);
   if (!navigation) return null;
   return (
     <button
       type="button"
       className="ghost-button dashboard-navigation-toggle"
-      aria-label={navigation.hidden ? "Show navigation" : "Hide navigation"}
-      title={navigation.hidden ? "Show navigation" : "Hide navigation"}
+      aria-label={
+        navigation.hidden ? t("components.showNavigation") : t("components.hideNavigation")
+      }
+      title={navigation.hidden ? t("components.showNavigation") : t("components.hideNavigation")}
       aria-expanded={!navigation.hidden}
       aria-controls={navigation.mobile ? "console-navigation-drawer" : "console-sidebar"}
       aria-haspopup={navigation.mobile ? "dialog" : undefined}

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 
 export function DurationInput({
@@ -7,6 +8,7 @@ export function DurationInput({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { t } = useTranslation();
   const parsed = parseDurationInput(value);
   const [amount, setAmount] = useState(parsed.amount);
   const [unit, setUnit] = useState(parsed.unit);
@@ -33,9 +35,9 @@ export function DurationInput({
         onChange={(event) => emit(event.target.value, unit)}
       />
       <select value={unit} onChange={(event) => emit(amount, event.target.value)}>
-        <option value="s">sec</option>
-        <option value="m">min</option>
-        <option value="h">hr</option>
+        <option value="s">{t("devices.sec")}</option>
+        <option value="m">{t("devices.min")}</option>
+        <option value="h">{t("devices.hr")}</option>
       </select>
     </div>
   );

@@ -6,10 +6,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.EnergyTariff;
 import com.voltcanary.common.business.OperatingSchedule;
 import com.voltcanary.common.business.OperationalFact;
+import com.voltcanary.dashboard.contract.QueryTypes.Frame;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.OperationalWindows;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ReadRequest;
-import com.voltcanary.dashboard.query.QueryTypes.Frame;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -121,7 +121,7 @@ public class DashboardBusinessReads {
             result.set(
                 "comparison",
                 mapper.valueToTree(
-                    com.voltcanary.dashboard.query.QueryTypes.Comparison.of(
+                    com.voltcanary.dashboard.contract.QueryTypes.Comparison.of(
                         comparable ? current.path("amount").asDouble() : null,
                         comparable ? previous.path("amount").asDouble() : null
                     )

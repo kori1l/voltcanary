@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { MetricDefinition } from "../model/telemetry.types";
 import { MetricSelector } from "./MetricSelector";
 import { TimezoneNote } from "../../../components/TimeDisplay";
@@ -39,10 +40,11 @@ export function TelemetryToolbar({
   onReset: () => void;
   onClear: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="telemetry-toolbar">
       <div className="chart-time-controls">
-        <div className="chart-range-buttons" aria-label="Chart time range">
+        <div className="chart-range-buttons" aria-label={t("features.chartTimeRange")}>
           {(["15m", "1h", "6h", "24h", "7d", "custom"] as const).map((item) => (
             <button
               className={`chart-range-button${range === item ? " chart-range-button-active" : ""}`}
@@ -51,7 +53,7 @@ export function TelemetryToolbar({
               key={item}
               onClick={() => onRangeChange(item)}
             >
-              {item === "custom" ? "Custom" : item}
+              {item === "custom" ? t("devices.custom") : item}
             </button>
           ))}
         </div>
@@ -59,7 +61,7 @@ export function TelemetryToolbar({
           <div className="chart-custom-range">
             <TimezoneNote />
             <label>
-              <span>From</span>
+              <span>{t("devices.from")}</span>
               <input
                 type="datetime-local"
                 step="1"
@@ -69,7 +71,7 @@ export function TelemetryToolbar({
               />
             </label>
             <label>
-              <span>To</span>
+              <span>{t("devices.to")}</span>
               <input
                 type="datetime-local"
                 step="1"
@@ -98,7 +100,7 @@ export function TelemetryToolbar({
             checked={showPoints}
             onChange={(event) => onShowPointsChange(event.target.checked)}
           />
-          <span>Show points</span>
+          <span>{t("devices.showPoints")}</span>
         </label>
       </div>
     </div>

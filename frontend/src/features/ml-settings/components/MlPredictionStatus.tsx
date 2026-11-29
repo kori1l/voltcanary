@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { PredictionResponse } from "../../../analytics/analyticsApi";
 
 import {
@@ -21,19 +22,20 @@ export function MlStatus({
   error: string | null;
   deviceMode: boolean;
 }) {
+  const { t } = useTranslation();
   if (!deviceMode)
     return (
       <section className="panel">
-        <h2>Latest prediction</h2>
-        <div className="empty-state">Select a device to inspect read-only ML metadata.</div>
+        <h2>{t("features.latestPrediction")}</h2>
+        <div className="empty-state">{t("features.selectADeviceToInspectReadOnlyMlMetadata")}</div>
       </section>
     );
   if (!prediction)
     return (
       <section className="panel">
-        <h2>Latest prediction</h2>
+        <h2>{t("features.latestPrediction")}</h2>
         <div className="empty-state">
-          {error ?? "Prediction metadata is unavailable. Settings remain editable."}
+          {error ?? t("features.predictionMetadataIsUnavailableSettingsRemainEditable")}
         </div>
       </section>
     );
@@ -45,89 +47,90 @@ export function MlStatus({
     <section className="panel">
       <div className="section-header">
         <div>
-          <h2>Latest prediction</h2>
-          <p>Read-only traceability</p>
+          <h2>{t("features.latestPrediction")}</h2>
+          <p>{t("features.readOnlyTraceability")}</p>
         </div>
         <span className="status-badge">{statusText(prediction.predictionStatus)}</span>
       </div>
       {hasFailureRisk && <FailureRiskDetail prediction={prediction} riskDrivers={riskDrivers} />}
       <dl className="detail-list">
         <div>
-          <dt>Model</dt>
+          <dt>{t("devices.model")}</dt>
           <dd>
             {prediction.modelName} / {prediction.modelVersion}
           </dd>
         </div>
         <div>
-          <dt>Family / type</dt>
+          <dt>{t("features.familyType")}</dt>
           <dd>
-            {prediction.modelFamily ?? "Unknown"} / {prediction.modelType ?? "Unknown"}
+            {prediction.modelFamily ?? t("aiAgent.unknown")} /{" "}
+            {prediction.modelType ?? t("aiAgent.unknown")}
           </dd>
         </div>
         <div>
-          <dt>Model status</dt>
-          <dd>{prediction.modelStatus ?? "Unknown"}</dd>
+          <dt>{t("features.modelStatus")}</dt>
+          <dd>{prediction.modelStatus ?? t("aiAgent.unknown")}</dd>
         </div>
         <div>
-          <dt>Policy</dt>
+          <dt>{t("features.policy")}</dt>
           <dd>
             {prediction.policySource ?? "BASELINE"} / {prediction.deploymentMode ?? "DISABLED"}
           </dd>
         </div>
         <div>
-          <dt>Prediction path</dt>
-          <dd>{prediction.predictionPath ?? "Unknown"}</dd>
+          <dt>{t("features.predictionPath")}</dt>
+          <dd>{prediction.predictionPath ?? t("aiAgent.unknown")}</dd>
         </div>
         <div>
-          <dt>Device type</dt>
-          <dd>{prediction.resolvedDeviceType || "Unknown"}</dd>
+          <dt>{t("devices.deviceType")}</dt>
+          <dd>{prediction.resolvedDeviceType || t("aiAgent.unknown")}</dd>
         </div>
         <div>
-          <dt>Canary</dt>
+          <dt>{t("components.canary")}</dt>
           <dd>{formatCanaryState(prediction)}</dd>
         </div>
         <div>
-          <dt>Fallback</dt>
-          <dd>{prediction.fallbackReason || "None"}</dd>
+          <dt>{t("features.fallback")}</dt>
+          <dd>{prediction.fallbackReason || t("features.none")}</dd>
         </div>
         <div>
-          <dt>Confidence</dt>
+          <dt>{t("features.confidence")}</dt>
           <dd>{Math.round(prediction.confidence * 100)}%</dd>
         </div>
         <div>
-          <dt>Model version id</dt>
-          <dd className="mono-value">{prediction.modelVersionId ?? "Unavailable"}</dd>
+          <dt>{t("features.modelVersionId")}</dt>
+          <dd className="mono-value">{prediction.modelVersionId ?? t("aiAgent.unavailable")}</dd>
         </div>
         <div>
-          <dt>Input hash</dt>
-          <dd className="mono-value">{prediction.inputHash || "Unavailable"}</dd>
+          <dt>{t("features.inputHash")}</dt>
+          <dd className="mono-value">{prediction.inputHash || t("aiAgent.unavailable")}</dd>
         </div>
       </dl>
       <dl className="ml-model-metric-grid">
         <div>
-          <dt>Failure risk</dt>
+          <dt>{t("features.failureRisk")}</dt>
           <dd>{formatPercentMetric(prediction.failureRiskScore ?? null)}</dd>
         </div>
         <div>
-          <dt>Anomaly score</dt>
+          <dt>{t("devices.anomalyScore")}</dt>
           <dd>{formatPercentMetric(prediction.anomalyScore)}</dd>
         </div>
         <div>
-          <dt>Degradation score</dt>
+          <dt>{t("features.degradationScore")}</dt>
           <dd>{formatPercentMetric(prediction.degradationScore)}</dd>
         </div>
       </dl>
       <details className="ml-raw-details">
-        <summary>Raw signals</summary>
+        <summary>{t("features.rawSignals")}</summary>
         <pre>{JSON.stringify(prediction.signals ?? [], null, 2)}</pre>
       </details>
-      <h3>Explanations</h3>
+      <h3>{t("features.explanations")}</h3>
       <ul>
         {explanations.map((x, i) => (
           <li key={i}>{x}</li>
         ))}
       </ul>
-      <h3>Recommended actions</h3>
+      <h3>{t("features.recommendedActions")}</h3>
       <ul>
         {(prediction.recommendedActions ?? []).map((x, i) => (
           <li key={i}>{x}</li>
@@ -144,32 +147,38 @@ function FailureRiskDetail({
   prediction: PredictionResponse;
   riskDrivers: RiskDriverView[];
 }) {
+  const { t } = useTranslation();
   return (
-    <section className="ml-failure-risk-panel" aria-label="Failure risk detail">
+    <section className="ml-failure-risk-panel" aria-label={t("features.failureRiskDetail")}>
       <div className="ml-risk-score">
         <span>
           {prediction.failureHorizonDays
-            ? `${prediction.failureHorizonDays}-day failure risk`
-            : "Failure risk"}
+            ? t("features.valueDayFailureRisk", { value0: prediction.failureHorizonDays })
+            : t("features.failureRisk")}
         </span>
         <strong>{formatPercentMetric(prediction.failureRiskScore ?? null)}</strong>
         <small>
-          {prediction.failureRiskBand ?? "Unbanded"} / confidence{" "}
-          {formatPercentMetric(prediction.confidence)}
+          <Trans
+            i18nKey="features.confidence3"
+            values={{
+              value0: prediction.failureRiskBand ?? t("features.unbanded"),
+              value1: formatPercentMetric(prediction.confidence),
+            }}
+          />
         </small>
       </div>
       <dl className="ml-risk-context-grid">
         <div>
-          <dt>Label coverage</dt>
+          <dt>{t("features.labelCoverage")}</dt>
           <dd>{formatPercentMetric(prediction.labelCoverage ?? null)}</dd>
         </div>
         <div>
-          <dt>Training window</dt>
+          <dt>{t("features.trainingWindow")}</dt>
           <dd>{formatTrainingWindow(prediction.trainingDataWindow)}</dd>
         </div>
         <div>
-          <dt>Model output</dt>
-          <dd>Separate from anomaly and degradation scores</dd>
+          <dt>{t("features.modelOutput")}</dt>
+          <dd>{t("features.separateFromAnomalyAndDegradationScores")}</dd>
         </div>
       </dl>
       <RiskDriversList drivers={riskDrivers} />
@@ -178,8 +187,11 @@ function FailureRiskDetail({
 }
 
 function RiskDriversList({ drivers }: { drivers: RiskDriverView[] }) {
+  const { t } = useTranslation();
   if (drivers.length === 0) {
-    return <div className="empty-state">No risk drivers returned for this prediction.</div>;
+    return (
+      <div className="empty-state">{t("features.noRiskDriversReturnedForThisPrediction")}</div>
+    );
   }
   const maxContribution = Math.max(
     ...drivers.map((driver) => Math.abs(driver.contribution)),
@@ -187,7 +199,7 @@ function RiskDriversList({ drivers }: { drivers: RiskDriverView[] }) {
   );
   return (
     <div className="ml-risk-driver-list">
-      <h3>Risk drivers</h3>
+      <h3>{t("features.riskDrivers")}</h3>
       {drivers.map((driver) => {
         const width = Math.max(
           6,
@@ -198,8 +210,14 @@ function RiskDriversList({ drivers }: { drivers: RiskDriverView[] }) {
             <div>
               <strong>{humanizeFeatureName(driver.feature)}</strong>
               <span>
-                {readableDriverDirection(driver.direction)} / value{" "}
-                {formatDriverNumber(driver.value)} / weight {formatDriverNumber(driver.weight)}
+                <Trans
+                  i18nKey="features.valueWeight"
+                  values={{
+                    value0: readableDriverDirection(driver.direction),
+                    value1: formatDriverNumber(driver.value),
+                    value2: formatDriverNumber(driver.weight),
+                  }}
+                />
               </span>
             </div>
             <div className="ml-risk-driver-impact">

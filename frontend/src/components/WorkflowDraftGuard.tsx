@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { UNSAFE_DataRouterContext, useBlocker, useLocation, useNavigate } from "react-router-dom";
 import { isAuthenticated } from "../api/client";
@@ -12,6 +13,7 @@ function DataNavigationGuard({
   hasDirty: () => boolean;
   discard: () => void;
 }) {
+  const { t } = useTranslation();
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       isAuthenticated() && hasDirty() && crossesWorkflowBoundary(currentLocation, nextLocation),
@@ -22,11 +24,11 @@ function DataNavigationGuard({
     window.dispatchEvent(new Event(NAVIGATION_CANCELLED));
   };
   return (
-    <Dialog title="Unsaved changes" onClose={keep}>
-      <p>Your current workflow has unsaved changes.</p>
+    <Dialog title={t("components.unsavedChanges")} onClose={keep}>
+      <p>{t("components.yourCurrentWorkflowHasUnsavedChanges")}</p>
       <div className="action-row">
         <button className="ghost-button" type="button" onClick={keep}>
-          Keep editing
+          {t("components.keepEditing")}
         </button>
         <button
           className="danger-button"
@@ -36,7 +38,7 @@ function DataNavigationGuard({
             blocker.proceed();
           }}
         >
-          Discard changes
+          {t("components.discardChanges")}
         </button>
       </div>
     </Dialog>
@@ -44,6 +46,7 @@ function DataNavigationGuard({
 }
 
 export function WorkflowDraftProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   const dataRouter = useContext(UNSAFE_DataRouterContext);
   const location = useLocation();
   const navigate = useNavigate();
@@ -210,11 +213,11 @@ export function WorkflowDraftProvider({ children }: { children: ReactNode }) {
       {dataRouter ? (
         <DataNavigationGuard hasDirty={hasDirty} discard={discard} />
       ) : pending ? (
-        <Dialog title="Unsaved changes" onClose={() => setPending(null)}>
-          <p>Your current workflow has unsaved changes.</p>
+        <Dialog title={t("components.unsavedChanges")} onClose={() => setPending(null)}>
+          <p>{t("components.yourCurrentWorkflowHasUnsavedChanges")}</p>
           <div className="action-row">
             <button className="ghost-button" type="button" onClick={() => setPending(null)}>
-              Keep editing
+              {t("components.keepEditing")}
             </button>
             <button
               className="danger-button"
@@ -226,7 +229,7 @@ export function WorkflowDraftProvider({ children }: { children: ReactNode }) {
                 action();
               }}
             >
-              Discard changes
+              {t("components.discardChanges")}
             </button>
           </div>
         </Dialog>

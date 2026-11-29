@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { AgentAction } from "./aiAgentApi";
 import type { MonitoringReview } from "../vehicles/monitoringApi";
 import { MonitoringReviewPreview } from "../vehicles/MonitoringReviewPreview";
@@ -32,10 +33,11 @@ export function monitoringReview(action: AgentAction): MonitoringReview | null {
     : null;
 }
 export function VehicleMonitoringPreview({ action }: { action: AgentAction }) {
+  const { t } = useTranslation();
   const review = monitoringReview(action);
   return review ? (
     <MonitoringReviewPreview review={review} />
   ) : (
-    <p role="alert">Monitoring preview unavailable. Reload the saved review.</p>
+    <p role="alert">{t("aiAgent.monitoringPreviewUnavailableReloadTheSavedReview")}</p>
   );
 }

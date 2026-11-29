@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
 import {
   AnomalyResponse,
@@ -18,6 +19,7 @@ import { delay } from "./deviceDetailsFormatting";
 import { useSectionResource } from "../../components/useSectionResource";
 
 export function useDeviceAnalyticsWorkspace(deviceId: string | undefined) {
+  const { t } = useTranslation();
   const baselineSection = useSectionResource<BaselineResponse>(deviceId);
   const riskSection = useSectionResource<RiskResponse>(deviceId);
   const anomaliesSection = useSectionResource<AnomalyResponse[]>(deviceId);
@@ -88,7 +90,7 @@ export function useDeviceAnalyticsWorkspace(deviceId: string | undefined) {
       }
     }
     if (job?.status === "FAILED") {
-      throw new Error(job.errorMessage ?? "Analytics recalculation failed");
+      throw new Error(job.errorMessage ?? t("devices.analyticsRecalculationFailed"));
     }
     return job;
   }
@@ -108,7 +110,9 @@ export function useDeviceAnalyticsWorkspace(deviceId: string | undefined) {
       await enqueueAndWaitForAnalyticsJob(deviceId);
       await loadAnalytics(deviceId);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Failed to recalculate risk");
+      setError(
+        requestError instanceof Error ? requestError.message : t("devices.failedToRecalculateRisk"),
+      );
     } finally {
       setIsRecalculating(false);
       recalculationPending.current = false;
@@ -124,18 +128,18 @@ export function useDeviceAnalyticsWorkspace(deviceId: string | undefined) {
       setError(
         error instanceof Error
           ? error.message
-          : "Job status unavailable; retaining last known state.",
+          : t("devices.jobStatusUnavailableRetainingLastKnownState"),
       );
     }
   }
 
   return {
     sections: [
-      { label: "baseline", resource: baselineSection },
-      { label: "risk", resource: riskSection },
-      { label: "anomalies", resource: anomaliesSection },
-      { label: "recommendations", resource: recommendationsSection },
-      { label: "prediction", resource: predictionSection },
+      { label: t("devices.baseline"), resource: baselineSection },
+      { label: t("devices.risk"), resource: riskSection },
+      { label: t("devices.anomalies2"), resource: anomaliesSection },
+      { label: t("devices.recommendations"), resource: recommendationsSection },
+      { label: t("devices.prediction2"), resource: predictionSection },
     ],
     baseline,
     risk,

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 import { nativeDataApi, type Dataset, type Summary } from "../../native-data/nativeDataApi";
@@ -13,6 +14,7 @@ export function ConfiguredRecordsSettings({
   widget: DashboardWidget;
   onChange: (change: Pick<DashboardWidget, "binding" | "query" | "payload">) => void;
 }) {
+  const { t } = useTranslation();
   const chosen = configuredRecordsSelection(widget.query);
   const [table, setTable] = useState(chosen.table);
   const [tables, setTables] = useState<Summary[] | null>(null);
@@ -49,7 +51,8 @@ export function ConfiguredRecordsSettings({
     return () => controller.abort();
   }, [table, workspace]);
 
-  if (workspace) return <p role="status">Configured table records require a private dashboard.</p>;
+  if (workspace)
+    return <p role="status">{t("features.configuredTableRecordsRequireAPrivateDashboard")}</p>;
   const current = description?.id === table ? description : null;
   const selected =
     chosen.table === table && chosen.revision === current?.schemaRevision ? chosen.columns : [];
@@ -57,7 +60,7 @@ export function ConfiguredRecordsSettings({
     <div className="form-stack">
       {catalogError || tableError ? <p role="alert">{catalogError ?? tableError}</p> : null}
       <label>
-        Owned table
+        {t("features.ownedTable")}{" "}
         <select
           value={table}
           disabled={!tables}
@@ -67,10 +70,10 @@ export function ConfiguredRecordsSettings({
             onChange({ binding: { mode: "DYNAMIC" }, query: {}, payload: {} });
           }}
         >
-          <option value="">Select table</option>
+          <option value="">{t("features.selectTable")}</option>
           {table && !tables?.some((item) => item.id === table) ? (
             <option value={table} disabled>
-              Current table unavailable
+              {t("features.currentTableUnavailable")}
             </option>
           ) : null}
           {tables?.map((item) => (
@@ -80,16 +83,20 @@ export function ConfiguredRecordsSettings({
           ))}
         </select>
       </label>
-      {table && !current && !tableError ? <p role="status">Loading table fields…</p> : null}
+      {table && !current && !tableError ? (
+        <p role="status">{t("features.loadingTableFields")}</p>
+      ) : null}
       {current && !current.liveQueryReady ? (
-        <p role="status">Live reading is unavailable for this table.</p>
+        <p role="status">{t("features.liveReadingIsUnavailableForThisTable")}</p>
       ) : null}
       {current?.liveQueryReady ? (
         <>
           {chosen.table === table && chosen.revision !== current.schemaRevision ? (
-            <p role="status">The table schema changed. Select columns for the current revision.</p>
+            <p role="status">
+              {t("features.theTableSchemaChangedSelectColumnsForTheCurrentRevision")}
+            </p>
           ) : null}
-          <p>Choose up to 16 columns. The panel reads the first 25 rows.</p>
+          <p>{t("features.chooseUpTo16ColumnsThePanelReadsTheFirst")}</p>
           {current.definition.fields.map((field) => (
             <label key={field.id}>
               <input

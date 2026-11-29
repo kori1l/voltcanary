@@ -6,7 +6,7 @@ on Docker Desktop.
 The local manifests live under `deploy/k8s`. The active entrypoint is:
 
 ```powershell
-kubectl apply -k deploy/k8s/overlays/local
+pwsh -NoProfile -File scripts/render-local-k8s.ps1 | kubectl apply -f -
 ```
 
 The local overlay is intentionally development-oriented. Java, Python, and
@@ -19,25 +19,25 @@ service during early development.
 
 - Docker Desktop with Kubernetes enabled, or a compatible local cluster.
 - `kubectl` configured for the target cluster.
-- The repository checked out at `D:\canary\voltcanary`.
+- A local checkout of the repository, at any absolute path.
 
-For Docker Desktop on Windows, this repository path is mounted inside the
-Kubernetes VM as:
+Render the local manifests with `scripts/render-local-k8s.ps1`. It derives source
+mounts from the checkout location. Windows paths are translated to the Docker
+Desktop VM mount automatically; Linux/native clusters use `-PathStyle Native`.
+The tracked overlay contains workspace placeholders and must go through this
+renderer before applying it.
 
-```text
-/run/desktop/mnt/host/d/canary/voltcanary
+```powershell
+pwsh -NoProfile -File scripts/render-local-k8s.ps1 -WorkspaceRoot C:/work/voltcanary
 ```
 
-If the repository is located elsewhere, update the `hostPath.path` values in:
-
-```text
-deploy/k8s/overlays/local/kustomization.yaml
-```
+The renderer only produces YAML. It does not contact the Kubernetes API or apply
+resources. `-PathsOnly` prints the resolved mount paths without invoking kubectl.
 
 ## Start The Stack
 
 ```powershell
-kubectl apply -k deploy/k8s/overlays/local
+pwsh -NoProfile -File scripts/render-local-k8s.ps1 | kubectl apply -f -
 kubectl get pods -n voltcanary -w
 ```
 

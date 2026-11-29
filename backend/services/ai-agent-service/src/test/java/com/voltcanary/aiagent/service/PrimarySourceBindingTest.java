@@ -17,12 +17,12 @@ class PrimarySourceBindingTest {
     void simulatorDefaultsUseTheActualExternalSourceIdentity() {
         assertEquals(
             "actual-source",
-            PrimaryDomainPreparation.simulatorPayload(Map.of(), "actual-source").get("sourceId")
+            PrimaryCommandPreparation.simulatorPayload(Map.of(), "actual-source").get("sourceId")
         );
         assertEquals(
             "SIMULATOR_EXTERNAL_ID_CHANGED",
             assertThrows(IntentPlans.Rejected.class, () ->
-                PrimaryDomainPreparation.simulatorPayload(
+                PrimaryCommandPreparation.simulatorPayload(
                     Map.of("sourceId", "other-source"),
                     "actual-source"
                 )
@@ -37,7 +37,7 @@ class PrimarySourceBindingTest {
         var scope = new AuthorizedPlanningContext.Scope(UUID.randomUUID(), UUID.randomUUID());
         var initial = new AuthorizedPlanningContext.Prepared(scope, Map.of(), List.of());
         var bound = TextNode.valueOf(source);
-        var result = PrimaryDomainPreparation.retainSimulatorSource(initial, device, bound, bound);
+        var result = PrimaryCommandPreparation.retainSimulatorSource(initial, device, bound, bound);
         var ref = result.refs().getFirst();
         assertEquals("source", ref.kind());
         assertEquals(source, ref.resourceId());
@@ -45,7 +45,7 @@ class PrimarySourceBindingTest {
         assertEquals(
             "SIMULATOR_SOURCE_BINDING_CHANGED",
             assertThrows(IntentPlans.Rejected.class, () ->
-                PrimaryDomainPreparation.retainSimulatorSource(
+                PrimaryCommandPreparation.retainSimulatorSource(
                     initial,
                     device,
                     bound,
@@ -60,11 +60,11 @@ class PrimarySourceBindingTest {
         String id = UUID.randomUUID().toString();
         var scope = new AuthorizedPlanningContext.Scope(UUID.randomUUID(), UUID.randomUUID());
         var initial = new AuthorizedPlanningContext.Prepared(scope, Map.of(), List.of());
-        var reviewed = PrimaryDomainPreparation.retainSourceDevice(initial, id);
+        var reviewed = PrimaryCommandPreparation.retainSourceDevice(initial, id);
         assertEquals(scope, reviewed.scope());
         assertEquals(id, reviewed.refs().getFirst().resourceId());
         assertEquals("device", reviewed.refs().getFirst().kind());
-        assertEquals(reviewed, PrimaryDomainPreparation.retainSourceDevice(reviewed, id));
+        assertEquals(reviewed, PrimaryCommandPreparation.retainSourceDevice(reviewed, id));
     }
 
     @Test
@@ -73,13 +73,13 @@ class PrimarySourceBindingTest {
         var bound = TextNode.valueOf(deviceId);
         assertEquals(
             deviceId,
-            PrimaryDomainPreparation.sourceDevice(
+            PrimaryCommandPreparation.sourceDevice(
                 bound,
                 TextNode.valueOf(deviceId.toUpperCase(Locale.ROOT))
             )
         );
         var error = assertThrows(IntentPlans.Rejected.class, () ->
-            PrimaryDomainPreparation.sourceDevice(
+            PrimaryCommandPreparation.sourceDevice(
                 bound,
                 TextNode.valueOf(UUID.randomUUID().toString())
             )

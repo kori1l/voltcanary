@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { formatEnum, locationLabel } from "./deviceInventoryPresentation";
 import { DeviceWizardBasics } from "./DeviceWizardBasics";
 import { Link } from "react-router-dom";
@@ -11,6 +12,7 @@ import { DeviceSetupReconciliation } from "./DeviceSetupReconciliation";
 import { useDeviceCreation, type DeviceCreationProps } from "./useDeviceCreation";
 
 export function DeviceCreationWizard(props: DeviceCreationProps) {
+  const { t } = useTranslation();
   const {
     confirmation,
     navigate,
@@ -89,12 +91,12 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
         disabled={!referencesReady || restoringSetup}
         onClick={openCreateWizard}
       >
-        Add device
+        {t("devices.addDevice")}
       </button>
       {isCreateOpen ? (
         <Dialog
           key={completedSetup ? "complete" : "draft"}
-          title={completedSetup ? "Device registered" : "Add device"}
+          title={completedSetup ? t("devices.deviceRegistered") : t("devices.addDevice")}
           onClose={() => {
             setIsCreateOpen(false);
             if (
@@ -121,7 +123,7 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                     (Boolean(setupProgress.current.device) && wizardStep <= 2)
                   }
                 >
-                  Back
+                  {t("devices.back")}
                 </button>
               ) : null}
               {completedSetup ? (
@@ -138,7 +140,7 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                     navigate(destination);
                   }}
                 >
-                  Done · open activation
+                  {t("devices.doneOpenActivation")}
                 </button>
               ) : (
                 <button
@@ -156,9 +158,9 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                   {isSubmitting
                     ? "Adding..."
                     : setupProgress.current.device
-                      ? "Resume setup"
+                      ? t("devices.resumeSetup")
                       : wizardStep === wizardSteps.length - 1
-                        ? "Add device"
+                        ? t("devices.addDevice")
                         : "Next"}
                 </button>
               )}
@@ -180,10 +182,12 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
             >
               {restoreFailed ? (
                 <button type="button" className="ghost-button" onClick={recovery.retry}>
-                  Retry setup recovery reads
+                  {t("devices.retrySetupRecoveryReads")}
                 </button>
               ) : null}
-              {restoringSetup ? <p role="status">Restoring authorized setup references…</p> : null}
+              {restoringSetup ? (
+                <p role="status">{t("devices.restoringAuthorizedSetupReferences")}</p>
+              ) : null}
               {setupProgress.current.unknownStage ? (
                 <DeviceSetupReconciliation
                   progress={setupProgress.current}
@@ -218,24 +222,34 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
               ) : null}
               {setupProgress.current.device ? (
                 <div className="status-note">
-                  Device {setupProgress.current.device.name} has been created. Retry continues its
-                  setup.{" "}
+                  {t("devices.device")} {setupProgress.current.device.name}{" "}
+                  {t("devices.hasBeenCreatedRetryContinuesItsSetup")}{" "}
                   <Link to={`/devices/${setupProgress.current.device.id}`}>
-                    Open created device
+                    {t("devices.openCreatedDevice")}
                   </Link>
                   <details>
-                    <summary>Completed steps</summary>
-                    <p>Device: {setupProgress.current.device.id}</p>
+                    <summary>{t("devices.completedSteps")}</summary>
+                    <p>
+                      <Trans
+                        i18nKey="devices.device3"
+                        values={{ value0: setupProgress.current.device.id }}
+                      />
+                    </p>
                     {setupProgress.current.dataSource ? (
-                      <p>Source: {setupProgress.current.dataSource.id}</p>
+                      <p>
+                        <Trans
+                          i18nKey="devices.source3"
+                          values={{ value0: setupProgress.current.dataSource.id }}
+                        />
+                      </p>
                     ) : null}
                     {setupProgress.current.simulationConfig ? (
-                      <p>Simulator configuration saved</p>
+                      <p>{t("devices.simulatorConfigurationSaved")}</p>
                     ) : null}
                   </details>
                 </div>
               ) : null}
-              <div className="wizard-steps" aria-label="Add device steps">
+              <div className="wizard-steps" aria-label={t("devices.addDeviceSteps")}>
                 {wizardSteps.map((step, index) => (
                   <button
                     className={
@@ -283,20 +297,20 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
               {wizardStep === 1 ? (
                 <div className="wizard-panel">
                   <label>
-                    Location choice
+                    {t("devices.locationChoice")}{" "}
                     <select
                       value={locationMode}
                       onChange={(event) => setLocationMode(event.target.value)}
                     >
-                      <option value="existing">Use existing location</option>
-                      <option value="new">Create new location</option>
+                      <option value="existing">{t("devices.useExistingLocation")}</option>
+                      <option value="new">{t("devices.createNewLocation")}</option>
                     </select>
                   </label>
                   {locationMode === "existing" ? (
                     <>
                       <EntitySelector
                         loadOptions={locationOptions}
-                        label="Existing location"
+                        label={t("devices.existingLocation")}
                         options={locations.map((location) => ({
                           id: location.id,
                           name: locationLabel(location),
@@ -308,23 +322,23 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                   ) : (
                     <>
                       <label>
-                        New location
+                        {t("devices.newLocation")}{" "}
                         <input
                           value={newLocationName}
                           onChange={(event) => setNewLocationName(event.target.value)}
-                          placeholder="Kitchen"
+                          placeholder={t("devices.kitchen")}
                         />
                       </label>
                       {newLocationName.trim() ? (
                         <details>
-                          <summary>Additional location details</summary>
+                          <summary>{t("devices.additionalLocationDetails")}</summary>
                           <label>
-                            Parent location
+                            {t("devices.parentLocation")}{" "}
                             <select
                               value={newLocationParentId}
                               onChange={(event) => setNewLocationParentId(event.target.value)}
                             >
-                              <option value="">No parent</option>
+                              <option value="">{t("devices.noParent")}</option>
                               {locations.map((location) => (
                                 <option value={location.id} key={location.id}>
                                   {locationLabel(location)}
@@ -334,15 +348,15 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                           </label>
                           <div className="form-grid-two">
                             <label>
-                              Building
+                              {t("devices.building")}{" "}
                               <input
                                 value={newLocationBuilding}
                                 onChange={(event) => setNewLocationBuilding(event.target.value)}
-                                placeholder="HQ"
+                                placeholder={t("devices.hq")}
                               />
                             </label>
                             <label>
-                              Floor
+                              {t("devices.floor")}{" "}
                               <input
                                 value={newLocationFloor}
                                 onChange={(event) => setNewLocationFloor(event.target.value)}
@@ -350,7 +364,7 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                               />
                             </label>
                             <label>
-                              Room
+                              {t("devices.room")}{" "}
                               <input
                                 value={newLocationRoom}
                                 onChange={(event) => setNewLocationRoom(event.target.value)}
@@ -358,20 +372,20 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                               />
                             </label>
                             <label>
-                              Zone
+                              {t("devices.zone")}{" "}
                               <input
                                 value={newLocationZone}
                                 onChange={(event) => setNewLocationZone(event.target.value)}
-                                placeholder="north"
+                                placeholder={t("devices.north")}
                               />
                             </label>
                           </div>
                           <label>
-                            Tags
+                            {t("devices.tags")}{" "}
                             <input
                               value={newLocationTags}
                               onChange={(event) => setNewLocationTags(event.target.value)}
-                              placeholder="critical, it"
+                              placeholder={t("devices.criticalIt")}
                             />
                           </label>
                         </details>
@@ -394,8 +408,10 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                       disabled={Boolean(setupProgress.current.dataSource)}
                       onClick={() => setSourceMode("API")}
                     >
-                      <strong>Smart plug/API</strong>
-                      <span>REST telemetry source for meters, plugs, and integrations.</span>
+                      <Trans
+                        i18nKey="devices.smartPlugApiRestTelemetrySourceForMetersPlugs"
+                        components={{ part0: <strong />, part1: <span /> }}
+                      />
                     </button>
                     <button
                       className={
@@ -407,8 +423,10 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                       disabled={Boolean(setupProgress.current.dataSource)}
                       onClick={() => setSourceMode("MQTT")}
                     >
-                      <strong>MQTT sensor</strong>
-                      <span>MQTT telemetry source for gateway and sensor feeds.</span>
+                      <Trans
+                        i18nKey="devices.mqttSensorMqttTelemetrySourceForGatewayAndSensor"
+                        components={{ part0: <strong />, part1: <span /> }}
+                      />
                     </button>
                     <button
                       className={
@@ -421,9 +439,10 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                       onClick={() => setSourceMode("SIMULATOR")}
                     >
                       <strong>
-                        Simulator/demo source <SimulatorStatusIcon resource={presetResource} />
+                        {t("devices.simulatorDemoSource")}{" "}
+                        <SimulatorStatusIcon resource={presetResource} />
                       </strong>
-                      <span>Creates simulator telemetry without editing YAML first.</span>
+                      <span>{t("devices.createsSimulatorTelemetryWithoutEditingYamlFirst")}</span>
                     </button>
                   </div>
 
@@ -431,29 +450,31 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                     <div className="demo-source-panel">
                       <SectionFeedback
                         resource={presetResource}
-                        label="Simulation presets"
+                        label={t("devices.simulationPresets")}
                         onRetry={() => void presetResource.retry()}
                       />
                       <div className="form-grid-two">
                         <label>
-                          Demo profile
+                          {t("devices.demoProfile")}{" "}
                           <select
                             disabled={Boolean(setupProgress.current.simulationConfig)}
                             value={demoProfile}
                             onChange={(event) => setDemoProfile(event.target.value)}
                           >
                             {type === "VEHICLE" ? (
-                              <option value="VEHICLE_GPS">Vehicle GPS</option>
+                              <option value="VEHICLE_GPS">{t("devices.vehicleGps")}</option>
                             ) : (
                               <>
-                                <option value="FRIDGE">Fridge</option>
-                                <option value="GENERIC_APPLIANCE">Generic appliance</option>
+                                <option value="FRIDGE">{t("devices.fridge")}</option>
+                                <option value="GENERIC_APPLIANCE">
+                                  {t("devices.genericAppliance")}
+                                </option>
                               </>
                             )}
                           </select>
                         </label>
                         <label>
-                          Preset
+                          {t("devices.preset")}{" "}
                           <select
                             disabled={Boolean(setupProgress.current.simulationConfig)}
                             value={demoPreset}
@@ -471,32 +492,34 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                         {selectedPreset.detail}{" "}
                         {type === "VEHICLE"
                           ? "GPS coordinates, speed and course · City loop · 5 seconds · 30 minutes · 36 km/h. Adjust the saved configuration in Demo Tools."
-                          : "Expected metrics include active power, voltage, current, and accumulated energy."}
+                          : t(
+                              "devices.expectedMetricsIncludeActivePowerVoltageCurrentAndAccumulatedEnergy",
+                            )}
                       </div>
                       <label className="checkbox-row">
                         <input
                           type="checkbox"
                           checked={startDemoImmediately}
                           onChange={(event) => setStartDemoImmediately(event.target.checked)}
-                        />
-                        Start telemetry after creation
+                        />{" "}
+                        {t("devices.startTelemetryAfterCreation")}
                       </label>
                     </div>
                   ) : null}
 
                   <details className="assistant-advanced">
-                    <summary>Advanced</summary>
+                    <summary>{t("devices.advanced")}</summary>
                     <label>
-                      Telemetry source ID
+                      {t("devices.telemetrySourceId")}{" "}
                       <input
                         disabled={Boolean(setupProgress.current.dataSource)}
                         value={sourceId}
                         onChange={(event) => setSourceId(event.target.value)}
-                        placeholder="Auto-generated"
+                        placeholder={t("devices.autoGenerated")}
                       />
                     </label>
                     <label>
-                      Metadata JSON
+                      {t("devices.metadataJson")}{" "}
                       <textarea
                         disabled={Boolean(setupProgress.current.device)}
                         className="small-textarea"
@@ -512,31 +535,32 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                 <div className="wizard-panel wizard-review">
                   <dl>
                     <div>
-                      <dt>Device</dt>
+                      <dt>{t("devices.device")}</dt>
                       <dd>
-                        {name || "Unnamed device"} - {typeByCode.get(type) ?? formatEnum(type)}
+                        {name || t("devices.unnamedDevice")} -{" "}
+                        {typeByCode.get(type) ?? formatEnum(type)}
                       </dd>
                     </div>
                     <div>
-                      <dt>Location</dt>
+                      <dt>{t("devices.location")}</dt>
                       <dd>
                         {locationMode === "new"
                           ? newLocationName.trim()
-                          : locationById.get(selectedLocationId) || "No location selected"}
+                          : locationById.get(selectedLocationId) || t("devices.noLocationSelected")}
                       </dd>
                     </div>
                     <div>
-                      <dt>Telemetry</dt>
+                      <dt>{t("devices.telemetry")}</dt>
                       <dd>
                         {sourceMode === "SIMULATOR"
-                          ? `${selectedPreset.label} demo source`
+                          ? t("devices.valueDemoSource", { value0: selectedPreset.label })
                           : sourceMode === "MQTT"
                             ? "MQTT sensor"
-                            : "Smart plug/API"}
+                            : t("devices.smartPlugApi")}
                       </dd>
                     </div>
                     <div>
-                      <dt>Source ID</dt>
+                      <dt>{t("devices.sourceId")}</dt>
                       <dd>{sourceIdPreview}</dd>
                     </div>
                   </dl>

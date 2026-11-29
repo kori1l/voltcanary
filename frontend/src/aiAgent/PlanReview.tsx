@@ -1,3 +1,5 @@
+import i18n from "../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import { useActionConfirmation } from "../components/useActionConfirmation";
@@ -11,16 +13,7 @@ import { NativeTableCreationPreview, nativeTableDefinition } from "./NativeTable
 import { SourceMappingPreview, sourceMappingExample } from "./SourceMappingPreview";
 import { VehicleMonitoringPreview, monitoringReview } from "./VehicleMonitoringPreview";
 
-export function planMutates(plan: AgentPlan) {
-  return (
-    plan.confirmationRequired ||
-    plan.actions.some(
-      (action) =>
-        action.requiresConfirmation ||
-        /create|update|delete|save|rotate|start|stop|disable|enable/i.test(action.tool),
-    )
-  );
-}
+import { planMutates } from "./planPolicy";
 
 export function PlanReview({
   plan,
@@ -41,6 +34,7 @@ export function PlanReview({
   onBusyChange?: (busy: boolean) => void;
   onExecution?: (execution: ExecutePlanResponse) => void;
 }) {
+  const { t } = useTranslation();
   const confirmation = useActionConfirmation();
   const identity = useSyncExternalStore(
     subscribeSession,
@@ -136,13 +130,12 @@ export function PlanReview({
         !(reconcile && (nativeCreation || monitoring) && expired) &&
         !(conversational && dashboardCreation) &&
         (await confirmation.confirm({
-          title: "Confirm and execute plan",
+          title: t("aiAgent.confirmAndExecutePlan"),
           object: plan.summary,
           impact: plan.actions
             .map((action, index) => `${index + 1}. ${action.title}: ${action.description}`)
             .join("\n"),
-          dependencies:
-            "Only the reviewed version is executed. Current domain access is checked again.",
+          dependencies: t("aiAgent.onlyTheReviewedVersionIsExecutedCurrentDomainAccess"),
         })) === null
       )
         return;
@@ -162,7 +155,7 @@ export function PlanReview({
       }
     } catch (failure) {
       if (current.current === reviewed)
-        setError(failure instanceof Error ? failure.message : "Plan execution failed");
+        setError(failure instanceof Error ? failure.message : t("aiAgent.planExecutionFailed"));
     } finally {
       pending.current = false;
       if (current.current === reviewed) setBusy(false);
@@ -184,7 +177,7 @@ export function PlanReview({
       }
     } catch (failure) {
       if (current.current === reviewed)
-        setError(failure instanceof Error ? failure.message : "Task status unavailable");
+        setError(failure instanceof Error ? failure.message : t("aiAgent.taskStatusUnavailable"));
     } finally {
       pending.current = false;
       if (current.current === reviewed) setBusy(false);
@@ -192,7 +185,7 @@ export function PlanReview({
   }
 
   if (identity !== originalIdentity.current)
-    return <p role="alert">Session changed. Prepare the task again.</p>;
+    return <p role="alert">{t("aiAgent.sessionChangedPrepareTheTaskAgain")}</p>;
   return (
     <section className={`panel form-stack${conversational ? " assistant-review" : ""}`}>
       {confirmation.dialog}
@@ -201,12 +194,10 @@ export function PlanReview({
       {needsInput ? (
         <div role="status">
           {(plan.task && plan.task.status !== "READY" && plan.actions.length
-            ? [
-                "Показан последний подготовленный вариант. Незавершённые изменения ещё не выполнены.",
-              ]
+            ? [t("aiAgent.showingTheLastPreparedVersionPendingChangesHaveNotBeen")]
             : plan.questions?.length
               ? plan.questions
-              : [plan.explanation || "Уточните действие и необходимые параметры."]
+              : [plan.explanation || t("aiAgent.specifyTheActionAndRequiredParameters")]
           )
             .filter((question) => !conversational || question !== plan.explanation)
             .map((question) => (
@@ -216,15 +207,15 @@ export function PlanReview({
       ) : !conversational ? (
         <p>
           {mutating
-            ? "This plan changes objects. Review each step before execution."
-            : "Read-only plan."}
+            ? t("aiAgent.thisPlanChangesObjectsReviewEachStepBeforeExecution")
+            : t("aiAgent.readOnlyPlan")}
         </p>
       ) : null}
       {expired ? (
         <p role="status">
           {nativeCreation && canReconcile
-            ? "Review expired. Inspect the saved receipt to recover the existing outcome."
-            : "Plan expired. Prepare and review a new task."}
+            ? t("aiAgent.reviewExpiredInspectTheSavedReceiptToRecoverTheExisting")
+            : t("aiAgent.planExpiredPrepareAndReviewANewTask")}
         </p>
       ) : null}
       {plan.actions.map((action, index) => (
@@ -250,12 +241,14 @@ export function PlanReview({
             ) : null}
             {!conversational ? (
               <small>
-                {action.requiresConfirmation ? "Changes require review" : "Read-only action"}
+                {action.requiresConfirmation
+                  ? t("aiAgent.changesRequireReview")
+                  : t("aiAgent.readOnlyAction")}
               </small>
             ) : null}
             {!conversational ? (
               <details>
-                <summary>Technical parameters</summary>
+                <summary>{t("aiAgent.technicalParameters")}</summary>
                 <pre>{JSON.stringify(redactAssistantDetails(action.parameters), null, 2)}</pre>
               </details>
             ) : null}
@@ -278,25 +271,25 @@ export function PlanReview({
           onClick={() => void execute()}
         >
           {busy
-            ? "Executing..."
+            ? t("aiAgent.executing")
             : recorded
-              ? "Execution recorded"
+              ? t("aiAgent.executionRecorded")
               : needsInput
-                ? "Clarification required"
+                ? t("aiAgent.clarificationRequired")
                 : conversational && nativeCreation
-                  ? "Создать эту таблицу"
+                  ? t("aiAgent.createThisTable")
                   : conversational && dashboardCreation
                     ? plan.actions[0].tool === "UPDATE_DASHBOARD_DRAFT"
-                      ? "Обновить этот дашборд"
-                      : "Создать этот дашборд"
+                      ? t("aiAgent.updateThisDashboard")
+                      : t("aiAgent.createThisDashboard")
                     : mutating
-                      ? "Review and execute"
-                      : "Run read-only"}
+                      ? t("aiAgent.reviewAndExecute")
+                      : t("aiAgent.runReadOnly")}
         </button>
       ) : null}
       {plan.version !== undefined && (!conversational || recorded) ? (
         <button type="button" disabled={busy || clarifying} onClick={() => void refreshStatus()}>
-          {conversational ? "Проверить состояние задачи" : "Check task status"}
+          {conversational ? t("aiAgent.checkTaskStatus") : t("aiAgent.checkTaskStatus")}
         </button>
       ) : null}
       {canReconcile ? (
@@ -306,12 +299,12 @@ export function PlanReview({
           onClick={() => void execute(true)}
         >
           {plan.actions[0].tool === "APPLY_SOURCE_MAPPING"
-            ? "Проверить квитанцию маппинга"
+            ? t("aiAgent.checkMappingReceipt")
             : monitoring
-              ? "Inspect monitoring receipt"
+              ? t("aiAgent.inspectMonitoringReceipt")
               : expired && nativeCreation
-                ? "Inspect saved table receipt"
-                : "Reconcile creation"}
+                ? t("aiAgent.inspectSavedTableReceipt")
+                : t("aiAgent.reconcileCreation")}
         </button>
       ) : null}
       {error ? (
@@ -320,10 +313,12 @@ export function PlanReview({
         </p>
       ) : null}
       {execution ? (
-        <section aria-label="Plan execution">
-          <h3>Result: {execution.status}</h3>
+        <section aria-label={t("aiAgent.planExecution")}>
+          <h3>
+            <Trans i18nKey="aiAgent.result2" values={{ value0: execution.status }} />
+          </h3>
           {execution.status === "UNKNOWN" ? (
-            <p>The response is uncertain. Check task status before any further action.</p>
+            <p>{t("aiAgent.theResponseIsUncertainCheckTaskStatusBeforeAnyFurther")}</p>
           ) : null}
           {execution.actions.map((action) => (
             <article className="registry-row" key={action.actionId}>
@@ -337,7 +332,7 @@ export function PlanReview({
                 ) : null}
                 {action.error ? <p>{action.error}</p> : null}
                 {action.result?.setupStatus === "SOURCE_NOT_CONNECTED" ? (
-                  <p>Устройство создано. Источник данных ещё не подключён.</p>
+                  <p>{t("aiAgent.deviceCreatedADataSourceHasNotBeenConnectedYet")}</p>
                 ) : null}
                 {typeof action.result?.deviceId === "string" &&
                 ["WAITING_FOR_DATA", "TELEMETRY_READY"].includes(
@@ -350,16 +345,13 @@ export function PlanReview({
                   />
                 ) : null}
                 {action.result?.setupStatus === "PRIVATE_DRAFT" ? (
-                  <p>
-                    Личный черновик сохранён. Проверьте данные в обычном редакторе перед
-                    публикацией.
-                  </p>
+                  <p>{t("aiAgent.privateDraftSavedCheckTheDataInTheStandardEditor")}</p>
                 ) : null}
                 {typeof action.result?.route === "string" &&
                 action.result.route.startsWith("/") &&
                 !action.result.route.startsWith("//") ? (
                   <Link to={action.result.route} onClick={onOpen}>
-                    Open result
+                    {t("aiAgent.openResult")}
                   </Link>
                 ) : null}
                 {action.status === "SUCCESS" &&
@@ -371,7 +363,7 @@ export function PlanReview({
                       to={`/ai-agent?deviceId=${encodeURIComponent(action.result.deviceId)}&workflow=dashboard`}
                       onClick={onOpen}
                     >
-                      Подготовить отдельный дашборд
+                      {t("aiAgent.prepareASeparateDashboard")}
                     </Link>
                   </p>
                 ) : null}
@@ -381,7 +373,9 @@ export function PlanReview({
         </section>
       ) : null}
       <details>
-        <summary>{conversational ? "Подробности задачи" : "Advanced diagnostics"}</summary>
+        <summary>
+          {conversational ? t("aiAgent.taskDetails") : t("aiAgent.advancedDiagnostics")}
+        </summary>
         {plan.safetyNotes.map((note) => (
           <p key={note}>{note}</p>
         ))}
@@ -394,13 +388,30 @@ export function PlanReview({
             ))
           : null}
         <p>
-          Provider: {plan.providerName ?? plan.providerType ?? "Unavailable"}. Fallback:{" "}
-          {plan.fallbackUsed === undefined ? "Unknown" : plan.fallbackUsed ? "Used" : "Not used"}.
+          <Trans
+            i18nKey="aiAgent.providerFallback"
+            values={{
+              value0: plan.providerName ?? plan.providerType ?? t("aiAgent.unavailable"),
+              value1:
+                plan.fallbackUsed === undefined
+                  ? t("aiAgent.unknown")
+                  : plan.fallbackUsed
+                    ? t("aiAgent.used")
+                    : t("aiAgent.notUsed"),
+            }}
+          />
         </p>
         {plan.version !== undefined ? (
           <p>
-            Version {plan.version}. Expires{" "}
-            {plan.expiresAt ? new Date(plan.expiresAt).toLocaleString() : "Unknown"}.
+            <Trans
+              i18nKey="aiAgent.versionExpires"
+              values={{
+                value0: plan.version,
+                value1: plan.expiresAt
+                  ? new Date(plan.expiresAt).toLocaleString(i18n.resolvedLanguage)
+                  : t("aiAgent.unknown"),
+              }}
+            />
           </p>
         ) : null}
       </details>

@@ -10,6 +10,7 @@ import com.voltcanary.aiagent.llm.*;
 import com.voltcanary.aiagent.model.*;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,10 @@ class DashboardIntentFixtureTest {
         );
         var fields = Map.<String, Object>of(
             "name",
-            "Обзор",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardIntentFixtureTest.sample1"
+            ),
             "templateRef",
             "new-template",
             "templateVersion",
@@ -61,11 +65,18 @@ class DashboardIntentFixtureTest {
             true,
             fields
         );
-        String original = "Создай «Обзор» по шаблону My devices";
+        String original = LanguageFixtures.text(
+            "ai-agent-service-ru-fixtures",
+            "DashboardIntentFixtureTest.sample2"
+        );
         var plan = new AgentPlan(
             UUID.randomUUID(),
             user,
-            original + "\nУточнение: используй шаблон Refrigeration",
+            original +
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardIntentFixtureTest.sample3"
+                ),
             "Review",
             "Review",
             List.of(),
@@ -79,14 +90,25 @@ class DashboardIntentFixtureTest {
         var compiler = new DashboardCreationCompiler(properties, builder, mapper);
         var context = new AuthorizedPlanningContext.Prepared(
             new AuthorizedPlanningContext.Scope(user, UUID.randomUUID()),
-            Map.of("clarificationAnswers", List.of("используй шаблон Refrigeration")),
+            Map.of(
+                "clarificationAnswers",
+                List.of(
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardIntentFixtureTest.sample4"
+                    )
+                )
+            ),
             refs
         );
         server
             .expect(requestTo("http://dashboards/dashboard-templates/refrigeration/prepare"))
             .andRespond(
                 withSuccess(
-                    "{\"status\":\"READY\",\"digest\":\"new\",\"definition\":{\"name\":\"Обзор\",\"defaultContext\":{\"time\":{\"preset\":\"LAST_24_HOURS\"}},\"widgets\":[]},\"devices\":[]}",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardIntentFixtureTest.sample5"
+                    ),
                     MediaType.APPLICATION_JSON
                 )
             );
@@ -94,7 +116,15 @@ class DashboardIntentFixtureTest {
         server.verify();
         var nameOnly = new AuthorizedPlanningContext.Prepared(
             context.scope(),
-            Map.of("clarificationAnswers", List.of("Название")),
+            Map.of(
+                "clarificationAnswers",
+                List.of(
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardIntentFixtureTest.sample6"
+                    )
+                )
+            ),
             refs
         );
         assertThat(compiler.compile(plan, nameOnly, true, "Bearer current").actions()).isEmpty();
@@ -165,7 +195,10 @@ class DashboardIntentFixtureTest {
                 ? row.path("expected").path("name").asText()
                 : quotedName.find()
                   ? quotedName.group(1)
-                  : "Неуказанное";
+                  : LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardIntentFixtureTest.sample7"
+                    );
             var fields = Map.<String, Object>of(
                 "name",
                 name,
@@ -263,7 +296,10 @@ class DashboardIntentFixtureTest {
         var plan = new AgentPlan(
             UUID.randomUUID(),
             user,
-            "Создай дашборд «Обзор»",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardIntentFixtureTest.sample8"
+            ),
             "Review",
             "Review",
             List.of(),
@@ -274,7 +310,15 @@ class DashboardIntentFixtureTest {
                     "Create",
                     "Review",
                     true,
-                    Map.of("name", "Обзор", "definition", Map.of("widgets", List.of()))
+                    Map.of(
+                        "name",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "DashboardIntentFixtureTest.sample9"
+                        ),
+                        "definition",
+                        Map.of("widgets", List.of())
+                    )
                 )
             ),
             Instant.now()

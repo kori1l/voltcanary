@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 const PREFIX = "voltcanary.refresh-lock.";
 const LEASE_MS = 60_000;
 type Ticket = { choosing: boolean; ticket: number; expires: number };
@@ -45,11 +46,11 @@ export async function withSessionRefreshLock<T>(operation: () => Promise<T>): Pr
           (item.choosing || item.ticket < ticket || (item.ticket === ticket && other < key)),
       )
     ) {
-      if (Date.now() >= deadline) throw new Error("Session renewal coordination timed out");
+      if (Date.now() >= deadline) throw new Error(t("api.sessionRenewalCoordinationTimedOut"));
       await new Promise((resolve) => setTimeout(resolve, 15));
     }
     const own = tickets().find(([id]) => id === key);
-    if (!own) throw new Error("Session renewal coordination expired");
+    if (!own) throw new Error(t("api.sessionRenewalCoordinationExpired"));
     heartbeat = setInterval(
       () => write({ choosing: false, ticket, expires: Date.now() + LEASE_MS }),
       5_000,

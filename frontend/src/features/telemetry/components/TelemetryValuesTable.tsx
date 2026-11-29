@@ -1,3 +1,5 @@
+import i18n from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { sessionIdentityRevision, subscribeSession } from "../../../api/client";
 import { SectionFeedback } from "../../../components/SectionFeedback";
@@ -19,6 +21,7 @@ export function TelemetryValuesTable({
   unit: string;
   range: { from: string; to: string };
 }) {
+  const { t } = useTranslation();
   const actor = useSyncExternalStore(subscribeSession, sessionIdentityRevision);
   const scope = JSON.stringify([actor, deviceId, metric, range.from, range.to]);
   const [position, setPosition] = useState({
@@ -63,7 +66,7 @@ export function TelemetryValuesTable({
               Date.parse(point.timestamp) > Date.parse(range.to),
           )
         )
-          throw new Error("Raw values unavailable: invalid response");
+          throw new Error(t("features.rawValuesUnavailableInvalidResponse"));
         if (
           page.nextCursor &&
           (!Number.isFinite(Date.parse(page.nextCursor)) ||
@@ -71,7 +74,7 @@ export function TelemetryValuesTable({
             Date.parse(page.nextCursor) > Date.parse(range.to) ||
             (cursor.timestamp === page.nextCursor && cursor.sourceId === page.nextCursorSourceId))
         )
-          throw new Error("Raw values continuation did not advance");
+          throw new Error(t("features.rawValuesContinuationDidNotAdvance"));
         return page;
       },
       (page) => !page.points.length,
@@ -91,28 +94,33 @@ export function TelemetryValuesTable({
     });
   }
   return (
-    <section aria-label="Raw measurement values">
-      <h3>Raw measurement values</h3>
+    <section aria-label={t("features.rawMeasurementValues")}>
+      <h3>{t("features.rawMeasurementValues")}</h3>
       {!current.open ? (
         <button
           className="ghost-button"
           type="button"
           onClick={() => setPosition({ ...current, open: true })}
         >
-          Inspect raw values
+          {t("features.inspectRawValues")}
         </button>
       ) : (
         <>
           <p>
-            Page {current.index + 1} · {page?.points.length ?? 0} loaded · Total unknown. Values
-            retain {unit || "unspecified unit"}; timestamps are UTC and local (
-            {Intl.DateTimeFormat().resolvedOptions().timeZone}). Each page is read separately;
-            concurrent ingestion can change later pages.
+            <Trans
+              i18nKey="features.pageLoadedTotalUnknownValuesRetainTimestampsAreUtc"
+              values={{
+                value0: current.index + 1,
+                value1: page?.points.length ?? 0,
+                value2: unit || "unspecified unit",
+                value3: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              }}
+            />
           </p>
           <SectionFeedback
             resource={resource}
-            label="raw measurement values"
-            emptyMessage="No raw measurements in this interval."
+            label={t("features.rawMeasurementValues2")}
+            emptyMessage={t("features.noRawMeasurementsInThisInterval")}
             onRetry={() => setAttempt((value) => value + 1)}
           />
           {page ? (
@@ -121,17 +129,21 @@ export function TelemetryValuesTable({
                 className="telemetry-values-table"
                 tabIndex={0}
                 role="region"
-                aria-label="Recorded measurement table"
+                aria-label={t("features.recordedMeasurementTable")}
               >
                 <table>
-                  <caption>{metric} recorded measurements</caption>
+                  <caption>
+                    {metric} {t("features.recordedMeasurements")}
+                  </caption>
                   <thead>
                     <tr>
-                      <th scope="col">UTC timestamp</th>
-                      <th scope="col">Local timestamp</th>
-                      <th scope="col">Value ({unit})</th>
-                      <th scope="col">Source</th>
-                      <th scope="col">Quality</th>
+                      <th scope="col">{t("features.utcTimestamp")}</th>
+                      <th scope="col">{t("features.localTimestamp")}</th>
+                      <th scope="col">
+                        <Trans i18nKey="features.value4" values={{ value0: unit }} />
+                      </th>
+                      <th scope="col">{t("devices.source")}</th>
+                      <th scope="col">{t("features.quality3")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -140,10 +152,10 @@ export function TelemetryValuesTable({
                         <td>
                           <time dateTime={point.timestamp}>{point.timestamp}</time>
                         </td>
-                        <td>{new Date(point.timestamp).toLocaleString()}</td>
+                        <td>{new Date(point.timestamp).toLocaleString(i18n.resolvedLanguage)}</td>
                         <td>{formatMetricValue(point.value, unit)}</td>
-                        <td>{point.sourceId ?? "Unknown"}</td>
-                        <td>{point.quality ?? "Unknown"}</td>
+                        <td>{point.sourceId ?? t("aiAgent.unknown")}</td>
+                        <td>{point.quality ?? t("aiAgent.unknown")}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -162,7 +174,7 @@ export function TelemetryValuesTable({
                   URL.revokeObjectURL(url);
                 }}
               >
-                Download this values page
+                {t("features.downloadThisValuesPage")}
               </button>
             </>
           ) : null}
@@ -173,7 +185,7 @@ export function TelemetryValuesTable({
               disabled={!current.index || resource.refreshing}
               onClick={() => setPosition({ ...current, index: current.index - 1 })}
             >
-              Previous values page
+              {t("features.previousValuesPage")}
             </button>
             <button
               type="button"
@@ -181,7 +193,7 @@ export function TelemetryValuesTable({
               disabled={!page?.nextCursor || resource.refreshing || resource.status === "stale"}
               onClick={next}
             >
-              Next values page
+              {t("features.nextValuesPage")}
             </button>
           </div>
         </>

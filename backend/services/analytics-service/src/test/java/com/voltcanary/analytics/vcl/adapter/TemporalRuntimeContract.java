@@ -12,27 +12,14 @@ import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 abstract class TemporalRuntimeContract {
 
     abstract DataSource source();
 
     static void migrate(DataSource source) throws Exception {
-        var scripts = new PathMatchingResourcePatternResolver().getResources(
-            "classpath:db/migration/V*.sql"
-        );
-        var migrations = new ResourceDatabasePopulator();
-        java.util.Arrays.stream(scripts)
-            .filter(resource -> {
-                int version = Integer.parseInt(resource.getFilename().substring(1, 4));
-                return version >= 34 && version <= 53;
-            })
-            .sorted(java.util.Comparator.comparing(resource -> resource.getFilename()))
-            .forEach(migrations::addScript);
-        migrations.execute(source);
+        com.voltcanary.common.test.OwnerMigrationChain.apply(source, "vcl_");
     }
 
     private record Fixture(

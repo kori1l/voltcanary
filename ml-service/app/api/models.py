@@ -1,11 +1,13 @@
-from fastapi import APIRouter
+from typing import Annotated
 
+from fastapi import APIRouter, Depends
+
+from app.runtime import MlRuntime, runtime_for
 from app.schemas.model import ModelSummary
-from app.services.model_registry_service import model_registry_service
 
 router = APIRouter(tags=["models"])
 
 
 @router.get("/models")
-def list_models() -> list[ModelSummary]:
-    return model_registry_service.list_models()
+def list_models(runtime: Annotated[MlRuntime, Depends(runtime_for)]) -> list[ModelSummary]:
+    return runtime.registry.list_models()

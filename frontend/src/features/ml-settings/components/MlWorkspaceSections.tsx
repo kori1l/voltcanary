@@ -1,16 +1,58 @@
+import { t } from "../../../i18n";
+import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import { Tabs, type TabItem } from "../../../components/Tabs";
 export type MlSection =
   "settings" | "datasets" | "import" | "labels" | "training" | "models" | "policies" | "monitoring";
 const items: TabItem<MlSection>[] = [
-  { value: "settings", label: "Prediction policy" },
-  { value: "datasets", label: "Datasets" },
-  { value: "import", label: "Import" },
-  { value: "labels", label: "Labels" },
-  { value: "training", label: "Training" },
-  { value: "models", label: "Models" },
-  { value: "policies", label: "Policies" },
-  { value: "monitoring", label: "Monitoring" },
+  {
+    value: "settings",
+    get label() {
+      return t("features.predictionPolicy");
+    },
+  },
+  {
+    value: "datasets",
+    get label() {
+      return t("features.datasets");
+    },
+  },
+  {
+    value: "import",
+    get label() {
+      return t("features.import");
+    },
+  },
+  {
+    value: "labels",
+    get label() {
+      return t("features.labels");
+    },
+  },
+  {
+    value: "training",
+    get label() {
+      return t("features.training");
+    },
+  },
+  {
+    value: "models",
+    get label() {
+      return t("features.models");
+    },
+  },
+  {
+    value: "policies",
+    get label() {
+      return t("features.policies");
+    },
+  },
+  {
+    value: "monitoring",
+    get label() {
+      return t("features.monitoring");
+    },
+  },
 ];
 const id = "ml-workspace-sections";
 export function MlSectionPicker({
@@ -20,9 +62,10 @@ export function MlSectionPicker({
   value: MlSection;
   onChange: (value: MlSection) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <label className="ml-section-picker">
-      ML section
+      {t("features.mlSection")}{" "}
       <select
         value={value}
         aria-controls={`${id}-panel-${value}`}
@@ -46,8 +89,15 @@ export function MlWorkspaceSections({
   onChange: (value: MlSection) => void;
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
   return (
-    <Tabs id={id} label="ML workflow tabs" items={items} value={value} onChange={onChange}>
+    <Tabs
+      id={id}
+      label={t("features.mlWorkflowTabs")}
+      items={items}
+      value={value}
+      onChange={onChange}
+    >
       {children}
     </Tabs>
   );

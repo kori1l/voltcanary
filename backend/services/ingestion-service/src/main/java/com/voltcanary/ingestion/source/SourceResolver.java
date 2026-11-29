@@ -118,7 +118,7 @@ public class SourceResolver {
     ) {
         if (registry == null) return java.util.Optional.empty();
         var source = tokenPrefix ? registry.tokenPrefix(identity) : registry.externalId(identity);
-        source.ifPresent(item -> cache.put(item, 0L));
+        source.ifPresent(item -> cache.put(item, item.configVersion()));
         return tokenPrefix ? cache.getByTokenPrefix(identity) : cache.getByExternalId(identity);
     }
 

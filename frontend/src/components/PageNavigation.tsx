@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 export function PageNavigation({
   offset,
   size,
@@ -15,19 +16,26 @@ export function PageNavigation({
   onChange: (offset: number) => void;
   total?: number;
 }) {
+  const { t } = useTranslation();
   return (
-    <nav aria-label="Record pages" className="action-row">
+    <nav aria-label={t("components.recordPages")} className="action-row">
       <button
         type="button"
         className="ghost-button"
         disabled={offset === 0 || loading}
         onClick={() => onChange(Math.max(0, offset - size))}
       >
-        Previous page
+        {t("components.previousPage")}
       </button>
       <span role="status">
-        Page {Math.floor(offset / size) + 1} · {loaded} loaded ·{" "}
-        {total === undefined ? "Total unknown" : `${total} total`}
+        <Trans
+          i18nKey="components.pageLoaded"
+          values={{
+            value0: Math.floor(offset / size) + 1,
+            value1: loaded,
+            value2: total === undefined ? t("components.totalUnknown") : `${total} total`,
+          }}
+        />
       </span>
       <button
         type="button"
@@ -35,7 +43,7 @@ export function PageNavigation({
         disabled={!hasMore || loading}
         onClick={() => onChange(offset + size)}
       >
-        Next page
+        {t("components.nextPage")}
       </button>
     </nav>
   );

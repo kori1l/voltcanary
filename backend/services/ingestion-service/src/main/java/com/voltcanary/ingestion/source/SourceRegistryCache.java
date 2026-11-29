@@ -15,15 +15,15 @@ public class SourceRegistryCache {
     private final Map<String, Entry> byExternalId = new ConcurrentHashMap<>();
     private final Map<UUID, Entry> byDataSourceId = new ConcurrentHashMap<>();
 
-    public Optional<InternalDataSourceResponse> getByTokenPrefix(String tokenPrefix) {
+    public synchronized Optional<InternalDataSourceResponse> getByTokenPrefix(String tokenPrefix) {
         return Optional.ofNullable(byTokenPrefix.get(tokenPrefix)).map(Entry::source);
     }
 
-    public Optional<InternalDataSourceResponse> getByExternalId(String externalId) {
+    public synchronized Optional<InternalDataSourceResponse> getByExternalId(String externalId) {
         return Optional.ofNullable(byExternalId.get(externalId)).map(Entry::source);
     }
 
-    public Optional<InternalDataSourceResponse> getByDataSourceId(UUID dataSourceId) {
+    public synchronized Optional<InternalDataSourceResponse> getByDataSourceId(UUID dataSourceId) {
         return Optional.ofNullable(byDataSourceId.get(dataSourceId)).map(Entry::source);
     }
 
@@ -42,7 +42,7 @@ public class SourceRegistryCache {
         put(toSource(event), event.configVersion());
     }
 
-    public void put(InternalDataSourceResponse source, long configVersion) {
+    public synchronized void put(InternalDataSourceResponse source, long configVersion) {
         if (source == null || source.dataSourceId() == null) {
             return;
         }
@@ -59,13 +59,13 @@ public class SourceRegistryCache {
         }
     }
 
-    public void evictByTokenPrefix(String tokenPrefix) {
+    public synchronized void evictByTokenPrefix(String tokenPrefix) {
         getByTokenPrefix(tokenPrefix)
             .map(InternalDataSourceResponse::dataSourceId)
             .ifPresent(this::remove);
     }
 
-    public void remove(UUID dataSourceId) {
+    public synchronized void remove(UUID dataSourceId) {
         Entry previous = byDataSourceId.remove(dataSourceId);
         if (previous == null) {
             return;
@@ -108,7 +108,8 @@ public class SourceRegistryCache {
             event.status(),
             event.tokenPrefix(),
             event.tokenHash(),
-            event.mapping()
+            event.mapping(),
+            event.configVersion()
         );
     }
 

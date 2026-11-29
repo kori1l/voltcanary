@@ -1,0 +1,184 @@
+/* Direct manipulation is explicit in Edit; View retains clean panel defaults. */
+.dashboard-edit-grid {
+  position: relative;
+  background-image:
+    linear-gradient(to right, #2563eb18 1px, transparent 1px),
+    linear-gradient(to bottom, #2563eb18 1px, transparent 1px);
+  border: 1px dashed #2563eb40;
+  border-radius: 8px;
+  margin: 10px 0;
+  background-color: #f4f7fc;
+}
+.dashboard-grid-guidance {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 4px 0;
+}
+.dashboard-edit-grid .dashboard-widget {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: visible;
+}
+.dashboard-edit-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted, #f8fafc);
+  border-radius: 8px 8px 0 0;
+}
+.dashboard-grid-drag-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.dashboard-grid-drag-header:active {
+  cursor: grabbing;
+}
+.dashboard-grid-drag-header h3 {
+  margin: 0;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dashboard-edit-card-heading .dashboard-widget-tools {
+  position: static;
+  opacity: 1;
+  margin: 0;
+  max-width: none;
+  padding: 0;
+  flex: none;
+}
+.dashboard-edit-card-heading .dashboard-widget-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  min-height: 28px;
+}
+.dashboard-edit-card-heading .dashboard-widget-tools details summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+.dashboard-edit-card-heading .dashboard-widget-tools details[open] {
+  position: absolute;
+  top: 36px;
+  right: 8px;
+}
+.dashboard-edit-grid .dashboard-widget-content {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 12px;
+  overflow: auto;
+}
+.dashboard-edit-grid .dashboard-series {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.dashboard-edit-grid .dashboard-series .chart-wrap {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+.dashboard-edit-grid .dashboard-series svg {
+  height: 100%;
+  min-height: 0;
+}
+.dashboard-edit-grid .dashboard-panel-info-button {
+  right: 12px;
+  top: 44px;
+}
+.dashboard-edit-grid .react-resizable-handle {
+  z-index: 5;
+  opacity: 1;
+}
+.dashboard-edit-grid .react-resizable-handle-se {
+  width: 24px;
+  height: 24px;
+  background: transparent;
+}
+.dashboard-edit-grid .react-resizable-handle-se:after {
+  border-color: #2563eb;
+  width: 10px;
+  height: 10px;
+  right: 6px;
+  bottom: 6px;
+}
+.dashboard-edit-grid .react-resizable-handle-e {
+  width: 10px;
+  right: 0;
+  cursor: ew-resize;
+  background: #2563eb08;
+}
+.dashboard-edit-grid .react-resizable-handle-s {
+  height: 10px;
+  bottom: 0;
+  cursor: ns-resize;
+  background: #2563eb08;
+}
+.dashboard-edit-grid .react-grid-placeholder {
+  background: #2563eb;
+  opacity: 0.16;
+  border: 2px dashed #2563eb;
+  border-radius: 8px;
+}
+.dashboard-edit-grid .react-draggable-dragging {
+  z-index: 10;
+  box-shadow: 0 12px 28px #0f172a30;
+  cursor: grabbing;
+}
+.dashboard-editor-actions button,
+.dashboard-header-links > a,
+.dashboard-header-links > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dashboard-config fieldset[hidden] {
+  display: none !important;
+}
+.dashboard-config-sections {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+  position: sticky;
+  top: 0;
+  background: var(--surface, #fff);
+  z-index: 2;
+}
+.dashboard-config-sections button {
+  flex: 1;
+  font-size: 12px;
+  padding: 8px 5px;
+}
+.dashboard-config-sections button[aria-pressed="true"] {
+  background: #e8efff;
+  color: #1d4ed8;
+  border-color: #93b4ff;
+}
+@media (max-width: 767px) {
+  .dashboard-grid-guidance {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .dashboard-grid-drag-header h3 {
+    font-size: 11px;
+  }
+}

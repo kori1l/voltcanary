@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { previewRuleSession, previewRuleWindow, type RuleCompilation } from "./configurableRuleApi";
 
@@ -19,6 +20,7 @@ export function ConfigurableRuleWindowPreview({
   circles?: string[];
   kind: "window" | "session";
 }) {
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<PreviewResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +71,8 @@ export function ConfigurableRuleWindowPreview({
     }
   }
 
-  const title = kind === "session" ? "Rule session dry run" : "Rule window dry run";
+  const title =
+    kind === "session" ? t("features.ruleSessionDryRun") : t("features.ruleWindowDryRun");
   const verdict = result?.kind === "window" ? result.response.result : result?.response;
   return (
     <section aria-label={title}>
@@ -82,9 +85,9 @@ export function ConfigurableRuleWindowPreview({
         }}
       >
         <fieldset className="form-stack" disabled={busy}>
-          <legend>Evaluation window</legend>
+          <legend>{t("features.evaluationWindow")}</legend>
           <label>
-            Rule node
+            {t("features.ruleNode")}{" "}
             <select value={node} onChange={(event) => setNode(event.target.value)}>
               {nodes.map(({ id }) => (
                 <option key={id}>{id}</option>
@@ -92,32 +95,32 @@ export function ConfigurableRuleWindowPreview({
             </select>
           </label>
           <label>
-            Subject (VCL literal)
-            <input name="subject" required placeholder='{"type":"TEXT","value":"asset-1"}' />
+            {t("features.subjectVclLiteral")}
+            <input name="subject" required placeholder={t("features.typeTextValueAsset1")} />
           </label>
           <label>
-            From (ISO timestamp)
+            {t("features.fromIsoTimestamp")}
             <input name="from" required />
           </label>
           <label>
-            Until (ISO timestamp)
+            {t("features.untilIsoTimestamp")}
             <input name="until" required />
           </label>
           {kind === "session" ? (
             <>
               <label>
-                Occurrence (VCL literal)
+                {t("features.occurrenceVclLiteral")}
                 <input name="occurrence" required />
               </label>
               <label>
-                Coverage proof ID (optional)
+                {t("features.coverageProofIdOptional")}
                 <input name="proof" />
               </label>
               {zone ? (
                 <label>
-                  Reviewed circle
+                  {t("features.reviewedCircle")}{" "}
                   <select name="circle" required defaultValue="">
-                    <option value="">Select circle</option>
+                    <option value="">{t("features.selectCircle")}</option>
                     {circles?.map((id) => (
                       <option key={id}>{id}</option>
                     ))}
@@ -127,11 +130,11 @@ export function ConfigurableRuleWindowPreview({
             </>
           ) : null}
           <button type="submit" className="primary-button" disabled={zone && !circles?.length}>
-            Run preview
+            {t("features.runPreview")}
           </button>
         </fieldset>
       </form>
-      {busy ? <p role="status">Evaluating recorded observations…</p> : null}
+      {busy ? <p role="status">{t("features.evaluatingRecordedObservations")}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {result && verdict ? (
         <div role="status">
@@ -140,12 +143,22 @@ export function ConfigurableRuleWindowPreview({
             {verdict.reason ? ` · ${verdict.reason}` : ""}
           </p>
           {verdict.literal == null ? null : <pre>{JSON.stringify(verdict.literal, null, 2)}</pre>}
-          <p>Evidence references: {verdict.evidence.length}</p>
+          <p>
+            <Trans
+              i18nKey="features.evidenceReferences2"
+              values={{ value0: verdict.evidence.length }}
+            />
+          </p>
           <details>
-            <summary>Evidence details</summary>
+            <summary>{t("features.evidenceDetails")}</summary>
             {result.kind === "window" ? (
               <>
-                <p>Source cut digest: {result.response.sourceCutDigest}</p>
+                <p>
+                  <Trans
+                    i18nKey="features.sourceCutDigest2"
+                    values={{ value0: result.response.sourceCutDigest }}
+                  />
+                </p>
                 {Object.entries(result.response.result.referenceManifestDigests).map(
                   ([name, digest]) => (
                     <p key={name}>
@@ -172,29 +185,36 @@ export function ConfigurableRuleWindowPreview({
 }
 
 function SessionEvidence({ session }: { session: Awaited<ReturnType<typeof previewRuleSession>> }) {
+  const { t } = useTranslation();
   return (
     <dl>
       {session.sessionWindow ? (
         <>
-          <dt>Session window</dt>
+          <dt>{t("features.sessionWindow")}</dt>
           <dd>
-            {session.sessionWindow.startInclusive} to {session.sessionWindow.endExclusive}
+            <Trans
+              i18nKey="features.to3"
+              values={{
+                value0: session.sessionWindow.startInclusive,
+                value1: session.sessionWindow.endExclusive,
+              }}
+            />
           </dd>
         </>
       ) : null}
-      <dt>Entry observation</dt>
-      <dd>{session.entry ?? "Unavailable"}</dd>
-      <dt>Exit observation</dt>
-      <dd>{session.exit ?? "Unavailable"}</dd>
-      <dt>First witness</dt>
-      <dd>{session.firstWitness ?? "Unavailable"}</dd>
-      <dt>Last witness</dt>
-      <dd>{session.lastWitness ?? "Unavailable"}</dd>
-      <dt>Position witnesses</dt>
-      <dd>{session.positionWitnesses.join(", ") || "None"}</dd>
-      <dt>Coverage digest</dt>
-      <dd>{session.coverageDigest ?? "Unavailable"}</dd>
-      <dt>Observation checkpoint</dt>
+      <dt>{t("features.entryObservation")}</dt>
+      <dd>{session.entry ?? t("aiAgent.unavailable")}</dd>
+      <dt>{t("features.exitObservation")}</dt>
+      <dd>{session.exit ?? t("aiAgent.unavailable")}</dd>
+      <dt>{t("features.firstWitness")}</dt>
+      <dd>{session.firstWitness ?? t("aiAgent.unavailable")}</dd>
+      <dt>{t("features.lastWitness")}</dt>
+      <dd>{session.lastWitness ?? t("aiAgent.unavailable")}</dd>
+      <dt>{t("features.positionWitnesses")}</dt>
+      <dd>{session.positionWitnesses.join(", ") || t("features.none")}</dd>
+      <dt>{t("features.coverageDigest")}</dt>
+      <dd>{session.coverageDigest ?? t("aiAgent.unavailable")}</dd>
+      <dt>{t("features.observationCheckpoint")}</dt>
       <dd>{session.checkpoint}</dd>
     </dl>
   );

@@ -2,6 +2,8 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.i18n.AssistantLanguage;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -150,26 +152,16 @@ public final class DashboardSkillGuide {
                 example(
                     mapper,
                     intent,
-                    "Создай «Поездка» с текущей скоростью. Available dataRef: speed_ref.",
-                    """
-                    [{"op":"rename_dashboard","id":"name","name":"Поездка"},
-                     {"op":"show_current","id":"speed","dataRef":"speed_ref"}]
-                    """
+                    AssistantLanguage.PROMPT_CURRENT_SPEED_REQUEST.value(),
+                    AssistantLanguage.PROMPT_CURRENT_SPEED_RESPONSE.value()
                 )
             );
             result.add(
                 example(
                     mapper,
                     intent,
-                    "Создай «Маршрут»: карту и график скорости, карточку скорости поставь сверху. Available dataRef: position_ref, speed_ref.",
-                    """
-                    [{"op":"rename_dashboard","id":"name","name":"Маршрут"},
-                     {"op":"show_map","id":"map","dataRef":"position_ref"},
-                     {"op":"show_history","id":"history","dataRef":"speed_ref","view":"line","period":null},
-                     {"op":"show_current","id":"speed","dataRef":"speed_ref"},
-                     {"op":"rename_widget","id":"title","target":"@speed","title":"Скорость сейчас"},
-                     {"op":"place_widgets","id":"top","targets":["@speed"],"position":"TOP","anchor":null}]
-                    """
+                    AssistantLanguage.PROMPT_ROUTE_REQUEST.value(),
+                    AssistantLanguage.PROMPT_ROUTE_RESPONSE.value()
                 )
             );
         } else {
@@ -177,10 +169,8 @@ public final class DashboardSkillGuide {
                 example(
                     mapper,
                     intent,
-                    "Назови «Поездка домой», остальное сохрани.",
-                    """
-                    [{"op":"rename_dashboard","id":"name","name":"Поездка домой"}]
-                    """
+                    AssistantLanguage.PROMPT_RENAME_REQUEST.value(),
+                    AssistantLanguage.PROMPT_RENAME_RESPONSE.value()
                 )
             );
             result.add(
@@ -211,7 +201,10 @@ public final class DashboardSkillGuide {
                 .put("version", "assistant-v2")
                 .put("kind", "step.response")
                 .put("outcome", "PREPARED")
-                .put("explanation", "Подготовлен вариант для проверки.");
+                .put(
+                    "explanation",
+                    AssistantMessages.A_VERSION_HAS_BEEN_PREPARED_FOR_REVIEW.text()
+                );
             var payload = response
                 .putObject("command")
                 .put("schemaId", intent + ":command:2")

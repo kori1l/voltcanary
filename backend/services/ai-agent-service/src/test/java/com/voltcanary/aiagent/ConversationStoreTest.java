@@ -17,6 +17,7 @@ import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.DashboardTaskConversation;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -82,7 +83,10 @@ class ConversationStoreTest {
     void restartAndPaginationPreserveIdsOrderSelectionAndFailure() {
         UUID id = UUID.randomUUID();
         store.create(owner, id);
-        var request = request(0, "Создай bus22");
+        var request = request(
+            0,
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "ConversationStoreTest.sample1")
+        );
         assertThat(store.begin(owner, id, request, "hash").claimed()).isTrue();
         store.finish(owner, id, request.requestId(), null, null, "Provider unavailable", "FAILED");
         var first = store.messages(owner, id, 0, 1);
@@ -397,7 +401,10 @@ class ConversationStoreTest {
         UUID device = UUID.randomUUID(),
             source = UUID.randomUUID(),
             plan = UUID.randomUUID();
-        var request = request(0, "Создай bus22");
+        var request = request(
+            0,
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "ConversationStoreTest.sample2")
+        );
         store.begin(owner, id, request, "hash");
         store.finish(owner, id, request.requestId(), plan, null, "Review", "COMPLETED");
         var mapper = JsonMapper.builder().findAndAddModules().build();

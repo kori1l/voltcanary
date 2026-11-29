@@ -26,7 +26,9 @@ it("serializes independent contenders when Web Locks are unavailable", async () 
   release();
   await Promise.all([first, second]);
   expect(order).toEqual(["first", "second"]);
-  expect(localStorage.length).toBe(0);
+  expect(
+    Object.keys(localStorage).filter((key) => key.startsWith("voltcanary.refresh-lock.")),
+  ).toEqual([]);
 });
 
 it("releases a failed operation and ignores an expired crashed contender", async () => {

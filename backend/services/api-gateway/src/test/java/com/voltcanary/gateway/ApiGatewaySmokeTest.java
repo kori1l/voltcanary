@@ -102,7 +102,8 @@ class ApiGatewaySmokeTest {
             .expectHeader()
             .valueEquals("Cache-Control", "no-store")
             .expectHeader()
-            .doesNotExist("Content-Encoding");
+            .doesNotExist("Content-Encoding")
+            .expectBody(Void.class);
     }
 
     @Test
@@ -110,12 +111,24 @@ class ApiGatewaySmokeTest {
 
     @Test
     void healthEndpointReturns200() {
-        webTestClient.get().uri("/actuator/health").exchange().expectStatus().isOk();
+        webTestClient
+            .get()
+            .uri("/actuator/health")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(Void.class);
     }
 
     @Test
     void internalPingReturns200() {
-        webTestClient.get().uri("/internal/ping").exchange().expectStatus().isOk();
+        webTestClient
+            .get()
+            .uri("/internal/ping")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(Void.class);
     }
 
     @Test
@@ -127,7 +140,8 @@ class ApiGatewaySmokeTest {
             .expectStatus()
             .isEqualTo(405)
             .expectHeader()
-            .exists("X-Correlation-Id");
+            .exists("X-Correlation-Id")
+            .expectBody(Void.class);
     }
 
     @Test
@@ -139,7 +153,8 @@ class ApiGatewaySmokeTest {
             .expectStatus()
             .isEqualTo(405)
             .expectHeader()
-            .exists("X-Correlation-Id");
+            .exists("X-Correlation-Id")
+            .expectBody(Void.class);
     }
 
     @Test
@@ -151,18 +166,26 @@ class ApiGatewaySmokeTest {
             .expectStatus()
             .isEqualTo(405)
             .expectHeader()
-            .exists("X-Correlation-Id");
+            .exists("X-Correlation-Id")
+            .expectBody(Void.class);
     }
 
     @Test
     void authRecoveryEndpointsArePublic() {
-        webTestClient.post().uri("/auth/reset-password").exchange().expectStatus().isEqualTo(405);
+        webTestClient
+            .post()
+            .uri("/auth/reset-password")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(405)
+            .expectBody(Void.class);
         webTestClient
             .post()
             .uri("/auth/email-verification/confirm")
             .exchange()
             .expectStatus()
-            .isEqualTo(405);
+            .isEqualTo(405)
+            .expectBody(Void.class);
     }
 
     @Test
@@ -185,7 +208,8 @@ class ApiGatewaySmokeTest {
             .header(HttpHeaders.AUTHORIZATION, "Bearer not-a-jwt")
             .exchange()
             .expectStatus()
-            .isUnauthorized();
+            .isUnauthorized()
+            .expectBody(Void.class);
     }
 
     @Test
@@ -199,7 +223,8 @@ class ApiGatewaySmokeTest {
             )
             .exchange()
             .expectStatus()
-            .isUnauthorized();
+            .isUnauthorized()
+            .expectBody(Void.class);
     }
 
     @Test
@@ -210,7 +235,8 @@ class ApiGatewaySmokeTest {
             .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt(null, "gateway@example.com", "USER"))
             .exchange()
             .expectStatus()
-            .isUnauthorized();
+            .isUnauthorized()
+            .expectBody(Void.class);
     }
 
     @Test
@@ -224,7 +250,8 @@ class ApiGatewaySmokeTest {
             )
             .exchange()
             .expectStatus()
-            .isUnauthorized();
+            .isUnauthorized()
+            .expectBody(Void.class);
     }
 
     @Test
@@ -238,7 +265,8 @@ class ApiGatewaySmokeTest {
             )
             .exchange()
             .expectStatus()
-            .isUnauthorized();
+            .isUnauthorized()
+            .expectBody(Void.class);
     }
 
     @Test
@@ -252,7 +280,8 @@ class ApiGatewaySmokeTest {
             .expectStatus()
             .isOk()
             .expectHeader()
-            .valueEquals("X-Correlation-Id", "test-correlation-id");
+            .valueEquals("X-Correlation-Id", "test-correlation-id")
+            .expectBody(Void.class);
     }
 
     @Test
@@ -309,7 +338,8 @@ class ApiGatewaySmokeTest {
             )
             .exchange()
             .expectStatus()
-            .isEqualTo(405);
+            .isEqualTo(405)
+            .expectBody(Void.class);
     }
 
     @Test
@@ -434,7 +464,13 @@ class ApiGatewaySmokeTest {
 
     @Test
     void metricsEndpointExposesGatewayRequestMetric() {
-        webTestClient.get().uri("/internal/ping").exchange().expectStatus().isOk();
+        webTestClient
+            .get()
+            .uri("/internal/ping")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(Void.class);
 
         webTestClient
             .get()

@@ -1,3 +1,4 @@
+import { t } from "../../../i18n";
 import type { PredictionResponse } from "../../../analytics/analyticsApi";
 import type {
   MlDatasetSummary,
@@ -149,16 +150,19 @@ export function selectedPipelineSteps(
     ["CONFIRMED_FAILURE", "CORRECTIVE_MAINTENANCE"].includes(label.label),
   );
   const snapshotDetail = !snapshot
-    ? "Select a feature snapshot"
+    ? t("features.selectAFeatureSnapshot")
     : !snapshot.modelFamily
-      ? "Legacy snapshot family is unknown"
+      ? t("features.legacySnapshotFamilyIsUnknown")
       : snapshot.modelFamily !== context.family
-        ? `Family mismatch: ${snapshot.modelFamily}`
+        ? t("features.familyMismatchValue", { value0: snapshot.modelFamily })
         : failure && snapshot.horizonDays !== context.horizonDays
-          ? `Horizon mismatch: snapshot ${snapshot.horizonDays ?? "unknown"} days; selected ${context.horizonDays ?? "unknown"} days`
+          ? t("features.horizonMismatchSnapshotValueDaysSelectedValueDays", {
+              value0: snapshot.horizonDays ?? "unknown",
+              value1: context.horizonDays ?? "unknown",
+            })
           : !snapshotCompatible
-            ? "Snapshot dataset, account, device scope or lifecycle is incompatible or unknown"
-            : "Selected snapshot lineage verified";
+            ? t("features.snapshotDatasetAccountDeviceScopeOrLifecycleIsIncompatible")
+            : t("features.selectedSnapshotLineageVerified");
   const prediction = evidence.prediction;
   const modelSnapshot = evidence.snapshots.find((item) => item.id === model?.featureSnapshotId);
   const modelHorizonMismatch =
@@ -184,10 +188,10 @@ export function selectedPipelineSteps(
             ? "ready"
             : "review",
       !dataset
-        ? "Select a dataset version"
+        ? t("features.selectADatasetVersion")
         : !datasetCompatible
-          ? "Dataset account or device lineage is incompatible or unknown"
-          : `${dataset.status} · selected version`,
+          ? t("features.datasetAccountOrDeviceLineageIsIncompatibleOrUnknown")
+          : t("features.valueSelectedVersion", { value0: dataset.status }),
     ),
     step(
       "labels",
@@ -202,16 +206,19 @@ export function selectedPipelineSteps(
               ? "ready"
               : "blocked",
       !failure
-        ? "Not required for anomaly detection"
+        ? t("features.notRequiredForAnomalyDetection")
         : !horizonValid
-          ? "Choose a positive failure horizon"
+          ? t("features.chooseAPositiveFailureHorizon")
           : evidence.labels === null
-            ? "Load labels for the selected dataset to verify"
-            : `${labels?.length ?? 0} compatible labels; failure positives ${positive ? "present" : "missing"}`,
+            ? t("features.loadLabelsForTheSelectedDatasetToVerify")
+            : t("features.valueCompatibleLabelsFailurePositivesValue", {
+                value0: labels?.length ?? 0,
+                value1: positive ? "present" : "missing",
+              }),
     ),
     step(
       "snapshot",
-      "Feature snapshot",
+      t("features.featureSnapshot"),
       snapshotCompatible &&
         dataset?.status === "READY" &&
         Boolean(snapshot?.rowCount && snapshot.artifactUri)
@@ -236,40 +243,46 @@ export function selectedPipelineSteps(
                 ? "ready"
                 : "review",
       !run
-        ? "Select a training run"
+        ? t("features.selectATrainingRun")
         : !runCompatible
-          ? "Training lineage does not match the selected snapshot, dataset, family or account"
+          ? t("features.trainingLineageDoesNotMatchTheSelectedSnapshotDataset")
           : `${run.status}${run.status === "SUCCEEDED" && (!run.artifactUri || !run.completedAt) ? " · completion artifact metadata unknown" : " · selected run"}`,
     ),
     step(
       "model",
-      "Model approval",
+      t("features.modelApproval"),
       approved && run?.status === "SUCCEEDED" ? "ready" : model ? "review" : "blocked",
       !model
-        ? "Select an evaluated model"
+        ? t("features.selectAnEvaluatedModel")
         : modelHorizonMismatch
-          ? `Model horizon mismatch: ${modelSnapshot.horizonDays ?? "unknown"} days; selected ${context.horizonDays ?? "unknown"} days`
+          ? t("features.modelHorizonMismatchValueDaysSelectedValueDays", {
+              value0: modelSnapshot.horizonDays ?? "unknown",
+              value1: context.horizonDays ?? "unknown",
+            })
           : !modelCompatible
-            ? "Model training lineage, family or scope is incompatible or unknown"
-            : `${model.status} · server approval ${model.approvedAt ? "recorded" : "not recorded"}`,
+            ? t("features.modelTrainingLineageFamilyOrScopeIsIncompatibleOr")
+            : t("features.valueServerApprovalValue", {
+                value0: model.status,
+                value1: model.approvedAt ? "recorded" : "not recorded",
+              }),
     ),
     step(
       "policy",
-      "Deployment configuration",
+      t("features.deploymentConfiguration"),
       policyCompatible && policy?.mode !== "DISABLED" ? "ready" : "blocked",
       !policy
-        ? "Select a deployment policy"
+        ? t("features.selectADeploymentPolicy")
         : !policyCompatible
-          ? "Policy model or deployment scope does not match selected approved lineage"
+          ? t("features.policyModelOrDeploymentScopeDoesNotMatchSelected")
           : `${policy.mode} configuration${policy.mode === "DISABLED" ? " · deployment disabled" : " · runtime inference remains independent"}`,
     ),
     step(
       "monitoring",
-      "Observed inference",
+      t("features.observedInference"),
       observed ? "ready" : "review",
       observed
-        ? `Selected model inference recorded at ${prediction!.createdAt}`
-        : "No matching observed inference; approval and configured policy do not establish runtime success",
+        ? t("features.selectedModelInferenceRecordedAtValue", { value0: prediction!.createdAt })
+        : t("features.noMatchingObservedInferenceApprovalAndConfiguredPolicyDo"),
     ),
   ];
 }

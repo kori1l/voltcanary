@@ -1,9 +1,10 @@
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
-from app.services.artifact_store import ArtifactStore, ArtifactStoreHealthError
+from app.runtime import MlRuntime, runtime_for
+from app.services.artifact_store import ArtifactStoreHealthError
 
 router = APIRouter()
 
@@ -14,9 +15,9 @@ def health() -> dict[str, str]:
 
 
 @router.get("/health/artifacts", response_model=None)
-def artifact_health() -> Any:
+def artifact_health(runtime: Annotated[MlRuntime, Depends(runtime_for)]) -> Any:
     try:
-        return {"service": "ml-service", **ArtifactStore().health()}
+        return {"service": "ml-service", **runtime.artifacts.health()}
     except ArtifactStoreHealthError as exception:
         return JSONResponse(
             status_code=exception.status_code,

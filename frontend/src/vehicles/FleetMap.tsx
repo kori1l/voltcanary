@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Settings2 } from "lucide-react";
 import { createTransportMarker, transportKind } from "./transportMarker";
 import { fleetTrackGeometry } from "./fleetTrackGeometry";
@@ -26,6 +27,7 @@ export function FleetMap({
   initialFit?: boolean;
   tracks?: PositionHistory[];
 }) {
+  const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null),
     map = useRef<LibreMap | null>(null),
     markers = useRef(new Map<string, Marker>()),
@@ -137,7 +139,7 @@ export function FleetMap({
         });
         instance.on("error", () => {
           if (!disposed)
-            setError("Fleet map unavailable. Vehicle measurements remain in the list.");
+            setError(t("vehicles.fleetMapUnavailableVehicleMeasurementsRemainInTheList"));
         });
         instance.on("dragstart", (event) => {
           if (event.originalEvent) setFollow(false);
@@ -146,7 +148,8 @@ export function FleetMap({
         observer.observe(container.current);
       })
       .catch(() => {
-        if (!disposed) setError("Fleet map unavailable. Vehicle measurements remain in the list.");
+        if (!disposed)
+          setError(t("vehicles.fleetMapUnavailableVehicleMeasurementsRemainInTheList"));
       });
     return () => {
       disposed = true;
@@ -217,7 +220,7 @@ export function FleetMap({
     }
   }, [ready, tracks, showTracks, selected]);
   return (
-    <section className="fleet-map" aria-label="Fleet map">
+    <section className="fleet-map" aria-label={t("vehicles.fleetMap")}>
       <div className="fleet-map-surface">
         <div className="fleet-map-canvas" ref={container} />
         <div
@@ -235,8 +238,8 @@ export function FleetMap({
             type="button"
             ref={settingsButton}
             className="fleet-settings-toggle"
-            aria-label="Map settings"
-            title="Map settings"
+            aria-label={t("vehicles.mapSettings")}
+            title={t("vehicles.mapSettings")}
             aria-expanded={settingsOpen}
             aria-controls={settingsId}
             onClick={() => setSettingsOpen((value) => !value)}
@@ -248,11 +251,11 @@ export function FleetMap({
               id={settingsId}
               className="fleet-settings-panel"
               role="group"
-              aria-label="Map settings options"
+              aria-label={t("vehicles.mapSettingsOptions")}
             >
-              <strong>Map settings</strong>
+              <strong>{t("vehicles.mapSettings")}</strong>
               <button type="button" className="fleet-fit-button" onClick={fitToVehicles}>
-                Fit all vehicles
+                {t("vehicles.fitAllVehicles")}
               </button>
               {tracks ? (
                 <label>
@@ -261,7 +264,7 @@ export function FleetMap({
                     checked={showTracks}
                     onChange={(event) => setShowTracks(event.target.checked)}
                   />{" "}
-                  Show tracks
+                  {t("vehicles.showTracks")}
                 </label>
               ) : null}
               <label>
@@ -270,15 +273,17 @@ export function FleetMap({
                   checked={follow}
                   onChange={(event) => setFollow(event.target.checked)}
                 />{" "}
-                Follow selected
+                {t("vehicles.followSelected")}
               </label>
               {tracks ? (
                 <small>
-                  Tracks Р’В· last 15 minutes Р’В·{" "}
-                  {tracks.reduce((sum, track) => sum + track.points.length, 0)} GPS points.
-                  <br />
-                  Faint lines connect gaps in GPS data.
-                  {tracks.some((track) => track.truncated) ? " Some tracks are truncated." : ""}
+                  {t("vehicles.tracksLast15Minutes")}{" "}
+                  {tracks.reduce((sum, track) => sum + track.points.length, 0)}{" "}
+                  {t("vehicles.gpsPoints")}
+                  <br /> {t("vehicles.faintLinesConnectGapsInGpsData")}
+                  {tracks.some((track) => track.truncated)
+                    ? t("vehicles.someTracksAreTruncated")
+                    : ""}
                 </small>
               ) : null}
             </div>
@@ -286,11 +291,12 @@ export function FleetMap({
         </div>
       </div>
       {tracks && showTracks && !tracks.some((track) => track.points.length > 1) ? (
-        <small>Not enough GPS history yet.</small>
+        <small>{t("vehicles.notEnoughGpsHistoryYet")}</small>
       ) : null}
       {error ? (
         <p role="alert">
-          {error} <button onClick={() => setRetry((value) => value + 1)}>Retry map</button>
+          {error}{" "}
+          <button onClick={() => setRetry((value) => value + 1)}>{t("vehicles.retryMap")}</button>
         </p>
       ) : null}
     </section>

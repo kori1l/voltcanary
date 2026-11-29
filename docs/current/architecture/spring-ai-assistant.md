@@ -85,8 +85,11 @@ the original A2 plan deadline; reading or restarting cannot extend it.
 
 The internal requirements transition uses the same transaction for the
 collaboration journal, root plan revision, question or reply, and revocation
-of affected READY reviews. The answer adapter checks the question and
-requirements revisions and binds CHOICE, TEXT and VALUES to the claimed input
+of affected READY reviews. `PlanQuestions` selects and projects questions;
+`RequirementPlanEdits` computes step, review and output changes without I/O.
+`JdbcIntentPlanStore` applies these decisions under the existing locks and commits
+review invalidation with the collaboration and root plan state. The answer adapter
+checks the question and requirements revisions and binds CHOICE, TEXT and VALUES to the claimed input
 digest and journaled message ID. The authenticated
 `GET /ai-agent/plans/{planId}/requirements` reads the scoped snapshot.
 `POST /ai-agent/plans/{planId}/requirements/answers` uses the assistant

@@ -1,3 +1,4 @@
+import { russianFixture } from "../test/russianFixtures";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useAssistantAutoReply } from "./useAssistantAutoReply";
@@ -6,7 +7,10 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
-const reply = { message: "Назови дашборд «Автобус»", label: "Автобус" };
+const reply = {
+  message: russianFixture("useAssistantAutoReply.sample1"),
+  label: russianFixture("useAssistantAutoReply.sample2"),
+};
 
 it("waits a full minute and submits a default only once", () => {
   vi.useFakeTimers();

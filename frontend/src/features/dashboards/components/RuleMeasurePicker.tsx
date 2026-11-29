@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { apiRequest } from "../../../api/client";
 import { getCurrentDeviceAccount } from "../../../devices/devicesApi";
@@ -14,6 +15,7 @@ export function RuleMeasurePicker({
   epoch: string;
   onSelect: (measure: string) => void;
 }) {
+  const { t } = useTranslation();
   const [request, setRequest] = useState<{ after: string | null } | null>(null);
   const [result, setResult] = useState<MeasurePage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,30 +52,40 @@ export function RuleMeasurePicker({
   return (
     <div className="form-stack">
       <button type="button" className="ghost-button" onClick={() => load(null)}>
-        Browse saved measures
+        {t("features.browseSavedMeasures")}
       </button>
-      {request && !result && !error ? <p role="status">Loading saved measures…</p> : null}
+      {request && !result && !error ? (
+        <p role="status">{t("features.loadingSavedMeasures")}</p>
+      ) : null}
       {error ? <p role="alert">{error}</p> : null}
       {result?.items.length ? (
         <label>
-          Saved measure
+          {t("features.savedMeasure")}{" "}
           <select value="" onChange={(event) => onSelect(event.target.value)}>
             <option value="" disabled>
-              Select a measure
+              {t("features.selectAMeasure")}
             </option>
             {result.items.map((item) => (
               <option key={item.measure} value={item.measure}>
-                {item.node} · {item.from} to {item.until} · {item.status}
+                <Trans
+                  i18nKey="features.to2"
+                  values={{
+                    value0: item.node,
+                    value1: item.from,
+                    value2: item.until,
+                    value3: item.status,
+                  }}
+                />
               </option>
             ))}
           </select>
         </label>
       ) : result ? (
-        <p>No measures on this page.</p>
+        <p>{t("features.noMeasuresOnThisPage")}</p>
       ) : null}
       {result?.nextAfter ? (
         <button type="button" className="ghost-button" onClick={() => load(result.nextAfter)}>
-          Next measures
+          {t("features.nextMeasures")}
         </button>
       ) : null}
     </div>

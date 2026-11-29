@@ -13,6 +13,10 @@ import org.springframework.data.repository.query.Param;
 public interface DeviceRepository extends JpaRepository<Device, UUID> {
     List<Device> findByAccountIdOrderByCreatedAtAsc(UUID accountId);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select device from Device device where device.accountId=:accountId order by device.id")
+    List<Device> lockForLifecycleByAccount(@Param("accountId") UUID accountId);
+
     Optional<Device> findByIdAndAccountId(UUID id, UUID accountId);
 
     @org.springframework.data.jpa.repository.Lock(

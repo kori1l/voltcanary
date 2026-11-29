@@ -1,3 +1,5 @@
+import { t } from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { Plus, MoreHorizontal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -19,24 +21,59 @@ const taskPanels: Record<
   { type: string; title: string; query?: Record<string, unknown> }[]
 > = {
   Monitoring: [
-    { type: "fleet-count", title: "Registered equipment and freshness" },
-    { type: "latest-value", title: "Measured value" },
-    { type: "quality-and-freshness", title: "Measurement age and quality" },
+    {
+      type: "fleet-count",
+      get title() {
+        return t("features.registeredEquipmentAndFreshness");
+      },
+    },
+    {
+      type: "latest-value",
+      get title() {
+        return t("features.measuredValue");
+      },
+    },
+    {
+      type: "quality-and-freshness",
+      get title() {
+        return t("features.measurementAgeAndQuality");
+      },
+    },
   ],
   Analytics: [
-    { type: "time-series", title: "Measured history" },
-    { type: "metric-summary", title: "Full interval summary" },
+    {
+      type: "time-series",
+      get title() {
+        return t("features.measuredHistory");
+      },
+    },
+    {
+      type: "metric-summary",
+      get title() {
+        return t("features.fullIntervalSummary");
+      },
+    },
   ],
   Incidents: [
     {
       type: "incident-list",
-      title: "Current incidents",
+      get title() {
+        return t("features.currentIncidents");
+      },
       query: { incidentMode: "ACTIVE", rows: 20 },
     },
-    { type: "risk-list", title: "Recorded high or unknown risk", query: { rows: 20 } },
+    {
+      type: "risk-list",
+      get title() {
+        return t("features.recordedHighOrUnknownRisk");
+      },
+      query: { rows: 20 },
+    },
     {
       type: "maintenance-agenda",
-      title: "Upcoming maintenance",
+      get title() {
+        return t("features.upcomingMaintenance");
+      },
       query: { time: { mode: "RELATIVE", preset: "NEXT_7_DAYS", timezone: "UTC" }, rows: 20 },
     },
   ],
@@ -58,13 +95,14 @@ export function DashboardScreenNavigation({
   children: ReactNode;
   toolbarTarget?: HTMLElement | null;
 }) {
+  const { t } = useTranslation();
   const screens = dashboardScreens(definition);
   const active = screens.find((screen) => screen.id === activeId) ?? screens[0];
   const index = screens.findIndex((screen) => screen.id === active.id);
   const [settings, setSettings] = useState(false);
   const [adding, setAdding] = useState(false),
     [removing, setRemoving] = useState(false),
-    [name, setName] = useState("New screen"),
+    [name, setName] = useState(t("features.newScreen")),
     [task, setTask] = useState("Blank");
   const panels = taskPanels[task] ?? [];
   const invalid =
@@ -119,15 +157,15 @@ export function DashboardScreenNavigation({
     return (
       <div className="dashboard-screen-controls">
         <select
-          aria-label="Working screens"
-          title="Select working screen"
+          aria-label={t("features.workingScreens")}
+          title={t("features.selectWorkingScreen")}
           value={active.id}
           disabled={disabled}
           onChange={(event) => onSelect(event.target.value)}
         >
           {screens.map((screen) => (
             <option key={screen.id} value={screen.id}>
-              {screen.title || "Untitled screen"}
+              {screen.title || t("features.untitledScreen")}
             </option>
           ))}
         </select>
@@ -135,12 +173,12 @@ export function DashboardScreenNavigation({
           <>
             <button
               className="ghost-button"
-              aria-label="Add screen"
-              title="Add screen"
+              aria-label={t("features.addScreen")}
+              title={t("features.addScreen")}
               disabled={disabled || screens.length >= 8}
               onClick={() => {
                 setTask("Blank");
-                setName("New screen");
+                setName(t("features.newScreen"));
                 setAdding(true);
               }}
             >
@@ -148,8 +186,8 @@ export function DashboardScreenNavigation({
             </button>
             <button
               className="ghost-button"
-              aria-label="Screen settings"
-              title="Screen settings"
+              aria-label={t("features.screenSettings")}
+              title={t("features.screenSettings")}
               disabled={disabled}
               onClick={() => setSettings(true)}
             >
@@ -169,10 +207,10 @@ export function DashboardScreenNavigation({
         {children}
       </div>
       {settings ? (
-        <Dialog title="Screen settings" side onClose={() => setSettings(false)}>
+        <Dialog title={t("features.screenSettings")} side onClose={() => setSettings(false)}>
           <fieldset disabled={disabled}>
             <label>
-              Screen title
+              {t("features.screenTitle")}{" "}
               <input
                 maxLength={80}
                 required
@@ -189,34 +227,36 @@ export function DashboardScreenNavigation({
             </label>
             <div className="action-row">
               <button className="ghost-button" disabled={index === 0} onClick={() => reorder(-1)}>
-                Move screen left
+                {t("features.moveScreenLeft")}
               </button>
               <button
                 className="ghost-button"
                 disabled={index === screens.length - 1}
                 onClick={() => reorder(1)}
               >
-                Move screen right
+                {t("features.moveScreenRight")}
               </button>
               <button
                 className="ghost-button"
                 disabled={screens.length < 2}
                 onClick={() => (setSettings(false), setRemoving(true))}
               >
-                Remove screen
+                {t("features.removeScreen")}
               </button>
             </div>
             <small>
-              Starting screen: {screens[0].title}. Screen labels describe work; they do not grant
-              roles.
+              <Trans
+                i18nKey="features.startingScreenScreenLabelsDescribeWorkTheyDoNot"
+                values={{ value0: screens[0].title }}
+              />
             </small>
           </fieldset>
         </Dialog>
       ) : null}
       {adding ? (
-        <Dialog title="New working screen" onClose={() => setAdding(false)}>
+        <Dialog title={t("features.newWorkingScreen")} onClose={() => setAdding(false)}>
           <label>
-            Screen name
+            {t("features.screenName")}{" "}
             <input
               maxLength={80}
               required
@@ -225,12 +265,14 @@ export function DashboardScreenNavigation({
             />
           </label>
           <label>
-            Start this screen from
+            {t("features.startThisScreenFrom")}{" "}
             <select
               value={task}
               onChange={(event) => {
                 setTask(event.target.value);
-                setName(event.target.value === "Blank" ? "New screen" : event.target.value);
+                setName(
+                  event.target.value === "Blank" ? t("features.newScreen") : event.target.value,
+                );
               }}
             >
               {["Blank", "Monitoring", "Analytics", "Incidents"].map((value) => (
@@ -238,27 +280,34 @@ export function DashboardScreenNavigation({
               ))}
             </select>
           </label>
+          <p>{t("features.eachScreenHasItsOwnGraphsAndFieldsMeasurementPanels")}</p>
           <p>
-            Each screen has its own graphs and fields. Measurement panels start unbound until you
-            configure a registered device and metric.
-          </p>
-          <p>
-            {definition.widgets.length + panels.length} of24 widgets across all screens; up to8
-            screens.
+            <Trans
+              i18nKey="features.of24WidgetsAcrossAllScreensUpTo8Screens2"
+              values={{ value0: definition.widgets.length + panels.length }}
+            />
           </p>
           {invalid ? (
-            <p role="alert">Choose a unique nonempty screen name within the widget limit.</p>
+            <p role="alert">{t("features.chooseAUniqueNonemptyScreenNameWithinTheWidgetLimit")}</p>
           ) : null}
           <button className="primary-button" disabled={invalid} onClick={create}>
-            Create working screen
+            {t("features.createWorkingScreen")}
           </button>
         </Dialog>
       ) : null}
       {removing ? (
-        <Dialog title={`Remove ${active.title}`} onClose={() => setRemoving(false)}>
+        <Dialog
+          title={t("features.removeValue", { value0: active.title })}
+          onClose={() => setRemoving(false)}
+        >
           <p>
-            Preserve {active.widgetIds.length} widgets by moving them to{" "}
-            {screens.find((screen) => screen.id !== active.id)?.title}. Undo restores the screen.
+            <Trans
+              i18nKey="features.preserveWidgetsByMovingThemToUndoRestoresThe"
+              values={{
+                value0: active.widgetIds.length,
+                value1: screens.find((screen) => screen.id !== active.id)?.title,
+              }}
+            />
           </p>
           <button
             className="primary-button"
@@ -269,7 +318,7 @@ export function DashboardScreenNavigation({
               setRemoving(false);
             }}
           >
-            Remove screen and keep widgets
+            {t("features.removeScreenAndKeepWidgets")}
           </button>
         </Dialog>
       ) : null}

@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NativePointEditor } from "./NativePointEditor";
 import {
@@ -31,6 +32,7 @@ function exactCircle(review: Review, saved: CircleRevision) {
 }
 
 export function NativeCircleEditor() {
+  const { t } = useTranslation();
   const [base, setBase] = useState<CircleRevision | null>(null);
   const [point, setPoint] = useState(emptyPoint);
   const [radius, setRadius] = useState("");
@@ -97,7 +99,7 @@ export function NativeCircleEditor() {
         rules &&
         (!rules.complete || rules.circleId !== id || rules.revision !== expectedRevision)
       ) {
-        throw new Error("Dependencies could not be verified for this zone revision.");
+        throw new Error(t("features.dependenciesCouldNotBeVerifiedForThisZoneRevision"));
       }
       setReview({ id, expectedRevision, geometry, dependencies: rules?.dependencies ?? [] });
       setSaved(null);
@@ -114,7 +116,7 @@ export function NativeCircleEditor() {
           : await readCircle(review.id, review.expectedRevision + 1, signal);
       if (signal.aborted) return;
       if (!exactCircle(review, result))
-        throw new Error("The stored geometry differs from this review.");
+        throw new Error(t("features.theStoredGeometryDiffersFromThisReview"));
       setSaved(result);
       setBase(result);
       setReview(null);
@@ -123,28 +125,30 @@ export function NativeCircleEditor() {
   }
 
   return (
-    <section className="panel form-stack" aria-label="Circle zones">
-      <h2>Circle zones</h2>
+    <section className="panel form-stack" aria-label={t("features.circleZones")}>
+      <h2>{t("features.circleZones")}</h2>
       {error ? <p role="alert">{error}</p> : null}
       {saved ? (
         <p role="status">
-          Saved zone {saved.id}, revision {saved.revision}.
+          <Trans
+            i18nKey="features.savedZoneRevision"
+            values={{ value0: saved.id, value1: saved.revision }}
+          />
         </p>
       ) : null}
       {!review ? (
         <>
           <form className="form-stack" onSubmit={load}>
             <fieldset className="form-stack" disabled={busy}>
-              <legend>Load a saved zone</legend>
+              <legend>{t("features.loadASavedZone")}</legend>
               <NativeCircleBrowser onSelect={select} />
               <details>
-                <summary>Open a specific revision</summary>
+                <summary>{t("features.openASpecificRevision")}</summary>
                 <label>
-                  Zone ID
-                  <input name="id" pattern={uuid} required />
+                  {t("features.zoneId")} <input name="id" pattern={uuid} required />
                 </label>
                 <label>
-                  Revision
+                  {t("features.revision2")}{" "}
                   <input
                     name="revision"
                     type="number"
@@ -155,21 +159,25 @@ export function NativeCircleEditor() {
                   />
                 </label>
                 <button className="ghost-button" type="submit">
-                  Load revision
+                  {t("features.loadRevision")}
                 </button>
               </details>
             </fieldset>
           </form>
           <form className="form-stack" onSubmit={prepare}>
             <fieldset className="form-stack" disabled={busy}>
-              <legend>{base ? `Revise zone ${base.id}` : "Create a zone"}</legend>
+              <legend>
+                {base
+                  ? t("features.reviseZoneValue", { value0: base.id })
+                  : t("features.createAZone")}
+              </legend>
               <NativePointEditor
-                label="Zone center"
+                label={t("features.zoneCenter")}
                 cell={point}
                 onChange={(change) => setPoint((value) => ({ ...value, ...change }))}
               />
               <label>
-                Radius (metres)
+                {t("features.radiusMetres")}
                 <input
                   required
                   value={radius}
@@ -189,7 +197,7 @@ export function NativeCircleEditor() {
                   Number(radius) > 20_100_000
                 }
               >
-                Review zone
+                {t("features.reviewZone")}
               </button>
               {base ? (
                 <button
@@ -203,36 +211,54 @@ export function NativeCircleEditor() {
                     setError(null);
                   }}
                 >
-                  Create another zone
+                  {t("features.createAnotherZone")}
                 </button>
               ) : null}
             </fieldset>
           </form>
         </>
       ) : (
-        <section className="native-field" aria-label="Zone review">
-          <h3>Review zone revision {review.expectedRevision + 1}</h3>
+        <section className="native-field" aria-label={t("features.zoneReview")}>
+          <h3>
+            <Trans
+              i18nKey="features.reviewZoneRevision2"
+              values={{ value0: review.expectedRevision + 1 }}
+            />
+          </h3>
           <p>
-            Center: {review.geometry.latitude}, {review.geometry.longitude} · Radius:{" "}
-            {review.geometry.radiusMetres} m
+            <Trans
+              i18nKey="features.centerRadiusM"
+              values={{
+                value0: review.geometry.latitude,
+                value1: review.geometry.longitude,
+                value2: review.geometry.radiusMetres,
+              }}
+            />
           </p>
           {review.expectedRevision > 0 ? (
             <>
               <p>
                 {review.dependencies.length
-                  ? `These rules use revision ${review.expectedRevision}. Review each rule before switching it to the new revision.`
-                  : `No compiled rules reference revision ${review.expectedRevision}.`}
+                  ? t("features.theseRulesUseRevisionValueReviewEachRuleBefore", {
+                      value0: review.expectedRevision,
+                    })
+                  : t("features.noCompiledRulesReferenceRevisionValue", {
+                      value0: review.expectedRevision,
+                    })}
               </p>
               {review.dependencies.length ? (
-                <ul aria-label="Rules using the current zone revision">
+                <ul aria-label={t("features.rulesUsingTheCurrentZoneRevision")}>
                   {review.dependencies.map((dependency) => (
                     <li key={dependency.id}>
-                      {dependency.kind === "RULE_DEPLOYMENT" ? "Rule deployment" : "Rule bundle"} ·{" "}
-                      <code>{dependency.id}</code>
+                      {dependency.kind === "RULE_DEPLOYMENT"
+                        ? t("features.ruleDeployment")
+                        : t("features.ruleBundle")}{" "}
+                      · <code>{dependency.id}</code>
                       {dependency.ruleId ? (
                         <>
                           {" "}
-                          · Rule <code>{dependency.ruleId}</code>
+                          {t("features.rule2")}
+                          <code>{dependency.ruleId}</code>
                         </>
                       ) : null}
                       {dependency.state ? " · " + dependency.state : null}
@@ -244,7 +270,7 @@ export function NativeCircleEditor() {
           ) : null}
           {unknown ? (
             <p role="status">
-              Save outcome unknown. Check the proposed revision or retry the same change.
+              {t("features.saveOutcomeUnknownCheckTheProposedRevisionOrRetryThe")}
             </p>
           ) : null}
           <div className="action-row">
@@ -254,7 +280,7 @@ export function NativeCircleEditor() {
               disabled={busy}
               onClick={() => finish("save")}
             >
-              {unknown ? "Retry same change" : "Confirm and save zone"}
+              {unknown ? t("features.retrySameChange") : t("features.confirmAndSaveZone")}
             </button>
             {unknown ? (
               <button
@@ -263,7 +289,7 @@ export function NativeCircleEditor() {
                 disabled={busy}
                 onClick={() => finish("inspect")}
               >
-                Check revision
+                {t("features.checkRevision")}
               </button>
             ) : (
               <button
@@ -272,7 +298,7 @@ export function NativeCircleEditor() {
                 disabled={busy}
                 onClick={() => setReview(null)}
               >
-                Edit geometry
+                {t("features.editGeometry")}
               </button>
             )}
           </div>

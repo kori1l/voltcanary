@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { EntitySelector, type EntityOption } from "../../components/EntitySelector";
 import { getDevice, listDataSources } from "../../devices/devicesApi";
@@ -77,6 +78,7 @@ export function NativeDeviceResourcePicker({
   kind: Kind;
   onSelect: (id: string) => void;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [device, setDevice] = useState("");
   const [from, setFrom] = useState("");
@@ -115,13 +117,13 @@ export function NativeDeviceResourcePicker({
   if (!open)
     return (
       <button type="button" className="ghost-button" onClick={() => setOpen(true)}>
-        Browse {label}
+        <Trans i18nKey="features.browse2" values={{ value0: label }} />
       </button>
     );
   return (
-    <section className="form-stack" aria-label={`Choose from ${label}`}>
+    <section className="form-stack" aria-label={t("features.chooseFromValue", { value0: label })}>
       <EntitySelector
-        label="Resource device"
+        label={t("features.resourceDevice")}
         options={[]}
         loadOptions={dashboardDeviceOptions}
         value={device}
@@ -129,24 +131,26 @@ export function NativeDeviceResourcePicker({
       />
       {kind === "OPERATIONAL_FACT" && device ? (
         <>
-          <p>Choose a UTC period of up to 31 days.</p>
+          <p>{t("features.chooseAUtcPeriodOfUpTo31Days")}</p>
           <label>
-            From date
+            {t("features.fromDate")}{" "}
             <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
           </label>
           <label>
-            Until date (exclusive)
+            {t("features.untilDateExclusive")}
             <input type="date" value={until} onChange={(event) => setUntil(event.target.value)} />
           </label>
         </>
       ) : null}
       {device && eligible && items === null && !error ? (
-        <p role="status">Loading {label}…</p>
+        <p role="status">
+          <Trans i18nKey="features.loading" values={{ value0: label }} />
+        </p>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}
       {items?.length ? (
         <EntitySelector
-          label={`Available ${label}`}
+          label={t("features.availableValue", { value0: label })}
           options={items}
           value=""
           onChange={(id) => {
@@ -156,10 +160,12 @@ export function NativeDeviceResourcePicker({
           }}
         />
       ) : items ? (
-        <p>No available {label} for the selection.</p>
+        <p>
+          <Trans i18nKey="features.noAvailableForTheSelection" values={{ value0: label }} />
+        </p>
       ) : null}
       <button type="button" className="ghost-button" onClick={() => setOpen(false)}>
-        Close resource picker
+        {t("features.closeResourcePicker")}
       </button>
     </section>
   );

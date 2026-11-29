@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { formatNumber } from "./deviceDetailsFormatting";
 export function DeviceMetricCard({
   label,
@@ -12,12 +13,15 @@ export function DeviceMetricCard({
   valueText?: string;
   emphasis?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <article className={`metric-card${emphasis ? " metric-card-emphasis" : ""}`}>
       <span>{label}</span>
       <strong>
         {valueText ??
-          (value === undefined ? "No data" : `${formatNumber(value)}${unit ? ` ${unit}` : ""}`)}
+          (value === undefined
+            ? t("devices.noData")
+            : `${formatNumber(value)}${unit ? ` ${unit}` : ""}`)}
       </strong>
     </article>
   );

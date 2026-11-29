@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { sessionIdentityRevision } from "../../api/client";
@@ -9,6 +10,7 @@ import type { Dataset } from "./nativeDataApi";
 import { configuredRecordsBinding } from "../dashboards/model/configuredRecordsQuery";
 
 export function NativeDashboardDraft({ dataset }: { dataset: Dataset }) {
+  const { t } = useTranslation();
   const fields = dataset.definition.fields;
   const [selected, setSelected] = useState(fields.slice(0, 16).map((field) => field.id));
   const [name, setName] = useState(dataset.definition.label.slice(0, 80));
@@ -63,16 +65,16 @@ export function NativeDashboardDraft({ dataset }: { dataset: Dataset }) {
 
   return (
     <section className="panel form-stack">
-      <h3>Dashboard from table</h3>
+      <h3>{t("features.dashboardFromTable")}</h3>
       {error ? <p role="alert">{error}</p> : null}
       {dashboardId ? (
-        <Link to={`/dashboards/${dashboardId}/edit`}>Open dashboard editor</Link>
+        <Link to={`/dashboards/${dashboardId}/edit`}>{t("features.openDashboardEditor")}</Link>
       ) : (
         <form data-draft-id="native-table-dashboard" onSubmit={(event) => void submit(event)}>
           <fieldset className="form-stack" disabled={busy}>
-            <legend>Configured records</legend>
+            <legend>{t("features.configuredRecords")}</legend>
             <label>
-              Dashboard name
+              {t("features.dashboardName")}{" "}
               <input
                 required
                 maxLength={80}
@@ -80,7 +82,7 @@ export function NativeDashboardDraft({ dataset }: { dataset: Dataset }) {
                 onChange={(event) => setName(event.target.value)}
               />
             </label>
-            <p>Choose up to 16 fields. The panel reads the first 25 rows.</p>
+            <p>{t("features.chooseUpTo16FieldsThePanelReadsTheFirst")}</p>
             {fields.map((field) => (
               <label key={field.id}>
                 <input
@@ -99,7 +101,7 @@ export function NativeDashboardDraft({ dataset }: { dataset: Dataset }) {
               </label>
             ))}
             <button type="submit" className="primary-button" disabled={!selected.length}>
-              Create dashboard
+              {t("features.createDashboard")}
             </button>
           </fieldset>
         </form>

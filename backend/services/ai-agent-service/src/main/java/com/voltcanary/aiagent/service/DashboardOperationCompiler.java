@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.domain.DashboardOperation;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -352,7 +353,10 @@ final class DashboardOperationCompiler {
                 String.valueOf(
                     choice
                         .summary()
-                        .getOrDefault("label", choice.summary().getOrDefault("key", "Карта"))
+                        .getOrDefault(
+                            "label",
+                            choice.summary().getOrDefault("key", AssistantMessages.MAP.text())
+                        )
                 )
             );
             panel.put("width", role.equals("CURRENT") ? "THIRD" : "FULL");

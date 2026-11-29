@@ -1,3 +1,4 @@
+import { t } from "../../../i18n";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 import type { WidgetQueryPanel } from "../../../dashboards/dashboardQueriesApi";
 
@@ -14,13 +15,21 @@ export const visualizations = [
 ] as const;
 export type Visualization = (typeof visualizations)[number];
 export const visualizationLabels: Record<Visualization, string> = {
-  list: "Recorded observations",
+  get list() {
+    return t("features.recordedObservations");
+  },
   number: "Number",
   line: "Line",
   area: "Area",
-  bar: "Vertical bars",
-  "horizontal-bar": "Horizontal bars",
-  "stacked-bar": "Stacked bars",
+  get bar() {
+    return t("features.verticalBars");
+  },
+  get "horizontal-bar"() {
+    return t("features.horizontalBars");
+  },
+  get "stacked-bar"() {
+    return t("features.stackedBars");
+  },
   pie: "Pie",
   donut: "Donut",
 };
@@ -57,17 +66,21 @@ export function diagramEvidence(widget: DashboardWidget, panel: WidgetQueryPanel
   const partial =
     panel.requestedCount !== panel.evaluatedCount || row(panel.provenance).partial === true;
   if (panel.status !== "ready")
-    return { values, partial, reason: "Current authorized evidence is unavailable" };
+    return { values, partial, reason: t("features.currentAuthorizedEvidenceIsUnavailable") };
   if (widget.type === "energy-period") {
     const energy = row(data.energy),
       devices = Array.isArray(energy.devices) ? energy.devices : [];
     if (energy.coverage !== "COMPLETE")
-      return { values, partial, reason: "Distribution requires complete covered energy" };
+      return { values, partial, reason: t("features.distributionRequiresCompleteCoveredEnergy") };
     for (const entry of devices) {
       const device = row(entry),
         value = device.energyKWh;
       if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
-        return { values: [], partial, reason: "Equipment energy is unknown or incompatible" };
+        return {
+          values: [],
+          partial,
+          reason: t("features.equipmentEnergyIsUnknownOrIncompatible"),
+        };
       values.push({ label: String(device.deviceName ?? "Equipment"), value, unit: "kWh" });
     }
     const total = values.reduce((sum, v) => sum + v.value, 0);
@@ -75,12 +88,16 @@ export function diagramEvidence(widget: DashboardWidget, panel: WidgetQueryPanel
       typeof energy.energyKWh !== "number" ||
       Math.abs(total - energy.energyKWh) > Math.max(1e-8, total * 1e-8)
     )
-      return { values: [], partial, reason: "Equipment energy does not match the covered total" };
+      return {
+        values: [],
+        partial,
+        reason: t("features.equipmentEnergyDoesNotMatchTheCoveredTotal"),
+      };
     return {
       values,
       total,
       partial,
-      reason: total === 0 ? "Zero total — no covered energy" : undefined,
+      reason: total === 0 ? t("features.zeroTotalNoCoveredEnergy") : undefined,
     };
   }
   if (["fleet-count", "quality-and-freshness"].includes(widget.type)) {
@@ -88,29 +105,37 @@ export function diagramEvidence(widget: DashboardWidget, panel: WidgetQueryPanel
     for (const [key, label] of [
       ["fresh", "Fresh"],
       ["stale", "Stale"],
-      ["unknown", "Unknown age"],
-      ["manualImport", "Manual import"],
+      ["unknown", t("features.unknownAge")],
+      ["manualImport", t("features.manualImport")],
       ["sparse", "Sparse"],
     ]) {
       const value = counts[key];
       if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
-        return { values: [], partial, reason: "Categories require known nonnegative counts" };
+        return {
+          values: [],
+          partial,
+          reason: t("features.categoriesRequireKnownNonnegativeCounts"),
+        };
       values.push({ label, value, unit: "equipment" });
     }
     const total = values.reduce((sum, item) => sum + item.value, 0);
     if (!Number.isFinite(total) || total !== counts.registered)
-      return { values: [], partial, reason: "Category totals do not match the authorized scope" };
+      return {
+        values: [],
+        partial,
+        reason: t("features.categoryTotalsDoNotMatchTheAuthorizedScope"),
+      };
     return {
       values,
       total,
       partial,
-      reason: total === 0 ? "Zero total — no equipment" : undefined,
+      reason: total === 0 ? t("features.zeroTotalNoEquipment") : undefined,
     };
   }
   if (widget.type === "time-series") {
     const series = Array.isArray(data.series) ? data.series : [];
     if (series.length !== 1)
-      return { values, partial, reason: "Use the default chart for multiple series" };
+      return { values, partial, reason: t("features.useTheDefaultChartForMultipleSeries") };
     const reducer = String(data.reducer ?? "RAW").toUpperCase();
     for (const bucket of (Array.isArray(row(series[0]).buckets)
       ? row(series[0]).buckets
@@ -132,7 +157,7 @@ export function diagramEvidence(widget: DashboardWidget, panel: WidgetQueryPanel
         typeof bin.lastAt !== "string" ||
         !Number.isFinite(Date.parse(bin.lastAt))
       )
-        return { values: [], partial, reason: "Recorded bins are incomplete" };
+        return { values: [], partial, reason: t("features.recordedBinsAreIncomplete") };
       values.push({
         label: bin.lastAt,
         value,
@@ -143,8 +168,12 @@ export function diagramEvidence(widget: DashboardWidget, panel: WidgetQueryPanel
       });
     }
     if (new Set(values.map((item) => item.unit)).size > 1)
-      return { values: [], partial, reason: "Recorded units are incompatible" };
-    return { values, partial, reason: values.length ? undefined : "No recorded samples" };
+      return { values: [], partial, reason: t("features.recordedUnitsAreIncompatible") };
+    return { values, partial, reason: values.length ? undefined : t("features.noRecordedSamples") };
   }
-  return { values, partial, reason: "This evidence has no disjoint categories or recorded series" };
+  return {
+    values,
+    partial,
+    reason: t("features.thisEvidenceHasNoDisjointCategoriesOrRecordedSeries"),
+  };
 }

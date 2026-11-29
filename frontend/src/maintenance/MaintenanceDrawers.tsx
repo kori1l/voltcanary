@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { MaintenanceOutcomeEditor } from "./MaintenanceOutcomeEditor";
 import { DeviceChoiceAdder } from "../devices/DeviceChoiceAdder";
 import { MaintenanceFields, validMaintenanceInterval } from "./MaintenanceFields";
@@ -32,10 +33,24 @@ export function MaintenanceOperationDetailsDrawer({
   onOutcomeSaved: () => void;
   isBusy: boolean;
 }) {
+  const { t } = useTranslation();
   const canChange = operation.status === "ACTIVE" || operation.status === "SCHEDULED";
+  const [outcomeDirty, setOutcomeDirty] = useState(false);
+  const [outcomeBusy, setOutcomeBusy] = useState(false);
   return (
-    <Dialog title={operation.title} onClose={onClose} busy={isBusy} guardChanges wide>
-      <p>{operation.devices.length} affected devices</p>
+    <Dialog
+      title={operation.title}
+      onClose={onClose}
+      busy={isBusy || outcomeBusy}
+      dirty={outcomeDirty}
+      wide
+    >
+      <p>
+        <Trans
+          i18nKey="maintenance.affectedDevices2"
+          values={{ value0: operation.devices.length }}
+        />
+      </p>
       <div className="maintenance-detail-stack">
         <div className="maintenance-detail-hero">
           <span className={`status-pill status-pill-${operation.status.toLowerCase()}`}>
@@ -48,43 +63,43 @@ export function MaintenanceOperationDetailsDrawer({
         </div>
         <dl className="maintenance-detail-grid">
           <div>
-            <dt>Suppress alerts</dt>
-            <dd>{operation.suppressAlerts ? "Yes" : "No"}</dd>
+            <dt>{t("maintenance.suppressAlerts")}</dt>
+            <dd>{operation.suppressAlerts ? t("features.yes") : t("design.no")}</dd>
           </div>
           <div>
-            <dt>Exclude analytics</dt>
-            <dd>{operation.excludeFromAnalytics ? "Yes" : "No"}</dd>
+            <dt>{t("maintenance.excludeAnalytics")}</dt>
+            <dd>{operation.excludeFromAnalytics ? t("features.yes") : t("design.no")}</dd>
           </div>
           <div>
-            <dt>Exclude ML</dt>
-            <dd>{operation.excludeFromMl ? "Yes" : "No"}</dd>
+            <dt>{t("maintenance.excludeMl")}</dt>
+            <dd>{operation.excludeFromMl ? t("features.yes") : t("design.no")}</dd>
           </div>
           <div>
-            <dt>Updated</dt>
+            <dt>{t("maintenance.updated")}</dt>
             <dd>{formatShortDateTime(operation.updatedAt)}</dd>
           </div>
           {operation.cancelledAt ? (
             <div>
-              <dt>Cancelled</dt>
+              <dt>{t("maintenance.cancelled")}</dt>
               <dd>{formatShortDateTime(operation.cancelledAt)}</dd>
             </div>
           ) : null}
           {operation.cancellationReason ? (
             <div>
-              <dt>Cancel reason</dt>
+              <dt>{t("maintenance.cancelReason")}</dt>
               <dd>{operation.cancellationReason}</dd>
             </div>
           ) : null}
         </dl>
         <div className="maintenance-detail-device-list">
-          <strong>Devices</strong>
+          <strong>{t("app.devices2")}</strong>
           {operation.devices.map((device) => (
             <Link to={`/devices/${device.deviceId}?tab=maintenance`} key={device.windowId}>
               <span>
                 <b>{device.deviceName}</b>
                 <small>
-                  {device.deviceType ? formatEnum(device.deviceType) : "Unknown type"} -{" "}
-                  {device.locationName ?? "No location"}
+                  {device.deviceType ? formatEnum(device.deviceType) : t("maintenance.unknownType")}{" "}
+                  - {device.locationName ?? t("features.noLocation")}
                 </small>
               </span>
               <i className={`status-pill status-pill-${device.status.toLowerCase()}`}>
@@ -93,21 +108,26 @@ export function MaintenanceOperationDetailsDrawer({
             </Link>
           ))}
         </div>
-        <MaintenanceOutcomeEditor operation={operation} onSaved={onOutcomeSaved} />
+        <MaintenanceOutcomeEditor
+          operation={operation}
+          onSaved={onOutcomeSaved}
+          onDirtyChange={setOutcomeDirty}
+          onBusyChange={setOutcomeBusy}
+        />
         <div className="action-row">
           {canChange ? (
             <button className="primary-button" type="button" onClick={onEdit} disabled={isBusy}>
-              Edit
+              {t("features.edit")}
             </button>
           ) : null}
           {operation.status === "ACTIVE" ? (
             <button className="ghost-button" type="button" onClick={onFinish} disabled={isBusy}>
-              Finish now
+              {t("devices.finishNow")}
             </button>
           ) : null}
           {canChange ? (
             <button className="danger-button" type="button" onClick={onCancel} disabled={isBusy}>
-              Cancel operation
+              {t("maintenance.cancelOperation")}
             </button>
           ) : null}
         </div>
@@ -156,6 +176,7 @@ export function MaintenanceOperationDrawer({
   onClose: () => void;
   onSubmit: (request: MaintenanceOperationFormRequest) => void;
 }) {
+  const { t } = useTranslation();
   const [discoveredDevices, setDiscoveredDevices] = useState<Device[]>([]);
   const devices = useMemo(
     () => [
@@ -165,7 +186,7 @@ export function MaintenanceOperationDrawer({
     ],
     [suppliedDevices, discoveredDevices],
   );
-  const [title, setTitle] = useState(operation?.title ?? "Planned maintenance");
+  const [title, setTitle] = useState(operation?.title ?? t("devices.plannedMaintenance"));
   const [description, setDescription] = useState(operation?.description ?? "");
   const [startAt, setStartAt] = useState(
     operation ? toDateTimeLocalValue(new Date(operation.startAt)) : defaultStart,
@@ -242,7 +263,7 @@ export function MaintenanceOperationDrawer({
 
   return (
     <Dialog
-      title={mode === "edit" ? "Edit maintenance" : "Schedule maintenance"}
+      title={mode === "edit" ? t("maintenance.editMaintenance") : t("devices.scheduleMaintenance")}
       onClose={onClose}
       busy={isBusy}
       guardChanges
@@ -258,12 +279,21 @@ export function MaintenanceOperationDrawer({
               isBusy || selectedDeviceIds.length === 0 || !validMaintenanceInterval(startAt, endAt)
             }
           >
-            {isBusy ? "Saving..." : mode === "edit" ? "Save changes" : "Schedule maintenance"}
+            {isBusy
+              ? "Saving..."
+              : mode === "edit"
+                ? t("maintenance.saveChanges")
+                : t("devices.scheduleMaintenance")}
           </button>
         </>
       }
     >
-      <p>{selectedDeviceIds.length} selected devices</p>
+      <p>
+        <Trans
+          i18nKey="maintenance.selectedDevices2"
+          values={{ value0: selectedDeviceIds.length }}
+        />
+      </p>
       <DeviceChoiceAdder
         onAdd={(device) => {
           setDiscoveredDevices((current) => [
@@ -303,20 +333,20 @@ export function MaintenanceOperationDrawer({
         <div className="maintenance-device-selector">
           <div className="maintenance-device-selector-toolbar">
             <label>
-              Search devices
+              {t("devices.searchDevices")}{" "}
               <input
                 value={deviceSearch}
                 onChange={(event) => setDeviceSearch(event.target.value)}
-                placeholder="Search devices"
+                placeholder={t("devices.searchDevices")}
               />
             </label>
             <label>
-              Device location
+              {t("maintenance.deviceLocation")}{" "}
               <select
                 value={locationFilter}
                 onChange={(event) => setLocationFilter(event.target.value)}
               >
-                <option value="all">All locations</option>
+                <option value="all">{t("maintenance.allLocations")}</option>
                 {locations.map((location) => (
                   <option value={location.id} key={location.id}>
                     {locationLabel(location)}
@@ -329,7 +359,7 @@ export function MaintenanceOperationDrawer({
               type="button"
               onClick={() => setSelectedDeviceIds(visibleDevices.map((device) => device.id))}
             >
-              Select visible
+              {t("maintenance.selectVisible")}
             </button>
           </div>
           <div className="maintenance-device-selector-list">
@@ -345,8 +375,8 @@ export function MaintenanceOperationDrawer({
                   <small>
                     {typeByCode.get(device.type) ?? formatEnum(device.type)} -{" "}
                     {device.locationId
-                      ? (locationById.get(device.locationId) ?? "Unknown location")
-                      : "No location"}
+                      ? (locationById.get(device.locationId) ?? t("maintenance.unknownLocation"))
+                      : t("features.noLocation")}
                   </small>
                 </span>
               </label>
@@ -356,7 +386,10 @@ export function MaintenanceOperationDrawer({
         {conflicts.length > 0 ? (
           <div className="maintenance-conflict-warning">
             <strong>
-              {conflicts.length} overlapping operation{conflicts.length === 1 ? "" : "s"}
+              <Trans
+                i18nKey="maintenance.overlappingOperation2"
+                values={{ value0: conflicts.length, value1: conflicts.length === 1 ? "" : "s" }}
+              />
             </strong>
             <span>
               {conflicts

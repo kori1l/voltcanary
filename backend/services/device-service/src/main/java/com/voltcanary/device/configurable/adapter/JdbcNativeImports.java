@@ -110,24 +110,8 @@ public final class JdbcNativeImports implements NativeImports {
         VclDocument document
     ) {
         key(key);
-        require(document.kind() == VclDocument.Kind.IMPORT, "IMPORT_REQUIRED");
+        com.voltcanary.device.configurable.domain.NativeImportPolicy.validate(document, datasetId);
         var spec = document.spec();
-        require(
-            spec.at("/target/datasetId").asText().equals(datasetId.toString()),
-            "TARGET_CONFLICT"
-        );
-        require(
-            Set.of("ATOMIC_INSERT", "ATOMIC_UPSERT", "STAGED_REPLACE", "CHUNKED_UPSERT").contains(
-                spec.path("mode").asText()
-            ),
-            "UNSUPPORTED_IMPORT_MODE"
-        );
-        int rowLimit = spec.path("mode").asText().equals("CHUNKED_UPSERT") ? 10_000 : 500;
-        require(
-            spec.at("/limits/maxRows").longValue() <= rowLimit &&
-                spec.at("/limits/maxBytes").longValue() <= 1_048_576,
-            "LIMIT_EXCEEDED"
-        );
         String supplied = VclCanonical.encode(document.json());
         String suppliedDigest = VclCanonical.sha256(supplied);
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
@@ -286,12 +270,11 @@ public final class JdbcNativeImports implements NativeImports {
                 datasetId,
                 id
             );
-            require(saved.path("status").asText().equals("PREPARED"), "REVIEW_STATE_CONFLICT");
-            require(
-                clock.instant().isBefore(Instant.parse(saved.path("expires_at").asText())),
-                "REVIEW_EXPIRED"
+            com.voltcanary.device.configurable.domain.NativeImportPolicy.requireApplicable(
+                saved,
+                clock.instant(),
+                scope
             );
-            require(scope.equals(saved.path("scope_digest").asText()), "ACCESS_SCOPE_CHANGED");
             String canonical = saved.path("canonical_document").asText(),
                 plan = saved.path("canonical_plan").asText();
             require(
@@ -307,13 +290,9 @@ public final class JdbcNativeImports implements NativeImports {
                 datasetId,
                 spec.at("/target/schemaRevision").longValue()
             );
-            require(
-                dataset
-                    .generation()
-                    .toString()
-                    .equals(spec.at("/targetPrecondition/generation").asText()) &&
-                    dataset.dataVersion() == spec.at("/targetPrecondition/dataVersion").longValue(),
-                "VALIDATION_STALE"
+            com.voltcanary.device.configurable.domain.NativeImportPolicy.requireCurrentTarget(
+                dataset,
+                spec
             );
             var rows = NativeImportPlans.decode(plan);
             require(!NativeImportPlans.incomplete(rows), "REVIEW_STATE_CONFLICT");

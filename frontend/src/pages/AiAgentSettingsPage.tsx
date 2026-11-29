@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { ModelForm, ProviderModelForm } from "../aiAgent/ProviderModelForm";
 import { useActionConfirmation } from "../components/useActionConfirmation";
 import { ProviderConnectionForm, ProviderForm } from "../aiAgent/ProviderConnectionForm";
@@ -44,6 +45,7 @@ const EMPTY_MODEL_FORM: ModelForm = {
 };
 
 export function AiAgentSettingsPage() {
+  const { t } = useTranslation();
   const [capabilities, setCapabilities] = useState<ModelProviderCapability[]>([]);
   const [providers, setProviders] = useState<ModelProvider[]>([]);
   const [selectedProviderId, setSelectedProviderId] = useState("");
@@ -86,7 +88,7 @@ export function AiAgentSettingsPage() {
       }
     } catch (requestError) {
       setError(
-        requestError instanceof Error ? requestError.message : "Failed to load model settings",
+        requestError instanceof Error ? requestError.message : t("pages.failedToLoadModelSettings"),
       );
     }
   }
@@ -126,12 +128,14 @@ export function AiAgentSettingsPage() {
         supportsTools: providerForm.supportsTools && selectedCapability.supportsTools,
         makeDefault: providerForm.makeDefault,
       });
-      setMessage("Provider saved");
+      setMessage(t("pages.providerSaved"));
       setProviderForm({ ...providerForm, apiKey: "" });
       await load();
       setSelectedProviderId(created.id);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Failed to save provider");
+      setError(
+        requestError instanceof Error ? requestError.message : t("pages.failedToSaveProvider"),
+      );
     } finally {
       setIsBusy(false);
     }
@@ -166,10 +170,10 @@ export function AiAgentSettingsPage() {
           ),
       });
       setModelForm(EMPTY_MODEL_FORM);
-      setMessage("Model added");
+      setMessage(t("pages.modelAdded"));
       await load();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Failed to add model");
+      setError(requestError instanceof Error ? requestError.message : t("pages.failedToAddModel"));
     } finally {
       setIsBusy(false);
     }
@@ -197,7 +201,7 @@ export function AiAgentSettingsPage() {
       setMessage(success);
       await load();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Action failed");
+      setError(requestError instanceof Error ? requestError.message : t("pages.actionFailed"));
     } finally {
       setIsBusy(false);
     }
@@ -208,11 +212,11 @@ export function AiAgentSettingsPage() {
       {confirmation.dialog}
       <header className="page-header page-header-row">
         <div>
-          <h1>AI Model Settings</h1>
-          <p>Configure direct model providers for the AI Agent.</p>
+          <h1>{t("pages.aiModelSettings")}</h1>
+          <p>{t("pages.configureDirectModelProvidersForTheAiAgent")}</p>
         </div>
         <Link className="ghost-button button-link" to="/ai-agent">
-          Back to agent
+          {t("pages.backToAgent")}
         </Link>
       </header>
 
@@ -223,14 +227,16 @@ export function AiAgentSettingsPage() {
         <aside className="panel agent-provider-list">
           <div className="section-header">
             <div>
-              <h2>Providers</h2>
-              <p>{loaded ? `${providers.length} configured` : "Provider count unavailable"}</p>
+              <h2>{t("pages.providers")}</h2>
+              <p>
+                {loaded ? `${providers.length} configured` : t("pages.providerCountUnavailable")}
+              </p>
             </div>
           </div>
           {loaded && providers.length === 0 ? (
             <div className="empty-state">
-              <strong>No model providers</strong>
-              <span>Add OpenAI, DeepSeek, or another OpenAI-compatible endpoint.</span>
+              <strong>{t("pages.noModelProviders")}</strong>
+              <span>{t("pages.addOpenaiDeepseekOrAnotherOpenaiCompatibleEndpoint")}</span>
             </div>
           ) : null}
           {providers.map((provider) => (
@@ -243,9 +249,10 @@ export function AiAgentSettingsPage() {
               <span>{provider.providerType}</span>
               <strong>{provider.name}</strong>
               <em>
-                {provider.models.find((model) => model.isDefault)?.modelId ?? "No default model"}
+                {provider.models.find((model) => model.isDefault)?.modelId ??
+                  t("pages.noDefaultModel")}
               </em>
-              {provider.isDefault ? <small>Default</small> : null}
+              {provider.isDefault ? <small>{t("features.default2")}</small> : null}
             </button>
           ))}
         </aside>
@@ -276,12 +283,12 @@ export function AiAgentSettingsPage() {
                     onClick={() =>
                       void providerAction(
                         () => testModelProvider(selectedProvider.id),
-                        "Provider test completed",
+                        t("pages.providerTestCompleted"),
                       )
                     }
                     disabled={isBusy}
                   >
-                    Test
+                    {t("pages.test")}
                   </button>
                   <button
                     className="ghost-button"
@@ -289,12 +296,12 @@ export function AiAgentSettingsPage() {
                     onClick={() =>
                       void providerAction(
                         () => setDefaultModelProvider(selectedProvider.id),
-                        "Default provider updated",
+                        t("pages.defaultProviderUpdated"),
                       )
                     }
                     disabled={isBusy || selectedProvider.isDefault}
                   >
-                    Set default
+                    {t("pages.setDefault")}
                   </button>
                   <button
                     className="danger-button"
@@ -302,31 +309,40 @@ export function AiAgentSettingsPage() {
                     onClick={() =>
                       void providerAction(
                         () => deleteModelProvider(selectedProvider.id),
-                        "Provider deleted",
+                        t("pages.providerDeleted"),
                         {
                           object: selectedProvider.name,
-                          impact:
-                            "Remove this provider and its model configurations from future plan selection. Existing plan authorization remains enforced by the server.",
+                          impact: t("pages.removeThisProviderAndItsModelConfigurationsFromFuture"),
                         },
                       )
                     }
                     disabled={isBusy}
                   >
-                    Delete
+                    {t("devices.delete")}
                   </button>
                 </div>
               </div>
               <div className="agent-test-result">
                 <span>
-                  Key:{" "}
-                  {selectedProvider.authType === "NONE"
-                    ? "Not required"
-                    : selectedProvider.maskedSecretHint
-                      ? "Configured"
-                      : "Missing"}
+                  <Trans
+                    i18nKey="pages.key2"
+                    values={{
+                      value0:
+                        selectedProvider.authType === "NONE"
+                          ? t("features.notRequired")
+                          : selectedProvider.maskedSecretHint
+                            ? t("pages.configured")
+                            : t("pages.missing"),
+                    }}
+                  />
                 </span>
-                <span>Last test: {selectedProvider.lastTestStatus ?? "not tested"}</span>
-                <span>{selectedProvider.lastTestMessage ?? "No test result yet"}</span>
+                <span>
+                  <Trans
+                    i18nKey="pages.lastTest"
+                    values={{ value0: selectedProvider.lastTestStatus ?? "not tested" }}
+                  />
+                </span>
+                <span>{selectedProvider.lastTestMessage ?? t("pages.noTestResultYet")}</span>
               </div>
               <ProviderSecretRotation
                 key={selectedProvider.id}
@@ -336,21 +352,26 @@ export function AiAgentSettingsPage() {
 
               <div className="agent-model-table">
                 <div className="agent-model-row agent-model-row-head">
-                  <span>Default</span>
-                  <span>Model</span>
-                  <span>Settings</span>
-                  <span>Actions</span>
+                  <span>{t("features.default2")}</span>
+                  <span>{t("devices.model")}</span>
+                  <span>{t("app.settings2")}</span>
+                  <span>{t("features.actions")}</span>
                 </div>
                 {selectedProvider.models.map((model) => (
                   <article className="agent-model-row" key={model.id}>
-                    <span>{model.isDefault ? "Yes" : "No"}</span>
+                    <span>{model.isDefault ? t("features.yes") : t("design.no")}</span>
                     <div>
                       <strong>{model.displayName}</strong>
                       <small>{model.modelId}</small>
                     </div>
                     <span>
-                      {model.maxOutputTokens ?? 1800} tokens · Connection {model.timeoutMs ?? 30000}{" "}
-                      ms · Response without time limit
+                      <Trans
+                        i18nKey="pages.tokensConnectionMsResponseWithoutTimeLimit"
+                        values={{
+                          value0: model.maxOutputTokens ?? 1800,
+                          value1: model.timeoutMs ?? 30000,
+                        }}
+                      />
                     </span>
                     <div className="action-row">
                       <button
@@ -359,12 +380,12 @@ export function AiAgentSettingsPage() {
                         onClick={() =>
                           void providerAction(
                             () => setDefaultModelConfig(selectedProvider.id, model.id),
-                            "Default model updated",
+                            t("pages.defaultModelUpdated"),
                           )
                         }
                         disabled={model.isDefault || isBusy}
                       >
-                        Default
+                        {t("features.default2")}
                       </button>
                       <button
                         className="danger-button"
@@ -372,17 +393,18 @@ export function AiAgentSettingsPage() {
                         onClick={() =>
                           void providerAction(
                             () => deleteModelConfig(selectedProvider.id, model.id),
-                            "Model deleted",
+                            t("pages.modelDeleted"),
                             {
                               object: `${selectedProvider.name}: ${model.displayName}`,
-                              impact:
-                                "Remove this model configuration from future assistant requests.",
+                              impact: t(
+                                "pages.removeThisModelConfigurationFromFutureAssistantRequests",
+                              ),
                             },
                           )
                         }
                         disabled={isBusy}
                       >
-                        Delete
+                        {t("devices.delete")}
                       </button>
                     </div>
                   </article>

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { t } from "../../../i18n";
 import { useEffect, useRef, useState } from "react";
 import {
   generateHorizonLabels,
@@ -28,6 +30,7 @@ export function useHorizonLabelGeneration({
   onChanged: (datasetVersionId: string) => Promise<void>;
   setError: (value: string | null) => void;
 }) {
+  const { t } = useTranslation();
   const scope = draftScope(
     accountId,
     `horizon-labels.${datasetVersionId}`,
@@ -88,7 +91,9 @@ export function useHorizonLabelGeneration({
       );
     if (job) {
       setGenerationJob(job);
-      setGenerationStatusMessage(`Last recorded state: ${horizonJobStatusMessage(job)}`);
+      setGenerationStatusMessage(
+        t("features.lastRecordedStateValue", { value0: horizonJobStatusMessage(job) }),
+      );
     }
   }, [scopeKey]);
 
@@ -96,10 +101,10 @@ export function useHorizonLabelGeneration({
     const epoch = generation.current;
     if (starting.current || isActiveHorizonJob(generationJob)) return;
     if (!datasetVersionId) {
-      setError("Select a dataset version before generating labels");
+      setError(t("features.selectADatasetVersionBeforeGeneratingLabels"));
       return;
     }
-    setGenerationStatusMessage("Starting horizon label generation.");
+    setGenerationStatusMessage(t("features.startingHorizonLabelGeneration"));
     starting.current = true;
     setGenerationStarting(true);
     setError(null);
@@ -113,9 +118,7 @@ export function useHorizonLabelGeneration({
       await applyGenerationJob(job, epoch);
     } catch (error) {
       if (isGatewayTimeout(error)) {
-        setGenerationStatusMessage(
-          "Label generation start timed out before a job id was returned. Retry start or refresh labels before training.",
-        );
+        setGenerationStatusMessage(t("features.labelGenerationStartTimedOutBeforeAJobId"));
         return;
       }
       setGenerationStatusMessage(null);
@@ -130,7 +133,7 @@ export function useHorizonLabelGeneration({
     const epoch = generation.current;
     if (!generationJob?.jobId) {
       if (manual) {
-        setGenerationStatusMessage("Start label generation before checking status.");
+        setGenerationStatusMessage(t("features.startLabelGenerationBeforeCheckingStatus"));
       }
       return;
     }
@@ -140,7 +143,7 @@ export function useHorizonLabelGeneration({
     } catch {
       if (manual) {
         setGenerationStatusMessage(
-          "Status refresh failed. Last known generation state is still shown.",
+          t("features.statusRefreshFailedLastKnownGenerationStateIsStill"),
         );
       }
     }
@@ -205,12 +208,19 @@ const jobFields = [
 
 function horizonJobStatusMessage(job: MlHorizonLabelGenerationResponse) {
   if (job.status === "COMPLETED" && job.result) {
-    return `Generated ${job.result.generatedLabels} labels. Review coverage before training.`;
+    return t("features.generatedValueLabelsReviewCoverageBeforeTraining", {
+      value0: job.result.generatedLabels,
+    });
   }
   if (job.status === "FAILED") {
-    return job.failureReason ? `Generation failed: ${job.failureReason}` : "Generation failed.";
+    return job.failureReason
+      ? t("features.generationFailedValue", { value0: job.failureReason })
+      : t("features.generationFailedundefined");
   }
-  return `${humanizeKey(job.status)} horizon label generation${job.progress !== null ? ` (${job.progress}%)` : ""}.`;
+  return t("features.valueHorizonLabelGenerationValue", {
+    value0: humanizeKey(job.status),
+    value1: job.progress !== null ? ` (${job.progress}%)` : "",
+  });
 }
 
 function humanizeKey(value: string) {

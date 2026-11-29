@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,37 +10,33 @@ import java.util.regex.Pattern;
 final class DeviceTaskContext {
 
     private static final Pattern NAME = Pattern.compile(
-        "(?imu)^\\s*(?:название|имя|назови|name(?: it)?|named|call it)\\s*[:=]?\\s+([^\\r\\n]{1,255})$"
+        AssistantLanguage.PATTERN_DEVICE_NAMING_COMMAND.value()
     );
     private static final Pattern QUOTED = Pattern.compile(
-        "(?iu)(?:устройств\\p{L}*|автобус|device|vehicle)\\s*(?:с\\s+(?:именем|названием)\\s*)?[«\"]([^»\"]{1,255})[»\"]"
+        AssistantLanguage.PATTERN_QUOTED_DEVICE_NAME.value()
     );
 
     private DeviceTaskContext() {}
 
     static boolean requested(String message) {
         var request = Pattern.compile(
-            "(?iu)(?:созда[йт]|добав[ьи]|create|add)([^.!?\\r\\n]{0,80}?)(устройств\\p{L}*|автобус|холодильник|датчик|device|vehicle|bus|fridge|sensor|дашборд|dashboard|панель|источник|source|правил\\p{L}*|rule|симулятор|simulator|конфигурац\\p{L}*|config)"
+            AssistantLanguage.PATTERN_CREATE_RESOURCE_REQUEST.value()
         ).matcher(message);
         if (
             !request.find() ||
-            request
-                .group(2)
-                .matches(
-                    "(?iu)дашборд|dashboard|панель|источник|source|правил\\p{L}*|rule|симулятор|simulator|конфигурац\\p{L}*|config"
-                )
+            request.group(2).matches(AssistantLanguage.PATTERN_NON_DEVICE_RESOURCE.value())
         ) return false;
         if (
-            request.group(1).matches("(?isu).*(demo|демо|simulat|симулир).*") ||
-            message.matches("(?isu).*(с\\s+симулятором|with\\s+(?:a\\s+)?simulator).*")
+            request.group(1).matches(AssistantLanguage.PATTERN_SIMULATION_REQUEST.value()) ||
+            message.matches(AssistantLanguage.PATTERN_WITH_SIMULATOR.value())
         ) return false;
         // In 'create for this bus a dashboard', the bus is a referent, not the object being created.
         boolean referencedDevice = request
             .group(1)
-            .matches("(?isu).*(?<!\\p{L})(?:для|for)\\s+[^.!?]*");
+            .matches(AssistantLanguage.PATTERN_FOR_RESOURCE.value());
         boolean dashboardFollows = message
             .substring(request.end())
-            .matches("(?isu)^[^.!?\\r\\n]*(?<!\\p{L})(?:дашборд|dashboard|панель).*?");
+            .matches(AssistantLanguage.PATTERN_DASHBOARD_PREFIX.value());
         return !(referencedDevice && dashboardFollows);
     }
 
@@ -56,34 +53,32 @@ final class DeviceTaskContext {
             name == null &&
             input.get("priorAssistantQuestion") instanceof String question &&
             ("name".equals(input.get("devicePendingField")) ||
-                question.matches(
-                    "(?isu).*(как назвать устройство|имя.*устройств|название.*устройств|device name|name.*device).*"
-                ))
+                question.matches(AssistantLanguage.PATTERN_DEVICE_NAME_REPLY.value()))
         ) {
             String literal = unquote(latest);
             if (
                 !literal.isBlank() &&
                 literal.length() <= 255 &&
                 !literal.contains("\n") &&
-                !literal.matches("(?iu)да|нет|yes|no|ок|ok")
+                !literal.matches(AssistantLanguage.PATTERN_BOOLEAN_REPLY.value())
             ) name = literal;
         }
         if (name != null) values.put("name", name);
         var field = Pattern.compile(
-            "(?imu)^\\s*(тип(?: устройства)?|device type|type|производитель|manufacturer|модель|model)\\s*[:=]\\s*([^\\r\\n]{1,255})$"
+            AssistantLanguage.PATTERN_DEVICE_FIELD_ASSIGNMENT.value()
         ).matcher(latest);
         while (field.find()) {
             String key = field.group(1).toLowerCase(java.util.Locale.ROOT);
-            key = key.matches("тип.*|device type|type")
+            key = key.matches(AssistantLanguage.PATTERN_DEVICE_TYPE_FIELD.value())
                 ? "type"
-                : key.matches("производитель|manufacturer")
+                : key.matches(AssistantLanguage.PATTERN_DEVICE_MANUFACTURER_FIELD.value())
                   ? "manufacturer"
                   : "model";
             values.put(key, unquote(field.group(2)));
         }
         if (
             input.get("priorAssistantQuestion") instanceof String question &&
-            question.matches("(?isu).*(тип устройства|device type).*")
+            question.matches(AssistantLanguage.PATTERN_DEVICE_TYPE_QUESTION.value())
         ) {
             String literal = unquote(latest);
             if (

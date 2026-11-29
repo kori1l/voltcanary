@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { AgentAction } from "./aiAgentApi";
 import {
   NativeCollectionPreview,
@@ -19,10 +20,11 @@ export function nativeTableDefinition(action: AgentAction) {
 }
 
 export function NativeTableCreationPreview({ action }: { action: AgentAction }) {
+  const { t } = useTranslation();
   const definition = nativeTableDefinition(action);
   return definition ? (
     <NativeCollectionPreview definition={definition} />
   ) : (
-    <p role="alert">Table preview unavailable. Refresh the saved review.</p>
+    <p role="alert">{t("aiAgent.tablePreviewUnavailableRefreshTheSavedReview")}</p>
   );
 }

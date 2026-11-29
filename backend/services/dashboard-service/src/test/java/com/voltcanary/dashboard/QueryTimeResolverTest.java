@@ -2,13 +2,13 @@ package com.voltcanary.dashboard;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.dashboard.contract.QueryTypes.Compare;
+import com.voltcanary.dashboard.contract.QueryTypes.CompareMode;
+import com.voltcanary.dashboard.contract.QueryTypes.Comparison;
+import com.voltcanary.dashboard.contract.QueryTypes.Preset;
+import com.voltcanary.dashboard.contract.QueryTypes.Time;
+import com.voltcanary.dashboard.contract.QueryTypes.TimeMode;
 import com.voltcanary.dashboard.query.QueryTimeResolver;
-import com.voltcanary.dashboard.query.QueryTypes.Compare;
-import com.voltcanary.dashboard.query.QueryTypes.CompareMode;
-import com.voltcanary.dashboard.query.QueryTypes.Comparison;
-import com.voltcanary.dashboard.query.QueryTypes.Preset;
-import com.voltcanary.dashboard.query.QueryTypes.Time;
-import com.voltcanary.dashboard.query.QueryTypes.TimeMode;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;

@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,7 +63,15 @@ class AssistantProtocolScenarioTest {
         assertThrows(IllegalArgumentException.class, () ->
             validator.validate("stepRequest", request)
         );
-        request.set("message", mapper.valueToTree("второй"));
+        request.set(
+            "message",
+            mapper.valueToTree(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "AssistantProtocolScenarioTest.sample1"
+                )
+            )
+        );
         ((ObjectNode) request.path("context")).remove("dialogue");
         assertThrows(IllegalArgumentException.class, () ->
             validator.validate("stepRequest", request)

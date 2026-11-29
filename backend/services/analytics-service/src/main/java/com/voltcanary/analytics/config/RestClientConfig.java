@@ -41,21 +41,26 @@ public class RestClientConfig {
     @Bean
     @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
     RestClient.Builder mlRestClientBuilder(AnalyticsDownstreamProperties properties) {
-        return bounded(properties.getMlService().getTimeout());
+        return bounded(properties.getMlService().getTimeout(), java.net.http.HttpClient.Version.HTTP_1_1);
     }
 
     @Bean
     @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
     RestClient.Builder mlTrainingRestClientBuilder(AnalyticsDownstreamProperties properties) {
-        return bounded(properties.getMlTrainingTimeout());
+        return bounded(properties.getMlTrainingTimeout(), java.net.http.HttpClient.Version.HTTP_1_1);
     }
 
     private RestClient.Builder bounded(Duration timeout) {
+        return bounded(timeout, java.net.http.HttpClient.Version.HTTP_2);
+    }
+
+    private RestClient.Builder bounded(Duration timeout, java.net.http.HttpClient.Version version) {
         if (timeout == null || timeout.isZero() || timeout.isNegative()) {
             throw new IllegalArgumentException("Downstream timeout must be positive");
         }
         var factory = new JdkClientHttpRequestFactory(
             java.net.http.HttpClient.newBuilder()
+                .version(version)
                 .connectTimeout(
                     timeout.compareTo(Duration.ofSeconds(5)) > 0 ? Duration.ofSeconds(5) : timeout
                 )

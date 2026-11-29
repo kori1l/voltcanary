@@ -4,18 +4,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.telemetry.SourceRuntimeJson;
-import com.voltcanary.device.variable.adapter.VariableBindingRows;
 import com.voltcanary.device.variable.domain.VariableBinding;
 import com.voltcanary.device.variable.domain.VariableDefinition;
+import com.voltcanary.device.variable.port.VariableBindingAccess;
 import com.voltcanary.device.variable.port.VariableStore;
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -34,10 +31,11 @@ public class VariableBindings {
 
     private final VariableStore variables;
     private final AccountService accounts;
-    private final VariableBindingRows rows;
+    private final VariableBindingAccess rows;
     private final VariableRetentionGuard retention;
     private final VariableBundles bundles;
-    private final JdbcTemplate jdbc;
+    private final com.voltcanary.device.variable.port.VariableDefaultStore defaults;
+    private final com.voltcanary.device.variable.port.VariableBundleStore bundleStore;
     private final ObjectMapper mapper;
     private final com.voltcanary.device.config.VariableDefinitionProperties properties;
 
@@ -50,24 +48,20 @@ public class VariableBindings {
     public List<VariableBinding> save(AuthenticatedUser user, UUID device, UUID source, Edit edit) {
         UUID account = accounts.currentAccount(user).getId();
         variables.lockAccount(account);
-        VariableBindingRows.Source context = rows.source(account, device, source, true);
+        com.voltcanary.device.variable.port.VariableBindingAccess.Source context = rows.source(
+            account,
+            device,
+            source,
+            true
+        );
         apply(user.id(), context, edit, false);
         return rows.bindings(source);
     }
 
     public Map<String, Object> status(AuthenticatedUser user, UUID device, UUID source) {
         rows.source(accounts.currentAccount(user).getId(), device, source, false);
-        Long generation = jdbc.queryForObject(
-            "select max(generation) from source_processing_bundles where data_source_id=?",
-            Long.class,
-            source
-        );
-        return Map.of(
-            "desiredGeneration",
-            generation == null ? 0L : generation,
-            "bindings",
-            rows.bindings(source)
-        );
+        long generation = bundleStore.desiredGeneration(source);
+        return Map.of("desiredGeneration", generation, "bindings", rows.bindings(source));
     }
 
     @Transactional
@@ -76,17 +70,12 @@ public class VariableBindings {
         variables.lockAccount(account);
         var context = rows.source(account, device, source, true);
         var definition = variables.get(account, context.deviceType(), edit.variableId());
-        var defaults = jdbc.queryForList(
-            "select * from device_variable_default_bindings where variable_id=?",
-            edit.variableId()
-        );
+        var inheritedDefault = defaults.find(edit.variableId());
         if (
             !java.util.Objects.equals(definition.defaultRevision(), edit.revision()) ||
-            defaults.isEmpty() ||
-            !context.sourceType().equals(defaults.getFirst().get("source_type")) ||
-            !edit
-                .inputPaths()
-                .equals(rows.paths(defaults.getFirst().get("input_paths_json").toString()))
+            inheritedDefault.isEmpty() ||
+            !context.sourceType().equals(inheritedDefault.orElseThrow().sourceType()) ||
+            !edit.inputPaths().equals(inheritedDefault.orElseThrow().inputPaths())
         ) {
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
@@ -96,7 +85,12 @@ public class VariableBindings {
         apply(user.id(), context, edit, true);
     }
 
-    public void apply(UUID actor, VariableBindingRows.Source source, Edit edit, boolean inherited) {
+    public void apply(
+        UUID actor,
+        com.voltcanary.device.variable.port.VariableBindingAccess.Source source,
+        Edit edit,
+        boolean inherited
+    ) {
         if (edit == null || edit.variableId() == null || edit.inputPaths() == null) {
             throw new IllegalArgumentException("Variable binding is required");
         }
@@ -169,47 +163,19 @@ public class VariableBindings {
         ) {
             throw new IllegalArgumentException("At most 32 enabled variables per source");
         }
-        Timestamp now = Timestamp.from(Instant.now());
-        if (previous == null) {
-            jdbc.update(
-                """
-                insert into source_variable_bindings
-                (data_source_id,variable_id,revision,version,input_paths_json,enabled,inherited,updated_by,updated_at)
-                values(?,?,?,1,?,?,?,?,?)
-                """,
+        rows.save(
+            actor,
+            new VariableBinding(
                 source.sourceId(),
                 definition.id(),
                 edit.revision(),
-                json(edit.inputPaths()),
+                currentVersion + 1,
+                edit.inputPaths(),
                 edit.enabled(),
-                inherited,
-                actor,
-                now
-            );
-        } else {
-            jdbc.update(
-                """
-                update source_variable_bindings set revision=?,version=version+1,input_paths_json=?,
-                enabled=?,inherited=?,updated_by=?,updated_at=? where data_source_id=? and variable_id=?
-                """,
-                edit.revision(),
-                json(edit.inputPaths()),
-                edit.enabled(),
-                inherited,
-                actor,
-                now,
-                source.sourceId(),
-                definition.id()
-            );
-        }
+                inherited
+            ),
+            previous == null
+        );
         bundles.rebuild(source);
-    }
-
-    private String json(Object value) {
-        try {
-            return mapper.writeValueAsString(value);
-        } catch (Exception failure) {
-            throw new IllegalArgumentException("Invalid binding", failure);
-        }
     }
 }

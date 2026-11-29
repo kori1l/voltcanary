@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -8,10 +9,10 @@ import java.util.regex.Pattern;
 final class DashboardTaskName {
 
     private static final Pattern COMMAND = Pattern.compile(
-        "(?iu)^\\s*(?:назови|название|name(?: it)?|call it)\\s*[:=]?\\s+(.{1,82})\\s*$"
+        AssistantLanguage.PATTERN_DASHBOARD_NAMING_COMMAND.value()
     );
     private static final Pattern QUOTED_DASHBOARD = Pattern.compile(
-        "(?iu)(?:дашборд|dashboard)\\s*[«\"]([^»\"]{1,80})[»\"]"
+        AssistantLanguage.PATTERN_QUOTED_DASHBOARD_NAME.value()
     );
 
     private DashboardTaskName() {}

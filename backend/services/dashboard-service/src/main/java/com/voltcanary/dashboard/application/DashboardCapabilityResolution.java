@@ -1,5 +1,6 @@
 package com.voltcanary.dashboard.application;
 
+import com.voltcanary.dashboard.contract.QueryTypes.Manifest;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDataChoices.Choice;
 import com.voltcanary.dashboard.domain.DashboardDataChoices.Diagnostic;
@@ -8,7 +9,6 @@ import com.voltcanary.dashboard.domain.DashboardDataChoices.View;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.port.DashboardCapabilityEvidence;
 import com.voltcanary.dashboard.port.DashboardOwnership;
-import com.voltcanary.dashboard.query.QueryTypes.Manifest;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;

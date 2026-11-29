@@ -1,6 +1,5 @@
 package com.voltcanary.analytics.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.dto.MlModelVersionDto;
@@ -43,7 +42,7 @@ public class AnalyticsMlRuntimeDecisionService {
         String deviceType,
         String metric
     ) {
-        List<String> compatibleDeviceTypes = stringList(model.compatibleDeviceTypesJson());
+        List<String> compatibleDeviceTypes = model.compatibleDeviceTypes();
         if (
             !compatibleDeviceTypes.isEmpty() &&
             !blankToEmpty(deviceType).isBlank() &&
@@ -53,7 +52,7 @@ public class AnalyticsMlRuntimeDecisionService {
         ) {
             return "INCOMPATIBLE_DEVICE_TYPE";
         }
-        List<String> supportedMetrics = stringList(model.supportedMetricsJson());
+        List<String> supportedMetrics = model.supportedMetrics();
         if (
             model.family() != MlModelFamily.FAILURE_PREDICTION &&
             !supportedMetrics.isEmpty() &&
@@ -69,25 +68,6 @@ public class AnalyticsMlRuntimeDecisionService {
         return model.family() == MlModelFamily.FAILURE_PREDICTION
             ? "trained_failure_prediction"
             : "trained_tabular_anomaly";
-    }
-
-    public List<String> stringList(String json) {
-        if (json == null || json.isBlank()) {
-            return List.of();
-        }
-        try {
-            Object value = objectMapper.readValue(json, Object.class);
-            if (!(value instanceof List<?> list)) {
-                return List.of();
-            }
-            return list
-                .stream()
-                .map(Object::toString)
-                .filter(item -> !item.isBlank())
-                .toList();
-        } catch (JsonProcessingException exception) {
-            return List.of();
-        }
     }
 
     private int hashBucket(String key) {

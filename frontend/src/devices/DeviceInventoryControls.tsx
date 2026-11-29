@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { EntityOption } from "../components/EntitySelector";
 import { CompactEntityFilter } from "../components/CompactEntityFilter";
 import type { EntityOptionLoader } from "../components/usePagedEntityOptions";
@@ -19,33 +20,34 @@ interface Props {
   refresh: () => Promise<unknown>;
 }
 export function DeviceInventoryControls(props: Props) {
+  const { t } = useTranslation();
   const filtered = Boolean(props.search || props.location !== "all" || props.status !== "all");
   return (
-    <div className="device-inventory-controls" aria-label="Inventory controls">
+    <div className="device-inventory-controls" aria-label={t("devices.inventoryControls")}>
       <input
         type="search"
         className="search-input"
-        aria-label="Search devices"
-        placeholder="Search devices…"
+        aria-label={t("devices.searchDevices")}
+        placeholder={t("devices.searchDevices2")}
         value={props.search}
         onChange={(event) => props.onSearch(event.target.value)}
       />
       <CompactEntityFilter
-        label="Filter by location"
-        allLabel="All locations"
+        label={t("devices.filterByLocation")}
+        allLabel={t("maintenance.allLocations")}
         value={props.location === "all" ? "" : props.location}
         options={props.locations}
         loadOptions={props.loadLocations}
         onChange={props.onLocation}
       />
       <label>
-        <span className="sr-only">Registration status</span>
+        <span className="sr-only">{t("devices.registrationStatus")}</span>
         <select
-          aria-label="Filter by registration status"
+          aria-label={t("devices.filterByRegistrationStatus")}
           value={props.status}
           onChange={(event) => props.onStatus(event.target.value)}
         >
-          <option value="all">All statuses</option>
+          <option value="all">{t("devices.allStatuses")}</option>
           {["ACTIVE", "DISABLED", "OFFLINE", "DECOMMISSIONED"].map((status) => (
             <option key={status} value={status}>
               {status.charAt(0) + status.slice(1).toLowerCase()}
@@ -54,25 +56,24 @@ export function DeviceInventoryControls(props: Props) {
         </select>
       </label>
       <label>
-        <span className="sr-only">Inventory view</span>
+        <span className="sr-only">{t("devices.inventoryView")}</span>
         <select value={props.view} onChange={(event) => props.onView(event.target.value)}>
-          <option value="cards">Cards by location</option>
-          <option value="table">Compact table</option>
+          <option value="cards">{t("devices.cardsByLocation")}</option>
+          <option value="table">{t("devices.compactTable")}</option>
         </select>
       </label>
       <details className="device-inventory-more">
-        <summary>Options</summary>
+        <summary>{t("devices.options")}</summary>
         <div className="device-inventory-popover">
           <ReadRefresh scope={props.scope} refresh={props.refresh} />
           <small>
-            Registration status and telemetry freshness are separate. Counts refer to the current
-            page.
+            {t("devices.registrationStatusAndTelemetryFreshnessAreSeparateCountsReferTo")}
           </small>
         </div>
       </details>
       {filtered ? (
         <button type="button" className="ghost-button device-clear-filters" onClick={props.onClear}>
-          Clear filters
+          {t("devices.clearFilters")}
         </button>
       ) : null}
     </div>

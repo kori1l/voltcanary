@@ -1,7 +1,6 @@
 package com.voltcanary.alert.configurable.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.voltcanary.alert.configurable.adapter.WorkerGrantScopeAuthority;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
 import com.voltcanary.alert.configurable.domain.GrantReview;
 import com.voltcanary.alert.configurable.domain.GrantRevocation;
@@ -9,6 +8,7 @@ import com.voltcanary.alert.configurable.port.GrantReviewStore;
 import com.voltcanary.alert.configurable.port.GrantRevocationStore;
 import com.voltcanary.alert.configurable.port.GrantScopeAuthority;
 import com.voltcanary.alert.configurable.port.RuleAccountAuthority;
+import com.voltcanary.alert.configurable.port.WorkerGrantAuthority;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -70,7 +70,7 @@ public class AutomationGrantReviews {
     private final GrantScopeAuthority scopes;
     private final GrantReviewStore reviews;
     private final GrantRevocationStore revocations;
-    private final WorkerGrantScopeAuthority workerScopes;
+    private final WorkerGrantAuthority workerScopes;
     private final VclParser parser = new VclParser();
 
     public View reserve(UUID actor, byte[] body) {

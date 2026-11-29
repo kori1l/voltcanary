@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import {
   type AlertFilters,
@@ -16,6 +17,7 @@ import { type Device, type Location, listDevices, listLocations } from "../../de
 import { useSectionResource } from "../../components/useSectionResource";
 
 export function useAlertConsoleData(filters: AlertFilters, page = 0) {
+  const { t } = useTranslation();
   const scope = JSON.stringify(filters);
   const pageResource = useSectionResource<AlertPageResponse>(`${scope}:${page}`);
   const alerts = {
@@ -47,7 +49,8 @@ export function useAlertConsoleData(filters: AlertFilters, page = 0) {
     rules.load(
       () => listAlertRules({}, rulePage),
       (data) => {
-        if (!Array.isArray(data)) throw new Error("Rule records unavailable: invalid response");
+        if (!Array.isArray(data))
+          throw new Error(t("features.ruleRecordsUnavailableInvalidResponse"));
         return !data.length;
       },
     );
@@ -67,7 +70,7 @@ export function useAlertConsoleData(filters: AlertFilters, page = 0) {
             typeof result.hasNext !== "boolean" ||
             !Number.isFinite(result.totalElements)
           )
-            throw new Error("Incident page unavailable: invalid response");
+            throw new Error(t("features.incidentPageUnavailableInvalidResponse"));
           return result;
         },
         (data) => !data.content.length,

@@ -224,7 +224,7 @@ needs a data-aware clustering model:
 Deploy local manifests:
 
 ```powershell
-kubectl apply -k deploy/k8s/overlays/local
+pwsh -NoProfile -File scripts/render-local-k8s.ps1 | kubectl apply -f -
 ```
 
 Check status:

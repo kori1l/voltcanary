@@ -1,3 +1,5 @@
+import { t } from "../../i18n";
+import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useState } from "react";
 import type { PageResponse } from "../../api/page";
 import {
@@ -31,7 +33,7 @@ interface SimulationRuntime {
 
 function validationMessage(result: Awaited<ReturnType<typeof validateSimulationConfig>>) {
   return result.valid
-    ? "YAML is valid"
+    ? t("devices.yamlIsValid")
     : result.errors.map((item) => `${item.path}: ${item.message}`).join("; ");
 }
 
@@ -44,6 +46,7 @@ export function useDeviceSimulationWorkspace({
   activeTab: DeviceDetailsTab;
   onSourceTokenGenerated: (token: string) => void;
 }) {
+  const { t } = useTranslation();
   const config = useSectionResource<SimulationConfig>(deviceId);
   const runtime = useSectionResource<SimulationRuntime>(deviceId);
   const [historySelection, setHistorySelection] = useState({ deviceId, page: 0 });
@@ -77,7 +80,7 @@ export function useDeviceSimulationWorkspace({
       yaml: typeof value === "function" ? value(previous.yaml) : value,
       validation: {
         valid: false,
-        message: "Draft changed. Validating YAML…",
+        message: t("devices.draftChangedValidatingYaml"),
       },
     }));
   }
@@ -136,7 +139,7 @@ export function useDeviceSimulationWorkspace({
   async function validateYaml() {
     if (!deviceId) return;
     const unchanged = draft.unchanged();
-    draft.update({ validation: { valid: false, message: "Validating YAML…" } });
+    draft.update({ validation: { valid: false, message: t("devices.validatingYaml") } });
     await draft.run("YAML validation", async (current) => {
       const result = await validateSimulationConfig(deviceId, yaml);
       if (current() && unchanged())
@@ -151,7 +154,7 @@ export function useDeviceSimulationWorkspace({
   }
 
   async function saveCurrentSimulationConfig(rotateToken: boolean, current: () => boolean) {
-    if (!deviceId || !simulationConfig) throw new Error("Simulation config is not loaded");
+    if (!deviceId || !simulationConfig) throw new Error(t("devices.simulationConfigIsNotLoaded"));
     const yamlConfig = updateSimulationYaml(
       yaml.replace(/protocol:\s*(HTTP|MQTT)/, `protocol: ${protocol}`),
       "sourceId",
@@ -182,7 +185,7 @@ export function useDeviceSimulationWorkspace({
   async function saveYaml() {
     if (!deviceId || !simulationConfig) return;
     const unchanged = draft.unchanged();
-    await draft.run("Save configuration", async (current) => {
+    await draft.run(t("devices.saveConfiguration"), async (current) => {
       const saved = await saveCurrentSimulationConfig(false, current);
       if (!saved || !current()) return;
       config.setData(saved);
@@ -192,7 +195,7 @@ export function useDeviceSimulationWorkspace({
           profile: saved.profile,
           protocol: saved.protocol,
         });
-      draft.update({ message: "Config saved" });
+      draft.update({ message: t("devices.configSaved") });
     });
   }
 
@@ -209,7 +212,7 @@ export function useDeviceSimulationWorkspace({
         message: success,
         validation: {
           valid: false,
-          message: "Draft changed. Validating YAML…",
+          message: t("devices.draftChangedValidatingYaml"),
         },
       });
   }
@@ -219,11 +222,11 @@ export function useDeviceSimulationWorkspace({
     draft.edit({
       profile: nextProfile,
       preset: nextPreset,
-      validation: { valid: false, message: "Loading profile template…" },
+      validation: { valid: false, message: t("devices.loadingProfileTemplate") },
     });
     void loadTemplate(
       () => getSimulationTemplate(nextProfile, simulationSourceId, nextPreset),
-      "Profile template loaded as an unsaved draft. Save to apply.",
+      t("devices.profileTemplateLoadedAsAnUnsavedDraftSaveTo"),
     );
   }
 
@@ -234,7 +237,7 @@ export function useDeviceSimulationWorkspace({
       yaml: updateSimulationYaml(previous.yaml, "protocol", nextProtocol),
       validation: {
         valid: false,
-        message: "Draft changed. Validating YAML…",
+        message: t("devices.draftChangedValidatingYaml"),
       },
     }));
   }
@@ -242,12 +245,14 @@ export function useDeviceSimulationWorkspace({
   async function toggleSimulation() {
     if (!deviceId || !simulationConfig) return;
     const unchanged = draft.unchanged();
-    await draft.run("Simulation action", async (current) => {
+    await draft.run(t("devices.simulationAction"), async (current) => {
       if (simulationStatus?.status !== "RUNNING") {
         const confirmed = await confirmation.confirm({
-          title: "Start simulator",
+          title: t("devices.startSimulator"),
           object: simulationConfig.name,
-          impact: `${hasUnsavedSimulation ? "Saves the current draft, then starts" : "Starts"} telemetry generation. HTTP start rotates the source credential; external senders sharing this source must be updated.`,
+          impact: t("devices.valueTelemetryGenerationHttpStartRotatesTheSourceCredential", {
+            value0: hasUnsavedSimulation ? t("devices.savesTheCurrentDraftThenStarts") : "Starts",
+          }),
         });
         if (confirmed === null || !current() || !unchanged()) return;
         const saved = await saveCurrentSimulationConfig(protocol === "HTTP", current);
@@ -262,13 +267,12 @@ export function useDeviceSimulationWorkspace({
   async function resetYamlTemplate() {
     if (!deviceId || !simulationConfig) return;
     const unchanged = draft.unchanged();
-    await draft.run("Reset template", async (current) => {
+    await draft.run(t("devices.resetTemplate2"), async (current) => {
       if (hasUnsavedSimulation) {
         const confirmed = await confirmation.confirm({
-          title: "Replace simulator draft",
+          title: t("devices.replaceSimulatorDraft"),
           object: simulationConfig.name,
-          impact:
-            "Replace unsaved YAML with the server template. Review and save the new draft before starting.",
+          impact: t("devices.replaceUnsavedYamlWithTheServerTemplateReviewAnd"),
         });
         if (confirmed === null || !current() || !unchanged()) return;
       }
@@ -280,26 +284,25 @@ export function useDeviceSimulationWorkspace({
             `protocol: ${protocol}`,
           ),
         };
-      }, "Template loaded");
+      }, t("devices.templateLoaded"));
     });
   }
 
   async function applyPreset() {
     if (!deviceId || !simulationConfig) return;
     const unchanged = draft.unchanged();
-    await draft.run("Load preset", async (current) => {
+    await draft.run(t("devices.loadPreset"), async (current) => {
       if (hasUnsavedSimulation) {
         const confirmed = await confirmation.confirm({
-          title: "Replace simulator draft",
+          title: t("devices.replaceSimulatorDraft"),
           object: simulationConfig.name,
-          impact:
-            "Replaces unsaved YAML with the selected preset. Review and save the new draft before starting.",
+          impact: t("devices.replacesUnsavedYamlWithTheSelectedPresetReviewAnd"),
         });
         if (confirmed === null || !current() || !unchanged()) return;
       }
       await loadTemplate(
         () => getSimulationTemplate(profile, simulationSourceId, preset),
-        "Preset loaded as a draft. Validate and save before using it.",
+        t("devices.presetLoadedAsADraftValidateAndSaveBefore"),
       );
     });
   }
@@ -307,7 +310,7 @@ export function useDeviceSimulationWorkspace({
   async function syncSourceToken(dataSourceId: string, token: string) {
     if (!deviceId || simulationConfig?.dataSourceId !== dataSourceId) return;
     await draft.run(
-      "Save source credential",
+      t("devices.saveSourceCredential"),
       async (current) => {
         const latest = await getSimulationConfig(deviceId);
         if (!current() || latest.dataSourceId !== dataSourceId) return;

@@ -1,5 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { configure } from "@testing-library/react";
+import { beforeEach } from "vitest";
+import i18n from "../i18n";
+
+beforeEach(async () => {
+  await i18n.changeLanguage("en");
+});
 
 // These waits assert eventual UI state, not latency. Keep concurrent CI/Compose
 // work from turning the one-second library default into a performance assertion.

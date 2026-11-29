@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -37,6 +38,7 @@ export function NativeTablePane({
   onEditingChange: (editing: boolean) => void;
   onArchive: () => void;
 }) {
+  const { t } = useTranslation();
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [page, setPage] = useState<Page | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -76,7 +78,7 @@ export function NativeTablePane({
       .describe(id, controller.signal)
       .then(async (description) => {
         if (!description.liveQueryReady)
-          throw new Error("Live reading is unavailable for this table.");
+          throw new Error(t("features.liveReadingIsUnavailableForThisTable"));
         if (controller.signal.aborted) return;
         setDataset(description);
         const [rows, operations] = await Promise.allSettled([
@@ -89,7 +91,7 @@ export function NativeTablePane({
         setDataset({ ...description, dataVersion: result.readManifest.dataVersion });
         setPage(result);
         if (operations.status === "rejected") {
-          setCapabilityError("Table capabilities are unavailable. Refresh records to retry.");
+          setCapabilityError(t("features.tableCapabilitiesAreUnavailableRefreshRecordsToRetry"));
           return;
         }
         const available = operations.value;
@@ -106,7 +108,7 @@ export function NativeTablePane({
           Object.values(available.unavailableReasons).some((reason) => typeof reason !== "string")
         ) {
           setCapabilityError(
-            "Table capabilities changed or are unsupported. Refresh records to retry.",
+            t("features.tableCapabilitiesChangedOrAreUnsupportedRefreshRecordsTo"),
           );
           return;
         }
@@ -124,14 +126,14 @@ export function NativeTablePane({
   const can = (action: string) =>
     !loading && capabilities?.datasetId === id && capabilities.actions.includes(action);
   const sourceLabels: Record<string, string> = {
-    NATIVE: "Native table",
-    EXTERNAL: "External table",
-    PROJECTED: "Projected table",
+    NATIVE: t("features.nativeTable"),
+    EXTERNAL: t("features.externalTable"),
+    PROJECTED: t("features.projectedTable"),
   };
   return (
-    <section className="panel native-table" aria-label="Table records">
+    <section className="panel native-table" aria-label={t("features.tableRecords")}>
       <div className="action-row">
-        <h2>{dataset?.definition.label ?? "Records"}</h2>
+        <h2>{dataset?.definition.label ?? t("features.records2")}</h2>
         <button
           type="button"
           className="ghost-button"
@@ -141,7 +143,7 @@ export function NativeTablePane({
             setRefresh((value) => value + 1);
           }}
         >
-          Refresh records
+          {t("components.refreshRecords")}
         </button>
         <button
           type="button"
@@ -149,7 +151,7 @@ export function NativeTablePane({
           disabled={!editable || !can("INSERT") || busyRecords || Boolean(editor)}
           onClick={() => setEditor({ operation: "INSERT" })}
         >
-          Add row
+          {t("features.addRow")}
         </button>
         <button
           type="button"
@@ -157,7 +159,7 @@ export function NativeTablePane({
           disabled={!can("IMPORT") || busyRecords || Boolean(editor)}
           onClick={() => setImportOpen(true)}
         >
-          Import records
+          {t("features.importRecords")}
         </button>
         <button
           type="button"
@@ -165,7 +167,7 @@ export function NativeTablePane({
           disabled={!can("MIGRATE") || busyRecords || Boolean(editor)}
           onClick={() => setMigrationOpen(true)}
         >
-          Change schema
+          {t("features.changeSchema")}
         </button>
         <button
           type="button"
@@ -173,7 +175,7 @@ export function NativeTablePane({
           disabled={!can("SHARE") || busyRecords || Boolean(editor)}
           onClick={() => setSharingOpen(true)}
         >
-          Manage access
+          {t("features.manageAccess")}
         </button>
         <button
           type="button"
@@ -182,7 +184,7 @@ export function NativeTablePane({
           aria-expanded={dashboardOpen}
           onClick={() => setDashboardOpen((open) => !open)}
         >
-          Dashboard from table
+          {t("features.dashboardFromTable")}
         </button>
         <button
           type="button"
@@ -191,7 +193,7 @@ export function NativeTablePane({
           aria-expanded={historyOpen}
           onClick={() => setHistoryOpen((open) => !open)}
         >
-          {historyOpen ? "Hide history" : "View history"}
+          {historyOpen ? t("features.hideHistory") : t("features.viewHistory")}
         </button>
         {dataset?.definition.fields.some((field) => field.type === "INTERVAL") ? (
           <button
@@ -201,11 +203,11 @@ export function NativeTablePane({
             aria-expanded={temporalOpen}
             onClick={() => setTemporalOpen((open) => !open)}
           >
-            {temporalOpen ? "Hide event-time lookup" : "Find by event time"}
+            {temporalOpen ? t("features.hideEventTimeLookup") : t("features.findByEventTime")}
           </button>
         ) : null}
       </div>
-      {loading ? <p role="status">Loading records…</p> : null}
+      {loading ? <p role="status">{t("features.loadingRecords")}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {capabilityError ? <p role="status">{capabilityError}</p> : null}
       {capabilities ? <p>{sourceLabels[capabilities.sourceMode]}</p> : null}
@@ -238,7 +240,7 @@ export function NativeTablePane({
         />
       ) : null}
       {dataset && !editable ? (
-        <p>These field types can be read here; their row editor is not yet available.</p>
+        <p>{t("features.theseFieldTypesCanBeReadHereTheirRowEditor")}</p>
       ) : null}
       {dataset && page ? (
         <>
@@ -251,7 +253,7 @@ export function NativeTablePane({
                       {field.label}
                     </th>
                   ))}
-                  <th scope="col">Actions</th>
+                  <th scope="col">{t("features.actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -268,7 +270,7 @@ export function NativeTablePane({
                           disabled={!can("UPDATE") || busyRecords || !editable || Boolean(editor)}
                           onClick={() => setEditor({ operation: "UPDATE", row })}
                         >
-                          Edit
+                          {t("features.edit")}
                         </button>
                         <button
                           type="button"
@@ -276,7 +278,7 @@ export function NativeTablePane({
                           disabled={!can("DELETE") || busyRecords || Boolean(editor)}
                           onClick={() => setEditor({ operation: "DELETE", row })}
                         >
-                          Delete
+                          {t("devices.delete")}
                         </button>
                       </div>
                     </td>
@@ -285,14 +287,22 @@ export function NativeTablePane({
               </tbody>
             </table>
           </div>
-          {!page.rows.length ? <p>No rows on this page.</p> : null}
+          {!page.rows.length ? <p>{t("features.noRowsOnThisPage")}</p> : null}
           <p role="status">
-            {page.rows.length} rows on this page · Total unknown.{" "}
-            {page.completeness === "UNKNOWN"
-              ? "Data changed while paging. Refresh before drawing conclusions about missing rows."
-              : page.nextCursor
-                ? "More rows available."
-                : "End of current live traversal."}
+            <Trans
+              i18nKey="features.rowsOnThisPageTotalUnknown2"
+              values={{
+                value0: page.rows.length,
+                value1:
+                  page.completeness === "UNKNOWN"
+                    ? t(
+                        "features.dataChangedWhilePagingRefreshBeforeDrawingConclusionsAboutMissing",
+                      )
+                    : page.nextCursor
+                      ? t("features.moreRowsAvailable")
+                      : t("features.endOfCurrentLiveTraversal"),
+              }}
+            />
           </p>
           <button
             type="button"
@@ -300,7 +310,7 @@ export function NativeTablePane({
             disabled={busyRecords || Boolean(editor) || !page.nextCursor}
             onClick={() => setCursor(page.nextCursor)}
           >
-            Next page
+            {t("components.nextPage")}
           </button>
         </>
       ) : null}

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
+import com.voltcanary.common.test.LanguageFixtures;
 import org.junit.jupiter.api.Test;
 
 class PreparedExchangeFactoryTest {
@@ -15,7 +16,10 @@ class PreparedExchangeFactoryTest {
 
     @Test
     void preservesTheExactInputAndDigest() throws Exception {
-        String input = "{ \"message\": \"Трамвай\" }";
+        String input = LanguageFixtures.text(
+            "ai-agent-service-ru-fixtures",
+            "PreparedExchangeFactoryTest.sample1"
+        );
         String body = mapper
             .createObjectNode()
             .put("instructions", "instructions")

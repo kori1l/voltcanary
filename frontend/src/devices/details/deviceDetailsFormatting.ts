@@ -1,3 +1,5 @@
+import { t } from "../../i18n";
+import i18n from "../../i18n";
 import { Location } from "../devicesApi";
 
 export function formatEnum(value: string) {
@@ -11,18 +13,18 @@ export function formatEnum(value: string) {
 
 export function formatNumber(value: number) {
   return Number.isInteger(value)
-    ? value.toLocaleString()
-    : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    ? value.toLocaleString(i18n.resolvedLanguage)
+    : value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 2 });
 }
 
 export function formatCompactNumber(value: number) {
   const abs = Math.abs(value);
   const maximumFractionDigits = abs < 10 ? 2 : abs < 100 ? 1 : 0;
-  return value.toLocaleString(undefined, { maximumFractionDigits });
+  return value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits });
 }
 
 export function formatMetricValue(value: unknown, unit: string) {
-  return typeof value === "number" ? `${formatCompactNumber(value)} ${unit}` : "No data";
+  return typeof value === "number" ? `${formatCompactNumber(value)} ${unit}` : t("vehicles.noData");
 }
 
 export function formatShortTime(value: string) {

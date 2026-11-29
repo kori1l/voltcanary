@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.LegacyAssistantContinuation;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,9 +22,18 @@ class LegacyAssistantContinuationTest {
         var plan = new AgentPlan(
             UUID.randomUUID(),
             f.owner,
-            "Создай датчик температуры",
-            "Нужно имя",
-            "Как назвать датчик?",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "LegacyAssistantContinuationTest.sample1"
+            ),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "LegacyAssistantContinuationTest.sample2"
+            ),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "LegacyAssistantContinuationTest.sample3"
+            ),
             List.of(),
             List.of(),
             f.now
@@ -48,8 +58,20 @@ class LegacyAssistantContinuationTest {
         assertEquals(conversation, migration.prepare(f.session.owner(), plan.id()));
         var messages = history.messages(f.session.owner(), conversation, 0, 10).items();
         assertEquals(2, messages.size());
-        assertEquals("Создай датчик температуры", messages.getFirst().text());
-        assertEquals("Как назвать датчик?", messages.getLast().text());
+        assertEquals(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "LegacyAssistantContinuationTest.sample4"
+            ),
+            messages.getFirst().text()
+        );
+        assertEquals(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "LegacyAssistantContinuationTest.sample5"
+            ),
+            messages.getLast().text()
+        );
         assertEquals(plan.id(), messages.getLast().planId());
         assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
             migration.prepare(

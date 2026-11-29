@@ -7,6 +7,7 @@ import com.voltcanary.alert.notification.config.AlertNotificationProperties;
 import com.voltcanary.alert.notification.domain.NotificationAttempt;
 import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
 import com.voltcanary.alert.notification.domain.NotificationChannel;
+import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.dto.NotificationAttemptResponse;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.notification.repository.NotificationAttemptRepository;
@@ -69,7 +70,9 @@ public class NotificationAttemptService {
         AlertNotificationRequest request,
         NotificationChannel channel
     ) {
-        String normalizedEventType = normalizeRequired(request.eventType(), 100);
+        NotificationEventType normalizedEventType = NotificationEventType.parse(
+            request.eventType()
+        );
         String idempotencyKey = idempotencyKey(request.idempotencyKey(), channel.getId());
         Optional<NotificationAttempt> existing = attemptRepository.findByIdempotencyKey(
             idempotencyKey
@@ -114,7 +117,7 @@ public class NotificationAttemptService {
         attempt.setChannelId(channel.getId());
         attempt.setAccountId(channel.getAccountId());
         attempt.setChannelType(channel.getChannelType());
-        attempt.setDeliveryEventType("NOTIFICATION_TEST");
+        attempt.setDeliveryEventType(NotificationEventType.NOTIFICATION_TEST);
         attempt.setIdempotencyKey("notification-test:" + channel.getId() + ":" + attempt.getId());
         attempt.setStatus(
             channel.isEnabled()
@@ -345,14 +348,6 @@ public class NotificationAttemptService {
         return trimmed.length() > maxLength ? trimmed.substring(0, maxLength) : trimmed;
     }
 
-    private String normalizeRequired(String value, int maxLength) {
-        String normalized = normalize(value, maxLength);
-        if (normalized == null) {
-            throw new IllegalArgumentException("deliveryEventType is required");
-        }
-        return normalized;
-    }
-
     private String idempotencyKey(String requestIdempotencyKey, UUID channelId) {
         return requestIdempotencyKey + ":" + channelId;
     }
@@ -381,7 +376,7 @@ public class NotificationAttemptService {
             attempt.getChannelId(),
             attempt.getAccountId(),
             attempt.getChannelType(),
-            attempt.getDeliveryEventType(),
+            attempt.getDeliveryEventType().name(),
             attempt.getStatus().name(),
             attempt.getRetryCount(),
             Math.max(1, attempt.getMaxAttempts()),

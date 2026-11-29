@@ -2,10 +2,10 @@ package com.voltcanary.dashboard.port;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.dashboard.contract.QueryTypes;
+import com.voltcanary.dashboard.contract.QueryTypes.Frame;
+import com.voltcanary.dashboard.contract.QueryTypes.Scope;
 import com.voltcanary.dashboard.domain.DashboardActor;
-import com.voltcanary.dashboard.query.QueryTypes;
-import com.voltcanary.dashboard.query.QueryTypes.Frame;
-import com.voltcanary.dashboard.query.QueryTypes.Scope;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;

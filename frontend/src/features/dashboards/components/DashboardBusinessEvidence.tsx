@@ -1,3 +1,6 @@
+import i18n from "../../../i18n";
+import { t } from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { VehicleFieldWidget } from "../../../vehicles/VehicleFieldWidget";
 import { DashboardFleetMap } from "../../../vehicles/DashboardFleetMap";
 import type { LatestPosition, PositionHistory } from "../../../vehicles/positionApi";
@@ -22,47 +25,67 @@ const rows = (value: unknown): Row[] =>
   Array.isArray(value) ? (value.filter((item) => item && typeof item === "object") as Row[]) : [];
 function text(value: unknown) {
   return value === null || value === undefined
-    ? "Unavailable"
+    ? t("aiAgent.unavailable")
     : typeof value === "number"
-      ? value.toLocaleString()
+      ? value.toLocaleString(i18n.resolvedLanguage)
       : typeof value === "boolean"
         ? value
-          ? "Yes"
-          : "No"
+          ? t("vehicles.yes")
+          : t("vehicles.no")
         : String(value);
 }
 const labels: Record<string, string> = {
   deviceId: "Equipment",
-  title: "Title",
-  name: "Name",
-  message: "Description",
+  get title() {
+    return t("features.title");
+  },
+  get name() {
+    return t("design.name");
+  },
+  get message() {
+    return t("features.description");
+  },
   severity: "Severity",
   status: "Status",
-  level: "Recorded risk",
-  score: "Risk score",
+  get level() {
+    return t("features.recordedRisk");
+  },
+  get score() {
+    return t("features.riskScore");
+  },
   confidence: "Confidence (not accuracy)",
-  predictionStatus: "Prediction state",
-  modelFamily: "Model family",
+  get predictionStatus() {
+    return t("features.predictionState");
+  },
+  get modelFamily() {
+    return t("design.modelFamily");
+  },
   horizonDays: "Horizon (days)",
   createdAt: "Created",
   measuredAt: "Measured",
   startAt: "Starts",
   endAt: "Ends",
   explanation: "Explanation",
-  suppressAlerts: "Suppress alerts",
-  excludeFromAnalytics: "Exclude from analytics",
-  excludeFromMl: "Exclude from ML",
+  get suppressAlerts() {
+    return t("maintenance.suppressAlerts");
+  },
+  get excludeFromAnalytics() {
+    return t("features.excludeFromAnalytics");
+  },
+  get excludeFromMl() {
+    return t("features.excludeFromMl");
+  },
 };
 labels.deviceIds = "Equipment";
 function rowText(field: string, value: unknown, names: Map<unknown, unknown>) {
   if (field === "deviceIds" && Array.isArray(value))
-    return value.map((id) => text(names.get(id) ?? "Unavailable equipment")).join(", ");
+    return value.map((id) => text(names.get(id) ?? t("features.unavailableEquipment"))).join(", ");
   if (
     ["createdAt", "measuredAt", "startAt", "endAt"].includes(field) &&
     typeof value === "string" &&
     Number.isFinite(Date.parse(value))
   )
-    return new Date(value).toLocaleString();
+    return new Date(value).toLocaleString(i18n.resolvedLanguage);
   return text(value);
 }
 function BusinessRows({
@@ -74,6 +97,7 @@ function BusinessRows({
   devices: Row[];
   widget: DashboardWidget;
 }) {
+  const { t } = useTranslation();
   const data = rows(source.rows);
   const fields = Object.keys(labels).filter(
     (key) =>
@@ -90,14 +114,21 @@ function BusinessRows({
   return (
     <>
       <p>
-        {text(source.total ?? data.length)} recorded entries
-        {source.hasNext ? ` · Showing ${data.length}; open the full working view for more` : ""}
+        <Trans
+          i18nKey="features.recordedEntries2"
+          values={{
+            value0: text(source.total ?? data.length),
+            value1: source.hasNext
+              ? ` · Showing ${data.length}; open the full working view for more`
+              : "",
+          }}
+        />
       </p>
       {data.length ? (
         <div
           className="dashboard-table-scroll"
           role="region"
-          aria-label="Recorded working entries"
+          aria-label={t("features.recordedWorkingEntries")}
           tabIndex={0}
         >
           <table>
@@ -114,7 +145,7 @@ function BusinessRows({
                   {fields.map((field) => (
                     <td key={field}>
                       {field === "deviceId"
-                        ? text(names.get(row[field]) ?? "Unavailable equipment")
+                        ? text(names.get(row[field]) ?? t("features.unavailableEquipment"))
                         : rowText(field, row[field], names)}
                     </td>
                   ))}
@@ -124,7 +155,7 @@ function BusinessRows({
           </table>
         </div>
       ) : (
-        <p>No recorded entries for this selection.</p>
+        <p>{t("features.noRecordedEntriesForThisSelection")}</p>
       )}
     </>
   );
@@ -138,6 +169,7 @@ function SeriesEvidence({
   panel: WidgetQueryPanel;
   widget: DashboardWidget;
 }) {
+  const { t } = useTranslation();
   const devices = rows(data.devices);
   const names = new Map(devices.map((device) => [device.id, device.name]));
   return (
@@ -184,9 +216,16 @@ function SeriesEvidence({
                 }))
             : [];
         const unit = String(series.unit ?? bins[0]?.unit ?? "");
-        const label = `${names.get(series.deviceId) ?? "Recorded equipment"} · ${series.label ?? series.metric ?? "Measurement"}`;
+        const label = `${names.get(series.deviceId) ?? t("features.recordedEquipment")} · ${series.label ?? series.metric ?? t("features.measurement")}`;
         if (!panel.time || (!buckets.length && !states.length))
-          return <p key={index}>{label}: no recorded samples in this interval.</p>;
+          return (
+            <p key={index}>
+              <Trans
+                i18nKey="features.noRecordedSamplesInThisInterval2"
+                values={{ value0: label }}
+              />
+            </p>
+          );
         return (
           <div className="dashboard-series" key={index}>
             {widget.presentation?.showLegend === true ? (
@@ -219,9 +258,7 @@ function SeriesEvidence({
               }
             />
             {widget.presentation?.showCalculation === true ? (
-              <small>
-                Observed minimum/maximum ranges. Blank intervals and gaps are not interpolated.
-              </small>
+              <small>{t("features.observedMinimumMaximumRangesBlankIntervalsAndGapsAreNot")}</small>
             ) : null}
           </div>
         );
@@ -236,6 +273,7 @@ export function DashboardBusinessEvidence({
   widget: DashboardWidget;
   panel: WidgetQueryPanel;
 }) {
+  const { t } = useTranslation();
   const data = record(panel.data),
     devices = rows(data.devices),
     sources = record(data.sources);
@@ -262,7 +300,7 @@ export function DashboardBusinessEvidence({
       return (
         <>
           <span className="dashboard-state-badge">
-            Multiple series retain recorded ranges and gaps
+            {t("features.multipleSeriesRetainRecordedRangesAndGaps")}
           </span>
           <SeriesEvidence data={data} panel={panel} widget={widget} />
         </>
@@ -284,10 +322,10 @@ export function DashboardBusinessEvidence({
       <>
         <dl className="dashboard-kpis">
           {[
-            ["registered", "Registered equipment"],
-            ["fresh", "Fresh measurements"],
-            ["stale", "Stale measurements"],
-            ["unknown", "Measurement age unknown"],
+            ["registered", t("features.registeredEquipment")],
+            ["fresh", t("features.freshMeasurements")],
+            ["stale", t("features.staleMeasurements")],
+            ["unknown", t("features.measurementAgeUnknown")],
           ]
             .filter(([key]) => Object.prototype.hasOwnProperty.call(counts, key))
             .map(([key, label]) => (
@@ -298,7 +336,7 @@ export function DashboardBusinessEvidence({
             ))}
         </dl>
         {widget.presentation?.showCalculation === true ? (
-          <small>Registration and measurement age are separate facts.</small>
+          <small>{t("features.registrationAndMeasurementAgeAreSeparateFacts")}</small>
         ) : null}
       </>
     );
@@ -317,7 +355,10 @@ export function DashboardBusinessEvidence({
         ) : null}
         {widget.presentation?.showCalculation === true ? (
           <small>
-            Measured {text(value.measuredAt)} · Quality {text(value.quality)}
+            <Trans
+              i18nKey="features.measuredQuality"
+              values={{ value0: text(value.measuredAt), value1: text(value.quality) }}
+            />
           </small>
         ) : null}
       </>
@@ -333,17 +374,29 @@ export function DashboardBusinessEvidence({
         </p>
         {widget.presentation?.showCalculation === true ? (
           <p>
-            {field} across {text(summary.sampleCount)} accepted samples ·{" "}
-            {text(summary.deviceCount)} equipment with evidence
+            <Trans
+              i18nKey="features.acrossAcceptedSamplesEquipmentWithEvidence"
+              values={{
+                value0: field,
+                value1: text(summary.sampleCount),
+                value2: text(summary.deviceCount),
+              }}
+            />
           </p>
         ) : null}
         {widget.presentation?.showComparison === true && data.comparison ? (
           <p>
-            Previous-period change: {text(record(data.comparison).difference)} {text(summary.unit)};
-            percent{" "}
-            {record(data.comparison).percent === null
-              ? "unavailable"
-              : `${text(record(data.comparison).percent)}%`}
+            <Trans
+              i18nKey="features.previousPeriodChangePercent"
+              values={{
+                value0: text(record(data.comparison).difference),
+                value1: text(summary.unit),
+                value2:
+                  record(data.comparison).percent === null
+                    ? "unavailable"
+                    : `${text(record(data.comparison).percent)}%`,
+              }}
+            />
           </p>
         ) : null}
       </>
@@ -400,11 +453,13 @@ export function DashboardBusinessEvidence({
     return <BusinessRows source={data} devices={devices} widget={widget} />;
   return (
     <p>
-      Recorded evidence for {panel.evaluatedCount} of {panel.requestedCount} authorized equipment.
-      Open details for the full measurement fields.
+      <Trans
+        i18nKey="features.recordedEvidenceForOfAuthorizedEquipmentOpenDetailsFor"
+        values={{ value0: panel.evaluatedCount, value1: panel.requestedCount }}
+      />
     </p>
   );
 }
 function namesForDevice(devices: Row[], id: unknown) {
-  return devices.find((device) => device.id === id)?.name ?? "Recorded equipment";
+  return devices.find((device) => device.id === id)?.name ?? t("features.recordedEquipment");
 }

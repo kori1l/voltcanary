@@ -23,6 +23,7 @@ import com.voltcanary.aiagent.dto.PlanResponse;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.port.DashboardTasks;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -99,7 +100,13 @@ class DashboardTaskConversationTest {
 
     @Test
     void nameIsCheckpointedBeforeAProviderFailureAndDuplicateDeliveryDoesNotCallItAgain() {
-        var request = request("Назови Мой любимый трамвай", UUID.randomUUID());
+        var request = request(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample1"
+            ),
+            UUID.randomUUID()
+        );
         when(
             orchestrator.createPlan(
                 eq(user),
@@ -111,7 +118,12 @@ class DashboardTaskConversationTest {
                 any()
             )
         ).thenAnswer(call -> {
-            assertThat(persisted.get().name().value()).isEqualTo("Мой любимый трамвай");
+            assertThat(persisted.get().name().value()).isEqualTo(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskConversationTest.sample2"
+                )
+            );
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "provider unavailable");
         });
         assertThatThrownBy(() -> conversation.create(user, request, "auth")).isInstanceOf(
@@ -137,7 +149,13 @@ class DashboardTaskConversationTest {
 
     @Test
     void modelNameGroundedInTheUserTurnSurvivesPreparationFailure() {
-        var request = request("Мой любимый трамвай", UUID.randomUUID());
+        var request = request(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample3"
+            ),
+            UUID.randomUUID()
+        );
         when(
             orchestrator.createPlan(
                 eq(user),
@@ -150,19 +168,40 @@ class DashboardTaskConversationTest {
             )
         ).thenAnswer(call -> {
             Consumer<String> checkpoint = call.getArgument(6);
-            checkpoint.accept("Мой любимый трамвай");
-            assertThat(persisted.get().name().value()).isEqualTo("Мой любимый трамвай");
-            return response("NEEDS_INPUT", "Не удалось подготовить изменения");
+            checkpoint.accept(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskConversationTest.sample4"
+                )
+            );
+            assertThat(persisted.get().name().value()).isEqualTo(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskConversationTest.sample5"
+                )
+            );
+            return response("FAILED", "Technical preparation failed");
         });
         var response = conversation.create(user, request, "auth");
-        assertThat(response.task().name()).isEqualTo("Мой любимый трамвай");
+        assertThat(response.task().name()).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample6"
+            )
+        );
         assertThat(response.task().failureCategory()).isEqualTo("PREPARATION_FAILED");
         assertThat(response.task().lastAcceptedReviewId()).isNull();
     }
 
     @Test
     void proposedNameDoesNotBecomeAnExplicitFactAndReadyCandidateDoesNotClearPendingGoals() {
-        var request = request("Создай дашборд с картой", UUID.randomUUID());
+        var request = request(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample7"
+            ),
+            UUID.randomUUID()
+        );
         when(
             orchestrator.createPlan(
                 eq(user),
@@ -188,7 +227,13 @@ class DashboardTaskConversationTest {
 
     @Test
     void sameRequestIdentityWithAnotherPayloadConflictsBeforeAnotherProviderCall() {
-        var first = request("Создай дашборд с картой", UUID.randomUUID());
+        var first = request(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample8"
+            ),
+            UUID.randomUUID()
+        );
         var ready = response("READY", "Preview");
         when(
             orchestrator.createPlan(
@@ -203,7 +248,10 @@ class DashboardTaskConversationTest {
         ).thenReturn(ready);
         conversation.create(user, first, "auth");
         var changed = new PlanRequest(
-            "Создай другой дашборд",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample9"
+            ),
             Map.of(),
             null,
             null,
@@ -230,7 +278,13 @@ class DashboardTaskConversationTest {
 
     @Test
     void responseLossReplaysTheExactReview() {
-        var request = request("Создай дашборд с картой", UUID.randomUUID());
+        var request = request(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample10"
+            ),
+            UUID.randomUUID()
+        );
         var ready = response("READY", "Preview");
         when(
             orchestrator.createPlan(
@@ -259,7 +313,13 @@ class DashboardTaskConversationTest {
 
     @Test
     void recoveryBeforeAnyReviewDoesNotInvokePlanningOrInventOne() {
-        var request = request("Создай дашборд с картой", UUID.randomUUID());
+        var request = request(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample11"
+            ),
+            UUID.randomUUID()
+        );
         when(
             orchestrator.createPlan(
                 eq(user),
@@ -282,7 +342,13 @@ class DashboardTaskConversationTest {
 
     @Test
     void retryOfAnInitialFailureContinuationCanReplayItsNowReadyReview() {
-        var initial = request("Создай дашборд", UUID.randomUUID());
+        var initial = request(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample12"
+            ),
+            UUID.randomUUID()
+        );
         when(
             orchestrator.createPlan(
                 eq(user),
@@ -298,7 +364,10 @@ class DashboardTaskConversationTest {
             ResponseStatusException.class
         );
         var next = new PlanRequest(
-            "Попробуй иначе",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample13"
+            ),
             Map.of(),
             null,
             null,
@@ -327,7 +396,13 @@ class DashboardTaskConversationTest {
 
     @Test
     void recordedClarificationIsReadWithoutReopeningItsNowExecutedParent() {
-        var initial = request("Создай дашборд", UUID.randomUUID());
+        var initial = request(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample14"
+            ),
+            UUID.randomUUID()
+        );
         var ready = response("READY", "Preview");
         when(
             orchestrator.createPlan(
@@ -366,14 +441,29 @@ class DashboardTaskConversationTest {
             List.of()
         );
         var input = Map.<String, Object>of("originalDashboardRequest", initial.message());
-        when(clarifications.prepare(user, ready.planId(), "Назови Мой трамвай", "auth"))
+        when(
+            clarifications.prepare(
+                user,
+                ready.planId(),
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskConversationTest.sample15"
+                ),
+                "auth"
+            )
+        )
             .thenReturn(
                 new PlanClarifications.Continuation(
                     stored,
                     initial.message(),
                     input,
                     1,
-                    List.of("Назови Мой трамвай")
+                    List.of(
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "DashboardTaskConversationTest.sample16"
+                        )
+                    )
                 )
             )
             .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Parent executed"));
@@ -399,20 +489,46 @@ class DashboardTaskConversationTest {
         var result = conversation.clarify(
             user,
             ready.planId(),
-            "Назови Мой трамвай",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample17"
+            ),
             metadata,
             "auth"
         );
         when(orchestrator.getPlan(user, child.planId(), "auth")).thenReturn(child);
         assertThat(
-            conversation.clarify(user, ready.planId(), "Назови Мой трамвай", metadata, "auth")
+            conversation.clarify(
+                user,
+                ready.planId(),
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskConversationTest.sample18"
+                ),
+                metadata,
+                "auth"
+            )
         ).isEqualTo(result);
-        verify(clarifications).prepare(user, ready.planId(), "Назови Мой трамвай", "auth");
+        verify(clarifications).prepare(
+            user,
+            ready.planId(),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample19"
+            ),
+            "auth"
+        );
     }
 
     @Test
     void labelledAcceptedDefaultIsSavedWithItsProvenanceBeforeProviderFailure() {
-        var initial = request("Создай дашборд", UUID.randomUUID());
+        var initial = request(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample20"
+            ),
+            UUID.randomUUID()
+        );
         var ready = response("READY", "Preview");
         when(
             orchestrator.createPlan(
@@ -429,8 +545,20 @@ class DashboardTaskConversationTest {
         link(
             ready,
             initial.message(),
-            "Да",
-            Map.of("priorSuggestedValues", Map.of("name", "Предложенное имя"))
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample21"
+            ),
+            Map.of(
+                "priorSuggestedValues",
+                Map.of(
+                    "name",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardTaskConversationTest.sample22"
+                    )
+                )
+            )
         );
         when(
             orchestrator.clarify(
@@ -442,7 +570,12 @@ class DashboardTaskConversationTest {
                 any()
             )
         ).thenAnswer(call -> {
-            assertThat(persisted.get().name().value()).isEqualTo("Предложенное имя");
+            assertThat(persisted.get().name().value()).isEqualTo(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskConversationTest.sample23"
+                )
+            );
             assertThat(persisted.get().name().provenance()).isEqualTo(
                 DashboardTaskState.Provenance.USER_ACCEPTED_DEFAULT
             );
@@ -457,15 +590,35 @@ class DashboardTaskConversationTest {
             true
         );
         assertThatThrownBy(() ->
-            conversation.clarify(user, ready.planId(), "Да", metadata, "auth")
+            conversation.clarify(
+                user,
+                ready.planId(),
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskConversationTest.sample24"
+                ),
+                metadata,
+                "auth"
+            )
         ).isInstanceOf(ResponseStatusException.class);
-        assertThat(persisted.get().name().value()).isEqualTo("Предложенное имя");
+        assertThat(persisted.get().name().value()).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample25"
+            )
+        );
         assertThat(persisted.get().lastAcceptedReviewId()).isEqualTo(ready.planId());
     }
 
     @Test
     void explicitNameOverridesConflictingSuggestionAndModelOutput() {
-        var initial = request("Создай дашборд", UUID.randomUUID());
+        var initial = request(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample26"
+            ),
+            UUID.randomUUID()
+        );
         var ready = response("READY", "Preview");
         when(
             orchestrator.createPlan(
@@ -479,12 +632,24 @@ class DashboardTaskConversationTest {
             )
         ).thenReturn(ready);
         conversation.create(user, initial, "auth");
-        String answer = "Назови Моё явное имя";
+        String answer = LanguageFixtures.text(
+            "ai-agent-service-ru-fixtures",
+            "DashboardTaskConversationTest.sample27"
+        );
         link(
             ready,
             initial.message(),
             answer,
-            Map.of("priorSuggestedValues", Map.of("name", "Предложенное имя"))
+            Map.of(
+                "priorSuggestedValues",
+                Map.of(
+                    "name",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardTaskConversationTest.sample28"
+                    )
+                )
+            )
         );
         when(
             orchestrator.clarify(
@@ -497,8 +662,13 @@ class DashboardTaskConversationTest {
             )
         ).thenAnswer(call -> {
             Consumer<String> checkpoint = call.getArgument(5);
-            checkpoint.accept("Предложенное имя");
-            return response("NEEDS_INPUT", "Не удалось подготовить изменения");
+            checkpoint.accept(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskConversationTest.sample29"
+                )
+            );
+            return response("FAILED", "Technical preparation failed");
         });
         var metadata = new DashboardTurnMetadata(
             UUID.randomUUID(),
@@ -509,7 +679,12 @@ class DashboardTaskConversationTest {
             true
         );
         conversation.clarify(user, ready.planId(), answer, metadata, "auth");
-        assertThat(persisted.get().name().value()).isEqualTo("Моё явное имя");
+        assertThat(persisted.get().name().value()).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample30"
+            )
+        );
         assertThat(persisted.get().name().provenance()).isEqualTo(
             DashboardTaskState.Provenance.USER_EXPLICIT
         );
@@ -517,8 +692,20 @@ class DashboardTaskConversationTest {
 
     @Test
     void aFailedNameReplyContinuesTheCurrentTaskRatherThanForkingItsOldQuestion() {
-        var initial = request("Создай дашборд", UUID.randomUUID());
-        var question = response("NEEDS_INPUT", "Как назвать?");
+        var initial = request(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample31"
+            ),
+            UUID.randomUUID()
+        );
+        var question = response(
+            "NEEDS_INPUT",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample32"
+            )
+        );
         when(
             orchestrator.createPlan(
                 eq(user),
@@ -539,8 +726,14 @@ class DashboardTaskConversationTest {
             question.planId(),
             user.userId(),
             initial.message(),
-            "Имя",
-            "Имя?",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample33"
+            ),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample34"
+            ),
             List.of(),
             List.of(),
             Instant.now()
@@ -585,7 +778,16 @@ class DashboardTaskConversationTest {
             false
         );
         assertThatThrownBy(() ->
-            conversation.clarify(user, question.planId(), "Назови Мой трамвай", first, "auth")
+            conversation.clarify(
+                user,
+                question.planId(),
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskConversationTest.sample35"
+                ),
+                first,
+                "auth"
+            )
         ).isInstanceOf(ResponseStatusException.class);
         var ready = response("READY", "Prepared");
         when(
@@ -598,7 +800,12 @@ class DashboardTaskConversationTest {
                 any()
             )
         ).thenAnswer(call -> {
-            assertThat(((Map<?, ?>) call.getArgument(4)).get("name")).isEqualTo("Мой трамвай");
+            assertThat(((Map<?, ?>) call.getArgument(4)).get("name")).isEqualTo(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskConversationTest.sample36"
+                )
+            );
             return ready;
         });
         var retry = new DashboardTurnMetadata(
@@ -609,15 +816,35 @@ class DashboardTaskConversationTest {
             question.planId(),
             false
         );
-        var result = conversation.clarify(user, question.planId(), "Продолжай", retry, "auth");
+        var result = conversation.clarify(
+            user,
+            question.planId(),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample37"
+            ),
+            retry,
+            "auth"
+        );
         assertThat(result.task().branchId()).isEqualTo(initial.branchId());
         assertThat(result.task().revision()).isEqualTo(3);
-        assertThat(result.task().name()).isEqualTo("Мой трамвай");
+        assertThat(result.task().name()).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample38"
+            )
+        );
     }
 
     @Test
     void checkpointsGroundedSourceChoiceBeforeAnotherProviderFailure() {
-        var initial = request("Создай дашборд", UUID.randomUUID());
+        var initial = request(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample39"
+            ),
+            UUID.randomUUID()
+        );
         var question = response("NEEDS_INPUT", "Choose source");
         when(
             orchestrator.createPlan(
@@ -668,7 +895,13 @@ class DashboardTaskConversationTest {
 
     @Test
     void aGroundedRenamingOperationUpdatesTheKnownFactBeforePreparationFailure() {
-        var initial = request("Назови Старое имя", UUID.randomUUID());
+        var initial = request(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample40"
+            ),
+            UUID.randomUUID()
+        );
         var ready = response("READY", "Preview");
         when(
             orchestrator.createPlan(
@@ -682,7 +915,10 @@ class DashboardTaskConversationTest {
             )
         ).thenReturn(ready);
         conversation.create(user, initial, "auth");
-        String answer = "Измени название на «Городской трамвай»";
+        String answer = LanguageFixtures.text(
+            "ai-agent-service-ru-fixtures",
+            "DashboardTaskConversationTest.sample41"
+        );
         link(ready, initial.message(), answer, Map.of());
         when(
             orchestrator.clarify(
@@ -695,8 +931,13 @@ class DashboardTaskConversationTest {
             )
         ).thenAnswer(call -> {
             Consumer<String> checkpoint = call.getArgument(5);
-            checkpoint.accept("Городской трамвай");
-            return response("NEEDS_INPUT", "Не удалось подготовить изменения");
+            checkpoint.accept(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardTaskConversationTest.sample42"
+                )
+            );
+            return response("FAILED", "Technical preparation failed");
         });
         var metadata = new DashboardTurnMetadata(
             UUID.randomUUID(),
@@ -707,7 +948,12 @@ class DashboardTaskConversationTest {
             false
         );
         var result = conversation.clarify(user, ready.planId(), answer, metadata, "auth");
-        assertThat(result.task().name()).isEqualTo("Городской трамвай");
+        assertThat(result.task().name()).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardTaskConversationTest.sample43"
+            )
+        );
         assertThat(persisted.get().name().provenance()).isEqualTo(
             DashboardTaskState.Provenance.USER_EXPLICIT
         );

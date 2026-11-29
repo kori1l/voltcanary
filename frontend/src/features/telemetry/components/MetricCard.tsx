@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import {
   TelemetryEvent,
   TelemetryMetricOverview,
@@ -22,6 +23,7 @@ export function MetricCard({
   maxDisplayPoints: number;
   onAnalyze: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <article className={`telemetry-monitor-card telemetry-monitor-card-${metric.status}`}>
       <div className="telemetry-card-head">
@@ -33,20 +35,39 @@ export function MetricCard({
       </div>
       <div className="telemetry-card-stats">
         <span>
-          Latest in range{" "}
-          <strong>{formatMetricValue(metric.statistics.latest, metric.definition.unit)}</strong>
+          <Trans
+            i18nKey="features.latestInRange2"
+            values={{ value0: formatMetricValue(metric.statistics.latest, metric.definition.unit) }}
+            components={{ part0: <strong /> }}
+          />
         </span>
         <span>
-          Avg <strong>{formatMetricValue(metric.statistics.avg, metric.definition.unit)}</strong>
+          <Trans
+            i18nKey="features.avg2"
+            values={{ value0: formatMetricValue(metric.statistics.avg, metric.definition.unit) }}
+            components={{ part0: <strong /> }}
+          />
         </span>
         <span>
-          Min <strong>{formatMetricValue(metric.statistics.min, metric.definition.unit)}</strong>
+          <Trans
+            i18nKey="features.min3"
+            values={{ value0: formatMetricValue(metric.statistics.min, metric.definition.unit) }}
+            components={{ part0: <strong /> }}
+          />
         </span>
         <span>
-          Max <strong>{formatMetricValue(metric.statistics.max, metric.definition.unit)}</strong>
+          <Trans
+            i18nKey="features.max4"
+            values={{ value0: formatMetricValue(metric.statistics.max, metric.definition.unit) }}
+            components={{ part0: <strong /> }}
+          />
         </span>
         <span>
-          Evidence events <strong>{metric.statistics.alertsCount}</strong>
+          <Trans
+            i18nKey="features.evidenceEvents2"
+            values={{ value0: metric.statistics.alertsCount }}
+            components={{ part0: <strong /> }}
+          />
         </span>
       </div>
       <TelemetryChart
@@ -63,7 +84,7 @@ export function MetricCard({
       />
       <div className="telemetry-card-actions">
         <button className="ghost-button" type="button" onClick={onAnalyze}>
-          Analyze
+          {t("devices.analyze")}
         </button>
       </div>
     </article>

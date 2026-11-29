@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { FormEvent, useEffect, useState } from "react";
 import { useSectionResource } from "../../components/useSectionResource";
 import { SectionFeedback } from "../../components/SectionFeedback";
@@ -20,6 +21,7 @@ const severityOptions = ["WARNING", "HIGH", "CRITICAL"];
 const channelTypeOptions = ["WEBHOOK", "EMAIL", "TELEGRAM", "SLACK", "SMS", "PUSH"];
 
 export function NotificationPreferenceSettings() {
+  const { t } = useTranslation();
   const preferenceResource = useSectionResource<NotificationPreferenceResponse>();
   const preference = preferenceResource.data;
   const setPreference = preferenceResource.setData;
@@ -178,13 +180,13 @@ export function NotificationPreferenceSettings() {
     event.preventDefault();
     if (isBusy || !preference) return;
     if (Boolean(quietHoursStart) !== Boolean(quietHoursEnd)) {
-      setError("Set both quiet-hours times, or clear both.");
+      setError(t("features.setBothQuietHoursTimesOrClearBoth"));
       return;
     }
     try {
       new Intl.DateTimeFormat(undefined, { timeZone: timezone });
     } catch {
-      setError("Choose a valid IANA timezone.");
+      setError(t("features.chooseAValidIanaTimezone"));
       return;
     }
     setIsBusy(true);
@@ -207,12 +209,12 @@ export function NotificationPreferenceSettings() {
       clearScopedDraft(scope);
       setRecovered(false);
       markWorkflowDraftSaved("notification-preferences");
-      setMessage("Notification preferences saved");
+      setMessage(t("features.notificationPreferencesSaved"));
     } catch (requestError) {
       setError(
         requestError instanceof Error
           ? requestError.message
-          : "Failed to save notification preferences",
+          : t("features.failedToSaveNotificationPreferences"),
       );
     } finally {
       setIsBusy(false);
@@ -232,13 +234,13 @@ export function NotificationPreferenceSettings() {
     <section className="panel notification-channel-panel">
       <div className="section-header">
         <div>
-          <h2>Notification Preferences</h2>
+          <h2>{t("features.notificationPreferences")}</h2>
           <p>
             {preference
-              ? `${preference.timezone} routing policy`
+              ? t("features.valueRoutingPolicy", { value0: preference.timezone })
               : preferenceResource.status === "loading"
-                ? "Loading routing policy"
-                : "Routing policy unavailable"}
+                ? t("features.loadingRoutingPolicy")
+                : t("features.routingPolicyUnavailable")}
           </p>
         </div>
         <button
@@ -247,18 +249,18 @@ export function NotificationPreferenceSettings() {
           onClick={() => void loadPreference()}
           disabled={isBusy}
         >
-          Refresh
+          {t("features.refresh")}
         </button>
       </div>
       {message ? <div className="success-message account-message">{message}</div> : null}
       <SectionFeedback
         resource={preferenceResource}
-        label="routing policy"
+        label={t("features.routingPolicy")}
         onRetry={() => void loadPreference()}
       />
       {recovered ? (
         <p role="status">
-          Recovered notification draft for this account and server revision. Review before saving.
+          {t("features.recoveredNotificationDraftForThisAccountAndServerRevisionReview")}
         </p>
       ) : null}
       {error ? <div className="error-message account-message">{error}</div> : null}
@@ -273,7 +275,7 @@ export function NotificationPreferenceSettings() {
             checked={enabled}
             onChange={(event) => setEnabled(event.target.checked)}
           />
-          <span>Delivery enabled</span>
+          <span>{t("features.deliveryEnabled")}</span>
         </label>
         <label className="notification-attempt-row">
           <input
@@ -282,11 +284,11 @@ export function NotificationPreferenceSettings() {
             onChange={(event) => setConfigurableRuleAlertsEnabled(event.target.checked)}
             disabled={isBusy || !preference}
           />
-          <span>Notify for configurable rules</span>
-          <small>Uses the channels, filters, and quiet hours below.</small>
+          <span>{t("features.notifyForConfigurableRules")}</span>
+          <small>{t("features.usesTheChannelsFiltersAndQuietHoursBelow")}</small>
         </label>
         <fieldset className="notification-channel-list">
-          <legend>Severities</legend>
+          <legend>{t("features.severities")}</legend>
           {severityOptions.map((severity) => (
             <label className="notification-attempt-row" key={severity}>
               <input
@@ -301,7 +303,7 @@ export function NotificationPreferenceSettings() {
           ))}
         </fieldset>
         <fieldset className="notification-channel-list">
-          <legend>Channel types</legend>
+          <legend>{t("features.channelTypes")}</legend>
           {channelTypeOptions.map((channelType) => (
             <label className="notification-attempt-row" key={channelType}>
               <input
@@ -314,23 +316,23 @@ export function NotificationPreferenceSettings() {
               <span>{formatEnum(channelType)}</span>
               <small>
                 {!["WEBHOOK", "EMAIL", "TELEGRAM"].includes(channelType)
-                  ? "No current delivery adapter"
+                  ? t("features.noCurrentDeliveryAdapter")
                   : channels === null
-                    ? "Availability unknown"
+                    ? t("features.availabilityUnknown")
                     : channels.some(
                           (channel) => channel.channelType === channelType && channel.enabled,
                         )
-                      ? "Enabled channel configured; check its health"
-                      : "No enabled channel configured"}
+                      ? t("features.enabledChannelConfiguredCheckItsHealth")
+                      : t("features.noEnabledChannelConfigured")}
               </small>
             </label>
           ))}
         </fieldset>
         <fieldset>
-          <legend>Quiet hours</legend>
+          <legend>{t("features.quietHours")}</legend>
           <div className="form-grid-two">
             <label>
-              Quiet hours start
+              {t("features.quietHoursStart")}{" "}
               <input
                 value={quietHoursStart}
                 onChange={(event) => setQuietHoursStart(event.target.value)}
@@ -338,7 +340,7 @@ export function NotificationPreferenceSettings() {
               />
             </label>
             <label>
-              Quiet hours end
+              {t("features.quietHoursEnd")}{" "}
               <input
                 value={quietHoursEnd}
                 onChange={(event) => setQuietHoursEnd(event.target.value)}
@@ -347,7 +349,7 @@ export function NotificationPreferenceSettings() {
             </label>
           </div>
           <label>
-            Timezone
+            {t("features.timezone")}{" "}
             <input
               list="routing-timezones"
               value={timezone}
@@ -360,10 +362,7 @@ export function NotificationPreferenceSettings() {
               ))}
             </datalist>
           </label>
-          <p>
-            Times follow this timezone, including overnight intervals. Leave both times blank to
-            disable quiet hours.
-          </p>
+          <p>{t("features.timesFollowThisTimezoneIncludingOvernightIntervalsLeaveBothTimes")}</p>
         </fieldset>
         <label className="notification-attempt-row">
           <input
@@ -371,21 +370,24 @@ export function NotificationPreferenceSettings() {
             checked={criticalBypassQuietHours}
             onChange={(event) => setCriticalBypassQuietHours(event.target.checked)}
           />
-          <span>Critical bypass quiet hours</span>
+          <span>{t("features.criticalBypassQuietHours")}</span>
         </label>
         <p className="status-note">
           {enabled
-            ? `Deliver ${severities.join(", ") || "no selected severities"} through ${channelTypes.join(", ") || "no selected channel types"}.`
-            : "Personal delivery disabled."}{" "}
+            ? t("features.deliverValueThroughValue", {
+                value0: severities.join(", ") || "no selected severities",
+                value1: channelTypes.join(", ") || "no selected channel types",
+              })
+            : t("features.personalDeliveryDisabled")}{" "}
           {quietHoursStart && quietHoursEnd
             ? `Quiet ${quietHoursStart}–${quietHoursEnd} in ${timezone}.`
-            : "No quiet hours."}{" "}
+            : t("features.noQuietHours")}{" "}
           {criticalBypassQuietHours
-            ? "Critical alerts can bypass quiet hours."
-            : "Quiet hours also apply to critical alerts."}
+            ? t("features.criticalAlertsCanBypassQuietHours")
+            : t("features.quietHoursAlsoApplyToCriticalAlerts")}
         </p>
         <button className="primary-button" type="submit" disabled={isBusy || !preference}>
-          Save preferences
+          {t("features.savePreferences")}
         </button>
       </form>
     </section>

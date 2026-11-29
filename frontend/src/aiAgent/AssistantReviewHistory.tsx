@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Undo2, Redo2 } from "lucide-react";
 
 export function AssistantReviewHistory({
@@ -15,29 +16,29 @@ export function AssistantReviewHistory({
   disabled: boolean;
   onSelect: (index: number) => void;
 }) {
+  const { t } = useTranslation();
   if (!ids.length) return null;
   return (
-    <nav className="assistant-review-history" aria-label="Варианты дашборда">
+    <nav className="assistant-review-history" aria-label={t("aiAgent.dashboardVersions")}>
       <button
         type="button"
         disabled={disabled || undoIndex < 0}
         onClick={() => onSelect(undoIndex)}
-        title="Вернуть предыдущий вариант"
+        title={t("aiAgent.restorePreviousVersion")}
       >
-        <Undo2 size={15} />
-        Назад
+        <Undo2 size={15} /> {t("aiAgent.back")}
       </button>
       <label>
-        Вариант
+        {t("aiAgent.version")}{" "}
         <select
-          aria-label="Вариант дашборда"
+          aria-label={t("aiAgent.dashboardVersion")}
           disabled={disabled}
           value={index}
           onChange={(event) => onSelect(Number(event.target.value))}
         >
           {ids.map((id, i) => (
             <option key={id} value={i}>
-              {i + 1} из {ids.length}
+              <Trans i18nKey="aiAgent.of2" values={{ value0: i + 1, value1: ids.length }} />
             </option>
           ))}
         </select>
@@ -46,10 +47,9 @@ export function AssistantReviewHistory({
         type="button"
         disabled={disabled || redoIndex < 0}
         onClick={() => onSelect(redoIndex)}
-        title="Вернуть следующий вариант"
+        title={t("aiAgent.restoreNextVersion")}
       >
-        Вперёд
-        <Redo2 size={15} />
+        {t("aiAgent.forward")} <Redo2 size={15} />
       </button>
     </nav>
   );

@@ -1,12 +1,14 @@
+import { russianFixture } from "../test/russianFixtures";
 import { expect, it } from "vitest";
 import { assistantDefaultReply } from "./assistantDefaultReply";
 import type { AgentPlan } from "./aiAgentApi";
+import { PlanningFailure } from "./assistantStates";
 
 const plan: AgentPlan = {
   planId: "task",
   summary: "Question",
-  explanation: "Как назвать дашборд?",
-  questions: ["Как назвать дашборд?"],
+  explanation: russianFixture("assistantDefaultReply.sample1"),
+  questions: [russianFixture("assistantDefaultReply.sample2")],
   planningStatus: "NEEDS_INPUT",
   actions: [],
   confirmationRequired: false,
@@ -35,38 +37,42 @@ it("uses model-proposed values for any declared missing field without domain-spe
       ...plan,
       clarification: {
         missingFields: ["chartStyle"],
-        suggestedReply: "Используй ступенчатый график",
-        suggestionLabel: "Ступенчатый график",
+        suggestedReply: russianFixture("assistantDefaultReply.sample3"),
+        suggestionLabel: russianFixture("assistantDefaultReply.sample4"),
         suggestedValues: { chartStyle: "step" },
       },
     }),
   ).toEqual({
-    message: 'Используй предложенные значения: {"chartStyle":"step"}. Остальные параметры сохрани.',
+    message:
+      'Use the suggested values: {"chartStyle":"step"}. Keep the other parameters unchanged.',
     label: "step",
   });
 });
-it("does not offer defaults on provider failure", () => {
-  expect(
-    assistantDefaultReply({
-      ...plan,
-      safetyNotes: ["PROVIDER_FAILED"],
-      clarification: {
-        missingFields: ["name"],
-        suggestedReply: "Use name",
-        suggestionLabel: "Name",
-        suggestedValues: { name: "Name" },
-      },
-    }),
-  ).toBeNull();
-});
+it.each(Object.values(PlanningFailure))(
+  "does not offer defaults for diagnostic code %s",
+  (failure) => {
+    expect(
+      assistantDefaultReply({
+        ...plan,
+        safetyNotes: [failure],
+        clarification: {
+          missingFields: ["name"],
+          suggestedReply: "Use name",
+          suggestionLabel: "Name",
+          suggestedValues: { name: "Name" },
+        },
+      }),
+    ).toBeNull();
+  },
+);
 it("requires concrete values rather than automatically sending another question", () => {
   expect(
     assistantDefaultReply({
       ...plan,
       clarification: {
         missingFields: ["name"],
-        suggestedReply: "Как назвать?",
-        suggestionLabel: "Укажите имя",
+        suggestedReply: russianFixture("assistantDefaultReply.sample6"),
+        suggestionLabel: russianFixture("assistantDefaultReply.sample7"),
         suggestedValues: {},
       },
     }),

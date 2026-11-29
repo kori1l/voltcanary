@@ -10,12 +10,13 @@ description: VoltCanary documentation and guideline workflow for docs/, ADRs, AP
 Use the existing documentation tree instead of creating parallel summaries:
 
 - Documentation entrypoint: `docs/README.md`
-- Architecture: `docs/architecture/*.md`
-- API contracts: `docs/api/*.md`
-- Event contracts: `docs/events/*.md`
+- Architecture: `docs/current/architecture/*.md`
+- Planned architecture and unqualified behavior: `docs/target/*.md`
+- API contracts: `docs/current/api/*.md`
+- Event contracts: `docs/current/events/*.md`
 - ADRs: `docs/adr/*.md`
-- Operational guides: `docs/operations/`, `deploy/`
-- Verification flows: `docs/flows/*.md`
+- Operational guides: `docs/current/operations/`, `deploy/`
+- Verification flows: `docs/current/flows/*.md`
 - Project policy and specs: `openspec/project.md`, `openspec/specs/`
 - Active changes: `openspec/changes/<change-id>/`
 
@@ -48,8 +49,8 @@ For OpenSpec-governed changes, keep the active change, specs, implementation,
 and docs aligned in the same work:
 
 1. Read `proposal.md`, `design.md`, `tasks.md`, and changed specs.
-2. Update `docs/api`, `docs/events`, `docs/architecture`, `docs/operations`, or
-   `docs/flows` when the implemented behavior changes public or operational
+2. Update `docs/current/api`, `docs/current/events`, `docs/current/architecture`,
+   `docs/current/operations`, or `docs/current/flows` when the implemented behavior changes public or operational
    understanding.
 3. Update task checkboxes only after docs and verification are complete.
 4. Before finalizing, check whether `AGENTS.md` or project skills need updates

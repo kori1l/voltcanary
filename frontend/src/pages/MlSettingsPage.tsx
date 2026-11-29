@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { MlImportTab } from "../features/ml-settings/components/MlImportTab";
 import { useEffect, useState } from "react";
 import {
@@ -59,6 +60,7 @@ import { CommandFeedback } from "../components/CommandFeedback";
 import { useTaskEvidence } from "../aiAgent/taskEvidence";
 type MlTab = MlSection;
 export function MlSettingsPage() {
+  useTranslation();
   return (
     <ConsoleRouteContext fallbackPath="/settings/ml">
       <MlSettingsScreen />
@@ -66,6 +68,7 @@ export function MlSettingsPage() {
   );
 }
 function MlSettingsScreen() {
+  const { t } = useTranslation();
   const query = useConsoleQuery();
   const confirmation = useActionConfirmation();
   const [activeTab, setActiveTab] = query.state<MlTab>("tab", "settings");
@@ -216,7 +219,7 @@ function MlSettingsScreen() {
   }
   async function loadDevice() {
     if (!deviceId.trim()) {
-      setError("Device ID is required");
+      setError(t("pages.deviceIdIsRequired"));
       return;
     }
     if (query.params.get("scope") === "device" && query.params.get("deviceId") === deviceId.trim())
@@ -262,8 +265,8 @@ function MlSettingsScreen() {
   return (
     <>
       <header className="page-header">
-        <h1>ML workspace</h1>
-        <p>Prediction policy, training assets, deployment, and read-only model readiness.</p>
+        <h1>{t("app.mlWorkspace")}</h1>
+        <p>{t("pages.predictionPolicyTrainingAssetsDeploymentAndReadOnlyModelReadiness")}</p>
       </header>
       <MlSectionPicker value={activeTab} onChange={setActiveTab} />
       {confirmation.dialog}
@@ -280,7 +283,10 @@ function MlSettingsScreen() {
             if (record) lifecycle.reconcile("snapshot:generate", record);
           }}
         >
-          Confirm reviewed snapshot {pipelineContext.snapshotId}
+          <Trans
+            i18nKey="pages.confirmReviewedSnapshot2"
+            values={{ value0: pipelineContext.snapshotId }}
+          />
         </button>
       ) : null}
       <ReadRefresh
@@ -311,7 +317,7 @@ function MlSettingsScreen() {
       {pipelineContext.family === "FAILURE_PREDICTION" && pipelineContext.datasetVersionId ? (
         <SectionFeedback
           resource={workspace.labelResource}
-          label="selected dataset labels"
+          label={t("pages.selectedDatasetLabels")}
           onRetry={() => void refreshLabels(pipelineContext.datasetVersionId)}
         />
       ) : null}
@@ -403,7 +409,7 @@ function MlSettingsScreen() {
             isGeneratingSnapshot={lifecycle.isBlocked("snapshot:generate")}
             onGenerateFeatureSnapshot={async (body) => {
               await lifecycle.run("snapshot:generate", {
-                label: "Generate feature snapshot",
+                label: t("features.generateFeatureSnapshot"),
                 nonIdempotent: true,
                 mutate: () => generateFeatureSnapshot(body),
                 onCommitted: (snapshot) => {
@@ -420,7 +426,7 @@ function MlSettingsScreen() {
                     policyId: "",
                   });
                   setFeatureSnapshots(upsertFeatureSnapshot(featureSnapshots, snapshot));
-                  setMessage("Feature snapshot generated");
+                  setMessage(t("pages.featureSnapshotGenerated"));
                 },
                 refresh: refreshMlWorkspace,
               });
@@ -475,14 +481,14 @@ function MlSettingsScreen() {
             onImported={async (summary) => {
               setMessage(summary);
               if (!(await refreshMlWorkspace()))
-                throw new Error("Import committed; workspace reads are unavailable.");
+                throw new Error(t("pages.importCommittedWorkspaceReadsAreUnavailable"));
             }}
             setError={setError}
           />
         )}
         {activeTab === "labels" && (
           <LabelsTab
-            onConfirmed={() => setMessage("Label review updated")}
+            onConfirmed={() => setMessage(t("pages.labelReviewUpdated"))}
             selectedDatasetVersionId={pipelineContext.datasetVersionId}
             selectedHorizonDays={pipelineContext.horizonDays}
             onSelectionChange={(datasetVersionId) =>
@@ -502,7 +508,7 @@ function MlSettingsScreen() {
             onAudit={loadLabelAudit}
             onChanged={async (datasetVersionId) => {
               if ((await refreshLabels(datasetVersionId)) === null)
-                throw new Error("Label records unavailable. Retry this read.");
+                throw new Error(t("pages.labelRecordsUnavailableRetryThisRead"));
             }}
             isDeletePending={(id) => lifecycle.isPending(`label:${id}:delete`)}
             onDelete={async (label) => {
@@ -513,7 +519,7 @@ function MlSettingsScreen() {
                 `${label.label} label`,
                 () => previewMlLabelLifecycle(label.id, "delete"),
                 (reason) => deleteMlLabel(label.id, reason),
-                "Label deleted",
+                t("pages.labelDeleted"),
                 () => setLabels(labels.filter((item) => item.id !== label.id)),
                 () => refreshLabels(label.datasetVersionId),
               );
@@ -522,11 +528,11 @@ function MlSettingsScreen() {
           />
         )}
         {activeTab === "training" && !effective?.accountId ? (
-          <p role="status">Loading account context before editing the training draft…</p>
+          <p role="status">{t("pages.loadingAccountContextBeforeEditingTheTrainingDraft")}</p>
         ) : null}
         {activeTab === "training" && effective?.accountId && (
           <TrainingTab
-            onConfirmed={() => setMessage("Training workflow updated")}
+            onConfirmed={() => setMessage(t("pages.trainingWorkflowUpdated"))}
             isLifecyclePending={(id, action) => lifecycle.isPending(`run:${id}:${action}`)}
             pipelineContext={pipelineContext}
             onPipelineChange={selectPipeline}
@@ -545,7 +551,7 @@ function MlSettingsScreen() {
             }}
             onChanged={async () => {
               if (!(await refreshMlWorkspace()))
-                throw new Error("Saved command; workspace reads are unavailable.");
+                throw new Error(t("pages.savedCommandWorkspaceReadsAreUnavailable"));
             }}
             onLifecycle={async (run, action) => {
               await lifecycle.execute(
@@ -568,7 +574,7 @@ function MlSettingsScreen() {
           <MlModelsTab
             selectedModelId={pipelineContext.modelId}
             onClearSelection={() => selectPipeline({ modelId: "" })}
-            onConfirmed={() => setMessage("Model registry updated")}
+            onConfirmed={() => setMessage(t("pages.modelRegistryUpdated"))}
             isDeletePending={(id) => lifecycle.isPending(`model:${id}:delete`)}
             modelsAvailable={workspace.dataAvailable.models}
             models={models}
@@ -578,7 +584,7 @@ function MlSettingsScreen() {
             }}
             onChanged={async () => {
               if (!(await refreshMlWorkspace()))
-                throw new Error("Saved command; workspace reads are unavailable.");
+                throw new Error(t("pages.savedCommandWorkspaceReadsAreUnavailable"));
             }}
             onDelete={async (model) => {
               await lifecycle.execute(
@@ -588,7 +594,7 @@ function MlSettingsScreen() {
                 `${model.modelKey} v${model.version}`,
                 () => previewMlModelLifecycle(model.id, "delete"),
                 (reason) => deleteMlModel(model.id, reason),
-                "Model deleted",
+                t("pages.modelDeleted"),
               );
             }}
             setError={setError}
@@ -596,7 +602,7 @@ function MlSettingsScreen() {
         )}
         {activeTab === "policies" && (
           <MlPoliciesTab
-            onConfirmed={() => setMessage("Deployment policy saved")}
+            onConfirmed={() => setMessage(t("pages.deploymentPolicySaved"))}
             isLifecyclePending={(id, action) => lifecycle.isPending(`policy:${id}:${action}`)}
             selectedModelId={pipelineContext.modelId}
             selectedDeviceId={pipelineContext.deviceId}
@@ -613,7 +619,7 @@ function MlSettingsScreen() {
             }}
             onChanged={async () => {
               if (!(await refreshMlWorkspace()))
-                throw new Error("Saved command; workspace reads are unavailable.");
+                throw new Error(t("pages.savedCommandWorkspaceReadsAreUnavailable"));
             }}
             onLifecycle={async (policy, action) => {
               await lifecycle.execute(

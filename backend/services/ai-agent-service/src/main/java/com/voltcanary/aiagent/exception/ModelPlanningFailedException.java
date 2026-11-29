@@ -1,5 +1,7 @@
 package com.voltcanary.aiagent.exception;
 
+import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.model.PlanningFailure;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -11,13 +13,15 @@ public class ModelPlanningFailedException extends ResponseStatusException {
         super(
             HttpStatus.BAD_GATEWAY,
             outputLimit
-                ? "Модель исчерпала настроенный объём ответа. Увеличьте Maximum output tokens в настройках модели и повторите запрос. Уточнение сохранено."
-                : "Модель не подготовила проверяемый ответ. Уточнение сохранено; повторите запрос."
+                ? AssistantMessages.THE_MODEL_EXHAUSTED_THE_CONFIGURED_RESPONSE_BUDGET_INCREASE_MAXIMUM.text()
+                : AssistantMessages.THE_MODEL_DID_NOT_PREPARE_A_VERIFIABLE_RESPONSE_YOUR.text()
         );
         this.outputLimit = outputLimit;
     }
 
     public String code() {
-        return outputLimit ? "MODEL_OUTPUT_LIMIT" : "PROVIDER_FAILED";
+        return outputLimit
+            ? PlanningFailure.MODEL_OUTPUT_LIMIT.name()
+            : PlanningFailure.PROVIDER_FAILED.name();
     }
 }

@@ -4,13 +4,10 @@ No real model calls or demo-account changes. Credentials and provider requests
 stay in memory; evidence contains only synthetic IDs/definitions and checks.
 """
 import argparse
-from collections import deque
 from copy import deepcopy
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import subprocess
-import threading
 import time
 import uuid
 from urllib.parse import parse_qs, urlsplit
@@ -20,283 +17,9 @@ from ai_dashboard_eval.execution import archive_dashboard
 from ai_dashboard_eval.fixtures import VehicleFixture
 from ai_dashboard_eval.grading import definition
 
-
-class Provider(ThreadingHTTPServer):
-    def __init__(self, port, call_limit):
-        super().__init__(("0.0.0.0", port), Handler)
-        self.expected = deque()
-        self.calls = 0
-        self.call_limit = call_limit
-        self.errors = []
-        self.lock = threading.Lock()
-        self.created_name = ""
-        self.edited_name = ""
-        self.device_proposal = {}
-        self.chain_source_id = None
-        self.switch_device_label = None
-        self.simulator_command = None
-        self.mapping_command = None
-        self.table_command = None
-        self.registry_digest = None
-        self.hsl_key = "9999-" + str(uuid.uuid4().int % 100000).zfill(5)
-
-    def expect(self, *phases):
-        with self.lock:
-            if self.expected:
-                raise AssertionError("Previous provider phases not consumed")
-            self.expected.extend(phases)
-
-    def proposal(self, request):
-        with self.lock:
-            self.calls += 1
-            if self.calls > self.call_limit or not self.expected:
-                raise AssertionError("Unexpected provider call; no automatic fixture retry")
-            phase = self.expected.popleft()
-        current = json.loads(request["messages"][-1]["content"])
-        if "formatCorrection" in current:
-            raise AssertionError("Fixture contract failed; correction must not rescue the smoke")
-        root = {"version": "assistant-v2"}
-        if phase in ("consult_delegate", "consult_load", "consult_child", "consult_join", "consult_loaded"):
-            assert current["kind"] == "consultation.assignment"
-            reply = {key: current[key] for key in ("taskId", "attemptId", "requirementsRevision", "readSetDigest")}
-            if phase == "consult_delegate":
-                child, = current["capabilities"]["delegates"]
-                return {**reply, "outcome": "DELEGATE", "requests": [{"parentTaskId": current["taskId"],
-                        "requestKey": "readability", "skillId": child["skillId"], "skillVersion": child["skillVersion"],
-                        "goalIds": current["goalIds"], "requirementsRevision": current["requirementsRevision"],
-                        "inputRefs": [], "question": "Assess readability", "resultSchemaId": child["resultSchemaId"]}]}
-            if phase == "consult_load":
-                loader, = current["capabilities"]["loaders"]
-                return {**reply, "outcome": "NEED_DATA", "requests": [{"loaderId": loader["loaderId"],
-                        "argumentsSchemaId": loader["argumentsSchemaId"], "arguments": {}}]}
-            if phase == "consult_child":
-                assert current["skillId"] == "name-readability"
-            if phase == "consult_join":
-                assert current["childResults"][0]["payload"]["assessment"] == "Readable"
-            if phase == "consult_loaded":
-                assert current["loaderResults"][0]["deviceLabels"]
-            return {**reply, "outcome": "ANSWER", "payload": {"assessment": "Readable"},
-                    "evidenceRefs": [], "unresolvedSlotIds": []}
-        if phase == "consult_question":
-            assert current["kind"] == "consultation.assignment"
-            slot, = current["slots"]
-            assert slot["status"] == "UNKNOWN"
-            return {**{key: current[key] for key in ("taskId", "attemptId", "requirementsRevision", "readSetDigest")},
-                    "outcome": "NEED_USER", "questions": [{"text": "Как назвать дашборд?", "reason": "Name is missing",
-                    "slotIds": [slot["id"]], "choices": [], "evidenceRefs": []}]}
-        if phase == "consult_name":
-            assert current["kind"] == "consultation.assignment"
-            assert [slot["value"]["value"] for slot in current["slots"]] == [self.created_name]
-            return {**{key: current[key] for key in ("taskId", "attemptId", "requirementsRevision", "readSetDigest")},
-                    "outcome": "ANSWER", "payload": {"assessment": "Confirmed display label"},
-                    "evidenceRefs": [], "unresolvedSlotIds": []}
-        if phase.startswith("plan"):
-            assert current["kind"] == "planner.request"
-            if phase in ("plan_mapping", "plan_table"):
-                intent, goal = {
-                    "plan_mapping": ("APPLY_SOURCE_MAPPING", "Map the selected Boolean field"),
-                    "plan_table": ("CREATE_NATIVE_TABLE", "Create the requested native table"),
-                }[phase]
-                return {**root, "kind": "planner.response", "decision": "PLAN", "explanation": goal,
-                        "targetStepId": None, "supersedesStepIds": [], "question": None, "supersedesGoalIds": [],
-                        "proposedGoals": [{"goalId": "goal", "text": goal}],
-                        "steps": [{"stepId": "resource", "intentId": intent, "dependsOn": [],
-                                   "inputs": [], "goalIds": ["goal"]}]}
-            if phase == "plan_simulator":
-                intent, payload = self.simulator_command
-                inputs = []
-                if "deviceId" in payload:
-                    selected, = [choice["ref"] for choice in current["resourceChoices"] if choice["kind"] == "device"]
-                    inputs.append({"field": "deviceId", "binding": {"kind": "resource_refs", "refs": [selected]}})
-                return {**root, "kind": "planner.response", "decision": "PLAN", "explanation": "Prepare simulator action",
-                        "targetStepId": None, "supersedesStepIds": [], "question": None, "supersedesGoalIds": [],
-                        "proposedGoals": [{"goalId": "goal", "text": "Perform the requested simulator action"}],
-                        "steps": [{"stepId": "simulator", "intentId": intent, "dependsOn": [],
-                                   "inputs": inputs,
-                                   "goalIds": ["goal"]}]}
-            if phase == "plan_chain":
-                def output(field, step, key):
-                    return {"field": field, "binding": {"kind": "step_output", "stepId": step, "outputKey": key}}
-                return {**root, "kind": "planner.response", "decision": "PLAN", "explanation": "Prepare dependent fixture",
-                        "targetStepId": None, "supersedesStepIds": [], "question": None, "supersedesGoalIds": [],
-                        "proposedGoals": [{"goalId": "goal", "text": "Create the device, source and dashboard"}],
-                        "steps": [
-                            {"stepId": "device", "intentId": "CREATE_DEVICE", "dependsOn": [], "inputs": [], "goalIds": ["goal"]},
-                            {"stepId": "source", "intentId": "CREATE_DATA_SOURCE", "dependsOn": ["device"],
-                             "inputs": [output("deviceId", "device", "deviceId")], "goalIds": ["goal"]},
-                            {"stepId": "dashboard", "intentId": "CREATE_DASHBOARD", "dependsOn": ["device", "source"],
-                             "inputs": [output("deviceId", "device", "deviceId"), output("sourceId", "source", "dataSourceId")],
-                             "goalIds": ["goal"]}]}
-            if phase in ("plan_device", "plan_source"):
-                source = phase == "plan_source"
-                inputs = [{"field": "deviceId", "binding": {"kind": "resource_refs",
-                           "refs": [x["ref"] for x in current["resourceChoices"] if x["kind"] == "device"]}}] if source else []
-                return {**root, "kind": "planner.response", "decision": "PLAN", "explanation": "Create fixture device",
-                        "targetStepId": None, "supersedesStepIds": [], "question": None,
-                        "steps": [{"stepId": "source" if source else "device",
-                                   "intentId": "CREATE_DATA_SOURCE" if source else "CREATE_DEVICE", "dependsOn": [],
-                                   "inputs": inputs, "goalIds": ["goal"]}],
-                        "proposedGoals": [{"goalId": "goal", "text": "Create the requested device"}], "supersedesGoalIds": []}
-            intent = {"plan_create": "CREATE_DASHBOARD", "plan_pair": "CREATE_DASHBOARD",
-                      "plan_switch": "CREATE_DASHBOARD", "plan_refine": "REFINE_DASHBOARD_REVIEW",
-                      "plan_edit": "UPDATE_DASHBOARD_DRAFT"}[phase]
-            selected = [x["ref"] for x in current["resourceChoices"] if x["kind"] == "device"]
-            assert selected, "Actual authorized device choices required"
-            if phase in ("plan_switch", "plan_pair"):
-                assert len(selected) == 2
-            if phase == "plan_switch":
-                selected = [x["ref"] for x in current["resourceChoices"]
-                            if x["kind"] == "device" and x["label"] == self.switch_device_label]
-                assert len(selected) == 1
-            return {**root, "kind": "planner.response", "decision": "PLAN", "explanation": "Isolated workflow fixture",
-                    "targetStepId": None, "supersedesStepIds": [], "question": None,
-                    "steps": [{"stepId": "dashboard", "intentId": intent, "dependsOn": [],
-                               "inputs": [{"field": "deviceIds", "binding": {"kind": "resource_refs", "refs": selected}}],
-                               "goalIds": ["goal"]}],
-                    "proposedGoals": [{"goalId": "goal", "text": "Create or edit the selected synthetic dashboard"}],
-                    "supersedesGoalIds": []}
-        assert current["kind"] == "step.request"
-        root.update(kind="step.response", explanation="Deterministic integration fixture")
-        if phase == "table":
-            assert current["intentId"] == "CREATE_NATIVE_TABLE"
-            workflow = next(item["data"]["context"] for item in current["loadResults"]
-                            if item["loaderId"] == "workflow.context")
-            assert workflow["registryDigest"] == self.registry_digest and not workflow["ruleExecutionReady"]
-            return {**root, "outcome": "PREPARED", "command": {"schemaId": "CREATE_NATIVE_TABLE:command:1",
-                    "schemaVersion": "1", "payload": self.table_command}}
-        if phase == "mapping":
-            assert current["intentId"] == "APPLY_SOURCE_MAPPING"
-            workflow = next(item["data"]["context"] for item in current["loadResults"]
-                            if item["loaderId"] == "workflow.context")
-            assert workflow["schemaRevision"] == 1
-            assert self.mapping_command["fieldId"] in {field["id"] for field in workflow["fields"]}
-            return {**root, "outcome": "PREPARED", "command": {"schemaId": "APPLY_SOURCE_MAPPING:command:1",
-                    "schemaVersion": "1", "payload": self.mapping_command}}
-        if phase == "simulator":
-            intent, payload = self.simulator_command
-            assert current["intentId"] == intent
-            return {**root, "outcome": "PREPARED", "command": {"schemaId": intent + ":command:1",
-                    "schemaVersion": "1", "payload": payload}}
-        if phase == "source":
-            assert current["intentId"] == "CREATE_DATA_SOURCE"
-            return {**root, "outcome": "PREPARED", "command": {"schemaId": "CREATE_DATA_SOURCE:command:1",
-                    "schemaVersion": "1", "payload": {"provider": "HSL_HFP", "mode": "bus",
-                    "vehicleKey": self.hsl_key, "deviceId": current["contract"]["resolvedInputs"]["deviceId"]}}}
-        if phase == "device":
-            assert current["intentId"] == "CREATE_DEVICE"
-            workflow = next(x["data"]["context"] for x in current["loadResults"] if x["loaderId"] == "workflow.context")
-            payload = dict(self.device_proposal)
-            assert payload["type"] in {entry["code"] for entry in workflow["deviceTypes"]}
-            if "locationId" in payload:
-                assert workflow["locationId"] == payload["locationId"]
-                payload["locationId"] = workflow["location"]["ref"]
-            return {**root, "outcome": "PREPARED", "command": {"schemaId": "CREATE_DEVICE:command:1",
-                    "schemaVersion": "1", "payload": payload}}
-        if phase == "question":
-            # The question's structured missing field selects the consultation.
-            return {**root, "outcome": "QUESTION", "question": {"text": "Какой текст показать сверху?",
-                    "missingFields": ["name"], "choices": []}}
-        if phase == "fail":
-            return {**root, "outcome": "UNSUPPORTED", "diagnostic": {"category": "INVALID_PLAN",
-                    "code": "FIXTURE_PARTIAL_FAILURE", "message": "Controlled planning failure; saved draft must remain unchanged",
-                    "fieldPaths": [], "retriable": False}}
-        intent = current["intentId"]
-        if phase == "chain_dashboard":
-            assert intent == "CREATE_DASHBOARD"
-            assert current["contract"]["resolvedInputs"]["sourceId"] == self.chain_source_id
-            workflow = next(x["data"]["context"] for x in current["loadResults"] if x["loaderId"] == "workflow.context")
-            assert workflow.get("selectedDashboardSourceRef")
-            return {**root, "outcome": "PREPARED", "command": {"schemaId": intent + ":command:2",
-                    "schemaVersion": "2", "payload": {"protocol": "dashboard-operations-v1", "dashboardPeriod": "LAST_1_HOUR",
-                    "operations": [{"id": "name", "op": "rename_dashboard", "name": self.created_name + " chain"},
-                                   {"id": "note", "op": "add_note", "title": "Waiting for data", "text": "Fixture source"}]}}}
-        if phase == "refine":
-            assert intent == "REFINE_DASHBOARD_REVIEW"
-            return {**root, "outcome": "PREPARED", "command": {"schemaId": intent + ":command:2",
-                    "schemaVersion": "2", "payload": {"protocol": "dashboard-operations-v1", "operations": [
-                        {"id": "name", "op": "rename_dashboard", "name": self.created_name + " refined"}]}}}
-        if phase == "widget_edit":
-            assert intent == "UPDATE_DASHBOARD_DRAFT"
-            base = next(x["data"] for x in current["loadResults"] if x["loaderId"] == "review.base")
-            inventory = base["actions"][0]["currentWidgetInventory"]["widgets"]
-            speed, = [widget["key"] for widget in inventory if widget["role"] == "CURRENT"]
-            note, = [widget["id"] for widget in base["actions"][0]["parameters"]["definition"]["widgets"]
-                     if widget["type"] == "context-note"]
-            workflow = next(x["data"]["context"] for x in current["loadResults"] if x["loaderId"] == "workflow.context")
-            data = next(x for x in workflow["dashboardDataChoices"] if x.get("key") == "speedKmh"
-                        and any(view["widgetType"] == "time-series" for view in
-                                x.get("views", workflow.get("dashboardViewSets", {}).get(x.get("viewsRef"), []))))
-            return {**root, "outcome": "PREPARED", "command": {"schemaId": intent + ":command:2",
-                    "schemaVersion": "2", "payload": {"protocol": "dashboard-operations-v1", "operations": [
-                        {"id": "history", "op": "show_history", "dataRef": data["dataRef"],
-                         "widgetKey": None, "view": None, "period": None},
-                        {"id": "move", "op": "place_widgets", "targets": ["@history"], "position": "TOP", "anchor": None},
-                        {"id": "size", "op": "resize_widgets", "targets": [speed], "width": "FULL", "height": 2,
-                         "heightPercent": None},
-                        {"id": "settings", "op": "set_presentation", "targets": [speed],
-                         "settings": [{"key": "showTitle", "value": False}]},
-                        {"id": "remove", "op": "remove_widgets", "targets": [note]}]}}}
-        if phase == "undo":
-            assert intent == "UPDATE_DASHBOARD_DRAFT"
-            return {**root, "outcome": "PREPARED", "command": {"schemaId": intent + ":command:2",
-                    "schemaVersion": "2", "payload": {"protocol": "dashboard-operations-v1",
-                    "operations": [{"id": "undo", "op": "restore_review", "restoreSteps": 1}]}}}
-        operations = [{"id": "name", "op": "rename_dashboard",
-                       "name": self.created_name if phase in ("create", "typed_create", "pair") else self.edited_name}]
-        payload = {"protocol": "dashboard-operations-v1", "operations": operations}
-        if phase in ("create", "typed_create", "pair"):
-            assert intent == "CREATE_DASHBOARD"
-            if phase == "typed_create":
-                assert current["contract"]["resolvedInputs"]["name"] == self.created_name
-            workflow = next(x["data"]["context"] for x in current["loadResults"] if x["loaderId"] == "workflow.context")
-            speed = next(x for x in workflow["dashboardDataChoices"] if x.get("key") == "speedKmh")
-            operations.extend([{"id": "speed", "op": "show_current", "dataRef": speed["dataRef"]},
-                               {"id": "note", "op": "add_note", "title": "Synthetic fixture", "text": "Recorded test observations"}])
-            if phase == "pair":
-                other = next(x for x in workflow["dashboardDataChoices"]
-                             if x.get("key") == "speedKmh" and x["deviceRef"] != speed["deviceRef"])
-                operations.append({"id": "otherSpeed", "op": "show_current", "dataRef": other["dataRef"]})
-            payload["dashboardPeriod"] = "LAST_1_HOUR"
-        else:
-            assert phase == "edit" and intent == "UPDATE_DASHBOARD_DRAFT"
-        return {**root, "outcome": "PREPARED", "command": {"schemaId": intent + ":command:2",
-                "schemaVersion": "2", "payload": payload}}
-
-
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *_):
-        pass
-
-    def do_POST(self):
-        try:
-            if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
-                parts = []
-                while True:
-                    size = int(self.rfile.readline().split(b";", 1)[0], 16)
-                    if not size:
-                        self.rfile.readline()
-                        break
-                    parts.append(self.rfile.read(size))
-                    self.rfile.read(2)
-                body = b"".join(parts)
-            else:
-                body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-            if len(body) > 1_000_000:
-                raise AssertionError("Fixture request too large")
-            candidate = self.server.proposal(json.loads(body))
-            response = {"id": "langgraph-fixture", "object": "chat.completion", "created": 1,
-                        "model": "langgraph-workflow-fixture", "choices": [{"index": 0,
-                            "message": {"role": "assistant", "content": json.dumps(candidate, ensure_ascii=False)}, "finish_reason": "stop"}],
-                        "usage": {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20}}
-            data = json.dumps(response).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-        except Exception as error:
-            self.server.errors.append(type(error).__name__)
-            self.send_error(500, "DETERMINISTIC_FIXTURE_CONTRACT_FAILURE")
+from ai_dashboard_eval.workflow_provider import Provider
+from ai_dashboard_eval.smoke_runtime import running_provider
+from ai_dashboard_eval.workflow_scenarios import Scenario, scenario_set, call_budget
 
 
 def require(value, code):
@@ -379,9 +102,10 @@ def run(args, server, report):
         trace = client.call("GET", f"/ai-agent/conversations/{chat}/turns/{body['requestId']}/trace/export")
         report.setdefault("turns", []).append({"conversationId": chat, "requestId": body["requestId"],
                     "status": result.get("pendingStatus"), "modelCalls": sum(e.get("stage") == "MODEL_CALL" and e.get("status") == "STARTED" for e in trace),
-                    "failures": [{"stage": e.get("stage"), "code": e.get("code"),
-                                  "validation": (e.get("details") or {}).get("validation")}
-                                 for e in trace if e.get("status") == "FAILED"]})
+                    "failures": [{"stage": e.get("stage"), "status": e.get("status"), "code": e.get("code"),
+                                  "validation": (e.get("details") or {}).get("validation"),
+                                  "failureTypes": (e.get("details") or {}).get("failureTypes")}
+                                 for e in trace if e.get("status") in ("FAILED", "UNKNOWN")]})
         write_json(args.output, report)
         require(not server.expected and not server.errors, "UNCONSUMED_OR_REJECTED_PROVIDER_PHASE")
         return result, body
@@ -394,7 +118,7 @@ def run(args, server, report):
         fixture.create()
         report["fixture"] = fixture.metadata()
         write_json(args.output, report)
-        if args.reviewed_table:
+        if (Scenario.TABLE in args.scenarios):
             language = client.call("GET", "/data/language")
             server.registry_digest = language["registry"]["registryDigest"]
             label = marker + " table"
@@ -466,7 +190,7 @@ def run(args, server, report):
             manual_review = client.call("POST", "/data/dataset-reviews",
                                         {"reservationId": manual["reviewId"], "document": manual_document})
             check("manual_and_ai_use_same_native_owner_contract", manual_review["typedDiff"] == manual_spec)
-        if args.reviewed_mapping:
+        if (Scenario.MAPPING in args.scenarios):
             require(profile.get("sourceMappingEnabled"), "SOURCE_MAPPING_PROFILE_NOT_ACTIVE")
             device = client.call("POST", "/devices", {"name": marker + " mapping", "type": "VEHICLE"},
                                  headers={"Idempotency-Key": marker + "-mapping"})
@@ -593,7 +317,7 @@ def run(args, server, report):
             raise AssertionError("STALE_CONFIRMATION_EXECUTED")
         except ApiError as error:
             check("stale_confirmation_denied", error.status == 409)
-        if args.reviewed_refinement:
+        if (Scenario.REFINEMENT in args.scenarios):
             result, _ = turn(conversation(), "Change only the name in this unconfirmed proposal.",
                              ["plan_refine", "refine"], plan["planId"])
             refinement = result["plan"]
@@ -627,7 +351,7 @@ def run(args, server, report):
         check("same_id_edit", updated["status"] == "SUCCESS" and updated["actions"][0]["result"]["dashboardId"] == dashboard)
         check("exact_update_readback", client.call("GET", f"/dashboards/{dashboard}/draft")["definition"] == expected)
         check("update_receipt_replay", execute(update)["actions"][0]["result"]["dashboardId"] == dashboard)
-        if args.reviewed_widget_edit:
+        if (Scenario.WIDGET_EDIT in args.scenarios):
             result, _ = turn(conversation(), "Add speed history at the top, enlarge the current card, hide its title and remove the note.",
                              ["plan_edit", "widget_edit"], update["planId"])
             widget_review = result["plan"]
@@ -643,7 +367,7 @@ def run(args, server, report):
                   and (desktop[1]["w"], desktop[1]["h"]) == (12, 2))
             check("widget_edit_same_dashboard", execute(widget_review)["actions"][0]["result"]["dashboardId"] == dashboard)
             check("widget_edit_exact_readback", client.call("GET", f"/dashboards/{dashboard}/draft")["definition"] == proposed)
-        if args.reviewed_undo:
+        if (Scenario.UNDO in args.scenarios):
             undone, _ = turn(conversation(), "Restore the previous saved dashboard version.",
                              ["plan_edit", "undo"], update["planId"])
             undo = undone["plan"]
@@ -657,7 +381,7 @@ def run(args, server, report):
         page = client.call("GET", "/dashboards?limit=100&status=ALL")
         check("one_dashboard_only", not page.get("hasNext") and [x["id"] for x in page["items"]] == [dashboard])
         report["reviewedDefinition"], report["updatedDefinition"] = reviewed, expected
-        if args.reviewed_read_only:
+        if (Scenario.READ_ONLY in args.scenarios):
             device_id = fixture.devices[0]
             parameters = {"deviceId": device_id, "metric": "speedKmh",
                           "from": "2026-01-01T10:00:00Z", "to": "2026-01-01T11:00:00Z"}
@@ -691,7 +415,7 @@ def run(args, server, report):
                 except ApiError as error:
                     check(f"foreign_{key}_denied", error.status in (403, 404))
             check("owner_receipt_survives_foreign_attempts", execute(review) == result)
-        if args.reviewed_rules:
+        if (Scenario.RULES in args.scenarios):
             def reviewed_rule(intent, parameters):
                 server.simulator_command = (intent, parameters)
                 context = {"deviceId": parameters["deviceId"]} if "deviceId" in parameters else {}
@@ -718,7 +442,7 @@ def run(args, server, report):
                   and updated_rule["enabled"] is False)
             preview = reviewed_rule("TEST_ALERT_RULE", {key: value for key, value in parameters.items() if key != "enabled"})
             check("rule_preview_is_read_only", "ruleTest" in preview and client.call("GET", rule_path) == updated_rule)
-        if args.reviewed_simulator:
+        if (Scenario.SIMULATOR in args.scenarios):
             device_id = client.call("POST", "/devices", {"name": "Simulator " + marker, "type": "FRIDGE"},
                                     {"Idempotency-Key": str(uuid.uuid4())})["id"]
             created_devices.append(device_id)
@@ -761,12 +485,13 @@ def run(args, server, report):
             stopped = simulator_action("STOP_SIMULATION")["simulationRun"]
             check("simulator_stopped_same_run", stopped["status"] == "STOPPED" and stopped["runId"] == started["runId"])
             running_simulator = None
-        if args.reviewed_device_switch:
+        if (Scenario.DEVICE_SWITCH in args.scenarios):
+            switch_chat = conversation()
             switch_fixture = VehicleFixture(client, marker + "_switch", profile="pair")
             switch_fixture.create()
             first_device, second_device = switch_fixture.devices
             server.switch_device_label = client.call("GET", f"/devices/{second_device}")["name"]
-            paired, _ = turn(chat, "Create a speed dashboard for both selected devices.",
+            paired, _ = turn(switch_chat, "Create a speed dashboard for both selected devices.",
                              ["plan_pair", "pair"], context={"deviceIds": [first_device, second_device]})
             pair_review = paired["plan"]
             pair_definition = definition(pair_review)
@@ -779,7 +504,7 @@ def run(args, server, report):
             paired_dashboard = pair_result["actions"][0]["result"]["dashboardId"]
             check("pair_exact_owner_readback",
                   client.call("GET", f"/dashboards/{paired_dashboard}/draft")["definition"] == pair_definition)
-            switched, _ = turn(chat, f"Create a new speed dashboard for {server.switch_device_label} only.",
+            switched, _ = turn(switch_chat, f"Create a new speed dashboard for {server.switch_device_label} only.",
                                ["plan_switch", "create"], context={"deviceIds": [first_device, second_device]})
             switch_review = switched["plan"]
             proposed = definition(switch_review)
@@ -792,7 +517,7 @@ def run(args, server, report):
             check("explicit_device_switch_owner_readback", switched_dashboard != dashboard
                   and client.call("GET", f"/dashboards/{switched_dashboard}/draft")["definition"] == proposed
                   and client.call("GET", f"/dashboards/{paired_dashboard}/draft")["definition"] == pair_definition)
-        if args.reviewed_chain:
+        if (Scenario.CHAIN in args.scenarios):
             server.device_proposal = {"name": "Chain " + marker, "type": "VEHICLE"}
             chain = conversation()
             first, _ = turn(chain, "Create a vehicle, connect HSL and prepare a dashboard.", ["plan_chain", "device"], context={})
@@ -816,7 +541,7 @@ def run(args, server, report):
             chain_dashboard = result["actions"][0]["result"]["dashboardId"]
             check("chain_dashboard_exact_readback",
                   client.call("GET", f"/dashboards/{chain_dashboard}/draft")["definition"] == definition(chain_review))
-        if args.reviewed_device:
+        if (Scenario.DEVICE in args.scenarios):
             location = client.call("POST", "/locations", {"name": "Workshop " + marker})["id"]
             catalogue = sorted({entry["code"] for entry in client.call("GET", "/device-types")})
             require("VEHICLE" in catalogue and len(catalogue) <= 100, "UNEXPECTED_DEVICE_CATALOGUE")
@@ -841,7 +566,7 @@ def run(args, server, report):
                 check(f"exact_device_readback_{code}",
                       all(saved_device.get(key) == server.device_proposal.get(key) for key in fields))
                 check(f"device_receipt_replay_{code}", execute(review)["actions"][0]["result"]["deviceId"] == device_id)
-                if args.reviewed_source and code == "VEHICLE":
+                if (Scenario.SOURCE in args.scenarios) and code == "VEHICLE":
                     source_path = f"/devices/{device_id}/data-sources"
                     result, _ = turn(conversation(), "Connect the selected vehicle to the HSL fixture.",
                                      ["plan_source", "source"], context={"deviceId": device_id})
@@ -903,53 +628,38 @@ def main():
     parser.add_argument("--fixture-port", type=int, default=8128)
     parser.add_argument("--fixture-base-url", default="http://host.docker.internal:8128/v1")
     parser.add_argument("--restart-service", action="store_true")
-    parser.add_argument("--reviewed-device", action="store_true")
-    parser.add_argument("--reviewed-mapping", action="store_true", help="Verify reviewed VCL source mapping")
-    parser.add_argument("--reviewed-table", action="store_true", help="Create a reviewed native table in a disposable account")
-    parser.add_argument("--reviewed-source", action="store_true", help="Use an isolated HSL provisioning service")
-    parser.add_argument("--reviewed-chain", action="store_true", help="Verify dependent steps with isolated HSL provisioning")
-    parser.add_argument("--reviewed-simulator", action="store_true")
-    parser.add_argument("--reviewed-rules", action="store_true")
-    parser.add_argument("--reviewed-read-only", action="store_true")
-    parser.add_argument("--reviewed-device-switch", action="store_true")
-    parser.add_argument("--reviewed-undo", action="store_true")
-    parser.add_argument("--reviewed-widget-edit", action="store_true")
-    parser.add_argument("--reviewed-refinement", action="store_true")
+    parser.add_argument("--scenario", action="append", choices=[item.value for item in Scenario],
+                        default=[], help="Named scenario to add to the core lifecycle")
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts/langgraph4j-docker-workflow/summary.json")
     args = parser.parse_args()
-    if args.reviewed_source:
-        args.reviewed_device = True
-    if args.reviewed_undo and args.reviewed_widget_edit:
-        parser.error("Run the undo and widget edit cases separately")
+    try:
+        args.scenarios = scenario_set(args.scenario)
+    except ValueError as error:
+        parser.error(str(error))
     require(ROOT / "artifacts" in args.output.resolve().parents, "OUTPUT_MUST_BE_IGNORED_ARTIFACT")
     report = {"status": "RUNNING", "scope": "DETERMINISTIC_INTEGRATION_NOT_MODEL_QUALITY", "checks": [], "realModelCalls": 0,
               "harnessHash": sha(Path(__file__))}
     source = ROOT / "backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent"
     report["sourceHashes"] = {p: sha(source / p) for p in ["adapter/langgraph4j/LangGraphAgentRunner.java",
           "orchestration/plan/IntentOrchestration.java", "orchestration/plan/IntentPlanActions.java", "adapter/JdbcIntentPlanStore.java"]}
-    server = Provider(args.fixture_port, 22 + 2 * sum(
-        (args.reviewed_undo, args.reviewed_widget_edit, args.reviewed_refinement, args.reviewed_source,
-         args.reviewed_device_switch, args.reviewed_mapping, args.reviewed_table))
-        + 2 * args.reviewed_device_switch + 4 * args.reviewed_chain
-        + 8 * args.reviewed_simulator + 6 * args.reviewed_rules + 2 * args.reviewed_read_only)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    server = Provider(args.fixture_port, call_budget(args.scenarios))
     try:
-        for port in [8080, 8081, 8082, 8083, 8084, 8088, 8089]:
-            wait_health(port=port)
-        if args.reviewed_simulator:
-            wait_health(port=8087)
-        if args.reviewed_rules:
-            wait_health(port=8086)
-        run(args, server, report)
+        with running_provider(server):
+            for port in [8080, 8081, 8082, 8083, 8084, 8088, 8089]:
+                wait_health(port=port)
+            if (Scenario.SIMULATOR in args.scenarios):
+                wait_health(port=8087)
+            if (Scenario.RULES in args.scenarios):
+                wait_health(port=8086)
+            run(args, server, report)
     except (ApiError, AssertionError) as error:
         report.update(status="FAILED", errorCode=error.code if isinstance(error, ApiError) else str(error),
                       httpStatus=error.status if isinstance(error, ApiError) else 0)
     finally:
-        server.shutdown()
-        server.server_close()
         if report["status"] != "PASSED":
             report["status"] = "FAILED"
         report["fixtureProviderCalls"], report["fixtureErrors"] = server.calls, server.errors
+        report["unconsumedFixturePhases"] = list(server.expected)
         write_json(args.output, report)
     print(json.dumps({key: report.get(key) for key in ["status", "errorCode", "httpStatus", "fixtureProviderCalls", "cleanup"]}))
     return 0 if report["status"] == "PASSED" else 1

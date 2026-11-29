@@ -1,3 +1,4 @@
+import { t, type MessageKey } from "../../../i18n";
 import type { TelemetryEnvelopeBucket } from "../../../telemetry/telemetryApi";
 import { splitSampleSegments } from "./chartSegments";
 import type { MetricThreshold, TelemetrySample } from "./telemetry.types";
@@ -9,8 +10,17 @@ export interface DisplayBucket {
   count: number;
   gapCount: number;
 }
+export const DisplayMode = { Points: "points", Envelope: "envelope" } as const;
+export type DisplayMode = (typeof DisplayMode)[keyof typeof DisplayMode];
+const displayModeMessages = {
+  points: "features.measuredPoints",
+  envelope: "features.minMaxEnvelope",
+} satisfies Record<DisplayMode, MessageKey>;
+export function displayModeLabel(mode: DisplayMode): string {
+  return t(displayModeMessages[mode]);
+}
 export interface DisplayEvidence {
-  mode: "Measured points" | "Min/max envelope";
+  mode: DisplayMode;
   points: TelemetrySample[];
   buckets: DisplayBucket[];
   rawCount: number;
@@ -80,7 +90,7 @@ export function sampleDisplayEvidence(
   if (serverBuckets) {
     const buckets = mergeEnvelopeBuckets(serverBuckets, maxPoints);
     return {
-      mode: "Min/max envelope",
+      mode: DisplayMode.Envelope,
       points: [],
       buckets,
       rawCount: serverRawCount ?? serverBuckets.reduce((sum, bucket) => sum + bucket.count, 0),
@@ -117,7 +127,7 @@ export function sampleDisplayEvidence(
   ]);
   if (points.length <= maxPoints)
     return {
-      mode: "Measured points",
+      mode: DisplayMode.Points,
       points,
       buckets: [],
       rawCount: ordered.length,
@@ -143,7 +153,7 @@ export function sampleDisplayEvidence(
   }
   const envelope = mergeEnvelopeBuckets(fallback, maxPoints);
   return {
-    mode: "Min/max envelope",
+    mode: DisplayMode.Envelope,
     points: [],
     buckets: envelope,
     rawCount: ordered.length,

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { NativeCircleBrowser } from "./NativeCircleBrowser";
 
@@ -23,14 +24,15 @@ export function RuleSourceCoverage({
   value: RuleCoverageDraft;
   onChange: (next: RuleCoverageDraft) => void;
 }) {
+  const { t } = useTranslation();
   const [browse, setBrowse] = useState(false);
   const selected = new Set(value.circles.map((circle) => circle.id));
   return (
     <fieldset className="form-stack">
-      <legend>Source coverage</legend>
-      <p>The source binding and schema revision come from the rule's Read stream node.</p>
+      <legend>{t("features.sourceCoverage")}</legend>
+      <p>{t("features.theSourceBindingAndSchemaRevisionComeFromTheRule")}</p>
       <label>
-        Coverage starts (UTC)
+        {t("features.coverageStartsUtc")}
         <input
           required
           pattern={instant}
@@ -39,7 +41,7 @@ export function RuleSourceCoverage({
         />
       </label>
       <label>
-        Activation boundary (UTC)
+        {t("features.activationBoundaryUtc")}
         <input
           required
           pattern={instant}
@@ -48,7 +50,7 @@ export function RuleSourceCoverage({
         />
       </label>
       <label>
-        Coverage proof ID
+        {t("features.coverageProofId")}{" "}
         <input
           required
           pattern={uuid}
@@ -63,7 +65,7 @@ export function RuleSourceCoverage({
         disabled={value.circles.length >= 16}
         onClick={() => setBrowse((open) => !open)}
       >
-        {browse ? "Hide zone catalog" : "Choose a zone"}
+        {browse ? t("features.hideZoneCatalog") : t("features.chooseAZone")}
       </button>
       {browse ? (
         <NativeCircleBrowser
@@ -81,7 +83,8 @@ export function RuleSourceCoverage({
         <ul>
           {value.circles.map((circle) => (
             <li key={circle.id}>
-              {circle.id} · Revision {circle.revision}{" "}
+              {circle.id}
+              {t("features.revision3")} {circle.revision}{" "}
               <button
                 className="ghost-button"
                 type="button"
@@ -92,7 +95,7 @@ export function RuleSourceCoverage({
                   })
                 }
               >
-                Remove zone
+                {t("features.removeZone")}
               </button>
             </li>
           ))}

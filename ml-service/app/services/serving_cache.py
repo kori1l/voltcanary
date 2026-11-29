@@ -1,15 +1,16 @@
 import logging
 import time
 from collections import OrderedDict
+from collections.abc import Mapping
 from concurrent.futures import Future, TimeoutError
 from dataclasses import dataclass
 from threading import RLock
 from typing import Any
 
-from app.config.settings import settings
 from app.models.failure_prediction_model import FailurePredictionModel
 from app.models.tabular_anomaly_model import TabularAnomalyModel
 from app.services.artifact_store import ArtifactStore
+from app.services.runtime_metadata import ArtifactMetadata, ModelIdentity, freeze_json
 
 ARTIFACT_CONTRACT_VERSION = "voltcanary-model-bundle-v1"
 
@@ -24,14 +25,15 @@ class ServingCacheKey:
     artifact_contract_version: str = ARTIFACT_CONTRACT_VERSION
 
 
-@dataclass
+@dataclass(frozen=True)
 class ServingRuntimeArtifact:
     key: ServingCacheKey
-    manifest: dict[str, Any]
-    artifact: dict[str, Any]
+    manifest: Mapping[str, Any]
+    artifact: Mapping[str, Any]
+    metadata: ArtifactMetadata
     pipeline: Any
     model_type: str
-    feature_columns: list[str]
+    feature_columns: tuple[str, ...]
     feature_schema_hash: str
     loaded_at: float
 
@@ -46,21 +48,28 @@ class ServingArtifactCache:
         load_wait_seconds: float | None = None,
     ) -> None:
         self.artifact_store = artifact_store
+        current_settings = artifact_store.settings_provider()
         self.max_entries = max(
             1,
-            int(max_entries if max_entries is not None else settings.ml_serving_cache_max_entries),
+            int(
+                max_entries
+                if max_entries is not None
+                else current_settings.ml_serving_cache_max_entries
+            ),
         )
         self.ttl_seconds = max(
             0.0,
             float(
-                ttl_seconds if ttl_seconds is not None else settings.ml_serving_cache_ttl_seconds
+                ttl_seconds
+                if ttl_seconds is not None
+                else current_settings.ml_serving_cache_ttl_seconds
             ),
         )
         self._entries: OrderedDict[ServingCacheKey, ServingRuntimeArtifact] = OrderedDict()
         self.load_wait_seconds = (
             load_wait_seconds
             if load_wait_seconds is not None
-            else settings.ml_serving_cache_load_wait_seconds
+            else current_settings.ml_serving_cache_load_wait_seconds
         )
         if self.load_wait_seconds <= 0:
             raise ValueError("Model load wait must be positive")
@@ -72,7 +81,8 @@ class ServingArtifactCache:
         self.load_failures = 0
         self.evictions = 0
 
-    def get(self, model: dict[str, Any]) -> ServingRuntimeArtifact:
+    def get(self, model: ModelIdentity | dict[str, Any]) -> ServingRuntimeArtifact:
+        model = model if isinstance(model, ModelIdentity) else ModelIdentity.model_validate(model)
         key = self._key(model)
         now = time.monotonic()
         with self._lock:
@@ -152,7 +162,7 @@ class ServingArtifactCache:
             }
 
     def _load(
-        self, key: ServingCacheKey, model: dict[str, Any], loaded_at: float
+        self, key: ServingCacheKey, model: ModelIdentity, loaded_at: float
     ) -> ServingRuntimeArtifact:
         bundle = self.artifact_store.load_model_bundle(key.manifest_uri, key.artifact_hash or None)
         manifest = bundle["manifest"]
@@ -160,6 +170,7 @@ class ServingArtifactCache:
         if key.model_version_id and manifest_model_version_id != key.model_version_id:
             raise ValueError("Selected model manifest does not match the requested modelVersionId.")
         artifact = bundle["files"]["model.json"]
+        metadata = ArtifactMetadata.model_validate(artifact)
         pipeline_payload = bundle["files"].get("model.joblib")
         if not isinstance(pipeline_payload, bytes):
             raise ValueError("Selected model bundle does not contain a serialized runtime model.")
@@ -171,32 +182,33 @@ class ServingArtifactCache:
         )
         return ServingRuntimeArtifact(
             key=key,
-            manifest=manifest,
-            artifact=artifact,
+            manifest=freeze_json(manifest),
+            artifact=freeze_json(artifact),
+            metadata=metadata,
             pipeline=pipeline,
             model_type=model_type,
-            feature_columns=[str(column) for column in artifact.get("featureColumns", [])],
-            feature_schema_hash=str(artifact.get("featureSchemaHash") or ""),
+            feature_columns=metadata.feature_columns,
+            feature_schema_hash=metadata.feature_schema_hash,
             loaded_at=loaded_at,
         )
 
-    def _key(self, model: dict[str, Any]) -> ServingCacheKey:
+    def _key(self, model: ModelIdentity) -> ServingCacheKey:
         return ServingCacheKey(
-            model_version_id=str(model.get("modelVersionId") or ""),
-            manifest_uri=str(model.get("manifestUri") or ""),
-            artifact_hash=str(model.get("artifactHash") or ""),
+            model_version_id=str(model.model_version_id or ""),
+            manifest_uri=str(model.manifest_uri or ""),
+            artifact_hash=str(model.artifact_hash or ""),
             artifact_contract_version=str(
-                model.get("artifactContractVersion") or ARTIFACT_CONTRACT_VERSION
+                model.artifact_contract_version or ARTIFACT_CONTRACT_VERSION
             ),
         )
 
-    def _model_type(self, model: dict[str, Any], artifact: dict[str, Any]) -> str:
+    def _model_type(self, model: ModelIdentity, artifact: dict[str, Any]) -> str:
         if (
-            model.get("modelType") == "trained_failure_prediction"
+            model.model_type == "trained_failure_prediction"
             or artifact.get("modelType") == "trained_failure_prediction"
         ):
             return "trained_failure_prediction"
-        return str(artifact.get("modelType") or model.get("modelType") or "trained_tabular_anomaly")
+        return str(artifact.get("modelType") or model.model_type or "trained_tabular_anomaly")
 
     def _expired(self, cached: ServingRuntimeArtifact, now: float) -> bool:
         return self.ttl_seconds > 0 and now - cached.loaded_at > self.ttl_seconds

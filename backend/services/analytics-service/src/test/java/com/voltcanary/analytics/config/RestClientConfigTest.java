@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.config;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -12,6 +13,33 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.client.ResourceAccessException;
 
 class RestClientConfigTest {
+
+    @Test
+    void mlInferenceAndTrainingNeverSendCleartextHttp2Upgrade() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var upgrade = new java.util.concurrent.atomic.AtomicReference<String>();
+        server.createContext("/ml", exchange -> {
+            upgrade.set(exchange.getRequestHeaders().getFirst("Upgrade"));
+            exchange.getRequestBody().readAllBytes();
+            byte[] response = "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            var properties = new AnalyticsDownstreamProperties();
+            var config = new RestClientConfig();
+            for (var builder : java.util.List.of(config.mlRestClientBuilder(properties), config.mlTrainingRestClientBuilder(properties))) {
+                builder.build().post().uri("http://127.0.0.1:" + server.getAddress().getPort() + "/ml")
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON).body("{}")
+                    .retrieve().toBodilessEntity();
+                assertThat(upgrade.get()).isNull();
+            }
+        } finally {
+            server.stop(0);
+        }
+    }
 
     @Test
     @org.junit.jupiter.api.Timeout(5)

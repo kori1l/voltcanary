@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Device, getDevice } from "../devices/devicesApi";
 import { TimeDisplay } from "../components/TimeDisplay";
@@ -7,6 +8,7 @@ export function AssistantContextSummary({
 }: {
   context: ReturnType<typeof buildAssistantContext>;
 }) {
+  const { t } = useTranslation();
   const [device, setDevice] = useState<Device | null>(null);
   useEffect(() => {
     let live = true;
@@ -22,38 +24,67 @@ export function AssistantContextSummary({
     };
   }, [context.deviceId, context.names.device]);
   return (
-    <section className="status-note" aria-label="Assistant context">
-      <strong>Context: {context.pageLabel}</strong>
+    <section className="status-note" aria-label={t("aiAgent.assistantContext")}>
+      <strong>
+        <Trans i18nKey="aiAgent.context2" values={{ value0: context.pageLabel }} />
+      </strong>
       <p>
         {context.deviceId
-          ? `Device: ${context.names.device ?? device?.name ?? "Device details unavailable"}`
-          : "Fleet / current page"}
-        {context.searchParams.metric ? ` · Metric: ${context.searchParams.metric}` : ""}
+          ? t("aiAgent.deviceValue", {
+              value0: context.names.device ?? device?.name ?? t("aiAgent.deviceDetailsUnavailable"),
+            })
+          : t("aiAgent.fleetCurrentPage")}
+        {context.searchParams.metric
+          ? t("aiAgent.metricValue", { value0: context.searchParams.metric })
+          : ""}
       </p>
       {context.searchParams.datasetVersionId ? (
         <p>
-          Dataset: {context.names.dataset ?? "Dataset details unavailable"} ·{" "}
-          {context.searchParams.tab ?? "settings"} · {context.searchParams.scope ?? "account"} ·{" "}
-          {context.searchParams.family ?? "ANOMALY_DETECTION"}
-          {context.searchParams.horizonDays ? ` · ${context.searchParams.horizonDays} days` : ""}
+          <Trans
+            i18nKey="aiAgent.dataset2"
+            values={{
+              value0: context.names.dataset ?? t("aiAgent.datasetDetailsUnavailable"),
+              value1: context.searchParams.tab ?? "settings",
+              value2: context.searchParams.scope ?? "account",
+              value3: context.searchParams.family ?? "ANOMALY_DETECTION",
+              value4: context.searchParams.horizonDays
+                ? ` · ${context.searchParams.horizonDays} days`
+                : "",
+            }}
+          />
         </p>
       ) : null}
       {context.searchParams.operationId ? (
-        <p>Operation: {context.names.operation ?? "Operation details unavailable"}</p>
+        <p>
+          <Trans
+            i18nKey="aiAgent.operation2"
+            values={{ value0: context.names.operation ?? t("aiAgent.operationDetailsUnavailable") }}
+          />
+        </p>
       ) : null}
       {context.searchParams.alertId ? (
-        <p>Incident: {context.names.incident ?? "Incident details unavailable"}</p>
+        <p>
+          <Trans
+            i18nKey="aiAgent.incident2"
+            values={{ value0: context.names.incident ?? t("aiAgent.incidentDetailsUnavailable") }}
+          />
+        </p>
       ) : null}
       {context.searchParams.q || context.searchParams.locationId || context.searchParams.status ? (
         <p>
-          Filters: {context.searchParams.q ?? "all names"} ·{" "}
-          {context.names.location ?? context.searchParams.locationId ?? "all locations"} ·{" "}
-          {context.searchParams.status ?? "all statuses"}
+          <Trans
+            i18nKey="aiAgent.filters2"
+            values={{
+              value0: context.searchParams.q ?? "all names",
+              value1: context.names.location ?? context.searchParams.locationId ?? "all locations",
+              value2: context.searchParams.status ?? "all statuses",
+            }}
+          />
         </p>
       ) : null}
       {context.searchParams.from || context.searchParams.to ? (
         <p>
-          Interval: <TimeDisplay value={context.searchParams.from} /> –{" "}
+          {t("aiAgent.interval")} <TimeDisplay value={context.searchParams.from} /> –{" "}
           <TimeDisplay value={context.searchParams.to} />
         </p>
       ) : null}
@@ -62,7 +93,7 @@ export function AssistantContextSummary({
       context.searchParams.datasetVersionId ||
       context.searchParams.operationId ? (
         <details>
-          <summary>Context identifiers</summary>
+          <summary>{t("aiAgent.contextIdentifiers")}</summary>
           <p>{context.deviceId}</p>
           <p>{context.searchParams.alertId}</p>
           <p>{context.searchParams.datasetVersionId}</p>

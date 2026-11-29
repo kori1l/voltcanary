@@ -1,4 +1,6 @@
+import { t } from "../i18n";
 import type { AgentPlan } from "./aiAgentApi";
+import { PlanningFailureSchema } from "./assistantStates";
 
 export interface AssistantDefaultReply {
   message: string;
@@ -12,12 +14,7 @@ export function assistantDefaultReply(plan: AgentPlan | null): AssistantDefaultR
     (plan.expiresAt && Date.parse(plan.expiresAt) <= Date.now())
   )
     return null;
-  if (
-    plan.safetyNotes.some((note) =>
-      /PROVIDER_FAILED|MODEL_OUTPUT_LIMIT|Provider request failed/.test(note),
-    )
-  )
-    return null;
+  if (plan.safetyNotes.some((note) => PlanningFailureSchema.safeParse(note).success)) return null;
   const question = plan.clarification;
   if (question?.requiresExplicitChoice) return null;
   if (!question?.missingFields.length || !question.suggestedValues) return null;
@@ -29,7 +26,9 @@ export function assistantDefaultReply(plan: AgentPlan | null): AssistantDefaultR
     )
   )
     return null;
-  const message = `Используй предложенные значения: ${JSON.stringify(question.suggestedValues)}. Остальные параметры сохрани.`;
+  const message = t("aiAgent.useTheSuggestedValuesValueKeepTheOtherParametersUnchanged", {
+    value0: JSON.stringify(question.suggestedValues),
+  });
   if (message.length > 2000) return null;
   return { label: values.map(String).join("; "), message };
 }

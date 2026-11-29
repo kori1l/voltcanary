@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { t } from "../i18n";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, sessionIdentityRevision, subscribeSession } from "../api/client";
 
@@ -20,13 +22,14 @@ export function failedResource<T>(
   return {
     ...(denied ? initialResource<T>() : previous),
     status: denied ? "no-access" : previous.data === null ? "error" : "stale",
-    error: error instanceof Error ? error.message : "Could not load this section",
+    error: error instanceof Error ? error.message : t("components.couldNotLoadThisSection"),
     refreshing: false,
   };
 }
 const initial = initialResource;
 
 export function useSectionResource<T>(scope = "default") {
+  useTranslation();
   const identity = useSyncExternalStore(subscribeSession, sessionIdentityRevision);
   scope = `${identity}:${scope}`;
   const [stored, setStored] = useState<{ scope: string; state: SectionResource<T> }>({

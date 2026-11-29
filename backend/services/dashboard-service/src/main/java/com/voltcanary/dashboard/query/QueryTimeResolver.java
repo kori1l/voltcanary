@@ -1,12 +1,12 @@
 package com.voltcanary.dashboard.query;
 
+import com.voltcanary.dashboard.contract.QueryTypes.Compare;
+import com.voltcanary.dashboard.contract.QueryTypes.CompareMode;
+import com.voltcanary.dashboard.contract.QueryTypes.Frame;
+import com.voltcanary.dashboard.contract.QueryTypes.Preset;
+import com.voltcanary.dashboard.contract.QueryTypes.Time;
+import com.voltcanary.dashboard.contract.QueryTypes.TimeMode;
 import com.voltcanary.dashboard.domain.DashboardFailure;
-import com.voltcanary.dashboard.query.QueryTypes.Compare;
-import com.voltcanary.dashboard.query.QueryTypes.CompareMode;
-import com.voltcanary.dashboard.query.QueryTypes.Frame;
-import com.voltcanary.dashboard.query.QueryTypes.Preset;
-import com.voltcanary.dashboard.query.QueryTypes.Time;
-import com.voltcanary.dashboard.query.QueryTypes.TimeMode;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;

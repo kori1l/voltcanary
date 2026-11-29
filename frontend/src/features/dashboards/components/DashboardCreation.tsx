@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Dialog } from "../../../components/Dialog";
@@ -9,6 +10,7 @@ import { blankDashboard } from "../model/dashboardLayout";
 import { DashboardTemplateImport } from "./DashboardTemplateImport";
 import { DashboardTemplateWizard } from "./DashboardTemplateWizard";
 export function DashboardCreation({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [mode, setMode] = useState("blank"),
     [name, setName] = useState(""),
@@ -33,35 +35,35 @@ export function DashboardCreation({ onClose }: { onClose: () => void }) {
       }
     } catch (e) {
       if (identity === sessionIdentityRevision())
-        setError(e instanceof Error ? e.message : "Creation failed");
+        setError(e instanceof Error ? e.message : t("features.creationFailed"));
     } finally {
       lock.current = false;
       setBusy(false);
     }
   }
   return (
-    <Dialog title="New dashboard" side busy={busy} onClose={onClose}>
+    <Dialog title={t("features.newDashboard")} side busy={busy} onClose={onClose}>
       <div className="action-row">
         <button
           className="ghost-button"
           aria-pressed={mode === "blank"}
           onClick={() => setMode("blank")}
         >
-          Blank dashboard
+          {t("features.blankDashboard")}
         </button>
         <button
           className="ghost-button"
           aria-pressed={mode === "templates"}
           onClick={() => setMode("templates")}
         >
-          Templates
+          {t("features.templates")}
         </button>
         <button
           className="ghost-button"
           aria-pressed={mode === "import"}
           onClick={() => setMode("import")}
         >
-          Import template
+          {t("features.importTemplate")}
         </button>
       </div>
       {error ? <p role="alert">{error}</p> : null}
@@ -77,7 +79,7 @@ export function DashboardCreation({ onClose }: { onClose: () => void }) {
             void create();
           }}
         >
-          <Field label="Dashboard name" required>
+          <Field label={t("features.dashboardName")} required>
             {(props) => (
               <input
                 {...props}
@@ -88,7 +90,7 @@ export function DashboardCreation({ onClose }: { onClose: () => void }) {
               />
             )}
           </Field>
-          <Field label="Dashboard description">
+          <Field label={t("features.dashboardDescription")}>
             {(props) => (
               <textarea
                 {...props}
@@ -99,7 +101,7 @@ export function DashboardCreation({ onClose }: { onClose: () => void }) {
             )}
           </Field>
           <button className="primary-button" disabled={busy || !name.trim()}>
-            {busy ? "Creating..." : "Create draft"}
+            {busy ? t("features.creating") : t("features.createDraft")}
           </button>
         </form>
       )}

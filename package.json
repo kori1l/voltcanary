@@ -19,10 +19,12 @@
     "structure:check": "powershell -ExecutionPolicy Bypass -File scripts/check-project-structure.ps1",
     "vcl:check": "pwsh -NoProfile -File scripts/verify-vcl-contracts.ps1",
     "ai-contracts:check": "pwsh -NoProfile -File scripts/verify-ai-collaboration-contracts.ps1",
-    "test": "npm run structure:check && npm run openspec:validate",
+    "test": "npm run quality-tools:test && npm run structure:check && npm run docs:check && npm run openspec:validate",
+    "quality-tools:test": "node --test scripts/check-architecture.test.mjs scripts/check-project-structure.test.mjs scripts/check-docs.test.mjs scripts/render-local-k8s.test.mjs",
     "format": "prettier --write \"frontend/src/**/*.{ts,tsx,css}\" \"backend/**/src/**/*.java\"",
     "format:check": "prettier --check \"frontend/src/**/*.{ts,tsx,css}\" \"backend/**/src/**/*.java\"",
-    "architecture:check": "node scripts/check-architecture.mjs"
+    "architecture:check": "node scripts/check-architecture.mjs",
+    "docs:check": "node scripts/check-docs.mjs"
   },
   "repository": {
     "type": "git",

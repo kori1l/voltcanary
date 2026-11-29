@@ -1,5 +1,12 @@
 # Ingestion API
 
+Source runtime status includes account and device authority: only enabled ACTIVE
+sources with ACTIVE accounts and devices accept telemetry. Account/device
+lifecycle transitions publish a newer configuration revision in the owner
+transaction; cold recovery applies the same effective status. Re-enabling an
+owner preserves independent source disable/revocation. Warm caches receive these
+changes asynchronously through `source.runtime-config.v1`.
+
 Telemetry ingestion endpoints and contracts.
 
 ## Authentication
@@ -7,9 +14,13 @@ Telemetry ingestion endpoints and contracts.
 Collectors submit the source ingestion token as `Authorization: Bearer <token>`.
 Ingestion resolves source identity from its local `source.runtime-config.v1`
 read model, compares only the token hash, and verifies that the token belongs to
-the submitted `sourceId` and `deviceId`. The request path does not call
-`device-service` for normal source validation; if the read model has not yet
-seen a source, ingestion fails closed with an unknown/invalid source response.
+the submitted `sourceId` and `deviceId`. The populated request path does not call
+`device-service` for normal source validation. A cache miss can recover a source
+through authenticated internal owner lookup without forwarding the raw token.
+The response must supply a positive `configVersion`; recovery and event updates
+atomically retain the newest revision. Missing/invalid owner metadata fails
+closed. Delayed CREATE events cannot overwrite newer recovered credentials,
+and a newly rotated owner credential can supersede an older cached revision.
 
 ## POST /ingestion/readings
 

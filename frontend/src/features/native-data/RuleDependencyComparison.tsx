@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { RuleCompilation } from "./configurableRuleApi";
 
 export function RuleDependencyComparison({
@@ -11,15 +12,16 @@ export function RuleDependencyComparison({
   title: string;
   open?: boolean;
 }) {
+  const { t } = useTranslation();
   const prior = previous.checkpoint;
   const next = current.checkpoint;
   const aliases = new Set([...Object.keys(prior.references), ...Object.keys(next.references)]);
   const changes = [
-    ["Rule definition", prior.documentDigest, next.documentDigest],
-    ["Compiled rule", prior.compilationDigest, next.compilationDigest],
-    ["Source checkpoint", prior.source.digest, next.source.digest],
+    [t("features.ruleDefinition"), prior.documentDigest, next.documentDigest],
+    [t("features.compiledRule"), prior.compilationDigest, next.compilationDigest],
+    [t("features.sourceCheckpoint"), prior.source.digest, next.source.digest],
     ...Array.from(aliases, (alias) => [
-      `Reference ${alias}`,
+      t("features.referenceValue", { value0: alias }),
       prior.references[alias]?.manifestDigest,
       next.references[alias]?.manifestDigest,
     ]),
@@ -33,15 +35,17 @@ export function RuleDependencyComparison({
             <div key={label}>
               <dt>{label}</dt>
               <dd>
-                {from ?? "Absent"} → {to ?? "Absent"}
+                {from ?? t("features.absent")} → {to ?? t("features.absent")}
               </dd>
             </div>
           ))}
         </dl>
       ) : (
-        <p>The rule, source checkpoint and reference digests match.</p>
+        <p>{t("features.theRuleSourceCheckpointAndReferenceDigestsMatch")}</p>
       )}
-      {previous.bundleDigest !== current.bundleDigest ? <p>The bundle digest changed.</p> : null}
+      {previous.bundleDigest !== current.bundleDigest ? (
+        <p>{t("features.theBundleDigestChanged")}</p>
+      ) : null}
     </details>
   );
 }

@@ -55,7 +55,7 @@ public class SimulationRunManager {
     private final TelemetrySenderRegistry senderRegistry;
     private final RunningSimulationRegistry registry;
     private final MeterRegistry meterRegistry;
-    private final SimulationRunner simulationRunner;
+    private final CommittedSimulationScheduling scheduling;
     private final String leaseOwner;
     private final com.voltcanary.simulator.service.VehicleSimulationTarget target;
 
@@ -77,6 +77,9 @@ public class SimulationRunManager {
         this.tickTransactions = new org.springframework.transaction.support.TransactionTemplate(
             transactions
         );
+        this.tickTransactions.setPropagationBehavior(
+            org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW
+        );
         this.deletions = deletions;
         this.target = target;
         this.configRepository = configRepository;
@@ -87,7 +90,7 @@ public class SimulationRunManager {
         this.generator = generator;
         this.senderRegistry = senderRegistry;
         this.registry = registry;
-        this.simulationRunner = simulationRunner;
+        this.scheduling = new CommittedSimulationScheduling(simulationRunner, registry);
         this.meterRegistry = meterRegistry;
         this.leaseOwner = ManagementFactory.getRuntimeMXBean().getName() + ":" + UUID.randomUUID();
         meterRegistry.gauge(
@@ -164,21 +167,30 @@ public class SimulationRunManager {
         event(run.getId(), "STARTING", "Simulation starting");
         meterRegistry.counter("simulator_runs_started_total").increment();
 
-        Runnable tick = () -> tick(run.getId(), config.getSourceToken(), model, intervalSeconds);
-        var future = "VEHICLE_GPS".equals(model.profile())
-            ? simulationRunner.scheduleVehicle(run.getId(), tick, intervalSeconds)
-            : simulationRunner.schedule(run.getId(), tick, intervalSeconds);
-        if (!registry.putIfAbsent(deviceId, future)) {
-            future.cancel(false);
-            stopRun(
-                run,
-                "Stopped because this simulator replica already owns an in-memory run for the device."
-            );
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Simulation is already running");
-        }
         run.setStatus(SimulationRunStatus.RUNNING);
         runRepository.saveAndFlush(run);
         event(run.getId(), "RUNNING", "Simulation running");
+        scheduling.afterCommit(
+            deviceId,
+            run.getId(),
+            () -> tick(run.getId(), config.getSourceToken(), model, intervalSeconds),
+            intervalSeconds,
+            "VEHICLE_GPS".equals(model.profile()),
+            failure ->
+                tickTransactions.executeWithoutResult(status ->
+                    runRepository.findById(run.getId()).ifPresent(saved -> {
+                        saved.setStatus(SimulationRunStatus.FAILED);
+                        saved.setLastError(failure.getMessage());
+                        saved.setStoppedAt(Instant.now());
+                        saved.setActiveKey(null);
+                        saved.setLeaseOwner(null);
+                        saved.setLeaseUntil(null);
+                        runRepository.saveAndFlush(saved);
+                        event(saved.getId(), "FAILED", failure.getMessage());
+                        meterRegistry.counter("simulator_runs_failed_total").increment();
+                    })
+                )
+        );
         return toResponse(run, config);
     }
 

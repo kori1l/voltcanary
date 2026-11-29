@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
@@ -19,6 +20,7 @@ const actions = [
   "operational.write",
 ];
 export function WorkspaceManagement() {
+  const { t } = useTranslation();
   const [workspaces, setWorkspaces] = useState<api.Workspace[]>([]),
     [selected, setSelected] = useState("");
   const [members, setMembers] = useState<api.Member[]>([]),
@@ -51,7 +53,7 @@ export function WorkspaceManagement() {
       })
       .catch((e) => {
         if (!c.signal.aborted)
-          setError(e instanceof Error ? e.message : "Workspace list unavailable");
+          setError(e instanceof Error ? e.message : t("features.workspaceListUnavailable"));
       });
     return () => c.abort();
   }, [reload]);
@@ -77,7 +79,7 @@ export function WorkspaceManagement() {
         })
         .catch((e) => {
           if (!c.signal.aborted)
-            setError(e instanceof Error ? e.message : "Membership unavailable");
+            setError(e instanceof Error ? e.message : t("features.membershipUnavailable"));
         });
     return () => c.abort();
   }, [selected, reload]);
@@ -92,7 +94,7 @@ export function WorkspaceManagement() {
         })
         .catch((e) => {
           if (!c.signal.aborted)
-            setError(e instanceof Error ? e.message : "Resource grants unavailable");
+            setError(e instanceof Error ? e.message : t("features.resourceGrantsUnavailable"));
         });
     return () => c.abort();
   }, [selected, account, reload]);
@@ -104,11 +106,11 @@ export function WorkspaceManagement() {
     setMessage("");
     try {
       await task();
-      setMessage("Reviewed change saved");
+      setMessage(t("features.reviewedChangeSaved"));
       setReload((n) => n + 1);
       setReviewed(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Workspace command failed");
+      setError(e instanceof Error ? e.message : t("features.workspaceCommandFailed"));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -116,17 +118,18 @@ export function WorkspaceManagement() {
   }
   return (
     <>
-      <PageHeader title="Workspaces" />
-      <Link to="/dashboards">Dashboards</Link>
+      <PageHeader title={t("features.workspaces")} />
+      <Link to="/dashboards">{t("app.dashboards")}</Link>
       <p>
-        Membership preserves personal ownership. Resource capabilities are independent from
-        dashboard grants.
+        {t(
+          "features.membershipPreservesPersonalOwnershipResourceCapabilitiesAreIndependentFromDashboard",
+        )}
       </p>
       <fieldset disabled={busy}>
         <label>
-          Workspace
+          {t("features.workspace")}{" "}
           <select value={selected} onChange={(e) => setSelected(e.target.value)}>
-            <option value="">Select workspace</option>
+            <option value="">{t("features.selectWorkspace")}</option>
             {workspaces.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.name}
@@ -135,7 +138,7 @@ export function WorkspaceManagement() {
           </select>
         </label>
         <label>
-          New workspace name
+          {t("features.newWorkspaceName")}{" "}
           <input maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label>
@@ -143,20 +146,20 @@ export function WorkspaceManagement() {
             type="checkbox"
             checked={reviewed}
             onChange={(e) => setReviewed(e.target.checked)}
-          />
-          I reviewed the selected change, identities and capabilities
+          />{" "}
+          {t("features.iReviewedTheSelectedChangeIdentitiesAndCapabilities")}
         </label>
         <button
           type="button"
           disabled={!reviewed || !name.trim()}
           onClick={() => void command(() => api.createWorkspace(name))}
         >
-          Create workspace
+          {t("features.createWorkspace")}
         </button>
         {selected ? (
           <>
             <section className="panel">
-              <h2>Members</h2>
+              <h2>{t("features.members")}</h2>
               <ul>
                 {members.map((m) => (
                   <li key={m.userId}>
@@ -167,21 +170,21 @@ export function WorkspaceManagement() {
                         disabled={!reviewed}
                         onClick={() => void command(() => api.removeMember(selected, m.userId))}
                       >
-                        Remove member
+                        {t("features.removeMember")}
                       </button>
                     ) : null}
                   </li>
                 ))}
               </ul>
               <label>
-                Existing user ID
+                {t("features.existingUserId")}{" "}
                 <input value={user} onChange={(e) => setUser(e.target.value)} />
               </label>
               <label>
-                Role
+                {t("features.role")}{" "}
                 <select value={role} onChange={(e) => setRole(e.target.value)}>
-                  <option>MEMBER</option>
-                  <option>MANAGER</option>
+                  <option>{t("features.member2")}</option>
+                  <option>{t("features.manager")}</option>
                 </select>
               </label>
               <button
@@ -189,7 +192,7 @@ export function WorkspaceManagement() {
                 disabled={!reviewed || !user}
                 onClick={() => void command(() => api.saveMember(selected, user, role))}
               >
-                Save reviewed membership
+                {t("features.saveReviewedMembership")}
               </button>
               <button
                 type="button"
@@ -198,18 +201,21 @@ export function WorkspaceManagement() {
                 }
                 onClick={() => void command(() => api.transferWorkspace(selected, user))}
               >
-                Transfer ownership and remove former owner
+                {t("features.transferOwnershipAndRemoveFormerOwner")}
               </button>
             </section>
             <section className="panel">
-              <h2>Teams</h2>
-              {teams.map((t) => (
-                <p key={t.id}>
-                  {t.name} · {t.userIds.length} active assignments
+              <h2>{t("features.teams")}</h2>
+              {teams.map((team) => (
+                <p key={team.id}>
+                  <Trans
+                    i18nKey="features.activeAssignments2"
+                    values={{ value0: team.name, value1: team.userIds.length }}
+                  />
                 </p>
               ))}
               <label>
-                Team name
+                {t("features.teamName")}{" "}
                 <input
                   maxLength={80}
                   value={teamName}
@@ -239,41 +245,41 @@ export function WorkspaceManagement() {
                 disabled={!reviewed || !teamName.trim()}
                 onClick={() => void command(() => api.createTeam(selected, teamName, teamUsers))}
               >
-                Create reviewed team
+                {t("features.createReviewedTeam")}
               </button>
             </section>
             <section className="panel">
-              <h2>Resources</h2>
+              <h2>{t("features.resources")}</h2>
               <label>
-                Personal account ID
+                {t("features.personalAccountId")}{" "}
                 <input value={account} onChange={(e) => setAccount(e.target.value)} />
               </label>
-              <p>Association requires consent from the signed-in personal owner.</p>
+              <p>{t("features.associationRequiresConsentFromTheSignedInPersonalOwner")}</p>
               <button
                 type="button"
                 disabled={!reviewed || !account}
                 onClick={() => void command(() => api.associateAccount(selected, account, true))}
               >
-                Associate my account
+                {t("features.associateMyAccount")}
               </button>
               <button
                 type="button"
                 disabled={!reviewed || !account}
                 onClick={() => void command(() => api.associateAccount(selected, account, false))}
               >
-                Detach my account
+                {t("features.detachMyAccount")}
               </button>
               <label>
-                Recipient kind
+                {t("features.recipientKind")}{" "}
                 <select value={subjectKind} onChange={(e) => setSubjectKind(e.target.value)}>
-                  <option>USER</option>
-                  <option>TEAM</option>
+                  <option>{t("features.user")}</option>
+                  <option>{t("features.team")}</option>
                 </select>
               </label>
               <label>
-                Recipient
+                {t("features.recipient")}{" "}
                 <select value={subject} onChange={(e) => setSubject(e.target.value)}>
-                  <option value="">Choose recipient</option>
+                  <option value="">{t("features.chooseRecipient")}</option>
                   {(subjectKind === "USER"
                     ? members
                         .filter((m) => m.status === "ACTIVE")
@@ -287,7 +293,7 @@ export function WorkspaceManagement() {
                 </select>
               </label>
               <label>
-                Capability
+                {t("features.capability")}{" "}
                 <select value={action} onChange={(e) => setAction(e.target.value)}>
                   {actions.map((a) => (
                     <option key={a}>{a}</option>
@@ -295,14 +301,14 @@ export function WorkspaceManagement() {
                 </select>
               </label>
               <label>
-                Scope
+                {t("features.scope")}{" "}
                 <select value={scopeKind} onChange={(e) => setScopeKind(e.target.value)}>
-                  <option>DEVICE</option>
-                  <option>LOCATION</option>
+                  <option>{t("features.device")}</option>
+                  <option>{t("features.location")}</option>
                 </select>
               </label>
               <label>
-                Owned resource ID
+                {t("features.ownedResourceId")}{" "}
                 <input value={resource} onChange={(e) => setResource(e.target.value)} />
               </label>
               <button
@@ -321,7 +327,7 @@ export function WorkspaceManagement() {
                   )
                 }
               >
-                Save explicit resource grant
+                {t("features.saveExplicitResourceGrant")}
               </button>
               <ul>
                 {grants.map((g) => (
@@ -334,14 +340,14 @@ export function WorkspaceManagement() {
                         void command(() => api.revokeResourceGrant(selected, account, g.id))
                       }
                     >
-                      Revoke
+                      {t("devices.revoke")}
                     </button>
                   </li>
                 ))}
               </ul>
             </section>
             <section className="panel">
-              <h2>Membership audit</h2>
+              <h2>{t("features.membershipAudit")}</h2>
               {audit.map((entry, i) => (
                 <p key={i}>
                   {String(entry.action)} · {String(entry.actor_id)} · {String(entry.occurred_at)}
@@ -355,7 +361,7 @@ export function WorkspaceManagement() {
         <p role="alert">
           {error}
           <button type="button" onClick={() => setReload((n) => n + 1)}>
-            Reload current access
+            {t("features.reloadCurrentAccess")}
           </button>
         </p>
       ) : null}

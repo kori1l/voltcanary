@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.conversation.ConversationRedaction;
 import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponse;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.model.PlanningQuestion;
@@ -482,9 +483,9 @@ public class PrimaryAssistant {
 
     private PlanResponse question(IntentPlans.State state) {
         String text = state.status().equals("FAILED")
-            ? "Не удалось подготовить запрос. История и подтверждённые результаты сохранены."
+            ? AssistantMessages.UNABLE_TO_PREPARE_THE_REQUEST_HISTORY_AND_CONFIRMED_RESULTS.text()
             : state.pendingQuestion() == null
-              ? "Продолжите следующий шаг плана."
+              ? AssistantMessages.CONTINUE_WITH_THE_NEXT_PLAN_STEP.text()
               : state.pendingQuestion().question().text();
         var question =
             state.pendingQuestion() == null || state.status().equals("FAILED")
@@ -492,7 +493,7 @@ public class PrimaryAssistant {
                 : new PlanningQuestion(
                       state.pendingQuestion().question().missingFields(),
                       "",
-                      "Ответить вручную",
+                      AssistantMessages.ANSWER_MANUALLY.text(),
                       Map.of(),
                       true
                   );

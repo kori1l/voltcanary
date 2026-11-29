@@ -14,6 +14,7 @@ import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardCreationCompiler;
 import com.voltcanary.aiagent.service.DashboardCreationExecutor;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,10 @@ class DashboardCompositionIntentTest {
             new AuthorizedPlanningContext.Scope(owner, UUID.randomUUID()),
             Map.of(
                 "name",
-                "Трамвай",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardCompositionIntentTest.sample1"
+                ),
                 "dashboardPlanningProtocol",
                 "dashboard-operations-v1",
                 "selectedDashboardDeviceRefs",
@@ -97,7 +101,10 @@ class DashboardCompositionIntentTest {
         var plan = new AgentPlan(
             UUID.randomUUID(),
             owner,
-            "Создай дашборд «Трамвай»",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardCompositionIntentTest.sample2"
+            ),
             "Draft",
             "Draft",
             List.of(),
@@ -139,7 +146,10 @@ class DashboardCompositionIntentTest {
             new AuthorizedPlanningContext.Scope(owner, UUID.randomUUID()),
             Map.of(
                 "name",
-                "Трамвай",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardCompositionIntentTest.sample3"
+                ),
                 "dashboardPlanningProtocol",
                 "dashboard-operations-v1",
                 "dashboardTurnId",
@@ -169,7 +179,10 @@ class DashboardCompositionIntentTest {
                         "key",
                         "doors",
                         "label",
-                        "Двери",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "DashboardCompositionIntentTest.sample4"
+                        ),
                         "views",
                         List.of(
                             Map.of(
@@ -199,19 +212,33 @@ class DashboardCompositionIntentTest {
         var plan = new AgentPlan(
             UUID.randomUUID(),
             owner,
-            "Создай дашборд Трамвай",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardCompositionIntentTest.sample5"
+            ),
             "Review",
             "Review",
             List.of(),
             List.of(action),
             Instant.now()
         );
-        String prepared =
-            "{\"status\":\"READY\",\"digest\":\"semantic-digest\",\"definition\":{\"name\":\"Трамвай\",\"widgets\":[{\"id\":\"stable\",\"type\":\"vehicle-value\"}]},\"devices\":[]}";
+        String prepared = LanguageFixtures.text(
+            "ai-agent-service-ru-fixtures",
+            "DashboardCompositionIntentTest.sample6"
+        );
         server
             .expect(requestTo("http://dashboards/dashboards/composition/prepare"))
             .andExpect(header("Authorization", "Bearer owner"))
-            .andExpect(content().json("{\"name\":\"Трамвай\",\"deviceIds\":[\"" + device + "\"]}"))
+            .andExpect(
+                content().json(
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardCompositionIntentTest.sample7"
+                    ) +
+                        device +
+                        "\"]}"
+                )
+            )
             .andRespond(withSuccess(prepared, MediaType.APPLICATION_JSON));
         var reviewed = new DashboardCreationCompiler(properties, builder, mapper)
             .compile(plan, context, true, "Bearer owner")
@@ -266,7 +293,13 @@ class DashboardCompositionIntentTest {
         String device = UUID.randomUUID().toString();
         var context = new AuthorizedPlanningContext.Prepared(
             new AuthorizedPlanningContext.Scope(owner, UUID.randomUUID()),
-            Map.of("name", "Мой обзор"),
+            Map.of(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardCompositionIntentTest.sample8"
+                )
+            ),
             List.of(
                 new AuthorizedPlanningContext.ResourceRef(
                     "device-ref",
@@ -294,7 +327,10 @@ class DashboardCompositionIntentTest {
         var plan = new AgentPlan(
             UUID.randomUUID(),
             owner,
-            "Измени макет дашборда",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardCompositionIntentTest.sample9"
+            ),
             "Review",
             "Review",
             List.of(),
@@ -303,10 +339,20 @@ class DashboardCompositionIntentTest {
         );
         server
             .expect(requestTo("http://dashboards/dashboards/composition/prepare"))
-            .andExpect(content().json("{\"name\":\"Мой обзор\"}"))
+            .andExpect(
+                content().json(
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardCompositionIntentTest.sample10"
+                    )
+                )
+            )
             .andRespond(
                 withSuccess(
-                    "{\"status\":\"READY\",\"digest\":\"remembered\",\"definition\":{\"name\":\"Мой обзор\",\"widgets\":[]},\"devices\":[]}",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardCompositionIntentTest.sample11"
+                    ),
                     MediaType.APPLICATION_JSON
                 )
             );
@@ -343,7 +389,10 @@ class DashboardCompositionIntentTest {
         );
         var fields = Map.<String, Object>of(
             "name",
-            "Автобус",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardCompositionIntentTest.sample12"
+            ),
             "period",
             "LAST_24_HOURS",
             "deviceRefs",
@@ -356,7 +405,7 @@ class DashboardCompositionIntentTest {
                     "type",
                     "vehicle-map",
                     "title",
-                    "Карта",
+                    "Map",
                     "width",
                     "FULL",
                     "height",
@@ -368,7 +417,10 @@ class DashboardCompositionIntentTest {
                     "type",
                     "time-series",
                     "title",
-                    "Скорость",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardCompositionIntentTest.sample13"
+                    ),
                     "metric",
                     "speedKmh",
                     "unit",
@@ -391,15 +443,20 @@ class DashboardCompositionIntentTest {
         var plan = new AgentPlan(
             UUID.randomUUID(),
             owner,
-            "Создай «Автобус» с картой и графиком скорости",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardCompositionIntentTest.sample14"
+            ),
             "Draft",
             "Review",
             List.of(),
             List.of(action),
             Instant.now()
         );
-        String prepared =
-            "{\"status\":\"READY\",\"digest\":\"composition-digest\",\"definition\":{\"name\":\"Автобус\",\"widgets\":[{\"id\":\"map\",\"type\":\"vehicle-map\"},{\"id\":\"speed\",\"type\":\"time-series\"}]},\"devices\":[]}";
+        String prepared = LanguageFixtures.text(
+            "ai-agent-service-ru-fixtures",
+            "DashboardCompositionIntentTest.sample15"
+        );
         server
             .expect(requestTo("http://dashboards/dashboards/composition/prepare"))
             .andExpect(header("Authorization", "Bearer owner"))
@@ -466,7 +523,10 @@ class DashboardCompositionIntentTest {
             true,
             Map.of(
                 "name",
-                "Автобус",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardCompositionIntentTest.sample16"
+                ),
                 "deviceRefs",
                 List.of("foreign-ref"),
                 "widgets",
@@ -485,7 +545,10 @@ class DashboardCompositionIntentTest {
         var plan = new AgentPlan(
             UUID.randomUUID(),
             context.scope().userId(),
-            "Создай «Автобус»",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardCompositionIntentTest.sample17"
+            ),
             "Bad",
             "Bad",
             List.of(),

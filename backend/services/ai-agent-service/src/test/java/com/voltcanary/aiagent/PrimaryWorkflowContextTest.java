@@ -10,6 +10,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardPlanningContext;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -259,7 +260,14 @@ class PrimaryWorkflowContextTest {
                 );
             }
         };
-        var state = f.send(f.orchestration(models), null, "Создай другой новый дашборд");
+        var state = f.send(
+            f.orchestration(models),
+            null,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "PrimaryWorkflowContextTest.sample1"
+            )
+        );
         assertEquals(
             "WAITING_CONFIRMATION",
             state.status(),
@@ -277,7 +285,13 @@ class PrimaryWorkflowContextTest {
         var dashboards = mock(DashboardPlanningContext.class);
         when(dashboards.enrich(any(), any(), eq(f.session.authorization()))).thenAnswer(call -> {
             AuthorizedPlanningContext.Prepared base = call.getArgument(0);
-            assertEquals("Мой трамвай", base.context().get("name"));
+            assertEquals(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "PrimaryWorkflowContextTest.sample2"
+                ),
+                base.context().get("name")
+            );
             return base;
         });
         var domain = com.voltcanary.aiagent.config.PrimaryAssistantConfiguration.primaryDomain(
@@ -311,7 +325,12 @@ class PrimaryWorkflowContextTest {
                                     "name",
                                     new AssistantProtocol.BindingLiteral(
                                         "literal",
-                                        f.mapper.valueToTree("Мой трамвай")
+                                        f.mapper.valueToTree(
+                                            LanguageFixtures.text(
+                                                "ai-agent-service-ru-fixtures",
+                                                "PrimaryWorkflowContextTest.sample3"
+                                            )
+                                        )
                                     )
                                 ),
                                 new AssistantProtocol.Input(
@@ -334,7 +353,10 @@ class PrimaryWorkflowContextTest {
                 UUID id
             ) {
                 assertEquals(
-                    "Мой трамвай",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "PrimaryWorkflowContextTest.sample4"
+                    ),
                     domain.read(input, session).data().at("/context/name").asText()
                 );
                 assertFalse(domain.includesBaseReview(input));
@@ -367,13 +389,31 @@ class PrimaryWorkflowContextTest {
                 assertTrue(rejected.diagnostic().contains("DASHBOARD_NAME_BINDING_CHANGED"));
                 return f.prepared(
                     "CREATE_DASHBOARD",
-                    f.mapper.createObjectNode().put("name", "Мой трамвай").put("deviceId", device)
+                    f.mapper
+                        .createObjectNode()
+                        .put(
+                            "name",
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "PrimaryWorkflowContextTest.sample5"
+                            )
+                        )
+                        .put("deviceId", device)
                 );
             }
         };
         assertEquals(
             "WAITING_CONFIRMATION",
-            f.send(f.orchestration(models), null, "Создай Мой трамвай").status()
+            f
+                .send(
+                    f.orchestration(models),
+                    null,
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "PrimaryWorkflowContextTest.sample6"
+                    )
+                )
+                .status()
         );
         verify(dashboards).enrich(any(), any(), eq(f.session.authorization()));
     }

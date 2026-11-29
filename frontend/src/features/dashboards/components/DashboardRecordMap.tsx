@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { Map as LibreMap, Marker } from "maplibre-gl";
@@ -6,6 +7,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 export type RecordPoint = { label: string; longitude: number; latitude: number };
 
 export function DashboardRecordMap({ points }: { points: RecordPoint[] }) {
+  const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -57,11 +59,11 @@ export function DashboardRecordMap({ points }: { points: RecordPoint[] }) {
   }, [points]);
 
   return (
-    <section aria-label="Recorded table locations">
+    <section aria-label={t("features.recordedTableLocations")}>
       <div className="dashboard-record-map" ref={container} />
       {error ? (
         <p role="status">
-          Map content is unavailable. Recorded locations are still visible in the table.
+          {t("features.mapContentIsUnavailableRecordedLocationsAreStillVisibleIn")}
         </p>
       ) : null}
     </section>

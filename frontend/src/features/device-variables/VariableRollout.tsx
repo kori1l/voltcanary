@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useState } from "react";
 import { listDataSources, listDevices } from "../../devices/devicesApi";
 import * as api from "./variablesApi";
@@ -18,6 +19,7 @@ export function VariableRollout({
   revision: number;
   inputPaths: Record<string, string>;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false);
   const [targets, setTargets] = useState<Target[]>([]),
@@ -36,7 +38,7 @@ export function VariableRollout({
     }
   }
   return (
-    <section aria-label="Variable rollout">
+    <section aria-label={t("features.variableRollout")}>
       <button
         className="ghost-button"
         type="button"
@@ -64,18 +66,23 @@ export function VariableRollout({
           })
         }
       >
-        {open ? "Close rollout" : "Roll out to selected sources"}
+        {open ? t("features.closeRollout") : t("features.rollOutToSelectedSources")}
       </button>
       {open ? (
         <fieldset disabled={busy}>
-          <legend>Published revision {revision} · select up to 50 sources</legend>
+          <legend>
+            {t("features.publishedRevision")} {revision}
+            {t("features.selectUpTo50Sources")}
+          </legend>
           <p>
-            Uses the current input mapping:{" "}
-            {Object.entries(inputPaths)
-              .map(([alias, path]) => `${alias} → ${path}`)
-              .join(", ")}
-            . Each source is validated independently. Existing bindings change only for selected
-            targets.
+            <Trans
+              i18nKey="features.usesTheCurrentInputMappingEachSourceIsValidated"
+              values={{
+                value0: Object.entries(inputPaths)
+                  .map(([alias, path]) => `${alias} → ${path}`)
+                  .join(", "),
+              }}
+            />
           </p>
           {targets.length ? (
             targets.map((target) => (
@@ -96,7 +103,7 @@ export function VariableRollout({
               </label>
             ))
           ) : (
-            <p>No sources in the first 50 active devices of this type.</p>
+            <p>{t("features.noSourcesInTheFirst50ActiveDevicesOfThis")}</p>
           )}
           <div className="action-row">
             <button
@@ -111,11 +118,11 @@ export function VariableRollout({
                   await api.createVariableRollout(type, variableId, revision, chosen, inputPaths);
                   setResults(await api.variableRollouts(type, variableId));
                   setSelected([]);
-                  setMessage("Rollout queued. Refresh to inspect per-source outcomes.");
+                  setMessage(t("features.rolloutQueuedRefreshToInspectPerSourceOutcomes"));
                 })
               }
             >
-              Apply to {selected.length} sources
+              <Trans i18nKey="features.applyToSources" values={{ value0: selected.length }} />
             </button>
             <button
               className="ghost-button"
@@ -124,7 +131,7 @@ export function VariableRollout({
                 void act(async () => setResults(await api.variableRollouts(type, variableId)))
               }
             >
-              Refresh progress
+              {t("features.refreshProgress")}
             </button>
           </div>
           <ul>
@@ -145,7 +152,7 @@ export function VariableRollout({
                       })
                     }
                   >
-                    Resume target
+                    {t("features.resumeTarget")}
                   </button>
                 ) : null}
               </li>

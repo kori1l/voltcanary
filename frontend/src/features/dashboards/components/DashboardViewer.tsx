@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useDashboardRefreshPreference } from "../model/useDashboardRefreshPreference";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -25,6 +26,7 @@ export function DashboardViewer({
   view: DashboardView;
   reload: () => Promise<unknown>;
 }) {
+  const { t } = useTranslation();
   const query = useConsoleQuery();
   const kiosk = query.params.get("kiosk") === "true";
   const definition = view.definition;
@@ -88,9 +90,9 @@ export function DashboardViewer({
     try {
       const preferences = await getDashboardPreferences();
       await saveDashboardPreferences({ ...preferences, defaultContext: context });
-      setMessage("Personal runtime defaults saved");
+      setMessage(t("features.personalRuntimeDefaultsSaved"));
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Preference failed");
+      setError(error instanceof Error ? error.message : t("features.preferenceFailed"));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -111,7 +113,7 @@ export function DashboardViewer({
       await reload();
       setFiltersOpen(false);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Lifecycle command failed");
+      setError(error instanceof Error ? error.message : t("features.lifecycleCommandFailed"));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -124,23 +126,25 @@ export function DashboardViewer({
           {!kiosk ? <SidebarToggle /> : null}
           <h1>{view.dashboard.name}</h1>
           <div ref={setScreenToolbar} className="dashboard-screen-slot" />
-          <span className="dashboard-save-state">v{view.revision}</span>
+          <span className="dashboard-save-state">
+            <Trans i18nKey="features.v4" values={{ value0: view.revision }} />
+          </span>
         </div>
         {kiosk ? (
-          <p>Authenticated read-only kiosk</p>
+          <p>{t("features.authenticatedReadOnlyKiosk")}</p>
         ) : (
           <div className="dashboard-header-links">
             {view.permissions.includes("edit") ? (
               <Link
                 to={`/dashboards/${view.dashboard.id}/edit${active ? `?screenId=${active.id}` : ""}`}
               >
-                Edit draft
+                {t("features.editDraft")}
               </Link>
             ) : null}
             <button
               className="ghost-button"
-              aria-label="Dashboard settings"
-              title="Dashboard settings"
+              aria-label={t("features.dashboardSettings")}
+              title={t("features.dashboardSettings")}
               onClick={() => setFiltersOpen(true)}
             >
               <Settings2 size={18} />
@@ -161,35 +165,49 @@ export function DashboardViewer({
               })
             }
           >
-            Reload dashboard before retry
+            {t("features.reloadDashboardBeforeRetry")}
           </button>
         </p>
       ) : null}
       {!definition ? (
-        <p>
-          This dashboard is a private draft. Configure and preview it in Edit before publication.
-        </p>
+        <p>{t("features.thisDashboardIsAPrivateDraftConfigureAndPreviewIt")}</p>
       ) : view.dashboard.status === "ARCHIVED" ? (
-        <p>Archived dashboard. Restore it to resume authorized evidence reads.</p>
+        <p>{t("features.archivedDashboardRestoreItToResumeAuthorizedEvidenceReads")}</p>
       ) : (
         <>
           {evidence.error ? (
             <p role="alert">
-              Connectivity or evidence read failed: {evidence.error}.{" "}
-              {evidence.status === "stale"
-                ? "Retained evidence is stale."
-                : "No evidence available."}
+              <Trans
+                i18nKey="features.connectivityOrEvidenceReadFailed2"
+                values={{
+                  value0: evidence.error,
+                  value1:
+                    evidence.status === "stale"
+                      ? t("features.retainedEvidenceIsStale")
+                      : t("features.noEvidenceAvailable"),
+                }}
+              />
             </p>
           ) : null}
           <p
             className={kiosk || evidence.status === "stale" ? "muted-text" : "sr-only"}
             role="status"
           >
-            Snapshot {evidence.data?.asOf ?? "unavailable"}
-            {evidence.data?.cached ? " · Cached snapshot" : ""}.
+            <Trans
+              i18nKey="features.snapshot"
+              values={{
+                value0: evidence.data?.asOf ?? "unavailable",
+                value1: evidence.data?.cached ? t("features.cachedSnapshot") : "",
+              }}
+            />
           </p>
           {requestedScreen && active?.id !== requestedScreen ? (
-            <p role="status">Requested screen is unavailable. Showing {active?.title}.</p>
+            <p role="status">
+              <Trans
+                i18nKey="features.requestedScreenIsUnavailableShowing2"
+                values={{ value0: active?.title }}
+              />
+            </p>
           ) : null}
           {active && canvas ? (
             <DashboardScreenNavigation
@@ -227,17 +245,24 @@ export function DashboardViewer({
       ) : null}
       {confirm ? (
         <Dialog
-          title={view.dashboard.status === "ACTIVE" ? "Archive dashboard" : "Restore dashboard"}
+          title={
+            view.dashboard.status === "ACTIVE"
+              ? t("features.archiveDashboard")
+              : t("features.restoreDashboard")
+          }
           busy={busy}
           onClose={() => setConfirm(false)}
         >
           <p>
             {view.dashboard.status === "ACTIVE"
-              ? "Archive preserves this dashboard and its revisions, clears favorites and personal default. The default entry falls back to the system overview."
-              : "Restore retains this ID. Set the personal default again explicitly if needed."}
+              ? t("features.archivePreservesThisDashboardAndItsRevisionsClearsFavoritesAnd")
+              : t("features.restoreRetainsThisIdSetThePersonalDefaultAgainExplicitly")}
           </p>
           <button className="primary-button" disabled={busy} onClick={() => void lifecycle()}>
-            Confirm {view.dashboard.status === "ACTIVE" ? "archive" : "restore"}
+            <Trans
+              i18nKey="features.confirm2"
+              values={{ value0: view.dashboard.status === "ACTIVE" ? "archive" : "restore" }}
+            />
           </button>
         </Dialog>
       ) : null}

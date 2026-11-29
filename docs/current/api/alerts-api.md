@@ -299,6 +299,9 @@ channel configuration.
 `config` must contain only non-secret settings. Do not send tokens, passwords,
 API keys, webhook secrets, or credentials in `config`; store those in a secret
 manager and pass only `credentialsRef`. Webhook delivery reads `config.url`.
+Webhook create/update requires an absolute HTTP(S) URL with a host; missing,
+relative, malformed and unsupported-scheme URLs return `400` before persistence.
+Valid local HTTP fixture URLs are accepted; validation does not send a message.
 Email delivery requires `config.recipients` and may include `cc`, `bcc`,
 `fromAlias`, and `subjectPrefix`. Telegram delivery requires `config.chatId` and
 may include `parseMode` (`Markdown`, `MarkdownV2`, or `HTML`) and

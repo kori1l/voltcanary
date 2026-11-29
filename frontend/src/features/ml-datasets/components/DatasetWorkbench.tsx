@@ -1,3 +1,5 @@
+import { t } from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   createInternalTelemetryDataset,
@@ -56,6 +58,7 @@ export function DatasetWorkbench({
   onCreatedFromWorkbench: (defaults: DatasetWorkbenchDefaults) => void;
   onWorkflowModeChange: (mode: DatasetWorkbenchDraft["modelFamily"]) => void;
 }) {
+  const { t } = useTranslation();
   const [discoveredDevices, setDiscoveredDevices] = useState<Device[]>([]);
   const devices = useMemo(
     () => [
@@ -162,16 +165,16 @@ export function DatasetWorkbench({
 
   async function runPreview() {
     if (draft.deviceIds.length === 0) {
-      setLocalError("Select at least one device before preview.");
+      setLocalError(t("features.selectAtLeastOneDeviceBeforePreview"));
       return;
     }
     if (!isValidRange(draft.from, draft.to)) {
-      setLocalError("From must be before To.");
+      setLocalError(t("features.fromMustBeBeforeTo"));
       return;
     }
     if (!isSupportedPreviewRange(draft.from, draft.to)) {
       setLocalError(
-        `Preview range must be ${maxPreviewRangeDays} days or less. Narrow the timeline range before previewing.`,
+        t("features.previewRangeMustBeValueDaysOrLessNarrow", { value0: maxPreviewRangeDays }),
       );
       return;
     }
@@ -179,7 +182,7 @@ export function DatasetWorkbench({
       draft.modelFamily === "FAILURE_PREDICTION" &&
       (!draft.horizonDays || draft.horizonDays < 1)
     ) {
-      setLocalError("Failure prediction requires a positive horizon.");
+      setLocalError(t("features.failurePredictionRequiresAPositiveHorizon"));
       return;
     }
     const version = previewVersion.current + 1;
@@ -216,7 +219,7 @@ export function DatasetWorkbench({
       return;
     }
     if (!previewState.preview) {
-      setLocalError("Run preview before creating a dataset.");
+      setLocalError(t("features.runPreviewBeforeCreatingADataset"));
       return;
     }
     const preview = previewState.preview;
@@ -226,7 +229,7 @@ export function DatasetWorkbench({
     };
     try {
       await commands.run("dataset:create", {
-        label: "Create dataset",
+        label: t("features.createDataset"),
         nonIdempotent: true,
         mutate: () =>
           onCreate({
@@ -257,7 +260,12 @@ export function DatasetWorkbench({
           });
           clearDraft();
           setCreateSummary(
-            `Created dataset ${response.status}: ${response.acceptedRows} accepted / ${response.rejectedRows} rejected / ${response.warningCount} warnings.`,
+            t("features.createdDatasetValueValueAcceptedValueRejectedValueWarnings", {
+              value0: response.status,
+              value1: response.acceptedRows,
+              value2: response.rejectedRows,
+              value3: response.warningCount,
+            }),
           );
         },
         refresh: refreshRecords,
@@ -279,8 +287,7 @@ export function DatasetWorkbench({
       {commands.outcomes["dataset:create"]?.phase === "unknown-result" ? (
         <div>
           <p>
-            Review dataset versions before creating another dataset. Matching names require manual
-            review.
+            {t("features.reviewDatasetVersionsBeforeCreatingAnotherDatasetMatchingNamesRequire")}
           </p>
           {existingDatasets
             .filter(
@@ -298,17 +305,21 @@ export function DatasetWorkbench({
                   clearDraft();
                 }}
               >
-                Use matching dataset {dataset.name} · {dataset.datasetVersionId}
+                <Trans
+                  i18nKey="features.useMatchingDataset2"
+                  values={{ value0: dataset.name, value1: dataset.datasetVersionId }}
+                />
               </button>
             ))}
         </div>
       ) : null}
       <div className="section-header">
         <div>
-          <h2>Dataset Workbench</h2>
+          <h2>{t("features.datasetWorkbench")}</h2>
           <p>
-            Preview telemetry coverage, candidate windows, and readiness before committing immutable
-            rows.
+            {t(
+              "features.previewTelemetryCoverageCandidateWindowsAndReadinessBeforeCommittingImmutable",
+            )}
           </p>
         </div>
         <span
@@ -322,16 +333,18 @@ export function DatasetWorkbench({
       </div>
       {localError && <div className="error-message">{localError}</div>}
       {previewState.error && <div className="error-message">{previewState.error}</div>}
-      {restoredDraft && <div className="warning-message">Restored unsaved dataset draft.</div>}
+      {restoredDraft && (
+        <div className="warning-message">{t("features.restoredUnsavedDatasetDraft")}</div>
+      )}
       {createSummary && <div className="success-message">{createSummary}</div>}
 
       <section
         className="workbench-section workbench-header-controls"
-        aria-label="Workbench controls"
+        aria-label={t("features.workbenchControls")}
       >
         <div className="workbench-control-grid workbench-control-grid-wide">
           <label>
-            Dataset name
+            {t("features.datasetName")}{" "}
             <input
               value={draft.name}
               onChange={(event) => patchDraft({ name: event.target.value }, false)}
@@ -339,14 +352,14 @@ export function DatasetWorkbench({
             />
           </label>
           <label>
-            Description
+            {t("features.description")}{" "}
             <input
               value={draft.description}
               onChange={(event) => patchDraft({ description: event.target.value }, false)}
             />
           </label>
           <label>
-            Model family
+            {t("design.modelFamily")}{" "}
             <select
               value={draft.modelFamily}
               onChange={(event) => {
@@ -358,13 +371,13 @@ export function DatasetWorkbench({
                 onWorkflowModeChange(modelFamily);
               }}
             >
-              <option value="ANOMALY_DETECTION">Anomaly detection</option>
-              <option value="FAILURE_PREDICTION">Failure prediction</option>
+              <option value="ANOMALY_DETECTION">{t("features.anomalyDetection")}</option>
+              <option value="FAILURE_PREDICTION">{t("design.failurePrediction")}</option>
             </select>
           </label>
           {draft.modelFamily === "FAILURE_PREDICTION" && (
             <label>
-              Failure horizon
+              {t("features.failureHorizon")}{" "}
               <input
                 min="1"
                 max="365"
@@ -375,25 +388,31 @@ export function DatasetWorkbench({
             </label>
           )}
           <label>
-            Quick range
+            {t("features.quickRange")}{" "}
             <select
               value={draft.quickRange}
               onChange={(event) =>
                 selectQuickRange(event.target.value as DatasetWorkbenchQuickRange)
               }
             >
-              <option value="24h">Last 24 hours</option>
-              <option value="7d">Last 7 days</option>
-              <option value="30d">Last 30 days</option>
-              <option value="custom">Custom</option>
+              <option value="24h">{t("features.last24Hours")}</option>
+              <option value="7d">{t("features.last7Days")}</option>
+              <option value="30d">{t("features.last30Days")}</option>
+              <option value="custom">{t("devices.custom")}</option>
             </select>
           </label>
         </div>
         <div className="workbench-current-intent">
           <strong>{humanizeModelFamily(draft.modelFamily)}</strong>
           <span>
-            {draft.deviceIds.length} devices / {draft.selectedMetrics.length} metrics /{" "}
-            {draft.splitStrategy}
+            <Trans
+              i18nKey="features.devicesMetrics"
+              values={{
+                value0: draft.deviceIds.length,
+                value1: draft.selectedMetrics.length,
+                value2: draft.splitStrategy,
+              }}
+            />
           </span>
         </div>
       </section>
@@ -442,10 +461,10 @@ export function DatasetWorkbench({
         />
       </div>
 
-      <section className="workbench-section" aria-label="Dataset commit controls">
+      <section className="workbench-section" aria-label={t("features.datasetCommitControls")}>
         <div className="workbench-control-grid">
           <label>
-            Split
+            {t("features.split")}{" "}
             <select
               value={draft.splitStrategy}
               onChange={(event) =>
@@ -454,20 +473,20 @@ export function DatasetWorkbench({
                 })
               }
             >
-              <option value="TIME_BASED">Time based</option>
-              <option value="DEVICE_BASED">Device based</option>
-              <option value="RANDOM">Random</option>
+              <option value="TIME_BASED">{t("features.timeBased")}</option>
+              <option value="DEVICE_BASED">{t("features.deviceBased")}</option>
+              <option value="RANDOM">{t("features.random")}</option>
             </select>
           </label>
           <label>
-            Feature config
+            {t("features.featureConfig")}{" "}
             <input
               value={draft.featureConfigVersion}
               onChange={(event) => patchDraft({ featureConfigVersion: event.target.value })}
             />
           </label>
           <label>
-            Min samples
+            {t("features.minSamples")}{" "}
             <input
               min="1"
               type="number"
@@ -476,7 +495,7 @@ export function DatasetWorkbench({
             />
           </label>
           <label>
-            Max gap seconds
+            {t("features.maxGapSeconds")}{" "}
             <input
               min="1"
               type="number"
@@ -498,20 +517,20 @@ export function DatasetWorkbench({
             type="button"
           >
             {previewState.status === "loading"
-              ? "Previewing..."
+              ? t("features.previewing")
               : previewState.status === "stale"
-                ? "Refresh preview"
-                : "Preview dataset"}
+                ? t("features.refreshPreview")
+                : t("features.previewDataset")}
           </button>
           <button
             className="primary-button"
             disabled={validation.createDisabled || commands.isBlocked("dataset:create")}
             title={validation.createDisabledReason ?? undefined}
           >
-            Create dataset version
+            {t("features.createDatasetVersion")}
           </button>
           <button className="ghost-button" onClick={clearDraft} type="button">
-            Reset draft
+            {t("features.resetDraft")}
           </button>
         </div>
       </section>
@@ -534,11 +553,13 @@ function mergeDraft(stored: Partial<DatasetWorkbenchDraft> | null): DatasetWorkb
 function readableError(error: unknown) {
   if (error instanceof Error && error.message.trim()) {
     if (/service unavailable|503|temporarily unavailable/i.test(error.message)) {
-      return `Dataset preview is temporarily unavailable. If the selected range is broad, narrow it to ${maxPreviewRangeDays} days or less and refresh preview.`;
+      return t("features.datasetPreviewIsTemporarilyUnavailableIfTheSelectedRange", {
+        value0: maxPreviewRangeDays,
+      });
     }
     return error.message;
   }
-  return "Dataset preview is unavailable. Try again after dependencies recover.";
+  return t("features.datasetPreviewIsUnavailableTryAgainAfterDependenciesRecover");
 }
 
 function canAutoPreview(draft: DatasetWorkbenchDraft) {

@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { MetricDefinition } from "../model/telemetry.types";
 
 export function MetricSelector({
@@ -19,6 +20,7 @@ export function MetricSelector({
   onReset: () => void;
   onClear: () => void;
 }) {
+  const { t } = useTranslation();
   const query = search.trim().toLowerCase();
   const filtered = metrics.filter(
     (metric) =>
@@ -30,33 +32,36 @@ export function MetricSelector({
   return (
     <details className="metric-selector">
       <summary>
-        Metrics{" "}
-        <strong>
-          {metrics.filter((metric) => selectedMetricKeys.includes(metric.key)).length} shown
-        </strong>
+        <Trans
+          i18nKey="features.metricsShown2"
+          values={{
+            value0: metrics.filter((metric) => selectedMetricKeys.includes(metric.key)).length,
+          }}
+          components={{ part0: <strong /> }}
+        />
       </summary>
       <div className="metric-selector-panel">
         <div className="chart-settings-actions">
           <button className="chart-text-button" type="button" onClick={onSelectAll}>
-            All
+            {t("features.all")}
           </button>
           <button className="chart-text-button" type="button" onClick={onReset}>
-            Default
+            {t("features.default2")}
           </button>
           <button className="chart-text-button" type="button" onClick={onClear}>
-            Clear
+            {t("features.clear")}
           </button>
         </div>
         <input
           className="chart-metric-search"
           type="search"
-          aria-label="Search telemetry metrics"
+          aria-label={t("features.searchTelemetryMetrics")}
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Filter metrics"
+          placeholder={t("features.filterMetrics")}
         />
         <div className="chart-metric-list">
-          {!filtered.length ? <p>No metrics match this search.</p> : null}
+          {!filtered.length ? <p>{t("features.noMetricsMatchThisSearch")}</p> : null}
           {filtered.map((metric) => (
             <label className="chart-metric-toggle" key={metric.key}>
               <input

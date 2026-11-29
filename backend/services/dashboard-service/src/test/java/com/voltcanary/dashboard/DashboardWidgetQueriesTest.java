@@ -86,9 +86,9 @@ class DashboardWidgetQueriesTest {
             )
         );
         when(reads.scope(anyString(), any(), any())).thenAnswer(call -> {
-            var scope = (com.voltcanary.dashboard.query.QueryTypes.Scope) call.getArgument(2);
+            var scope = (com.voltcanary.dashboard.contract.QueryTypes.Scope) call.getArgument(2);
             var selected =
-                scope.mode() == com.voltcanary.dashboard.query.QueryTypes.ScopeMode.UNBOUND
+                scope.mode() == com.voltcanary.dashboard.contract.QueryTypes.ScopeMode.UNBOUND
                     ? List.<DashboardEvidenceReads.Device>of()
                     : scope.deviceIds().isEmpty()
                       ? devices
@@ -309,7 +309,7 @@ class DashboardWidgetQueriesTest {
         var device = devices.getFirst().id();
         var account = actor.accountId();
         var asOf = Instant.now();
-        var frame = new com.voltcanary.dashboard.query.QueryTypes.Frame(
+        var frame = new com.voltcanary.dashboard.contract.QueryTypes.Frame(
             asOf.minusSeconds(3600),
             asOf,
             asOf,
@@ -320,7 +320,7 @@ class DashboardWidgetQueriesTest {
             "NONE"
         );
         var series = List.of(
-            new com.voltcanary.dashboard.query.QueryTypes.Series(device, "activePowerW")
+            new com.voltcanary.dashboard.contract.QueryTypes.Series(device, "activePowerW")
         );
         var request = new DashboardEvidenceReads.ReadRequest(
             List.of(device),
@@ -370,7 +370,7 @@ class DashboardWidgetQueriesTest {
     void progressiveFastPanelDoesNotWaitForSlowOwner() throws Exception {
         var release = new java.util.concurrent.CountDownLatch(1);
         var fast =
-            new java.util.concurrent.CompletableFuture<com.voltcanary.dashboard.query.QueryTypes.Batch>();
+            new java.util.concurrent.CompletableFuture<com.voltcanary.dashboard.contract.QueryTypes.Batch>();
         org.mockito.Mockito.doAnswer(call -> {
             release.await(3, java.util.concurrent.TimeUnit.SECONDS);
             var source = evidence(call.getArgument(2));

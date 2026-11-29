@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { NotificationChannelRequest } from "../../alerts/alertsApi";
 
 export type NotificationChannelType = "WEBHOOK" | "EMAIL" | "TELEGRAM";
@@ -29,7 +30,7 @@ export function createNotificationChannelRequestFromDraft(
     Object.assign(config, draft.extraConfig);
   }
   if (containsSecretKey(config)) {
-    throw new Error("Channel config cannot contain provider secrets; use credentials ref");
+    throw new Error(t("features.channelConfigCannotContainProviderSecretsUseCredentialsRef"));
   }
   return {
     name: draft.name.trim() || defaultName(draft.channelType),
@@ -44,13 +45,13 @@ function providerConfig(draft: NotificationChannelDraft): Record<string, unknown
   switch (draft.channelType) {
     case "WEBHOOK":
       if (!draft.webhookUrl.trim()) {
-        throw new Error("Webhook URL is required");
+        throw new Error(t("features.webhookUrlIsRequired"));
       }
       return { url: draft.webhookUrl.trim() };
     case "EMAIL": {
       const recipients = listValue(draft.emailRecipients);
       if (recipients.length === 0) {
-        throw new Error("At least one email recipient is required");
+        throw new Error(t("features.atLeastOneEmailRecipientIsRequired"));
       }
       return removeEmpty({
         recipients,
@@ -62,7 +63,7 @@ function providerConfig(draft: NotificationChannelDraft): Record<string, unknown
     }
     case "TELEGRAM":
       if (!draft.telegramChatId.trim()) {
-        throw new Error("Telegram chat id is required");
+        throw new Error(t("features.telegramChatIdIsRequired"));
       }
       return removeEmpty({
         chatId: draft.telegramChatId.trim(),

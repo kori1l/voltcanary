@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { useWorkflowDraft } from "../components/workflowDraftContext";
 
@@ -12,6 +13,7 @@ export function PlanClarificationForm({
   onSubmit: (answer: string) => Promise<boolean>;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(required),
     [answer, setAnswer] = useState("");
   const dirty = Boolean(answer.trim());
@@ -21,10 +23,10 @@ export function PlanClarificationForm({
     return () => onDirtyChange?.(false);
   }, [dirty, onDirtyChange]);
   return (
-    <section aria-label="Уточнение плана">
+    <section aria-label={t("aiAgent.planClarification")}>
       {!required ? (
         <button type="button" disabled={busy} onClick={() => setOpen((value) => !value)}>
-          Уточнить план
+          {t("aiAgent.clarifyPlan")}
         </button>
       ) : null}
       {open ? (
@@ -39,7 +41,7 @@ export function PlanClarificationForm({
           }}
         >
           <label>
-            Ваше уточнение
+            {t("aiAgent.yourClarification")}{" "}
             <textarea
               value={answer}
               onChange={(event) => setAnswer(event.target.value)}
@@ -47,15 +49,12 @@ export function PlanClarificationForm({
               maxLength={2000}
               disabled={busy}
               required
-              placeholder="Например: назови «Мой автобус», используй первый шаблон"
+              placeholder={t("aiAgent.forExampleNameItMyBusUseTheFirstTemplate")}
             />
           </label>
-          <p>
-            Исходный запрос и выбранные устройства сохранятся. Новый план нужно будет проверить
-            перед выполнением.
-          </p>
+          <p>{t("aiAgent.theOriginalRequestAndSelectedDevicesWillBePreservedReview")}</p>
           <button className="primary-button" type="submit" disabled={busy || !answer.trim()}>
-            {busy ? "Готовлю уточнённый план…" : "Продолжить с уточнением"}
+            {busy ? t("aiAgent.preparingClarifiedPlan") : t("aiAgent.continueWithClarification")}
           </button>
         </form>
       ) : null}

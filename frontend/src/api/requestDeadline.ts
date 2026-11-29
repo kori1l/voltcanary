@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 export class RequestDeadlineError extends Error {
   constructor() {
     super(
@@ -14,7 +15,7 @@ export async function withRequestDeadline<T>(
   operation: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0)
-    throw new Error("Request timeout must be a positive finite duration");
+    throw new Error(t("api.requestTimeoutMustBeAPositiveFiniteDuration"));
   if (external?.aborted) throw new DOMException("Obsolete read", "AbortError");
   const controller = new AbortController();
   let expired = false;

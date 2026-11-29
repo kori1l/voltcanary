@@ -1,15 +1,29 @@
+import { t } from "../../i18n";
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import type { Field, QueryCapabilities, RowFilter } from "./nativeDataApi";
 import { literal } from "./nativeDocuments";
 
 const labels: Record<string, string> = {
   eq: "Equals",
-  ne: "Does not equal",
-  lt: "Less than",
-  le: "At most",
-  gt: "Greater than",
-  ge: "At least",
-  is_null: "Is empty",
+  get ne() {
+    return t("features.doesNotEqual");
+  },
+  get lt() {
+    return t("features.lessThan");
+  },
+  get le() {
+    return t("features.atMost");
+  },
+  get gt() {
+    return t("features.greaterThan");
+  },
+  get ge() {
+    return t("features.atLeast");
+  },
+  get is_null() {
+    return t("features.isEmpty");
+  },
 };
 
 export function NativeRowFilter({
@@ -27,6 +41,7 @@ export function NativeRowFilter({
   busy: boolean;
   onFilter: (filter: RowFilter | null) => void;
 }) {
+  const { t } = useTranslation();
   const [fieldId, setFieldId] = useState("");
   const [operator, setOperator] = useState("");
   const [value, setValue] = useState("");
@@ -50,7 +65,7 @@ export function NativeRowFilter({
   return (
     <form
       className="action-row"
-      aria-label="Filter records"
+      aria-label={t("features.filterRecords")}
       onSubmit={(event) => {
         event.preventDefault();
         if (!field || !methods.includes(operator) || busy) return;
@@ -62,7 +77,7 @@ export function NativeRowFilter({
       }}
     >
       <label>
-        Filter field
+        {t("features.filterField")}{" "}
         <select
           value={fieldId}
           disabled={busy}
@@ -72,7 +87,7 @@ export function NativeRowFilter({
             setOperator("");
           }}
         >
-          <option value="">Select field</option>
+          <option value="">{t("features.selectField")}</option>
           {choices.map((item) => (
             <option key={item.id} value={item.id}>
               {item.label}
@@ -82,14 +97,14 @@ export function NativeRowFilter({
       </label>
       {field ? (
         <label>
-          Condition
+          {t("features.condition")}{" "}
           <select
             required
             value={operator}
             disabled={busy}
             onChange={(event) => setOperator(event.target.value)}
           >
-            <option value="">Select condition</option>
+            <option value="">{t("features.selectCondition")}</option>
             {methods.map((method) => (
               <option key={method} value={method}>
                 {labels[method]}
@@ -100,7 +115,7 @@ export function NativeRowFilter({
       ) : null}
       {field && operator && operator !== "is_null" ? (
         <label>
-          Value
+          {t("features.value2")}{" "}
           {["BOOLEAN", "ENUM"].includes(field.type) ? (
             <select
               required
@@ -108,7 +123,7 @@ export function NativeRowFilter({
               disabled={busy}
               onChange={(event) => setValue(event.target.value)}
             >
-              <option value="">Select value</option>
+              <option value="">{t("features.selectValue")}</option>
               {(field.type === "BOOLEAN" ? ["true", "false"] : (field.values ?? [])).map((item) => (
                 <option key={item}>{item}</option>
               ))}
@@ -125,7 +140,7 @@ export function NativeRowFilter({
         </label>
       ) : null}
       <button type="submit" className="ghost-button" disabled={busy || !field || !operator}>
-        Apply filter
+        {t("features.applyFilter")}
       </button>
       {active ? (
         <button
@@ -139,7 +154,7 @@ export function NativeRowFilter({
             onFilter(null);
           }}
         >
-          Clear filter
+          {t("features.clearFilter")}
         </button>
       ) : null}
     </form>

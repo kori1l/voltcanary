@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -15,7 +16,7 @@ class DashboardIntentEditsTest {
         "type",
         "vehicle-map",
         "title",
-        "Карта",
+        "Map",
         "height",
         8,
         "width",
@@ -31,7 +32,7 @@ class DashboardIntentEditsTest {
         "type",
         "time-series",
         "title",
-        "Скорость",
+        LanguageFixtures.text("ai-agent-service-ru-fixtures", "DashboardIntentEditsTest.sample1"),
         "metric",
         "speedKmh",
         "unit",
@@ -47,7 +48,7 @@ class DashboardIntentEditsTest {
         "type",
         "vehicle-value",
         "title",
-        "Двери",
+        LanguageFixtures.text("ai-agent-service-ru-fixtures", "DashboardIntentEditsTest.sample2"),
         "vehicleField",
         "transport.doorsOpen",
         "height",
@@ -59,7 +60,10 @@ class DashboardIntentEditsTest {
     private Map<String, Object> previous() {
         return Map.of(
             "name",
-            "Мой автобус",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardIntentEditsTest.sample3"
+            ),
             "period",
             "LAST_24_HOURS",
             "deviceRefs",
@@ -81,7 +85,13 @@ class DashboardIntentEditsTest {
             previous()
         );
         assertThat(result)
-            .containsEntry("name", "Мой автобус")
+            .containsEntry(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardIntentEditsTest.sample4"
+                )
+            )
             .containsEntry("deviceRefs", List.of("current"));
         var widgets = (List<?>) result.get("widgets");
         assertThat(widgets.get(1)).isEqualTo(map);
@@ -100,7 +110,16 @@ class DashboardIntentEditsTest {
         );
         assertThat(result.get("widgets")).isEqualTo(List.of(map, speed));
         assertThat(
-            DashboardIntentEdits.apply(Map.of("name", "Новое имя"), previous()).get("widgets")
+            DashboardIntentEdits.apply(
+                Map.of(
+                    "name",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardIntentEditsTest.sample5"
+                    )
+                ),
+                previous()
+            ).get("widgets")
         ).isEqualTo(previous().get("widgets"));
     }
 

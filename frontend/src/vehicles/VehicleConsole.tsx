@@ -1,3 +1,5 @@
+import i18n from "../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { VehicleCurrentSpeed } from "./VehicleCurrentSpeed";
 import { TransportDetails } from "./TransportDetails";
 import { useEffect, useMemo, useState } from "react";
@@ -24,6 +26,7 @@ interface FleetDevice {
   sourceId: string;
 }
 export function VehicleConsole() {
+  const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const [dirty, setDirty] = useState(false);
   const [acceptedReview, setAcceptedReview] = useState<string | undefined>(
@@ -36,9 +39,7 @@ export function VehicleConsole() {
     requestedSource = params.get("dataSourceId");
   const canLeave = () =>
     !dirty ||
-    window.confirm(
-      "Discard unsaved monitoring changes before changing vehicle, source or section?",
-    );
+    window.confirm(t("vehicles.discardUnsavedMonitoringChangesBeforeChangingVehicleSourceOr"));
   function selectVehicle(id: string) {
     if (!canLeave()) return;
     setDirty(false);
@@ -128,7 +129,9 @@ export function VehicleConsole() {
       })
       .catch((err) => {
         if (active)
-          setDiscoveryError(err instanceof Error ? err.message : "Vehicle discovery failed");
+          setDiscoveryError(
+            err instanceof Error ? err.message : t("vehicles.vehicleDiscoveryFailed"),
+          );
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -166,7 +169,7 @@ export function VehicleConsole() {
         }
       } catch (err) {
         if (active && !controller.signal.aborted)
-          setError(err instanceof Error ? err.message : "Fleet refresh failed");
+          setError(err instanceof Error ? err.message : t("vehicles.fleetRefreshFailed"));
       } finally {
         inFlight = false;
       }
@@ -189,7 +192,7 @@ export function VehicleConsole() {
     if (!requestedDevice || !devices.length) return;
     const item = devices.find((item) => item.device.id === requestedDevice);
     if (!item) {
-      setError("Selected vehicle is unavailable. Choose an authorized vehicle from the list.");
+      setError(t("vehicles.selectedVehicleIsUnavailableChooseAnAuthorizedVehicleFrom"));
       return;
     }
     const nextSection = params.get("section"),
@@ -202,7 +205,7 @@ export function VehicleConsole() {
         nextSource !== item.sourceId ||
         (nextSection && nextSection !== section))
     ) {
-      setError("Unsaved monitoring changes retained. Save or reload before switching context.");
+      setError(t("vehicles.unsavedMonitoringChangesRetainedSaveOrReloadBeforeSwitching"));
       return;
     }
     if (requestedDevice !== selected) setSelected(requestedDevice);
@@ -236,7 +239,7 @@ export function VehicleConsole() {
       .then(setSettings)
       .catch((err) => {
         if (!controller.signal.aborted)
-          setSettingsError(err instanceof Error ? err.message : "Settings unavailable");
+          setSettingsError(err instanceof Error ? err.message : t("vehicles.settingsUnavailable"));
       })
       .finally(() => {
         if (!controller.signal.aborted) setSettingsLoading(false);
@@ -280,47 +283,51 @@ export function VehicleConsole() {
       <header className="vehicle-console-header">
         <div className="vehicle-console-heading">
           <SidebarToggle />
-          <h1>Vehicles</h1>
+          <h1>{t("app.vehicles2")}</h1>
         </div>
         <div className="action-row">
           <Link className="primary-button" to="/devices">
-            Add vehicle
+            {t("vehicles.addVehicle")}
           </Link>
           <button
             type="button"
             className="ghost-button"
             onClick={() => setReload((value) => value + 1)}
           >
-            Reload fleet
+            {t("vehicles.reloadFleet")}
           </button>
         </div>
       </header>
-      {loading ? <p role="status">Loading vehicles and sources…</p> : null}
+      {loading ? <p role="status">{t("vehicles.loadingVehiclesAndSources")}</p> : null}
       {discoveryError ? <p role="alert">{discoveryError}</p> : null}
       {error ? (
-        <p role="alert">{error}. Last fleet snapshot retained; live refresh unavailable.</p>
+        <p role="alert">
+          <Trans
+            i18nKey="vehicles.lastFleetSnapshotRetainedLiveRefreshUnavailable2"
+            values={{ value0: error }}
+          />
+        </p>
       ) : null}
-      {capped ? <p>First 100 vehicles shown.</p> : null}
+      {capped ? <p>{t("vehicles.first100VehiclesShown")}</p> : null}
       {section !== "LIVE" ? (
         <p role="status">
-          Live fleet refresh paused while viewing history or editing settings. The map retains the
-          last live snapshot.
+          {t("vehicles.liveFleetRefreshPausedWhileViewingHistoryOrEditingSettings")}
         </p>
       ) : null}
       <div className="vehicle-fleet-layout">
-        <aside className="vehicle-fleet-sidebar" aria-label="Vehicle filters and list">
+        <aside className="vehicle-fleet-sidebar" aria-label={t("vehicles.vehicleFiltersAndList")}>
           <div className="vehicle-fleet-filters">
             <label>
-              Search vehicles
+              {t("vehicles.searchVehicles")}{" "}
               <input
                 type="search"
-                placeholder="Name or vehicle ID"
+                placeholder={t("vehicles.nameOrVehicleId")}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
             <label>
-              Movement status
+              {t("vehicles.movementStatus")}{" "}
               <select
                 value={filter}
                 onChange={(event) => setFilter(event.target.value as MovementState | "ALL")}
@@ -331,7 +338,10 @@ export function VehicleConsole() {
               </select>
             </label>
             <span className="vehicle-fleet-count">
-              {devices.length} vehicles · 5s visible live refresh
+              <Trans
+                i18nKey="vehicles.vehicles5sVisibleLiveRefresh2"
+                values={{ value0: devices.length }}
+              />
             </span>
           </div>
           <div className="vehicle-fleet-list">
@@ -362,14 +372,16 @@ export function VehicleConsole() {
                           unavailable={Boolean(error) || section !== "LIVE"}
                         />
                         <time dateTime={point.position.recordedAt}>
-                          {new Date(point.position.recordedAt).toLocaleString()}
+                          {new Date(point.position.recordedAt).toLocaleString(
+                            i18n.resolvedLanguage,
+                          )}
                         </time>
                       </small>
                     ) : null}
                   </button>
                   {item.sources.length !== 1 ? (
                     <label>
-                      GPS source
+                      {t("vehicles.gpsSource")}{" "}
                       <select
                         value={item.sourceId}
                         onChange={(event) => {
@@ -398,7 +410,7 @@ export function VehicleConsole() {
                           );
                         }}
                       >
-                        <option value="">Select source</option>
+                        <option value="">{t("vehicles.selectSource")}</option>
                         {item.sources.map((source) => (
                           <option key={source.id} value={source.externalId}>
                             {source.externalId}
@@ -411,7 +423,7 @@ export function VehicleConsole() {
               );
             })}
             {!loading && !discoveryError && !devices.length ? (
-              <p>No vehicles. Create an Automobile in Devices and configure its GPS source.</p>
+              <p>{t("vehicles.noVehiclesCreateAnAutomobileInDevicesAndConfigureIts")}</p>
             ) : null}
           </div>
         </aside>
@@ -426,7 +438,7 @@ export function VehicleConsole() {
               className="ghost-button"
               onClick={() => {
                 if (dirty) {
-                  window.alert("Review or discard unsaved monitoring changes before asking AI.");
+                  window.alert(t("vehicles.reviewOrDiscardUnsavedMonitoringChangesBeforeAskingAi"));
                   return;
                 }
                 setParams(
@@ -445,12 +457,14 @@ export function VehicleConsole() {
                 openAssistant();
               }}
             >
-              AI monitoring
+              {t("vehicles.aiMonitoring")}
             </button>
             {current.device.metadata?.feedProvider === "HSL" ? (
-              <Link to={`/devices/${selected}?tab=movement`}>Device & source</Link>
+              <Link to={`/devices/${selected}?tab=movement`}>{t("vehicles.deviceSource")}</Link>
             ) : (
-              <Link to={`/devices/${selected}?tab=simulation`}>Configure emulator</Link>
+              <Link to={`/devices/${selected}?tab=simulation`}>
+                {t("vehicles.configureEmulator")}
+              </Link>
             )}
           </header>
           <div className="action-row vehicle-console-tabs">
@@ -462,16 +476,19 @@ export function VehicleConsole() {
                 onClick={() => sectionChange(value)}
               >
                 {value === "HISTORY"
-                  ? "Trips & playback"
+                  ? t("vehicles.tripsPlayback")
                   : value === "ZONES"
-                    ? "Zones & settings"
-                    : "Live measurements"}
+                    ? t("vehicles.zonesSettings")
+                    : t("vehicles.liveMeasurements")}
               </button>
             ))}
           </div>
           {settingsError ? (
             <p role="alert">
-              {settingsError}. Monitoring defaults shown; saved settings not loaded.
+              <Trans
+                i18nKey="vehicles.monitoringDefaultsShownSavedSettingsNotLoaded2"
+                values={{ value0: settingsError }}
+              />
             </p>
           ) : null}
           {section === "LIVE" ? (
@@ -479,38 +496,47 @@ export function VehicleConsole() {
               <p>
                 {latest?.position
                   ? `${latest.position.latitude.toFixed(5)}, ${latest.position.longitude.toFixed(5)}`
-                  : "Waiting for GPS observations"}
+                  : t("vehicles.waitingForGpsObservations")}
               </p>
               <span>
-                Ignition:{" "}
-                {latest?.position?.ignition == null
-                  ? "No data"
-                  : latest.position.ignition === 1
-                    ? "On"
-                    : "Off"}
+                <Trans
+                  i18nKey="vehicles.ignition2"
+                  values={{
+                    value0:
+                      latest?.position?.ignition == null
+                        ? t("devices.noData")
+                        : latest.position.ignition === 1
+                          ? t("vehicles.on")
+                          : t("components.off"),
+                  }}
+                />
               </span>
               <span>
-                Fuel:{" "}
-                {latest?.position?.fuelPercent == null
-                  ? "No data"
-                  : `${latest.position.fuelPercent.toFixed(1)}%`}
+                <Trans
+                  i18nKey="vehicles.fuel2"
+                  values={{
+                    value0:
+                      latest?.position?.fuelPercent == null
+                        ? t("devices.noData")
+                        : `${latest.position.fuelPercent.toFixed(1)}%`,
+                  }}
+                />
               </span>
               <span>
-                Odometer:{" "}
-                {latest?.position?.odometerKm == null
-                  ? "No data"
-                  : `${latest.position.odometerKm.toFixed(2)} km`}
+                <Trans
+                  i18nKey="vehicles.odometer2"
+                  values={{
+                    value0:
+                      latest?.position?.odometerKm == null
+                        ? t("devices.noData")
+                        : `${latest.position.odometerKm.toFixed(2)} km`,
+                  }}
+                />
               </span>
               {current.device.metadata?.feedProvider === "HSL" ? (
-                <p>
-                  Real GPS observations · Helsinki · Source: HSL HFP open data. Fuel, ignition and
-                  odometer are not supplied by this feed.
-                </p>
+                <p>{t("vehicles.realGpsObservationsHelsinkiSourceHslHfpOpenDataFuel")}</p>
               ) : (
-                <p>
-                  Vehicle values are simulated when enabled in Demo Tools. Odometer starts from the
-                  configured value on each run.
-                </p>
+                <p>{t("vehicles.vehicleValuesAreSimulatedWhenEnabledInDemoToolsOdometer")}</p>
               )}
             </div>
           ) : null}
@@ -562,7 +588,7 @@ export function VehicleConsole() {
               evidence={evidence}
             />
           ) : null}
-          {!target ? <p>Select a GPS source for this vehicle.</p> : null}
+          {!target ? <p>{t("vehicles.selectAGpsSourceForThisVehicle")}</p> : null}
         </section>
       ) : null}
     </main>

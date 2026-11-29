@@ -23,14 +23,25 @@ import org.mockito.ArgumentCaptor;
 class SourceRuntimeConfigEventPublisherTest {
 
     private final DeviceOutboxService outboxService = mock(DeviceOutboxService.class);
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
     private final SourceRuntimeConfigEventPublisher publisher =
         new SourceRuntimeConfigEventPublisher(
             outboxService,
             new DeviceKafkaProperties(),
             new ObjectMapper(),
-            mock(org.springframework.jdbc.core.JdbcTemplate.class),
+            jdbc,
             mock(com.voltcanary.device.configurable.port.SourceBindingCatalog.class)
         );
+
+    @org.junit.jupiter.api.BeforeEach
+    @SuppressWarnings("unchecked")
+    void activeOwnerContext() {
+        org.mockito.Mockito.when(jdbc.query(
+            org.mockito.ArgumentMatchers.startsWith("SELECT a.status"),
+            org.mockito.ArgumentMatchers.any(org.springframework.jdbc.core.RowMapper.class),
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()
+        )).thenReturn(java.util.List.of(SourceStatus.ACTIVE));
+    }
 
     @Test
     void publishesSourceRuntimeConfigWithoutRawToken() {

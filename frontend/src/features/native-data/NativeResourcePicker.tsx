@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { listDevices, listLocations } from "../../devices/devicesApi";
 
@@ -13,6 +14,7 @@ export function NativeResourcePicker({
   field: string;
   onSelect: (id: string) => void;
 }) {
+  const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [request, setRequest] = useState<{ search: string; offset: number } | null>(null);
   const [page, setPage] = useState<{
@@ -55,13 +57,16 @@ export function NativeResourcePicker({
   if (!request)
     return (
       <button type="button" className="ghost-button" onClick={() => load(search, 0)}>
-        Browse {resource}
+        <Trans i18nKey="features.browse2" values={{ value0: resource }} />
       </button>
     );
   return (
-    <section className="form-stack" aria-label={`${resource} for ${field}`}>
+    <section
+      className="form-stack"
+      aria-label={t("features.valueForValue", { value0: resource, value1: field })}
+    >
       <label>
-        Search {resource}
+        {t("features.search")} {resource}
         <input
           type="search"
           value={search}
@@ -75,17 +80,21 @@ export function NativeResourcePicker({
       </label>
       <div className="action-row">
         <button type="button" className="ghost-button" onClick={() => load(search.trim(), 0)}>
-          Search
+          {t("features.search")}
         </button>
         <button type="button" className="ghost-button" onClick={() => setRequest(null)}>
-          Close picker
+          {t("features.closePicker")}
         </button>
       </div>
-      {!page && !error ? <p role="status">Loading {resource}…</p> : null}
+      {!page && !error ? (
+        <p role="status">
+          <Trans i18nKey="features.loading" values={{ value0: resource }} />
+        </p>
+      ) : null}
       {error ? <p role="alert">{error}</p> : null}
       {page?.items.length ? (
         <label>
-          Available {resource}
+          {t("features.available")} {resource}
           <select
             value=""
             onChange={(event) => {
@@ -94,7 +103,7 @@ export function NativeResourcePicker({
             }}
           >
             <option value="" disabled>
-              Select a resource
+              {t("features.selectAResource")}
             </option>
             {page.items.map((item) => (
               <option key={item.id} value={item.id}>
@@ -104,7 +113,9 @@ export function NativeResourcePicker({
           </select>
         </label>
       ) : page ? (
-        <p>No available {resource} on this page.</p>
+        <p>
+          <Trans i18nKey="features.noAvailableOnThisPage" values={{ value0: resource }} />
+        </p>
       ) : null}
       {request.offset > 0 || page?.hasNext ? (
         <div className="action-row">
@@ -114,7 +125,7 @@ export function NativeResourcePicker({
               className="ghost-button"
               onClick={() => load(request.search, request.offset - pageSize)}
             >
-              Previous {resource}
+              <Trans i18nKey="features.previous" values={{ value0: resource }} />
             </button>
           ) : null}
           {page?.hasNext ? (
@@ -123,7 +134,7 @@ export function NativeResourcePicker({
               className="ghost-button"
               onClick={() => load(request.search, request.offset + pageSize)}
             >
-              Next {resource}
+              <Trans i18nKey="features.next" values={{ value0: resource }} />
             </button>
           ) : null}
         </div>

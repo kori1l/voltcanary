@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -25,20 +26,11 @@ public final class CreationPeriod {
 
     public static String explicitOrProposed(String message, String proposed) {
         Map<String, String> phrases = new LinkedHashMap<>();
-        phrases.put(
-            "LAST_24_HOURS",
-            "последн[\\p{L}]*\\s+(24\\s*час[\\p{L}]*|сут[\\p{L}]*)|last\\s+24\\s+hours"
-        );
-        phrases.put(
-            "LAST_6_HOURS",
-            "последн[\\p{L}]*\\s+(6|шесть)\\s*час[\\p{L}]*|last\\s+6\\s+hours"
-        );
-        phrases.put("LAST_1_HOUR", "последний\\s+час|last\\s+hour");
-        phrases.put(
-            "LAST_7_DAYS",
-            "последн[\\p{L}]*\\s+(7\\s*дн[\\p{L}]*|недел[\\p{L}]*)|last\\s+(7\\s+days|week)"
-        );
-        phrases.put("LAST_30_DAYS", "последн[\\p{L}]*\\s+30\\s*дн[\\p{L}]*|last\\s+30\\s+days");
+        phrases.put("LAST_24_HOURS", AssistantLanguage.PATTERN_LAST_DAY.value());
+        phrases.put("LAST_6_HOURS", AssistantLanguage.PATTERN_LAST_SIX_HOURS.value());
+        phrases.put("LAST_1_HOUR", AssistantLanguage.PATTERN_LAST_HOUR.value());
+        phrases.put("LAST_7_DAYS", AssistantLanguage.PATTERN_LAST_WEEK.value());
+        phrases.put("LAST_30_DAYS", AssistantLanguage.PATTERN_LAST_MONTH.value());
         var selected = phrases
             .entrySet()
             .stream()

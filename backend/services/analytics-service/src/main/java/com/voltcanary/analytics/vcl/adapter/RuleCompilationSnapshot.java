@@ -26,7 +26,6 @@ import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceCoverage;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -134,121 +133,25 @@ public final class RuleCompilationSnapshot {
         }
     }
 
-    /** Build the source part of a start checkpoint from the exact journal cuts. */
+    private RuleSourceStartCheckpoints sourceStartCheckpoints() {
+        return new RuleSourceStartCheckpoints(
+            journals,
+            scope,
+            VclCanonical.sha256(VclCanonical.encode(document.json())),
+            this::reauthorize
+        );
+    }
+
     public SourceStartCheckpoint sourceStartCheckpoint(
         Instant from,
         Instant boundary,
         List<SourceStartProof> proofs
     ) {
-        if (
-            from == null ||
-            boundary == null ||
-            !from.isBefore(boundary) ||
-            from.getNano() % 1000 != 0 ||
-            boundary.getNano() % 1000 != 0 ||
-            journals.isEmpty() ||
-            proofs == null ||
-            proofs.size() != journals.size()
-        ) {
-            throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
-        }
-        var selections = new java.util.HashMap<SourceBindingSnapshots.Target, UUID>();
-        for (var proof : proofs) {
-            if (
-                proof == null ||
-                proof.binding() == null ||
-                proof.proofId() == null ||
-                selections.putIfAbsent(
-                    new SourceBindingSnapshots.Target(proof.binding(), proof.schemaRevision()),
-                    proof.proofId()
-                ) != null
-            ) {
-                throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
-            }
-        }
-        if (!selections.keySet().equals(journals.keySet())) {
-            throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
-        }
-        reauthorize();
-        var entries = journals
-            .entrySet()
-            .stream()
-            .sorted(
-                Map.Entry.comparingByKey(
-                    java.util.Comparator.comparing(
-                        SourceBindingSnapshots.Target::id
-                    ).thenComparingLong(SourceBindingSnapshots.Target::revision)
-                )
-            )
-            .toList();
-        var checkpoints = new ArrayList<SourceCaptureSnapshot.CoveredCheckpoint>();
-        var payload = JsonNodeFactory.instance
-            .objectNode()
-            .put("profile", "RULE_SOURCE_START/1")
-            .put("scope", scope)
-            .put("documentDigest", VclCanonical.sha256(VclCanonical.encode(document.json())))
-            .put("from", from.toString())
-            .put("boundary", boundary.toString());
-        var sourcePins = payload.putArray("sources");
-        for (var entry : entries) {
-            var checkpoint = entry
-                .getValue()
-                .coveredCheckpoint(selections.get(entry.getKey()), from, boundary);
-            checkpoints.add(checkpoint);
-            var covered = checkpoint.proof();
-            var evidence = covered.evidence();
-            var pin = sourcePins
-                .addObject()
-                .put("binding", checkpoint.binding().toString())
-                .put("revision", checkpoint.schemaRevision())
-                .put("cut", checkpoint.cut().digest())
-                .put("head", checkpoint.cut().head())
-                .put("proof", covered.proofId().toString())
-                .put("snapshot", covered.snapshotId().toString())
-                .put("generation", covered.inputGeneration().toString())
-                .put("requiredCheckpoint", covered.requiredCheckpoint())
-                .put("producerEpoch", evidence.position().epoch().toString())
-                .put("sequence", evidence.position().sequence())
-                .put("coveredFrom", evidence.from().toString())
-                .put("coveredUntil", evidence.until().toString());
-            if (covered.acceptedAt() != null) pin.put(
-                "acceptedAt",
-                covered.acceptedAt().toString()
-            );
-            if (evidence.eventTimeBasis() != null) pin.put(
-                "eventTimeBasis",
-                evidence.eventTimeBasis()
-            );
-            if (!evidence.parts().isEmpty()) {
-                var parts = pin.putArray("coverageParts");
-                evidence.parts().forEach(id -> parts.add(id.toString()));
-            }
-        }
-        reauthorize();
-        return new SourceStartCheckpoint(
-            from,
-            boundary,
-            checkpoints,
-            VclCanonical.sha256(VclCanonical.encode(payload))
-        );
+        return sourceStartCheckpoints().prepare(from, boundary, proofs);
     }
 
     public void verifySourceStartCheckpoint(SourceStartCheckpoint expected) {
-        if (expected == null) throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
-        var proofs = expected
-            .sources()
-            .stream()
-            .map(source ->
-                new SourceStartProof(
-                    source.binding(),
-                    source.schemaRevision(),
-                    source.proof().proofId()
-                )
-            )
-            .toList();
-        if (!expected.equals(sourceStartCheckpoint(expected.from(), expected.boundary(), proofs))) {
-            throw new VclException("SOURCE_START_CHECKPOINT_CHANGED", "");
-        }
+        sourceStartCheckpoints().verify(expected);
     }
 
     void verifyCompilationStart(RuleCompilationSnapshots.PreparedStart prepared) {
@@ -291,83 +194,23 @@ public final class RuleCompilationSnapshot {
         NativeAsOfOwner.Transport transport,
         Map<String, LookupSelection> selections
     ) {
-        var pins = new java.util.TreeMap<String, LookupPin>();
-        var preparedDatasets = new HashSet<UUID>();
-        long deadline = referenceReadDeadline();
-        reauthorize();
-        for (var declaration : document.spec().path("nodes")) {
-            if (!"lookup_asof".equals(declaration.path("method").textValue())) continue;
-            String nodeId = declaration.path("id").textValue();
-            var selection = selections.get(nodeId);
-            if (selection == null || datasets == null) throw new VclException(
-                "ASOF_SNAPSHOT_REQUIRED",
-                ""
-            );
-            var config = declaration.path("config");
-            var target = config.path("target");
-            UUID dataset = UUID.fromString(target.path("datasetId").textValue());
-            long revision = target.path("schemaRevision").longValue();
-            var query = selection.query().spec();
-            if (!target.equals(query.path("target"))) throw new VclException(
-                "ASOF_PROJECTION_CONFLICT",
-                ""
-            );
-            var keys = new ArrayList<UUID>();
-            config
-                .path("keyPairs")
-                .forEach(pair -> keys.add(UUID.fromString(pair.path("recordFieldId").textValue())));
-            var expected = new HashSet<>(keys);
-            expected.add(selection.intervalField());
-            config
-                .path("select")
-                .forEach(field -> expected.add(UUID.fromString(field.textValue())));
-            var selected = new HashSet<UUID>();
-            query.path("select").forEach(field -> selected.add(UUID.fromString(field.textValue())));
-            if (!expected.equals(selected)) throw new VclException("ASOF_PROJECTION_CONFLICT", "");
-            grant.requireFields(
-                VclMetadata.Resource.DATASET,
-                dataset,
-                revision,
-                List.copyOf(selected)
-            );
-            var description = datasets
-                .description(dataset, revision)
-                .orElseThrow(() -> new VclException("DATASET_UNAVAILABLE", ""));
-            var manifest = owner.inspect(
-                transport,
-                selection.query(),
-                selection.intervalField(),
-                keys,
-                deadline
-            );
-            if (
-                !description.schemaDigest().equals(manifest.path("schemaDigest").textValue()) ||
-                !ownerScope.equals(manifest.path("accessScopeDigest").textValue())
-            ) {
-                throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
-            }
-            if (
-                pins.putIfAbsent(nodeId, new LookupPin(selection, manifest)) != null
-            ) throw new VclException("ASOF_PROJECTION_CONFLICT", "");
-            preparedDatasets.add(dataset);
-        }
-        if (pins.isEmpty() || !pins.keySet().equals(selections.keySet())) throw new VclException(
-            "ASOF_OPERATOR_REQUIRED",
-            ""
+        var prepared = new RuleLookupPreparation(
+            document,
+            grant,
+            datasets,
+            scope,
+            ownerScope,
+            this::reauthorize,
+            () -> reauthorize(true),
+            (preparedDatasets, lookupScope) -> new Metadata(preparedDatasets, lookupScope)
+        ).prepare(compiler, owner, transport, selections);
+        return new RulePreparedLookups(
+            this,
+            prepared.compilation(),
+            prepared.pins(),
+            owner,
+            transport
         );
-        var manifestSet = JsonNodeFactory.instance.objectNode();
-        pins.forEach((id, pin) ->
-            manifestSet
-                .putObject(id)
-                .put("intervalField", pin.selection().intervalField().toString())
-                .set("manifest", pin.manifest())
-        );
-        String lookupScope = VclCanonical.sha256(
-            scope + "\nRULE_ASOF/1\n" + VclCanonical.encode(manifestSet)
-        );
-        var compiled = compiler.compile(document, new Metadata(preparedDatasets, lookupScope));
-        reauthorize(true);
-        return new RulePreparedLookups(this, compiled, pins, owner, transport);
     }
 
     /**
@@ -682,10 +525,6 @@ public final class RuleCompilationSnapshot {
         );
     }
 
-    private static Instant intervalBound(VclIntervalUnionPlan.Row row, UUID field) {
-        return RuleIntervalPreparation.intervalBound(row, field);
-    }
-
     static VclWindowPlan.Window correctionRange(
         JsonNode event,
         SourceCaptureSnapshot journal,
@@ -693,14 +532,6 @@ public final class RuleCompilationSnapshot {
         boolean interval
     ) {
         return RuleIntervalPreparation.correctionRange(event, journal, target, interval);
-    }
-
-    private static VclWindowPlan.Window requireIntervalReport(
-        VclIntervalUnionPlan.Row row,
-        com.voltcanary.vcl.VclSourceBindingProfile.IntervalFields contract,
-        Instant eventTime
-    ) {
-        return RuleIntervalPreparation.requireIntervalReport(row, contract, eventTime);
     }
 
     JournalWindowDecision intervalDecision(
@@ -876,39 +707,6 @@ public final class RuleCompilationSnapshot {
         );
     }
 
-    private static void projectIntervalLookup(
-        RulePreparedLookups prepared,
-        VclCompilation.Node lookup,
-        VclIntervalUnionPlan.Row row,
-        Instant eventTime,
-        List<VclIntervalUnionPlan.Row> projected,
-        StringBuilder fingerprints,
-        int limit
-    ) {
-        RuleIntervalPreparation.projectIntervalLookup(
-            prepared,
-            lookup,
-            row,
-            eventTime,
-            projected,
-            fingerprints,
-            limit
-        );
-    }
-
-    private static VclIntervalUnionPlan.Row mergeIntervalLookup(
-        VclCompilation.Node lookup,
-        VclIntervalUnionPlan.Row row,
-        JsonNode outcome,
-        String unresolved
-    ) {
-        return RuleIntervalPreparation.mergeIntervalLookup(lookup, row, outcome, unresolved);
-    }
-
-    private static ScalarValue intervalInstant(String value) {
-        return RuleIntervalPreparation.intervalInstant(value);
-    }
-
     String evaluatorPlanDigest(
         VclCompiler compiler,
         RuleCompilationSnapshots.StartCheckpoint checkpoint,
@@ -1000,22 +798,6 @@ public final class RuleCompilationSnapshot {
         );
     }
 
-    private List<VclSustainedPlan.Sample> sustainedHistory(
-        SourceCaptureSnapshot journal,
-        VclSustainedPlan plan,
-        KeyedStateStore.Key key,
-        Instant from,
-        Instant through
-    ) {
-        return new RuleSustainedPreparation(this).sustainedHistory(
-            journal,
-            plan,
-            key,
-            from,
-            through
-        );
-    }
-
     static VclSustainedPlan.Sample sustainedSample(JsonNode event, UUID id, Instant at) {
         return RuleSustainedPreparation.sustainedSample(event, id, at);
     }
@@ -1037,15 +819,6 @@ public final class RuleCompilationSnapshot {
             window,
             byteBudget
         );
-    }
-
-    private KeyedStateStore.Key sustainedKey(
-        SourceCaptureSnapshot journal,
-        UUID epoch,
-        String nodeId,
-        String subject
-    ) {
-        return new RuleSustainedPreparation(this).sustainedKey(journal, epoch, nodeId, subject);
     }
 
     SustainedPreview previewSustained(

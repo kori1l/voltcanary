@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { EditorStatus, editorStatusLabels } from "../model/dashboardUiStates";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, sessionIdentityRevision } from "../../../api/client";
 import {
@@ -15,7 +17,13 @@ import { clearRecovery, readRecovery, writeRecovery } from "../model/dashboardRe
 export function useDashboardEditor(metadata: DashboardMetadata, initial: DashboardDraft) {
   const [definition, setDefinition] = useState(initial.definition);
   const [draft, setDraft] = useState(initial);
-  const [status, setStatus] = useState("Saved");
+  const { t } = useTranslation();
+  const [state, setState] = useState<EditorStatus>(EditorStatus.Saved);
+  const [detail, setDetail] = useState("");
+  function failed(status: EditorStatus, error: unknown) {
+    setState(status);
+    setDetail(error instanceof Error ? `: ${error.message}` : "");
+  }
   const [conflict, setConflict] = useState(false);
   const [denied, setDenied] = useState(false);
   const [latestConflict, setLatestConflict] = useState<DashboardDraft | null>(null);
@@ -55,7 +63,7 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
     current.current = next;
     setHistory((previous) => ({ past: [...previous.past, before].slice(-20), future: [] }));
     setDefinition(next);
-    setStatus(JSON.stringify(next) === saved.current ? "Saved" : "Unsaved");
+    setState(JSON.stringify(next) === saved.current ? EditorStatus.Saved : EditorStatus.Unsaved);
     writeRecovery(metadata, canonical.current.baseRevision, next);
   }
   function undo() {
@@ -69,7 +77,7 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
     if (JSON.stringify(prior) === saved.current)
       clearRecovery(metadata, canonical.current.baseRevision);
     else writeRecovery(metadata, canonical.current.baseRevision, prior);
-    setStatus(JSON.stringify(prior) === saved.current ? "Saved" : "Unsaved");
+    setState(JSON.stringify(prior) === saved.current ? EditorStatus.Saved : EditorStatus.Unsaved);
   }
   function redo() {
     const next = history.future[0];
@@ -79,14 +87,14 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
     if (JSON.stringify(next) === saved.current)
       clearRecovery(metadata, canonical.current.baseRevision);
     else writeRecovery(metadata, canonical.current.baseRevision, next);
-    setStatus(JSON.stringify(next) === saved.current ? "Saved" : "Unsaved");
+    setState(JSON.stringify(next) === saved.current ? EditorStatus.Saved : EditorStatus.Unsaved);
   }
   async function save(): Promise<DashboardDraft | null> {
     if (lock.current) return lock.current;
     if (conflict || denied || !valid()) return null;
     const snapshot = current.current;
     if (JSON.stringify(snapshot) === saved.current) return canonical.current;
-    setStatus("Saving");
+    setState(EditorStatus.Saving);
     const operation = (async () => {
       try {
         const response = await saveDashboardDraft(canonical.current, snapshot);
@@ -95,13 +103,13 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
         saved.current = JSON.stringify(snapshot);
         setDraft(response);
         const same = JSON.stringify(current.current) === saved.current;
-        setStatus(same ? "Saved" : "Unsaved");
+        setState(same ? EditorStatus.Saved : EditorStatus.Unsaved);
         if (same) clearRecovery(metadata, response.baseRevision);
         else writeRecovery(metadata, response.baseRevision, current.current);
         return response;
       } catch (error) {
         if (valid()) {
-          setStatus(error instanceof Error ? `Save failed: ${error.message}` : "Save failed");
+          failed(EditorStatus.SaveFailed, error);
           if (error instanceof ApiError && error.status === 409) setConflict(true);
           if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
             clearRecovery(metadata, canonical.current.baseRevision);
@@ -135,7 +143,7 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
   async function publish() {
     if (publishing.current || conflict || denied || recovery) return false;
     publishing.current = true;
-    setStatus("Publishing");
+    setState(EditorStatus.Publishing);
     try {
       if (lock.current) await lock.current;
       const latest = await save();
@@ -152,12 +160,12 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
       setDraft(fresh);
       setHistory({ past: [], future: [] });
       clearRecovery(metadata, latest.baseRevision);
-      setStatus("Published");
+      setState(EditorStatus.Published);
       publishKey.current = null;
       return true;
     } catch (error) {
       if (valid()) {
-        setStatus(error instanceof Error ? `Publish failed: ${error.message}` : "Publish failed");
+        failed(EditorStatus.PublishFailed, error);
         if (error instanceof ApiError && error.status === 409) setConflict(true);
         if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
           clearRecovery(metadata, canonical.current.baseRevision);
@@ -176,7 +184,7 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
       if (!valid()) return;
       if (keepLocal && latestConflict?.etag !== fresh.etag) {
         setLatestConflict(fresh);
-        setStatus("Latest draft changed again. Review comparison before reapplying.");
+        setState(EditorStatus.RevisionChanged);
         return;
       }
       clearRecovery(metadata, canonical.current.baseRevision);
@@ -189,15 +197,16 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
       setHistory({ past: [], future: [] });
       if (!keepLocal) setDefinition(fresh.definition);
       else writeRecovery(metadata, fresh.baseRevision, current.current);
-      setStatus(keepLocal ? "Unsaved · reviewed reapplication" : "Saved");
+      setState(keepLocal ? EditorStatus.Reapplication : EditorStatus.Saved);
     } catch (error) {
-      if (valid()) setStatus(error instanceof Error ? error.message : "Latest draft unavailable");
+      if (valid()) failed(EditorStatus.Unavailable, error);
     }
   }
   return {
     definition,
     draft,
-    status,
+    state,
+    status: t(editorStatusLabels[state], { detail }),
     dirty,
     conflict,
     denied,

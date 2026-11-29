@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { apiRequest } from "../api/client";
 import type { LatestPosition, PositionPoint } from "./positionApi";
 import type { MonitoringSettings } from "./monitoringModel";
@@ -86,7 +87,7 @@ export async function recordedPositions(
     onProgress(points.length);
     if (!result.hasMore) return { points, truncated: false };
     if (!result.nextCursor || result.nextCursor === cursor)
-      throw new Error("Invalid recording cursor; reload the selected range.");
+      throw new Error(t("vehicles.invalidRecordingCursorReloadTheSelectedRange"));
     cursor = result.nextCursor;
   }
   return { points, truncated: true };

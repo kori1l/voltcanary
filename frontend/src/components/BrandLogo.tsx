@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useId } from "react";
 
 type BrandLogoProps = {
@@ -6,14 +7,15 @@ type BrandLogoProps = {
 };
 
 export function BrandLogo({ size = "default", markOnly = false }: BrandLogoProps) {
+  const { t } = useTranslation();
   const id = useId().replace(/:/g, "");
   const birdGradient = `vc-bird-${id}`;
 
   return (
     <div
       className={`brand-lockup brand-lockup-${size}${markOnly ? " brand-lockup-mark-only" : ""}`}
-      aria-label="VoltCanary"
-      title="VoltCanary"
+      aria-label={t("aiAgent.voltcanary")}
+      title={t("aiAgent.voltcanary")}
     >
       <span className="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 227 236" role="img" focusable="false">
@@ -75,8 +77,13 @@ export function BrandLogo({ size = "default", markOnly = false }: BrandLogoProps
 
       {!markOnly && (
         <span className="brand-wordmark">
-          <span className="brand-volt">Volt</span>
-          <span className="brand-canary">Canary</span>
+          <Trans
+            i18nKey="components.voltCanary"
+            components={{
+              part0: <span className="brand-volt" />,
+              part1: <span className="brand-canary" />,
+            }}
+          />
         </span>
       )}
     </div>

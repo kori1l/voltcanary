@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import type { AgentAction } from "./aiAgentApi";
 import type { DashboardDefinition } from "../dashboards/dashboardsApi";
 import { lazy, Suspense } from "react";
@@ -20,6 +21,7 @@ export function DashboardCreationPreview({
   action: AgentAction;
   compact?: boolean;
 }) {
+  const { t } = useTranslation();
   const parameters = action.parameters;
   const definition = object(parameters.definition);
   const time = object(object(definition.defaultContext).time);
@@ -33,47 +35,57 @@ export function DashboardCreationPreview({
     definition.layouts &&
     panels.every((panel) => typeof panel.type === "string" && typeof panel.id === "string");
   const periods: Record<string, string> = {
-    LAST_1_HOUR: "Последний час",
-    LAST_6_HOURS: "Последние 6 часов",
-    LAST_24_HOURS: "Последние 24 часа",
-    LAST_7_DAYS: "Последние 7 дней",
-    LAST_30_DAYS: "Последние 30 дней",
+    LAST_1_HOUR: t("aiAgent.lastHour"),
+    LAST_6_HOURS: t("aiAgent.last6Hours"),
+    LAST_24_HOURS: t("aiAgent.last24Hours"),
+    LAST_7_DAYS: t("aiAgent.last7Days"),
+    LAST_30_DAYS: t("aiAgent.last30Days"),
   };
   return (
-    <section aria-label="Dashboard draft preview">
+    <section aria-label={t("aiAgent.dashboardDraftPreview")}>
       {compact ? (
         <p className="assistant-preview-context">
-          {names.join(", ")} · {periods[String(time.preset)] ?? "Выбранный период"} · Личный
-          черновик
+          <Trans
+            i18nKey="aiAgent.privateDraft3"
+            values={{
+              value0: names.join(", "),
+              value1: periods[String(time.preset)] ?? t("aiAgent.selectedInterval"),
+            }}
+          />
         </p>
       ) : (
         <dl>
-          <dt>Имя</dt>
-          <dd>{String(definition.name ?? "Не указано")}</dd>
+          <dt>{t("aiAgent.name")}</dt>
+          <dd>{String(definition.name ?? t("aiAgent.notSpecified"))}</dd>
           {parameters.templateId ? (
             <>
-              <dt>Шаблон</dt>
+              <dt>{t("aiAgent.template")}</dt>
               <dd>
-                {String(parameters.templateName ?? parameters.templateId)} · v
-                {String(parameters.templateVersion)}
+                <Trans
+                  i18nKey="aiAgent.v2"
+                  values={{
+                    value0: String(parameters.templateName ?? parameters.templateId),
+                    value1: String(parameters.templateVersion),
+                  }}
+                />
               </dd>
             </>
           ) : null}
-          <dt>Устройства</dt>
+          <dt>{t("aiAgent.devices")}</dt>
           <dd>{names.join(", ")}</dd>
-          <dt>Период</dt>
-          <dd>{periods[String(time.preset)] ?? "Выбранный период"}</dd>
-          <dt>Доступ</dt>
-          <dd>Личный черновик</dd>
+          <dt>{t("aiAgent.interval2")}</dt>
+          <dd>{periods[String(time.preset)] ?? t("aiAgent.selectedInterval")}</dd>
+          <dt>{t("aiAgent.access")}</dt>
+          <dd>{t("aiAgent.privateDraft2")}</dd>
         </dl>
       )}
       {renderable ? (
-        <Suspense fallback={<p role="status">Открываю предпросмотр…</p>}>
+        <Suspense fallback={<p role="status">{t("aiAgent.openingPreview")}</p>}>
           <DashboardDefinitionPreview definition={definition as unknown as DashboardDefinition} />
         </Suspense>
       ) : (
         <>
-          <p>Панели:</p>
+          <p>{t("aiAgent.panels")}</p>
           <ul>
             {panels.map((panel) => (
               <li key={String(panel.id)}>{String(panel.title)}</li>
@@ -82,10 +94,7 @@ export function DashboardCreationPreview({
         </>
       )}
       {!compact ? (
-        <p>
-          Без публикации, общего доступа или изменения дашборда по умолчанию. Отсутствующие
-          наблюдения останутся без данных.
-        </p>
+        <p>{t("aiAgent.noPublishingSharingOrChangesToTheDefaultDashboardMissing")}</p>
       ) : null}
     </section>
   );

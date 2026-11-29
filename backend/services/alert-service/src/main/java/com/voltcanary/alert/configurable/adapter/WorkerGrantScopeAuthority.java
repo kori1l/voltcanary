@@ -18,7 +18,9 @@ import org.springframework.web.client.RestClient;
 
 /** Renews the exact source/dataset grant pins using only scoped, short-lived machine assertions. */
 @Component
-public final class WorkerGrantScopeAuthority {
+public final class WorkerGrantScopeAuthority
+    implements com.voltcanary.alert.configurable.port.WorkerGrantAuthority
+{
 
     private final ConfigurableOwnerReads reads;
     private final VclWorkerAssertion signer;

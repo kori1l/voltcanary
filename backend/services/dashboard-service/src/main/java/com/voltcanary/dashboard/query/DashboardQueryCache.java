@@ -1,7 +1,7 @@
 package com.voltcanary.dashboard.query;
 
+import com.voltcanary.dashboard.contract.QueryTypes.Batch;
 import com.voltcanary.dashboard.domain.DashboardActor;
-import com.voltcanary.dashboard.query.QueryTypes.Batch;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;

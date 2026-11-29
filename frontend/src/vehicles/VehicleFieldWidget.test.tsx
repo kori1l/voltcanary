@@ -1,3 +1,4 @@
+import { russianFixture } from "../test/russianFixtures";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { VehicleFieldWidget } from "./VehicleFieldWidget";
@@ -17,14 +18,14 @@ const point: PositionPoint = {
     "transport.doorsOpen": {
       value: false,
       type: "BOOLEAN",
-      label: "Двери",
+      label: russianFixture("VehicleFieldWidget.sample1"),
       unit: "",
       display: true,
     },
     "transport.nextStopId": {
       value: "Central",
       type: "STRING",
-      label: "Остановка",
+      label: russianFixture("VehicleFieldWidget.sample2"),
       unit: "",
       display: true,
     },
@@ -51,12 +52,12 @@ const evidence: PositionEvidence = {
 const widget = {
   id: "doors",
   type: "vehicle-value",
-  title: "Двери",
+  title: russianFixture("VehicleFieldWidget.sample3"),
   presentation: { vehicleField: "transport.doorsOpen" },
 } as unknown as DashboardWidget;
 it("renders boolean false as closed and zero speed as a measured value", () => {
   const { rerender } = render(<VehicleFieldWidget widget={widget} evidence={evidence} />);
-  expect(screen.getByText("Закрыты")).toBeVisible();
+  expect(screen.getByText("Closed")).toBeVisible();
   rerender(
     <VehicleFieldWidget
       widget={{ ...widget, presentation: { vehicleField: "speedKmh" } }}
@@ -80,7 +81,7 @@ it("renders recorded text and keeps absent fields unavailable", () => {
       evidence={evidence}
     />,
   );
-  expect(screen.getByRole("status")).toHaveTextContent("Текущее значение недоступно");
+  expect(screen.getByRole("status")).toHaveTextContent("Current value unavailable.");
 });
 it("never presents a stale observation as current", () => {
   render(
@@ -89,8 +90,8 @@ it("never presents a stale observation as current", () => {
       evidence={{ ...evidence, latest: { ...evidence.latest, freshness: "STALE" } }}
     />,
   );
-  expect(screen.getByRole("status")).toHaveTextContent("Текущее значение недоступно");
-  expect(screen.getByText(/Устаревшие данные/)).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("Current value unavailable.");
+  expect(screen.getByText(new RegExp("Stale data · ", ""))).toBeVisible();
 });
 it("lists observed door states in time order without filling missing observations", () => {
   const opened = {
@@ -112,9 +113,13 @@ it("lists observed door states in time order without filling missing observation
   );
   const rows = screen.getAllByRole("listitem");
   expect(rows).toHaveLength(2);
-  expect(rows[0]).toHaveTextContent("Открыты");
-  expect(rows[1]).toHaveTextContent("Закрыты");
-  expect(screen.getByText(/Между измерениями состояние неизвестно/)).toBeVisible();
+  expect(rows[0]).toHaveTextContent("Open");
+  expect(rows[1]).toHaveTextContent("Closed");
+  expect(
+    screen.getByText(
+      new RegExp("Recorded observations\\. State between measurements is unknown\\.", ""),
+    ),
+  ).toBeVisible();
   expect(screen.getByRole("status")).toHaveTextContent("1000");
 });
 
@@ -125,10 +130,10 @@ it("keeps compact stale, missing, false and zero values distinct without verbose
       evidence={{ ...evidence, latest: { ...evidence.latest, freshness: "STALE" } }}
     />,
   );
-  expect(screen.getByText("Закрыты")).toBeVisible();
-  expect(screen.getByRole("status")).toHaveTextContent("Устарело");
-  expect(screen.getByRole("status").getAttribute("title")).toContain("Последнее наблюдение:");
-  expect(screen.queryByText("Текущее значение недоступно.")).not.toBeInTheDocument();
+  expect(screen.getByText("Closed")).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("Stale");
+  expect(screen.getByRole("status").getAttribute("title")).toContain("Last observation:");
+  expect(screen.queryByText("Current value unavailable.")).not.toBeInTheDocument();
   rerender(
     <VehicleFieldWidget
       widget={{ ...widget, presentation: { vehicleField: "speedKmh", compact: true } }}
@@ -144,5 +149,5 @@ it("keeps compact stale, missing, false and zero values distinct without verbose
     />,
   );
   expect(screen.getByText("—")).toBeVisible();
-  expect(screen.getByRole("status")).toHaveTextContent("Нет данных");
+  expect(screen.getByRole("status")).toHaveTextContent("No data");
 });

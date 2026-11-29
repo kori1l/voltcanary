@@ -1,3 +1,4 @@
+import { t } from "../../../i18n";
 import {
   commandKey,
   type DashboardDefinition,
@@ -7,7 +8,13 @@ import {
 export function dashboardScreens(definition: DashboardDefinition): DashboardScreen[] {
   return definition.screens?.length
     ? definition.screens
-    : [{ id: "main", title: "Overview", widgetIds: definition.widgets.map((widget) => widget.id) }];
+    : [
+        {
+          id: "main",
+          title: t("devices.overview"),
+          widgetIds: definition.widgets.map((widget) => widget.id),
+        },
+      ];
 }
 export function screenDefinition(
   definition: DashboardDefinition,

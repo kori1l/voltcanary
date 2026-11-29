@@ -43,6 +43,7 @@ public class DeviceService {
     private final DeviceAuditService auditService;
     private final ObjectMapper objectMapper;
     private final DeviceOperationalMetrics metrics;
+    private final SourceRuntimeLifecycle sourceRuntimeLifecycle;
 
     @Transactional
     public DeviceResponse create(AuthenticatedUser user, DeviceRequest request) {
@@ -282,16 +283,20 @@ public class DeviceService {
     }
 
     private DeviceResponse transition(AuthenticatedUser user, UUID id, DeviceStatus targetStatus) {
-        Device device = findOwned(user, id);
+        Account account = accountService.lockActiveAccount(user);
+        Device device = deviceRepository.lockOwned(id, account.getId())
+            .orElseThrow(() -> new NotFoundException("Device not found"));
         if (
             device.getStatus() == DeviceStatus.DECOMMISSIONED &&
             targetStatus != DeviceStatus.DECOMMISSIONED
         ) {
             throw new IllegalArgumentException("Decommissioned devices cannot be re-enabled");
         }
+        DeviceStatus previousStatus = device.getStatus();
         device.setStatus(targetStatus);
         device.setUpdatedAt(Instant.now());
-        Device saved = deviceRepository.save(device);
+        Device saved = deviceRepository.saveAndFlush(device);
+        if (previousStatus != targetStatus) sourceRuntimeLifecycle.deviceChanged(saved);
         auditService.record(
             user,
             saved.getAccountId(),
@@ -316,6 +321,13 @@ public class DeviceService {
             throw new IllegalArgumentException(field + " is required");
         }
         return normalized;
+    }
+
+    @Transactional
+    public Device lockSourceOwner(AuthenticatedUser user, UUID id) {
+        Account account = accountService.lockActiveAccount(user);
+        return deviceRepository.lockOwned(id, account.getId())
+            .orElseThrow(() -> new NotFoundException("Device not found"));
     }
 
     private String normalizeOptional(String value) {

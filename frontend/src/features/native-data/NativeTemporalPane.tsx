@@ -1,3 +1,6 @@
+import { t } from "../../i18n";
+import i18n from "../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useState } from "react";
 import {
   nativeDataApi,
@@ -11,8 +14,12 @@ import { displayLiteral, literal } from "./nativeDocuments";
 
 const instantPattern = "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?Z";
 const reasons: Record<string, string> = {
-  ASOF_MISSING: "No matching record",
-  ASOF_AMBIGUOUS: "Multiple matching records",
+  get ASOF_MISSING() {
+    return t("features.noMatchingRecord");
+  },
+  get ASOF_AMBIGUOUS() {
+    return t("features.multipleMatchingRecords");
+  },
   ASOF_INTERVAL_UNKNOWN: "A matching record has an unknown interval",
 };
 
@@ -23,6 +30,7 @@ export function NativeTemporalPane({
   dataset: Dataset;
   shared?: SharedTableContext;
 }) {
+  const { t } = useTranslation();
   const fields = dataset.definition.fields;
   const intervals = fields.filter((field) => field.type === "INTERVAL");
   const keyFields = fields.filter((field) => field.type !== "INTERVAL" && field.type !== "POINT");
@@ -104,12 +112,12 @@ export function NativeTemporalPane({
   }
 
   return (
-    <section className="panel form-stack" aria-label="Event-time lookup">
-      <h2>Event-time lookup</h2>
+    <section className="panel form-stack" aria-label={t("features.eventTimeLookup")}>
+      <h2>{t("features.eventTimeLookup")}</h2>
       {error ? <p role="alert">{error}</p> : null}
       <fieldset disabled={busy}>
         <label>
-          Effective interval
+          {t("features.effectiveInterval")}{" "}
           <select
             value={interval}
             onChange={(event) => {
@@ -125,7 +133,7 @@ export function NativeTemporalPane({
             ))}
           </select>
         </label>
-        <p>Select up to eight fields to match.</p>
+        <p>{t("features.selectUpToEightFieldsToMatch")}</p>
         {keyFields.map((field) => (
           <label key={field.id}>
             <input
@@ -151,7 +159,7 @@ export function NativeTemporalPane({
           disabled={!interval || !keys.length}
           onClick={() => void run(true)}
         >
-          {snapshot ? "Capture a new snapshot" : "Capture snapshot"}
+          {snapshot ? t("features.captureANewSnapshot") : t("features.captureSnapshot")}
         </button>
       </fieldset>
       {snapshot ? (
@@ -163,12 +171,17 @@ export function NativeTemporalPane({
           }}
         >
           <p role="status">
-            {snapshot.rowCount} captured records · Expires{" "}
-            {new Date(snapshot.expiresAt).toLocaleString()}
+            <Trans
+              i18nKey="features.capturedRecordsExpires2"
+              values={{
+                value0: snapshot.rowCount,
+                value1: new Date(snapshot.expiresAt).toLocaleString(i18n.resolvedLanguage),
+              }}
+            />
           </p>
           <fieldset disabled={busy}>
             <label>
-              Lookup
+              {t("features.lookup")}{" "}
               <select
                 value={mode}
                 onChange={(event) => {
@@ -176,8 +189,8 @@ export function NativeTemporalPane({
                   setResult(null);
                 }}
               >
-                <option value="POINT">At an event time</option>
-                <option value="SPLIT">Across a time range</option>
+                <option value="POINT">{t("features.atAnEventTime")}</option>
+                <option value="SPLIT">{t("features.acrossATimeRange")}</option>
               </select>
             </label>
             {keyFields
@@ -193,7 +206,7 @@ export function NativeTemporalPane({
                         setValues((current) => ({ ...current, [field.id]: event.target.value }))
                       }
                     >
-                      <option value="">Select value</option>
+                      <option value="">{t("features.selectValue")}</option>
                       {(field.type === "BOOLEAN" ? ["false", "true"] : (field.values ?? [])).map(
                         (value) => (
                           <option key={value}>{value}</option>
@@ -212,36 +225,38 @@ export function NativeTemporalPane({
                 </label>
               ))}
             <label>
-              {mode === "POINT" ? "Event time (UTC)" : "Start (UTC)"}
+              {mode === "POINT" ? t("features.eventTimeUtc") : t("features.startUtc")}
               <input
                 required
                 pattern={instantPattern}
-                placeholder="2026-11-03T12:00:00Z"
+                placeholder={t("features.20261103t120000z")}
                 value={start}
                 onChange={(event) => setStart(event.target.value)}
               />
             </label>
             {mode === "SPLIT" ? (
               <label>
-                End (UTC)
+                {t("features.endUtc")}
                 <input
                   required
                   pattern={instantPattern}
-                  placeholder="2026-11-03T13:00:00Z"
+                  placeholder={t("features.20261103t130000z")}
                   value={end}
                   onChange={(event) => setEnd(event.target.value)}
                 />
               </label>
             ) : null}
             <button type="submit" className="primary-button">
-              Find records
+              {t("features.findRecords")}
             </button>
           </fieldset>
         </form>
       ) : null}
       {result ? (
         <>
-          <p role="status">Captured data version {result.version}</p>
+          <p role="status">
+            <Trans i18nKey="features.capturedDataVersion2" values={{ value0: result.version }} />
+          </p>
           {result.match ? (
             display(result.match)
           ) : (

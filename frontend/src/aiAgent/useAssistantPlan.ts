@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AgentPlan, clarifyAgentPlan, createAgentPlan, getAgentPlan } from "./aiAgentApi";
 import { inspectAssistantContext } from "./assistantContext";
@@ -9,6 +10,7 @@ export function useAssistantPlan(
   providerId?: string,
   modelId?: string,
 ) {
+  const { t } = useTranslation();
   const [plan, setPlan] = useState<AgentPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPlanning, setIsPlanning] = useState(false);
@@ -53,7 +55,7 @@ export function useAssistantPlan(
       }
     } catch (error) {
       if (current.current === signature)
-        setError(error instanceof Error ? error.message : "Planning failed");
+        setError(error instanceof Error ? error.message : t("aiAgent.planningFailed"));
     } finally {
       if (pending.current === signature) pending.current = null;
       if (current.current === signature) setIsPlanning(false);
@@ -70,7 +72,7 @@ export function useAssistantPlan(
       if (current.current === signature) setPlan(result);
     } catch (failure) {
       if (current.current === signature)
-        setError(failure instanceof Error ? failure.message : "Task recovery failed");
+        setError(failure instanceof Error ? failure.message : t("aiAgent.taskRecoveryFailed"));
     } finally {
       if (pending.current === signature) pending.current = null;
       if (current.current === signature) setIsPlanning(false);
@@ -91,7 +93,7 @@ export function useAssistantPlan(
       return true;
     } catch (failure) {
       if (current.current === signature)
-        setError(failure instanceof Error ? failure.message : "Clarification failed");
+        setError(failure instanceof Error ? failure.message : t("aiAgent.clarificationFailed"));
       return false;
     } finally {
       if (pending.current === signature) pending.current = null;

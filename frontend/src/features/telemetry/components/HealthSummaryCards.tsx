@@ -1,7 +1,10 @@
+import i18n from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { TelemetryOverviewResponse } from "../model/telemetry.types";
 import { formatMetricValue } from "../model/telemetry.utils";
 
 export function HealthSummaryCards({ overview }: { overview: TelemetryOverviewResponse }) {
+  const { t } = useTranslation();
   const problematic = overview.metrics.filter(
     (metric) => !["normal", "no_data"].includes(metric.status),
   );
@@ -14,30 +17,37 @@ export function HealthSummaryCards({ overview }: { overview: TelemetryOverviewRe
   return (
     <div className="telemetry-summary-grid">
       <article>
-        <span>Health</span>
+        <span>{t("features.health")}</span>
         <strong>{overview.health.status.replace("_", " ")}</strong>
         <p>{overview.health.reason}</p>
       </article>
       <article>
-        <span>Problem metric</span>
-        <strong>{worst ? worst.definition.name : "No data"}</strong>
-        <p>{worst ? worst.conclusion : "No telemetry samples in range."}</p>
+        <span>{t("features.problemMetric")}</span>
+        <strong>{worst ? worst.definition.name : t("devices.noData")}</strong>
+        <p>{worst ? worst.conclusion : t("features.noTelemetrySamplesInRange")}</p>
       </article>
       <article>
-        <span>Events</span>
+        <span>{t("devices.events")}</span>
         <strong>{overview.events.length}</strong>
         <p>
           {overview.events.length > 0
-            ? "Events are marked on charts and timeline."
-            : "No events in selected range."}
+            ? t("features.eventsAreMarkedOnChartsAndTimeline")
+            : t("features.noEventsInSelectedRange2")}
         </p>
       </article>
       <article>
-        <span>Latest value</span>
+        <span>{t("features.latestValue")}</span>
         <strong>
-          {worst ? formatMetricValue(worst.statistics.latest, worst.definition.unit) : "No data"}
+          {worst
+            ? formatMetricValue(worst.statistics.latest, worst.definition.unit)
+            : t("devices.noData")}
         </strong>
-        <p>{totalSamples.toLocaleString()} samples loaded.</p>
+        <p>
+          <Trans
+            i18nKey="features.samplesLoaded2"
+            values={{ value0: totalSamples.toLocaleString(i18n.resolvedLanguage) }}
+          />
+        </p>
       </article>
     </div>
   );

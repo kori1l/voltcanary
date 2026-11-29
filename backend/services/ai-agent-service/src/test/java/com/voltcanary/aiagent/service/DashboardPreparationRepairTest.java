@@ -18,6 +18,7 @@ import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -52,7 +53,10 @@ class DashboardPreparationRepairTest {
         var draft = new AgentPlan(
             UUID.randomUUID(),
             user.userId(),
-            "Назови Мой любимый трамвай",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardPreparationRepairTest.sample1"
+            ),
             "Draft",
             "Review",
             List.of(),
@@ -76,7 +80,10 @@ class DashboardPreparationRepairTest {
                                 "type",
                                 "vehicle-timeline",
                                 "title",
-                                "Двери",
+                                LanguageFixtures.text(
+                                    "ai-agent-service-ru-fixtures",
+                                    "DashboardPreparationRepairTest.sample2"
+                                ),
                                 "vehicleField",
                                 "transport.doorsOpen",
                                 "visualization",
@@ -95,7 +102,14 @@ class DashboardPreparationRepairTest {
         var server = MockRestServiceServer.bindTo(builder).build();
         server
             .expect(requestTo("http://dashboards/dashboards/composition/prepare"))
-            .andExpect(content().json("{\"name\":\"Мой любимый трамвай\"}"))
+            .andExpect(
+                content().json(
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardPreparationRepairTest.sample3"
+                    )
+                )
+            )
             .andRespond(
                 withSuccess(
                     "{\"status\":\"NEEDS_INPUT\",\"diagnostics\":[\"Incompatible field parameters\"]}",
@@ -106,7 +120,10 @@ class DashboardPreparationRepairTest {
             .expect(requestTo("http://dashboards/dashboards/composition/prepare"))
             .andRespond(
                 withSuccess(
-                    "{\"status\":\"READY\",\"digest\":\"verified\",\"definition\":{\"name\":\"Мой любимый трамвай\"},\"devices\":[]}",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardPreparationRepairTest.sample4"
+                    ),
                     MediaType.APPLICATION_JSON
                 )
             );
@@ -122,13 +139,27 @@ class DashboardPreparationRepairTest {
         var result = service.prepare(
             user,
             draft.userMessage(),
-            Map.of("clarificationAnswers", List.of("Назови Мой любимый трамвай")),
+            Map.of(
+                "clarificationAnswers",
+                List.of(
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardPreparationRepairTest.sample5"
+                    )
+                )
+            ),
             null,
             null,
             "Bearer owner"
         );
         assertThat(result.plan().actions()).hasSize(1);
-        assertThat(result.context().context()).containsEntry("name", "Мой любимый трамвай");
+        assertThat(result.context().context()).containsEntry(
+            "name",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardPreparationRepairTest.sample6"
+            )
+        );
         var captured = ArgumentCaptor.forClass(Map.class);
         verify(planner, times(2)).plan(eq(user), any(), captured.capture(), isNull(), isNull());
         assertThat(captured.getAllValues().get(1).get("compositionRepair").toString()).contains(
@@ -143,13 +174,32 @@ class DashboardPreparationRepairTest {
         var scope = new AuthorizedPlanningContext.Scope(user.userId(), UUID.randomUUID());
         var input = Map.<String, Object>of(
             "name",
-            "Мой любимый трамвай",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardPreparationRepairTest.sample7"
+            ),
             "originalDashboardRequest",
-            "Создай дашборд трамвая",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardPreparationRepairTest.sample8"
+            ),
             "clarificationAnswers",
-            List.of("Перемести карточки вверх и сделай график дверей"),
+            List.of(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardPreparationRepairTest.sample9"
+                )
+            ),
             "previousDashboardIntent",
-            Map.of("name", "Мой любимый трамвай", "widgets", List.of(Map.of("key", "map")))
+            Map.of(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardPreparationRepairTest.sample10"
+                ),
+                "widgets",
+                List.of(Map.of("key", "map"))
+            )
         );
         var contexts = mock(AuthorizedPlanningContext.class);
         when(contexts.prepare(eq(user), eq("Bearer owner"), any(), any())).thenAnswer(call ->
@@ -203,10 +253,23 @@ class DashboardPreparationRepairTest {
         ).remember(result.context(), result.plan(), input, 2, UUID.randomUUID(), List.of());
         var state = (Map<?, ?>) remembered.context().get("_clarification");
         var values = (Map<?, ?>) state.get("input");
-        assertThat(values.get("name")).isEqualTo("Мой любимый трамвай");
-        assertThat(values.get("pendingDashboardChange")).isEqualTo(
-            "Перемести карточки вверх и сделай график дверей"
+        assertThat(values.get("name")).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardPreparationRepairTest.sample11"
+            )
         );
-        assertThat(values.get("originalDashboardRequest")).isEqualTo("Создай дашборд трамвая");
+        assertThat(values.get("pendingDashboardChange")).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardPreparationRepairTest.sample12"
+            )
+        );
+        assertThat(values.get("originalDashboardRequest")).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardPreparationRepairTest.sample13"
+            )
+        );
     }
 }

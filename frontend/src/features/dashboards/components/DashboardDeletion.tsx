@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Dialog } from "../../../components/Dialog";
@@ -16,6 +17,7 @@ export function DashboardDeletion({
   disabled?: boolean;
   onDeleted?: () => void;
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false),
     [etag, setEtag] = useState<string | null>(null);
@@ -43,11 +45,11 @@ export function DashboardDeletion({
       const view = await getDashboard(id);
       if (request !== generation.current || identity !== sessionIdentityRevision()) return;
       if (!view.permissions.includes("delete"))
-        throw new Error("Удаление доступно только владельцу дашборда.");
+        throw new Error(t("features.onlyTheDashboardOwnerCanDeleteIt"));
       setEtag(view.draftEtag);
     } catch (error) {
       if (request === generation.current && identity === sessionIdentityRevision())
-        setError(error instanceof Error ? error.message : "Не удалось подготовить удаление.");
+        setError(error instanceof Error ? error.message : t("features.unableToPrepareDeletion"));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -70,7 +72,7 @@ export function DashboardDeletion({
       navigate("/dashboards");
     } catch (error) {
       if (request === generation.current && identity === sessionIdentityRevision()) {
-        setError(error instanceof Error ? error.message : "Не удалось удалить дашборд.");
+        setError(error instanceof Error ? error.message : t("features.unableToDeleteDashboard"));
         setEtag(null);
       }
     } finally {
@@ -81,18 +83,18 @@ export function DashboardDeletion({
 
   return (
     <section className="dashboard-settings-section">
-      <h3>Удаление</h3>
+      <h3>{t("features.deletion")}</h3>
       <button
         type="button"
         className="danger-button"
         disabled={disabled || busy}
         onClick={() => void prepare()}
       >
-        Удалить дашборд
+        {t("features.deleteDashboard")}
       </button>
       {open ? (
         <Dialog
-          title="Удалить дашборд?"
+          title={t("features.deleteDashboard2")}
           busy={busy}
           onClose={() => {
             generation.current++;
@@ -101,11 +103,13 @@ export function DashboardDeletion({
           }}
         >
           <p>
-            Дашборд «{name}» исчезнет из списка и станет недоступен всем пользователям. Восстановить
-            его через интерфейс нельзя. Устройства и телеметрия сохранятся.
+            <Trans
+              i18nKey="features.dashboardWillDisappearFromTheListAndBecomeUnavailable"
+              values={{ value0: name }}
+            />
           </p>
           {error ? <p role="alert">{error}</p> : null}
-          {busy && !etag ? <p role="status">Подготовка удаления…</p> : null}
+          {busy && !etag ? <p role="status">{t("features.preparingDeletion")}</p> : null}
           <div className="action-row">
             <button
               type="button"
@@ -113,7 +117,7 @@ export function DashboardDeletion({
               disabled={disabled || busy || !etag}
               onClick={() => void remove()}
             >
-              Подтвердить удаление
+              {t("features.confirmDeletion")}
             </button>
             {error ? (
               <button
@@ -122,7 +126,7 @@ export function DashboardDeletion({
                 disabled={busy || disabled}
                 onClick={() => void prepare()}
               >
-                Обновить перед повтором
+                {t("features.refreshBeforeRetry")}
               </button>
             ) : null}
             <button
@@ -135,7 +139,7 @@ export function DashboardDeletion({
                 setEtag(null);
               }}
             >
-              Отмена
+              {t("devices.cancel")}
             </button>
           </div>
         </Dialog>

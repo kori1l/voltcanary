@@ -3,10 +3,10 @@ package com.voltcanary.dashboard.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
+import com.voltcanary.dashboard.contract.QueryTypes.Scope;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
-import com.voltcanary.dashboard.query.QueryTypes.Scope;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -311,7 +311,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
                         ((com.fasterxml.jackson.databind.node.ObjectNode) current).set(
                             "uptimeComparison",
                             mapper.valueToTree(
-                                com.voltcanary.dashboard.query.QueryTypes.Comparison.of(
+                                com.voltcanary.dashboard.contract.QueryTypes.Comparison.of(
                                     comparable
                                         ? current.path("uptime").path("uptimeRatio").asDouble()
                                         : null,
@@ -327,7 +327,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
                         ((com.fasterxml.jackson.databind.node.ObjectNode) current).set(
                             "cycleComparison",
                             mapper.valueToTree(
-                                com.voltcanary.dashboard.query.QueryTypes.Comparison.of(
+                                com.voltcanary.dashboard.contract.QueryTypes.Comparison.of(
                                     cycles ? current.path("energyPerCycleKWh").asDouble() : null,
                                     cycles ? previous.path("energyPerCycleKWh").asDouble() : null
                                 )

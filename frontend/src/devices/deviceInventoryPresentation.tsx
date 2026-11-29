@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+import i18n from "../i18n";
 import { Location } from "./devicesApi";
 export function DeviceIcon({ type }: { type: string }) {
   const normalizedType = type.toUpperCase();
@@ -121,8 +123,8 @@ export function formatEnum(value: string) {
 
 export function formatNumber(value: number) {
   return Number.isInteger(value)
-    ? value.toLocaleString()
-    : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    ? value.toLocaleString(i18n.resolvedLanguage)
+    : value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 2 });
 }
 
 export function formatRelativeTime(value: string) {
@@ -132,11 +134,11 @@ export function formatRelativeTime(value: string) {
     return "just now";
   }
   if (diffMinutes < 60) {
-    return `${diffMinutes} min ago`;
+    return t("devices.valueMinAgo", { value0: diffMinutes });
   }
   const diffHours = Math.round(diffMinutes / 60);
   if (diffHours < 24) {
-    return `${diffHours} hr ago`;
+    return t("devices.valueHrAgo", { value0: diffHours });
   }
   return new Date(value).toLocaleString([], {
     month: "short",
@@ -175,7 +177,7 @@ export function parseMetadata(value: string) {
     /password|token|secret|credential/i.test(key),
   );
   if (secretKey) {
-    throw new Error(`Metadata must not contain secret key: ${secretKey}`);
+    throw new Error(t("devices.metadataMustNotContainSecretKeyValue", { value0: secretKey }));
   }
   return parsed;
 }

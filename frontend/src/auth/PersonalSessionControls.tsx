@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { clearTokens } from "../api/client";
@@ -5,16 +6,16 @@ import { logoutAll } from "./authApi";
 import { useActionConfirmation } from "../components/useActionConfirmation";
 
 export function PersonalSessionControls() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const confirmation = useActionConfirmation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function signOut() {
     const accepted = await confirmation.confirm({
-      title: "Sign out all refresh sessions",
-      object: "Your account",
-      impact:
-        "All of your refresh sessions will be revoked and this browser will sign out. Existing access tokens expire according to their lifetime.",
+      title: t("auth.signOutAllRefreshSessions"),
+      object: t("auth.yourAccount"),
+      impact: t("auth.allOfYourRefreshSessionsWillBeRevokedAnd"),
     });
     if (accepted === null) return;
     setBusy(true);
@@ -24,7 +25,7 @@ export function PersonalSessionControls() {
       clearTokens();
       navigate("/login", { replace: true });
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Could not sign out sessions");
+      setError(error instanceof Error ? error.message : t("auth.couldNotSignOutSessions"));
     } finally {
       setBusy(false);
     }
@@ -32,15 +33,15 @@ export function PersonalSessionControls() {
   return (
     <div className="personal-sessions">
       {confirmation.dialog}
-      <h3>Sessions</h3>
-      <p>Revoke all refresh sessions belonging to your account.</p>
+      <h3>{t("auth.sessions")}</h3>
+      <p>{t("auth.revokeAllRefreshSessionsBelongingToYourAccount")}</p>
       {error ? (
         <p className="error-message" role="alert">
           {error}
         </p>
       ) : null}
       <button type="button" className="ghost-button" onClick={() => void signOut()} disabled={busy}>
-        {busy ? "Signing out…" : "Sign out all sessions"}
+        {busy ? t("auth.signingOut") : t("auth.signOutAllSessions")}
       </button>
     </div>
   );

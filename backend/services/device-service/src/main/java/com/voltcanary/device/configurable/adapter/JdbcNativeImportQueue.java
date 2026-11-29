@@ -1,0 +1,52 @@
+package com.voltcanary.device.configurable.adapter;
+
+import com.voltcanary.device.configurable.port.NativeImportQueue;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+@Component
+@RequiredArgsConstructor
+public class JdbcNativeImportQueue implements NativeImportQueue {
+
+    private final JdbcTemplate jdbc;
+
+    public List<Pending> pending(Instant now) {
+        return jdbc.query(
+            """
+            SELECT job_id,account_id,actor_id,revision FROM (
+                SELECT job_id,account_id,actor_id,revision,updated_at,
+                    ROW_NUMBER() OVER (PARTITION BY account_id ORDER BY updated_at,job_id) AS account_rank
+                FROM cfg_import_progress WHERE status='RUNNING'
+                  AND (worker_retry_after IS NULL OR worker_retry_after<=?)
+            ) pending WHERE account_rank=1 ORDER BY updated_at,job_id LIMIT 20
+            """,
+            (row, number) ->
+                new Pending(
+                    row.getObject("job_id", UUID.class),
+                    row.getObject("account_id", UUID.class),
+                    row.getObject("actor_id", UUID.class),
+                    row.getLong("revision")
+                ),
+            now.atOffset(ZoneOffset.UTC)
+        );
+    }
+
+    public void defer(Pending job, Instant retryAfter) {
+        jdbc.update(
+            """
+            UPDATE cfg_import_progress SET worker_retry_after=?
+            WHERE job_id=? AND account_id=? AND actor_id=? AND revision=? AND status='RUNNING'
+            """,
+            retryAfter.atOffset(ZoneOffset.UTC),
+            job.id(),
+            job.account(),
+            job.actor(),
+            job.revision()
+        );
+    }
+}

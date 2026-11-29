@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, sessionIdentityRevision } from "../../../api/client";
@@ -13,6 +14,7 @@ import {
 } from "../model/energyMetersApi";
 
 export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
+  const { t } = useTranslation();
   const [history, setHistory] = useState<EnergyMeterDefinition[]>([]),
     [sources, setSources] = useState<DataSource[]>([]);
   const [source, setSource] = useState(""),
@@ -68,7 +70,7 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
       })
       .catch((error) => {
         if (!controller.signal.aborted)
-          setError(error instanceof Error ? error.message : "Meter metadata unavailable");
+          setError(error instanceof Error ? error.message : t("features.meterMetadataUnavailable"));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -87,8 +89,9 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
       const shared = sharedDevice ? (await getEnergyMeter(sharedDevice)).slice(-1)[0] : null;
       const parent = parentDevice ? (await getEnergyMeter(parentDevice)).slice(-1)[0] : null;
       if (identity !== sessionIdentityRevision() || activeDevice.current !== expected) return;
-      if (sharedDevice && !shared) throw new Error("Configure the shared physical meter first.");
-      if (parentDevice && !parent) throw new Error("Configure the upstream meter first.");
+      if (sharedDevice && !shared)
+        throw new Error(t("features.configureTheSharedPhysicalMeterFirst"));
+      if (parentDevice && !parent) throw new Error(t("features.configureTheUpstreamMeterFirst"));
       const events = [
         ...(replace || (shared && shared.physicalMeterId !== latest?.physicalMeterId)
           ? []
@@ -125,16 +128,18 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
       setReplace(false);
       setFromNow(true);
       setMessage(
-        `Meter revision ${saved.revision} saved. Apply the widget configuration and refresh its evidence.`,
+        t("features.meterRevisionValueSavedApplyTheWidgetConfigurationAnd", {
+          value0: saved.revision,
+        }),
       );
     } catch (error) {
       if (identity === sessionIdentityRevision() && activeDevice.current === expected)
         setError(
           error instanceof ApiError && error.status === 0
-            ? "The save may have reached the server. Reload meter metadata before retrying."
+            ? t("features.theSaveMayHaveReachedTheServerReloadMeter")
             : error instanceof Error
               ? error.message
-              : "Meter save failed",
+              : t("features.meterSaveFailed"),
         );
     } finally {
       lock.current = false;
@@ -143,63 +148,67 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
   }
   return (
     <details className="dashboard-editor-settings">
-      <summary>Physical meter and calculation</summary>
-      <p>
-        Choose the physical meter behind this equipment. Its saved calculation applies to energy
-        widgets; measurements and maintenance records are preserved.
-      </p>
+      <summary>{t("features.physicalMeterAndCalculation")}</summary>
+      <p>{t("features.chooseThePhysicalMeterBehindThisEquipmentItsSavedCalculation")}</p>
       {loading ? (
-        <p role="status">Loading owned meter and source choices…</p>
+        <p role="status">{t("features.loadingOwnedMeterAndSourceChoices")}</p>
       ) : (
         <fieldset disabled={busy}>
           {latest ? (
             <p>
-              Saved revision {latest.revision} ·{" "}
-              {latest.authoritativeMethod === "COUNTER_DELTA"
-                ? "Cumulative counter"
-                : "Power integration estimate"}{" "}
-              · maximum gap {latest.maxGapSeconds}s
+              <Trans
+                i18nKey="features.savedRevisionMaximumGapS"
+                values={{
+                  value0: latest.revision,
+                  value1:
+                    latest.authoritativeMethod === "COUNTER_DELTA"
+                      ? t("features.cumulativeCounter")
+                      : t("features.powerIntegrationEstimate"),
+                  value2: latest.maxGapSeconds,
+                }}
+              />
             </p>
           ) : (
-            <p>
-              No physical meter is registered. Consumption is unavailable until this equipment is
-              configured.
-            </p>
+            <p>{t("features.noPhysicalMeterIsRegisteredConsumptionIsUnavailableUntilThis")}</p>
           )}
           <label>
-            Recorded source
+            {t("features.recordedSource")}{" "}
             <select value={source} onChange={(event) => setSource(event.target.value)}>
-              <option value="">Choose a registered source</option>
+              <option value="">{t("features.chooseARegisteredSource")}</option>
               {sources.map((option) => (
                 <option key={option.id} value={option.id}>
                   {option.externalId} · {option.protocol}
                 </option>
               ))}
               {source && !sources.some((option) => option.id === source) ? (
-                <option value={source}>Previously recorded source</option>
+                <option value={source}>{t("features.previouslyRecordedSource")}</option>
               ) : null}
             </select>
           </label>
           {!sources.length ? (
             <p>
-              Add an equipment source in <Link to={`/devices/${deviceId}`}>device settings</Link>{" "}
-              before configuring metering.
+              <Trans
+                i18nKey="features.addAnEquipmentSourceInDeviceSettingsBeforeConfiguring"
+                components={{ part0: <Link to={`/devices/${deviceId}`} /> }}
+              />
             </p>
           ) : null}
           <label>
-            Energy calculation
+            {t("features.energyCalculation")}{" "}
             <select
               value={method}
               onChange={(event) =>
                 setMethod(event.target.value as EnergyMeterRequest["authoritativeMethod"])
               }
             >
-              <option value="COUNTER_DELTA">Cumulative counter difference (Wh / kWh)</option>
-              <option value="POWER_INTEGRAL">Power over time (W / kW), estimate</option>
+              <option value="COUNTER_DELTA">
+                {t("features.cumulativeCounterDifferenceWhKwh")}
+              </option>
+              <option value="POWER_INTEGRAL">{t("features.powerOverTimeWKwEstimate")}</option>
             </select>
           </label>
           <label>
-            Maximum accepted gap (seconds)
+            {t("features.maximumAcceptedGapSeconds")}
             <input
               type="number"
               min={1}
@@ -214,12 +223,12 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
               type="checkbox"
               checked={fromNow}
               onChange={(event) => setFromNow(event.target.checked)}
-            />
-            Apply this revision from now (UTC)
+            />{" "}
+            {t("features.applyThisRevisionFromNowUtc")}
           </label>
           {!fromNow ? (
             <label>
-              Effective from (UTC)
+              {t("features.effectiveFromUtc")}
               <input
                 type="datetime-local"
                 required
@@ -228,45 +237,39 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
               />
             </label>
           ) : (
-            <p>The new epoch starts at this save. Earlier measurement epochs are preserved.</p>
+            <p>{t("features.theNewEpochStartsAtThisSaveEarlierMeasurementEpochs")}</p>
           )}
-          <p>
-            Longer gaps are excluded. Boundary interpolation is declared; partial coverage never
-            becomes a complete period.
-          </p>
+          <p>{t("features.longerGapsAreExcludedBoundaryInterpolationIsDeclaredPartialCoverage")}</p>
           {latest ? (
             <label>
               <input
                 type="checkbox"
                 checked={replace}
                 onChange={(event) => setReplace(event.target.checked)}
-              />
-              The physical meter has been replaced
+              />{" "}
+              {t("features.thePhysicalMeterHasBeenReplaced")}
             </label>
           ) : null}
           <EntitySelector
-            label="Same physical meter as equipment (optional)"
+            label={t("features.samePhysicalMeterAsEquipmentOptional")}
             options={[]}
             loadOptions={dashboardDeviceOptions}
             value={sharedDevice}
             onChange={setSharedDevice}
           />
           <EntitySelector
-            label="Upstream meter equipment (optional)"
+            label={t("features.upstreamMeterEquipmentOptional")}
             options={[]}
             loadOptions={dashboardDeviceOptions}
             value={parentDevice}
             onChange={setParentDevice}
           />
-          <p>
-            Reuse identity for the same physical meter. Declare upstream relationships so selecting
-            parent and submeter together is rejected.
-          </p>
+          <p>{t("features.reuseIdentityForTheSamePhysicalMeterDeclareUpstreamRelationships")}</p>
           {method === "COUNTER_DELTA" ? (
             <details>
-              <summary>Record a counter reset or rollover</summary>
+              <summary>{t("features.recordACounterResetOrRollover")}</summary>
               <label>
-                Event time (UTC)
+                {t("features.eventTimeUtc")}
                 <input
                   type="datetime-local"
                   value={resetAt}
@@ -274,18 +277,18 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
                 />
               </label>
               <label>
-                Counter event
+                {t("features.counterEvent")}{" "}
                 <select
                   value={resetKind}
                   onChange={(event) => setResetKind(event.target.value as typeof resetKind)}
                 >
-                  <option value="RESET">Reset / unknown discontinuity</option>
-                  <option value="ROLLOVER">Known rollover</option>
+                  <option value="RESET">{t("features.resetUnknownDiscontinuity")}</option>
+                  <option value="ROLLOVER">{t("features.knownRollover")}</option>
                 </select>
               </label>
               {resetKind === "ROLLOVER" ? (
                 <label>
-                  Rollover modulus (Wh)
+                  {t("features.rolloverModulusWh")}
                   <input
                     type="number"
                     min={0.000001}
@@ -294,10 +297,7 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
                   />
                 </label>
               ) : null}
-              <p>
-                A reset interval is excluded; only an explicit rollover modulus can recover its
-                delta.
-              </p>
+              <p>{t("features.aResetIntervalIsExcludedOnlyAnExplicitRolloverModulus")}</p>
             </details>
           ) : null}
           <button
@@ -313,7 +313,7 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
             }
             onClick={() => void save()}
           >
-            {busy ? "Saving meter…" : "Save meter revision"}
+            {busy ? t("features.savingMeter") : t("features.saveMeterRevision")}
           </button>
         </fieldset>
       )}
@@ -325,7 +325,7 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
         disabled={busy}
         onClick={() => setReload((value) => value + 1)}
       >
-        Reload meter metadata
+        {t("features.reloadMeterMetadata")}
       </button>
     </details>
   );

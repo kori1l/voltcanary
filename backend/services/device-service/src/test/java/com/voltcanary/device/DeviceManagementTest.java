@@ -445,7 +445,9 @@ class DeviceManagementTest extends SignedUserTest {
         assertThat(
             dataSourceRepository.findById(source.id()).orElseThrow().getIngestionTokenHash()
         ).isNull();
-        verify(runtimeEvents).publish(
+        // Credential revocation and device decommission each publish their new revision;
+        // replaying the deletion request must not publish either transition again.
+        verify(runtimeEvents, org.mockito.Mockito.times(2)).publish(
             any(UUID.class),
             org.mockito.ArgumentMatchers.argThat(
                 value ->

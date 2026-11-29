@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+import i18n from "../i18n";
 import { withSessionRefreshLock } from "./sessionRefreshLock";
 import { RequestDeadlineError, withRequestDeadline } from "./requestDeadline";
 
@@ -67,13 +69,13 @@ export function sanitizeApiMessage(message: string) {
       message.trim(),
     )
   )
-    return "Recovery or session code expired or invalid. Request a new code or sign in again.";
+    return t("api.recoveryOrSessionCodeExpiredOrInvalidRequestA");
   if (
     /bearer\s|password|secret|api.?key|token[\s:=]|credential|authorization|telegram\.org|webhook/i.test(
       message,
     )
   )
-    return "The request could not be completed. Review the configuration and permissions.";
+    return t("api.theRequestCouldNotBeCompletedReviewTheConfiguration");
   return message.replace(/https?:\/\/[^\s)]+/gi, "[service address omitted]").slice(0, 500);
 }
 
@@ -139,9 +141,9 @@ export async function prepareAiSession() {
   if (typeof expiry !== "number" || expiry * 1000 > Date.now() + 300_000) return;
   const identity = sessionIdentityRevision();
   if (!getSessionId() || !(await refreshAccessToken()))
-    throw new ApiError("Renew your session before preparing this request.", 401);
+    throw new ApiError(t("api.renewYourSessionBeforePreparingThisRequest"), 401);
   if (identity !== sessionIdentityRevision())
-    throw new ApiError("Authentication scope changed. Retry in the current session.", 401);
+    throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
 }
 
 export async function apiRequest<TResponse>(
@@ -192,6 +194,9 @@ async function performRequestWithAuth<TResponse>(
   const token = getAccessToken();
   const requestIdentity = sessionIdentityRevision();
   const headers = new Headers(options.headers);
+  if (!headers.has("Accept-Language")) {
+    headers.set("Accept-Language", i18n.resolvedLanguage ?? "en");
+  }
   if (
     options.body !== undefined &&
     !(options.body instanceof FormData) &&
@@ -208,14 +213,11 @@ async function performRequestWithAuth<TResponse>(
     response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
   } catch {
     if (options.signal?.aborted) throw new DOMException("Obsolete read", "AbortError");
-    throw new ApiError(
-      "The server response was not received. Check your connection and refresh current records.",
-      0,
-    );
+    throw new ApiError(t("api.theServerResponseWasNotReceivedCheckYourConnectionAnd"), 0);
   }
   if (options.signal?.aborted) throw new DOMException("Obsolete read", "AbortError");
   if (requestIdentity !== sessionIdentityRevision())
-    throw new ApiError("Authentication scope changed. Retry in the current session.", 401);
+    throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
 
   if (
     response.status === 401 &&
@@ -225,12 +227,12 @@ async function performRequestWithAuth<TResponse>(
     !path.startsWith("/auth/refresh")
   ) {
     if (requestIdentity !== sessionIdentityRevision())
-      throw new ApiError("Authentication scope changed. Retry in the current session.", 401);
+      throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
     if (token && getAccessToken() && token !== getAccessToken())
       return requestWithAuth<TResponse>(path, options, false, responseType);
     const refreshed = await refreshAccessToken();
     if (requestIdentity !== sessionIdentityRevision())
-      throw new ApiError("Authentication scope changed. Retry in the current session.", 401);
+      throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
     if (refreshed) {
       return requestWithAuth<TResponse>(path, options, false, responseType);
     }
@@ -262,7 +264,7 @@ async function performRequestWithAuth<TResponse>(
         : undefined;
     const message = await errorMessage(response);
     if (requestIdentity !== sessionIdentityRevision())
-      throw new ApiError("Authentication scope changed. Retry in the current session.", 401);
+      throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
     throw new ApiError(message, response.status, code, fields);
   }
 
@@ -271,12 +273,12 @@ async function performRequestWithAuth<TResponse>(
   if (responseType === "text") {
     const body = await response.text();
     if (requestIdentity !== sessionIdentityRevision())
-      throw new ApiError("Authentication scope changed. Retry in the current session.", 401);
+      throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
     return body as TResponse;
   }
   const body = (await response.json()) as TResponse;
   if (requestIdentity !== sessionIdentityRevision())
-    throw new ApiError("Authentication scope changed. Retry in the current session.", 401);
+    throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
   return body;
 }
 
@@ -314,7 +316,7 @@ async function refreshAccessToken() {
           },
         );
       } catch {
-        throw new ApiError("Session refresh unavailable. Retry when the connection recovers.", 503);
+        throw new ApiError(t("api.sessionRefreshUnavailableRetryWhenTheConnectionRecovers"), 503);
       }
 
       if (epoch !== authEpoch || refreshIdentity !== sessionIdentityRevision())
@@ -326,7 +328,7 @@ async function refreshAccessToken() {
           return false;
         }
         throw new ApiError(
-          "Session refresh unavailable. Retry when the service recovers.",
+          t("api.sessionRefreshUnavailableRetryWhenTheServiceRecovers"),
           response.status,
         );
       }
@@ -336,13 +338,13 @@ async function refreshAccessToken() {
         sessionId: string;
       } | null;
       if (!tokens || typeof tokens !== "object")
-        throw new ApiError("Session refresh returned an invalid response.", 503);
+        throw new ApiError(t("api.sessionRefreshReturnedAnInvalidResponse"), 503);
       if (
         typeof tokens.accessToken !== "string" ||
         !tokens.accessToken.trim() ||
         tokens.sessionId !== sessionId
       )
-        throw new ApiError("Session refresh returned an invalid response.", 503);
+        throw new ApiError(t("api.sessionRefreshReturnedAnInvalidResponse"), 503);
       if (epoch !== authEpoch || refreshIdentity !== sessionIdentityRevision())
         return Boolean(getAccessToken());
       writeAccessToken(tokens.accessToken);
@@ -353,7 +355,7 @@ async function refreshAccessToken() {
   }).catch((failure: unknown) => {
     if (failure instanceof ApiError) throw failure;
     throw new ApiError(
-      "Session refresh coordination unavailable. Retry when the connection recovers.",
+      t("api.sessionRefreshCoordinationUnavailableRetryWhenTheConnectionRecovers"),
       503,
     );
   });
@@ -369,13 +371,16 @@ async function refreshAccessToken() {
 async function errorMessage(response: Response) {
   const body = await response.text();
   if (!body) {
-    return `API request failed: ${response.status} ${response.statusText}`;
+    return t("api.apiRequestFailedValueValue", {
+      value0: response.status,
+      value1: response.statusText,
+    });
   }
 
   try {
     const value: unknown = JSON.parse(body);
     if (!value || typeof value !== "object" || Array.isArray(value))
-      throw new Error("Invalid error response");
+      throw new Error(t("api.invalidErrorResponse"));
     const raw = value as Record<string, unknown>;
     const parsed = {
       message: typeof raw.message === "string" ? raw.message : undefined,
@@ -408,16 +413,18 @@ async function errorMessage(response: Response) {
       return parsed.code;
     }
     if (parsed.error) {
-      return parsed.path ? `${parsed.error} for ${parsed.path}` : parsed.error;
+      return parsed.path
+        ? t("api.valueForValue", { value0: parsed.error, value1: parsed.path })
+        : parsed.error;
     }
     if (parsed.status) {
       return parsed.path
-        ? `API request failed: ${parsed.status} for ${parsed.path}`
-        : `API request failed: ${parsed.status}`;
+        ? t("api.apiRequestFailedValueForValue", { value0: parsed.status, value1: parsed.path })
+        : t("api.apiRequestFailedValue", { value0: parsed.status });
     }
-    return `API request failed: ${response.status}. Review the current resource and configuration.`;
+    return t("api.apiRequestFailedValueReviewTheCurrentResourceAnd", { value0: response.status });
   } catch {
-    return `API request failed: ${response.status}. Review the current resource and configuration.`;
+    return t("api.apiRequestFailedValueReviewTheCurrentResourceAnd", { value0: response.status });
   }
 }
 

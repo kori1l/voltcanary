@@ -3,6 +3,7 @@ package com.voltcanary.dashboard.templates;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.i18n.DashboardMessages;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
 import java.util.ArrayList;
@@ -91,7 +92,7 @@ public class DashboardTemplatePreparation {
         }
         if (!template.available() || template.version() != request.version()) return question(
             template,
-            "Версия шаблона изменилась или недоступна. Подготовьте новый план."
+            DashboardMessages.THE_TEMPLATE_VERSION_CHANGED_OR_IS_UNAVAILABLE_PREPARE_A.text()
         );
         var panels = new DashboardTemplateLayout().select(template, request.panelLayout());
         String period = request.period() == null ? template.period() : request.period();
@@ -104,7 +105,7 @@ public class DashboardTemplatePreparation {
                 "LAST_30_DAYS"
             ).contains(period)
         ) {
-            return question(template, "Выберите поддерживаемый относительный период.");
+            return question(template, DashboardMessages.SELECT_A_SUPPORTED_RELATIVE_PERIOD.text());
         }
         // Check the complete selection before fetching/disclosing any resource labels.
         for (UUID id : request.deviceIds())
@@ -122,7 +123,7 @@ public class DashboardTemplatePreparation {
             devices.stream().anyMatch(device -> !device.type().equals("FRIDGE"))
         ) {
             issues.add(
-                "Шаблон Refrigeration требует холодильники. Выберите совместимые устройства."
+                DashboardMessages.THE_REFRIGERATION_TEMPLATE_REQUIRES_FRIDGES_SELECT_COMPATIBLE_DEVICES.text()
             );
         }
         if (
@@ -138,7 +139,7 @@ public class DashboardTemplatePreparation {
                 )
         ) {
             issues.add(
-                "Для этого шаблона подтвердите физические счётчики, тарифы или производственные периоды в обычном редакторе."
+                DashboardMessages.FOR_THIS_TEMPLATE_CONFIRM_PHYSICAL_METERS_TARIFFS_OR_PRODUCTION.text()
             );
         }
         Set<String> expectedMetrics = panels
@@ -148,16 +149,14 @@ public class DashboardTemplatePreparation {
             .collect(java.util.stream.Collectors.toSet());
         if (
             request.metricKeys() != null && !expectedMetrics.containsAll(request.metricKeys())
-        ) issues.add(
-            "Метрика не входит в выбранный шаблон. Выберите другой шаблон или настройте виджеты в редакторе."
-        );
+        ) issues.add(DashboardMessages.THE_METRIC_DOES_NOT_BELONG_TO_THE_SELECTED_TEMPLATE.text());
         if (
             request.panelLayout() != null &&
             request.metricKeys() != null &&
             !request.metricKeys().isEmpty() &&
             !request.metricKeys().containsAll(expectedMetrics)
         ) issues.add(
-            "Выбранные панели и список метрик расходятся. Уточните состав панелей; панели не удаляются автоматически."
+            DashboardMessages.SELECTED_PANELS_AND_METRICS_DIFFER_SPECIFY_THE_PANELS_PANELS.text()
         );
         var sources = devices
             .stream()
@@ -172,7 +171,7 @@ public class DashboardTemplatePreparation {
             devices.stream().anyMatch(device -> device.sources().size() != 1)
         ) {
             issues.add(
-                "Для стандартных измерительных панелей выберите оборудование с одним однозначным зарегистрированным источником; source-bound переменные настраиваются в обычном редакторе."
+                DashboardMessages.FOR_STANDARD_MEASUREMENT_PANELS_SELECT_EQUIPMENT_WITH_ONE_UNAMBIGUOUS.text()
             );
         }
         for (var panel : panels) {
@@ -199,11 +198,11 @@ public class DashboardTemplatePreparation {
                 ) {
                     issues.add(
                         device.name() +
-                            ": недоступна метрика " +
+                            DashboardMessages.UNAVAILABLE_METRIC.text() +
                             panel.metric() +
                             " (" +
                             panel.unit() +
-                            "). Выберите совместимое оборудование."
+                            DashboardMessages.SELECT_COMPATIBLE_EQUIPMENT.text()
                     );
                 }
         }
@@ -247,7 +246,7 @@ public class DashboardTemplatePreparation {
             assembler.digest(definition),
             definition,
             List.of(
-                "Личный черновик. Публикация, доступы и дашборд по умолчанию не изменяются. Отсутствующие наблюдения отображаются как no data."
+                DashboardMessages.PRIVATE_DRAFT_PUBLICATION_PERMISSIONS_AND_THE_DEFAULT_DASHBOARD_WILL.text()
             ),
             labels
         );

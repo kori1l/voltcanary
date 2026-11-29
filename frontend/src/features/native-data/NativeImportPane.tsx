@@ -1,3 +1,7 @@
+import { t } from "../../i18n";
+
+import i18n from "../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { nativeDataApi, target, type Dataset, type ImportReview } from "./nativeDataApi";
@@ -11,23 +15,45 @@ import { NativeImportReviewMapping } from "./NativeImportReviewMapping";
 import { NativeImportReceipts } from "./NativeImportReceipts";
 
 const modes = {
-  ATOMIC_INSERT: "Insert new rows",
-  ATOMIC_UPSERT: "Insert or update in one transaction",
-  CHUNKED_UPSERT: "Insert or update in batches",
-  STAGED_REPLACE: "Replace all rows",
+  get ATOMIC_INSERT() {
+    return t("features.insertNewRows");
+  },
+  get ATOMIC_UPSERT() {
+    return t("features.insertOrUpdateInOneTransaction");
+  },
+  get CHUNKED_UPSERT() {
+    return t("features.insertOrUpdateInBatches");
+  },
+  get STAGED_REPLACE() {
+    return t("features.replaceAllRows");
+  },
 };
 type ImportMode = keyof typeof modes;
 type ImportCapabilities = Awaited<ReturnType<typeof nativeDataApi.importCapabilities>>;
 const formats: Record<ImportFormat, string> = { CSV: ".csv", JSONL: ".jsonl,.ndjson" };
 const manifestMaxRowBytes = 1_048_576;
 const statusLabels: Record<string, string> = {
-  PREPARED: "Ready for confirmation",
-  RUNNING: "Import in progress",
-  SUCCEEDED: "Import complete",
-  PARTIAL: "Import partially complete",
-  FAILED: "Import failed",
-  CANCELLED: "Import cancelled",
-  REJECTED: "Validation failed",
+  get PREPARED() {
+    return t("features.readyForConfirmation");
+  },
+  get RUNNING() {
+    return t("features.importInProgress");
+  },
+  get SUCCEEDED() {
+    return t("features.importComplete");
+  },
+  get PARTIAL() {
+    return t("features.importPartiallyComplete");
+  },
+  get FAILED() {
+    return t("features.importFailed");
+  },
+  get CANCELLED() {
+    return t("features.importCancelled");
+  },
+  get REJECTED() {
+    return t("features.validationFailed");
+  },
 };
 
 export function NativeImportPane({
@@ -37,6 +63,7 @@ export function NativeImportPane({
   dataset: Dataset;
   onChanged: () => void;
 }) {
+  const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const reviewId = params.get("importReview");
   const [file, setFile] = useState<File | null>(null);
@@ -125,11 +152,15 @@ export function NativeImportPane({
         !columns.length ||
         columns.some((column) => !column || typeof column.sourceColumn !== "string")
       ) {
-        throw new Error("Enter an array of column mappings with source column names.");
+        throw new Error(t("features.enterAnArrayOfColumnMappingsWithSourceColumnNames"));
       }
       const maxBytes = capabilities.maxSourceBytes;
       if (file.size > maxBytes)
-        throw new Error(`The file exceeds the ${maxBytes.toLocaleString()} byte limit.`);
+        throw new Error(
+          t("features.theFileExceedsTheValueByteLimit", {
+            value0: maxBytes.toLocaleString(i18n.resolvedLanguage),
+          }),
+        );
       const rowLimits: Record<ImportMode, number> = {
         ATOMIC_INSERT: capabilities.maxAtomicRows,
         ATOMIC_UPSERT: capabilities.maxAtomicRows,
@@ -165,7 +196,7 @@ export function NativeImportPane({
             maxBytes,
             maxRowBytes: Math.min(maxBytes, manifestMaxRowBytes),
           },
-          provenance: { sourceId: artifact.id, description: "Data table import" },
+          provenance: { sourceId: artifact.id, description: t("features.dataTableImport") },
           targetPrecondition: {
             mode: "NATIVE",
             generation: dataset.generation,
@@ -204,21 +235,21 @@ export function NativeImportPane({
   }
 
   return (
-    <section className="panel form-stack" aria-label="Import records">
-      <h2>Import records</h2>
+    <section className="panel form-stack" aria-label={t("features.importRecords")}>
+      <h2>{t("features.importRecords")}</h2>
       {error ? <p role="alert">{error}</p> : null}
       {!reviewId ? (
         format && mode && capabilities ? (
           <form
             className="form-stack"
-            aria-label="Import file"
+            aria-label={t("features.importFile")}
             onSubmit={(event) => {
               event.preventDefault();
               void prepare();
             }}
           >
             <label>
-              File
+              {t("features.file")}{" "}
               <input
                 type="file"
                 accept={formats[format]}
@@ -227,9 +258,16 @@ export function NativeImportPane({
                 onChange={(event) => setFile(event.target.files?.[0] ?? null)}
               />
             </label>
-            <p>Maximum file size {capabilities.maxSourceBytes.toLocaleString()} bytes.</p>
+            <p>
+              <Trans
+                i18nKey="features.maximumFileSizeBytes"
+                values={{
+                  value0: capabilities.maxSourceBytes.toLocaleString(i18n.resolvedLanguage),
+                }}
+              />
+            </p>
             <label>
-              Format
+              {t("features.format")}{" "}
               <select
                 value={format}
                 disabled={busy}
@@ -242,20 +280,20 @@ export function NativeImportPane({
             </label>
             {format === "CSV" ? (
               <label>
-                Delimiter
+                {t("features.delimiter")}{" "}
                 <select
                   value={delimiter}
                   disabled={busy}
                   onChange={(event) => setDelimiter(event.target.value)}
                 >
-                  <option value=",">Comma</option>
-                  <option value=";">Semicolon</option>
-                  <option value={"\t"}>Tab</option>
+                  <option value=",">{t("features.comma")}</option>
+                  <option value=";">{t("features.semicolon")}</option>
+                  <option value={"\t"}>{t("features.tab")}</option>
                 </select>
               </label>
             ) : null}
             <label>
-              Operation
+              {t("features.operation")}{" "}
               <select
                 value={mode}
                 disabled={busy}
@@ -278,7 +316,7 @@ export function NativeImportPane({
               />
             ) : (
               <label>
-                Column mappings (JSON)
+                {t("features.columnMappingsJson")}
                 <textarea
                   value={explicitMapping}
                   rows={10}
@@ -305,28 +343,28 @@ export function NativeImportPane({
               }}
             >
               {explicitMapping === null
-                ? "Edit mapping as JSON"
-                : "Discard JSON edits and return to form"}
+                ? t("features.editMappingAsJson")
+                : t("features.discardJsonEditsAndReturnToForm")}
             </button>
             <button
               className="primary-button"
               type="submit"
               disabled={busy || !dataset.definition.keyFieldIds.length}
             >
-              Validate file
+              {t("features.validateFile")}
             </button>
             <button className="ghost-button" type="button" disabled={busy} onClick={onChanged}>
-              Back to records
+              {t("features.backToRecords")}
             </button>
             {!dataset.definition.keyFieldIds.length ? (
-              <p>This import requires a table with business keys.</p>
+              <p>{t("features.thisImportRequiresATableWithBusinessKeys")}</p>
             ) : null}
           </form>
         ) : (
           <>
             {capabilityError ? (
               <>
-                <p role="alert">Import capabilities are unavailable.</p>
+                <p role="alert">{t("features.importCapabilitiesAreUnavailable")}</p>
                 <button
                   className="ghost-button"
                   type="button"
@@ -335,18 +373,18 @@ export function NativeImportPane({
                     setAttempt((current) => current + 1);
                   }}
                 >
-                  Retry loading import capabilities
+                  {t("features.retryLoadingImportCapabilities")}
                 </button>
               </>
             ) : (
               <p role="status">
                 {capabilities
-                  ? "No supported import format or operation is available."
-                  : "Loading import capabilities…"}
+                  ? t("features.noSupportedImportFormatOrOperationIsAvailable")
+                  : t("features.loadingImportCapabilities")}
               </p>
             )}
             <button className="ghost-button" type="button" onClick={onChanged}>
-              Back to records
+              {t("features.backToRecords")}
             </button>
           </>
         )
@@ -356,23 +394,35 @@ export function NativeImportPane({
             <>
               <p role="status">
                 {uncertain
-                  ? "Import outcome unknown. Check the saved outcome before continuing."
+                  ? t("features.importOutcomeUnknownCheckTheSavedOutcomeBeforeContinuing")
                   : (statusLabels[visible.status] ?? visible.status)}
               </p>
               <p>
-                {visible.validationComplete
-                  ? "Validation complete."
-                  : "Validation incomplete. Counts cover records examined so far."}{" "}
-                {visible.validRows} valid · {visible.invalidRows} invalid · {visible.processedRows}{" "}
-                examined
+                <Trans
+                  i18nKey="features.validInvalidExamined"
+                  values={{
+                    value0: visible.validationComplete
+                      ? t("features.validationComplete")
+                      : t("features.validationIncompleteCountsCoverRecordsExaminedSoFar"),
+                    value1: visible.validRows,
+                    value2: visible.invalidRows,
+                    value3: visible.processedRows,
+                  }}
+                />
               </p>
               {visible.totalRows === null ? (
-                <p>Total and remaining record counts are unknown.</p>
+                <p>{t("features.totalAndRemainingRecordCountsAreUnknown")}</p>
               ) : null}
               {visible.validationComplete ? (
                 <p>
-                  Reviewed changes: {visible.typedDiff.inserts} inserts ·{" "}
-                  {visible.typedDiff.updates} updates · {visible.typedDiff.deletes} deletions
+                  <Trans
+                    i18nKey="features.reviewedChangesInsertsUpdatesDeletions"
+                    values={{
+                      value0: visible.typedDiff.inserts,
+                      value1: visible.typedDiff.updates,
+                      value2: visible.typedDiff.deletes,
+                    }}
+                  />
                 </p>
               ) : null}
               {visible.progress && visible.totalRows !== null ? (
@@ -383,10 +433,12 @@ export function NativeImportPane({
                     <>
                       {" "}
                       · {visible.totalRows - visible.progress.committedRows}
-                      {visible.status === "RUNNING" ? " pending" : " uncommitted"}
+                      {visible.status === "RUNNING"
+                        ? t("features.pending2")
+                        : t("features.uncommitted")}
                     </>
                   ) : (
-                    " · Current remaining count unknown"
+                    t("features.currentRemainingCountUnknown")
                   )}
                 </p>
               ) : null}
@@ -395,9 +447,13 @@ export function NativeImportPane({
               ) : null}
               {visible.reviewDigest ? (
                 <details>
-                  <summary>Review details</summary>
+                  <summary>{t("features.reviewDetails")}</summary>
                   <p>
-                    Review digest: <code>{visible.reviewDigest}</code>
+                    <Trans
+                      i18nKey="features.reviewDigest3"
+                      values={{ value0: visible.reviewDigest }}
+                      components={{ part0: <code /> }}
+                    />
                   </p>
                 </details>
               ) : null}
@@ -405,7 +461,7 @@ export function NativeImportPane({
               {visible.outcomeCode ? (
                 <p>
                   {visible.outcomeCode === "ROW_LIMIT_REACHED"
-                    ? "Validation stopped at the configured record limit."
+                    ? t("features.validationStoppedAtTheConfiguredRecordLimit")
                     : visible.outcomeCode}
                 </p>
               ) : null}
@@ -413,17 +469,17 @@ export function NativeImportPane({
                 <ul>
                   {visible.errors.map((entry, index) => (
                     <li key={index}>
-                      Record {entry.recordOrdinal} · {entry.code}
+                      {t("features.record")} {entry.recordOrdinal} · {entry.code}
                     </li>
                   ))}
                 </ul>
               ) : null}
               {visible.displayedErrorsTruncated ? (
-                <p>Showing the first 100 validation errors.</p>
+                <p>{t("features.showingTheFirst100ValidationErrors")}</p>
               ) : null}
             </>
           ) : (
-            <p role="status">Loading saved import review…</p>
+            <p role="status">{t("features.loadingSavedImportReview")}</p>
           )}
           <div className="action-row">
             {visible?.status === "PREPARED" && visible.validationComplete && !uncertain ? (
@@ -433,7 +489,7 @@ export function NativeImportPane({
                 disabled={busy || Date.parse(visible.expiresAt) <= Date.now()}
                 onClick={() => void act("apply")}
               >
-                Confirm import
+                {t("features.confirmImport")}
               </button>
             ) : null}
             <button
@@ -442,7 +498,7 @@ export function NativeImportPane({
               disabled={busy}
               onClick={() => void act("inspect")}
             >
-              Check saved outcome
+              {t("features.checkSavedOutcome")}
             </button>
             {visible?.status === "RUNNING" && !uncertain ? (
               <button
@@ -451,7 +507,7 @@ export function NativeImportPane({
                 disabled={busy}
                 onClick={() => void act("cancel")}
               >
-                Cancel remaining batches
+                {t("features.cancelRemainingBatches")}
               </button>
             ) : null}
             <button
@@ -466,7 +522,7 @@ export function NativeImportPane({
                 onChanged();
               }}
             >
-              Back to records
+              {t("features.backToRecords")}
             </button>
           </div>
         </>

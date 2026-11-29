@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { getDevice, type DataSource } from "../devicesApi";
 import {
@@ -45,6 +46,7 @@ export function TelemetryTemplatePanel({
   sources: DataSource[];
   onAssigned: () => Promise<unknown>;
 }) {
+  const { t } = useTranslation();
   const [templates, setTemplates] = useState<TelemetryTemplate[]>([]),
     [sourceId, setSourceId] = useState(""),
     [draft, setDraft] = useState<Partial<TelemetryTemplate>>({ name: "", policy: { fields: [] } });
@@ -110,15 +112,12 @@ export function TelemetryTemplatePanel({
   }
   return (
     <section className="panel telemetry-template-panel">
-      <h2>Telemetry field templates</h2>
-      <p>
-        Choose fields to store in future readings. Templates are shared across assigned sources;
-        existing history is retained.
-      </p>
+      <h2>{t("devices.telemetryFieldTemplates")}</h2>
+      <p>{t("devices.chooseFieldsToStoreInFutureReadingsTemplatesAreShared")}</p>
       {message ? <p role="status">{message}</p> : null}
       <div className="form-grid">
         <label>
-          Source
+          {t("devices.source")}{" "}
           <select value={source?.id ?? ""} onChange={(event) => setSourceId(event.target.value)}>
             {sources.map((item) => (
               <option key={item.id} value={item.id}>
@@ -128,7 +127,7 @@ export function TelemetryTemplatePanel({
           </select>
         </label>
         <label>
-          Assigned template
+          {t("devices.assignedTemplate")}{" "}
           <select
             disabled={!source || busy}
             value={assigned}
@@ -138,14 +137,14 @@ export function TelemetryTemplatePanel({
                   { deviceId: source!.deviceId, sourceId: source!.id },
                 ]);
                 await onAssigned();
-                setMessage("Source assignment saved. New readings use it after propagation.");
+                setMessage(t("devices.sourceAssignmentSavedNewReadingsUseItAfterPropagation"));
               })
             }
           >
-            <option value="">Legacy collection (no template)</option>
+            <option value="">{t("devices.legacyCollectionNoTemplate")}</option>
             {templates.map((item) => (
               <option key={item.id} value={item.id}>
-                {item.name} · v{item.version}
+                <Trans i18nKey="devices.v" values={{ value0: item.name, value1: item.version }} />
               </option>
             ))}
           </select>
@@ -153,7 +152,7 @@ export function TelemetryTemplatePanel({
       </div>
       <div className="action-row">
         <label>
-          Edit template
+          {t("devices.editTemplate")}{" "}
           <select
             value={draft.id ?? ""}
             onChange={(event) =>
@@ -165,7 +164,7 @@ export function TelemetryTemplatePanel({
               )
             }
           >
-            <option value="">New template</option>
+            <option value="">{t("devices.newTemplate")}</option>
             {templates.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
@@ -184,7 +183,7 @@ export function TelemetryTemplatePanel({
             })
           }
         >
-          Use HSL fields
+          {t("devices.useHslFields")}
         </button>
         <button
           className="ghost-button"
@@ -193,7 +192,7 @@ export function TelemetryTemplatePanel({
             void act(async () => {
               const observed = await getTelemetryFields(source!.deviceId, source!.externalId);
               setDraft({
-                name: "Device readings",
+                name: t("devices.deviceReadings"),
                 deviceType: deviceType || null,
                 policy: {
                   fields: observed.map((field) => ({
@@ -210,11 +209,11 @@ export function TelemetryTemplatePanel({
             })
           }
         >
-          Use observed fields
+          {t("devices.useObservedFields")}
         </button>
       </div>
       <label>
-        Template name
+        {t("devices.templateName")}{" "}
         <input
           value={draft.name ?? ""}
           maxLength={80}
@@ -225,13 +224,13 @@ export function TelemetryTemplatePanel({
         <table>
           <thead>
             <tr>
-              <th>JSON field path</th>
-              <th>Metric key</th>
-              <th>Label</th>
-              <th>Type</th>
-              <th>Unit</th>
-              <th>Store</th>
-              <th>Show by default</th>
+              <th>{t("devices.jsonFieldPath")}</th>
+              <th>{t("devices.metricKey")}</th>
+              <th>{t("devices.label")}</th>
+              <th>{t("devices.type")}</th>
+              <th>{t("devices.unit")}</th>
+              <th>{t("devices.store")}</th>
+              <th>{t("devices.showByDefault")}</th>
               <th />
             </tr>
           </thead>
@@ -240,41 +239,41 @@ export function TelemetryTemplatePanel({
               <tr key={index}>
                 <td>
                   <input
-                    aria-label={`Field path ${index + 1}`}
+                    aria-label={t("devices.fieldPathValue", { value0: index + 1 })}
                     value={field.path}
                     onChange={(event) => change(index, { path: event.target.value })}
                   />
                 </td>
                 <td>
                   <input
-                    aria-label={`Metric key ${index + 1}`}
+                    aria-label={t("devices.metricKeyValue", { value0: index + 1 })}
                     value={field.key}
                     onChange={(event) => change(index, { key: event.target.value })}
                   />
                 </td>
                 <td>
                   <input
-                    aria-label={`Field label ${index + 1}`}
+                    aria-label={t("devices.fieldLabelValue", { value0: index + 1 })}
                     value={field.label}
                     onChange={(event) => change(index, { label: event.target.value })}
                   />
                 </td>
                 <td>
                   <select
-                    aria-label={`Field type ${index + 1}`}
+                    aria-label={t("devices.fieldTypeValue", { value0: index + 1 })}
                     value={field.type}
                     onChange={(event) =>
                       change(index, { type: event.target.value as FieldRule["type"] })
                     }
                   >
-                    <option>number</option>
-                    <option>string</option>
-                    <option>boolean</option>
+                    <option>{t("devices.number")}</option>
+                    <option>{t("devices.string")}</option>
+                    <option>{t("devices.boolean")}</option>
                   </select>
                 </td>
                 <td>
                   <input
-                    aria-label={`Field unit ${index + 1}`}
+                    aria-label={t("devices.fieldUnitValue", { value0: index + 1 })}
                     value={field.unit}
                     onChange={(event) => change(index, { unit: event.target.value })}
                   />
@@ -282,7 +281,7 @@ export function TelemetryTemplatePanel({
                 <td>
                   <input
                     type="checkbox"
-                    aria-label={`Store ${field.label || index + 1}`}
+                    aria-label={t("devices.storeValue", { value0: field.label || index + 1 })}
                     checked={field.store}
                     onChange={(event) => change(index, { store: event.target.checked })}
                   />
@@ -290,7 +289,7 @@ export function TelemetryTemplatePanel({
                 <td>
                   <input
                     type="checkbox"
-                    aria-label={`Display ${field.label || index + 1}`}
+                    aria-label={t("devices.displayValue", { value0: field.label || index + 1 })}
                     checked={field.display}
                     disabled={!field.store}
                     onChange={(event) => change(index, { display: event.target.checked })}
@@ -299,7 +298,7 @@ export function TelemetryTemplatePanel({
                 <td>
                   <button
                     className="icon-button"
-                    aria-label={`Remove field ${index + 1}`}
+                    aria-label={t("devices.removeFieldValue", { value0: index + 1 })}
                     onClick={() =>
                       setDraft({
                         ...draft,
@@ -315,10 +314,7 @@ export function TelemetryTemplatePanel({
           </tbody>
         </table>
       </div>
-      <small>
-        Paths are relative to incoming metrics, e.g. transport.destination. Only selected fields are
-        retained. Latitude and longitude must be stored together.
-      </small>
+      <small>{t("devices.pathsAreRelativeToIncomingMetricsEGTransportDestination")}</small>
       <div className="action-row">
         <button
           className="ghost-button"
@@ -343,7 +339,7 @@ export function TelemetryTemplatePanel({
             })
           }
         >
-          Add field
+          {t("devices.addField")}
         </button>
         <button
           className="primary-button"
@@ -360,11 +356,11 @@ export function TelemetryTemplatePanel({
               setTemplates(await listTelemetryTemplates());
               setDraft(saved);
               await onAssigned();
-              setMessage("Template saved; assigned sources updated.");
+              setMessage(t("devices.templateSavedAssignedSourcesUpdated"));
             })
           }
         >
-          Save template
+          {t("devices.saveTemplate")}
         </button>
         <button
           className="ghost-button"
@@ -377,7 +373,10 @@ export function TelemetryTemplatePanel({
             })
           }
         >
-          Apply to all {deviceType || "same-type"} sources
+          <Trans
+            i18nKey="devices.applyToAllSources"
+            values={{ value0: deviceType || "same-type" }}
+          />
         </button>
       </div>
     </section>

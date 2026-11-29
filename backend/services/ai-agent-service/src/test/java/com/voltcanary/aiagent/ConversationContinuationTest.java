@@ -10,6 +10,7 @@ import com.voltcanary.aiagent.conversation.ConversationContinuation;
 import com.voltcanary.aiagent.conversation.ConversationResource;
 import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -37,7 +38,13 @@ class ConversationContinuationTest {
         when(store.resources(owner, conversation)).thenReturn(
             List.of(recent, resource("bus21", 2))
         );
-        var result = resolve("Теперь создай для него дашборд", Map.of());
+        var result = resolve(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "ConversationContinuationTest.sample1"
+            ),
+            Map.of()
+        );
         assertThat(result.question()).isNull();
         assertThat(result.context().get("deviceIds")).isEqualTo(
             List.of(recent.deviceId().toString())
@@ -55,7 +62,10 @@ class ConversationContinuationTest {
     void explicitSelectionOverridesHistoryAndDiscardsClientProvenance() {
         UUID selected = UUID.randomUUID();
         var result = resolve(
-            "Дашборд для этого автобуса",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "ConversationContinuationTest.sample2"
+            ),
             Map.of(
                 "deviceId",
                 selected.toString(),
@@ -75,23 +85,42 @@ class ConversationContinuationTest {
         var earlier = resource("bus21", 2);
         when(store.resources(owner, conversation)).thenReturn(List.of(recent, earlier));
         assertThat(
-            resolve("Создай дашборд для bus21", Map.of()).context().get("deviceIds")
+            resolve(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "ConversationContinuationTest.sample3"
+                ),
+                Map.of()
+            )
+                .context()
+                .get("deviceIds")
         ).isEqualTo(List.of(earlier.deviceId().toString()));
         when(store.resources(owner, conversation)).thenReturn(
             List.of(recent, resource("bus23", 8))
         );
-        assertThat(resolve("Дашборд для этого автобуса", Map.of()).question()).contains(
-            "bus22",
-            "bus23"
-        );
+        assertThat(
+            resolve(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "ConversationContinuationTest.sample4"
+                ),
+                Map.of()
+            ).question()
+        ).contains("bus22", "bus23");
     }
 
     @Test
     void missingAndDeletedDevicesNeverFallBackToFleetOrAnOlderDevice() {
         when(store.resources(owner, conversation)).thenReturn(List.of());
-        assertThat(resolve("Дашборд для этого автобуса", Map.of()).question()).contains(
-            "нет подтверждённого результата"
-        );
+        assertThat(
+            resolve(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "ConversationContinuationTest.sample5"
+                ),
+                Map.of()
+            ).question()
+        ).contains("no confirmed device creation result");
         verifyNoInteractions(contexts);
         when(store.resources(owner, conversation)).thenReturn(
             List.of(resource("bus22", 8), resource("bus21", 2))
@@ -99,9 +128,15 @@ class ConversationContinuationTest {
         doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND))
             .when(contexts)
             .revalidate(any(), any());
-        assertThatThrownBy(() -> resolve("Дашборд для него", Map.of())).isInstanceOf(
-            ResponseStatusException.class
-        );
+        assertThatThrownBy(() ->
+            resolve(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "ConversationContinuationTest.sample7"
+                ),
+                Map.of()
+            )
+        ).isInstanceOf(ResponseStatusException.class);
         verify(contexts, times(1)).revalidate(any(), any());
     }
 

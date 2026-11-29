@@ -371,6 +371,26 @@ class TelemetryPipelineTest extends SignedUserTest {
         assertThat(metricsJson).doesNotContain("vendorSecret");
     }
 
+    @Test
+    void latestSelectsNewestSourceTimestampAndPreservesEmptyDeviceResponse() {
+        UUID device = UUID.randomUUID();
+        var empty = restTemplate.getForEntity(
+            "/telemetry/devices/{deviceId}/latest", String.class, device
+        );
+        assertThat(empty.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        Instant newest = recentTimestamp(30);
+        telemetryEventProcessor.process(event(device, "source-new", newest));
+        telemetryEventProcessor.process(event(device, "source-old", newest.minusSeconds(60)));
+        telemetryEventProcessor.process(event(UUID.randomUUID(), "other-device", newest.plusSeconds(10)));
+        var latest = restTemplate.getForEntity(
+            "/telemetry/devices/{deviceId}/latest",
+            com.voltcanary.telemetry.dto.TelemetryLatestResponse.class, device
+        );
+        assertThat(latest.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(latest.getBody().timestamp()).isEqualTo(newest);
+        assertThat(latest.getBody().readings()).hasSize(5).containsEntry("activePowerW", 840.2);
+    }
+
     private TelemetryReceivedEvent event(UUID deviceId, String sourceId, Instant timestamp) {
         return new TelemetryReceivedEvent(
             UUID.randomUUID(),

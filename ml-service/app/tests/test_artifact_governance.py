@@ -1,16 +1,13 @@
-import tempfile
 import unittest
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.main import app
 from app.services.artifact_store import (
     ArtifactReferenceSet,
-    ArtifactStore,
     ArtifactStoreHealthError,
 )
-from app.tests.settings_helpers import SettingsOverride
+from app.tests.ml_fixtures import MlTestCase
 
 
 class _FakeBody:
@@ -65,32 +62,24 @@ class _FakeS3Client:
         }
 
 
-class ArtifactGovernanceTest(unittest.TestCase):
+class ArtifactGovernanceTest(MlTestCase):
     def setUp(self) -> None:
-        self._tempdir = tempfile.TemporaryDirectory()
-        self._settings_override = SettingsOverride()
+        super().setUp()
         self._settings_override.set(
-            model_registry_path=self._tempdir.name,
-            minio_endpoint=None,
-            minio_access_key=None,
-            minio_secret_key=None,
+            minio_endpoint=None, minio_access_key=None, minio_secret_key=None
         )
-
-    def tearDown(self) -> None:
-        self._settings_override.restore()
-        self._tempdir.cleanup()
 
     def test_local_artifact_store_is_allowed_for_test_profile(self) -> None:
         self._settings_override.set(ml_runtime_profile="test", ml_artifact_store="local")
 
-        health = ArtifactStore(self._tempdir.name).health()
+        health = self.artifact_store(self._tempdir.name).health()
 
         self.assertEqual(health["status"], "ok")
         self.assertEqual(health["provider"], "local")
 
     def test_production_like_profile_rejects_local_artifact_store_readiness(self) -> None:
         self._settings_override.set(ml_runtime_profile="production", ml_artifact_store="local")
-        client = TestClient(app)
+        client = TestClient(self.app)
 
         response = client.get("/health/artifacts")
 
@@ -103,7 +92,7 @@ class ArtifactGovernanceTest(unittest.TestCase):
         self._settings_override.set(ml_runtime_profile="production", ml_artifact_store="s3")
         fake = _FakeS3Client()
         fake.create_bucket("model-artifacts")
-        store = ArtifactStore(self._tempdir.name)
+        store = self.artifact_store(self._tempdir.name)
         store.store = "s3"
         store.bucket = "model-artifacts"
         store._s3_client = fake
@@ -116,7 +105,7 @@ class ArtifactGovernanceTest(unittest.TestCase):
 
     def test_s3_artifact_store_health_sanitizes_unavailable_bucket(self) -> None:
         self._settings_override.set(ml_runtime_profile="production", ml_artifact_store="s3")
-        store = ArtifactStore(self._tempdir.name)
+        store = self.artifact_store(self._tempdir.name)
         store.store = "s3"
         store.bucket = "model-artifacts"
         store._s3_client = _FakeS3Client()
@@ -129,7 +118,7 @@ class ArtifactGovernanceTest(unittest.TestCase):
         self.assertNotIn("bucket unavailable", context.exception.payload["message"])
 
     def test_local_cleanup_preview_blocks_all_referenced_model_artifacts(self) -> None:
-        store = ArtifactStore(self._tempdir.name)
+        store = self.artifact_store(self._tempdir.name)
         bundle = store.save_model_bundle(
             "model-referenced",
             {"metricStats": {"voltage": {"mean": 230.0}}},
@@ -171,7 +160,7 @@ class ArtifactGovernanceTest(unittest.TestCase):
             "model-artifacts", "model-referenced/model.joblib", b"model", "application/octet-stream"
         )
         fake.put_object("model-artifacts", "features-orphan.json", b"{}", "application/json")
-        store = ArtifactStore(self._tempdir.name)
+        store = self.artifact_store(self._tempdir.name)
         store.store = "s3"
         store.bucket = "model-artifacts"
         store._s3_client = fake

@@ -1,15 +1,7 @@
-import {
-  LayoutDashboard,
-  Refrigerator,
-  CalendarDays,
-  Bell,
-  Settings,
-  BrainCircuit,
-  Bot,
-  Users,
-  Car,
-  Table2,
-} from "lucide-react";
+import { UserRole } from "../auth/identityStates";
+import { navigationItems, navigationGroups, navigationGroupLabels } from "./navigation";
+import { LanguagePicker } from "../i18n/LanguagePicker";
+import { useTranslation } from "react-i18next";
 import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -27,46 +19,8 @@ import { WorkflowDraftProvider } from "../components/WorkflowDraftGuard";
 import { TaskEvidenceProvider } from "../aiAgent/taskEvidence";
 import { NavigationVisibility, SidebarToggle } from "../components/NavigationVisibility";
 
-const navigationIcons: Record<string, typeof Settings> = {
-  "/dashboards": LayoutDashboard,
-  "/devices": Refrigerator,
-  "/maintenance": CalendarDays,
-  "/alerts": Bell,
-  "/settings": Settings,
-  "/settings/ml": BrainCircuit,
-  "/ai-agent": Bot,
-  "/ai-agent/settings": Settings,
-  "/account": Users,
-};
-navigationIcons["/vehicles"] = Car;
-navigationIcons["/data"] = Table2;
-
-const userNavigation = [
-  { to: "/dashboards", label: "Dashboards" },
-  { to: "/devices", label: "Devices" },
-  { to: "/data", label: "Data tables" },
-  { to: "/vehicles", label: "Vehicles" },
-  { to: "/maintenance", label: "Maintenance" },
-  { to: "/alerts", label: "Alerts" },
-  { to: "/settings", label: "Settings" },
-  { to: "/settings/ml", label: "ML workspace" },
-];
-
-const adminNavigation = [
-  { to: "/dashboards", label: "Dashboards" },
-  { to: "/devices", label: "Devices" },
-  { to: "/data", label: "Data tables" },
-  { to: "/vehicles", label: "Vehicles" },
-  { to: "/maintenance", label: "Maintenance" },
-  { to: "/alerts", label: "Alerts" },
-  { to: "/ai-agent", label: "AI Agent" },
-  { to: "/ai-agent/settings", label: "AI Settings" },
-  { to: "/account", label: "Admin" },
-  { to: "/settings", label: "Settings" },
-  { to: "/settings/ml", label: "ML workspace" },
-];
-
 export function AppLayout() {
+  useTranslation();
   const identity = useSyncExternalStore(subscribeSession, sessionIdentityRevision);
   return (
     <WorkflowDraftProvider key={identity}>
@@ -77,6 +31,7 @@ export function AppLayout() {
   );
 }
 function AppLayoutScreen() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const [navigationOpen, setNavigationOpen] = useState(false);
@@ -110,7 +65,7 @@ function AppLayoutScreen() {
   }, []);
 
   const navigation = useMemo(
-    () => (profile?.role === "ADMIN" ? adminNavigation : userNavigation),
+    () => navigationItems.filter((item) => !item.adminOnly || profile?.role === UserRole.ADMIN),
     [profile?.role],
   );
 
@@ -143,23 +98,14 @@ function AppLayoutScreen() {
   }
 
   const navigationLinks = (
-    <nav aria-label="Main navigation" className="nav">
-      {["Operations", "ML workspace", "Personal settings", "Administration"].map((group) => {
-        const items = navigation.filter(
-          (item) =>
-            (item.to === "/settings/ml"
-              ? "ML workspace"
-              : item.to === "/settings"
-                ? "Personal settings"
-                : ["/account", "/ai-agent", "/ai-agent/settings"].includes(item.to)
-                  ? "Administration"
-                  : "Operations") === group,
-        );
+    <nav aria-label={t("app.mainNavigation")} className="nav">
+      {navigationGroups.map((group) => {
+        const items = navigation.filter((item) => item.group === group);
         return items.length ? (
           <div className="nav-group" key={group}>
-            <span className="nav-group-label">{group}</span>
+            <span className="nav-group-label">{t(navigationGroupLabels[group])}</span>
             {items.map((item) => {
-              const Icon = navigationIcons[item.to] ?? Settings;
+              const Icon = item.icon;
               return (
                 <Fragment key={item.to}>
                   <Link
@@ -173,7 +119,7 @@ function AppLayoutScreen() {
                     className={item.to === activeDestination ? "nav-link active" : "nav-link"}
                   >
                     <Icon size={18} aria-hidden="true" />
-                    <span>{item.label}</span>
+                    <span>{t(item.label)}</span>
                   </Link>
                   {item.to === "/dashboards" ? <DashboardNavigation actorId={profile?.id} /> : null}
                 </Fragment>
@@ -191,7 +137,7 @@ function AppLayoutScreen() {
     return (
       <div className="app-shell" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
         <a className="skip-link" href="#console-main">
-          Skip to content
+          {t("app.skipToContent")}
         </a>
         <main id="console-main" className="main-content" tabIndex={-1}>
           <Outlet />
@@ -210,15 +156,16 @@ function AppLayoutScreen() {
     >
       <div className={`app-shell${sidebarHidden ? " app-shell-navigation-hidden" : ""}`}>
         <a className="skip-link" href="#console-main">
-          Skip to content
+          {t("app.skipToContent")}
         </a>
         <aside id="console-sidebar" className="sidebar" hidden={sidebarHidden || mobile}>
           <div className="sidebar-heading">
             <BrandLogo />
           </div>
           {navigationLinks}
+          <LanguagePicker />
           <button className="ghost-button sidebar-logout" type="button" onClick={logout}>
-            Logout
+            {t("app.logout")}
           </button>
         </aside>
         <main id="console-main" className="main-content" tabIndex={-1}>
@@ -233,18 +180,19 @@ function AppLayoutScreen() {
         {mobile && navigationOpen ? (
           <Dialog
             id="console-navigation-drawer"
-            title="Navigation"
+            title={t("app.navigation")}
             side="left"
             onClose={() => setNavigationOpen(false)}
           >
             <BrandLogo />
             {navigationLinks}
+            <LanguagePicker />
             <button
               type="button"
               className="ghost-button sidebar-logout"
               onClick={() => void logout()}
             >
-              Logout
+              {t("app.logout")}
             </button>
           </Dialog>
         ) : null}

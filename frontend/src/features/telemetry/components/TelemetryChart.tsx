@@ -1,3 +1,6 @@
+import { DisplayMode, displayModeLabel } from "../model/displaySampling";
+
+import { Trans, useTranslation } from "react-i18next";
 import { type PointerEvent, useId, useState, useRef, useLayoutEffect } from "react";
 import type { TelemetryChart as ChartEvidence } from "../../../telemetry/telemetryApi";
 import { sampleDisplayEvidence } from "../model/displaySampling";
@@ -45,6 +48,7 @@ export function TelemetryChart({
   showAxes?: boolean;
   fillContainer?: boolean;
 }) {
+  const { t } = useTranslation();
   const [hovered, setHovered] = useState<{
     sample: RenderSample;
     x: number;
@@ -221,11 +225,20 @@ export function TelemetryChart({
   return (
     <div className={`chart-wrap annotated-chart chart-${mode === "detailed" ? "large" : "normal"}`}>
       <p id={summaryId} hidden={!showSummary} className="muted-text">
-        {display.rawCount} source points · {display.displayCount} display points · {display.mode} ·{" "}
-        {unit || "Unit unspecified"}. Gaps: {display.gapCount}.{" "}
-        {display.mode === "Min/max envelope"
-          ? `Bucket ranges preserve extrema; intermediate order and exact threshold transitions require raw values.${display.crossingCount !== null ? ` ${display.crossingCount} crossings in source points.` : ""}`
-          : `${display.crossingCount} ${stateSeries ? "state changes" : "threshold crossings"} preserved.`}
+        <Trans
+          i18nKey="features.sourcePointsDisplayPointsGaps"
+          values={{
+            value0: display.rawCount,
+            value1: display.displayCount,
+            value2: displayModeLabel(display.mode),
+            value3: unit || t("features.unitUnspecified"),
+            value4: display.gapCount,
+            value5:
+              display.mode === DisplayMode.Envelope
+                ? `Bucket ranges preserve extrema; intermediate order and exact threshold transitions require raw values.${display.crossingCount !== null ? ` ${display.crossingCount} crossings in source points.` : ""}`
+                : `${display.crossingCount} ${stateSeries ? "state changes" : "threshold crossings"} preserved.`,
+          }}
+        />
       </p>
       <svg
         ref={svgRef}
@@ -320,7 +333,15 @@ export function TelemetryChart({
           const x = xForTime(
             new Date((Date.parse(bucket.from) + Date.parse(bucket.to)) / 2).toISOString(),
           );
-          const description = `${label}: ${bucket.from} to ${bucket.to}, min ${formatMetricValue(bucket.min, unit, series[0]?.metricKey ?? evidence?.metric)}, max ${formatMetricValue(bucket.max, unit, series[0]?.metricKey ?? evidence?.metric)}, ${bucket.count} source points, ${bucket.gapCount} gaps. Envelope, sequence unknown.`;
+          const description = t("features.valueValueToValueMinValueMaxValueValue", {
+            value0: label,
+            value1: bucket.from,
+            value2: bucket.to,
+            value3: formatMetricValue(bucket.min, unit, series[0]?.metricKey ?? evidence?.metric),
+            value4: formatMetricValue(bucket.max, unit, series[0]?.metricKey ?? evidence?.metric),
+            value5: bucket.count,
+            value6: bucket.gapCount,
+          });
           return (
             <g key={index} tabIndex={0} role="img" aria-label={description}>
               <title>{description}</title>
@@ -359,7 +380,7 @@ export function TelemetryChart({
             y={(padding.top + height - padding.bottom) / 2}
             textAnchor="middle"
           >
-            No samples in selected range
+            {t("features.noSamplesInSelectedRange")}
           </text>
         ) : null}
 
@@ -439,8 +460,10 @@ export function TelemetryChart({
         >
           <strong>{formatShortTime(hovered.sample.timestamp)}</strong>
           <span>{formatMetricValue(hovered.sample.value, unit, hovered.sample.metricKey)}</span>
-          {hovered.sample.synthetic ? <em>No sample</em> : null}
-          {isAboveThreshold(hovered.sample.value, threshold) ? <em>Outside threshold</em> : null}
+          {hovered.sample.synthetic ? <em>{t("features.noSample")}</em> : null}
+          {isAboveThreshold(hovered.sample.value, threshold) ? (
+            <em>{t("features.outsideThreshold")}</em>
+          ) : null}
           {hovered.event ? <em>{hovered.event.title}</em> : null}
         </div>
       ) : null}

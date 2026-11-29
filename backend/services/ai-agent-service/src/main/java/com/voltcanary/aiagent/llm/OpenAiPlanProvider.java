@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.model.PlanningFailure;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -136,7 +137,7 @@ public class OpenAiPlanProvider implements LlmPlanProvider {
                 return result.text();
             } catch (Exception failure) {
                 trace.failure(
-                    "PROVIDER_FAILED",
+                    PlanningFailure.PROVIDER_FAILED.name(),
                     Map.of("failureType", failure.getClass().getSimpleName())
                 );
                 throw failure;

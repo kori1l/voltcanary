@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import type { PipelineContext, PipelineEvidence } from "../model/pipelineContext";
 
 export function PipelineContextSelection({
@@ -9,16 +10,14 @@ export function PipelineContextSelection({
   evidence: PipelineEvidence;
   onChange: (value: Partial<PipelineContext>) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <section className="panel">
-      <h2>Selected pipeline</h2>
-      <p>
-        Readiness applies to this lineage and loaded account/device scope. Review the dataset and
-        snapshot defaults; choose a run, model and policy.
-      </p>
+      <h2>{t("features.selectedPipeline")}</h2>
+      <p>{t("features.readinessAppliesToThisLineageAndLoadedAccountDeviceScope")}</p>
       <div className="ml-control-grid">
         <label>
-          Pipeline dataset
+          {t("features.pipelineDataset")}{" "}
           <select
             value={context.datasetVersionId}
             onChange={(event) =>
@@ -31,17 +30,20 @@ export function PipelineContextSelection({
               })
             }
           >
-            <option value="">Select dataset version</option>
+            <option value="">{t("features.selectDatasetVersion")}</option>
             {evidence.datasets.map((item) => (
               <option key={item.datasetVersionId} value={item.datasetVersionId}>
-                {item.name} · v{item.version} · {item.status}
+                <Trans
+                  i18nKey="features.v9"
+                  values={{ value0: item.name, value1: item.version, value2: item.status }}
+                />
               </option>
             ))}
           </select>
         </label>
         {context.family === "FAILURE_PREDICTION" ? (
           <label>
-            Pipeline horizon (days)
+            {t("features.pipelineHorizonDays")}
             <input
               type="number"
               min={1}
@@ -53,28 +55,35 @@ export function PipelineContextSelection({
           </label>
         ) : null}
         <label>
-          Pipeline snapshot
+          {t("features.pipelineSnapshot")}{" "}
           <select
             value={context.snapshotId}
             onChange={(event) =>
               onChange({ snapshotId: event.target.value, runId: "", modelId: "", policyId: "" })
             }
           >
-            <option value="">Select feature snapshot</option>
+            <option value="">{t("features.selectFeatureSnapshot")}</option>
             {evidence.snapshots.map((item) => (
               <option key={item.id} value={item.id}>
-                {item.id} · {item.modelFamily ?? "Unknown family"} · {item.horizonDays ?? "no"} days
+                <Trans
+                  i18nKey="features.days2"
+                  values={{
+                    value0: item.id,
+                    value1: item.modelFamily ?? t("features.unknownFamily"),
+                    value2: item.horizonDays ?? "no",
+                  }}
+                />
               </option>
             ))}
           </select>
         </label>
         <label>
-          Pipeline training run
+          {t("features.pipelineTrainingRun")}{" "}
           <select
             value={context.runId}
             onChange={(event) => onChange({ runId: event.target.value, modelId: "", policyId: "" })}
           >
-            <option value="">Select training run</option>
+            <option value="">{t("features.selectTrainingRun")}</option>
             {evidence.runs.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.id} · {item.modelFamily} · {item.status}
@@ -83,26 +92,29 @@ export function PipelineContextSelection({
           </select>
         </label>
         <label>
-          Pipeline model
+          {t("features.pipelineModel")}{" "}
           <select
             value={context.modelId}
             onChange={(event) => onChange({ modelId: event.target.value, policyId: "" })}
           >
-            <option value="">Select model</option>
+            <option value="">{t("features.selectModel")}</option>
             {evidence.models.map((item) => (
               <option key={item.id} value={item.id}>
-                {item.modelKey} · v{item.version} · {item.status}
+                <Trans
+                  i18nKey="features.v9"
+                  values={{ value0: item.modelKey, value1: item.version, value2: item.status }}
+                />
               </option>
             ))}
           </select>
         </label>
         <label>
-          Pipeline policy
+          {t("features.pipelinePolicy")}{" "}
           <select
             value={context.policyId}
             onChange={(event) => onChange({ policyId: event.target.value })}
           >
-            <option value="">Select deployment policy</option>
+            <option value="">{t("features.selectDeploymentPolicy")}</option>
             {evidence.policies.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.scope} · {item.mode} · {item.id}
@@ -112,10 +124,15 @@ export function PipelineContextSelection({
         </label>
       </div>
       <p>
-        Scope: {context.deviceId ? `device ${context.deviceId}` : "loaded account"}.{" "}
-        {context.accountId
-          ? "Account loaded."
-          : "Load account/device settings to verify ownership."}
+        <Trans
+          i18nKey="features.scope3"
+          values={{
+            value0: context.deviceId ? `device ${context.deviceId}` : "loaded account",
+            value1: context.accountId
+              ? t("features.accountLoaded")
+              : t("features.loadAccountDeviceSettingsToVerifyOwnership"),
+          }}
+        />
       </p>
     </section>
   );

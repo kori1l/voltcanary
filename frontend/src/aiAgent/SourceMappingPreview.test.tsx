@@ -1,3 +1,4 @@
+import { russianFixture } from "../test/russianFixtures";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -15,8 +16,8 @@ function mappingPlan(value: boolean): AgentPlan {
     planId: "mapping-plan",
     version: 2,
     payloadDigest: "reviewed-mapping",
-    summary: "Маппинг источника",
-    explanation: "Проверьте значения",
+    summary: russianFixture("SourceMappingPreview.sample1"),
+    explanation: russianFixture("SourceMappingPreview.sample2"),
     safetyNotes: [],
     confirmationRequired: true,
     planningStatus: "READY",
@@ -25,8 +26,8 @@ function mappingPlan(value: boolean): AgentPlan {
       {
         id: "mapping-action",
         tool: "APPLY_SOURCE_MAPPING",
-        title: "Применить маппинг",
-        description: "Преобразование в логическое значение",
+        title: russianFixture("SourceMappingPreview.sample3"),
+        description: russianFixture("SourceMappingPreview.sample4"),
         requiresConfirmation: true,
         parameters: {
           bindingId: "source-1",
@@ -55,7 +56,7 @@ it("shows the exact mapping and sends only the confirmed review identity", async
       <PlanReview plan={mappingPlan(false)} />
     </MemoryRouter>,
   );
-  const preview = within(screen.getByRole("region", { name: "Предпросмотр маппинга" }));
+  const preview = within(screen.getByRole("region", { name: "Mapping preview" }));
   expect(preview.getByText("field-1")).toBeInTheDocument();
   expect(preview.getByText('"on", "ON"')).toBeInTheDocument();
   expect(preview.getByText("false", { selector: "code" })).toBeInTheDocument();
@@ -80,7 +81,7 @@ it("blocks confirmation when the example contradicts the reviewed tokens", () =>
       <PlanReview plan={mappingPlan(true)} />
     </MemoryRouter>,
   );
-  expect(screen.getByRole("alert")).toHaveTextContent("Пример преобразования недоступен.");
+  expect(screen.getByRole("alert")).toHaveTextContent("Mapping example unavailable.");
   expect(screen.getByRole("button", { name: "Review and execute" })).toBeDisabled();
   expect(fetch).not.toHaveBeenCalled();
 });

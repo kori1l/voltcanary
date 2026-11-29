@@ -24,6 +24,7 @@ import com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.ArrayList;
@@ -299,15 +300,24 @@ class SkillContextScenarioTest {
                 AssistantProtocol.StepResponse response;
                 if (call == 1) response = question(
                     f,
-                    "За какой период?",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "SkillContextScenarioTest.sample1"
+                    ),
                     "period",
                     "LAST_24_HOURS"
                 );
                 else if (call == 3) response = question(
                     f,
-                    "Как назвать устройство?",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "SkillContextScenarioTest.sample2"
+                    ),
                     "name",
-                    "Автобус"
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "SkillContextScenarioTest.sample3"
+                    )
                 );
                 else {
                     String cursor = request.at("/context/dialogue/historyCursor").asText(null);
@@ -315,7 +325,10 @@ class SkillContextScenarioTest {
                         "assistant-v2",
                         "step.response",
                         "NEED_CONTEXT",
-                        "Нужна предыдущая история",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "SkillContextScenarioTest.sample4"
+                        ),
                         List.of(
                             new AssistantProtocol.LoaderRequest(
                                 "conversation.history",
@@ -384,14 +397,23 @@ class SkillContextScenarioTest {
                 }
             }
         );
-        String original =
-            "Создай автобус; сохрани исходный запрос и предложи необязательные параметры";
+        String original = LanguageFixtures.text(
+            "ai-agent-service-ru-fixtures",
+            "SkillContextScenarioTest.sample5"
+        );
         var state = f.send(runtime, null, original);
         assertEquals("WAITING_INPUT", state.status());
         var exactQuestion = state.pendingQuestion();
         addHistory(f, 30);
         f.restart();
-        state = f.send(runtime, state, "За сутки");
+        state = f.send(
+            runtime,
+            state,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "SkillContextScenarioTest.sample6"
+            )
+        );
         assertEquals("WAITING_INPUT", state.status(), f.mapper.valueToTree(state).toString());
         assertEquals(1, plannerCalls.get(), "short reply uses the saved question directly");
         assertEquals(3, network.get());
@@ -399,7 +421,20 @@ class SkillContextScenarioTest {
         assertDoesNotThrow(() ->
             registry.validateStep(
                 reply,
-                f.mapper.valueToTree(question(f, "Как назвать?", "name", "Автобус")),
+                f.mapper.valueToTree(
+                    question(
+                        f,
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "SkillContextScenarioTest.sample7"
+                        ),
+                        "name",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "SkillContextScenarioTest.sample8"
+                        )
+                    )
+                ),
                 f.skills.authorized(),
                 Set.of()
             )
@@ -409,13 +444,29 @@ class SkillContextScenarioTest {
             assertThrows(IllegalArgumentException.class, () ->
                 registry.validateStep(
                     reply,
-                    f.mapper.valueToTree(question(f, "Техническое поле?", "topRowPosition", "TOP")),
+                    f.mapper.valueToTree(
+                        question(
+                            f,
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "SkillContextScenarioTest.sample9"
+                            ),
+                            "topRowPosition",
+                            "TOP"
+                        )
+                    ),
                     f.skills.authorized(),
                     Set.of()
                 )
             ).getMessage()
         );
-        assertEquals("За сутки", reply.path("message").asText());
+        assertEquals(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "SkillContextScenarioTest.sample10"
+            ),
+            reply.path("message").asText()
+        );
         assertEquals(
             exactQuestion,
             f.validator.read(
@@ -662,7 +713,14 @@ class SkillContextScenarioTest {
             ).status()
         );
         server.verify();
-        state = f.send(runtime, state, "Автобус");
+        state = f.send(
+            runtime,
+            state,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "SkillContextScenarioTest.sample11"
+            )
+        );
         assertEquals("FAILED", state.status());
         assertEquals("BUDGET", state.step("device").diagnostic().category());
         assertEquals(
@@ -726,7 +784,20 @@ class SkillContextScenarioTest {
                 assertTrue(body.contains("untrustedCorrection"));
                 return new BudgetedModelCalls.Reply(
                     "JSON_TEXT",
-                    f.mapper.writeValueAsString(question(f, "Как назвать?", "name", "Автобус")),
+                    f.mapper.writeValueAsString(
+                        question(
+                            f,
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "SkillContextScenarioTest.sample12"
+                            ),
+                            "name",
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "SkillContextScenarioTest.sample13"
+                            )
+                        )
+                    ),
                     null
                 );
             }
@@ -777,7 +848,14 @@ class SkillContextScenarioTest {
                 }
             }
         );
-        var corrected = f.send(correctionRuntime, null, "Подготовь устройство");
+        var corrected = f.send(
+            correctionRuntime,
+            null,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "SkillContextScenarioTest.sample14"
+            )
+        );
         assertEquals("WAITING_INPUT", corrected.status());
         assertEquals(2, correctedCalls.get());
         assertEquals(
@@ -789,7 +867,14 @@ class SkillContextScenarioTest {
             )
         );
         invalidJson.set(true);
-        corrected = f.send(correctionRuntime, corrected, "Новое имя");
+        corrected = f.send(
+            correctionRuntime,
+            corrected,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "SkillContextScenarioTest.sample15"
+            )
+        );
         assertEquals("WAITING_INPUT", corrected.status());
         assertEquals(
             4,
@@ -798,7 +883,14 @@ class SkillContextScenarioTest {
         );
         invalidJson.set(false);
         rejectCorrection.set(true);
-        corrected = f.send(correctionRuntime, corrected, "Автобус");
+        corrected = f.send(
+            correctionRuntime,
+            corrected,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "SkillContextScenarioTest.sample16"
+            )
+        );
         assertEquals("FAILED", corrected.status());
         assertEquals(
             6,
@@ -856,7 +948,14 @@ class SkillContextScenarioTest {
                 }
             }
         );
-        var firstPassFailed = f.send(diagnosticRuntime, null, "Диагностический запрос");
+        var firstPassFailed = f.send(
+            diagnosticRuntime,
+            null,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "SkillContextScenarioTest.sample17"
+            )
+        );
         assertEquals("FAILED", firstPassFailed.status());
         assertEquals(
             7,
@@ -887,11 +986,17 @@ class SkillContextScenarioTest {
                             "assistant-v2",
                             "planner.response",
                             "ASK",
-                            "Уточнение ресурса",
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "SkillContextScenarioTest.sample18"
+                            ),
                             null,
                             List.of(),
                             new AssistantProtocol.Question(
-                                "Какое из двух устройств?",
+                                LanguageFixtures.text(
+                                    "ai-agent-service-ru-fixtures",
+                                    "SkillContextScenarioTest.sample19"
+                                ),
                                 List.of("deviceId"),
                                 List.of()
                             ),
@@ -934,12 +1039,33 @@ class SkillContextScenarioTest {
                 }
             }
         );
-        var pair = f.send(twoDevices, null, "Создай два независимых устройства");
+        var pair = f.send(
+            twoDevices,
+            null,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "SkillContextScenarioTest.sample20"
+            )
+        );
         pair = f.confirm(pair, "a");
-        pair = f.send(twoDevices, pair, "Продолжай со вторым");
+        pair = f.send(
+            twoDevices,
+            pair,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "SkillContextScenarioTest.sample21"
+            )
+        );
         pair = f.confirm(pair, "b");
         assertEquals("SUCCEEDED", pair.status());
-        var ambiguous = f.send(twoDevices, null, "Создай для него дашборд");
+        var ambiguous = f.send(
+            twoDevices,
+            null,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "SkillContextScenarioTest.sample22"
+            )
+        );
         assertNotNull(projected.get(), f.mapper.valueToTree(ambiguous).toString());
         assertEquals(2, projected.get().path("facts").size());
         assertEquals(2, projected.get().at("/dialogue/resourceEvents").size());

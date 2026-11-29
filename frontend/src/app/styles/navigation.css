@@ -1,0 +1,111 @@
+/* Sidebar */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.94)), var(--surface);
+  box-shadow: 10px 0 28px rgba(15, 23, 42, 0.04);
+  padding: 24px 18px;
+}
+.brand-lockup {
+  --vc-yellow: #ffd21f;
+  --vc-yellow-dark: #f5b000;
+  --vc-orange: #d88400;
+  --vc-ink: #172033;
+  --vc-muted: #64748b;
+
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--vc-ink);
+}
+.brand-lockup-default {
+  --brand-mark-size: 54px;
+  --brand-word-size: 20px;
+
+  margin-bottom: 34px;
+  font-size: var(--brand-word-size);
+  font-weight: 800;
+}
+.brand-lockup-large {
+  --brand-mark-size: 78px;
+  --brand-word-size: 30px;
+
+  margin-bottom: 12px;
+  font-size: var(--brand-word-size);
+  font-weight: 800;
+}
+.brand-lockup-mark-only {
+  margin-bottom: 0;
+}
+.brand-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+  font-size: var(--brand-word-size);
+  font-weight: 820;
+  letter-spacing: -0.055em;
+  line-height: 0.95;
+  white-space: nowrap;
+}
+.brand-volt {
+  color: #172033;
+}
+.brand-canary {
+  color: var(--vc-orange);
+  text-shadow: 0 5px 14px rgba(216, 132, 0, 0.14);
+} /*
+  Logo container for the new transparent yellow bird SVG.
+
+  The TSX component already contains the yellow bird path.
+  This CSS intentionally does NOT add a white tile, border, or background
+  around the bird, so the mark looks like a clean standalone logo.
+*/
+.brand-mark {
+  position: relative;
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: var(--brand-mark-size);
+  height: var(--brand-mark-size);
+  place-items: center;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.brand-lockup-large .brand-mark {
+  border-radius: 0;
+}
+.brand-lockup-mark-only .brand-mark {
+  --brand-mark-size: 60px;
+
+  width: var(--brand-mark-size);
+  height: var(--brand-mark-size);
+  border-radius: 0;
+}
+.brand-mark svg {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 5px 8px rgba(15, 23, 42, 0.16));
+} /* Keep old optional logo classes harmless if some older SVG is still cached/rendered. */
+.brand-bird-glow,
+.brand-bird-orbit,
+.brand-iot-nodes,
+.brand-bird-perch {
+  display: none;
+}
+.brand-bird-body,
+.brand-bird-head,
+.brand-bird-tail,
+.brand-bird-belly,
+.brand-bird-wing,
+.brand-bird-beak {
+  filter: none;
+}

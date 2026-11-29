@@ -1,7 +1,9 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useState } from "react";
 import { nativeDataApi, type ImportChunk } from "./nativeDataApi";
 
 export function NativeImportReceipts({ id }: { id: string }) {
+  const { t } = useTranslation();
   const [page, setPage] = useState<{
     chunks: ImportChunk[];
     nextAfter: number;
@@ -23,23 +25,29 @@ export function NativeImportReceipts({ id }: { id: string }) {
   }
 
   return (
-    <section aria-label="Committed batch receipts" className="form-stack">
+    <section aria-label={t("features.committedBatchReceipts")} className="form-stack">
       {error ? <p role="alert">{error}</p> : null}
       {page?.chunks.map((chunk) => (
         <details key={chunk.chunkIndex}>
           <summary>
-            Batch {chunk.chunkIndex + 1} · {chunk.rows.length} committed
+            <Trans
+              i18nKey="features.batchCommitted"
+              values={{ value0: chunk.chunkIndex + 1, value1: chunk.rows.length }}
+            />
           </summary>
           <ul>
             {chunk.rows.map((row) => (
               <li key={row.recordId}>
-                <code>{row.recordId}</code> · Version <code>{row.recordVersion}</code>
+                <code>{row.recordId}</code>
+                {t("features.version")} <code>{row.recordVersion}</code>
               </li>
             ))}
           </ul>
         </details>
       ))}
-      {page && !page.chunks.length ? <p>No committed batch receipts on this page.</p> : null}
+      {page && !page.chunks.length ? (
+        <p>{t("features.noCommittedBatchReceiptsOnThisPage")}</p>
+      ) : null}
       <div className="action-row">
         <button
           className="ghost-button"
@@ -47,7 +55,7 @@ export function NativeImportReceipts({ id }: { id: string }) {
           disabled={busy}
           onClick={() => void load(-1)}
         >
-          {page ? "Reload batch receipts" : "Show committed batch receipts"}
+          {page ? t("features.reloadBatchReceipts") : t("features.showCommittedBatchReceipts")}
         </button>
         {page?.hasMore ? (
           <button
@@ -56,7 +64,7 @@ export function NativeImportReceipts({ id }: { id: string }) {
             disabled={busy}
             onClick={() => void load(page.nextAfter)}
           >
-            Next receipt page
+            {t("features.nextReceiptPage")}
           </button>
         ) : null}
       </div>

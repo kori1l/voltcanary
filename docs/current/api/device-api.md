@@ -27,6 +27,27 @@ Callers without the header preserve ordinary creation behavior.
 
 The API Gateway routes `/accounts/**` to `device-service`.
 
+Account/device status changes publish newer `source.runtime-config.v1` states in
+the owner transaction. An enabled ACTIVE source is usable only while its account
+and device are ACTIVE. Re-enabling an owner does not re-enable an independently
+disabled or revoked source or a decommissioned device. Source mutations and
+lifecycle transitions lock account, device and source rows in that order;
+runtime revisions advance at persisted microsecond precision. Internal recovery
+uses the same effective status, including when ingestion has an empty cache.
+Ingestion applies lifecycle changes asynchronously through its local read model.
+Device-service source runtime reconciliation starts after 30 seconds and checks
+up to 100 inactive-owner accounts every five minutes using a seek cursor. It
+repairs sources whose last stored runtime publication disagrees with effective
+owner status; matching publications are not repeated. Same-state lifecycle
+event replay also performs this repair. This covers disables predating runtime
+publication without adding owner RPCs to normal telemetry ingestion. Each account
+repair takes its owner/source locks and commits independently; failed accounts
+are logged and revisited on the next cursor sweep. The job runs only when device
+Kafka publication is enabled.
+
+The gateway also routes `/maintenance-outcomes/**` to the existing device-service
+maintenance outcome controllers, including authenticated GET and PATCH.
+
 Accounts have lifecycle status values `ACTIVE`, `DISABLED`, and `DELETED`.
 Disabled or deleted accounts receive `403 account_inactive` when accessing
 public device APIs. Identity-service can synchronize lifecycle state through the
@@ -126,7 +147,9 @@ BOM. Malformed quoting rejects the import before any rows are created.
   and revoke its ingestion token reference. Historical telemetry remains
   intact.
 - `POST /devices/{deviceId}/data-sources/{dataSourceId}/token`: rotate and
-  return a new source ingestion token.
+  return a new source ingestion token. Requires an ACTIVE device (otherwise
+  `409`). Replacing a token restores an enabled REVOKED source to ACTIVE;
+  independently DISABLED sources remain disabled.
 - `POST /devices/{deviceId}/data-sources/{dataSourceId}/token/revoke`: revoke
   the source ingestion token and mark the source revoked.
 
@@ -146,6 +169,12 @@ Internal source lookup endpoints:
 - `GET /internal/data-sources/by-external-id/{externalId}`
 - `GET /internal/data-sources/{dataSourceId}`
 - `POST /internal/data-sources/{dataSourceId}/token-used`
+
+Internal source lookup responses include a positive `configVersion`, using the
+same comparable updated-at revision as `source.runtime-config.v1`. Ingestion
+retains this revision during authenticated cache-miss recovery, so an older
+queued event cannot restore stale credentials. These internal responses contain
+token hashes, never raw source tokens.
 
 ## Analytics Config
 

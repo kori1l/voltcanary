@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { SimulatorStatusIcon } from "../../simulation/SimulatorStatusIcon";
 import { VehicleRouteEditor } from "../../vehicles/VehicleRouteEditor";
 import { formatEnum, formatShortDateTime } from "./deviceDetailsFormatting";
@@ -9,6 +10,7 @@ export function DeviceSimulationPanel({
 }: {
   simulation: ReturnType<typeof useDeviceSimulationWorkspace>;
 }) {
+  const { t } = useTranslation();
   const {
     simulationConfig,
     simulationStatus,
@@ -36,19 +38,22 @@ export function DeviceSimulationPanel({
       ) : null}
       {simulation.confirmationDialog}
       <p className="status-note">
-        Configuration:{" "}
-        {simulation.hasUnsavedSimulation
-          ? "Unsaved draft"
-          : simulationConfig
-            ? "Saved"
-            : "Unavailable"}
-        . Runtime: {simulationStatus ? formatEnum(simulationStatus.status) : "Unknown"}. Loading a
-        preset does not start a run.
+        <Trans
+          i18nKey="devices.configurationRuntimeLoadingAPresetDoesNotStartA"
+          values={{
+            value0: simulation.hasUnsavedSimulation
+              ? t("devices.unsavedDraft")
+              : simulationConfig
+                ? t("devices.saved")
+                : t("aiAgent.unavailable"),
+            value1: simulationStatus ? formatEnum(simulationStatus.status) : t("aiAgent.unknown"),
+          }}
+        />
       </p>
       {simulationConfig ? (
         <div className="form-stack">
           <label>
-            Scenario preset
+            {t("devices.scenarioPreset")}{" "}
             <select
               value={simulation.simulationPreset}
               onChange={(event) => simulation.setSimulationPreset(event.target.value)}
@@ -63,7 +68,7 @@ export function DeviceSimulationPanel({
           <p>
             {simulation.simulationPresets.find(
               (preset) => preset.id === simulation.simulationPreset,
-            )?.description ?? "Presets unavailable"}
+            )?.description ?? t("devices.presetsUnavailable")}
           </p>
           <button
             type="button"
@@ -71,19 +76,23 @@ export function DeviceSimulationPanel({
             disabled={isSimulationBusy || !simulation.simulationPresets.length}
             onClick={() => void simulation.applyPreset()}
           >
-            Load preset as draft
+            {t("devices.loadPresetAsDraft")}
           </button>
         </div>
       ) : null}
       <div className="section-header">
         <div>
           <h2>
-            Demo tools <SimulatorStatusIcon resource={simulation.presetResource} />
+            {t("devices.demoTools")} <SimulatorStatusIcon resource={simulation.presetResource} />
           </h2>
           <p>
             {simulationConfig
-              ? `${formatEnum(simulationConfig.profile)} - ${formatEnum(simulationConfig.status)} - Version ${simulationConfig.yamlVersion}`
-              : "No simulation config exists for this device."}
+              ? t("devices.valueValueVersionValue", {
+                  value0: formatEnum(simulationConfig.profile),
+                  value1: formatEnum(simulationConfig.status),
+                  value2: simulationConfig.yamlVersion,
+                })
+              : t("devices.noSimulationConfigExistsForThisDevice")}
           </p>
         </div>
         <div className="action-row">
@@ -93,7 +102,9 @@ export function DeviceSimulationPanel({
             onClick={() => void simulation.presetResource.retry()}
             disabled={simulation.presetResource.refreshing}
           >
-            {simulation.presetResource.error ? "Retry simulator" : "Check simulator"}
+            {simulation.presetResource.error
+              ? t("devices.retrySimulator")
+              : t("devices.checkSimulator")}
           </button>
           <button
             className="ghost-button"
@@ -101,7 +112,7 @@ export function DeviceSimulationPanel({
             onClick={() => void validateYaml()}
             disabled={!simulationConfig || isSimulationBusy}
           >
-            Validate YAML
+            {t("devices.validateYaml")}
           </button>
           <button
             className="ghost-button"
@@ -109,7 +120,7 @@ export function DeviceSimulationPanel({
             onClick={() => void saveYaml()}
             disabled={!simulationConfig || isSimulationBusy || !simulationValidation.valid}
           >
-            Save Config
+            {t("devices.saveConfig")}
           </button>
           <button
             className="ghost-button"
@@ -117,7 +128,7 @@ export function DeviceSimulationPanel({
             onClick={() => void resetYamlTemplate()}
             disabled={!simulationConfig || isSimulationBusy}
           >
-            Reset Template
+            {t("devices.resetTemplate")}
           </button>
           <button
             className="primary-button"
@@ -125,7 +136,7 @@ export function DeviceSimulationPanel({
             onClick={() => void toggleSimulation()}
             disabled={!simulationConfig || isSimulationBusy || !simulationValidation.valid}
           >
-            {simulationStatus?.status === "RUNNING" ? "Stop" : "Start"}
+            {simulationStatus?.status === "RUNNING" ? t("devices.stop") : t("devices.start")}
           </button>
         </div>
       </div>
@@ -145,27 +156,27 @@ export function DeviceSimulationPanel({
         <>
           <section className="metric-grid">
             <Metric
-              label="Status"
+              label={t("devices.status")}
               valueText={simulationStatus ? formatEnum(simulationStatus.status) : "Unknown"}
             />
-            <Metric label="Protocol" valueText={simulationConfig.protocol} />
+            <Metric label={t("devices.protocol")} valueText={simulationConfig.protocol} />
             <Metric
-              label="Generated points"
+              label={t("devices.generatedPoints")}
               value={simulationStatus?.generatedPoints ?? 0}
               unit=""
             />
             <Metric
-              label="Started"
+              label={t("devices.started")}
               valueText={
                 simulationStatus?.startedAt
                   ? formatShortDateTime(simulationStatus.startedAt)
-                  : "Not running"
+                  : t("devices.notRunning")
               }
             />
           </section>
           <div className="simulation-control-grid">
             <label>
-              Profile
+              {t("devices.profile")}{" "}
               <select
                 value={simulationProfile}
                 onChange={(event) => changeSimulationProfile(event.target.value)}
@@ -181,14 +192,14 @@ export function DeviceSimulationPanel({
               </select>
             </label>
             <label>
-              Protocol
+              {t("devices.protocol")}{" "}
               <select
                 disabled={simulationProfile === "VEHICLE_GPS"}
                 value={simulationProtocol}
                 onChange={(event) => changeSimulationProtocol(event.target.value)}
               >
-                <option value="HTTP">HTTP</option>
-                <option value="MQTT">MQTT</option>
+                <option value="HTTP">{t("devices.http")}</option>
+                <option value="MQTT">{t("devices.mqtt")}</option>
               </select>
             </label>
           </div>
@@ -198,7 +209,7 @@ export function DeviceSimulationPanel({
             onChange={updateSimulationField}
           />
           <details className="advanced-yaml">
-            <summary>Advanced YAML</summary>
+            <summary>{t("devices.advancedYaml")}</summary>
             <textarea
               className="yaml-editor"
               value={simulationYaml}
@@ -207,8 +218,8 @@ export function DeviceSimulationPanel({
             />
           </details>
           <div className="run-history">
-            <h3>Run history</h3>
-            <div className="button-row" aria-label="Run history pages">
+            <h3>{t("devices.runHistory")}</h3>
+            <div className="button-row" aria-label={t("devices.runHistoryPages")}>
               <button
                 type="button"
                 disabled={
@@ -218,11 +229,16 @@ export function DeviceSimulationPanel({
                   simulation.simulationHistory.selectPage(simulation.simulationHistory.page - 1)
                 }
               >
-                Previous
+                {t("devices.previous")}
               </button>
               <span>
-                Page {simulation.simulationHistory.page + 1} of{" "}
-                {Math.max(1, simulation.simulationHistory.totalPages)}
+                <Trans
+                  i18nKey="devices.pageOf"
+                  values={{
+                    value0: simulation.simulationHistory.page + 1,
+                    value1: Math.max(1, simulation.simulationHistory.totalPages),
+                  }}
+                />
               </span>
               <button
                 type="button"
@@ -234,7 +250,7 @@ export function DeviceSimulationPanel({
                   simulation.simulationHistory.selectPage(simulation.simulationHistory.page + 1)
                 }
               >
-                Next
+                {t("devices.next")}
               </button>
             </div>
             {simulationRuns.length > 0 ? (
@@ -243,21 +259,28 @@ export function DeviceSimulationPanel({
                   <li key={run.runId ?? `${run.startedAt}-${run.status}`}>
                     <strong>{formatEnum(run.status)}</strong>
                     <span>
-                      {run.generatedPoints} points -{" "}
-                      {run.startedAt ? formatShortDateTime(run.startedAt) : "No start time"}
+                      <Trans
+                        i18nKey="devices.points2"
+                        values={{
+                          value0: run.generatedPoints,
+                          value1: run.startedAt
+                            ? formatShortDateTime(run.startedAt)
+                            : t("devices.noStartTime"),
+                        }}
+                      />
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="muted-text">No runs yet.</p>
+              <p className="muted-text">{t("devices.noRunsYet")}</p>
             )}
           </div>
         </>
       ) : (
         <div className="empty-state">
-          <strong>No simulator attached</strong>
-          <span>Create a device with data source Simulator to manage runs here.</span>
+          <strong>{t("devices.noSimulatorAttached")}</strong>
+          <span>{t("devices.createADeviceWithDataSourceSimulatorToManageRuns")}</span>
         </div>
       )}
     </section>

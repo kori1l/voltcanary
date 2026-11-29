@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
@@ -19,6 +20,7 @@ export function DeviceActivationSummary({
   source: DataSource;
   run?: SimulationRun;
 }) {
+  const { t } = useTranslation();
   const scope = `${device.id}:${source.id}`;
   const telemetry = useSectionResource<LatestTelemetry | null>(scope);
   const simulator = useSectionResource<SimulationRun>(scope);
@@ -96,26 +98,29 @@ export function DeviceActivationSummary({
   );
   return (
     <section className="panel device-activation-summary">
-      <h2>Connect {device.name}</h2>
+      <h2>
+        <Trans i18nKey="devices.connect2" values={{ value0: device.name }} />
+      </h2>
       <p>
-        Registered · {device.status}. Source configured · {source.externalId} ({source.protocol}).
-        Registration does not establish connectivity.
+        <Trans
+          i18nKey="devices.registeredSourceConfiguredRegistrationDoesNotEstablishConnectivity"
+          values={{ value0: device.status, value1: source.externalId, value2: source.protocol }}
+        />
       </p>
       <p role="status">
         {observed
-          ? `Device measurement observed · ${telemetry.data!.timestamp}`
+          ? t("devices.deviceMeasurementObservedValue", { value0: telemetry.data!.timestamp })
           : telemetry.status === "no-access"
-            ? "Measurement access unavailable"
-            : "Awaiting first confirmed measurement"}
+            ? t("devices.measurementAccessUnavailable")
+            : t("devices.awaitingFirstConfirmedMeasurement")}
       </p>
       <p className="muted-text">
-        Latest telemetry is device scoped; this endpoint cannot prove which source supplied a
-        reading.
+        {t("devices.latestTelemetryIsDeviceScopedThisEndpointCannotProveWhich")}
       </p>
       <SectionFeedback
         resource={telemetry}
-        label="first measurement"
-        emptyMessage="No measurement confirmed. Connect the sender, then refresh measurements."
+        label={t("devices.firstMeasurement")}
+        emptyMessage={t("devices.noMeasurementConfirmedConnectTheSenderThenRefreshMeasurements")}
         onRetry={() => void refresh()}
       />
       <button
@@ -124,30 +129,34 @@ export function DeviceActivationSummary({
         disabled={telemetry.refreshing}
         onClick={() => void refresh()}
       >
-        Refresh measurements
+        {t("devices.refreshMeasurements")}
       </button>
       {stopped && !observed ? (
-        <p>
-          Automatic checks paused after one minute. Refresh to check again; no device or source will
-          be recreated.
-        </p>
+        <p>{t("devices.automaticChecksPausedAfterOneMinuteRefreshToCheckAgain")}</p>
       ) : null}
       {simulatorSource ? (
         <>
           <p>
-            Simulator:{" "}
-            {simulator.status === "no-access"
-              ? "Access unavailable"
-              : (simulator.data?.status ?? run?.status ?? "Status not confirmed")}
-            {simulator.data?.runId ? ` · ${simulator.data.runId}` : ""}. Generated points:{" "}
-            {simulator.data?.generatedPoints ?? "unknown"}.
+            <Trans
+              i18nKey="devices.simulatorGeneratedPoints"
+              values={{
+                value0:
+                  simulator.status === "no-access"
+                    ? t("devices.accessUnavailable")
+                    : (simulator.data?.status ?? run?.status ?? t("devices.statusNotConfirmed")),
+                value1: simulator.data?.runId ? ` · ${simulator.data.runId}` : "",
+                value2: simulator.data?.generatedPoints ?? "unknown",
+              }}
+            />
           </p>
           <SectionFeedback
             resource={simulator}
-            label="simulator status"
+            label={t("devices.simulatorStatus")}
             onRetry={() => void refresh()}
           />
-          <Link to={`/devices/${device.id}?tab=simulation`}>Open simulator controls</Link>
+          <Link to={`/devices/${device.id}?tab=simulation`}>
+            {t("devices.openSimulatorControls")}
+          </Link>
         </>
       ) : (
         <>
@@ -155,36 +164,41 @@ export function DeviceActivationSummary({
           {source.protocol === "MQTT" ? (
             <>
               <p>
-                Use the administrator-provided broker and MQTT authorization settings. Broker
-                connectivity is not checked by this screen.
+                {t("devices.useTheAdministratorProvidedBrokerAndMqttAuthorizationSettingsBroker")}
               </p>
-              <code>voltcanary/sources/{source.externalId}/telemetry</code>
+              <code>
+                {t("devices.voltcanarySources")}
+                {source.externalId}
+                {t("devices.telemetry2")}
+              </code>
             </>
           ) : (
             <>
               <p>
-                POST <code>{endpoint}</code>
+                <Trans
+                  i18nKey="devices.post2"
+                  values={{ value0: endpoint }}
+                  components={{ part0: <code /> }}
+                />
               </p>
               <p>
-                Header: <code>Authorization: Bearer &lt;source ingestion token&gt;</code>. Use the
-                source credential after reviewing its impact.
+                <Trans
+                  i18nKey="devices.headerAuthorizationBearerUseTheSourceCredentialAfterReviewing"
+                  components={{ part0: <code /> }}
+                />
               </p>
             </>
           )}
           <pre>{sample}</pre>
         </>
       )}
-      <p>
-        Issuing or rotating a source credential grants telemetry ingestion to this source and
-        replaces its active token. Existing senders must be updated. The token is not stored in
-        navigation or setup recovery.
-      </p>
+      <p>{t("devices.issuingOrRotatingASourceCredentialGrantsTelemetryIngestionTo")}</p>
       <div className="action-row">
         <Link className="ghost-button button-link" to={`/devices/${device.id}?tab=configuration`}>
-          Review source credential action
+          {t("devices.reviewSourceCredentialAction")}
         </Link>
         <Link className="ghost-button button-link" to={activationRoute(device.id, source.id)}>
-          Open activation continuation
+          {t("devices.openActivationContinuation")}
         </Link>
       </div>
     </section>

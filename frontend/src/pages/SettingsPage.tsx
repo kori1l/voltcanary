@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { me, MeResponse, requestEmailVerification } from "../auth/authApi";
@@ -9,6 +10,7 @@ import { SectionFeedback } from "../components/SectionFeedback";
 import { PersonalSessionControls } from "../auth/PersonalSessionControls";
 
 export function SettingsPage() {
+  const { t } = useTranslation();
   const profileSection = useSectionResource<MeResponse>();
   const profile = profileSection.data;
   const [message, setMessage] = useState<string | null>(null);
@@ -30,7 +32,7 @@ export function SettingsPage() {
     try {
       await action();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Request failed");
+      setError(requestError instanceof Error ? requestError.message : t("pages.requestFailed"));
     } finally {
       setIsBusy(false);
     }
@@ -50,8 +52,8 @@ export function SettingsPage() {
     <>
       <header className="page-header page-header-row">
         <div>
-          <h1>Settings</h1>
-          <p>Account, security, and notification routing.</p>
+          <h1>{t("app.settings2")}</h1>
+          <p>{t("pages.accountSecurityAndNotificationRouting")}</p>
         </div>
         <button
           className="ghost-button"
@@ -59,45 +61,53 @@ export function SettingsPage() {
           onClick={() => void load()}
           disabled={isBusy}
         >
-          Refresh
+          {t("features.refresh")}
         </button>
       </header>
 
       {message ? <div className="success-message account-message">{message}</div> : null}
       {error ? <div className="error-message account-message">{error}</div> : null}
-      <SectionFeedback resource={profileSection} label="profile" onRetry={() => void load()} />
+      <SectionFeedback
+        resource={profileSection}
+        label={t("pages.profile")}
+        onRetry={() => void load()}
+      />
 
       <section className="settings-grid">
         <section className="panel">
           <div className="section-header">
             <div>
-              <h2>Profile</h2>
+              <h2>{t("devices.profile")}</h2>
               <p>
                 {profile
                   ? `${profile.email} / ${profile.role}`
                   : profileSection.status === "loading"
-                    ? "Loading profile"
-                    : "Profile unavailable"}
+                    ? t("pages.loadingProfile")
+                    : t("pages.profileUnavailable")}
               </p>
             </div>
           </div>
           <dl className="detail-list">
             <div>
-              <dt>Email</dt>
-              <dd>{profile?.email ?? "Unavailable"}</dd>
+              <dt>{t("pages.email")}</dt>
+              <dd>{profile?.email ?? t("aiAgent.unavailable")}</dd>
             </div>
             <div>
-              <dt>Role</dt>
+              <dt>{t("features.role")}</dt>
               <dd>{profile?.role ?? "unknown"}</dd>
             </div>
             <div>
-              <dt>Status</dt>
+              <dt>{t("devices.status")}</dt>
               <dd>{profile?.status ?? "unknown"}</dd>
             </div>
             <div>
-              <dt>Email verification</dt>
+              <dt>{t("pages.emailVerification")}</dt>
               <dd>
-                {profile ? (profile.emailVerified ? "Verified" : "Not verified") : "Unavailable"}
+                {profile
+                  ? profile.emailVerified
+                    ? t("pages.verified")
+                    : t("pages.notVerified")
+                  : t("aiAgent.unavailable")}
               </dd>
             </div>
           </dl>
@@ -108,11 +118,11 @@ export function SettingsPage() {
               onClick={() => void verifyEmail()}
               disabled={isBusy || !profile || profile.emailVerified}
             >
-              Verify email
+              {t("pages.verifyEmail")}
             </button>
             {profile?.role === "ADMIN" ? (
               <Link className="ghost-button button-link" to="/ai-agent/settings">
-                AI model settings
+                {t("pages.aiModelSettings2")}
               </Link>
             ) : null}
           </div>
@@ -121,8 +131,8 @@ export function SettingsPage() {
         <section className="panel">
           <div className="section-header">
             <div>
-              <h2>Security</h2>
-              <p>Change your password.</p>
+              <h2>{t("pages.security")}</h2>
+              <p>{t("pages.changeYourPassword")}</p>
             </div>
           </div>
           <PasswordChangeForm />
@@ -132,26 +142,25 @@ export function SettingsPage() {
         <section className="panel">
           <div className="section-header">
             <div>
-              <h2>Machine Learning</h2>
+              <h2>{t("pages.machineLearning")}</h2>
               <p>
-                Datasets, imports, labels, training runs, model registry, deployment policies, and
-                monitoring.
+                {t("pages.datasetsImportsLabelsTrainingRunsModelRegistryDeploymentPoliciesAnd")}
               </p>
             </div>
           </div>
           <div className="detail-list">
             <div>
-              <dt>Workspace</dt>
-              <dd>Production ML module</dd>
+              <dt>{t("features.workspace")}</dt>
+              <dd>{t("pages.productionMlModule")}</dd>
             </div>
             <div>
-              <dt>Sections</dt>
-              <dd>Settings, Datasets, Import, Labels, Training, Models, Policies, Monitoring</dd>
+              <dt>{t("pages.sections")}</dt>
+              <dd>{t("pages.settingsDatasetsImportLabelsTrainingModelsPoliciesMonitoring")}</dd>
             </div>
           </div>
           <div className="action-row action-row-start">
             <Link className="primary-button button-link" to="/settings/ml">
-              Open ML settings
+              {t("pages.openMlSettings")}
             </Link>
           </div>
         </section>

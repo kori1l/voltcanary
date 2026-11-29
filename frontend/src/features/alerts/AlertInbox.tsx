@@ -1,3 +1,5 @@
+import { t } from "../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { AlertResponse, AlertRule, NotificationAttemptResponse } from "../../alerts/alertsApi";
 import { Device } from "../../devices/devicesApi";
@@ -27,27 +29,33 @@ export function AlertInbox({
   onUpdate: (alertId: string, action: "ack" | "resolve") => Promise<void>;
   isPending?: (alertId: string, action: "ack" | "resolve") => boolean;
 }) {
+  const { t } = useTranslation();
   useEvidenceClock();
   return (
     <section className="panel alert-inbox-panel">
       <div className="section-header">
         <div>
-          <h2>Inbox</h2>
-          <p>{alerts.length} alerts in the current filters</p>
+          <h2>{t("features.inbox")}</h2>
+          <p>
+            <Trans
+              i18nKey="features.alertsInTheCurrentFilters2"
+              values={{ value0: alerts.length }}
+            />
+          </p>
         </div>
       </div>
       {alerts.length === 0 ? (
-        <p className="muted-text">No alerts.</p>
+        <p className="muted-text">{t("features.noAlerts")}</p>
       ) : (
         <div className="alert-inbox-list">
           <div className="alert-inbox-row alert-inbox-head">
-            <span>Severity</span>
-            <span>Status</span>
-            <span>Alert</span>
-            <span>Device</span>
-            <span>Rule</span>
-            <span>Age</span>
-            <span>Actions</span>
+            <span>{t("devices.severity")}</span>
+            <span>{t("devices.status")}</span>
+            <span>{t("devices.alert")}</span>
+            <span>{t("devices.device")}</span>
+            <span>{t("features.rule")}</span>
+            <span>{t("features.age")}</span>
+            <span>{t("features.actions")}</span>
           </div>
           {alerts.map((alert) => {
             const device = deviceById.get(alert.deviceId);
@@ -74,72 +82,86 @@ export function AlertInbox({
                     <span>{formatAlertDescription(alert)}</span>
                   </div>
                   <div className="alert-inbox-main">
-                    <strong>{device?.name ?? "Unknown device"}</strong>
-                    <span>{location ?? "No location"}</span>
+                    <strong>{device?.name ?? t("features.unknownDevice")}</strong>
+                    <span>{location ?? t("features.noLocation")}</span>
                   </div>
                   <div className="alert-inbox-main">
                     <strong>{rule?.name ?? formatRuleLabel(alert.ruleId)}</strong>
-                    <span>{rule ? formatEnum(rule.ruleType) : "Rule details unavailable"}</span>
+                    <span>
+                      {rule ? formatEnum(rule.ruleType) : t("features.ruleDetailsUnavailable")}
+                    </span>
                   </div>
                   <span>{formatRelativeAge(alert.createdAt)}</span>
                   <div className="action-row alert-row-actions">
                     <Link className="ghost-button button-link" to={`/devices/${alert.deviceId}`}>
-                      Device
+                      {t("devices.device")}
                     </Link>
                     <Link className="ghost-button button-link" to={telemetryLink(alert, rule)}>
-                      Telemetry
+                      {t("devices.telemetry")}
                     </Link>
                     {alert.ruleId ? (
                       <Link
                         className="ghost-button button-link"
                         to={`/alerts?ruleId=${encodeURIComponent(alert.ruleId)}`}
                       >
-                        Rule
+                        {t("features.rule")}
                       </Link>
                     ) : null}
                     <button
                       className="ghost-button"
                       type="button"
-                      aria-label={`${expandedAttempts[alert.id] ? "Hide" : "Review"} delivery attempts for ${alert.title}`}
+                      aria-label={t("features.valueDeliveryAttemptsForValue", {
+                        value0: expandedAttempts[alert.id] ? t("auth.hide") : t("features.review"),
+                        value1: alert.title,
+                      })}
                       onClick={() => void onAttempts(alert.id)}
                     >
-                      {expandedAttempts[alert.id] ? "Hide" : "Details"}
+                      {expandedAttempts[alert.id] ? t("auth.hide") : t("features.details")}
                     </button>
                     {alert.status === "OPEN" ? (
                       <button
                         className="primary-button"
                         type="button"
-                        aria-label={`Acknowledge ${alert.title}`}
+                        aria-label={t("features.acknowledgeValue", { value0: alert.title })}
                         disabled={isPending(alert.id, "ack")}
                         onClick={() => void onUpdate(alert.id, "ack")}
                       >
-                        Acknowledge
+                        {t("devices.acknowledge")}
                       </button>
                     ) : null}
                     {alert.status === "ACKNOWLEDGED" ? (
                       <button
                         className="primary-button"
                         type="button"
-                        aria-label={`Resolve ${alert.title}`}
+                        aria-label={t("features.resolveValue", { value0: alert.title })}
                         disabled={isPending(alert.id, "resolve")}
                         onClick={() => void onUpdate(alert.id, "resolve")}
                       >
-                        Resolve
+                        {t("devices.resolve")}
                       </button>
                     ) : null}
                   </div>
                 </div>
                 {alert.status === "RESOLVED" ? (
                   <p className="resolution-reason">
-                    Resolution reason:{" "}
-                    <strong>{alert.resolutionReason || "No reason recorded."}</strong>
+                    <Trans
+                      i18nKey="features.resolutionReason2"
+                      values={{ value0: alert.resolutionReason || t("features.noReasonRecorded") }}
+                      components={{ part0: <strong /> }}
+                    />
                   </p>
                 ) : null}
                 {expandedAttempts[alert.id] ? (
                   <div className="alert-inbox-details">
                     <p className="status-note">
-                      Assignee: {alert.assignedTo ? "Recorded by the server" : "Unassigned"}.
-                      Assignment changes are unavailable in the current API.
+                      <Trans
+                        i18nKey="features.assigneeAssignmentChangesAreUnavailableInTheCurrentApi"
+                        values={{
+                          value0: alert.assignedTo
+                            ? t("features.recordedByTheServer")
+                            : t("devices.unassigned"),
+                        }}
+                      />
                     </p>
                     <AlertTrace alert={alert} />
                     <NotificationAttempts
@@ -158,23 +180,24 @@ export function AlertInbox({
 }
 
 function AlertTrace({ alert }: { alert: AlertResponse }) {
+  const { t } = useTranslation();
   const items = [
-    ["Alert", alert.id],
-    ["Device", alert.deviceId],
-    ["Assignee", alert.assignedTo],
-    ["Source", alert.sourceEventId],
-    ["Anomaly", alert.anomalyId],
-    ["Risk", alert.riskScoreId],
-    ["Rule", alert.ruleId],
+    [t("devices.alert"), alert.id],
+    [t("pages.device"), alert.deviceId],
+    [t("features.assignee2"), alert.assignedTo],
+    [t("devices.source"), alert.sourceEventId],
+    [t("features.anomaly"), alert.anomalyId],
+    [t("devices.risk2"), alert.riskScoreId],
+    [t("features.rule"), alert.ruleId],
     ["Window", formatWindow(alert.calculationWindowStart, alert.calculationWindowEnd)],
-    ["Input", alert.calculationInputHash],
+    [t("features.input"), alert.calculationInputHash],
   ].filter(([, value]) => value);
   if (items.length === 0) {
     return null;
   }
   return (
     <details>
-      <summary>Evidence identifiers and interval</summary>
+      <summary>{t("features.evidenceIdentifiersAndInterval")}</summary>
       <dl className="alert-trace-list">
         {items.map(([label, value]) => (
           <div key={label}>
@@ -194,13 +217,14 @@ function NotificationAttempts({
   resource: SectionResource<NotificationAttemptResponse[]>;
   onRetry: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="notification-attempts">
       <SectionFeedback
         resource={resource}
-        label="delivery attempts"
+        label={t("features.deliveryAttempts")}
         onRetry={onRetry}
-        emptyMessage="No delivery attempts recorded."
+        emptyMessage={t("features.noDeliveryAttemptsRecorded")}
       />
       {resource.data?.map((attempt) => (
         <div className="notification-attempt-row" key={attempt.id}>
@@ -226,9 +250,9 @@ function formatAlertDescription(alert: AlertResponse) {
     return alert.description;
   }
   if (alert.alertType.includes("POWER")) {
-    return "Power was above the normal range.";
+    return t("features.powerWasAboveTheNormalRangeundefined");
   }
-  return "The device behavior moved outside its recent normal range.";
+  return t("devices.theDeviceBehaviorMovedOutsideItsRecentNormalRange");
 }
 
 function telemetryLink(alert: AlertResponse, rule?: AlertRule | null) {
@@ -262,12 +286,12 @@ function offsetIso(value: string, minutes: number) {
 }
 
 function formatRuleLabel(ruleId?: string | null) {
-  return ruleId ? shortId(ruleId) : "No rule";
+  return ruleId ? shortId(ruleId) : t("features.noRule");
 }
 
 export function formatRuleScope(rule: AlertRule) {
   if (rule.scopeType === "DEVICE_TYPE" && rule.deviceType) {
-    return `Device Type ${formatEnum(rule.deviceType)}`;
+    return t("features.deviceTypeValue", { value0: formatEnum(rule.deviceType) });
   }
   if ((rule.scopeType === "LOCATION" || rule.scopeType === "DEVICE") && rule.scopeId) {
     return `${formatEnum(rule.scopeType)} ${shortId(rule.scopeId)}`;

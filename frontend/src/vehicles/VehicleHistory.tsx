@@ -1,3 +1,5 @@
+import i18n from "../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { recordedPositions, type VehicleTarget } from "./monitoringApi";
 import {
@@ -17,6 +19,7 @@ export function VehicleHistory({
   target: VehicleTarget;
   settings: MonitoringSettings;
 }) {
+  const { t } = useTranslation();
   const [from, setFrom] = useState(() => localTime(new Date(Date.now() - 6 * 3600000))),
     [to, setTo] = useState(() => localTime(new Date()));
   const [points, setPoints] = useState<PositionPoint[]>([]),
@@ -71,7 +74,7 @@ export function VehicleHistory({
         start >= end ||
         end.getTime() - start.getTime() > 31 * 86400000
       )
-        throw new Error("Select a positive period of at most 31 days.");
+        throw new Error(t("vehicles.selectAPositivePeriodOfAtMost31Days"));
       const result = await recordedPositions(
         target,
         start.toISOString(),
@@ -86,7 +89,7 @@ export function VehicleHistory({
       }
     } catch (err) {
       if (!controller.signal.aborted)
-        setError(err instanceof Error ? err.message : "History unavailable");
+        setError(err instanceof Error ? err.message : t("features.historyUnavailable"));
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -137,13 +140,13 @@ export function VehicleHistory({
               setTo(localTime(new Date()));
             }}
           >
-            Last {hours}h
+            <Trans i18nKey="vehicles.lastH" values={{ value0: hours }} />
           </button>
         ))}
       </div>
       <div className="vehicle-movement-controls">
         <label>
-          From
+          {t("devices.from")}{" "}
           <input
             type="datetime-local"
             step="1"
@@ -152,7 +155,7 @@ export function VehicleHistory({
           />
         </label>
         <label>
-          To
+          {t("devices.to")}{" "}
           <input
             type="datetime-local"
             step="1"
@@ -166,7 +169,7 @@ export function VehicleHistory({
           onClick={() => void load()}
           disabled={loading}
         >
-          Load recordings
+          {t("vehicles.loadRecordings")}
         </button>
         <button
           type="button"
@@ -174,19 +177,27 @@ export function VehicleHistory({
           disabled={!points.length}
           onClick={exportCsv}
         >
-          Export CSV
+          {t("devices.exportCsv")}
         </button>
       </div>
-      {loading ? <p role="status">Loading recorded points: {progress}</p> : null}
+      {loading ? (
+        <p role="status">
+          <Trans i18nKey="vehicles.loadingRecordedPoints2" values={{ value0: progress }} />
+        </p>
+      ) : null}
       {error ? (
         <p role="alert">
-          {error} {points.length ? "Previous loaded history retained." : ""}
+          {error} {points.length ? t("vehicles.previousLoadedHistoryRetained") : ""}
         </p>
       ) : null}
       {truncated ? (
-        <p role="status">First 20000 samples loaded. Narrow the range for complete coverage.</p>
+        <p role="status">
+          {t("vehicles.first20000SamplesLoadedNarrowTheRangeForCompleteCoverage")}
+        </p>
       ) : null}
-      {!points.length && !loading ? <p>Select a period and load accepted GPS recordings.</p> : null}
+      {!points.length && !loading ? (
+        <p>{t("vehicles.selectAPeriodAndLoadAcceptedGpsRecordings")}</p>
+      ) : null}
       {point ? (
         <>
           <div className="action-row">
@@ -198,10 +209,10 @@ export function VehicleHistory({
                 setPlaying((value) => !value);
               }}
             >
-              {playing ? "Pause" : "Play"}
+              {playing ? t("vehicles.pause") : t("vehicles.play")}
             </button>
             <label>
-              Playback speed
+              {t("vehicles.playbackSpeed")}{" "}
               <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
                 <option value={1}>1×</option>
                 <option value={5}>5×</option>
@@ -209,13 +220,16 @@ export function VehicleHistory({
               </select>
             </label>
             <span>
-              {index + 1} / {points.length} recorded samples
+              <Trans
+                i18nKey="vehicles.recordedSamples2"
+                values={{ value0: index + 1, value1: points.length }}
+              />
             </span>
           </div>
           <label className="vehicle-playback">
-            Recorded time
+            {t("vehicles.recordedTime")}{" "}
             <input
-              aria-label="Recorded time"
+              aria-label={t("vehicles.recordedTime")}
               type="range"
               min={0}
               max={points.length - 1}
@@ -226,20 +240,17 @@ export function VehicleHistory({
           <VehicleMap evidence={evidence} />
         </>
       ) : null}
-      <h3>Observed trips</h3>
-      <p>
-        Distance from recorded GPS; incomplete trips may start/end outside the selected period. Gaps
-        split coverage.
-      </p>
+      <h3>{t("vehicles.observedTrips")}</h3>
+      <p>{t("vehicles.distanceFromRecordedGpsIncompleteTripsMayStartEndOutside")}</p>
       <div className="table-scroll">
         <table>
           <thead>
             <tr>
-              <th>Start / end</th>
-              <th>Distance</th>
-              <th>Duration</th>
-              <th>Average / max</th>
-              <th>Coverage</th>
+              <th>{t("vehicles.startEnd")}</th>
+              <th>{t("vehicles.distance")}</th>
+              <th>{t("devices.duration")}</th>
+              <th>{t("vehicles.averageMax")}</th>
+              <th>{t("features.coverage")}</th>
               <th />
             </tr>
           </thead>
@@ -247,29 +258,43 @@ export function VehicleHistory({
             {trips.map((trip, i) => (
               <tr key={i}>
                 <td>
-                  {new Date(points[trip.startIndex].recordedAt).toLocaleString()}
+                  {new Date(points[trip.startIndex].recordedAt).toLocaleString(
+                    i18n.resolvedLanguage,
+                  )}
                   <br />
-                  {new Date(points[trip.endIndex].recordedAt).toLocaleTimeString()}
+                  {new Date(points[trip.endIndex].recordedAt).toLocaleTimeString(
+                    i18n.resolvedLanguage,
+                  )}
                 </td>
-                <td>{trip.distanceKm.toFixed(2)} km</td>
-                <td>{Math.round(trip.elapsedSeconds / 60)} min</td>
                 <td>
-                  {trip.averageSpeedKmh.toFixed(1)} / {trip.maxSpeedKmh?.toFixed(1) ?? "—"} km/h
+                  <Trans i18nKey="vehicles.km2" values={{ value0: trip.distanceKm.toFixed(2) }} />
                 </td>
-                <td>{trip.incomplete ? "Incomplete" : "Observed"}</td>
                 <td>
-                  <button onClick={() => seek(trip.startIndex)}>View trip</button>
+                  <Trans
+                    i18nKey="vehicles.min"
+                    values={{ value0: Math.round(trip.elapsedSeconds / 60) }}
+                  />
+                </td>
+                <td>
+                  <Trans
+                    i18nKey="vehicles.kmH2"
+                    values={{
+                      value0: trip.averageSpeedKmh.toFixed(1),
+                      value1: trip.maxSpeedKmh?.toFixed(1) ?? "—",
+                    }}
+                  />
+                </td>
+                <td>{trip.incomplete ? t("vehicles.incomplete") : t("features.observed")}</td>
+                <td>
+                  <button onClick={() => seek(trip.startIndex)}>{t("vehicles.viewTrip")}</button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <h3>Observed events</h3>
-      <p>
-        Computed from loaded samples and current zones/limits; gaps have unknown coverage. These are
-        historical evidence, not delivered notifications.
-      </p>
+      <h3>{t("vehicles.observedEvents")}</h3>
+      <p>{t("vehicles.computedFromLoadedSamplesAndCurrentZonesLimitsGapsHave")}</p>
       <ul className="vehicle-events">
         {events
           .slice(-500)
@@ -277,12 +302,13 @@ export function VehicleHistory({
           .map((event, i) => (
             <li key={i}>
               <button type="button" className="ghost-button" onClick={() => seek(event.pointIndex)}>
-                {new Date(event.recordedAt).toLocaleString()} · {event.type} · {event.label}
+                {new Date(event.recordedAt).toLocaleString(i18n.resolvedLanguage)} · {event.type} ·{" "}
+                {event.label}
               </button>
             </li>
           ))}
       </ul>
-      {events.length > 500 ? <p>Latest 500 events shown.</p> : null}
+      {events.length > 500 ? <p>{t("vehicles.latest500EventsShown")}</p> : null}
     </section>
   );
 }

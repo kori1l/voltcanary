@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Dialog } from "../../../components/Dialog";
@@ -20,6 +21,7 @@ export function DashboardItemActions({
   actorId?: string;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate(),
     menu = useDashboardMenu(actorId);
   const [view, setView] = useState<DashboardView | null>(null),
@@ -35,7 +37,7 @@ export function DashboardItemActions({
       })
       .catch((e) => {
         if (!controller.signal.aborted)
-          setError(e instanceof Error ? e.message : "Cannot load permissions");
+          setError(e instanceof Error ? e.message : t("features.cannotLoadPermissions"));
       });
     return () => controller.abort();
   }, [item.id]);
@@ -55,24 +57,29 @@ export function DashboardItemActions({
       }
     } catch (e) {
       if (identity === sessionIdentityRevision())
-        setError(e instanceof Error ? e.message : "Command failed");
+        setError(e instanceof Error ? e.message : t("features.commandFailed"));
     } finally {
       lock.current = false;
       setBusy(false);
     }
   }
   return (
-    <Dialog title={`Manage ${item.name}`} side busy={busy} onClose={onClose}>
+    <Dialog
+      title={t("features.manageValue", { value0: item.name })}
+      side
+      busy={busy}
+      onClose={onClose}
+    >
       <div className="dashboard-view-settings">
         <section className="dashboard-settings-section">
-          <h3>Open</h3>
+          <h3>{t("devices.open")}</h3>
           <div className="action-row">
             <Link to={`/dashboards/${item.id}`} onClick={onClose}>
-              Open dashboard
+              {t("features.openDashboard")}
             </Link>
             {view?.permissions.includes("edit") ? (
               <Link to={`/dashboards/${item.id}/edit`} onClick={onClose}>
-                Edit dashboard
+                {t("features.editDashboard")}
               </Link>
             ) : null}
           </div>
@@ -90,8 +97,8 @@ export function DashboardItemActions({
         ) : null}
         {!archived ? (
           <section className="dashboard-settings-section">
-            <h3>Navigation menu</h3>
-            <p className="muted-text">This choice affects your menu on this browser.</p>
+            <h3>{t("features.navigationMenu")}</h3>
+            <p className="muted-text">{t("features.thisChoiceAffectsYourMenuOnThisBrowser")}</p>
             <button
               className="ghost-button"
               disabled={!actorId || busy}
@@ -105,25 +112,25 @@ export function DashboardItemActions({
                   }));
               }}
             >
-              {hidden ? "Show in menu" : "Hide from menu"}
+              {hidden ? t("features.showInMenu") : t("features.hideFromMenu")}
             </button>
           </section>
         ) : null}
         {view?.permissions.includes(archived ? "restore" : "archive") ? (
           <section className="dashboard-settings-section">
-            <h3>{archived ? "Restore" : "Archive"}</h3>
+            <h3>{archived ? t("features.restore") : t("features.archive")}</h3>
             <p className="muted-text">
               {archived
-                ? "Restore access to the dashboard."
-                : "Preserves the dashboard and revisions; you can restore it later."}
+                ? t("features.restoreAccessToTheDashboard")
+                : t("features.preservesTheDashboardAndRevisionsYouCanRestoreItLater")}
             </p>
             {confirm ? (
               <div className="action-row">
                 <button className="danger-button" disabled={busy} onClick={() => void lifecycle()}>
-                  Confirm archive
+                  {t("features.confirmArchive")}
                 </button>
                 <button className="ghost-button" disabled={busy} onClick={() => setConfirm(false)}>
-                  Cancel
+                  {t("components.cancel")}
                 </button>
               </div>
             ) : (
@@ -132,7 +139,7 @@ export function DashboardItemActions({
                 disabled={busy}
                 onClick={() => (archived ? void lifecycle() : setConfirm(true))}
               >
-                {archived ? "Restore dashboard" : "Archive dashboard"}
+                {archived ? t("features.restoreDashboard") : t("features.archiveDashboard")}
               </button>
             )}
           </section>

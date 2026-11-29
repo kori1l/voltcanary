@@ -1,22 +1,27 @@
+import { t } from "../i18n";
+
+import { Trans, useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
 import { downloadText } from "./details/deviceDetailsFormatting";
 
 export function inspectImportCsv(text: string, columns: string[]) {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   const errors: string[] = [];
-  if (lines[0]?.trim() !== columns.join(",")) errors.push(`Header must be ${columns.join(",")}`);
+  if (lines[0]?.trim() !== columns.join(","))
+    errors.push(t("devices.headerMustBeValue", { value0: columns.join(",") }));
   const rows = lines.slice(1).flatMap((line, index) => {
     if (!line.trim()) return [];
     const values = line.split(",");
     const rowErrors: string[] = [];
-    if (values.length !== columns.length) rowErrors.push(`expected ${columns.length} columns`);
+    if (values.length !== columns.length)
+      rowErrors.push(t("devices.expectedValueColumns", { value0: columns.length }));
     if (line.includes('"'))
       rowErrors.push("quoted fields are unsupported by the current import API");
-    if (!values[0]?.trim()) rowErrors.push(`${columns[0]} is required`);
-    if (!values[1]?.trim()) rowErrors.push(`${columns[1]} is required`);
+    if (!values[0]?.trim()) rowErrors.push(t("devices.valueIsRequired", { value0: columns[0] }));
+    if (!values[1]?.trim()) rowErrors.push(t("devices.valueIsRequired", { value0: columns[1] }));
     return [{ line: index + 2, values, errors: rowErrors }];
   });
-  if (!rows.length) errors.push("Add at least one data row");
+  if (!rows.length) errors.push(t("devices.addAtLeastOneDataRow"));
   return { rows, errors, valid: errors.length === 0 && rows.every((row) => !row.errors.length) };
 }
 
@@ -35,16 +40,14 @@ export function CsvImportPreview({
   busy?: boolean;
   onValidityChange?: (valid: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const [fileError, setFileError] = useState<string | null>(null);
   const preview = useMemo(() => inspectImportCsv(text, columns), [text, columns]);
   // Callers use the same pure validator before submitting; preview never changes the payload.
   void onValidityChange;
   return (
     <div className="form-stack">
-      <p>
-        Preview validates the current API format locally. Import sends these contents unchanged. The
-        server may accept some rows and reject others; review its result before retrying.
-      </p>
+      <p>{t("devices.previewValidatesTheCurrentApiFormatLocallyImportSendsThese")}</p>
       <button
         type="button"
         className="ghost-button"
@@ -52,10 +55,10 @@ export function CsvImportPreview({
           downloadText(`${columns.join(",")}\n${example}\n`, "import-template.csv", "text/csv")
         }
       >
-        Download CSV template
+        {t("devices.downloadCsvTemplate")}
       </button>
       <label>
-        CSV file
+        {t("devices.csvFile")}{" "}
         <input
           type="file"
           accept=".csv,text/csv"
@@ -64,11 +67,11 @@ export function CsvImportPreview({
             const file = event.target.files?.[0];
             if (!file) return;
             try {
-              if (file.size > 2_000_000) throw new Error("Choose a CSV smaller than 2 MB");
+              if (file.size > 2_000_000) throw new Error(t("devices.chooseACsvSmallerThan2Mb"));
               onChange(await file.text());
               setFileError(null);
             } catch (error) {
-              setFileError(error instanceof Error ? error.message : "Cannot read file");
+              setFileError(error instanceof Error ? error.message : t("devices.cannotReadFile"));
             }
           }}
         />
@@ -79,9 +82,9 @@ export function CsvImportPreview({
         </p>
       ) : null}
       <details>
-        <summary>Advanced: paste or edit CSV</summary>
+        <summary>{t("devices.advancedPasteOrEditCsv")}</summary>
         <label>
-          CSV contents
+          {t("devices.csvContents")}{" "}
           <textarea
             className="csv-textarea"
             disabled={busy}
@@ -96,15 +99,20 @@ export function CsvImportPreview({
         </p>
       ))}
       {preview.rows.length ? (
-        <div className="console-table-region" role="region" aria-label="CSV preview" tabIndex={0}>
+        <div
+          className="console-table-region"
+          role="region"
+          aria-label={t("devices.csvPreview")}
+          tabIndex={0}
+        >
           <table>
             <thead>
               <tr>
-                <th>Line</th>
+                <th>{t("devices.line")}</th>
                 {columns.map((column) => (
                   <th key={column}>{column}</th>
                 ))}
-                <th>Validation</th>
+                <th>{t("devices.validation")}</th>
               </tr>
             </thead>
             <tbody>
@@ -114,13 +122,16 @@ export function CsvImportPreview({
                   {columns.map((_, index) => (
                     <td key={index}>{row.values[index] || "—"}</td>
                   ))}
-                  <td>{row.errors.join("; ") || "Format valid"}</td>
+                  <td>{row.errors.join("; ") || t("devices.formatValid")}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <p>
-            {preview.rows.length} rows. Showing first 50. Server checks references and permissions.
+            <Trans
+              i18nKey="devices.rowsShowingFirst50ServerChecksReferencesAndPermissions2"
+              values={{ value0: preview.rows.length }}
+            />
           </p>
         </div>
       ) : null}

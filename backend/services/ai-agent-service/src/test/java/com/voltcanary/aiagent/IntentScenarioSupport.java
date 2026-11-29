@@ -32,6 +32,7 @@ import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PlanStore;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -398,7 +399,7 @@ final class IntentScenarioSupport {
             "assistant-v2",
             "planner.response",
             "PLAN",
-            "Зависимый план",
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "IntentScenarioSupport.sample1"),
             null,
             List.of(),
             null,
@@ -413,7 +414,7 @@ final class IntentScenarioSupport {
             "assistant-v2",
             "planner.response",
             "CONTINUE",
-            "Продолжаем сохранённый шаг",
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "IntentScenarioSupport.sample2"),
             step,
             List.of(),
             null,
@@ -429,7 +430,7 @@ final class IntentScenarioSupport {
             "assistant-v2",
             "step.response",
             "PREPARED",
-            "Проверьте конкретные действия",
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "IntentScenarioSupport.sample3"),
             new AssistantProtocol.Command(skill.commandSchemaId(), skill.skillVersion(), payload)
         );
     }

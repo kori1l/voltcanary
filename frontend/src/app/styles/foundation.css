@@ -1,0 +1,86 @@
+:root {
+  --bg: #f3f6fb;
+  --bg-soft: #eef3f9;
+  --surface: #ffffff;
+  --surface-blue: #f7f9ff;
+  --surface-indigo: #f6f5ff;
+  --surface-amber: #fffaf0;
+  --surface-green: #f3fbf7;
+
+  --text: #111827;
+  --text-soft: #334155;
+  --muted: #64748b;
+  --muted-light: #7b8ba0;
+
+  --border: #d8e0ea;
+  --border-soft: #e4eaf2;
+
+  --primary: #5b5ce2;
+  --primary-hover: #4f50d6;
+  --primary-active: #4647c6;
+  --primary-soft: #eef0ff;
+
+  --warning: #b45309;
+  --warning-bg: #fff7ed;
+  --warning-border: #fed7aa;
+
+  --success: #047857;
+  --success-bg: #ecfdf5;
+  --success-border: #a7f3d0;
+
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 8px;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 8px 22px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 16px 38px rgba(15, 23, 42, 0.08);
+
+  color: var(--text);
+  background:
+    radial-gradient(circle at 12% 8%, rgba(91, 92, 226, 0.08), transparent 28rem),
+    radial-gradient(circle at 84% 18%, rgba(245, 158, 11, 0.07), transparent 24rem),
+    linear-gradient(180deg, #f8fafc 0%, var(--bg) 100%);
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04";
+  text-rendering: geometricPrecision;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.62), transparent 280px), var(--bg);
+}
+button,
+input,
+select {
+  font: inherit;
+}
+button {
+  letter-spacing: 0;
+}
+a {
+  color: inherit;
+}
+.app-shell {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: 270px minmax(0, 1fr);
+}

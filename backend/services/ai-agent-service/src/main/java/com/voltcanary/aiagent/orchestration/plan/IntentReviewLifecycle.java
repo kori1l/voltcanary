@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.orchestration.plan;
 
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.reject;
 
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Diagnostic;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Focus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Goal;
@@ -151,7 +152,7 @@ public final class IntentReviewLifecycle {
                 : new Diagnostic(
                       "EXECUTION",
                       uncertain ? "RECEIPT_UNKNOWN" : "EXECUTION_FAILED",
-                      "Проверьте сохранённый результат выполнения",
+                      AssistantMessages.CHECK_THE_SAVED_EXECUTION_RESULT.text(),
                       List.of(),
                       true
                   )
@@ -231,7 +232,7 @@ public final class IntentReviewLifecycle {
                 new Diagnostic(
                     "EXECUTION",
                     "EXECUTION_NOT_DISPATCHED_OR_UNKNOWN",
-                    "Подтвердите новый review после проверки",
+                    AssistantMessages.CONFIRM_THE_NEW_REVIEW_AFTER_CHECKING_IT.text(),
                     List.of(),
                     false
                 )

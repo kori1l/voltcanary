@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Device } from "../devicesApi";
 import { LatestTelemetry } from "../../telemetry/telemetryApi";
@@ -13,6 +14,7 @@ export function DeviceOverview({
   latest: LatestTelemetry | null;
   risk: RiskResponse | null;
 }) {
+  const { t } = useTranslation();
   useEvidenceClock();
   const fresh =
     latest &&
@@ -20,36 +22,44 @@ export function DeviceOverview({
     Date.parse(latest.timestamp) <= Date.now() + 60_000;
   return (
     <section className="panel form-stack">
-      <h2>Current evidence</h2>
+      <h2>{t("devices.currentEvidence")}</h2>
       <dl className="metadata-list">
         <div>
-          <dt>Registration</dt>
+          <dt>{t("devices.registration")}</dt>
           <dd>{device.status}</dd>
         </div>
         <div>
-          <dt>Telemetry freshness</dt>
-          <dd>{latest ? (fresh ? "Recent sample" : "Old sample") : "Unavailable"}</dd>
+          <dt>{t("devices.telemetryFreshness")}</dt>
+          <dd>
+            {latest
+              ? fresh
+                ? t("devices.recentSample")
+                : t("devices.oldSample")
+              : t("aiAgent.unavailable")}
+          </dd>
         </div>
         <div>
-          <dt>Last measurement</dt>
-          <dd>{latest ? <TimeDisplay value={latest.timestamp} /> : "Unavailable"}</dd>
+          <dt>{t("devices.lastMeasurement")}</dt>
+          <dd>{latest ? <TimeDisplay value={latest.timestamp} /> : t("aiAgent.unavailable")}</dd>
         </div>
         <div>
-          <dt>Inferred risk</dt>
-          <dd>{risk ? `${risk.level} · ${risk.score} / 100` : "Unavailable — no risk evidence"}</dd>
+          <dt>{t("devices.inferredRisk")}</dt>
+          <dd>
+            {risk ? `${risk.level} · ${risk.score} / 100` : t("devices.unavailableNoRiskEvidence")}
+          </dd>
         </div>
       </dl>
       <p>
         {latest
-          ? "Review measured signals, then compare analytics and its confidence before deciding on a check."
-          : "Check the configured source and sender. Device registration alone does not establish healthy operation."}
+          ? t("devices.reviewMeasuredSignalsThenCompareAnalyticsAndItsConfidenceBefore")
+          : t("devices.checkTheConfiguredSourceAndSenderDeviceRegistrationAloneDoes")}
       </p>
       <div className="action-row">
         <Link to={`?tab=${latest ? "telemetry" : "configuration"}`}>
-          {latest ? "Review telemetry" : "Check data source"}
+          {latest ? t("devices.reviewTelemetry") : t("devices.checkDataSource")}
         </Link>
-        <Link to="?tab=analytics">Review analytics</Link>
-        <Link to="?tab=alerts">Review incidents</Link>
+        <Link to="?tab=analytics">{t("devices.reviewAnalytics")}</Link>
+        <Link to="?tab=alerts">{t("devices.reviewIncidents")}</Link>
       </div>
     </section>
   );

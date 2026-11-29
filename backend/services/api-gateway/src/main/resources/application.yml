@@ -75,7 +75,7 @@ spring:
             - id: device-service-maintenance-operations
               uri: ${DEVICE_SERVICE_URI:http://localhost:8082}
               predicates:
-                - Path=/maintenance-operations/**
+                - Path=/maintenance-operations/**,/maintenance-outcomes/**
             - id: device-service-types
               uri: ${DEVICE_SERVICE_URI:http://localhost:8082}
               predicates:

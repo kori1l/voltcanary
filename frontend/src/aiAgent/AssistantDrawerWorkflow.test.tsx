@@ -1,3 +1,4 @@
+import { russianFixture } from "../test/russianFixtures";
 import { mockAssistantFetch } from "../test/assistantConversationServer";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -78,10 +79,10 @@ it("opens the created device after a persisted drawer plan without an unsaved-ch
   setup();
   await userEvent.click(screen.getByRole("button", { name: "AI" }));
   await userEvent.type(
-    screen.getByRole("textbox", { name: "Сообщение помощнику" }),
+    screen.getByRole("textbox", { name: "Message to assistant" }),
     "Create one bus",
   );
-  await userEvent.click(screen.getByRole("button", { name: "Отправить сообщение" }));
+  await userEvent.click(screen.getByRole("button", { name: "Send message" }));
   await userEvent.click(await screen.findByRole("button", { name: "Review and execute" }));
   await userEvent.click(
     within(screen.getByRole("dialog", { name: "Confirm and execute plan" })).getByRole("button", {
@@ -96,12 +97,17 @@ it("preserves unsubmitted text across minimizing and window mode changes", async
   mockAssistantFetch();
   setup();
   await userEvent.click(screen.getByRole("button", { name: "AI" }));
-  await userEvent.type(screen.getByRole("textbox", { name: "Сообщение помощнику" }), "Мой запрос");
-  await userEvent.click(screen.getByRole("button", { name: "Вид и расположение" }));
-  await userEvent.click(screen.getByRole("button", { name: "Развернуть" }));
+  await userEvent.type(
+    screen.getByRole("textbox", { name: "Message to assistant" }),
+    russianFixture("AssistantDrawerWorkflow.sample1"),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "View and position" }));
+  await userEvent.click(screen.getByRole("button", { name: "Expand" }));
   expect(document.querySelector(".assistant-window-expanded")).not.toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "Свернуть помощника" }));
+  await userEvent.click(screen.getByRole("button", { name: "Minimize assistant" }));
   await userEvent.click(screen.getByRole("button", { name: "AI" }));
-  expect(screen.getByRole("textbox", { name: "Сообщение помощнику" })).toHaveValue("Мой запрос");
+  expect(screen.getByRole("textbox", { name: "Message to assistant" })).toHaveValue(
+    russianFixture("AssistantDrawerWorkflow.sample2"),
+  );
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

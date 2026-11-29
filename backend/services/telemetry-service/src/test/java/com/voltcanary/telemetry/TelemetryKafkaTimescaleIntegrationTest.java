@@ -440,9 +440,9 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
     @Test
     void intervalDiscoveryAndEnvelopeCoverLateExtremaWithoutLoadingAllValues() {
         UUID device = UUID.randomUUID();
-        Instant to = Instant.now()
-            .minusSeconds(1)
-            .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        // The range starts inside Belgrade's repeated DST hour on 2026-10-25.
+        // Keep this fixed so regional JDBC timestamp interpretation cannot pass by date.
+        Instant to = Instant.parse("2026-11-24T00:30:00Z");
         Instant from = to.minus(Duration.ofDays(30));
         List<Object[]> rows = new ArrayList<>();
         for (int i = 0; i < 2400; i++) {

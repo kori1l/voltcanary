@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import {
   TelemetryEvent,
   TelemetryMetricOverview,
@@ -20,11 +21,12 @@ export function MetricGrid({
   maxDisplayPoints: number;
   onAnalyze: (metricKey: string) => void;
 }) {
+  const { t } = useTranslation();
   if (metrics.length === 0) {
     return (
       <div className="empty-state">
-        <strong>No charts selected</strong>
-        <span>Select at least one metric in chart settings.</span>
+        <strong>{t("features.noChartsSelected")}</strong>
+        <span>{t("features.selectAtLeastOneMetricInChartSettings")}</span>
       </div>
     );
   }

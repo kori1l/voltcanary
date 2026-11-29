@@ -69,7 +69,7 @@ public class DeviceDeletionService {
             );
         DeviceResponse snapshot = devices.get(user, id);
         Instant now = Instant.now();
-        var bindings = sources.findByDeviceIdIn(List.of(id));
+        var bindings = sources.lockForRuntimeByDeviceIds(List.of(id));
         List<String> sourceIds = bindings
             .stream()
             .map(source -> source.getSourceId())
@@ -83,7 +83,7 @@ public class DeviceDeletionService {
             source.setCredentialsRef(null);
             source.setConnectionRef(null);
             source.setCredentialReferencesJson("{}");
-            source.setUpdatedAt(now);
+            source.advanceRuntimeVersion(now);
             sources.save(source);
             runtimeEvents.publish(account, source);
             events.publish(

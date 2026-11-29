@@ -9,6 +9,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
@@ -42,7 +43,22 @@ class DashboardSkillRoutingScenarioTest {
                     input
                         .currentMessage()
                         .text()
-                        .contains(n == 1 ? "усмотрение" : n == 2 ? "назови" : "вверх")
+                        .contains(
+                            n == 1
+                                ? LanguageFixtures.text(
+                                      "ai-agent-service-ru-fixtures",
+                                      "DashboardSkillRoutingScenarioTest.sample1"
+                                  )
+                                : n == 2
+                                  ? LanguageFixtures.text(
+                                        "ai-agent-service-ru-fixtures",
+                                        "DashboardSkillRoutingScenarioTest.sample2"
+                                    )
+                                  : LanguageFixtures.text(
+                                        "ai-agent-service-ru-fixtures",
+                                        "DashboardSkillRoutingScenarioTest.sample3"
+                                    )
+                        )
                 );
                 if (n > 1) assertNotNull(input.state().focus().reviewId());
                 var goal = new AssistantProtocol.GoalProposal(
@@ -102,14 +118,37 @@ class DashboardSkillRoutingScenarioTest {
                     .addObject()
                     .put("op", "rename_dashboard")
                     .put("id", "name")
-                    .put("name", n == 1 ? "Предложенный обзор" : "Точное имя");
+                    .put(
+                        "name",
+                        n == 1
+                            ? LanguageFixtures.text(
+                                  "ai-agent-service-ru-fixtures",
+                                  "DashboardSkillRoutingScenarioTest.sample4"
+                              )
+                            : LanguageFixtures.text(
+                                  "ai-agent-service-ru-fixtures",
+                                  "DashboardSkillRoutingScenarioTest.sample5"
+                              )
+                    );
                 if (n == 1) payload
                     .withArray("operations")
                     .addObject()
                     .put("op", "add_note")
                     .put("id", "note")
-                    .put("title", "Обзор")
-                    .put("text", "Обзор");
+                    .put(
+                        "title",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "DashboardSkillRoutingScenarioTest.sample6"
+                        )
+                    )
+                    .put(
+                        "text",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "DashboardSkillRoutingScenarioTest.sample7"
+                        )
+                    );
                 return new AssistantProtocol.StepResponsePrepared(
                     "assistant-v2",
                     "step.response",
@@ -138,7 +177,14 @@ class DashboardSkillRoutingScenarioTest {
             f.session,
             f.conversation,
             null,
-            f.submit("Дашборд на твоё усмотрение", 0, null),
+            f.submit(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardSkillRoutingScenarioTest.sample8"
+                ),
+                0,
+                null
+            ),
             "policy",
             "1",
             skills
@@ -150,7 +196,14 @@ class DashboardSkillRoutingScenarioTest {
             f.session,
             f.conversation,
             first.planId(),
-            f.submit("Теперь назови Точное имя", first.revision(), null),
+            f.submit(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardSkillRoutingScenarioTest.sample9"
+                ),
+                first.revision(),
+                null
+            ),
             "policy",
             "1",
             skills
@@ -163,7 +216,14 @@ class DashboardSkillRoutingScenarioTest {
             f.session,
             f.conversation,
             second.planId(),
-            f.submit("Перемести выбранный виджет вверх", second.revision(), null),
+            f.submit(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardSkillRoutingScenarioTest.sample10"
+                ),
+                second.revision(),
+                null
+            ),
             "policy",
             "1",
             skills

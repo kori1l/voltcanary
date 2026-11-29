@@ -29,9 +29,9 @@ it("offers receipt reconciliation separately from preparing a failed step again"
   const { rerender } = render(
     <AssistantPlanProgress plan={plan} busy={false} onControl={onControl} />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Проверить результат выполнения" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check execution result" }));
   expect(onControl).toHaveBeenLastCalledWith("RETRY", "source");
-  fireEvent.click(screen.getByRole("button", { name: "Разрешить повторную подготовку" }));
+  fireEvent.click(screen.getByRole("button", { name: "Allow preparation retry" }));
   expect(onControl).toHaveBeenLastCalledWith("RETRY", "dashboard");
   rerender(
     <AssistantPlanProgress
@@ -40,6 +40,6 @@ it("offers receipt reconciliation separately from preparing a failed step again"
       onControl={onControl}
     />,
   );
-  expect(screen.queryByRole("button", { name: "Разрешить повторную подготовку" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Проверить результат выполнения" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Allow preparation retry" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Check execution result" })).toBeTruthy();
 });

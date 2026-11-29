@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.adapter.PlanningContextRead;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import java.util.ArrayList;
@@ -46,7 +47,7 @@ public class DashboardPlanningContext {
     public static boolean recognizesDashboard(String message) {
         return (
             !DeviceTaskContext.requested(message) &&
-            message.matches("(?isu).*(дашборд|dashboard|панель|обзор.*устройств).*")
+            message.matches(AssistantLanguage.PATTERN_DASHBOARD_REQUEST.value())
         );
     }
 

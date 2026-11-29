@@ -99,7 +99,7 @@ public class SourceBindingsController {
     @org.springframework.web.bind.annotation.PostMapping(
         "/data/source-bindings/{id}/mapping-confirmation"
     )
-    public SourceMappingConfirmations.Receipt mappingConfirmation(
+    public com.voltcanary.device.configurable.domain.SourceMappingReceipt mappingConfirmation(
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID id,
         @org.springframework.web.bind.annotation.RequestBody byte[] body
@@ -125,7 +125,7 @@ public class SourceBindingsController {
     }
 
     @GetMapping("/data/source-bindings/{id}/mapping-receipts/{digest}")
-    public SourceMappingConfirmations.Receipt mappingReceipt(
+    public com.voltcanary.device.configurable.domain.SourceMappingReceipt mappingReceipt(
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID id,
         @PathVariable String digest,

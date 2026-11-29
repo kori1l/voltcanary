@@ -1,3 +1,5 @@
+import i18n from "../../../i18n";
+import { useTranslation } from "react-i18next";
 import { useChartViewport } from "../hooks/useChartViewport";
 import { useState } from "react";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
@@ -22,6 +24,7 @@ export function DashboardSeriesDiagram({
   widget: DashboardWidget;
   panel: WidgetQueryPanel;
 }) {
+  const { t } = useTranslation();
   const { ref, width, height } = useChartViewport();
   const left = 52,
     right = width - 16,
@@ -50,7 +53,7 @@ export function DashboardSeriesDiagram({
   )
     return (
       <span className="dashboard-state-badge">
-        Shared chart requires complete compatible recorded units
+        {t("features.sharedChartRequiresCompleteCompatibleRecordedUnits")}
       </span>
     );
   const lower = Math.min(...points.map((p) => p.value)),
@@ -66,7 +69,7 @@ export function DashboardSeriesDiagram({
       (right - left);
   const y = (value: number) => bottom - ((value - min) / (max - min)) * (bottom - top);
   const format = (at: string) =>
-    new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    new Date(at).toLocaleTimeString(i18n.resolvedLanguage, { hour: "2-digit", minute: "2-digit" });
   return (
     <div className="dashboard-diagram dashboard-series-diagram">
       <svg
@@ -74,7 +77,7 @@ export function DashboardSeriesDiagram({
         viewBox={`0 0 ${width} ${height}`}
         preserveAspectRatio="none"
         role="group"
-        aria-label="Compared recorded series"
+        aria-label={t("features.comparedRecordedSeries")}
       >
         {widget.presentation.showAxes !== false ? (
           <g className="dashboard-series-axis" aria-hidden="true">
@@ -84,7 +87,7 @@ export function DashboardSeriesDiagram({
                 <g key={f}>
                   <line x1={left} x2={right} y1={y(value)} y2={y(value)} />
                   <text x={left - 8} y={y(value) + 3} textAnchor="end">
-                    {value.toLocaleString(undefined, {
+                    {value.toLocaleString(i18n.resolvedLanguage, {
                       notation: "compact",
                       maximumFractionDigits: 1,
                     })}
@@ -112,7 +115,7 @@ export function DashboardSeriesDiagram({
                   point.gap ||
                   previous.gap ||
                   Date.parse(point.at!) - Date.parse(previous.at!) > 900000;
-              const label = `${s.label}: ${point.value.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${point.unit} · ${format(point.at!)}`;
+              const label = `${s.label}: ${point.value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 2 })} ${point.unit} · ${format(point.at!)}`;
               return (
                 <g
                   key={index}

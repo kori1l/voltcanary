@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   applyRuleCutover,
@@ -34,6 +35,7 @@ export function ConfigurableRuleActivation({
   onClose?: () => void;
   onReviewing: (active: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const [intent, setIntent] = useState<RuleCutoverIntent | null>(recovery?.intent ?? null);
   const [predecessor, setPredecessor] = useState(recovery?.intent.predecessorEpoch ?? "");
   const [baseline, setBaseline] = useState<Awaited<
@@ -88,7 +90,7 @@ export function ConfigurableRuleActivation({
         (key) => saved.intent[key] === savedIntent[key],
       );
       if (!matches || saved.accountId !== account)
-        throw new Error("The saved review differs from the requested cutover.");
+        throw new Error(t("features.theSavedReviewDiffersFromTheRequestedCutover"));
       if (!signal.aborted) setReview(saved);
     });
   }
@@ -98,7 +100,7 @@ export function ConfigurableRuleActivation({
     void run(async (signal) => {
       const result = await readDeployedRuleCheckpoint(account, predecessor, signal);
       if (result.rule !== ruleId || result.epoch !== predecessor)
-        throw new Error("This deployment belongs to a different rule.");
+        throw new Error(t("features.thisDeploymentBelongsToADifferentRule"));
       if (!signal.aborted) setBaseline(result);
     });
   }
@@ -119,7 +121,7 @@ export function ConfigurableRuleActivation({
         confirmed.reviewDigest !== review.reviewDigest ||
         !confirmed.confirmedAt
       ) {
-        throw new Error("The server did not confirm this review.");
+        throw new Error(t("features.theServerDidNotConfirmThisReview"));
       }
       setReview(confirmed);
       const result = await applyRuleCutover(confirmed, compilation.checkpoint, signal);
@@ -132,7 +134,7 @@ export function ConfigurableRuleActivation({
         result.bundle !== compilation.bundleId ||
         result.bundleDigest !== compilation.bundleDigest
       ) {
-        throw new Error("The returned deployment differs from the confirmed review.");
+        throw new Error(t("features.theReturnedDeploymentDiffersFromTheConfirmedReview"));
       }
       setDeployment(result);
       setUnknown(false);
@@ -150,7 +152,7 @@ export function ConfigurableRuleActivation({
         result.compilation.bundleDigest !== intent.bundleDigest ||
         result.compilation.checkpoint.digest !== intent.checkpointDigest
       ) {
-        throw new Error("The deployment differs from the saved activation.");
+        throw new Error(t("features.theDeploymentDiffersFromTheSavedActivation"));
       }
       if (!signal.aborted) {
         setObservedState(result.state);
@@ -178,12 +180,12 @@ export function ConfigurableRuleActivation({
   }
 
   return (
-    <section className="native-field" aria-label="Rule activation">
-      <h3>Rule activation</h3>
+    <section className="native-field" aria-label={t("features.ruleActivation")}>
+      <h3>{t("features.ruleActivation")}</h3>
       {!review && !observedState ? (
         <form className="form-stack" onSubmit={prepare}>
           <label>
-            Current deployment ID (leave blank for first activation)
+            {t("features.currentDeploymentIdLeaveBlankForFirstActivation")}
             <input
               pattern={uuid}
               value={predecessor}
@@ -195,19 +197,40 @@ export function ConfigurableRuleActivation({
             />
           </label>
           <button type="submit" className="primary-button" disabled={busy}>
-            {intent ? "Retry same review" : "Review activation"}
+            {intent ? t("features.retrySameReview") : t("features.reviewActivation")}
           </button>
         </form>
       ) : review && !observedState ? (
         <>
-          <p>Current deployment: {review.intent.predecessorEpoch ?? "First activation"}</p>
-          <p>Proposed deployment: {review.intent.successorEpoch}</p>
-          <p>Effective from: {compilation.checkpoint.source.boundary}</p>
-          <p>Review expires: {review.expiresAt}</p>
+          <p>
+            <Trans
+              i18nKey="features.currentDeployment2"
+              values={{ value0: review.intent.predecessorEpoch ?? t("features.firstActivation") }}
+            />
+          </p>
+          <p>
+            <Trans
+              i18nKey="features.proposedDeployment2"
+              values={{ value0: review.intent.successorEpoch }}
+            />
+          </p>
+          <p>
+            <Trans
+              i18nKey="features.effectiveFrom2"
+              values={{ value0: compilation.checkpoint.source.boundary }}
+            />
+          </p>
+          <p>
+            <Trans i18nKey="features.reviewExpires2" values={{ value0: review.expiresAt }} />
+          </p>
           <details>
-            <summary>Exact review details</summary>
-            <p>Review ID: {review.id}</p>
-            <p>Digest: {review.reviewDigest}</p>
+            <summary>{t("features.exactReviewDetails")}</summary>
+            <p>
+              <Trans i18nKey="features.reviewId2" values={{ value0: review.id }} />
+            </p>
+            <p>
+              <Trans i18nKey="features.digest3" values={{ value0: review.reviewDigest }} />
+            </p>
           </details>
           {!deployment ||
           deployment.state === "ACTIVATING" ||
@@ -219,48 +242,60 @@ export function ConfigurableRuleActivation({
               disabled={busy || Date.parse(review.expiresAt) <= Date.now()}
               onClick={activate}
             >
-              {unknown || review.confirmedAt ? "Resume same activation" : "Confirm and activate"}
+              {unknown || review.confirmedAt
+                ? t("features.resumeSameActivation")
+                : t("features.confirmAndActivate")}
             </button>
           ) : null}
         </>
       ) : null}
       {exactUuid.test(predecessor) ? (
         <button type="button" className="ghost-button" disabled={busy} onClick={compare}>
-          Compare with deployed rule
+          {t("features.compareWithDeployedRule")}
         </button>
       ) : null}
       {baseline ? (
         <RuleDependencyComparison
           previous={baseline.compilation}
           current={compilation}
-          title={`Changes from deployment ${baseline.epoch} (${baseline.state})`}
+          title={t("features.changesFromDeploymentValueValue", {
+            value0: baseline.epoch,
+            value1: baseline.state,
+          })}
           open
         />
       ) : null}
       {intent &&
       (unknown || deployment?.state === "ACTIVATING" || deployment?.state === "STAGED") ? (
         <button type="button" className="ghost-button" disabled={busy} onClick={inspectActivation}>
-          Inspect deployment outcome
+          {t("features.inspectDeploymentOutcome")}
         </button>
       ) : null}
       {observedState || (deployment && !unknown) ? (
-        <p role="status">Deployment state: {observedState ?? deployment?.state}</p>
+        <p role="status">
+          <Trans
+            i18nKey="features.deploymentState2"
+            values={{ value0: observedState ?? deployment?.state }}
+          />
+        </p>
       ) : null}
       {busy ? (
-        <p role="status">Waiting for the server…</p>
+        <p role="status">{t("features.waitingForTheServer")}</p>
       ) : unknown ? (
-        <p role="status">Activation outcome unknown. Resume using this review.</p>
+        <p role="status">{t("features.activationOutcomeUnknownResumeUsingThisReview")}</p>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}
       {intent &&
       !unknown &&
       (observedState || !deployment || !["ACTIVATING", "STAGED"].includes(deployment.state)) ? (
         <button type="button" className="ghost-button" disabled={busy} onClick={close}>
-          {deployment || observedState ? "Close receipt" : "Close activation review"}
+          {deployment || observedState
+            ? t("features.closeReceipt")
+            : t("features.closeActivationReview")}
         </button>
       ) : null}
       {unknown && review && Date.parse(review.expiresAt) <= Date.now() ? (
-        <p role="status">This review expired. The activation outcome remains unknown.</p>
+        <p role="status">{t("features.thisReviewExpiredTheActivationOutcomeRemainsUnknown")}</p>
       ) : null}
     </section>
   );

@@ -61,7 +61,14 @@ public class SourceRegistryLookup {
                 HttpStatus.SERVICE_UNAVAILABLE,
                 "Source registry unavailable"
             );
-            return Optional.of(mapper.readValue(response.body(), InternalDataSourceResponse.class));
+            var source = mapper.readValue(response.body(), InternalDataSourceResponse.class);
+            if (source.configVersion() <= 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Source registry configuration revision unavailable"
+                );
+            }
+            return Optional.of(source);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new ResponseStatusException(

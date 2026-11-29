@@ -1,3 +1,4 @@
+import { russianFixture } from "./russianFixtures";
 import { vi } from "vitest";
 import type { AgentPlan, ExecutePlanResponse } from "../aiAgent/aiAgentApi";
 import type { SavedConversation, SavedMessage, SubmittedMessage } from "../aiAgent/conversationApi";
@@ -66,7 +67,7 @@ export function mockAssistantFetch() {
         conversations.set(id, {
           saved: {
             id,
-            title: "Новый разговор",
+            title: russianFixture("assistantConversationServer_ts.sample1"),
             revision: 0,
             lastPlanId: null,
             createdAt: new Date().toISOString(),
@@ -106,7 +107,8 @@ export function mockAssistantFetch() {
       item.pendingStatus = "PENDING";
       append(id, "user", "INPUT", body.displayText ?? body.text, body.requestId);
       Object.assign(item.messages[item.messages.length - 1], { automatic: body.automatic });
-      if (item.saved.title === "Новый разговор") item.saved.title = body.text.slice(0, 65);
+      if (item.saved.title === russianFixture("assistantConversationServer_ts.sample2"))
+        item.saved.title = body.text.slice(0, 65);
       try {
         const response = await domain(
           `http://localhost:8080/ai-agent/plans${body.parentPlanId ? `/${body.parentPlanId}/clarifications` : ""}`,
@@ -122,7 +124,13 @@ export function mockAssistantFetch() {
         );
         if (!response.ok) {
           item.pendingStatus = "FAILED";
-          append(id, "assistant", "REPLY", "Не удалось подготовить ответ", body.requestId);
+          append(
+            id,
+            "assistant",
+            "REPLY",
+            russianFixture("assistantConversationServer_ts.sample3"),
+            body.requestId,
+          );
           return json(detail(id));
         }
         const plan = (await response.clone().json()) as AgentPlan;
@@ -149,7 +157,7 @@ export function mockAssistantFetch() {
             execution.actions
               .map((action) => action.result?.summary)
               .filter(Boolean)
-              .join("\n") || `Результат выполнения: ${execution.status}`,
+              .join("\n") || `Execution result: ${execution.status}`,
             execution.planId,
             execution.planId,
           );

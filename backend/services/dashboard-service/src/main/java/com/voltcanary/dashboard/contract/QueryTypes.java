@@ -1,4 +1,4 @@
-package com.voltcanary.dashboard.query;
+package com.voltcanary.dashboard.contract;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;

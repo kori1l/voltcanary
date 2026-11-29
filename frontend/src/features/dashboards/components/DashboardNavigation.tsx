@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import "../dashboard.css";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -9,6 +10,7 @@ import { listDashboards, type DashboardMetadata } from "../../../dashboards/dash
 import { listTeamDashboards } from "../model/dashboardSharingApi";
 import { useDashboardMenu } from "../model/dashboardMenuPreferences";
 export function DashboardNavigation({ actorId }: { actorId?: string }) {
+  const { t } = useTranslation();
   const revision = useSyncExternalStore(subscribeDashboardCatalog, dashboardCatalogRevision),
     menu = useDashboardMenu(actorId);
   const location = useLocation();
@@ -47,7 +49,7 @@ export function DashboardNavigation({ actorId }: { actorId?: string }) {
     <nav
       id="dashboard-menu-list"
       className="dashboard-sidebar-items"
-      aria-label="Available dashboards"
+      aria-label={t("features.availableDashboards")}
     >
       {visible.map((item) => {
         const active =
@@ -67,7 +69,7 @@ export function DashboardNavigation({ actorId }: { actorId?: string }) {
       })}
       {failed ? (
         <Link className="dashboard-sidebar-link" to="/dashboards">
-          Open dashboard list
+          {t("features.openDashboardList")}
         </Link>
       ) : null}
     </nav>

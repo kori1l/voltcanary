@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { resetPassword } from "../auth/authApi";
@@ -7,6 +8,7 @@ import { useIncomingToken } from "../auth/useIncomingToken";
 import { tokenErrorMessage } from "../auth/tokenErrorMessage";
 
 export function ResetPasswordPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { token, setToken, fromLink } = useIncomingToken();
   const [newPassword, setNewPassword] = useState("");
@@ -30,18 +32,18 @@ export function ResetPasswordPage() {
 
   return (
     <AuthShell
-      title="Set new password"
-      description="Review the password requirements, then apply your reset token. Invalid or expired tokens require a new recovery request."
+      title={t("pages.setNewPassword")}
+      description={t("pages.reviewThePasswordRequirementsThenApplyYourResetTokenInvalid")}
     >
       <form className="form-stack" onSubmit={onSubmit}>
         <details open={!fromLink}>
           <summary>
             {fromLink
-              ? "Reset token received from link · manual override"
-              : "Enter reset token manually"}
+              ? t("pages.resetTokenReceivedFromLinkManualOverride")
+              : t("pages.enterResetTokenManually")}
           </summary>
           <label>
-            Reset token
+            {t("pages.resetToken")}{" "}
             <input
               value={token}
               onChange={(event) => setToken(event.target.value)}
@@ -51,7 +53,7 @@ export function ResetPasswordPage() {
           </label>
         </details>
         <PasswordField
-          label="New password"
+          label={t("auth.newPassword")}
           value={newPassword}
           onChange={setNewPassword}
           newPassword
@@ -63,14 +65,14 @@ export function ResetPasswordPage() {
           </div>
         ) : null}
         <button className="primary-button" type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Saving..." : "Change password"}
+          {isSubmitting ? t("aiAgent.saving") : t("auth.changePassword")}
         </button>
       </form>
       <Link className="auth-link" to="/forgot-password">
-        Request a new token
+        {t("pages.requestANewToken")}
       </Link>
       <Link className="auth-link" to="/login">
-        Back to sign in
+        {t("pages.backToSignIn")}
       </Link>
     </AuthShell>
   );

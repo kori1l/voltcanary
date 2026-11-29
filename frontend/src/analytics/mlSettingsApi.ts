@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { apiRequest } from "../api/client";
 
 export type PredictionMode = "MODEL_ONLY" | "MODEL_OR_BASELINE_HEURISTIC" | "RULE_BASED_ONLY";
@@ -44,7 +45,7 @@ export function safeMlError(error: unknown) {
 function normalizeApiError(message: string) {
   const trimmed = message.trim();
   if (!trimmed) {
-    return "ML settings request failed";
+    return t("analytics.mlSettingsRequestFailed");
   }
   if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
     try {
@@ -56,12 +57,17 @@ function normalizeApiError(message: string) {
       };
       const summary = parsed.message ?? parsed.error;
       if (summary) {
-        return parsed.path ? `${summary} for ${parsed.path}` : summary;
+        return parsed.path
+          ? t("analytics.valueForValue", { value0: summary, value1: parsed.path })
+          : summary;
       }
       if (parsed.status) {
         return parsed.path
-          ? `Request failed with status ${parsed.status} for ${parsed.path}`
-          : `Request failed with status ${parsed.status}`;
+          ? t("analytics.requestFailedWithStatusValueForValue", {
+              value0: parsed.status,
+              value1: parsed.path,
+            })
+          : t("analytics.requestFailedWithStatusValue", { value0: parsed.status });
       }
     } catch {
       return trimmed;

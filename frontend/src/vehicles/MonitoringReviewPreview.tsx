@@ -1,3 +1,5 @@
+import i18n from "../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import type { MonitoringReview } from "./monitoringApi";
 import { VehicleMap } from "./VehicleMap";
 import type { VehicleZone } from "./monitoringModel";
@@ -5,22 +7,34 @@ import type { VehicleZone } from "./monitoringModel";
 const describe = (zone: VehicleZone) =>
   `${zone.name}: ${zone.latitude}, ${zone.longitude} · ${zone.radiusMetres} m`;
 export function MonitoringReviewPreview({ review }: { review: MonitoringReview }) {
+  const { t } = useTranslation();
   const before = review.before,
     after = review.after;
   return (
-    <section className="form-stack" aria-label="Monitoring changes">
-      <h3>Review monitoring changes</h3>
+    <section className="form-stack" aria-label={t("vehicles.monitoringChanges")}>
+      <h3>{t("vehicles.reviewMonitoringChanges")}</h3>
       <p>
-        Speed limit: {before.speedLimitKmh} → {after.speedLimitKmh} km/h · Trip idle threshold:{" "}
-        {before.idleMinutes} → {after.idleMinutes} min
+        <Trans
+          i18nKey="vehicles.speedLimitKmHTripIdleThresholdMin"
+          values={{
+            value0: before.speedLimitKmh,
+            value1: after.speedLimitKmh,
+            value2: before.idleMinutes,
+            value3: after.idleMinutes,
+          }}
+        />
       </p>
       <ul>
         {after.zones.map((zone) => {
           const old = before.zones.find((item) => item.id === zone.id);
           return (
             <li key={zone.id}>
-              {!old ? "Add" : JSON.stringify(old) === JSON.stringify(zone) ? "Keep" : "Change"}:{" "}
-              {old && JSON.stringify(old) !== JSON.stringify(zone) ? `${describe(old)} → ` : ""}
+              {!old
+                ? t("features.add")
+                : JSON.stringify(old) === JSON.stringify(zone)
+                  ? t("vehicles.keep")
+                  : t("vehicles.change")}
+              : {old && JSON.stringify(old) !== JSON.stringify(zone) ? `${describe(old)} → ` : ""}
               {describe(zone)}
             </li>
           );
@@ -28,27 +42,34 @@ export function MonitoringReviewPreview({ review }: { review: MonitoringReview }
         {before.zones
           .filter((zone) => !after.zones.some((item) => item.id === zone.id))
           .map((zone) => (
-            <li key={zone.id}>Remove: {describe(zone)}</li>
+            <li key={zone.id}>
+              {t("vehicles.remove")} {describe(zone)}
+            </li>
           ))}
       </ul>
       {before.zones.length ? (
         <details>
-          <summary>Current zones</summary>
+          <summary>{t("vehicles.currentZones")}</summary>
           <VehicleMap evidence={null} zones={before.zones} zoneEditing showDetails={false} />
         </details>
       ) : null}
       {after.zones.length ? (
         <div>
-          <p>Proposed zones</p>
+          <p>{t("vehicles.proposedZones")}</p>
           <VehicleMap evidence={null} zones={after.zones} zoneEditing showDetails={false} />
         </div>
       ) : null}
       <p>
-        Revision {review.baseRevision} ·{" "}
-        {review.status === "SUCCEEDED"
-          ? `Saved revision ${review.appliedRevision}`
-          : `Review expires ${new Date(review.expiresAt).toLocaleString()}`}
-        . These settings do not activate background alerts or notifications.
+        <Trans
+          i18nKey="vehicles.revisionTheseSettingsDoNotActivateBackgroundAlertsOr"
+          values={{
+            value0: review.baseRevision,
+            value1:
+              review.status === "SUCCEEDED"
+                ? `Saved revision ${review.appliedRevision}`
+                : `Review expires ${new Date(review.expiresAt).toLocaleString(i18n.resolvedLanguage)}`,
+          }}
+        />
       </p>
     </section>
   );

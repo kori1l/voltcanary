@@ -44,7 +44,7 @@ it("opens the assistant with the revision read from the selected active source",
       }),
     );
   renderLauncher();
-  await userEvent.click(screen.getByRole("button", { name: "Подготовить маппинг" }));
+  await userEvent.click(screen.getByRole("button", { name: "Prepare mapping" }));
   expect(await screen.findByText(`${sourceId}:4`)).toBeInTheDocument();
   expect(fetch).toHaveBeenCalledTimes(2);
 });
@@ -54,9 +54,9 @@ it("keeps the user on the source page when mapping is disabled", async () => {
     .spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(Response.json({ sourceMappingEnabled: false }));
   renderLauncher();
-  await userEvent.click(screen.getByRole("button", { name: "Подготовить маппинг" }));
+  await userEvent.click(screen.getByRole("button", { name: "Prepare mapping" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Подготовка маппинга в ассистенте отключена.",
+    "Assistant mapping preparation is disabled.",
   );
   expect(fetch).toHaveBeenCalledOnce();
 });

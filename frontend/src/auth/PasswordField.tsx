@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { Field } from "../components/Field";
 
@@ -14,9 +15,10 @@ export function PasswordField({
   newPassword?: boolean;
   disabled?: boolean;
 }) {
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   return (
-    <Field label={label} required hint={newPassword ? "At least 8 characters." : undefined}>
+    <Field label={label} required hint={newPassword ? t("auth.atLeast8Characters") : undefined}>
       {(props) => (
         <div className="password-field">
           <input
@@ -32,12 +34,12 @@ export function PasswordField({
           <button
             type="button"
             className="ghost-button"
-            aria-label={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
+            aria-label={`${visible ? t("auth.hide") : t("auth.show")} ${label.toLowerCase()}`}
             aria-pressed={visible}
             onClick={() => setVisible((current) => !current)}
             disabled={disabled}
           >
-            {visible ? "Hide" : "Show"}
+            {visible ? t("auth.hide") : t("auth.show")}
           </button>
         </div>
       )}

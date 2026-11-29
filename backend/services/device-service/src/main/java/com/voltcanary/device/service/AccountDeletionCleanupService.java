@@ -24,14 +24,14 @@ public class AccountDeletionCleanupService {
 
     public void cleanupDeletedAccount(UUID accountId, Instant cleanupTime) {
         nativeData.archive(accountId);
-        List<Device> devices = deviceRepository.findByAccountIdOrderByCreatedAtAsc(accountId);
+        List<Device> devices = deviceRepository.lockForLifecycleByAccount(accountId);
         if (devices.isEmpty()) {
             return;
         }
 
         List<UUID> deviceIds = devices.stream().map(Device::getId).toList();
         List<DataSource> dataSources = dataSourceRepository
-            .findByDeviceIdIn(deviceIds)
+            .lockForRuntimeByDeviceIds(deviceIds)
             .stream()
             .filter(dataSource -> revokeDataSource(accountId, dataSource, cleanupTime))
             .toList();
@@ -57,7 +57,7 @@ public class AccountDeletionCleanupService {
         if (dataSource.getTokenRevokedAt() == null) {
             dataSource.setTokenRevokedAt(cleanupTime);
         }
-        dataSource.setUpdatedAt(cleanupTime);
+        dataSource.advanceRuntimeVersion(cleanupTime);
         eventPublisher.publish(
             "DATA_SOURCE",
             "ACCOUNT_DELETED_REVOKED",

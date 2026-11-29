@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { apiRequest } from "../../api/client";
 
 export type RuleCheckpoint = {
@@ -167,7 +168,7 @@ export function previewRuleSession(
 function exactJson(payload: unknown) {
   return JSON.stringify(payload, (_key, value: unknown) => {
     if (typeof value === "number" && Number.isInteger(value) && !Number.isSafeInteger(value)) {
-      throw new Error("The checkpoint contains an integer outside the browser's exact range.");
+      throw new Error(t("features.theCheckpointContainsAnIntegerOutsideTheBrowserSExact"));
     }
     return value;
   });

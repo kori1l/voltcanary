@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
 import com.voltcanary.aiagent.config.PrimaryAssistantProperties;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
@@ -120,8 +121,8 @@ public class NativeTableWorkflow {
         var action = new AgentAction(
             UUID.randomUUID(),
             AgentTool.APPLY_SOURCE_MAPPING,
-            "Применить маппинг источника",
-            "Проверьте правила преобразования в логическое значение.",
+            AssistantMessages.APPLY_SOURCE_MAPPING.text(),
+            AssistantMessages.REVIEW_THE_BOOLEAN_CONVERSION_RULES.text(),
             true,
             Map.of(
                 "accountId",
@@ -146,8 +147,8 @@ public class NativeTableWorkflow {
             UUID.randomUUID(),
             session.owner().userId(),
             input.currentMessage().text(),
-            "Подготовлен маппинг источника",
-            "Проверьте преобразование перед подтверждением.",
+            AssistantMessages.SOURCE_MAPPING_PREPARED.text(),
+            AssistantMessages.REVIEW_THE_CONVERSION_BEFORE_CONFIRMING.text(),
             List.of("assistant-v2"),
             List.of(action),
             Instant.now()
@@ -287,8 +288,10 @@ public class NativeTableWorkflow {
         var action = new AgentAction(
             UUID.randomUUID(),
             AgentTool.CREATE_NATIVE_TABLE,
-            "Создать таблицу «" + draft.value().path("label").asText() + "»",
-            "Таблица с " + draft.fieldKeys().size() + " полями",
+            AssistantMessages.CREATE_TABLE.text() + draft.value().path("label").asText() + "»",
+            AssistantMessages.TABLE_WITH.text() +
+                draft.fieldKeys().size() +
+                AssistantMessages.FIELDS.text(),
             true,
             values
         );
@@ -296,8 +299,8 @@ public class NativeTableWorkflow {
             UUID.randomUUID(),
             session.owner().userId(),
             input.currentMessage().text(),
-            "Подготовлена новая таблица",
-            "Проверьте поля и подтвердите создание.",
+            AssistantMessages.NEW_TABLE_PREPARED.text(),
+            AssistantMessages.REVIEW_THE_FIELDS_AND_CONFIRM_CREATION.text(),
             List.of("assistant-v2", NativeCollectionDraft.PROFILE),
             List.of(action),
             Instant.now()

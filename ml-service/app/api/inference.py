@@ -1,12 +1,15 @@
-from fastapi import APIRouter
+from typing import Annotated
 
+from fastapi import APIRouter, Depends
+
+from app.runtime import MlRuntime, runtime_for
 from app.schemas.inference import InferenceRequest, InferenceResponse
-from app.services.inference_service import InferenceService
 
 router = APIRouter(tags=["inference"])
-inference_service = InferenceService()
 
 
 @router.post("/inference")
-def run_inference(request: InferenceRequest) -> InferenceResponse:
-    return inference_service.predict(request)
+def run_inference(
+    request: InferenceRequest, runtime: Annotated[MlRuntime, Depends(runtime_for)]
+) -> InferenceResponse:
+    return runtime.inference.predict(request)

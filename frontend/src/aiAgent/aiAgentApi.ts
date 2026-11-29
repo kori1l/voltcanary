@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { apiRequest, prepareAiSession } from "../api/client";
 
 export interface AgentAction {
@@ -78,7 +79,7 @@ export async function getDashboardTask(taskId: string, branchId?: string) {
     typeof result.task.branchId !== "string" ||
     !Number.isInteger(result.task.revision)
   ) {
-    throw new Error("Не удалось восстановить состояние задачи. Повторите восстановление.");
+    throw new Error(t("aiAgent.unableToRestoreTheTaskTryRestoringItAgain"));
   }
   return result;
 }

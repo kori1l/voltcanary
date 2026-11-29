@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useState, type FormEvent } from "react";
 import type { Dataset, Row } from "./nativeDataApi";
 import { displayLiteral, type CellDraft } from "./nativeDocuments";
@@ -26,6 +27,7 @@ export function RowForm({
   onPrepare: (cells: Record<string, CellDraft>) => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   const [cells, setCells] = useState<Record<string, CellDraft>>(() =>
     Object.fromEntries(
       dataset.definition.fields.map((field) => [
@@ -50,13 +52,20 @@ export function RowForm({
   }
   return (
     <form className="panel native-editor" onSubmit={submit}>
-      <h2>{deleting ? "Delete row" : row ? "Edit row" : "Add row"}</h2>
+      <h2>
+        {deleting ? t("features.deleteRow") : row ? t("features.editRow") : t("features.addRow")}
+      </h2>
       {row ? (
         <p>
-          Row version {row.recordVersion}.{" "}
-          {deleting
-            ? "The row will be removed after confirmation."
-            : "Unchanged fields retain their current values."}
+          <Trans
+            i18nKey="features.rowVersion2"
+            values={{
+              value0: row.recordVersion,
+              value1: deleting
+                ? t("features.theRowWillBeRemovedAfterConfirmation")
+                : t("features.unchangedFieldsRetainTheirCurrentValues"),
+            }}
+          />
         </p>
       ) : null}
       <fieldset disabled={busy}>
@@ -76,7 +85,8 @@ export function RowForm({
                 {field.unit && field.unit !== "1" ? ` (${field.unit})` : ""}
                 {locked ? (
                   <output>
-                    {displayLiteral(row?.values[field.id])} {deleting ? "" : "· Key (unchanged)"}
+                    {displayLiteral(row?.values[field.id])}{" "}
+                    {deleting ? "" : t("features.keyUnchanged")}
                   </output>
                 ) : (
                   <>
@@ -88,10 +98,14 @@ export function RowForm({
                       }
                     >
                       {row || field.nullable ? (
-                        <option value="UNCHANGED">{row ? "Unchanged" : "Omit"}</option>
+                        <option value="UNCHANGED">
+                          {row ? t("features.unchanged") : t("features.omit")}
+                        </option>
                       ) : null}
-                      <option value="VALUE">Set value</option>
-                      {field.nullable ? <option value="NULL">Clear to empty</option> : null}
+                      <option value="VALUE">{t("features.setValue")}</option>
+                      {field.nullable ? (
+                        <option value="NULL">{t("features.clearToEmpty")}</option>
+                      ) : null}
                     </select>
                     {cell.mode === "VALUE" ? (
                       field.type === "INTERVAL" ? (
@@ -100,14 +114,14 @@ export function RowForm({
                             aria-label={`${field.label} start (UTC)`}
                             required
                             pattern={utcInstantPattern}
-                            placeholder="Start · 2026-11-03T12:00:00Z"
+                            placeholder={t("features.start20261103t120000z")}
                             value={cell.value}
                             onChange={(event) => update({ value: event.target.value })}
                           />
                           <input
-                            aria-label={`${field.label} end (UTC, optional)`}
+                            aria-label={t("features.valueEndUtcOptional", { value0: field.label })}
                             pattern={utcInstantPattern}
-                            placeholder="End · optional"
+                            placeholder={t("features.endOptional")}
                             value={cell.secondary ?? ""}
                             onChange={(event) => update({ secondary: event.target.value })}
                           />
@@ -120,7 +134,9 @@ export function RowForm({
                           value={cell.value}
                           onChange={(event) => update({ value: event.target.value })}
                         >
-                          {field.type === "ENUM" ? <option value="">Select value</option> : null}
+                          {field.type === "ENUM" ? (
+                            <option value="">{t("features.selectValue")}</option>
+                          ) : null}
                           {(field.type === "BOOLEAN"
                             ? ["false", "true"]
                             : (field.values ?? [])
@@ -142,7 +158,7 @@ export function RowForm({
                             field.type === "INSTANT"
                               ? "2026-11-03T12:00:00Z"
                               : field.type === "REF"
-                                ? "Resource or row UUID"
+                                ? t("features.resourceOrRowUuid")
                                 : undefined
                           }
                           value={cell.value}
@@ -182,17 +198,22 @@ export function RowForm({
                 />
               ) : null}
               {row && !deleting && !locked ? (
-                <small>Current: {displayLiteral(row.values[field.id])}</small>
+                <small>
+                  <Trans
+                    i18nKey="features.current2"
+                    values={{ value0: displayLiteral(row.values[field.id]) }}
+                  />
+                </small>
               ) : null}
             </div>
           );
         })}
         <div className="action-row">
           <button type="submit" className="primary-button" disabled={!changed}>
-            Review {deleting ? "deletion" : "row"}
+            <Trans i18nKey="features.review4" values={{ value0: deleting ? "deletion" : "row" }} />
           </button>
           <button className="ghost-button" type="button" onClick={onCancel}>
-            Cancel
+            {t("components.cancel")}
           </button>
         </div>
       </fieldset>

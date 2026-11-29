@@ -1,3 +1,4 @@
+import { t } from "../../../i18n";
 import { MlLifecycleImpact } from "../../../analytics/mlModuleApi";
 import type { ConfirmationRequest } from "../../../components/useActionConfirmation";
 
@@ -10,7 +11,8 @@ export function requestLifecycleReason(
   return confirm({
     title: `${humanizeKey(action)} ${label}`,
     object: label,
-    impact: impact?.message ?? `This will ${action} the selected lifecycle record.`,
+    impact:
+      impact?.message ?? t("features.thisWillValueTheSelectedLifecycleRecord", { value0: action }),
     dependencies: impact ? formatImpactDependencies(impact) : undefined,
     reasonRequired: true,
   });

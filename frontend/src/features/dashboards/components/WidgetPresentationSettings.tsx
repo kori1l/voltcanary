@@ -1,3 +1,5 @@
+import { t } from "../../../i18n";
+import { useTranslation } from "react-i18next";
 import type {
   WidgetManifest,
   WidgetPresentationSetting,
@@ -9,8 +11,12 @@ const commonSettings: WidgetPresentationSetting[] = [
     key: "showTitle",
     type: "BOOLEAN",
     section: "GENERAL",
-    group: "Header",
-    label: "Show panel title",
+    get group() {
+      return t("features.header");
+    },
+    get label() {
+      return t("features.showPanelTitle");
+    },
     defaultValue: false,
     choices: [],
     maxLength: null,
@@ -19,8 +25,12 @@ const commonSettings: WidgetPresentationSetting[] = [
     key: "showDetails",
     type: "BOOLEAN",
     section: "GENERAL",
-    group: "Evidence details",
-    label: "Show measurement details below the panel",
+    get group() {
+      return t("features.evidenceDetails");
+    },
+    get label() {
+      return t("features.showMeasurementDetailsBelowThePanel");
+    },
     defaultValue: false,
     choices: [],
     maxLength: null,
@@ -38,6 +48,7 @@ export function WidgetPresentationSettings({
   presentation: Record<string, unknown>;
   onChange: (presentation: Record<string, unknown>) => void;
 }) {
+  useTranslation();
   const settings = (manifest.capabilities?.settings ?? commonSettings).filter(
     (setting) => setting.section === section && setting.type !== "FIELD_SET",
   );

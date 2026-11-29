@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { apiRequest } from "../api/client";
 
 export type MlDatasetStatus = "DRAFT" | "VALIDATING" | "READY" | "FAILED" | "ARCHIVED" | "DELETED";
@@ -649,40 +650,13 @@ function trainingRunAction(runId: string, action: "archive" | "delete", reason: 
   });
 }
 
-type MlModelWire = MlModelVersion & {
-  compatibleDeviceTypesJson?: string | null;
-  supportedMetricsJson?: string | null;
-  evaluationMetricsJson?: string | null;
-};
-export function readModelMetadata(model: MlModelWire): MlModelVersion {
-  const parse = (value: string | null | undefined): unknown => {
-    try {
-      return value ? JSON.parse(value) : null;
-    } catch {
-      return null;
-    }
-  };
-  const strings = (value: unknown): string[] =>
-    Array.isArray(value) && value.every((item) => typeof item === "string") ? value : [];
-  const metrics = model.evaluationMetrics ?? parse(model.evaluationMetricsJson);
-  return {
-    ...model,
-    trainingRunId: model.trainingRunId ?? null,
-    compatibleDeviceTypes:
-      model.compatibleDeviceTypes ?? strings(parse(model.compatibleDeviceTypesJson)),
-    supportedMetrics: model.supportedMetrics ?? strings(parse(model.supportedMetricsJson)),
-    evaluationMetrics:
-      metrics && typeof metrics === "object" && !Array.isArray(metrics)
-        ? (metrics as Record<string, unknown>)
-        : {},
-  };
-}
 export async function listMlModels(statusFilter: MlLifecycleStatusFilter = "default") {
-  const models = await apiRequest<MlModelWire[]>(
+  const models = await apiRequest<MlModelVersion[]>(
     `/analytics/ml/models${statusFilterQuery(statusFilter)}`,
   );
-  if (!Array.isArray(models)) throw new Error("Model inventory unavailable: invalid list response");
-  return models.map(readModelMetadata);
+  if (!Array.isArray(models))
+    throw new Error(t("analytics.modelInventoryUnavailableInvalidListResponse"));
+  return models;
 }
 
 export function approveMlModel(modelVersionId: string, reason: string) {
@@ -712,12 +686,10 @@ async function modelAction(
   action: "approve" | "reject" | "archive" | "delete",
   reason: string,
 ) {
-  return readModelMetadata(
-    await apiRequest<MlModelWire>(`/analytics/ml/models/${modelVersionId}/${action}`, {
-      method: "POST",
-      body: JSON.stringify({ reason, force: false } satisfies MlLifecycleActionRequest),
-    }),
-  );
+  return apiRequest<MlModelVersion>(`/analytics/ml/models/${modelVersionId}/${action}`, {
+    method: "POST",
+    body: JSON.stringify({ reason, force: false } satisfies MlLifecycleActionRequest),
+  });
 }
 
 export function listDeploymentPolicies(statusFilter: MlLifecycleStatusFilter = "default") {

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
 import {
   decommissionDevice,
@@ -13,6 +14,7 @@ import { useSectionResource } from "../../components/useSectionResource";
 import { useActionConfirmation } from "../../components/useActionConfirmation";
 
 export function useDeviceDetailsData(deviceId: string | undefined) {
+  const { t } = useTranslation();
   const deviceSection = useSectionResource<Device>(deviceId);
   const locationSection = useSectionResource<Location[]>();
   const device = deviceSection.data;
@@ -28,8 +30,8 @@ export function useDeviceDetailsData(deviceId: string | undefined) {
     [locations],
   );
   const locationName = device?.locationId
-    ? (locationById.get(device.locationId) ?? "Location unavailable")
-    : "No location";
+    ? (locationById.get(device.locationId) ?? t("pages.locationUnavailable"))
+    : t("features.noLocation");
 
   async function loadDeviceContext(currentDeviceId = deviceId) {
     if (!currentDeviceId) {
@@ -51,8 +53,10 @@ export function useDeviceDetailsData(deviceId: string | undefined) {
         object: device?.name ?? deviceId,
         impact:
           action === "decommission"
-            ? "Retire this device from active operations. Its history remains available."
-            : `Change registration status to ${action === "enable" ? "ACTIVE" : "DISABLED"}. Telemetry freshness is reported separately.`,
+            ? t("devices.retireThisDeviceFromActiveOperationsItsHistoryRemains")
+            : t("devices.changeRegistrationStatusToValueTelemetryFreshnessIsReported", {
+                value0: action === "enable" ? "ACTIVE" : "DISABLED",
+              }),
       })) === null
     )
       return;
@@ -68,7 +72,9 @@ export function useDeviceDetailsData(deviceId: string | undefined) {
       setDevice(nextDevice);
     } catch (requestError) {
       setError(
-        requestError instanceof Error ? requestError.message : "Failed to update device status",
+        requestError instanceof Error
+          ? requestError.message
+          : t("devices.failedToUpdateDeviceStatus"),
       );
     } finally {
       setStatusBusy(false);

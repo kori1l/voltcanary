@@ -1,3 +1,5 @@
+import i18n from "../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { KeyboardEvent, MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -34,6 +36,7 @@ export function MaintenanceTimelineGrid({
   onFinish: (operation: MaintenanceOperation) => void;
   isBusy: boolean;
 }) {
+  const { t } = useTranslation();
   const [selection, setSelection] = useState<{
     deviceId: string;
     startIndex: number;
@@ -65,8 +68,8 @@ export function MaintenanceTimelineGrid({
   if (devices.length === 0) {
     return (
       <div className="empty-state">
-        <strong>No devices match these filters</strong>
-        <span>Adjust filters or add devices first.</span>
+        <strong>{t("maintenance.noDevicesMatchTheseFilters")}</strong>
+        <span>{t("maintenance.adjustFiltersOrAddDevicesFirst")}</span>
       </div>
     );
   }
@@ -78,7 +81,9 @@ export function MaintenanceTimelineGrid({
         gridTemplateColumns: `250px repeat(${slots.length}, minmax(${columnMinWidth(slots.length)}px, 1fr))`,
       }}
     >
-      <div className="maintenance-grid-header maintenance-device-heading">Device</div>
+      <div className="maintenance-grid-header maintenance-device-heading">
+        {t("devices.device")}
+      </div>
       {slots.map((slot) => (
         <div className="maintenance-grid-header" key={slot.start.toISOString()}>
           <strong>{slot.label}</strong>
@@ -94,8 +99,8 @@ export function MaintenanceTimelineGrid({
               <span>{typeByCode.get(device.type) ?? formatEnum(device.type)}</span>
               <small>
                 {device.locationId
-                  ? (locationById.get(device.locationId) ?? "Unknown location")
-                  : "No location"}
+                  ? (locationById.get(device.locationId) ?? t("maintenance.unknownLocation"))
+                  : t("features.noLocation")}
               </small>
             </Link>
             <div
@@ -123,7 +128,10 @@ export function MaintenanceTimelineGrid({
                         onCreate(device.id, slot.start, slot.end);
                       }
                     }}
-                    aria-label={`Select maintenance range for ${device.name} from ${slot.start.toLocaleDateString()}`}
+                    aria-label={t("maintenance.selectMaintenanceRangeForValueFromValue", {
+                      value0: device.name,
+                      value1: slot.start.toLocaleDateString(i18n.resolvedLanguage),
+                    })}
                   >
                     <span>+</span>
                   </button>
@@ -228,6 +236,7 @@ function MaintenanceOperationBlock({
   onFinish: (operation: MaintenanceOperation) => void;
   isBusy: boolean;
 }) {
+  const { t } = useTranslation();
   const start = new Date(operation.startAt);
   const end = new Date(operation.endAt);
   const rangeMs = rangeEnd.getTime() - rangeStart.getTime();
@@ -256,7 +265,13 @@ function MaintenanceOperationBlock({
         <strong>{operation.title}</strong>
         <span>{formatTimeRange(start, end)}</span>
         <span>
-          {operation.devices.length} device{operation.devices.length === 1 ? "" : "s"}
+          <Trans
+            i18nKey="maintenance.device2"
+            values={{
+              value0: operation.devices.length,
+              value1: operation.devices.length === 1 ? "" : "s",
+            }}
+          />
         </span>
       </div>
       <div className="maintenance-operation-actions">
@@ -272,7 +287,7 @@ function MaintenanceOperationBlock({
             }}
             disabled={isBusy}
           >
-            Finish
+            {t("maintenance.finish")}
           </button>
         ) : null}
         {operation.status === "ACTIVE" || operation.status === "SCHEDULED" ? (
@@ -284,7 +299,7 @@ function MaintenanceOperationBlock({
             }}
             disabled={isBusy}
           >
-            Cancel
+            {t("components.cancel")}
           </button>
         ) : null}
       </div>

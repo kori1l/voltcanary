@@ -17,7 +17,7 @@ from app.services.training_service import TrainingService
 
 class RuntimeBoundariesTest(unittest.TestCase):
     def test_cache_waiter_times_out_without_canceling_the_shared_owner(self):
-        cache = ServingArtifactCache(Mock(), load_wait_seconds=0.02)
+        cache = ServingArtifactCache(Mock(settings_provider=Settings), load_wait_seconds=0.02)
         started, release = threading.Event(), threading.Event()
         runtime = SimpleNamespace(loaded_at=time.monotonic())
 
@@ -29,16 +29,44 @@ class RuntimeBoundariesTest(unittest.TestCase):
 
         cache._load = Mock(side_effect=load)
         with ThreadPoolExecutor(max_workers=1) as executor:
-            owner = executor.submit(cache.get, {"modelVersionId": "model"})
+            owner = executor.submit(
+                cache.get,
+                {
+                    "modelVersionId": "model",
+                    "name": "model",
+                    "version": "1",
+                    "status": "READY",
+                    "modelType": "trained_tabular_anomaly",
+                },
+            )
             try:
                 self.assertTrue(started.wait(5))
                 with self.assertRaisesRegex(ValueError, "request budget"):
-                    cache.get({"modelVersionId": "model"})
+                    cache.get(
+                        {
+                            "modelVersionId": "model",
+                            "name": "model",
+                            "version": "1",
+                            "status": "READY",
+                            "modelType": "trained_tabular_anomaly",
+                        }
+                    )
                 self.assertFalse(owner.done())
             finally:
                 release.set()
             self.assertIs(owner.result(timeout=5), runtime)
-        self.assertIs(cache.get({"modelVersionId": "model"}), runtime)
+        self.assertIs(
+            cache.get(
+                {
+                    "modelVersionId": "model",
+                    "name": "model",
+                    "version": "1",
+                    "status": "READY",
+                    "modelType": "trained_tabular_anomaly",
+                }
+            ),
+            runtime,
+        )
         self.assertEqual(cache._load.call_count, 1)
 
     def test_local_artifacts_cannot_read_write_or_delete_outside_root(self):
@@ -71,7 +99,7 @@ class RuntimeBoundariesTest(unittest.TestCase):
         client.assert_not_called()
 
     def test_concurrent_cache_misses_load_a_model_only_once(self):
-        cache = ServingArtifactCache(Mock(), max_entries=1)
+        cache = ServingArtifactCache(Mock(settings_provider=Settings), max_entries=1)
         started, release = threading.Event(), threading.Event()
         runtime = SimpleNamespace(loaded_at=time.monotonic())
 
@@ -82,7 +110,19 @@ class RuntimeBoundariesTest(unittest.TestCase):
 
         cache._load = Mock(side_effect=load)
         with ThreadPoolExecutor(max_workers=8) as executor:
-            futures = [executor.submit(cache.get, {"modelVersionId": "model"}) for _ in range(8)]
+            futures = [
+                executor.submit(
+                    cache.get,
+                    {
+                        "modelVersionId": "model",
+                        "name": "model",
+                        "version": "1",
+                        "status": "READY",
+                        "modelType": "trained_tabular_anomaly",
+                    },
+                )
+                for _ in range(8)
+            ]
             self.assertTrue(started.wait(5))
             release.set()
             self.assertTrue(all(future.result(timeout=5) is runtime for future in futures))
@@ -90,7 +130,7 @@ class RuntimeBoundariesTest(unittest.TestCase):
         self.assertEqual(cache.stats()["cacheSize"], 1)
 
     def test_clearing_cache_prevents_inflight_load_from_repopulating_it(self):
-        cache = ServingArtifactCache(Mock())
+        cache = ServingArtifactCache(Mock(settings_provider=Settings))
         started, release = threading.Event(), threading.Event()
 
         def load(*_):
@@ -100,7 +140,16 @@ class RuntimeBoundariesTest(unittest.TestCase):
 
         cache._load = Mock(side_effect=load)
         with ThreadPoolExecutor(max_workers=1) as executor:
-            future = executor.submit(cache.get, {"modelVersionId": "model"})
+            future = executor.submit(
+                cache.get,
+                {
+                    "modelVersionId": "model",
+                    "name": "model",
+                    "version": "1",
+                    "status": "READY",
+                    "modelType": "trained_tabular_anomaly",
+                },
+            )
             self.assertTrue(started.wait(5))
             cache.clear()
             release.set()

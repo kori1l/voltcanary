@@ -1,3 +1,5 @@
+import { t } from "../../i18n";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { sessionIdentityRevision, subscribeSession } from "../../api/client";
 
@@ -10,7 +12,7 @@ function initialDraft() {
     message: null as string | null,
     validation: {
       valid: false,
-      message: "Load and validate a simulation draft.",
+      message: t("devices.loadAndValidateASimulationDraft"),
     },
   };
 }
@@ -18,6 +20,7 @@ type Draft = ReturnType<typeof initialDraft>;
 
 /** Device/session scope and draft revisions fence every asynchronous completion. */
 export function useSimulationDraft(deviceId: string | undefined) {
+  useTranslation();
   const identity = useSyncExternalStore(subscribeSession, sessionIdentityRevision);
   const key = `${identity}:${deviceId ?? ""}`;
   const scope = useRef({ key, revision: 0 });

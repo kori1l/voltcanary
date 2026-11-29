@@ -5,13 +5,13 @@ param(
 $ErrorActionPreference = "Stop"
 $violations = New-Object System.Collections.Generic.List[string]
 $riskReports = New-Object System.Collections.Generic.List[string]
-$javaServiceLineThreshold = 350
+$javaClassLineThreshold = 350
 $javaConstructorDependencyThreshold = 8
 $frontendPageLineThreshold = 600
 $pythonServiceModuleLineThreshold = 350
 
 function Get-LineCount([string]$Path) {
-    return (Get-Content -Path $Path | Measure-Object -Line).Lines
+    return [System.IO.File]::ReadAllLines($Path).Length
 }
 
 function Get-RelativePath([System.IO.FileSystemInfo]$Item) {
@@ -19,20 +19,28 @@ function Get-RelativePath([System.IO.FileSystemInfo]$Item) {
 }
 
 function Get-ConstructorDependencyCount([string]$Content, [string]$ClassName) {
-    $match = [regex]::Match($Content, "public\s+$ClassName\s*\((?<params>[\s\S]*?)\)\s*\{")
-    if (-not $match.Success) {
+    $constructors = [regex]::Matches($Content, "(?m)^\s*(?:(?:public|protected|private)\s+)?$ClassName\s*\((?<params>[\s\S]*?)\)\s*(?:throws\s+[^\{]+)?\{")
+    if ($constructors.Count -eq 0) {
         if ($Content -match "@RequiredArgsConstructor") {
             return ([regex]::Matches($Content, "(?m)^\s*private\s+final\s+[^;=]+;\s*$").Count)
         }
         return 0
     }
 
-    $parameters = $match.Groups["params"].Value.Trim()
-    if ($parameters.Length -eq 0) {
-        return 0
+    $maximum = 0
+    foreach ($constructor in $constructors) {
+        $parameters = $constructor.Groups["params"].Value.Trim()
+        if ($parameters.Length -eq 0) { continue }
+        $count = 1
+        $depth = 0
+        foreach ($character in $parameters.ToCharArray()) {
+            if ($character -in @('<', '(', '[', '{')) { $depth++ }
+            elseif ($character -in @('>', ')', ']', '}')) { $depth-- }
+            elseif ($character -eq ',' -and $depth -eq 0) { $count++ }
+        }
+        $maximum = [Math]::Max($maximum, $count)
     }
-
-    return ([regex]::Matches($parameters, ",").Count + 1)
+    return $maximum
 }
 
 $mainFiles = Get-ChildItem "$Root\backend\services" -Recurse -Filter *.java |
@@ -81,16 +89,16 @@ foreach ($file in $mainFiles) {
         $riskReports.Add("Wildcard import in production Java file: $relativePath")
     }
 
-    if ($content -match "@Service") {
+    if ($content -match "\bclass\s+\w+") {
         $lineCount = Get-LineCount $file.FullName
-        if ($lineCount -gt $javaServiceLineThreshold) {
-            $riskReports.Add("Oversized Java service class ($lineCount lines > $javaServiceLineThreshold): $relativePath")
+        if ($lineCount -gt $javaClassLineThreshold) {
+            $riskReports.Add("Oversized Java class ($lineCount lines > $javaClassLineThreshold): $relativePath")
         }
 
         $className = [System.IO.Path]::GetFileNameWithoutExtension($file.Name)
         $dependencyCount = Get-ConstructorDependencyCount $content $className
         if ($dependencyCount -gt $javaConstructorDependencyThreshold) {
-            $riskReports.Add("Large Java service constructor ($dependencyCount dependencies > $javaConstructorDependencyThreshold): $relativePath")
+            $riskReports.Add("Large Java constructor ($dependencyCount dependencies > $javaConstructorDependencyThreshold): $relativePath")
         }
     }
 }

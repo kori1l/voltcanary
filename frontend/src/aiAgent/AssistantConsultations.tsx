@@ -1,3 +1,6 @@
+import { cancellableConsultationStatuses } from "./assistantStates";
+import type { MessageKey } from "../i18n";
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import {
   cancelAssistantConsultation,
@@ -5,21 +8,21 @@ import {
   type AssistantConsultation,
 } from "./conversationApi";
 
-const labels: Record<AssistantConsultation["status"], string> = {
-  QUEUED: "В очереди",
-  RUNNING: "Выполняется",
-  WAITING_DATA: "Ожидает данных",
-  WAITING_CHILD: "Ожидает результатов дочерней задачи",
-  WAITING_USER: "Ожидает ответа",
-  SUCCEEDED: "Завершена",
-  FAILED: "Ошибка",
-  CANCELLED: "Отменена",
-  STALE: "Данные изменились",
-  EXPIRED: "Время ожидания истекло",
+const labels: Record<AssistantConsultation["status"], MessageKey> = {
+  QUEUED: "aiAgent.queued",
+  RUNNING: "aiAgent.running",
+  WAITING_DATA: "aiAgent.waitingForData",
+  WAITING_CHILD: "aiAgent.waitingForTheChildTask",
+  WAITING_USER: "aiAgent.waitingForAnAnswer",
+  SUCCEEDED: "aiAgent.completed",
+  FAILED: "aiAgent.error",
+  CANCELLED: "aiAgent.cancelled",
+  STALE: "aiAgent.dataChanged",
+  EXPIRED: "aiAgent.timedOut",
 };
-const cancellable = new Set(["QUEUED", "RUNNING", "WAITING_DATA", "WAITING_CHILD", "WAITING_USER"]);
 
 export function AssistantConsultations({ planId, revision }: { planId: string; revision: number }) {
+  const { t } = useTranslation();
   const [result, setResult] = useState<{
     revision: number;
     items: AssistantConsultation[];
@@ -68,25 +71,28 @@ export function AssistantConsultations({ planId, revision }: { planId: string; r
   }
 
   if (result?.revision !== revision) return null;
-  if (result.error) return <small role="status">Статус консультаций недоступен.</small>;
+  if (result.error)
+    return <small role="status">{t("aiAgent.consultationStatusUnavailable")}</small>;
   if (!result.items.length) return null;
   return (
-    <section aria-label="Консультации" className="assistant-plan-progress">
-      <strong>Консультации</strong>
+    <section aria-label={t("aiAgent.consultations")} className="assistant-plan-progress">
+      <strong>{t("aiAgent.consultations")}</strong>
       <ul>
         {result.items.map((task) => (
           <li key={task.id}>
-            {labels[task.status]}
-            {cancellable.has(task.status) && (
+            {t(labels[task.status])}
+            {cancellableConsultationStatuses.has(task.status) && (
               <button type="button" disabled={pending} onClick={() => void cancel(task)}>
-                Отменить консультацию
+                {t("aiAgent.cancelConsultation")}
               </button>
             )}
           </li>
         ))}
       </ul>
       {cancelError && (
-        <small role="status">Ответ на запрос отмены недоступен. Проверьте текущий статус.</small>
+        <small role="status">
+          {t("aiAgent.cancellationResponseUnavailableCheckTheCurrentStatus")}
+        </small>
       )}
     </section>
   );

@@ -18,7 +18,7 @@ Read the relevant local files before editing:
 - Services: `ml-service/app/services/`
 - Models: `ml-service/app/models/`
 - Tests and fixtures: `ml-service/app/tests/`
-- Contracts: `docs/api/ml-api.md`, `docs/operations/ml-operations.md`,
+- Contracts: `docs/current/api/ml-api.md`, `docs/current/operations/ml-operations.md`,
   `openspec/specs/ml-*.md`
 
 ## Compatibility Rules

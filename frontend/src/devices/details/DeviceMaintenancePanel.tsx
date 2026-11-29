@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useDeviceMaintenanceActions } from "./useDeviceMaintenanceActions";
 import {
   MaintenanceDraft,
@@ -10,6 +11,7 @@ export function DeviceMaintenancePanel({
 }: {
   workspace: ReturnType<typeof useDeviceMaintenanceActions>;
 }) {
+  const { t } = useTranslation();
   const draft: MaintenanceDraft = {
     title: workspace.maintenanceTitle,
     description: workspace.maintenanceDescription,
@@ -34,7 +36,7 @@ export function DeviceMaintenancePanel({
     <section className="maintenance-layout">
       {workspace.confirmationDialog}
       <section className="panel">
-        <h2>Schedule maintenance for this device</h2>
+        <h2>{t("devices.scheduleMaintenanceForThisDevice")}</h2>
         {workspace.maintenanceMessage ? (
           <p className="status-note" role="status">
             {workspace.maintenanceMessage}
@@ -53,18 +55,18 @@ export function DeviceMaintenancePanel({
               workspace.isMaintenanceBusy || !validMaintenanceInterval(draft.startAt, draft.endAt)
             }
           >
-            Schedule maintenance
+            {t("devices.scheduleMaintenance")}
           </button>
         </form>
       </section>
       <section className="panel">
-        <h2>Windows</h2>
+        <h2>{t("devices.windows")}</h2>
         <button
           className="ghost-button"
           onClick={() => void workspace.refreshMaintenanceWindows()}
           disabled={workspace.isMaintenanceBusy}
         >
-          Refresh windows
+          {t("devices.refreshWindows")}
         </button>
         {workspace.sortedMaintenanceWindows.map((window) => (
           <article className="registry-row" key={window.id}>
@@ -73,9 +75,14 @@ export function DeviceMaintenancePanel({
               <span>{window.status}</span>
               <TimeDisplay value={window.startAt} /> – <TimeDisplay value={window.endAt} />
               <p>
-                Alerts {window.suppressAlerts ? "suppressed" : "enabled"}; analytics{" "}
-                {window.excludeFromAnalytics ? "excluded" : "included"}; ML{" "}
-                {window.excludeFromMl ? "excluded" : "included"}
+                <Trans
+                  i18nKey="devices.alertsAnalyticsMl"
+                  values={{
+                    value0: window.suppressAlerts ? "suppressed" : "enabled",
+                    value1: window.excludeFromAnalytics ? "excluded" : "included",
+                    value2: window.excludeFromMl ? "excluded" : "included",
+                  }}
+                />
               </p>
             </div>
             <div className="action-row">
@@ -85,7 +92,7 @@ export function DeviceMaintenancePanel({
                   disabled={workspace.isMaintenanceBusy}
                   onClick={() => void workspace.finishWindowNow(window.id)}
                 >
-                  Finish now
+                  {t("devices.finishNow")}
                 </button>
               ) : null}
               {["ACTIVE", "SCHEDULED"].includes(window.status) ? (
@@ -94,7 +101,7 @@ export function DeviceMaintenancePanel({
                   disabled={workspace.isMaintenanceBusy}
                   onClick={() => void workspace.cancelWindow(window.id)}
                 >
-                  Cancel window
+                  {t("devices.cancelWindow")}
                 </button>
               ) : null}
             </div>

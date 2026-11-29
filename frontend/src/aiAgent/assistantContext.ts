@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { consoleQuery, safeReturnTo } from "../app/consoleRouteContext";
 import type { TaskEvidence } from "./taskEvidence";
 export function buildAssistantContext(
@@ -16,7 +17,7 @@ export function buildAssistantContext(
       ? deviceMatch[1]
       : (params.get("deviceId") ?? undefined);
   const page = deviceMatch
-    ? "Device details"
+    ? t("devices.deviceDetails")
     : pathname === "/vehicles"
       ? "Vehicles"
       : pathname === "/settings/ml"
@@ -59,12 +60,12 @@ export function buildAssistantContext(
 export function inspectAssistantContext(text: string): Record<string, unknown> {
   const value: unknown = text.trim() ? JSON.parse(text) : {};
   if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new Error("Context must be a JSON object");
+    throw new Error(t("aiAgent.contextMustBeAJsonObject"));
   function check(item: unknown) {
     if (!item || typeof item !== "object") return;
     for (const [key, value] of Object.entries(item)) {
       if (/password|secret|api.?key|authorization|credential|token$/i.test(key))
-        throw new Error("Remove credentials from assistant context");
+        throw new Error(t("aiAgent.removeCredentialsFromAssistantContext"));
       check(value);
     }
   }

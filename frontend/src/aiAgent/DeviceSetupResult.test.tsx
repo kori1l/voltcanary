@@ -12,8 +12,19 @@ it("does not claim live data until the authorized status read confirms fresh evi
     freshness: "FRESH",
   });
   render(<DeviceSetupResult deviceId="bus" initialStatus="WAITING_FOR_DATA" />);
-  expect(screen.getByText(/передача телеметрии пока не подтверждена/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Проверить поступление данных" }));
-  expect(await screen.findByText(/Получена свежая реальная телеметрия/)).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      new RegExp(
+        "Device and source connected\\. Waiting for fresh data; telemetry delivery has not been confirmed yet\\.",
+        "",
+      ),
+    ),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Check incoming data" }));
+  expect(
+    await screen.findByText(
+      new RegExp("Device and source connected\\. Fresh real telemetry received\\.", ""),
+    ),
+  ).toBeInTheDocument();
   expect(readDeviceSetup).toHaveBeenCalledWith("bus", expect.any(AbortSignal));
 });

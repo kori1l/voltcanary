@@ -1,3 +1,5 @@
+import i18n from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { EntitySelector } from "../../../components/EntitySelector";
 import { TimezoneNote } from "../../../components/TimeDisplay";
 import { DEFAULT_METRIC_DEFINITIONS } from "../../../features/telemetry/model/telemetry.constants";
@@ -36,6 +38,7 @@ export function LabelsTab(props: {
   isDeletePending?: (id: string) => boolean;
   setError: (value: string | null) => void;
 }) {
+  const { t } = useTranslation();
   const commands = useEntityCommands();
   const submittedLabel = useRef<{
     dataset: string;
@@ -52,7 +55,7 @@ export function LabelsTab(props: {
   const [labelStartAt, setLabelStartAt] = useState("2026-07-01T00:00");
   const [labelEndAt, setLabelEndAt] = useState("2026-07-01T01:00");
   const [label, setLabel] = useState<MlLabelType>("ANOMALY");
-  const [reason, setReason] = useState("Operator review");
+  const [reason, setReason] = useState(t("features.operatorReview"));
   const labelConfirmation = useActionConfirmation();
   const [horizonDays, setHorizonDays] = useState(30);
   const [includePreventiveMaintenance, setIncludePreventiveMaintenance] = useState(false);
@@ -91,7 +94,7 @@ export function LabelsTab(props: {
 
   async function loadLabels(nextDatasetVersionId = datasetVersionId) {
     if (!nextDatasetVersionId) {
-      props.setError("Select a dataset version before reviewing labels");
+      props.setError(t("features.selectADatasetVersionBeforeReviewingLabels"));
       return;
     }
     try {
@@ -104,13 +107,13 @@ export function LabelsTab(props: {
   async function create(e: FormEvent) {
     e.preventDefault();
     if (!datasetVersionId) {
-      props.setError("Select a dataset version before creating labels");
+      props.setError(t("features.selectADatasetVersionBeforeCreatingLabels"));
       return;
     }
     const from = Date.parse(labelStartAt),
       to = Date.parse(labelEndAt);
     if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) {
-      props.setError("Choose a valid label interval with its end after its start.");
+      props.setError(t("features.chooseAValidLabelIntervalWithItsEndAfter"));
       return;
     }
     submittedLabel.current = { dataset: datasetVersionId, metric: metricName, label, from, to };
@@ -125,7 +128,7 @@ export function LabelsTab(props: {
       reason,
     };
     await commands.run("label:create", {
-      label: "Create manual label",
+      label: t("features.createManualLabel"),
       nonIdempotent: true,
       mutate: () => createMlLabel(payload),
       onCommitted: () => {
@@ -139,13 +142,12 @@ export function LabelsTab(props: {
   async function correct(item: MlLabel, nextLabel: MlLabelType) {
     let correctionReason = "";
     await commands.run(`label:${item.id}:correct`, {
-      label: "Correct label",
+      label: t("features.correctLabel"),
       review: async () => {
         const answer = await labelConfirmation.confirm({
-          title: "Correct label",
+          title: t("features.correctLabel"),
           object: `${item.label} → ${nextLabel}`,
-          impact:
-            "Updates the operator label and records an audit entry. Training data may change when snapshots are regenerated.",
+          impact: t("features.updatesTheOperatorLabelAndRecordsAnAuditEntry"),
           reasonRequired: true,
         });
         correctionReason = answer ?? "";
@@ -169,7 +171,7 @@ export function LabelsTab(props: {
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
       {commands.outcomes["label:create"]?.phase === "unknown-result" ? (
         <div>
-          <p>Review current label records before creating another label.</p>
+          <p>{t("features.reviewCurrentLabelRecordsBeforeCreatingAnotherLabel")}</p>
           {scopedLabels
             .filter(
               (item) =>
@@ -186,7 +188,10 @@ export function LabelsTab(props: {
                 key={item.id}
                 onClick={() => commands.reconcile("label:create", item)}
               >
-                Use matching label {item.id} · {item.label}
+                <Trans
+                  i18nKey="features.useMatchingLabel2"
+                  values={{ value0: item.id, value1: item.label }}
+                />
               </button>
             ))}
         </div>
@@ -194,12 +199,12 @@ export function LabelsTab(props: {
       <form className="panel ml-workflow-form" data-draft-id="ml-label" onSubmit={create}>
         <div className="section-header">
           <div>
-            <h2>Label review</h2>
-            <p>Manual corrections are audit logged for retraining lineage.</p>
+            <h2>{t("features.labelReview")}</h2>
+            <p>{t("features.manualCorrectionsAreAuditLoggedForRetrainingLineage")}</p>
           </div>
         </div>
         <label>
-          Dataset version
+          {t("features.datasetVersion")}{" "}
           <select
             value={datasetVersionId}
             onChange={(event) => {
@@ -208,30 +213,33 @@ export function LabelsTab(props: {
               void loadLabels(event.target.value);
             }}
           >
-            <option value="">Select dataset</option>
+            <option value="">{t("features.selectDataset")}</option>
             {readyDatasets.map((dataset) => (
               <option key={dataset.datasetVersionId} value={dataset.datasetVersionId}>
-                {dataset.name} v{dataset.version}
+                <Trans
+                  i18nKey="features.v7"
+                  values={{ value0: dataset.name, value1: dataset.version }}
+                />
               </option>
             ))}
           </select>
         </label>
         <div className="ml-form-grid">
           <EntitySelector
-            label="Label device"
+            label={t("features.labelDevice")}
             value={deviceId}
             onChange={setDeviceId}
             options={props.devices.map((device) => ({ id: device.id, name: device.name }))}
           />
           <label>
-            External device key
+            {t("features.externalDeviceKey")}{" "}
             <input
               value={externalDeviceKey}
               onChange={(event) => setExternalDeviceKey(event.target.value)}
             />
           </label>
           <label>
-            Metric
+            {t("devices.metric")}{" "}
             <input
               list="label-metrics"
               value={metricName}
@@ -246,7 +254,7 @@ export function LabelsTab(props: {
             </datalist>
           </label>
           <label>
-            Label
+            {t("devices.label")}{" "}
             <select value={label} onChange={(event) => setLabel(event.target.value as MlLabelType)}>
               {labelOptions.map((value) => (
                 <option key={value} value={value}>
@@ -256,7 +264,7 @@ export function LabelsTab(props: {
             </select>
           </label>
           <label>
-            Start
+            {t("devices.start")}{" "}
             <input
               type="datetime-local"
               value={labelStartAt}
@@ -264,7 +272,7 @@ export function LabelsTab(props: {
             />
           </label>
           <label>
-            End
+            {t("features.end")}{" "}
             <input
               type="datetime-local"
               value={labelEndAt}
@@ -273,23 +281,23 @@ export function LabelsTab(props: {
           </label>
         </div>
         <label>
-          Reason
+          {t("components.reason")}{" "}
           <input value={reason} onChange={(event) => setReason(event.target.value)} />
         </label>
         <TimezoneNote />
         <div className="action-row action-row-start">
           <button className="primary-button" disabled={commands.isBlocked("label:create")}>
-            Create manual label
+            {t("features.createManualLabel")}
           </button>
           <button className="ghost-button" onClick={() => void loadLabels()} type="button">
-            Refresh labels
+            {t("features.refreshLabels")}
           </button>
         </div>
         <section className="ml-inline-panel">
-          <h3>Horizon labels</h3>
+          <h3>{t("features.horizonLabels")}</h3>
           <div className="ml-form-grid">
             <label>
-              Horizon days
+              {t("features.horizonDays")}{" "}
               <input
                 min="1"
                 max="365"
@@ -307,7 +315,7 @@ export function LabelsTab(props: {
                 onChange={(event) => setIncludePreventiveMaintenance(event.target.checked)}
                 type="checkbox"
               />{" "}
-              Include preventive maintenance
+              {t("features.includePreventiveMaintenance")}
             </label>
           </div>
           <div className="action-row action-row-start">
@@ -318,10 +326,10 @@ export function LabelsTab(props: {
               type="button"
             >
               {generationActive
-                ? "Generation active"
+                ? t("features.generationActive")
                 : generationJob?.status === "FAILED"
-                  ? "Retry horizon labels"
-                  : "Generate horizon labels"}
+                  ? t("features.retryHorizonLabels")
+                  : t("features.generateHorizonLabels")}
             </button>
             {generationJob && (
               <button
@@ -329,7 +337,7 @@ export function LabelsTab(props: {
                 onClick={() => void refreshGenerationStatus()}
                 type="button"
               >
-                Check generation status
+                {t("features.checkGenerationStatus")}
               </button>
             )}
           </div>
@@ -345,30 +353,38 @@ export function LabelsTab(props: {
           {generationJob && (
             <dl className="ml-quality-grid">
               <div>
-                <dt>Status</dt>
+                <dt>{t("devices.status")}</dt>
                 <dd>{generationJob.status}</dd>
               </div>
               <div>
-                <dt>Job</dt>
+                <dt>{t("devices.job")}</dt>
                 <dd className="mono-value">{generationJob.jobId}</dd>
               </div>
               <div>
-                <dt>Submitted</dt>
-                <dd>{new Date(generationJob.submittedAt).toLocaleString()}</dd>
+                <dt>{t("features.submitted")}</dt>
+                <dd>{new Date(generationJob.submittedAt).toLocaleString(i18n.resolvedLanguage)}</dd>
               </div>
               <div>
-                <dt>Progress</dt>
+                <dt>{t("features.progress")}</dt>
                 <dd>
-                  {generationJob.progress === null ? "Unavailable" : `${generationJob.progress}%`}
+                  {generationJob.progress === null
+                    ? t("aiAgent.unavailable")
+                    : `${generationJob.progress}%`}
                 </dd>
               </div>
               <div>
-                <dt>Generation scope</dt>
+                <dt>{t("features.generationScope")}</dt>
                 <dd>
-                  {props.datasets.find(
-                    (dataset) => dataset.datasetVersionId === generationJob.datasetVersionId,
-                  )?.name ?? "Dataset context unavailable"}{" "}
-                  · {generationJob.horizonDays} day horizon
+                  <Trans
+                    i18nKey="features.dayHorizon2"
+                    values={{
+                      value0:
+                        props.datasets.find(
+                          (dataset) => dataset.datasetVersionId === generationJob.datasetVersionId,
+                        )?.name ?? t("features.datasetContextUnavailable"),
+                      value1: generationJob.horizonDays,
+                    }}
+                  />
                 </dd>
               </div>
             </dl>
@@ -376,23 +392,23 @@ export function LabelsTab(props: {
           {generationResult && (
             <dl className="ml-quality-grid">
               <div>
-                <dt>Generated</dt>
+                <dt>{t("features.generated")}</dt>
                 <dd>{generationResult.generatedLabels}</dd>
               </div>
               <div>
-                <dt>Positive</dt>
+                <dt>{t("features.positive2")}</dt>
                 <dd>{generationResult.positiveLabels}</dd>
               </div>
               <div>
-                <dt>Normal</dt>
+                <dt>{t("features.normal3")}</dt>
                 <dd>{generationResult.normalLabels}</dd>
               </div>
               <div>
-                <dt>Unobservable</dt>
+                <dt>{t("features.unobservable2")}</dt>
                 <dd>{generationResult.unobservableRows}</dd>
               </div>
               <div>
-                <dt>Lineage</dt>
+                <dt>{t("features.lineage")}</dt>
                 <dd className="mono-value">{generationResult.lineageHash}</dd>
               </div>
             </dl>
@@ -400,33 +416,35 @@ export function LabelsTab(props: {
         </section>
       </form>
       <section className="panel">
-        <h2>Dataset labels</h2>
+        <h2>{t("features.datasetLabels")}</h2>
         {scopedLabels.length > 0 && (
           <dl className="ml-quality-grid">
             <div>
-              <dt>Label coverage</dt>
-              <dd>{scopedLabels.length} labels</dd>
+              <dt>{t("features.labelCoverage")}</dt>
+              <dd>
+                <Trans i18nKey="features.labels3" values={{ value0: scopedLabels.length }} />
+              </dd>
             </div>
             <div>
-              <dt>Positive labels</dt>
+              <dt>{t("features.positiveLabels")}</dt>
               <dd>{coverage.positive}</dd>
             </div>
             <div>
-              <dt>Outcome labels</dt>
+              <dt>{t("features.outcomeLabels")}</dt>
               <dd>{coverage.outcome}</dd>
             </div>
             <div>
-              <dt>Unknown/unresolved</dt>
+              <dt>{t("features.unknownUnresolved")}</dt>
               <dd>{coverage.unresolved}</dd>
             </div>
             <div>
-              <dt>False positives</dt>
+              <dt>{t("features.falsePositives")}</dt>
               <dd>{coverage.falsePositive}</dd>
             </div>
           </dl>
         )}
         {scopedLabels.length === 0 ? (
-          <div className="empty-state">No labels loaded for the selected dataset.</div>
+          <div className="empty-state">{t("features.noLabelsLoadedForTheSelectedDataset")}</div>
         ) : (
           scopedLabels.map((item) => (
             <div className="ml-model-row" key={item.id}>
@@ -437,23 +455,30 @@ export function LabelsTab(props: {
                 <span>
                   {props.devices.find((device) => device.id === item.deviceId)?.name ??
                     item.externalDeviceKey ??
-                    "Device context unavailable"}{" "}
-                  / {item.source} / {item.reason ?? "No reason"}
+                    t("features.deviceContextUnavailable")}{" "}
+                  / {item.source} / {item.reason ?? t("features.noReason")}
                 </span>
                 <small>
-                  {new Date(item.labelStartAt).toLocaleString()} -{" "}
-                  {new Date(item.labelEndAt).toLocaleString()}
+                  {new Date(item.labelStartAt).toLocaleString(i18n.resolvedLanguage)} -{" "}
+                  {new Date(item.labelEndAt).toLocaleString(i18n.resolvedLanguage)}
                 </small>
                 {item.lineageHash && (
                   <small className="mono-value">
-                    h{item.horizonDays} {item.generationVersion} {item.lineageHash}
+                    <Trans
+                      i18nKey="features.h3"
+                      values={{
+                        value0: item.horizonDays,
+                        value1: item.generationVersion,
+                        value2: item.lineageHash,
+                      }}
+                    />
                   </small>
                 )}
               </div>
               <div className="action-row">
                 <select
                   disabled={commands.isPending(`label:${item.id}:correct`)}
-                  aria-label={`Correct label ${item.id}`}
+                  aria-label={t("features.correctLabelValue", { value0: item.id })}
                   value={item.label}
                   onChange={(event) => void correct(item, event.target.value as MlLabelType)}
                 >
@@ -468,7 +493,7 @@ export function LabelsTab(props: {
                   onClick={() => void props.onAudit(item.id)}
                   type="button"
                 >
-                  Audit
+                  {t("features.audit")}
                 </button>
                 <button
                   className="ghost-button"
@@ -476,7 +501,7 @@ export function LabelsTab(props: {
                   onClick={() => void props.onDelete(item)}
                   type="button"
                 >
-                  Delete
+                  {t("devices.delete")}
                 </button>
               </div>
             </div>
@@ -484,14 +509,15 @@ export function LabelsTab(props: {
         )}
         {scopedAudit.length > 0 && (
           <>
-            <h3>Audit trail</h3>
+            <h3>{t("features.auditTrail")}</h3>
             {scopedAudit.map((item) => (
               <div className="ml-readout" key={item.id}>
                 <strong>
                   {item.previousLabel ?? "NEW"} {"->"} {item.newLabel}
                 </strong>
                 <span>
-                  {item.reason ?? "No reason"} / {new Date(item.editedAt).toLocaleString()}
+                  {item.reason ?? t("features.noReason")} /{" "}
+                  {new Date(item.editedAt).toLocaleString(i18n.resolvedLanguage)}
                 </span>
               </div>
             ))}

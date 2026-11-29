@@ -1,3 +1,5 @@
+import i18n from "../i18n";
+import { useTranslation } from "react-i18next";
 import { useChartViewport } from "../features/dashboards/hooks/useChartViewport";
 
 type Sample = { at: string; value: number | boolean | string | null };
@@ -41,6 +43,7 @@ export function VehicleFieldChart({
   trueLabel: string;
   truncated: boolean;
 }) {
+  const { t } = useTranslation();
   const { ref, width, height } = useChartViewport();
   const points = recordedFieldPoints(samples),
     boolean = samples.some((sample) => typeof sample.value === "boolean");
@@ -63,16 +66,16 @@ export function VehicleFieldChart({
   const x = (at: number) => left + ((at - start) / (end - start)) * (right - left),
     y = (value: number) => bottom - ((value - min) / (max - min)) * (bottom - top);
   const formatTime = (at: number) =>
-    new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    new Date(at).toLocaleTimeString(i18n.resolvedLanguage, { hour: "2-digit", minute: "2-digit" });
   if (!points.length)
-    return <p role="status">Нет записанных числовых или логических значений для графика.</p>;
+    return <p role="status">{t("vehicles.noRecordedNumericOrBooleanValuesForTheChart")}</p>;
   return (
     <div className="vehicle-field-chart">
       <svg
         ref={ref}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`${title}: записанные состояния`}
+        aria-label={t("vehicles.valueRecordedStates", { value0: title })}
       >
         <g className="dashboard-series-axis">
           {[min, max].map((value) => (
@@ -83,7 +86,7 @@ export function VehicleFieldChart({
                   ? value
                     ? trueLabel
                     : falseLabel
-                  : value.toLocaleString(undefined, { maximumFractionDigits: 1 })}
+                  : value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 1 })}
               </text>
             </g>
           ))}
@@ -111,13 +114,13 @@ export function VehicleFieldChart({
             fill="#3b82f6"
           >
             <title>
-              {new Date(point.at).toLocaleString()} ·{" "}
+              {new Date(point.at).toLocaleString(i18n.resolvedLanguage)} ·{" "}
               {boolean ? (point.value ? trueLabel : falseLabel) : point.value}
             </title>
           </circle>
         ))}
       </svg>
-      {truncated ? <small>Показаны последние 1000 наблюдений.</small> : null}
+      {truncated ? <small>{t("vehicles.showingTheLatest1000Observations")}</small> : null}
     </div>
   );
 }

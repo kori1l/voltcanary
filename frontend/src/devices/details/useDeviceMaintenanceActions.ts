@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import {
   cancelMaintenanceWindow,
@@ -10,8 +11,9 @@ import { toDateTimeLocalValue } from "./deviceDetailsFormatting";
 import { useActionConfirmation } from "../../components/useActionConfirmation";
 
 export function useDeviceMaintenanceActions(deviceId: string | undefined) {
+  const { t } = useTranslation();
   const [maintenanceWindows, setMaintenanceWindows] = useState<MaintenanceWindow[]>([]);
-  const [maintenanceTitle, setMaintenanceTitle] = useState("Planned maintenance");
+  const [maintenanceTitle, setMaintenanceTitle] = useState(t("devices.plannedMaintenance"));
   const [maintenanceDescription, setMaintenanceDescription] = useState("");
   const [maintenanceStartAt, setMaintenanceStartAt] = useState(toDateTimeLocalValue(new Date()));
   const [maintenanceEndAt, setMaintenanceEndAt] = useState(
@@ -46,7 +48,7 @@ export function useDeviceMaintenanceActions(deviceId: string | undefined) {
       setMaintenanceMessage(
         error instanceof Error
           ? error.message
-          : "Maintenance unavailable. Retained windows may be stale.",
+          : t("devices.maintenanceUnavailableRetainedWindowsMayBeStale"),
       );
     }
   }
@@ -59,11 +61,11 @@ export function useDeviceMaintenanceActions(deviceId: string | undefined) {
       const start = new Date(maintenanceStartAt);
       const end = new Date(maintenanceEndAt);
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
-        setMaintenanceMessage("Maintenance end must be after start.");
+        setMaintenanceMessage(t("maintenance.maintenanceEndMustBeAfterStart"));
         return;
       }
       await createMaintenanceWindow(deviceId, {
-        title: maintenanceTitle.trim() || "Planned maintenance",
+        title: maintenanceTitle.trim() || t("devices.plannedMaintenance"),
         description: maintenanceDescription.trim() || null,
         startAt: start.toISOString(),
         endAt: end.toISOString(),
@@ -71,8 +73,8 @@ export function useDeviceMaintenanceActions(deviceId: string | undefined) {
         excludeFromAnalytics: maintenanceExcludeAnalytics,
         excludeFromMl: maintenanceExcludeMl,
       });
-      setMaintenanceMessage("Maintenance window created.");
-      setMaintenanceTitle("Planned maintenance");
+      setMaintenanceMessage(t("devices.maintenanceWindowCreated"));
+      setMaintenanceTitle(t("devices.plannedMaintenance"));
       setMaintenanceDescription("");
       setMaintenanceStartAt(toDateTimeLocalValue(new Date()));
       setMaintenanceEndAt(toDateTimeLocalValue(new Date(Date.now() + 60 * 60 * 1000)));
@@ -81,7 +83,7 @@ export function useDeviceMaintenanceActions(deviceId: string | undefined) {
       setMaintenanceMessage(
         requestError instanceof Error
           ? requestError.message
-          : "Failed to create maintenance window",
+          : t("devices.failedToCreateMaintenanceWindow"),
       );
     } finally {
       setIsMaintenanceBusy(false);
@@ -91,10 +93,9 @@ export function useDeviceMaintenanceActions(deviceId: string | undefined) {
   async function cancelWindow(windowId: string) {
     if (!deviceId) return;
     const reason = await confirmation.confirm({
-      title: "Cancel maintenance window",
+      title: t("devices.cancelMaintenanceWindow"),
       object: maintenanceWindows.find((window) => window.id === windowId)?.title ?? windowId,
-      impact:
-        "Ends the window's selected alert, analytics and ML exclusions. Records the cancellation reason.",
+      impact: t("devices.endsTheWindowSSelectedAlertAnalyticsAndMl"),
       reasonRequired: true,
     });
     if (reason === null) return;
@@ -107,7 +108,7 @@ export function useDeviceMaintenanceActions(deviceId: string | undefined) {
       setMaintenanceMessage(
         requestError instanceof Error
           ? requestError.message
-          : "Failed to cancel maintenance window",
+          : t("devices.failedToCancelMaintenanceWindow"),
       );
     } finally {
       setIsMaintenanceBusy(false);
@@ -125,7 +126,7 @@ export function useDeviceMaintenanceActions(deviceId: string | undefined) {
       setMaintenanceMessage(
         requestError instanceof Error
           ? requestError.message
-          : "Failed to finish maintenance window",
+          : t("devices.failedToFinishMaintenanceWindow"),
       );
     } finally {
       setIsMaintenanceBusy(false);

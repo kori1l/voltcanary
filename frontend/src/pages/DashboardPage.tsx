@@ -1,3 +1,5 @@
+import i18n from "../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { SectionFeedback } from "../components/SectionFeedback";
@@ -7,6 +9,7 @@ import { useEvidenceClock } from "../components/useEvidenceClock";
 import { ReadRefresh } from "../components/ReadRefresh";
 
 export function DashboardPage() {
+  const { t } = useTranslation();
   const fleet = useFleetDashboard();
   useEvidenceClock();
   const locationById = new Map(
@@ -18,37 +21,39 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader
-        title="Dashboard"
-        description="Fleet inventory and evidence requiring attention."
+        title={t("pages.dashboard")}
+        description={t("pages.fleetInventoryAndEvidenceRequiringAttention")}
         actions={
           <button
             className="ghost-button"
             onClick={() => void fleet.reload()}
             disabled={fleet.inventory.refreshing || fleet.alerts.refreshing}
           >
-            Refresh dashboard
+            {t("pages.refreshDashboard")}
           </button>
         }
       />
       <ReadRefresh scope="fleet-dashboard" refresh={fleet.reload} />
       <section className="metric-grid">
         <MetricCard
-          label="Registered devices (up to 200)"
+          label={t("pages.registeredDevicesUpTo200")}
           value={fleet.inventory.data?.length}
           stale={fleet.inventory.status === "stale"}
         />
         <MetricCard
-          label={`Fresh signals (${fleet.signals.data?.length ?? "unknown"} checked)`}
+          label={t("pages.freshSignalsValueChecked", {
+            value0: fleet.signals.data?.length ?? "unknown",
+          })}
           value={freshSignals}
           stale={fleet.signals.status === "stale"}
         />
         <MetricCard
-          label="Active alerts (up to 100)"
+          label={t("pages.activeAlertsUpTo100")}
           value={fleet.alerts.data ? fleet.attention.length : undefined}
           stale={fleet.alerts.status === "stale"}
         />
         <MetricCard
-          label="High priority alerts"
+          label={t("pages.highPriorityAlerts")}
           value={
             fleet.alerts.data
               ? fleet.attention.filter((alert) => ["CRITICAL", "HIGH"].includes(alert.severity))
@@ -60,23 +65,23 @@ export function DashboardPage() {
       </section>
       <SectionFeedback
         resource={fleet.inventory}
-        label="inventory"
+        label={t("pages.inventory")}
         onRetry={() => void fleet.reloadInventory()}
-        emptyMessage="No devices registered. Add a device to begin."
+        emptyMessage={t("pages.noDevicesRegisteredAddADeviceToBegin")}
       />
       <section className="content-grid dashboard-grid">
         <section className="panel">
           <div className="section-header">
-            <h2>Current attention</h2>
+            <h2>{t("pages.currentAttention")}</h2>
             <Link className="ghost-button button-link" to="/alerts">
-              Open alerts
+              {t("pages.openAlerts")}
             </Link>
           </div>
           <SectionFeedback
             resource={fleet.alerts}
-            label="alerts"
+            label={t("app.alerts")}
             onRetry={() => void fleet.reloadAlerts()}
-            emptyMessage="No alerts reported in the loaded cohort."
+            emptyMessage={t("pages.noAlertsReportedInTheLoadedCohort")}
           />
           {fleet.attention.slice(0, 5).map((alert) => (
             <article
@@ -92,31 +97,28 @@ export function DashboardPage() {
                 className="ghost-button button-link"
                 to={`/devices/${alert.deviceId}?tab=alerts`}
               >
-                Review device alert
+                {t("pages.reviewDeviceAlert")}
               </Link>
             </article>
           ))}
           {fleet.alerts.data && fleet.alerts.data.length > 0 && !fleet.attention.length ? (
-            <p>No open alerts in the loaded cohort. This does not establish device health.</p>
+            <p>{t("pages.noOpenAlertsInTheLoadedCohortThisDoesNot")}</p>
           ) : null}
         </section>
         <section className="panel">
-          <h2>Latest signals</h2>
-          <p>
-            First six registered devices. Fresh means a reading within five minutes; registration
-            status is separate.
-          </p>
+          <h2>{t("pages.latestSignals")}</h2>
+          <p>{t("pages.firstSixRegisteredDevicesFreshMeansAReadingWithinFive")}</p>
           <SectionFeedback
             resource={fleet.signals}
-            label="signals"
+            label={t("pages.signals")}
             onRetry={() =>
               void (fleet.inventory.data ? fleet.reloadSignals() : fleet.reloadInventory())
             }
-            emptyMessage="No devices to check. Register a device first."
+            emptyMessage={t("pages.noDevicesToCheckRegisterADeviceFirst")}
           />
           <SectionFeedback
             resource={fleet.locations}
-            label="locations"
+            label={t("pages.locations")}
             onRetry={() => void fleet.reloadLocations()}
           />
           <div className="dashboard-signal-list">
@@ -126,32 +128,41 @@ export function DashboardPage() {
                   <strong>{device.name}</strong>
                   <span>
                     {device.locationId
-                      ? (locationById.get(device.locationId) ?? "Location unavailable")
-                      : "No location"}
+                      ? (locationById.get(device.locationId) ?? t("pages.locationUnavailable"))
+                      : t("features.noLocation")}
                   </span>
-                  <small>Registered: {device.status}</small>
+                  <small>
+                    <Trans i18nKey="pages.registered2" values={{ value0: device.status }} />
+                  </small>
                 </div>
                 <div className="dashboard-signal-values">
-                  {error ? <span>Telemetry refresh failed: {error}</span> : null}
+                  {error ? (
+                    <span>
+                      <Trans i18nKey="pages.telemetryRefreshFailed2" values={{ value0: error }} />
+                    </span>
+                  ) : null}
                   {telemetry ? (
                     <>
                       <span>
                         {error
-                          ? "Retained stale signal"
+                          ? t("pages.retainedStaleSignal")
                           : isFreshSignal(telemetry)
-                            ? "Fresh signal"
-                            : "Stale signal"}
+                            ? t("pages.freshSignal")
+                            : t("pages.staleSignal")}
                       </span>
                       <TimeDisplay value={telemetry.timestamp} />
                       <span>
                         {Object.entries(telemetry.readings)
                           .slice(0, 3)
-                          .map(([name, value]) => `${name}: ${value.toLocaleString()}`)
-                          .join(" / ") || "No readings"}
+                          .map(
+                            ([name, value]) =>
+                              `${name}: ${value.toLocaleString(i18n.resolvedLanguage)}`,
+                          )
+                          .join(" / ") || t("devices.noReadings")}
                       </span>
                     </>
                   ) : (
-                    "No telemetry evidence"
+                    t("pages.noTelemetryEvidence")
                   )}
                 </div>
               </Link>
@@ -172,11 +183,16 @@ function MetricCard({
   value: number | undefined;
   stale: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <article className="metric-card">
       <span>{label}</span>
-      <strong>{value === undefined ? "Unavailable" : value.toLocaleString()}</strong>
-      {stale ? <small>Stale · refresh failed</small> : null}
+      <strong>
+        {value === undefined
+          ? t("aiAgent.unavailable")
+          : value.toLocaleString(i18n.resolvedLanguage)}
+      </strong>
+      {stale ? <small>{t("pages.staleRefreshFailed")}</small> : null}
     </article>
   );
 }

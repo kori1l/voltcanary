@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { SidebarToggle } from "../components/NavigationVisibility";
 import { useEffect } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
@@ -24,10 +25,12 @@ import { sessionIdentityRevision, subscribeSession } from "../api/client";
 import { useSyncExternalStore } from "react";
 import "../features/dashboards/dashboard.css";
 export function PersonalDashboardsPage() {
+  useTranslation();
   const identity = useSyncExternalStore(subscribeSession, sessionIdentityRevision);
   return <DashboardCatalog key={identity} />;
 }
 export function PersonalDashboardPage() {
+  const { t } = useTranslation();
   const { dashboardId = "" } = useParams();
   const location = useLocation();
   const identity = useSyncExternalStore(subscribeSession, sessionIdentityRevision);
@@ -64,16 +67,16 @@ export function PersonalDashboardPage() {
     return (
       <section>
         <SidebarToggle />
-        <h1>Dashboard</h1>
+        <h1>{t("pages.dashboard")}</h1>
         <p role={resource.error ? "alert" : "status"}>
-          {resource.error ?? "Loading authorized dashboard…"}
+          {resource.error ?? t("pages.loadingAuthorizedDashboard")}
         </p>
         {resource.error ? (
           <button className="ghost-button" onClick={() => void reload()}>
-            Retry dashboard
+            {t("pages.retryDashboard")}
           </button>
         ) : null}
-        <Link to="/dashboards">All dashboards</Link>
+        <Link to="/dashboards">{t("features.allDashboards")}</Link>
         {!resource.error ? (
           <DashboardLayoutSkeleton hint={dashboardLayoutHint(dashboardId)} />
         ) : null}
@@ -84,8 +87,8 @@ export function PersonalDashboardPage() {
     return (
       <>
         <SidebarToggle />
-        <p role="alert">Editing is unavailable for this dashboard.</p>
-        <Link to={`/dashboards/${dashboardId}`}>Return to view</Link>
+        <p role="alert">{t("pages.editingIsUnavailableForThisDashboard")}</p>
+        <Link to={`/dashboards/${dashboardId}`}>{t("pages.returnToView")}</Link>
       </>
     );
   return editing && draft ? (
@@ -105,6 +108,7 @@ export function PersonalDashboardPage() {
   );
 }
 export function DashboardDefaultPage() {
+  const { t } = useTranslation();
   const location = useLocation();
   const overview = new URLSearchParams(location.search).get("overview") === "true";
   const resource = useSectionResource<DashboardPreferences>("dashboard-default");
@@ -114,23 +118,27 @@ export function DashboardDefaultPage() {
   if (overview)
     return (
       <>
-        <Link to="/dashboards">All dashboards</Link>
+        <Link to="/dashboards">{t("features.allDashboards")}</Link>
         <DashboardPage />
       </>
     );
   if (resource.data?.defaultDashboardId)
     return <Navigate replace to={`/dashboards/${resource.data.defaultDashboardId}`} />;
   if (!resource.data && !resource.error)
-    return <p role="status">Loading personal dashboard preference…</p>;
+    return <p role="status">{t("pages.loadingPersonalDashboardPreference")}</p>;
   return (
     <>
       <p role="status">
-        {resource.error
-          ? `Personal default unavailable: ${resource.error}`
-          : (resource.data?.fallbackReason ?? "No personal default selected")}
-        . Showing system overview.
+        <Trans
+          i18nKey="pages.showingSystemOverview2"
+          values={{
+            value0: resource.error
+              ? `Personal default unavailable: ${resource.error}`
+              : (resource.data?.fallbackReason ?? t("pages.noPersonalDefaultSelected")),
+          }}
+        />
       </p>
-      <Link to="/dashboards">Choose or create a dashboard</Link>
+      <Link to="/dashboards">{t("pages.chooseOrCreateADashboard")}</Link>
       <DashboardPage />
     </>
   );

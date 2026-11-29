@@ -14,6 +14,7 @@ import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.common.test.LanguageFixtures;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -248,7 +249,10 @@ class DashboardReviewHistoryTest {
         var requested = new AgentPlan(
             UUID.randomUUID(),
             user,
-            "Верни назад",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardReviewHistoryTest.sample1"
+            ),
             "Restore",
             "Restore",
             List.of(),
@@ -276,7 +280,10 @@ class DashboardReviewHistoryTest {
         var keep = new AgentPlan(
             UUID.randomUUID(),
             user,
-            "Ничего не меняй",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardReviewHistoryTest.sample2"
+            ),
             "Keep",
             "Keep",
             List.of(),

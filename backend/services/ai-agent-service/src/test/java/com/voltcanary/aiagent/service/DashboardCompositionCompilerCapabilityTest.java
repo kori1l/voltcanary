@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -140,7 +141,7 @@ class DashboardCompositionCompilerCapabilityTest {
             builder,
             new ObjectMapper()
         ).compile(plan, context, action, "auth");
-        assertThat(result.explanation()).contains("Текстовые значения показаны списком");
+        assertThat(result.explanation()).contains("Text values are shown as a list");
         assertThat(result.actions()).hasSize(1);
         server.verify();
     }

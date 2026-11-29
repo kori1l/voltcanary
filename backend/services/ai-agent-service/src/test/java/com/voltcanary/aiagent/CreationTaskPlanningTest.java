@@ -6,8 +6,10 @@ import static org.mockito.Mockito.*;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +46,10 @@ class CreationTaskPlanningTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             service.prepare(
                 user,
-                "Дашборд для автобуса",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "CreationTaskPlanningTest.sample1"
+                ),
                 Map.of("taskKind", "DASHBOARD"),
                 null,
                 null,
@@ -63,7 +68,13 @@ class CreationTaskPlanningTest {
         var compiler = mock(DashboardCreationCompiler.class);
         var prepared = new AuthorizedPlanningContext.Prepared(
             new AuthorizedPlanningContext.Scope(user.userId(), UUID.randomUUID()),
-            Map.of("name", "Новое имя"),
+            Map.of(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "CreationTaskPlanningTest.sample2"
+                )
+            ),
             List.of()
         );
         when(contexts.prepare(eq(user), eq("auth"), anyString(), anyMap())).thenReturn(prepared);
@@ -74,12 +85,21 @@ class CreationTaskPlanningTest {
             "Draft",
             "Review",
             true,
-            Map.of("name", "Старое имя")
+            Map.of(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "CreationTaskPlanningTest.sample3"
+                )
+            )
         );
         var draft = new AgentPlan(
             UUID.randomUUID(),
             user.userId(),
-            "Повтори изменения",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "CreationTaskPlanningTest.sample4"
+            ),
             "Draft",
             "Review",
             List.of(),
@@ -100,15 +120,29 @@ class CreationTaskPlanningTest {
         );
         var result = service.prepare(
             user,
-            "Повтори изменения",
-            Map.of("taskKind", "DASHBOARD", "name", "Новое имя"),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "CreationTaskPlanningTest.sample5"
+            ),
+            Map.of(
+                "taskKind",
+                "DASHBOARD",
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "CreationTaskPlanningTest.sample6"
+                )
+            ),
             null,
             null,
             "auth"
         );
         assertThat(result.plan().actions().getFirst().parameters()).containsEntry(
             "name",
-            "Новое имя"
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "CreationTaskPlanningTest.sample7"
+            )
         );
     }
 
@@ -120,23 +154,50 @@ class CreationTaskPlanningTest {
         var catalogue = mock(DashboardPlanningContext.class);
         var prepared = new AuthorizedPlanningContext.Prepared(
             new AuthorizedPlanningContext.Scope(user.userId(), UUID.randomUUID()),
-            Map.of("name", "Мой трамвай"),
+            Map.of(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "CreationTaskPlanningTest.sample8"
+                )
+            ),
             List.of()
         );
         when(contexts.prepare(eq(user), eq("auth"), anyString(), anyMap())).thenReturn(prepared);
         when(catalogue.enrich(eq(prepared), anyMap(), eq("auth"))).thenReturn(prepared);
         var question = new com.voltcanary.aiagent.model.PlanningQuestion(
             List.of("name"),
-            "Другое имя",
-            "Имя",
-            Map.of("name", "Другое имя")
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "CreationTaskPlanningTest.sample9"
+            ),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "CreationTaskPlanningTest.sample10"
+            ),
+            Map.of(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "CreationTaskPlanningTest.sample11"
+                )
+            )
         );
         var invalid = new AgentPlan(
             UUID.randomUUID(),
             user.userId(),
-            "Сделай меньше",
-            "Имя?",
-            "Как назвать?",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "CreationTaskPlanningTest.sample12"
+            ),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "CreationTaskPlanningTest.sample13"
+            ),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "CreationTaskPlanningTest.sample14"
+            ),
             List.of(),
             List.of(),
             Instant.now(),
@@ -160,15 +221,33 @@ class CreationTaskPlanningTest {
         );
         var result = service.prepare(
             user,
-            "Сделай меньше",
-            Map.of("taskKind", "DASHBOARD", "name", "Мой трамвай"),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "CreationTaskPlanningTest.sample15"
+            ),
+            Map.of(
+                "taskKind",
+                "DASHBOARD",
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "CreationTaskPlanningTest.sample16"
+                )
+            ),
             null,
             null,
             "auth"
         );
         assertThat(result.plan().clarification()).isNull();
-        assertThat(result.plan().summary()).isEqualTo("Не удалось подготовить изменения");
-        assertThat(result.context().context()).containsEntry("name", "Мой трамвай");
+        assertThat(result.plan().summary()).isEqualTo("Unable to prepare changes");
+        assertThat(result.plan().safetyNotes()).contains(PlanningFailure.PREPARATION_FAILED.name());
+        assertThat(result.context().context()).containsEntry(
+            "name",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "CreationTaskPlanningTest.sample17"
+            )
+        );
         verifyNoInteractions(compiler);
     }
 

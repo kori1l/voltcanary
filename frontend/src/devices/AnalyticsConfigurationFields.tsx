@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 export function AnalyticsConfigurationFields({
   text,
   onChange,
@@ -5,6 +6,7 @@ export function AnalyticsConfigurationFields({
   text: string;
   onChange: (value: string) => void;
 }) {
+  const { t } = useTranslation();
   let config: Record<string, unknown> = {};
   let valid = true;
   try {
@@ -17,7 +19,7 @@ export function AnalyticsConfigurationFields({
   return (
     <div className="form-stack">
       <label>
-        Baseline window (days)
+        {t("devices.baselineWindowDays")}
         <input
           type="number"
           min="1"
@@ -31,14 +33,12 @@ export function AnalyticsConfigurationFields({
             onChange(JSON.stringify(next, null, 2));
           }}
         />
-        <small>
-          Device analytics configuration. Other keys are preserved when this field changes.
-        </small>
+        <small>{t("devices.deviceAnalyticsConfigurationOtherKeysArePreservedWhenThisField")}</small>
       </label>
       <details>
-        <summary>Advanced configuration JSON</summary>
+        <summary>{t("devices.advancedConfigurationJson")}</summary>
         <label>
-          Analytics JSON
+          {t("devices.analyticsJson")}{" "}
           <textarea
             className="csv-textarea"
             value={text}
@@ -48,7 +48,7 @@ export function AnalyticsConfigurationFields({
       </details>
       {!valid ? (
         <p className="error-message" role="alert">
-          Enter a JSON object before editing known fields or saving.
+          {t("devices.enterAJsonObjectBeforeEditingKnownFieldsOrSaving")}
         </p>
       ) : null}
     </div>

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import type { Breakpoint, DashboardGrid } from "../../../dashboards/dashboardsApi";
 import { gridDefaults } from "../model/dashboardGrid";
@@ -20,6 +21,7 @@ export function DashboardGridSettings({
   settings?: DashboardGrid;
   onSettings?: (value: DashboardGrid) => void;
 }) {
+  const { t } = useTranslation();
   const [values, setValues] = useState({
     columns: String(settings.columns),
     rowHeight: String(settings.rowHeight),
@@ -54,13 +56,13 @@ export function DashboardGridSettings({
       }}
     >
       <fieldset className="dashboard-grid-settings" disabled={disabled}>
-        <legend>Working grid</legend>
+        <legend>{t("features.workingGrid")}</legend>
         <label>
-          Layout
+          {t("features.layout")}{" "}
           <select value={breakpoint} onChange={(e) => onBreakpoint(e.target.value as Breakpoint)}>
-            <option value="desktop">Computer</option>
-            <option value="tablet">Tablet</option>
-            <option value="mobile">Phone</option>
+            <option value="desktop">{t("features.computer")}</option>
+            <option value="tablet">{t("features.tablet")}</option>
+            <option value="mobile">{t("features.phone")}</option>
           </select>
         </label>
         <div className="dashboard-grid-numeric">
@@ -90,11 +92,11 @@ export function DashboardGridSettings({
           ))}
         </div>
         <button className="primary-button" type="submit" disabled={!valid || !onSettings}>
-          Apply grid size
+          {t("features.applyGridSize")}
         </button>
         <label className="dashboard-presentation-toggle">
-          <input type="checkbox" checked={guides} onChange={(e) => onGuides(e.target.checked)} />
-          Show grid guides
+          <input type="checkbox" checked={guides} onChange={(e) => onGuides(e.target.checked)} />{" "}
+          {t("features.showGridGuides")}
         </label>
         <div
           className="dashboard-grid-diagram"
@@ -102,26 +104,17 @@ export function DashboardGridSettings({
           aria-label={`${settings.columns} columns`}
         >
           {Array.from({ length: settings.columns }, (_, i) => (
-            <span key={i} title={`Column ${i + 1}`}>
+            <span key={i} title={t("features.columnValue", { value0: i + 1 })}>
               {settings.columns <= 24 ? i + 1 : null}
             </span>
           ))}
         </div>
-        <p>
-          Drag a panel header to choose its position. Pull an edge or corner to resize it, or enter
-          its exact width and height in panel settings → Layout.
-        </p>
-        <p>
-          Grid size is saved for this screen and layout. Reducing columns moves panels safely into
-          the available width; other screens and layouts stay unchanged.
-        </p>
+        <p>{t("features.dragAPanelHeaderToChooseItsPositionPullAn")}</p>
+        <p>{t("features.gridSizeIsSavedForThisScreenAndLayoutReducing")}</p>
         <button type="button" className="ghost-button" onClick={onCompact}>
-          Compact this layout
+          {t("features.compactThisLayout")}
         </button>
-        <small>
-          Removes empty rows in this layout only. You can Undo grid changes. Guide visibility
-          affects editing only.
-        </small>
+        <small>{t("features.removesEmptyRowsInThisLayoutOnlyYouCanUndo")}</small>
       </fieldset>
     </form>
   );

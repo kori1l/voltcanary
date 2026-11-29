@@ -1,14 +1,14 @@
+import { Trans, useTranslation } from "react-i18next";
+import { WidgetCalculationSettings } from "./WidgetCalculationSettings";
+import { useWidgetMetricOptions } from "./useWidgetMetricOptions";
 import { VehicleFieldSelection } from "../../../vehicles/VehicleFieldSelection";
-import { variableDescriptors, type VariableDescriptor } from "../../device-variables/variablesApi";
 import { VehicleFleetSources } from "../../../vehicles/VehicleFleetSources";
-import { useEffect, useState, useMemo, type ReactNode } from "react";
+import { useState, useMemo, type ReactNode } from "react";
 import { VehicleSourceSelector } from "../../../vehicles/VehicleSourceSelector";
 import { Field } from "../../../components/Field";
 import { EntitySelector } from "../../../components/EntitySelector";
-import { getTelemetryMetrics, type TelemetryMetricMetadata } from "../../../telemetry/telemetryApi";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 import type { WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
-import { workspaceTelemetryMetrics } from "../model/dashboardBusinessApi";
 import {
   dashboardDeviceOptions,
   workspaceDeviceOptions,
@@ -36,6 +36,7 @@ export function WidgetConfiguration({
   onSave: (widget: DashboardWidget) => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   const initialSeries = Array.isArray(widget.query?.series)
     ? (widget.query.series as { deviceId: string; metric: string }[])
     : [];
@@ -47,14 +48,10 @@ export function WidgetConfiguration({
     navigation: widget.navigation ?? {},
     payload: widget.payload ?? {},
   });
-  const [metrics, setMetrics] = useState<TelemetryMetricMetadata[]>([]);
-  const [metricError, setMetricError] = useState<string | null>(null);
   const [section, setSection] = useState(
     !manifest.supported && layoutControls ? "Layout" : "General",
   );
-  const positionWidget =
-    manifest.capabilities?.binding.sourceRequired ??
-    ["vehicle-map", "vehicle-value", "vehicle-timeline"].includes(widget.type);
+  const positionWidget = manifest.capabilities?.binding.sourceRequired === true;
   const deviceId = draft.binding.deviceIds?.[0] ?? "";
   const loadDevices = useMemo(
     () =>
@@ -65,67 +62,21 @@ export function WidgetConfiguration({
           : dashboardDeviceOptions,
     [draft.binding.workspaceId, draft.binding.accountId, positionWidget],
   );
-  const needsMetric =
-    manifest.capabilities?.binding.metricRequired ??
-    ["latest-value", "time-series", "metric-summary"].includes(widget.type);
-  const configuredRecords = widget.type === "configured-records";
-  const ruleMeasure = widget.type === "rule-window-result";
+  const needsMetric = manifest.capabilities?.binding.metricRequired === true;
+  const configuredRecords = manifest.resultType === "CONFIGURED_RECORDS";
+  const ruleMeasure = manifest.resultType === "RULE_WINDOW_RESULT";
   const configuredEvidence = configuredRecords || ruleMeasure;
   const needsBinding = !configuredEvidence && manifest.capabilities?.dataKind !== "OPERATOR_TEXT";
-  const [variableOptions, setVariableOptions] = useState<VariableDescriptor[]>([]);
-  const [variableError, setVariableError] = useState("");
   const [fieldCompatible, setFieldCompatible] = useState(true);
   const fieldTypes =
     manifest.capabilities?.visualizationValueTypes?.[
       String(draft.presentation.visualization ?? "list")
     ] ?? manifest.capabilities?.valueTypes;
-  useEffect(() => {
-    const controller = new AbortController();
-    setVariableOptions([]);
-    setVariableError("");
-    if (deviceId && widget.type === "time-series" && !draft.binding.workspaceId)
-      void variableDescriptors(deviceId, controller.signal)
-        .then((items) => {
-          if (!controller.signal.aborted) setVariableOptions(items);
-        })
-        .catch(() => {
-          if (!controller.signal.aborted)
-            setVariableError("Stored variable choices are unavailable.");
-        });
-    return () => controller.abort();
-  }, [deviceId, widget.type, draft.binding.workspaceId]);
-  useEffect(() => {
-    setMetrics([]);
-    setMetricError(null);
-    if (!deviceId || !needsMetric) return;
-    const controller = new AbortController();
-    const asOf = Date.now();
-    void (
-      draft.binding.workspaceId && draft.binding.accountId
-        ? workspaceTelemetryMetrics(
-            draft.binding.workspaceId,
-            draft.binding.accountId,
-            deviceId,
-            new Date(asOf - 30 * 86400000).toISOString(),
-            new Date(asOf).toISOString(),
-            controller.signal,
-          )
-        : getTelemetryMetrics(
-            deviceId,
-            new Date(asOf - 30 * 86400000).toISOString(),
-            new Date(asOf).toISOString(),
-            controller.signal,
-          )
-    )
-      .then((items) => {
-        if (!controller.signal.aborted) setMetrics(items);
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          setMetricError(error instanceof Error ? error.message : "Metrics unavailable");
-      });
-    return () => controller.abort();
-  }, [deviceId, needsMetric, draft.binding.workspaceId, draft.binding.accountId]);
+  const { metrics, metricError, variableOptions, variableError } = useWidgetMetricOptions(
+    widget.type,
+    draft.binding,
+    needsMetric,
+  );
   const variableSelection = (Array.isArray(draft.query.series) ? draft.query.series[0] : null) as {
     variableId?: string;
     dataSourceId?: string;
@@ -158,10 +109,17 @@ export function WidgetConfiguration({
       !uuid.test(String(draft.query.epoch ?? "")) ||
       !uuid.test(String(draft.query.measure ?? "")));
   const invalid =
+    (needsBinding && !manifest.capabilities) ||
+    (needsBinding &&
+      !!manifest.capabilities &&
+      !manifest.capabilities.binding.modes.includes(draft.binding.mode ?? "ALL")) ||
+    (needsBinding &&
+      (draft.binding.deviceIds?.length ?? 0) > (manifest.capabilities?.binding.maxDevices ?? 0)) ||
     invalidRecords ||
     invalidMeasure ||
     !fieldCompatible ||
-    (["vehicle-value", "vehicle-timeline"].includes(widget.type) &&
+    (positionWidget &&
+      !manifest.capabilities?.valueTypes.includes("coordinates") &&
       (!draft.presentation.vehicleField || (draft.binding.deviceIds?.length ?? 0) !== 1)) ||
     (positionWidget &&
       (!deviceId ||
@@ -203,18 +161,18 @@ export function WidgetConfiguration({
         onSave({
           ...draft,
           binding:
-            widget.type === "time-series"
+            manifest.resultType === "SERIES"
               ? { ...draft.binding, deviceIds: [...new Set(series.map((s) => s.deviceId))] }
               : draft.binding,
           query: {
             ...draft.query,
             ...(selected ? { metric: selected.name, unit: selected.unit } : {}),
-            ...(widget.type === "time-series" ? { series } : {}),
+            ...(manifest.resultType === "SERIES" ? { series } : {}),
           },
         });
       }}
     >
-      <nav className="dashboard-config-sections" aria-label="Panel settings sections">
+      <nav className="dashboard-config-sections" aria-label={t("features.panelSettingsSections")}>
         {[
           "General",
           ...(manifest.supported
@@ -240,13 +198,12 @@ export function WidgetConfiguration({
       </nav>
       {!fieldCompatible ? (
         <p role="alert">
-          The selected field is incompatible with this visualization. Choose another visualization
-          or a compatible field in Data.
+          {t("features.theSelectedFieldIsIncompatibleWithThisVisualizationChooseAnother")}
         </p>
       ) : null}
       <fieldset hidden={section !== "General"}>
-        <legend>General</legend>
-        <Field label="Widget title" required>
+        <legend>{t("features.general")}</legend>
+        <Field label={t("features.widgetTitle")} required>
           {(props) => (
             <input
               {...props}
@@ -262,13 +219,10 @@ export function WidgetConfiguration({
           presentation={draft.presentation}
           onChange={(presentation) => setDraft({ ...draft, presentation })}
         />
-        <small>
-          Hiding the title affects viewing and preview. The editor keeps the title and drag controls
-          available.
-        </small>
+        <small>{t("features.hidingTheTitleAffectsViewingAndPreviewTheEditorKeeps")}</small>
       </fieldset>
       <fieldset hidden={section !== "Data"}>
-        <legend>Data</legend>
+        <legend>{t("features.data")}</legend>
         {configuredRecords ? (
           <ConfiguredRecordsSettings
             widget={draft}
@@ -279,8 +233,8 @@ export function WidgetConfiguration({
           <>
             {(
               [
-                { key: "epoch", label: "Deployment ID" },
-                { key: "measure", label: "Stored measure ID" },
+                { key: "epoch", label: t("features.deploymentId") },
+                { key: "measure", label: t("features.storedMeasureId") },
               ] as const
             ).map(({ key, label }) => (
               <label key={key}>
@@ -311,9 +265,9 @@ export function WidgetConfiguration({
             ) : null}
           </>
         ) : null}
-        {widget.type === "time-series" && deviceId && !draft.binding.workspaceId ? (
+        {manifest.resultType === "SERIES" && deviceId && !draft.binding.workspaceId ? (
           <label>
-            Stored variable and source
+            {t("features.storedVariableAndSource")}{" "}
             <select
               value={
                 selectedVariable
@@ -342,7 +296,7 @@ export function WidgetConfiguration({
                 );
               }}
             >
-              <option value="">Use a registered metric</option>
+              <option value="">{t("features.useARegisteredMetric")}</option>
               {variableOptions.map((item) => (
                 <option
                   key={item.variableId + item.dataSourceId}
@@ -355,9 +309,9 @@ export function WidgetConfiguration({
             {variableError ? <small>{variableError}</small> : null}
           </label>
         ) : null}
-        {widget.type === "context-note" ? (
+        {manifest.resultType === "NOTE" ? (
           <label>
-            Context note{" "}
+            {t("features.contextNote")}{" "}
             <textarea
               maxLength={1000}
               value={String(draft.payload.text ?? "")}
@@ -368,7 +322,7 @@ export function WidgetConfiguration({
           </label>
         ) : null}
         <label hidden={positionWidget || !needsBinding}>
-          Scope{" "}
+          {t("features.scope")}{" "}
           <select
             value={draft.binding.mode ?? "ALL"}
             onChange={(event) =>
@@ -381,10 +335,18 @@ export function WidgetConfiguration({
               })
             }
           >
-            <option value="ALL">All permitted resources</option>
-            <option value="DYNAMIC">Follow runtime filters</option>
-            <option value="FIXED">Selected equipment</option>
-            <option value="UNBOUND">Unbound</option>
+            {manifest.capabilities?.binding.modes.map((mode) => (
+              <option key={mode} value={mode}>
+                {(
+                  {
+                    ALL: "All permitted resources",
+                    DYNAMIC: "Follow runtime filters",
+                    FIXED: "Selected equipment",
+                    UNBOUND: "Unbound",
+                  } as Record<string, string>
+                )[mode] ?? mode}
+              </option>
+            ))}
           </select>
         </label>
         {needsBinding ? (
@@ -392,7 +354,7 @@ export function WidgetConfiguration({
             <VehicleFleetSources draft={draft} onChange={setDraft} loadOptions={loadDevices} />
           ) : (
             <EntitySelector
-              label="Binding device"
+              label={t("features.bindingDevice")}
               options={[]}
               loadOptions={loadDevices}
               value={deviceId}
@@ -433,7 +395,7 @@ export function WidgetConfiguration({
             onChange={(sourceId) => query({ sourceId })}
           />
         ) : null}
-        {["vehicle-value", "vehicle-timeline"].includes(widget.type) ? (
+        {positionWidget && !manifest.capabilities?.valueTypes.includes("coordinates") ? (
           <VehicleFieldSelection
             deviceId={deviceId}
             sourceId={String(draft.query.sourceId ?? "")}
@@ -453,13 +415,11 @@ export function WidgetConfiguration({
         ) : null}
         {needsMetric && !selectedVariable ? (
           <Field
-            label="Registered metric"
+            label={t("features.registeredMetric")}
             required
             error={metricError ?? undefined}
             hint={
-              !metrics.length
-                ? "Select a device with recorded metrics in the last 30 days."
-                : undefined
+              !metrics.length ? t("features.selectADeviceWithRecordedMetricsInTheLast") : undefined
             }
           >
             {(props) => (
@@ -473,10 +433,10 @@ export function WidgetConfiguration({
                   })
                 }
               >
-                <option value="">Select metric</option>
+                <option value="">{t("features.selectMetric")}</option>
                 {draft.query.metric && !selected ? (
                   <option value={String(draft.query.metric)} disabled>
-                    Unavailable metric
+                    {t("features.unavailableMetric")}
                   </option>
                 ) : null}
                 {metrics
@@ -492,8 +452,10 @@ export function WidgetConfiguration({
         ) : null}
         {needsBinding ? (
           <small>
-            Units: {selected?.unit ?? "As recorded by the evidence owner"}. Unavailable metrics
-            never become zero.
+            <Trans
+              i18nKey="features.unitsUnavailableMetricsNeverBecomeZero"
+              values={{ value0: selected?.unit ?? t("features.asRecordedByTheEvidenceOwner") }}
+            />
           </small>
         ) : null}
         {!needsMetric && !positionWidget && draft.binding.mode === "FIXED" ? (
@@ -501,7 +463,7 @@ export function WidgetConfiguration({
             {(draft.binding.deviceIds ?? []).slice(1).map((id, index) => (
               <div key={index}>
                 <EntitySelector
-                  label={`Selected equipment ${index + 2}`}
+                  label={t("features.selectedEquipmentValue", { value0: index + 2 })}
                   options={[]}
                   loadOptions={loadDevices}
                   value={id}
@@ -532,7 +494,7 @@ export function WidgetConfiguration({
                     })
                   }
                 >
-                  Remove equipment {index + 2}
+                  <Trans i18nKey="features.removeEquipment2" values={{ value0: index + 2 }} />
                 </button>
               </div>
             ))}
@@ -554,17 +516,17 @@ export function WidgetConfiguration({
                 })
               }
             >
-              Add selected equipment
+              {t("features.addSelectedEquipment")}
             </button>
           </div>
         ) : null}
-        {widget.type === "time-series" && !selectedVariable ? (
+        {manifest.resultType === "SERIES" && !selectedVariable ? (
           <div className="dashboard-comparison-series">
-            <small>Compare the same recorded metric across equipment on one colored chart.</small>
+            <small>{t("features.compareTheSameRecordedMetricAcrossEquipmentOnOneColored")}</small>
             {comparisonSeries.map((series, index) => (
               <div key={index}>
                 <EntitySelector
-                  label={`Comparison equipment ${index + 1}`}
+                  label={t("features.comparisonEquipmentValue", { value0: index + 1 })}
                   options={[]}
                   loadOptions={loadDevices}
                   value={series.deviceId}
@@ -591,7 +553,7 @@ export function WidgetConfiguration({
                     })
                   }
                 >
-                  Remove comparison {index + 1}
+                  <Trans i18nKey="features.removeComparison2" values={{ value0: index + 1 }} />
                 </button>
               </div>
             ))}
@@ -609,17 +571,17 @@ export function WidgetConfiguration({
                 })
               }
             >
-              Add comparison equipment
+              {t("features.addComparisonEquipment")}
             </button>
           </div>
         ) : null}
-        {widget.type === "estimated-cost" ? (
+        {manifest.resultType === "COST" ? (
           <EnergyTariffSetup
             accountId={draft.binding.accountId}
             workspaceId={draft.binding.workspaceId}
           />
         ) : null}
-        {widget.type === "uptime-or-cycle" && deviceId ? (
+        {manifest.resultType === "OPERATIONS" && deviceId ? (
           <OperationalFactsSetup
             key={deviceId}
             deviceId={deviceId}
@@ -627,154 +589,46 @@ export function WidgetConfiguration({
             workspaceId={draft.binding.workspaceId}
           />
         ) : null}
-        {["estimated-cost", "uptime-or-cycle"].includes(widget.type) ? (
+        {["COST", "OPERATIONS"].includes(manifest.resultType) ? (
           <label>
             <input
               type="checkbox"
               checked={draft.query.independentMetersConfirmed === true}
               onChange={(event) => query({ independentMetersConfirmed: event.target.checked })}
-            />
-            I reviewed the independent meter boundary for these energy calculations
+            />{" "}
+            {t("features.iReviewedTheIndependentMeterBoundaryForTheseEnergyCalculations")}
           </label>
         ) : null}
-        {["energy-period", "peak-and-ranking"].includes(widget.type) ? (
+        {["ENERGY", "ENERGY_RANKING"].includes(manifest.resultType) ? (
           <>
             <label>
               <input
                 type="checkbox"
                 checked={draft.query.independentMetersConfirmed === true}
                 onChange={(event) => query({ independentMetersConfirmed: event.target.checked })}
-              />
-              I reviewed this scope and selected independent physical meters
+              />{" "}
+              {t("features.iReviewedThisScopeAndSelectedIndependentPhysicalMeters")}
             </label>
-            <p>
-              Use one upstream meter or its independent children. Duplicate identities and known
-              parent/submeter overlap are rejected. Missing energy evidence stays partial or
-              unavailable.
-            </p>
+            <p>{t("features.useOneUpstreamMeterOrItsIndependentChildrenDuplicateIdentities")}</p>
             {deviceId ? (
               <EnergyMeterSetup key={deviceId} deviceId={deviceId} />
             ) : (
-              <p>
-                Select equipment to set up its physical meter. Review every included meter when
-                using all resources or runtime filters.
-              </p>
+              <p>{t("features.selectEquipmentToSetUpItsPhysicalMeterReviewEvery")}</p>
             )}
           </>
         ) : null}
       </fieldset>
       <fieldset hidden={section !== "Calculation"}>
-        <legend>Calculation and time</legend>
-        {manifest.reducers.length ? (
-          <label>
-            Calculation{" "}
-            <select
-              value={String(draft.query.reducer ?? manifest.reducers[0])}
-              onChange={(event) => query({ reducer: event.target.value })}
-            >
-              {manifest.reducers.map((reducer) => (
-                <option key={reducer}>
-                  {{
-                    RAW: "Recorded samples",
-                    AVG: "Average",
-                    MEAN: "Average",
-                    MIN: "Minimum",
-                    MAX: "Maximum",
-                    P95: "95th percentile",
-                  }[reducer] ?? reducer}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        <label>
-          Time basis{" "}
-          <select
-            value={String((draft.query.time as { mode?: string } | undefined)?.mode ?? "INHERITED")}
-            onChange={(event) =>
-              query({
-                time: {
-                  mode: event.target.value,
-                  preset: event.target.value === "CALENDAR" ? "TODAY" : "LAST_24_HOURS",
-                  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                },
-              })
-            }
-          >
-            <option value="INHERITED">Dashboard time</option>
-            <option value="RELATIVE">Relative interval</option>
-            <option value="CALENDAR">Calendar day</option>
-          </select>
-        </label>
-        {widget.type === "incident-list" ? (
-          <label>
-            Incident basis{" "}
-            <select
-              value={String(draft.query.incidentMode ?? "ACTIVE")}
-              onChange={(event) => query({ incidentMode: event.target.value })}
-            >
-              <option value="ACTIVE">Current active incidents</option>
-              <option value="CREATED">Created within interval</option>
-            </select>
-          </label>
-        ) : null}
-        <small>
-          Recorded evidence · {manifest.timeBasis}. This configuration does not change alert rules.
-        </small>
-        {[
-          "risk-list",
-          "prediction-evidence",
-          "incident-list",
-          "maintenance-agenda",
-          "peak-and-ranking",
-        ].includes(widget.type) ? (
-          <label>
-            Maximum displayed rows
-            <input
-              type="number"
-              min={1}
-              max={50}
-              step={1}
-              value={Number(draft.query.rows ?? 10)}
-              onChange={(event) =>
-                query({
-                  rows: Math.min(50, Math.max(1, Math.trunc(Number(event.target.value) || 1))),
-                })
-              }
-            />
-          </label>
-        ) : null}
-        {(draft.query.time as { mode?: string } | undefined)?.mode === "RELATIVE" ? (
-          <label>
-            Widget relative period
-            <select
-              value={String((draft.query.time as { preset?: string }).preset ?? "LAST_24_HOURS")}
-              onChange={(event) =>
-                query({ time: { ...(draft.query.time as object), preset: event.target.value } })
-              }
-            >
-              {[
-                "LAST_1_HOUR",
-                "LAST_6_HOURS",
-                "LAST_24_HOURS",
-                "LAST_7_DAYS",
-                "LAST_30_DAYS",
-                ...(widget.type === "maintenance-agenda" ? ["NEXT_7_DAYS", "NEXT_30_DAYS"] : []),
-              ].map((preset) => (
-                <option key={preset}>{preset}</option>
-              ))}
-            </select>
-          </label>
-        ) : null}
+        <WidgetCalculationSettings draft={draft} manifest={manifest} query={query} />
       </fieldset>
       <fieldset hidden={section !== "Appearance"}>
-        <legend>Appearance</legend>
+        <legend>{t("features.appearance")}</legend>
         <WidgetAppearanceSettings widget={draft} manifest={manifest} onChange={setDraft} />
       </fieldset>
       <fieldset hidden={section !== "Navigation"}>
-        <legend>Drill-down</legend>
+        <legend>{t("features.drillDown")}</legend>
         <label>
-          Destination{" "}
+          {t("features.destination")}{" "}
           <select
             value={draft.navigation.href ?? ""}
             onChange={(event) =>
@@ -784,22 +638,24 @@ export function WidgetConfiguration({
               })
             }
           >
-            <option value="">None</option>
-            <option value="/devices">Devices</option>
-            <option value="/alerts">Alerts</option>
-            <option value="/maintenance">Maintenance</option>
-            <option value="/settings/ml">ML workspace</option>
-            {deviceId ? <option value={`/devices/${deviceId}`}>Bound device</option> : null}
+            <option value="">{t("features.none")}</option>
+            <option value="/devices">{t("app.devices2")}</option>
+            <option value="/alerts">{t("app.alerts2")}</option>
+            <option value="/maintenance">{t("app.maintenance2")}</option>
+            <option value="/settings/ml">{t("app.mlWorkspace")}</option>
+            {deviceId ? (
+              <option value={`/devices/${deviceId}`}>{t("features.boundDevice")}</option>
+            ) : null}
           </select>
         </label>
       </fieldset>
       {layoutControls ? <div hidden={section !== "Layout"}>{layoutControls}</div> : null}
       <div className="action-row" hidden={section === "Layout"}>
         <button type="submit" className="primary-button" disabled={invalid}>
-          Apply changes
+          {t("features.applyChanges")}
         </button>
         <button type="button" className="ghost-button" onClick={onCancel}>
-          Cancel
+          {t("components.cancel")}
         </button>
       </div>
     </form>

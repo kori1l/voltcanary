@@ -1,3 +1,6 @@
+import { t } from "../../i18n";
+
+import { useTranslation } from "react-i18next";
 import type { Field } from "./nativeDataApi";
 
 type EmptyValue = "REJECT" | "AS_NULL" | "PRESERVE_EMPTY";
@@ -50,7 +53,8 @@ export function importColumns(mapping: ImportColumnDraft[], format: ImportFormat
     .map((column) => {
       const { field, sourceColumn, emptyValue } = column;
       const method = format === "CSV" ? conversion(column) : { method: "identity" };
-      if (!method) throw new Error(`Use JSONL or an explicit mapping for ${field.label}.`);
+      if (!method)
+        throw new Error(t("features.useJsonlOrAnExplicitMappingForValue", { value0: field.label }));
       return {
         sourceColumn,
         sourceType: format === "CSV" ? "TEXT" : field.type,
@@ -76,12 +80,11 @@ export function NativeImportMapping({
   keys: string[];
   busy: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <fieldset className="form-stack" disabled={busy}>
-      <legend>Column mapping</legend>
-      {format === "CSV" ? (
-        <p>Put the mapped columns in the same order as the file header.</p>
-      ) : null}
+      <legend>{t("features.columnMapping")}</legend>
+      {format === "CSV" ? <p>{t("features.putTheMappedColumnsInTheSameOrderAsThe")}</p> : null}
       {mapping.map((column, index) => {
         const { field } = column;
         function update(change: Partial<ImportColumnDraft>) {
@@ -91,7 +94,7 @@ export function NativeImportMapping({
           <section
             key={field.id}
             className="native-field"
-            aria-label={`Mapping for ${field.label}`}
+            aria-label={t("features.mappingForValue", { value0: field.label })}
           >
             <label>
               <input
@@ -100,12 +103,12 @@ export function NativeImportMapping({
                 disabled={keys.includes(field.id)}
                 onChange={(event) => update({ included: event.target.checked })}
               />{" "}
-              Map to {field.label}
+              {t("features.mapTo")} {field.label}
             </label>
             {column.included ? (
               <>
                 <label>
-                  Source column
+                  {t("features.sourceColumn")}{" "}
                   <input
                     required
                     value={column.sourceColumn}
@@ -113,35 +116,37 @@ export function NativeImportMapping({
                   />
                 </label>
                 <label>
-                  Empty string
+                  {t("features.emptyString")}{" "}
                   <select
                     value={column.emptyValue}
                     onChange={(event) => update({ emptyValue: event.target.value as EmptyValue })}
                   >
-                    <option value="REJECT">Reject</option>
+                    <option value="REJECT">{t("features.reject")}</option>
                     {field.type === "TEXT" ? (
-                      <option value="PRESERVE_EMPTY">Keep empty text</option>
+                      <option value="PRESERVE_EMPTY">{t("features.keepEmptyText")}</option>
                     ) : null}
-                    {field.nullable ? <option value="AS_NULL">Set to null</option> : null}
+                    {field.nullable ? (
+                      <option value="AS_NULL">{t("features.setToNull")}</option>
+                    ) : null}
                   </select>
                 </label>
                 {format === "CSV" && field.type === "DECIMAL" ? (
                   <label>
-                    Decimal separator
+                    {t("features.decimalSeparator")}{" "}
                     <select
                       value={column.separator}
                       onChange={(event) => update({ separator: event.target.value as "." | "," })}
                     >
-                      <option value=".">Period</option>
-                      <option value=",">Comma</option>
+                      <option value=".">{t("features.period")}</option>
+                      <option value=",">{t("features.comma")}</option>
                     </select>
                   </label>
                 ) : null}
                 {format === "CSV" && field.type === "BOOLEAN" ? (
-                  <small>Accepted values are true and false.</small>
+                  <small>{t("features.acceptedValuesAreTrueAndFalse")}</small>
                 ) : null}
                 {format === "CSV" && !conversion(column) ? (
-                  <p>Use JSONL or an explicit mapping for this column type.</p>
+                  <p>{t("features.useJsonlOrAnExplicitMappingForThisColumnType")}</p>
                 ) : null}
                 {format === "CSV" && index > 0 ? (
                   <button
@@ -153,7 +158,7 @@ export function NativeImportMapping({
                       setMapping(reordered);
                     }}
                   >
-                    Move column earlier
+                    {t("features.moveColumnEarlier")}
                   </button>
                 ) : null}
               </>

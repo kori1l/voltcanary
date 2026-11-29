@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useState } from "react";
 import { ModelProvider, rotateModelProviderSecret } from "./aiAgentApi";
 import { useActionConfirmation } from "../components/useActionConfirmation";
@@ -8,23 +9,30 @@ export function ProviderSecretRotation({
   provider: ModelProvider;
   onChanged: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const confirmation = useActionConfirmation();
   if (provider.authType === "NONE")
-    return <p className="status-note">This provider does not require an API credential.</p>;
+    return <p className="status-note">{t("aiAgent.thisProviderDoesNotRequireAnApiCredential")}</p>;
   return (
     <section className="form-stack">
       {confirmation.dialog}
-      <h3>Provider credential</h3>
+      <h3>{t("aiAgent.providerCredential")}</h3>
       <p>
-        {provider.maskedSecretHint ? "Credential configured" : "Credential missing"}. Replacement is
-        held only in this form until submission.
+        <Trans
+          i18nKey="aiAgent.replacementIsHeldOnlyInThisFormUntilSubmission2"
+          values={{
+            value0: provider.maskedSecretHint
+              ? t("aiAgent.credentialConfigured")
+              : t("aiAgent.credentialMissing"),
+          }}
+        />
       </p>
       <label>
-        Replacement API key
+        {t("aiAgent.replacementApiKey")}{" "}
         <input
           type="password"
           autoComplete="off"
@@ -43,10 +51,9 @@ export function ProviderSecretRotation({
         onClick={async () => {
           if (
             (await confirmation.confirm({
-              title: "Rotate provider credential",
+              title: t("aiAgent.rotateProviderCredential"),
               object: provider.name,
-              impact:
-                "Replaces the stored provider credential for subsequent requests. Existing model configuration is retained. Test the connection after rotation.",
+              impact: t("aiAgent.replacesTheStoredProviderCredentialForSubsequentRequestsExisting"),
             })) === null
           )
             return;
@@ -58,15 +65,17 @@ export function ProviderSecretRotation({
             setSaved(true);
             await onChanged();
           } catch (error) {
-            setError(error instanceof Error ? error.message : "Rotation failed");
+            setError(error instanceof Error ? error.message : t("aiAgent.rotationFailed"));
           } finally {
             setBusy(false);
           }
         }}
       >
-        {busy ? "Rotating..." : "Review credential rotation"}
+        {busy ? t("aiAgent.rotating") : t("aiAgent.reviewCredentialRotation")}
       </button>
-      {saved ? <p role="status">Credential rotated. Run a provider connection test.</p> : null}
+      {saved ? (
+        <p role="status">{t("aiAgent.credentialRotatedRunAProviderConnectionTest")}</p>
+      ) : null}
       {error ? (
         <p className="error-message" role="alert">
           {error}

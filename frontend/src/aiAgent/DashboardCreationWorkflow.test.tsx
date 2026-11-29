@@ -1,3 +1,4 @@
+import { russianFixture } from "../test/russianFixtures";
 import { mockAssistantFetch } from "../test/assistantConversationServer";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -23,26 +24,26 @@ const plan: AgentPlan = {
   payloadDigest: "reviewed",
   executionStatus: "READY",
   planningStatus: "READY",
-  summary: "Личный черновик дашборда",
-  explanation: "Проверьте шаблон и ресурсы.",
+  summary: russianFixture("DashboardCreationWorkflow.sample1"),
+  explanation: russianFixture("DashboardCreationWorkflow.sample2"),
   confirmationRequired: true,
   safetyNotes: [],
   actions: [
     {
       id: "create",
       tool: "CREATE_DASHBOARD",
-      title: "Создать личный черновик",
+      title: russianFixture("DashboardCreationWorkflow.sample3"),
       description: "Reviewed template",
       requiresConfirmation: true,
       parameters: {
         templateId: "my-devices",
         templateName: "My devices",
         templateVersion: 1,
-        deviceNames: ["Мой холодильник"],
+        deviceNames: [russianFixture("DashboardCreationWorkflow.sample4")],
         definition: {
-          name: "Мой обзор",
+          name: russianFixture("DashboardCreationWorkflow.sample5"),
           defaultContext: { time: { preset: "LAST_24_HOURS" } },
-          widgets: [{ id: "power", title: "Измеренная мощность" }],
+          widgets: [{ id: "power", title: russianFixture("DashboardCreationWorkflow.sample6") }],
         },
       },
     },
@@ -94,7 +95,7 @@ it("reviews an update in the shared preview and confirms the exact same-dashboar
   );
   expect(screen.getByRole("region", { name: "Dashboard draft preview" })).toBeInTheDocument();
   expect(fetch.mock.calls).toHaveLength(0);
-  await userEvent.click(screen.getByRole("button", { name: "Обновить этот дашборд" }));
+  await userEvent.click(screen.getByRole("button", { name: "Update this dashboard" }));
   expect(await screen.findByRole("link", { name: /Open/i })).toHaveAttribute(
     "href",
     "/dashboards/existing-dashboard/edit",
@@ -147,12 +148,12 @@ it("a persisted review leaves no unsaved request warning when opening the next w
   );
   render(<RouterProvider router={router} />);
   await userEvent.type(
-    await screen.findByRole("textbox", { name: "Сообщение помощнику" }),
-    "Подготовь личный дашборд",
+    await screen.findByRole("textbox", { name: "Message to assistant" }),
+    russianFixture("DashboardCreationWorkflow.sample7"),
   );
-  await userEvent.click(screen.getByRole("button", { name: "Отправить сообщение" }));
+  await userEvent.click(screen.getByRole("button", { name: "Send message" }));
   await screen.findByRole("region", { name: "Dashboard draft preview" });
-  await userEvent.click(screen.getByRole("link", { name: "Настройки моделей и провайдеров" }));
+  await userEvent.click(screen.getByRole("link", { name: "Model and provider settings" }));
   expect(await screen.findByText("Settings destination")).toBeInTheDocument();
   expect(screen.queryByRole("dialog", { name: "Unsaved changes" })).not.toBeInTheDocument();
   expect(fetch.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(1);
@@ -184,9 +185,13 @@ it("reviews named template panels and creates only after confirmation, then open
   );
   const preview = screen.getByRole("region", { name: "Dashboard draft preview" });
   expect(within(preview).getByText("My devices · v1")).toBeInTheDocument();
-  expect(within(preview).getByText("Мой холодильник")).toBeInTheDocument();
-  expect(within(preview).getByText("Измеренная мощность")).toBeInTheDocument();
-  expect(within(preview).getByText("Последние 24 часа")).toBeInTheDocument();
+  expect(
+    within(preview).getByText(russianFixture("DashboardCreationWorkflow.sample8")),
+  ).toBeInTheDocument();
+  expect(
+    within(preview).getByText(russianFixture("DashboardCreationWorkflow.sample9")),
+  ).toBeInTheDocument();
+  expect(within(preview).getByText("Last 24 hours")).toBeInTheDocument();
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Review and execute" }));
   await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
@@ -231,12 +236,12 @@ it("successful device creation offers a separate dashboard task without automati
       <PlanReview plan={created} />
     </MemoryRouter>,
   );
-  expect(screen.getByRole("link", { name: "Подготовить отдельный дашборд" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Prepare a separate dashboard" })).toHaveAttribute(
     "href",
     `/ai-agent?deviceId=${device}&workflow=dashboard`,
   );
   expect(
-    screen.getByText("Устройство создано. Источник данных ещё не подключён."),
+    screen.getByText("Device created. A data source has not been connected yet."),
   ).toBeInTheDocument();
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -259,8 +264,8 @@ it("the handoff page preserves the device and asks for review without automatica
       <AssistantDrawer />
     </MemoryRouter>,
   );
-  expect(await screen.findByRole("textbox", { name: "Сообщение помощнику" })).toHaveValue(
-    "Создай личный дашборд для выбранного устройства. Предложи подходящий шаблон и уточни имя перед созданием.",
+  expect(await screen.findByRole("textbox", { name: "Message to assistant" })).toHaveValue(
+    "Create a personal dashboard for the selected device. Suggest a suitable template and confirm its name before creation.",
   );
   expect(screen.queryByRole("textbox", { name: "Context JSON" })).not.toBeInTheDocument();
   expect(fetch.mock.calls.every((call) => !call[1]?.method || call[1].method === "GET")).toBe(true);

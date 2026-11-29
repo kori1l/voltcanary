@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -12,7 +13,7 @@ final class DeviceConnectionIntent {
     static Map<String, Object> hsl(String request) {
         if (
             !request.matches("(?isu).*\\bHSL\\b.*") ||
-            !request.matches("(?isu).*(подключ|connect|телеметр|mqtt).*")
+            !request.matches(AssistantLanguage.PATTERN_CONNECTION_REQUEST.value())
         ) return Map.of();
         var identities = new LinkedHashSet<String>();
         var keys = Pattern.compile("(?<![0-9])([0-9]{4})-([0-9]{5})(?![0-9])").matcher(request);
@@ -21,8 +22,8 @@ final class DeviceConnectionIntent {
             "/hfp/v2/journey/ongoing/vp/(bus|tram)/([0-9]{4})/([0-9]{5})/"
         ).matcher(request);
         String mode = null;
-        if (request.matches("(?isu).*(автобус|\\bbus\\b).*")) mode = "bus";
-        if (request.matches("(?isu).*(трамва|\\btram\\b).*")) mode = "tram";
+        if (request.matches(AssistantLanguage.PATTERN_BUS_REQUEST.value())) mode = "bus";
+        if (request.matches(AssistantLanguage.PATTERN_TRAM_REQUEST.value())) mode = "tram";
         while (topic.find()) {
             if (mode != null && !mode.equals(topic.group(1))) throw new IllegalArgumentException(
                 "Conflicting transport modes"

@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Dialog } from "../../../components/Dialog";
@@ -49,6 +50,7 @@ export function DashboardSettingsDialog({
   onError,
   onClose,
 }: Props) {
+  const { t } = useTranslation();
   const [revisions, setRevisions] = useState<{ revision: number; publishedAt: string }[]>([]);
   const [historyError, setHistoryError] = useState<string | null>(null);
   useEffect(() => {
@@ -59,15 +61,15 @@ export function DashboardSettingsDialog({
       })
       .catch(() => {
         if (active)
-          setHistoryError("Published history is unavailable. Retry by reopening settings.");
+          setHistoryError(t("features.publishedHistoryIsUnavailableRetryByReopeningSettings"));
       });
     return () => {
       active = false;
     };
   }, [metadata.id]);
   return (
-    <Dialog title="Dashboard settings" side onClose={onClose}>
-      <Link to="/dashboards">All dashboards</Link>
+    <Dialog title={t("features.dashboardSettings")} side onClose={onClose}>
+      <Link to="/dashboards">{t("features.allDashboards")}</Link>
       {historyError ? <p role="status">{historyError}</p> : null}
       <DashboardManagement
         id={metadata.id}
@@ -77,24 +79,26 @@ export function DashboardSettingsDialog({
         permissions={permissions}
       />
       <p>
-        Saved draft · Editing {active.title} · {breakpoint} layout. Publish updates the viewing
-        version; choose the personal start page from the published dashboard.
+        <Trans
+          i18nKey="features.savedDraftEditingLayoutPublishUpdatesTheViewingVersion"
+          values={{ value0: active.title, value1: breakpoint }}
+        />
       </p>{" "}
       <fieldset disabled={locked}>
-        <legend>Dashboard metadata and presentation</legend>
+        <legend>{t("features.dashboardMetadataAndPresentation")}</legend>
         <label>
-          Responsive layout
+          {t("features.responsiveLayout")}{" "}
           <select
             value={breakpoint}
             onChange={(event) => setBreakpoint(event.target.value as Breakpoint)}
           >
-            <option value="desktop">Desktop</option>
-            <option value="tablet">Tablet</option>
-            <option value="mobile">Mobile</option>
+            <option value="desktop">{t("features.desktop")}</option>
+            <option value="tablet">{t("features.tablet")}</option>
+            <option value="mobile">{t("features.mobile")}</option>
           </select>
         </label>
         <label>
-          Dashboard name
+          {t("features.dashboardName")}{" "}
           <input
             maxLength={80}
             required
@@ -103,7 +107,7 @@ export function DashboardSettingsDialog({
           />
         </label>
         <label>
-          Dashboard description
+          {t("features.dashboardDescription")}{" "}
           <textarea
             maxLength={500}
             value={editor.definition.description ?? ""}
@@ -113,7 +117,7 @@ export function DashboardSettingsDialog({
           />
         </label>
         <label>
-          Preview text size
+          {t("features.previewTextSize")}{" "}
           <select value={textScale} onChange={(event) => setTextScale(event.target.value)}>
             <option value="100">100%</option>
             <option value="200">200%</option>
@@ -126,7 +130,9 @@ export function DashboardSettingsDialog({
         disabled={locked}
         onDefaults={(defaultContext) => editor.edit({ ...editor.definition, defaultContext })}
       />
-      <h3>Sections on {active.title}</h3>
+      <h3>
+        <Trans i18nKey="features.sectionsOn2" values={{ value0: active.title }} />
+      </h3>
       <fieldset disabled={locked}>
         <button
           className="ghost-button"
@@ -146,12 +152,12 @@ export function DashboardSettingsDialog({
             })
           }
         >
-          Add section
+          {t("features.addSection")}
         </button>
         {canvas.sections.map((section) => (
           <div key={section.id}>
             <label>
-              Section title
+              {t("features.sectionTitle")}{" "}
               <input
                 maxLength={120}
                 value={section.title}
@@ -174,14 +180,14 @@ export function DashboardSettingsDialog({
                 })
               }
             >
-              Remove section {section.title}
+              <Trans i18nKey="features.removeSection2" values={{ value0: section.title }} />
             </button>
           </div>
         ))}
       </fieldset>{" "}
       {revisions.length ? (
         <details>
-          <summary>Published history and rollback as draft</summary>
+          <summary>{t("features.publishedHistoryAndRollbackAsDraft")}</summary>
           {revisions.map((revision) => (
             <button
               className="ghost-button"
@@ -192,19 +198,19 @@ export function DashboardSettingsDialog({
                   .then(() => getDashboardDraft(metadata.id))
                   .then(() => editor.resolve(false))
                   .catch((error) =>
-                    onError(error instanceof Error ? error.message : "Rollback failed"),
+                    onError(error instanceof Error ? error.message : t("features.rollbackFailed")),
                   )
               }
             >
-              Review revision {revision.revision} as draft · {revision.publishedAt}
+              <Trans
+                i18nKey="features.reviewRevisionAsDraft"
+                values={{ value0: revision.revision, value1: revision.publishedAt }}
+              />
             </button>
           ))}
         </details>
       ) : null}
-      <p>
-        Drag a panel header to move it or pull an edge to resize. Keyboard placement and panel
-        actions are in panel settings в†’ Layout. Each responsive layout is independent.
-      </p>
+      <p>{t("features.dragAPanelHeaderToMoveItOrPullAn")}</p>
     </Dialog>
   );
 }

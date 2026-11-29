@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 export interface DeviceIncident {
@@ -22,6 +23,7 @@ export function DeviceIncidentSummary({
   isChecked,
   onChecked,
 }: DeviceIncidentSummaryProps) {
+  const { t } = useTranslation();
   return (
     <section className={`incident-summary incident-summary-${incident.riskTone}`}>
       <div>
@@ -30,17 +32,24 @@ export function DeviceIncidentSummary({
           <h2>{incident.title}</h2>
         </div>
         <p className="incident-metrics">
-          {incident.eventCount} events in {incident.timeRangeLabel} - Peak {incident.peakValue} -
-          Current value {incident.currentValue}
+          <Trans
+            i18nKey="devices.eventsInPeakCurrentValue"
+            values={{
+              value0: incident.eventCount,
+              value1: incident.timeRangeLabel,
+              value2: incident.peakValue,
+              value3: incident.currentValue,
+            }}
+          />
         </p>
         <p className="incident-conclusion">{incident.conclusion}</p>
       </div>
       <div className="action-row">
         <Link className="ghost-button button-link" to="/alerts">
-          View alerts
+          {t("devices.viewAlerts")}
         </Link>
         <button className="primary-button" type="button" onClick={onChecked}>
-          {isChecked ? "Checked" : "Mark as checked"}
+          {isChecked ? t("devices.checked") : t("devices.markAsChecked")}
         </button>
       </div>
     </section>

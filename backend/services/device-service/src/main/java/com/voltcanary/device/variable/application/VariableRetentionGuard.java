@@ -1,14 +1,13 @@
 package com.voltcanary.device.variable.application;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
+import com.voltcanary.device.variable.port.VariableRetentionReads;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -16,32 +15,17 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class VariableRetentionGuard {
 
-    private final JdbcTemplate jdbc;
+    private final VariableRetentionReads reads;
     private final ObjectMapper mapper;
 
     public void check(UUID sourceId, Map<String, Object> mapping) {
         if (sourceId == null) return;
-        jdbc.queryForList("select id from data_sources where id=? for update", sourceId);
-        List<String> dependencies = jdbc.query(
-            """
-            select input_paths_json from source_variable_bindings
-            where data_source_id=? and enabled=true
-            """,
-            (row, index) -> row.getString(1),
-            sourceId
-        );
-        if (dependencies.isEmpty()) return;
+        var snapshot = reads.lockAndRead(sourceId);
+        if (snapshot.inputPaths().isEmpty()) return;
         TelemetryFieldPolicy policy = policy(mapping);
-        String currentJson = jdbc.queryForObject(
-            "select mapping_json from data_sources where id=?",
-            String.class,
-            sourceId
-        );
-        TelemetryFieldPolicy current = policy(
-            com.voltcanary.device.telemetry.SourceRuntimeJson.objectMap(mapper, currentJson)
-        );
-        for (String json : dependencies) {
-            for (String path : paths(json).values()) {
+        TelemetryFieldPolicy current = policy(snapshot.currentMapping());
+        for (var paths : snapshot.inputPaths()) {
+            for (String path : paths.values()) {
                 if (!retained(policy, path)) {
                     throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
@@ -112,13 +96,5 @@ public class VariableRetentionGuard {
             .anyMatch(
                 field -> field.path().equals(path) && field.store() && "number".equals(field.type())
             );
-    }
-
-    private Map<String, String> paths(String json) {
-        try {
-            return mapper.readValue(json, new TypeReference<Map<String, String>>() {});
-        } catch (Exception failure) {
-            throw new IllegalStateException("Invalid stored variable paths", failure);
-        }
     }
 }

@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
@@ -183,10 +184,12 @@ final class DashboardReviewHistory {
             requested.id(),
             requested.userId(),
             requested.userMessage(),
-            keep ? "Вариант сохранён без изменений" : "Восстановлен предыдущий вариант",
             keep
-                ? "Сохранён точный текущий вариант дашборда без изменений."
-                : "Восстановлен точный сохранённый вариант дашборда. Проверьте предпросмотр.",
+                ? AssistantMessages.VERSION_PRESERVED_UNCHANGED.text()
+                : AssistantMessages.PREVIOUS_VERSION_RESTORED.text(),
+            keep
+                ? AssistantMessages.THE_EXACT_CURRENT_DASHBOARD_VERSION_WAS_PRESERVED_UNCHANGED.text()
+                : AssistantMessages.THE_EXACT_SAVED_DASHBOARD_VERSION_WAS_RESTORED_CHECK_THE.text(),
             requested.safetyNotes(),
             List.of(action),
             requested.createdAt(),
@@ -210,7 +213,7 @@ final class DashboardReviewHistory {
     private ResponseStatusException invalid() {
         return new ResponseStatusException(
             HttpStatus.UNPROCESSABLE_CONTENT,
-            "Выберите доступный предыдущий вариант дашборда в истории."
+            AssistantMessages.SELECT_AN_AVAILABLE_PREVIOUS_DASHBOARD_VERSION_FROM_HISTORY.text()
         );
     }
 }

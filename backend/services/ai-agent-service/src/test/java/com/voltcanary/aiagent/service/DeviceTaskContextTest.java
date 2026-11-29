@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -16,11 +17,17 @@ class DeviceTaskContextTest {
 
     @Test
     void acceptsOriginalNameLabelAndPlainReplacementAnswers() {
-        String original =
-            "Создай устройство для реального автобуса HSL\nНазвание: HSL 67 — 0018-01092\nТип устройства: VEHICLE\nПодключи MQTT /hfp/v2/journey/ongoing/vp/bus/0018/01092/#";
+        String original = LanguageFixtures.text(
+            "ai-agent-service-ru-fixtures",
+            "DeviceTaskContextTest.sample1"
+        );
         var first = DeviceTaskContext.prepare(original, Map.of());
         assertThat(first).containsEntry("name", "HSL 67 — 0018-01092");
-        for (String answer : List.of("Мой автобус 1", "\"Автобус 1\"", "Bus 1")) {
+        for (String answer : List.of(
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "DeviceTaskContextTest.sample2"),
+            LanguageFixtures.text("ai-agent-service-ru-fixtures", "DeviceTaskContextTest.sample3"),
+            "Bus 1"
+        )) {
             var values = DeviceTaskContext.prepare(
                 original,
                 Map.of(
@@ -29,7 +36,10 @@ class DeviceTaskContextTest {
                     "name",
                     "old",
                     "priorAssistantQuestion",
-                    "Как назвать устройство?",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DeviceTaskContextTest.sample4"
+                    ),
                     "clarificationAnswers",
                     List.of("old", answer)
                 )
@@ -40,8 +50,10 @@ class DeviceTaskContextTest {
 
     @Test
     void compilesTheKnownNameAndConnectionFromOriginalRequestOnly() {
-        String original =
-            "Создай один автобус HSL. Подключи MQTT /hfp/v2/journey/ongoing/vp/bus/0012/02512/#";
+        String original = LanguageFixtures.text(
+            "ai-agent-service-ru-fixtures",
+            "DeviceTaskContextTest.sample5"
+        );
         var user = UUID.randomUUID();
         var action = new AgentAction(
             UUID.randomUUID(),
@@ -54,7 +66,11 @@ class DeviceTaskContextTest {
         var plan = new AgentPlan(
             UUID.randomUUID(),
             user,
-            original + "\nАвтобус 1\nBus 1",
+            original +
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DeviceTaskContextTest.sample6"
+                ),
             "create",
             "create",
             List.of(),
@@ -88,17 +104,35 @@ class DeviceTaskContextTest {
                 "connection",
                 Map.of("provider", "HSL_HFP", "mode", "bus", "vehicleKey", "0012-02512")
             );
-        assertThat(compiled.explanation()).contains("После подтверждения");
+        assertThat(compiled.explanation()).contains("After confirmation");
     }
 
     @Test
     void ambiguousAndUnsupportedIdentitiesNeverBecomeNetworkTargets() {
         assertThatThrownBy(() ->
-            DeviceConnectionIntent.hsl("Подключи автобус HSL 0012-02512 и 0012-02417")
+            DeviceConnectionIntent.hsl(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DeviceTaskContextTest.sample8"
+                )
+            )
         ).isInstanceOf(IllegalArgumentException.class);
-        assertThat(DeviceConnectionIntent.hsl("Создай холодильник и подключи REST")).isEmpty();
         assertThat(
-            DeviceTaskContext.prepare("Создай дашборд для выбранного устройства", Map.of())
+            DeviceConnectionIntent.hsl(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DeviceTaskContextTest.sample9"
+                )
+            )
+        ).isEmpty();
+        assertThat(
+            DeviceTaskContext.prepare(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DeviceTaskContextTest.sample10"
+                ),
+                Map.of()
+            )
         ).doesNotContainKey("originalDeviceRequest");
         var routing = new DashboardPlanningContext(
             new com.voltcanary.aiagent.config.AiAgentProperties(),
@@ -106,8 +140,20 @@ class DeviceTaskContextTest {
             new PlanningInputGuard()
         );
         assertThat(
-            routing.requested("Создай устройство для автобуса, потом настроим дашборд")
+            routing.requested(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DeviceTaskContextTest.sample11"
+                )
+            )
         ).isFalse();
-        assertThat(routing.requested("Создай дашборд для выбранного устройства")).isTrue();
+        assertThat(
+            routing.requested(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DeviceTaskContextTest.sample12"
+                )
+            )
+        ).isTrue();
     }
 }

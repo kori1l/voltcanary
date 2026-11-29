@@ -4,6 +4,7 @@ from app.models.failure_prediction_model import FailurePredictionModel
 from app.schemas.inference import InferenceRequest, InferenceResponse, PredictionSignal
 from app.services.inference_responses import InferenceResponseFactory
 from app.services.inference_values import recommended_actions
+from app.services.runtime_metadata import ModelIdentity
 
 
 class FailureModelScorer:
@@ -13,7 +14,7 @@ class FailureModelScorer:
     def predict(
         self,
         request: InferenceRequest,
-        model: dict[str, Any],
+        model: ModelIdentity,
         artifact: dict[str, Any],
         pipeline: Any,
         metric_values: dict[str, float],
@@ -29,7 +30,7 @@ class FailureModelScorer:
     def _predict_with_model(
         self,
         request: InferenceRequest,
-        model: dict[str, Any],
+        model: ModelIdentity,
         artifact: dict[str, Any],
         pipeline: Any,
         metric_values: dict[str, float],
@@ -42,12 +43,12 @@ class FailureModelScorer:
         algorithm = str(artifact.get("algorithm") or "supervised failure classifier")
         return InferenceResponse(
             deviceId=request.device_id,
-            modelVersionId=model.get("modelVersionId"),
+            modelVersionId=model.model_version_id,
             modelFamily="FAILURE_PREDICTION",
-            modelName=model["name"],
-            modelVersion=model["version"],
-            modelType=model["modelType"],
-            modelStatus=model["status"],
+            modelName=model.name,
+            modelVersion=model.version,
+            modelType=model.model_type,
+            modelStatus=model.status,
             predictionStatus="TRAINED_MODEL",
             anomalyScore=0.0,
             degradationScore=0.0,
@@ -85,7 +86,7 @@ class FailureModelScorer:
     def label_gate_response(
         self,
         request: InferenceRequest,
-        model: dict[str, Any],
+        model: ModelIdentity,
         artifact: dict[str, Any],
     ) -> InferenceResponse | None:
         approval = artifact.get("approvalGates") or {}
@@ -100,12 +101,12 @@ class FailureModelScorer:
         reasons = [str(gate.get("reason") or gate["name"]) for gate in failed_label_gates]
         return InferenceResponse(
             deviceId=request.device_id,
-            modelVersionId=model.get("modelVersionId"),
+            modelVersionId=model.model_version_id,
             modelFamily="FAILURE_PREDICTION",
-            modelName=model["name"],
-            modelVersion=model["version"],
-            modelType=model["modelType"],
-            modelStatus=model["status"],
+            modelName=model.name,
+            modelVersion=model.version,
+            modelType=model.model_type,
+            modelStatus=model.status,
             predictionStatus="INSUFFICIENT_LABELS",
             anomalyScore=0.0,
             degradationScore=0.0,
@@ -130,7 +131,7 @@ class FailureModelScorer:
     def feature_response(
         self,
         request: InferenceRequest,
-        model: dict[str, Any],
+        model: ModelIdentity,
         artifact: dict[str, Any],
         metric_values: dict[str, float],
     ) -> InferenceResponse | None:
@@ -142,12 +143,12 @@ class FailureModelScorer:
             return None
         return InferenceResponse(
             deviceId=request.device_id,
-            modelVersionId=model.get("modelVersionId"),
+            modelVersionId=model.model_version_id,
             modelFamily="FAILURE_PREDICTION",
-            modelName=model["name"],
-            modelVersion=model["version"],
-            modelType=model["modelType"],
-            modelStatus=model["status"],
+            modelName=model.name,
+            modelVersion=model.version,
+            modelType=model.model_type,
+            modelStatus=model.status,
             predictionStatus="FEATURES_UNAVAILABLE",
             anomalyScore=0.0,
             degradationScore=0.0,

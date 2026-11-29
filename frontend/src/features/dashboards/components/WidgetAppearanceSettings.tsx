@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 import type { WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
 import { MapFieldSelection } from "../../../vehicles/MapFieldSelection";
@@ -14,16 +15,17 @@ export function WidgetAppearanceSettings({
   manifest: WidgetManifest;
   onChange: (widget: DashboardWidget) => void;
 }) {
+  const { t } = useTranslation();
   const choices = widgetManifestVisualizations(manifest);
   const presentation = (next: Record<string, unknown>) =>
     onChange({ ...widget, presentation: next });
   return (
     <>
       {choices.length ? (
-        <section className="dashboard-setting-group" aria-label="Visualization">
-          <h3>Visualization</h3>
+        <section className="dashboard-setting-group" aria-label={t("features.visualization")}>
+          <h3>{t("features.visualization")}</h3>
           <label>
-            Visualization
+            {t("features.visualization")}{" "}
             <select
               value={String(widget.presentation.visualization ?? "legacy")}
               onChange={(event) => {
@@ -33,7 +35,7 @@ export function WidgetAppearanceSettings({
                 presentation(next);
               }}
             >
-              <option value="legacy">Default presentation</option>
+              <option value="legacy">{t("features.defaultPresentation")}</option>
               {choices.map((kind) => (
                 <option key={kind} value={kind}>
                   {visualizationLabels[kind as Visualization] ?? kind}
@@ -52,8 +54,8 @@ export function WidgetAppearanceSettings({
       {manifest.capabilities?.settings.some(
         (setting) => setting.type === "FIELD_SET" && setting.key === "mapFields",
       ) ? (
-        <section className="dashboard-setting-group" aria-label="Map tooltip fields">
-          <h3>Map tooltip fields</h3>
+        <section className="dashboard-setting-group" aria-label={t("features.mapTooltipFields")}>
+          <h3>{t("features.mapTooltipFields")}</h3>
           <MapFieldSelection
             deviceIds={widget.binding.deviceIds ?? []}
             selected={
@@ -67,13 +69,12 @@ export function WidgetAppearanceSettings({
       ) : null}
       {widget.type === "prediction-evidence" ? (
         <small>
-          Failure risk requires trained failure-prediction evidence. Confidence is not measured
-          accuracy. Sorting applies to the returned page.
+          {t("features.failureRiskRequiresTrainedFailurePredictionEvidenceConfidenceIsNot")}
         </small>
       ) : null}
       {!choices.length &&
       !manifest.capabilities?.settings.some((setting) => setting.section === "APPEARANCE") ? (
-        <p>Header and evidence details are available in General.</p>
+        <p>{t("features.headerAndEvidenceDetailsAreAvailableInGeneral")}</p>
       ) : null}
     </>
   );

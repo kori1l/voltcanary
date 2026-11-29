@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { AssistantReviewHistory } from "./AssistantReviewHistory";
 import { AssistantPlanProgress } from "./AssistantPlanProgress";
 import { AssistantConsultations } from "./AssistantConsultations";
@@ -33,12 +35,13 @@ import {
 import "./assistant.css";
 import { buildAssistantContext } from "./assistantContext";
 
-const suggestions = [
-  "Какие устройства требуют внимания?",
-  "Объясни последнее срабатывание правила",
-  "Создай личный дашборд для устройства",
+const suggestions = () => [
+  t("aiAgent.whichDevicesNeedAttention"),
+  t("aiAgent.explainTheLatestRuleTrigger"),
+  t("aiAgent.createAPersonalDashboardForADevice"),
 ];
 export function AssistantDrawer() {
+  const { t } = useTranslation();
   const location = useLocation();
   const [open, setOpen] = useState(location.pathname === "/ai-agent");
   const [preferences, setPreferences] = useState(readAssistantWindow);
@@ -85,12 +88,12 @@ export function AssistantDrawer() {
     if (searchParams.workflow === "dashboard" && deviceId)
       assistant.newConversation(
         { deviceId },
-        "Создай личный дашборд для выбранного устройства. Предложи подходящий шаблон и уточни имя перед созданием.",
+        t("aiAgent.createAPersonalDashboardForTheSelectedDeviceSuggestA"),
       );
     if (searchParams.workflow === "source-mapping" && searchParams.sourceBinding)
       assistant.newConversation(
         { sourceBinding: searchParams.sourceBinding },
-        "Подготовь маппинг выбранного источника в логическое значение. ",
+        t("aiAgent.prepareAMappingOfTheSelectedSourceToABoolean"),
       );
   }, [location.pathname, location.search]);
   useEffect(() => {
@@ -132,7 +135,9 @@ export function AssistantDrawer() {
       .then(setDevices)
       .catch((error) => {
         if (!controller.signal.aborted)
-          setDeviceError(error instanceof Error ? error.message : "Список устройств недоступен");
+          setDeviceError(
+            error instanceof Error ? error.message : t("aiAgent.deviceListUnavailable"),
+          );
       });
     return () => controller.abort();
   }, [menu]);
@@ -153,12 +158,12 @@ export function AssistantDrawer() {
         ref={launcher}
         className="assistant-button"
         type="button"
-        aria-label="AI"
+        aria-label={t("aiAgent.ai")}
         onClick={() => setOpen(true)}
         hidden={open}
       >
         <Sparkles size={21} aria-hidden="true" />
-        <span className="sr-only">Открыть помощника</span>
+        <span className="sr-only">{t("aiAgent.openAssistant")}</span>
       </button>
       <section
         ref={container}
@@ -174,7 +179,7 @@ export function AssistantDrawer() {
             <button
               type="button"
               id={headingId}
-              aria-label="История разговоров"
+              aria-label={t("aiAgent.conversationHistory")}
               onClick={() => setMenu(menu === "history" ? null : "history")}
               aria-expanded={menu === "history"}
             >
@@ -187,8 +192,8 @@ export function AssistantDrawer() {
               type="button"
               className="ghost-button"
               disabled={locked}
-              aria-label="Новый разговор"
-              title="Новый разговор"
+              aria-label={t("aiAgent.newConversation")}
+              title={t("aiAgent.newConversation")}
               onClick={() => {
                 assistant.newConversation();
                 setMenu(null);
@@ -199,9 +204,9 @@ export function AssistantDrawer() {
             <button
               type="button"
               className="ghost-button"
-              aria-label="Вид и расположение"
+              aria-label={t("aiAgent.viewAndPosition")}
               aria-expanded={menu === "layout"}
-              title="Вид и расположение"
+              title={t("aiAgent.viewAndPosition")}
               onClick={() => setMenu(menu === "layout" ? null : "layout")}
             >
               <PanelRight size={17} />
@@ -209,8 +214,8 @@ export function AssistantDrawer() {
             <button
               type="button"
               className="ghost-button"
-              aria-label="Свернуть помощника"
-              title="Свернуть помощника"
+              aria-label={t("aiAgent.minimizeAssistant")}
+              title={t("aiAgent.minimizeAssistant")}
               onClick={() => {
                 setOpen(false);
                 setMenu(null);
@@ -220,13 +225,13 @@ export function AssistantDrawer() {
             </button>
           </div>
           {menu === "layout" ? (
-            <div className="assistant-window-menu" aria-label="Вид помощника">
-              <small>Вид помощника</small>
+            <div className="assistant-window-menu" aria-label={t("aiAgent.assistantView")}>
+              <small>{t("aiAgent.assistantView")}</small>
               {(
                 [
-                  ["sidebar", "Боковая панель", PanelRight],
-                  ["floating", "Плавающее окно", PictureInPicture2],
-                  ["expanded", "Развернуть", Maximize2],
+                  ["sidebar", t("aiAgent.sidebar"), PanelRight],
+                  ["floating", t("aiAgent.floatingWindow"), PictureInPicture2],
+                  ["expanded", t("aiAgent.expand"), Maximize2],
                 ] as const
               ).map(([mode, label, Icon]) => (
                 <button
@@ -244,13 +249,13 @@ export function AssistantDrawer() {
                 </button>
               ))}
               <hr />
-              <small>Расположение</small>
+              <small>{t("aiAgent.position")}</small>
               <div className="assistant-position-options">
                 {(
                   [
-                    ["left", "Слева"],
-                    ["center", "По центру"],
-                    ["right", "Справа"],
+                    ["left", t("aiAgent.left")],
+                    ["center", t("aiAgent.center")],
+                    ["right", t("aiAgent.right")],
                   ] as const
                 ).map(([position, label]) => (
                   <button
@@ -271,7 +276,7 @@ export function AssistantDrawer() {
           ) : null}
           {menu === "history" ? (
             <div className="assistant-window-menu assistant-history-menu">
-              <small>Разговоры</small>
+              <small>{t("aiAgent.conversations")}</small>
               {assistant.history.map((item) => (
                 <button
                   type="button"
@@ -288,10 +293,10 @@ export function AssistantDrawer() {
               ))}
               {assistant.hasMoreHistory ? (
                 <button type="button" disabled={busy} onClick={() => void assistant.moreHistory()}>
-                  Загрузить ещё
+                  {t("aiAgent.loadMore")}
                 </button>
               ) : null}
-              {!assistant.history.length ? <p>Предыдущих разговоров пока нет.</p> : null}
+              {!assistant.history.length ? <p>{t("aiAgent.noPreviousConversationsYet")}</p> : null}
               {assistant.canRecover ? (
                 <button
                   type="button"
@@ -301,7 +306,7 @@ export function AssistantDrawer() {
                     setMenu(null);
                   }}
                 >
-                  Восстановить последнюю задачу
+                  {t("aiAgent.restoreLastTask")}
                 </button>
               ) : null}
             </div>
@@ -313,9 +318,9 @@ export function AssistantDrawer() {
               <span className="assistant-welcome-mark">
                 <Sparkles size={25} />
               </span>
-              <h2>Чем могу помочь?</h2>
+              <h2>{t("aiAgent.howCanIHelp")}</h2>
               <div>
-                {suggestions.map((prompt) => (
+                {suggestions().map((prompt) => (
                   <button
                     type="button"
                     key={prompt}
@@ -330,22 +335,21 @@ export function AssistantDrawer() {
               </div>
             </div>
           ) : (
-            <div className="assistant-conversation" aria-label="Разговор с помощником">
+            <div className="assistant-conversation" aria-label={t("aiAgent.assistantConversation")}>
               {conversation.turns.map((turn, index) => (
                 <div key={turn.id} className={`assistant-turn assistant-turn-${turn.role}`}>
                   {turn.role === "assistant" ? (
                     <div className="assistant-answer-label">
-                      <Sparkles size={14} />
-                      VoltCanary
+                      <Sparkles size={14} /> {t("aiAgent.voltcanary")}
                     </div>
                   ) : null}
                   {turn.automatic ? (
                     <small className="assistant-auto-label">
-                      Выбрано автоматически после минуты ожидания
+                      {t("aiAgent.automaticallySelectedAfterOneMinute")}
                     </small>
                   ) : null}
                   <p>{turn.text}</p>
-                  {turn.redacted ? <small>Секретные значения скрыты</small> : null}
+                  {turn.redacted ? <small>{t("aiAgent.secretValuesHidden")}</small> : null}
                   {turn.role === "user" && turn.turnId && conversation.saved ? (
                     <AssistantTurnTrace
                       conversationId={conversation.id}
@@ -391,9 +395,9 @@ export function AssistantDrawer() {
             </div>
           )}
           {conversation.retainedPreview?.actions[0] ? (
-            <section aria-label="Предыдущий предпросмотр">
+            <section aria-label={t("aiAgent.previousPreview")}>
               <p role="status">
-                Последний подготовленный вариант. Новые изменения ещё не выполнены.
+                {t("aiAgent.lastPreparedVersionNewChangesHaveNotBeenExecutedYet")}
               </p>
               <DashboardCreationPreview action={conversation.retainedPreview.actions[0]} />
             </section>
@@ -404,7 +408,12 @@ export function AssistantDrawer() {
               busy={locked}
               onControl={(action, step) => void assistant.control(action, step)}
               onContinue={(step) =>
-                void assistant.send("Продолжи подготовку выбранного шага.", false, undefined, step)
+                void assistant.send(
+                  t("aiAgent.continuePreparingTheSelectedStep"),
+                  false,
+                  undefined,
+                  step,
+                )
               }
             />
           ) : null}
@@ -427,22 +436,20 @@ export function AssistantDrawer() {
               disabled={busy || executing}
               onClick={() => void assistant.reload()}
             >
-              {conversation.saved ? "Обновить разговор" : "Повторить загрузку истории"}
+              {conversation.saved
+                ? t("aiAgent.refreshConversation")
+                : t("aiAgent.retryLoadingHistory")}
             </button>
           ) : null}
           {conversation.pendingStatus === "PENDING" ? (
-            <p role="status">Сообщение сохранено. Ожидаем завершения запроса…</p>
+            <p role="status">{t("aiAgent.messageSavedWaitingForTheRequestToFinish")}</p>
           ) : null}
           {conversation.resourceStatus === "UNAVAILABLE" ||
           conversation.resourceStatus === "EXPIRED" ? (
-            <p role="status">
-              Связанная задача недоступна или срок её выполнения истёк. История сохранена.
-            </p>
+            <p role="status">{t("aiAgent.theLinkedTaskIsUnavailableOrExpiredHistoryHasBeen")}</p>
           ) : null}
           {!assistant.draftSaved && conversation.draft ? (
-            <p role="status">
-              Черновик доступен только в этом окне: локальное сохранение недоступно.
-            </p>
+            <p role="status">{t("aiAgent.theDraftIsAvailableOnlyInThisWindowLocalStorage")}</p>
           ) : null}
         </div>
         {busy ? (
@@ -455,19 +462,22 @@ export function AssistantDrawer() {
         {autoReply.visible && defaultReply ? (
           <div className="assistant-auto-reply">
             <span>
-              Если не начнёте отвечать, через <strong>{autoReply.remaining} с</strong> выберу:{" "}
-              {defaultReply.label}.
+              <Trans
+                i18nKey="aiAgent.ifYouDoNotStartAnsweringInSI"
+                values={{ value0: autoReply.remaining, value1: defaultReply.label }}
+                components={{ part0: <strong /> }}
+              />
             </span>
             <button type="button" onClick={autoReply.cancel}>
-              Отвечу сам
+              {t("aiAgent.iWillAnswerMyself")}
             </button>
           </div>
         ) : null}
         {menu === "context" ? (
           <div className="assistant-context-picker">
-            <strong>Контекст нового разговора</strong>
+            <strong>{t("aiAgent.newConversationContext")}</strong>
             {conversation.turns.length ? (
-              <p>Чтобы изменить устройство, начните новый разговор.</p>
+              <p>{t("aiAgent.startANewConversationToChangeTheDevice")}</p>
             ) : (
               <>
                 <button
@@ -483,7 +493,7 @@ export function AssistantDrawer() {
                     setMenu(null);
                   }}
                 >
-                  Добавить контекст текущей страницы
+                  {t("aiAgent.addCurrentPageContext")}
                 </button>
                 {deviceError ? <p role="alert">{deviceError}</p> : null}
                 {devices.map((device) => (
@@ -513,11 +523,11 @@ export function AssistantDrawer() {
           {typeof conversation.context.deviceId === "string" ? (
             <span className="assistant-context-chip">
               {devices.find((device) => device.id === conversation.context.deviceId)?.name ??
-                "Выбрано устройство"}
+                t("aiAgent.deviceSelected")}
               {!conversation.turns.length ? (
                 <button
                   type="button"
-                  aria-label="Убрать устройство из контекста"
+                  aria-label={t("aiAgent.removeDeviceFromContext")}
                   onClick={() => assistant.patch({ context: {} })}
                 >
                   <X size={12} />
@@ -527,7 +537,7 @@ export function AssistantDrawer() {
           ) : null}
           <textarea
             ref={input}
-            aria-label="Сообщение помощнику"
+            aria-label={t("aiAgent.messageToAssistant")}
             value={conversation.draft}
             onCompositionStart={autoReply.cancel}
             onChange={(event) => {
@@ -538,8 +548,8 @@ export function AssistantDrawer() {
             rows={2}
             placeholder={
               conversation.plan
-                ? "Что уточнить или изменить в макете?"
-                : "Спросите или опишите задачу…"
+                ? t("aiAgent.whatWouldYouLikeToClarifyOrChangeInThe")
+                : t("aiAgent.askAQuestionOrDescribeATask")
             }
             disabled={locked}
           />
@@ -550,13 +560,12 @@ export function AssistantDrawer() {
               disabled={locked || conversation.turns.length > 0}
               onClick={() => setMenu(menu === "context" ? null : "context")}
             >
-              <Plus size={16} />
-              Добавить контекст
+              <Plus size={16} /> {t("aiAgent.addContext")}
             </button>
             <button
               type="submit"
               className="primary-button"
-              aria-label="Отправить сообщение"
+              aria-label={t("aiAgent.sendMessage")}
               disabled={locked || !conversation.draft.trim()}
             >
               <ArrowUp size={17} />

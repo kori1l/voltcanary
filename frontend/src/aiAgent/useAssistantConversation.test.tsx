@@ -1,3 +1,4 @@
+import { russianFixture } from "../test/russianFixtures";
 import { mockAssistantFetch } from "../test/assistantConversationServer";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -66,8 +67,8 @@ const working = (
   revision,
   status,
   kind: "DASHBOARD",
-  originalRequest: "Создай карту и скорость",
-  name: "Мой трамвай",
+  originalRequest: russianFixture("useAssistantConversation.sample1"),
+  name: russianFixture("useAssistantConversation.sample2"),
   lastAcceptedReviewId: status === "READY" ? "saved" : null,
   failureCategory: status === "FAILED" ? "HTTP_502" : null,
   expiresAt: "2099-01-01T00:00:00Z",
@@ -93,8 +94,8 @@ it("reuses the original request identity after a lost initial response", async (
   });
   const { result } = renderHook(() => useAssistantConversation());
   await waitFor(() => expect(result.current.busy).toBe(false));
-  await act(() => result.current.send("Создай карту"));
-  await act(() => result.current.send("Создай карту"));
+  await act(() => result.current.send(russianFixture("useAssistantConversation.sample3")));
+  await act(() => result.current.send(russianFixture("useAssistantConversation.sample4")));
   expect(bodies).toHaveLength(2);
   expect(bodies[1]).toEqual(bodies[0]);
   expect(domain).toHaveBeenCalledTimes(1);
@@ -115,10 +116,12 @@ it("recovers an initial failed task without inventing a review and continues by 
   await waitFor(() => expect(result.current.busy).toBe(false));
   await act(() => result.current.recover());
   expect(result.current.conversation.plan).toBeNull();
-  expect(result.current.conversation.task?.name).toBe("Мой трамвай");
-  await act(() => result.current.send("Попробуй иначе"));
+  expect(result.current.conversation.task?.name).toBe(
+    russianFixture("useAssistantConversation.sample5"),
+  );
+  await act(() => result.current.send(russianFixture("useAssistantConversation.sample6")));
   const body = JSON.parse(String(fetch.mock.calls[1][1]?.body));
-  expect(body.message).toBe("Попробуй иначе");
+  expect(body.message).toBe(russianFixture("useAssistantConversation.sample7"));
   expect(body.taskId).toBe("root-task");
   expect(body.expectedTaskRevision).toBe(2);
 });
@@ -133,8 +136,8 @@ it("retains the previous preview after a rejected refinement", async () => {
     .mockResolvedValueOnce(new Response(JSON.stringify({ ...plan("a"), task: working("task") })))
     .mockResolvedValueOnce(new Response(JSON.stringify(failed)));
   const { result } = renderHook(() => useAssistantConversation());
-  await act(() => result.current.send("Создай карту"));
-  await act(() => result.current.send("Сделай меньше"));
+  await act(() => result.current.send(russianFixture("useAssistantConversation.sample8")));
+  await act(() => result.current.send(russianFixture("useAssistantConversation.sample9")));
   expect(result.current.conversation.retainedPreview?.planId).toBe("a");
   expect(result.current.conversation.plan?.planId).toBe("failed");
   expect(result.current.conversation.task?.revision).toBe(2);
@@ -143,11 +146,19 @@ it("restores the selected old review after remount and continues from its exact 
   login();
   const first = {
     ...plan("a"),
-    task: { ...working("task", 1), name: "Старое имя", lastAcceptedReviewId: "a" },
+    task: {
+      ...working("task", 1),
+      name: russianFixture("useAssistantConversation.sample10"),
+      lastAcceptedReviewId: "a",
+    },
   };
   const latest = {
     ...plan("b", ["a"]),
-    task: { ...working("task", 2), name: "Новое имя", lastAcceptedReviewId: "b" },
+    task: {
+      ...working("task", 2),
+      name: russianFixture("useAssistantConversation.sample11"),
+      lastAcceptedReviewId: "b",
+    },
   };
   const fetch = mockAssistantFetch()
     .mockResolvedValueOnce(new Response(JSON.stringify(first)))
@@ -164,18 +175,22 @@ it("restores the selected old review after remount and continues from its exact 
     );
   const initial = renderHook(() => useAssistantConversation());
   await waitFor(() => expect(initial.result.current.busy).toBe(false));
-  await act(() => initial.result.current.send("Создай"));
-  await act(() => initial.result.current.send("Переименуй"));
+  await act(() => initial.result.current.send(russianFixture("useAssistantConversation.sample12")));
+  await act(() => initial.result.current.send(russianFixture("useAssistantConversation.sample13")));
   await act(() => initial.result.current.selectReview(0));
   initial.unmount();
   const restored = renderHook(() => useAssistantConversation());
   await waitFor(() => expect(restored.result.current.busy).toBe(false));
   expect(restored.result.current.conversation.plan).toEqual(first);
-  expect(restored.result.current.conversation.task?.name).toBe("Старое имя");
+  expect(restored.result.current.conversation.task?.name).toBe(
+    russianFixture("useAssistantConversation.sample14"),
+  );
   expect(fetch.mock.calls.slice(3, 4).every((call) => (call[1]?.method ?? "GET") === "GET")).toBe(
     true,
   );
-  await act(() => restored.result.current.send("Уменьши карточку"));
+  await act(() =>
+    restored.result.current.send(russianFixture("useAssistantConversation.sample15")),
+  );
   const body = JSON.parse(String(fetch.mock.calls[4][1]?.body));
   expect(body.baseReviewId).toBe("a");
   expect(body.expectedTaskRevision).toBe(1);

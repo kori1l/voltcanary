@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+import { useTranslation } from "react-i18next";
 import { locationLabel, splitTags, parseMetadata } from "./deviceInventoryPresentation";
 import { Dispatch, SetStateAction, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -18,26 +20,39 @@ import { markWorkflowDraftSaved } from "../components/workflowDraftContext";
 import { useDeviceSetupRecovery } from "./useDeviceSetupRecovery";
 import { writeDeviceSetupCheckpoint, clearDeviceSetupCheckpoint } from "./deviceSetupCheckpoint";
 
-const wizardSteps = ["Basics", "Location", "Telemetry", "Review"] as const;
+const wizardStepKeys = [
+  "devices.basics",
+  "devices.location",
+  "devices.telemetry",
+  "features.review",
+] as const;
 const demoPresets = [
   {
     value: "NORMAL_OPERATION",
-    label: "Normal operation",
+    get label() {
+      return t("devices.normalOperation");
+    },
     detail: "Stable telemetry for testing dashboards and charts.",
   },
   {
     value: "POWER_SPIKE",
-    label: "Power spike",
+    get label() {
+      return t("devices.powerSpike");
+    },
     detail: "Short high-power event that should exercise alert rules.",
   },
   {
     value: "OFFLINE_WINDOW",
-    label: "Offline window",
+    get label() {
+      return t("devices.offlineWindow");
+    },
     detail: "Temporary telemetry gap for offline detection workflows.",
   },
   {
     value: "CONSUMPTION_GROWTH",
-    label: "Consumption growth",
+    get label() {
+      return t("devices.consumptionGrowth");
+    },
     detail: "Gradual load increase for trend and baseline rules.",
   },
 ] as const;
@@ -65,6 +80,8 @@ export function useDeviceCreation({
   setLocations,
   onCreated,
 }: DeviceCreationProps) {
+  const { t } = useTranslation();
+  const wizardSteps = wizardStepKeys.map((key) => t(key));
   const navigate = useNavigate();
   const confirmation = useActionConfirmation();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -251,10 +268,9 @@ export function useDeviceCreation({
         !setupProgress.current.simulationConfig?.hasSourceToken
       ) {
         const answer = await confirmation.confirm({
-          title: "Configure simulator credential",
+          title: t("devices.configureSimulatorCredential"),
           object: `${name} · ${externalId}`,
-          impact:
-            "Issues or replaces the source ingestion token, granting telemetry ingestion to this source. Existing senders using an older credential must be updated. The server stores the simulator credential; browser setup recovery does not store its plaintext.",
+          impact: t("devices.issuesOrReplacesTheSourceIngestionTokenGrantingTelemetry"),
         });
         if (answer === null) return;
       }
@@ -279,7 +295,7 @@ export function useDeviceCreation({
         setLocations((current) => [...current, location]);
       }
       if (!locationId && !setupProgress.current.device) {
-        throw new Error("Choose or create a location");
+        throw new Error(t("devices.chooseOrCreateALocation"));
       }
       const metadata = parseMetadata(metadataText);
       const deviceRequest = {
@@ -317,7 +333,7 @@ export function useDeviceCreation({
       void onCreated();
     } catch (requestError) {
       setSetupError(
-        requestError instanceof Error ? requestError.message : "Failed to create device",
+        requestError instanceof Error ? requestError.message : t("devices.failedToCreateDevice"),
       );
     } finally {
       submittingSetup.current = false;

@@ -1,3 +1,4 @@
+import { t } from "../../../i18n";
 import { apiRequest } from "../../../api/client";
 import {
   commandKey,
@@ -47,15 +48,11 @@ export function instantiateTemplate(
   binding: TemplateBinding,
 ): DashboardDefinition {
   if (template.version !== 1 || !template.available)
-    throw new Error(
-      "This template version or capability is unavailable. Choose a supported template.",
-    );
+    throw new Error(t("features.thisTemplateVersionOrCapabilityIsUnavailableChooseASupported"));
   if (!binding.deviceIds.length && !binding.locationId)
-    throw new Error("Choose authorized equipment or a location.");
+    throw new Error(t("features.chooseAuthorizedEquipmentOrALocation"));
   if (template.id === "energy" && !binding.independentMetersConfirmed)
-    throw new Error(
-      "Review the independent physical meter boundary before creating an energy dashboard.",
-    );
+    throw new Error(t("features.reviewTheIndependentPhysicalMeterBoundaryBeforeCreatingAnEnergy"));
   const base = blankDashboard(name);
   const scope = binding.deviceIds.length
     ? {
@@ -106,7 +103,7 @@ export function instantiateTemplate(
       };
       const equipment =
         template.id === "my-devices" && panel.type === "latest-value"
-          ? ` · ${binding.deviceNames?.[deviceId!] ?? `Equipment ${binding.deviceIds.indexOf(deviceId!) + 1}`}`
+          ? ` · ${binding.deviceNames?.[deviceId!] ?? t("features.equipmentValue", { value0: binding.deviceIds.indexOf(deviceId!) + 1 })}`
           : "";
       widgets.push({
         id: commandKey(),
@@ -132,7 +129,9 @@ export function instantiateTemplate(
         payload:
           panel.type === "context-note"
             ? {
-                text: "Review recorded evidence and plan maintenance. Assignment and confirmed cycle data are unavailable.",
+                text: t(
+                  "features.reviewRecordedEvidenceAndPlanMaintenanceAssignmentAndConfirmedCycle",
+                ),
               }
             : {},
       });
@@ -142,13 +141,18 @@ export function instantiateTemplate(
     id: commandKey(),
     type: "context-note",
     typeVersion: 1,
-    title: binding.demo ? "DEMO · Template context" : "Template context",
+    title: binding.demo ? "DEMO · Template context" : t("features.templateContext"),
     binding: { mode: "ALL" },
     query: {},
     presentation: {},
     navigation: {},
     payload: {
-      text: `Created from ${template.title} version ${template.version}. ${binding.demo ? "Demo equipment; values are recorded demo evidence. " : ""}Persona ${template.persona} does not grant permissions. Missing temperature, tariffs, cycles or assignments are not inferred.`,
+      text: t("features.createdFromValueVersionValueValuePersonaValueDoes", {
+        value0: template.title,
+        value1: template.version,
+        value2: binding.demo ? t("features.demoEquipmentValuesAreRecordedDemoEvidence") : "",
+        value3: template.persona,
+      }),
       templateId: template.id,
       templateVersion: template.version,
     },

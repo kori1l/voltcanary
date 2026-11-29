@@ -1,6 +1,9 @@
+import i18n from "../../../i18n";
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { getTelemetryFields, type TelemetryField } from "../../../telemetry/telemetryFieldsApi";
 export function TelemetryFieldTable({ deviceId }: { deviceId: string }) {
+  const { t } = useTranslation();
   const [fields, setFields] = useState<TelemetryField[]>([]),
     [error, setError] = useState("");
   useEffect(() => {
@@ -32,17 +35,17 @@ export function TelemetryFieldTable({ deviceId }: { deviceId: string }) {
   }, [deviceId]);
   return (
     <section className="panel">
-      <h2>Stored telemetry fields</h2>
+      <h2>{t("features.storedTelemetryFields")}</h2>
       {error ? <p role="status">{error}</p> : null}
       <div className="telemetry-field-table">
         <table>
           <thead>
             <tr>
-              <th>Field</th>
-              <th>Value</th>
-              <th>Type</th>
-              <th>Source</th>
-              <th>Observed</th>
+              <th>{t("features.field")}</th>
+              <th>{t("features.value2")}</th>
+              <th>{t("devices.type")}</th>
+              <th>{t("devices.source")}</th>
+              <th>{t("features.observed")}</th>
             </tr>
           </thead>
           <tbody>
@@ -55,20 +58,20 @@ export function TelemetryFieldTable({ deviceId }: { deviceId: string }) {
                 <td>
                   {typeof field.value === "boolean"
                     ? field.value
-                      ? "True"
-                      : "False"
+                      ? t("features.true")
+                      : t("features.false")
                     : String(field.value)}{" "}
                   {field.unit}
                 </td>
                 <td>{field.type}</td>
                 <td>{field.sourceId}</td>
-                <td>{new Date(field.recordedAt).toLocaleTimeString()}</td>
+                <td>{new Date(field.recordedAt).toLocaleTimeString(i18n.resolvedLanguage)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {!fields.length && !error ? <p>No stored fields yet.</p> : null}
+      {!fields.length && !error ? <p>{t("features.noStoredFieldsYet")}</p> : null}
     </section>
   );
 }

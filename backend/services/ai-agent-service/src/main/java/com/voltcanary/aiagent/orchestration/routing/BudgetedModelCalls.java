@@ -241,6 +241,7 @@ public final class BudgetedModelCalls {
                         : "UNCERTAIN";
                 ledger.finish(turn, attempt.callId(), state, actual, null);
                 var failedDetails = new LinkedHashMap<>(details);
+                failedDetails.put("failureTypes", failureTypes(failure));
                 failedDetails.put("usage", actual == null ? "UNKNOWN" : actual);
                 failedDetails.put(
                     "costStatus",
@@ -267,6 +268,15 @@ public final class BudgetedModelCalls {
             if (failure instanceof IllegalArgumentException invalid) throw invalid;
             throw new ModelRouting.Stop("PROVIDER_UNCERTAIN");
         }
+    }
+
+    static java.util.List<String> failureTypes(Throwable failure) {
+        var names = new java.util.ArrayList<String>();
+        var seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Throwable, Boolean>());
+        for (Throwable cause = failure; cause != null && names.size() < 6 && seen.add(cause); cause = cause.getCause()) {
+            names.add(cause.getClass().getSimpleName());
+        }
+        return java.util.List.copyOf(names);
     }
 
     private static Map<String, Object> proposalShape(JsonNode proposal) {

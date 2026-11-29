@@ -1,3 +1,6 @@
+import { EditorStatus } from "../model/dashboardUiStates";
+
+import { Trans, useTranslation } from "react-i18next";
 import { DashboardEditorToolbar } from "./DashboardEditorToolbar";
 import { DashboardSettingsDialog } from "./DashboardSettingsDialog";
 import { DashboardWidgetConfigurationDialog } from "./DashboardWidgetConfigurationDialog";
@@ -52,6 +55,7 @@ export function DashboardEditor({
   definitionReadyAt?: number;
   permissions?: string[];
 }) {
+  const { t } = useTranslation();
   const [interactiveMs, setInteractiveMs] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (definitionReadyAt !== undefined) {
@@ -123,7 +127,7 @@ export function DashboardEditor({
       !editor.denied,
     active.id,
   );
-  const busy = editor.status === "Saving" || confirmationBusy,
+  const busy = editor.state === EditorStatus.Saving || confirmationBusy,
     locked = busy || editor.conflict || !!editor.recovery;
   useEffect(() => {
     const controller = new AbortController();
@@ -136,7 +140,9 @@ export function DashboardEditor({
       })
       .catch((error) => {
         if (!controller.signal.aborted)
-          setCatalogError(error instanceof Error ? error.message : "Catalog unavailable");
+          setCatalogError(
+            error instanceof Error ? error.message : t("features.catalogUnavailable"),
+          );
       });
     return () => controller.abort();
   }, [metadata.id]);
@@ -198,7 +204,9 @@ export function DashboardEditor({
     setDragType(null);
     setPaletteOpen(false);
     setConfigured(id);
-    setAnnouncement(`Added ${chosen.title} on ${active.title}.`);
+    setAnnouncement(
+      t("features.addedValueOnValue", { value0: chosen.title, value1: active.title }),
+    );
   }
   function resizeGrid(settings: DashboardGrid) {
     if (!locked) editCanvas(resizeScreenGrid(canvas, breakpoint, settings));
@@ -218,18 +226,22 @@ export function DashboardEditor({
       });
       if (identity !== sessionIdentityRevision()) return;
       if (!Array.isArray(validation.panels))
-        throw new Error("Publication validation is unavailable.");
+        throw new Error(t("features.publicationValidationIsUnavailable"));
       const blocked = validation.panels.filter((panel) =>
         ["invalid", "no_access", "unavailable"].includes(panel.status),
       );
       if (blocked.length)
         throw new Error(
-          `${blocked.length} widgets across the screens need configuration or renewed access before publication.`,
+          t("features.valueWidgetsAcrossTheScreensNeedConfigurationOrRenewed", {
+            value0: blocked.length,
+          }),
         );
       setPublishOpen(true);
     } catch (error) {
       if (identity === sessionIdentityRevision())
-        setCommandError(error instanceof Error ? error.message : "Publication validation failed");
+        setCommandError(
+          error instanceof Error ? error.message : t("features.publicationValidationFailed"),
+        );
     } finally {
       setConfirmationBusy(false);
     }
@@ -242,7 +254,7 @@ export function DashboardEditor({
     try {
       const definition = {
           ...editor.definition,
-          name: `${editor.definition.name.slice(0, 65)} recovered copy`,
+          name: t("features.valueRecoveredCopy", { value0: editor.definition.name.slice(0, 65) }),
         },
         body = JSON.stringify(definition);
       if (copyKey.current?.body !== body) copyKey.current = { body, key: commandKey() };
@@ -255,7 +267,7 @@ export function DashboardEditor({
       }
     } catch (error) {
       if (identity === sessionIdentityRevision())
-        setCommandError(error instanceof Error ? error.message : "Copy failed");
+        setCommandError(error instanceof Error ? error.message : t("features.copyFailed"));
     } finally {
       copyLock.current = false;
     }
@@ -270,8 +282,8 @@ export function DashboardEditor({
     return (
       <>
         <SidebarToggle />
-        <p role="alert">Dashboard access is unavailable. Local recovery was cleared.</p>
-        <Link to="/dashboards">All dashboards</Link>
+        <p role="alert">{t("features.dashboardAccessIsUnavailableLocalRecoveryWasCleared")}</p>
+        <Link to="/dashboards">{t("features.allDashboards")}</Link>
       </>
     );
   return (
@@ -299,39 +311,50 @@ export function DashboardEditor({
       />
       {commandError || catalogError ? <p role="alert">{commandError ?? catalogError}</p> : null}
       {requestedScreen && active.id !== requestedScreen ? (
-        <p role="status">Requested screen is unavailable. Showing {active.title}.</p>
+        <p role="status">
+          <Trans
+            i18nKey="features.requestedScreenIsUnavailableShowing2"
+            values={{ value0: active.title }}
+          />
+        </p>
       ) : null}
       {editor.recovery ? (
         <section className="panel">
-          <h2>Recover unsaved metadata</h2>
-          <p>
-            A safe draft for this user, account, dashboard and base revision is available. Query
-            values are never stored.
-          </p>
+          <h2>{t("features.recoverUnsavedMetadata")}</h2>
+          <p>{t("features.aSafeDraftForThisUserAccountDashboardAndBase")}</p>
           <button className="ghost-button" onClick={editor.restoreRecovery}>
-            Review recovered draft
+            {t("features.reviewRecoveredDraft")}
           </button>
           <button className="ghost-button" onClick={editor.dismissRecovery}>
-            Discard recovered draft
+            {t("features.discardRecoveredDraft")}
           </button>
         </section>
       ) : null}
       {editor.conflict ? (
         <section className="panel" role="alert">
-          <h2>Concurrent revision conflict</h2>
-          <p>Your local screens are preserved. Review the latest server draft before reapplying.</p>
+          <h2>{t("features.concurrentRevisionConflict")}</h2>
+          <p>{t("features.yourLocalScreensArePreservedReviewTheLatestServerDraft")}</p>
           {editor.latestConflict ? (
             <dl>
-              <dt>Latest server draft</dt>
+              <dt>{t("features.latestServerDraft")}</dt>
               <dd>
-                {editor.latestConflict.definition.name} · base {editor.latestConflict.baseRevision}{" "}
-                · {dashboardScreens(editor.latestConflict.definition).length} screens
+                <Trans
+                  i18nKey="features.baseScreens"
+                  values={{
+                    value0: editor.latestConflict.definition.name,
+                    value1: editor.latestConflict.baseRevision,
+                    value2: dashboardScreens(editor.latestConflict.definition).length,
+                  }}
+                />
               </dd>
-              <dt>Your local draft</dt>
+              <dt>{t("features.yourLocalDraft")}</dt>
               <dd>
-                {editor.definition.name} · {screens.length} screens
+                <Trans
+                  i18nKey="features.screens3"
+                  values={{ value0: editor.definition.name, value1: screens.length }}
+                />
               </dd>
-              <dt>Changed fields</dt>
+              <dt>{t("features.changedFields")}</dt>
               <dd>
                 {(
                   [
@@ -349,33 +372,33 @@ export function DashboardEditor({
                       JSON.stringify(editor.definition[field]) !==
                       JSON.stringify(editor.latestConflict!.definition[field]),
                   )
-                  .join(", ") || "None"}
+                  .join(", ") || t("features.none")}
               </dd>
             </dl>
           ) : (
-            <p>Loading latest draft for comparisonвЂ¦</p>
+            <p>{t("features.loadingLatestDraftForComparison")}</p>
           )}
           <button className="ghost-button" onClick={() => void editor.resolve(false)}>
-            Load latest and discard local changes
+            {t("features.loadLatestAndDiscardLocalChanges")}
           </button>
           <button
             className="ghost-button"
             disabled={!editor.latestConflict}
             onClick={() => void editor.resolve(true)}
           >
-            Reapply reviewed local draft to latest
+            {t("features.reapplyReviewedLocalDraftToLatest")}
           </button>
           <button className="ghost-button" onClick={() => void copyLocal()}>
-            Create independent copy of local draft
+            {t("features.createIndependentCopyOfLocalDraft")}
           </button>
         </section>
       ) : null}
 
       {evidence.error ? (
         <p role="alert">
-          Preview unavailable: {evidence.error}
+          {t("features.previewUnavailable2")} {evidence.error}
           <button className="ghost-button" onClick={() => void evidence.refresh()}>
-            Retry preview
+            {t("features.retryPreview")}
           </button>
         </p>
       ) : null}
@@ -395,11 +418,13 @@ export function DashboardEditor({
             <h2 className="sr-only">{active.title}</h2>
             {!canvas.widgets.length ? (
               <div className="dashboard-empty-screen">
-                <h3>Build {active.title} for the work you do</h3>
-                <p>
-                  Add a number, chart, table or note. Choose its position before configuration. Add
-                  Monitoring, Analytics or Incidents screens with their own fields using Add screen.
-                </p>
+                <h3>
+                  <Trans
+                    i18nKey="features.buildForTheWorkYouDo"
+                    values={{ value0: active.title }}
+                  />
+                </h3>
+                <p>{t("features.addANumberChartTableOrNoteChooseItsPosition")}</p>
               </div>
             ) : null}
             <DashboardCanvas
@@ -445,22 +470,26 @@ export function DashboardEditor({
                   )?.supported;
                 return (
                   <fieldset className="dashboard-widget-tools" disabled={locked}>
-                    <legend className="sr-only">Editing {item.title}</legend>
+                    <legend className="sr-only">
+                      {t("features.editing")} {item.title}
+                    </legend>
                     <div className="action-row">
                       <button
                         className="ghost-button"
                         onClick={() => setConfigured(id)}
                         aria-label={`Configure ${item.title}`}
-                        title="Edit panel"
+                        title={t("features.editPanel")}
                       >
-                        <Pencil size={16} /> Edit
+                        <Pencil size={16} /> {t("features.edit")}
                       </button>
                     </div>
                     {!supported ? (
                       <p>
                         {manifests.length
-                          ? "Unsupported panel retained; layout and management remain available in settings."
-                          : "Loading widget catalogвЂ¦"}
+                          ? t(
+                              "features.unsupportedPanelRetainedLayoutAndManagementRemainAvailableIn",
+                            )
+                          : t("features.loadingWidgetCatalog")}
                       </p>
                     ) : null}
                   </fieldset>
@@ -493,7 +522,7 @@ export function DashboardEditor({
         ) : null}
       </div>
       {gridOpen ? (
-        <Dialog title="Grid settings" side onClose={() => setGridOpen(false)}>
+        <Dialog title={t("features.gridSettings")} side onClose={() => setGridOpen(false)}>
           <DashboardGridSettings
             key={`${active.id}:${breakpoint}`}
             settings={workingGrid(canvas, breakpoint)}
@@ -545,27 +574,34 @@ export function DashboardEditor({
         <Dialog
           title={
             editor.definition.defaultContext.scope?.workspaceId
-              ? "Publish team dashboard"
-              : "Publish private dashboard"
+              ? t("features.publishTeamDashboard")
+              : t("features.publishPrivateDashboard")
           }
           busy={confirmationBusy}
           onClose={() => setPublishOpen(false)}
         >
           <p>
-            {editor.definition.name}: {screens.length} screens, {editor.definition.widgets.length}{" "}
-            widgets. Every screen was checked for configuration and access.
+            <Trans
+              i18nKey="features.screensWidgetsEveryScreenWasCheckedForConfigurationAnd"
+              values={{
+                value0: editor.definition.name,
+                value1: screens.length,
+                value2: editor.definition.widgets.length,
+              }}
+            />
           </p>
           <ul>
             {screens.map((screen) => (
               <li key={screen.id}>
-                {screen.title} · {screen.widgetIds.length} widgets
+                {screen.title} · {screen.widgetIds.length} {t("features.widgets")}
               </li>
             ))}
           </ul>
           <p>
-            Publish creates an immutable revision. Preview snapshot:{" "}
-            {evidence.data?.asOf ?? "No active-screen measurements"}. Inactive screen facts were not
-            queried; unavailable panels remain explicit.
+            <Trans
+              i18nKey="features.publishCreatesAnImmutableRevisionPreviewSnapshotInactiveScreen"
+              values={{ value0: evidence.data?.asOf ?? t("features.noActiveScreenMeasurements") }}
+            />
           </p>
           <button
             className="primary-button"
@@ -583,7 +619,7 @@ export function DashboardEditor({
                 .finally(() => setConfirmationBusy(false));
             }}
           >
-            Confirm publish
+            {t("features.confirmPublish")}
           </button>
         </Dialog>
       ) : null}

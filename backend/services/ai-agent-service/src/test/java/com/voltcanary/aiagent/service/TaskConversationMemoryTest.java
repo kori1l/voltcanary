@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.aiagent.model.PlanningQuestion;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -12,28 +13,52 @@ class TaskConversationMemoryTest {
     @Test
     void dashboardForThisBusStartsADashboardTaskRatherThanAnotherDevice() {
         for (String message : List.of(
-            "Создай для этого автобуса дашборд «Обзор».",
-            "Создай для него дашборд",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "TaskConversationMemoryTest.sample1"
+            ),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "TaskConversationMemoryTest.sample2"
+            ),
             "Create for this bus a dashboard",
-            "Создай дашборд для автобуса"
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "TaskConversationMemoryTest.sample3"
+            )
         )) {
             assertThat(DeviceTaskContext.requested(message)).as(message).isFalse();
             assertThat(DashboardPlanningContext.recognizesDashboard(message)).as(message).isTrue();
         }
         for (String message : List.of(
-            "Создай автобус «Новый» и затем дашборд",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "TaskConversationMemoryTest.sample4"
+            ),
             "Create a device and then a dashboard"
         )) {
             assertThat(DeviceTaskContext.requested(message)).as(message).isTrue();
         }
         for (String message : List.of(
-            "Создай источник для устройства",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "TaskConversationMemoryTest.sample5"
+            ),
             "Create a data source for this device",
-            "Создай правило для датчика",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "TaskConversationMemoryTest.sample6"
+            ),
             "Create a simulator config for a device",
             "Create a demo device",
-            "Создай демо устройство",
-            "Создай устройство с симулятором"
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "TaskConversationMemoryTest.sample7"
+            ),
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "TaskConversationMemoryTest.sample8"
+            )
         )) {
             assertThat(DeviceTaskContext.requested(message)).as(message).isFalse();
         }
@@ -46,10 +71,10 @@ class TaskConversationMemoryTest {
         var draft = parser.parse(
             "test",
             "test-model",
-            """
-            {"summary":"Уточнение","explanation":"Как назвать обзор?","actions":[],
-            "clarification":{"missingFields":["name"],"suggestedReply":"Назови «Мой обзор»","suggestionLabel":"Мой обзор","suggestedValues":{"name":"Мой обзор"}}}
-            """
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "TaskConversationMemoryTest.sample9"
+            )
         );
         var user = new com.voltcanary.aiagent.security.AuthenticatedUser(
             java.util.UUID.randomUUID(),
@@ -73,7 +98,12 @@ class TaskConversationMemoryTest {
             fallback
         );
         assertThat(plan.clarification()).isEqualTo(draft.clarification());
-        assertThat(plan.explanation()).isEqualTo("Как назвать обзор?");
+        assertThat(plan.explanation()).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "TaskConversationMemoryTest.sample10"
+            )
+        );
     }
 
     @Test
@@ -82,7 +112,10 @@ class TaskConversationMemoryTest {
             "previousDashboardIntent",
             Map.of(
                 "name",
-                "Мой трамвай",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "TaskConversationMemoryTest.sample11"
+                ),
                 "period",
                 "LAST_24_HOURS",
                 "widgets",

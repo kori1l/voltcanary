@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import {
   createInternalTelemetryDataset,
@@ -49,6 +50,7 @@ export function DatasetsTab(props: {
   onSelect: (datasetVersionId: string) => Promise<void>;
   onWorkflowModeChange: (mode: WorkflowMode) => void;
 }) {
+  const { t } = useTranslation();
   const [modelFamily, setModelFamily] = useState<WorkflowMode>(props.workflowMode);
   const [horizonDays, setHorizonDays] = useState(30);
   const [featureTemplateId, setFeatureTemplateId] = useState("generic-appliance");
@@ -103,7 +105,7 @@ export function DatasetsTab(props: {
   return (
     <div className="ml-datasets-workspace">
       {props.accountId === "unknown-account" ? (
-        <p role="status">Loading account context before editing the dataset draft…</p>
+        <p role="status">{t("features.loadingAccountContextBeforeEditingTheDatasetDraft")}</p>
       ) : (
         <DatasetWorkbench
           accountId={props.accountId}
@@ -120,19 +122,21 @@ export function DatasetsTab(props: {
         <section className="panel">
           <div className="section-header">
             <div>
-              <h2>Dataset versions</h2>
-              <p>Validation status, lineage, and feature preparation.</p>
+              <h2>{t("features.datasetVersions")}</h2>
+              <p>{t("features.validationStatusLineageAndFeaturePreparation")}</p>
             </div>
             <StatusFilterSelect
-              label="Dataset status filter"
+              label={t("features.datasetStatusFilter")}
               value={props.statusFilter}
               onChange={props.onFilterChange}
             />
           </div>
           {props.datasetsAvailable === false ? (
-            <p>Dataset records unavailable or loading.</p>
+            <p>{t("features.datasetRecordsUnavailableOrLoading")}</p>
           ) : props.datasets.length === 0 ? (
-            <div className="empty-state">No datasets have been created or imported yet.</div>
+            <div className="empty-state">
+              {t("features.noDatasetsHaveBeenCreatedOrImportedYet")}
+            </div>
           ) : (
             <div className="ml-table">
               {props.datasets.map((dataset) => (
@@ -142,30 +146,43 @@ export function DatasetsTab(props: {
                   onClick={() => void props.onSelect(dataset.datasetVersionId)}
                   type="button"
                 >
-                  <strong>{dataset.name}</strong>
-                  <span>{dataset.sourceType}</span>
-                  <span>{dataset.status}</span>
-                  <span>v{dataset.version}</span>
+                  <Trans
+                    i18nKey="features.v6"
+                    values={{
+                      value0: dataset.name,
+                      value1: dataset.sourceType,
+                      value2: dataset.status,
+                      value3: dataset.version,
+                    }}
+                    components={{
+                      part0: <strong />,
+                      part1: <span />,
+                      part2: <span />,
+                      part3: <span />,
+                    }}
+                  />
                 </button>
               ))}
             </div>
           )}
           {props.paging ? (
-            <div className="button-row" aria-label="Dataset pages">
+            <div className="button-row" aria-label={t("features.datasetPages")}>
               <button
                 type="button"
                 disabled={props.paging.loading || props.paging.page === 0}
                 onClick={() => props.paging!.selectPage(props.paging!.page - 1)}
               >
-                Previous datasets
+                {t("features.previousDatasets")}
               </button>
-              <span>Page {props.paging.page + 1}</span>
+              <span>
+                <Trans i18nKey="features.page" values={{ value0: props.paging.page + 1 }} />
+              </span>
               <button
                 type="button"
                 disabled={props.paging.loading || !props.paging.hasMore}
                 onClick={() => props.paging!.selectPage(props.paging!.page + 1)}
               >
-                Next datasets
+                {t("features.nextDatasets")}
               </button>
             </div>
           ) : null}
@@ -173,56 +190,56 @@ export function DatasetsTab(props: {
         <section className="panel ml-datasets-detail-panel">
           <div className="section-header">
             <div>
-              <h2>Dataset detail</h2>
-              <p>Validation reports and deterministic lineage.</p>
+              <h2>{t("features.datasetDetail")}</h2>
+              <p>{t("features.validationReportsAndDeterministicLineage")}</p>
             </div>
           </div>
           {!props.detail ? (
             <div className="empty-state">
-              Select a dataset version to inspect validation and lineage.
+              {t("features.selectADatasetVersionToInspectValidationAndLineage")}
             </div>
           ) : (
             <>
               <dl className="detail-list">
                 <div>
-                  <dt>Status</dt>
+                  <dt>{t("devices.status")}</dt>
                   <dd>{props.detail.dataset.status}</dd>
                 </div>
                 <div>
-                  <dt>Version id</dt>
+                  <dt>{t("features.versionId")}</dt>
                   <dd className="mono-value">{props.detail.dataset.datasetVersionId}</dd>
                 </div>
                 <div>
-                  <dt>Split</dt>
+                  <dt>{t("features.split")}</dt>
                   <dd>{props.detail.dataset.splitStrategy}</dd>
                 </div>
                 <div>
-                  <dt>Feature config</dt>
+                  <dt>{t("features.featureConfig")}</dt>
                   <dd>{props.detail.dataset.featureConfigVersion}</dd>
                 </div>
                 <div>
-                  <dt>Artifact URI</dt>
+                  <dt>{t("features.artifactUri")}</dt>
                   <dd className="mono-value">
-                    {props.detail.dataset.artifactUri ?? "No external artifact"}
+                    {props.detail.dataset.artifactUri ?? t("features.noExternalArtifact")}
                   </dd>
                 </div>
                 <div>
-                  <dt>Artifact hash</dt>
+                  <dt>{t("features.artifactHash")}</dt>
                   <dd className="mono-value">
                     {props.detail.dataset.artifactHash ??
                       props.detail.dataset.dataHash ??
-                      "Unavailable"}
+                      t("aiAgent.unavailable")}
                   </dd>
                 </div>
                 <div>
-                  <dt>Immutable rows</dt>
+                  <dt>{t("features.immutableRows")}</dt>
                   <dd className="mono-value">
-                    {props.detail.dataset.immutableRowReference ?? "Unavailable"}
+                    {props.detail.dataset.immutableRowReference ?? t("aiAgent.unavailable")}
                   </dd>
                 </div>
                 <div>
-                  <dt>Failure reason</dt>
-                  <dd>{props.detail.dataset.failureReason ?? "None"}</dd>
+                  <dt>{t("features.failureReason")}</dt>
+                  <dd>{props.detail.dataset.failureReason ?? t("features.none")}</dd>
                 </div>
               </dl>
               <div className="action-row action-row-start">
@@ -243,7 +260,7 @@ export function DatasetsTab(props: {
                   }
                   type="button"
                 >
-                  Archive dataset
+                  {t("features.archiveDataset")}
                 </button>
                 {["DRAFT", "FAILED"].includes(props.detail.dataset.status) && (
                   <button
@@ -263,24 +280,32 @@ export function DatasetsTab(props: {
                     }
                     type="button"
                   >
-                    Delete dataset
+                    {t("features.deleteDataset")}
                   </button>
                 )}
               </div>
-              <h3>Validation</h3>
+              <h3>{t("devices.validation")}</h3>
               {props.detail.validationReports.map((report) => (
                 <div className="ml-readout" key={report.id}>
                   <strong>{report.summary}</strong>
                   <span>
-                    {report.acceptedRows} accepted / {report.rejectedRows} rejected /{" "}
-                    {report.warningCount} warnings
+                    <Trans
+                      i18nKey="features.acceptedRejectedWarnings"
+                      values={{
+                        value0: report.acceptedRows,
+                        value1: report.rejectedRows,
+                        value2: report.warningCount,
+                      }}
+                    />
                   </span>
                   {Object.keys(report.rejectedReasons ?? {}).length > 0 && (
                     <dl className="ml-quality-grid">
                       {Object.entries(report.rejectedReasons).map(([reason, count]) => (
                         <div key={reason}>
                           <dt>{humanizeKey(reason)}</dt>
-                          <dd>{count} rejected rows</dd>
+                          <dd>
+                            <Trans i18nKey="features.rejectedRows2" values={{ value0: count }} />
+                          </dd>
                         </div>
                       ))}
                     </dl>
@@ -297,7 +322,7 @@ export function DatasetsTab(props: {
                   )}
                 </div>
               ))}
-              <h3>Lineage</h3>
+              <h3>{t("features.lineage")}</h3>
               {props.detail.lineage.map((lineage) => (
                 <div className="ml-readout" key={lineage.id}>
                   <strong>{lineage.sourceReference}</strong>
@@ -305,39 +330,39 @@ export function DatasetsTab(props: {
                 </div>
               ))}
               <section className="ml-inline-panel">
-                <h3>Feature snapshot</h3>
+                <h3>{t("features.featureSnapshot")}</h3>
                 <div className="ml-form-grid">
                   <label>
-                    Model family
+                    {t("design.modelFamily")}{" "}
                     <select
                       value={modelFamily}
                       onChange={(event) =>
                         chooseModelFamily(event.target.value as typeof modelFamily)
                       }
                     >
-                      <option value="ANOMALY_DETECTION">Anomaly detection</option>
-                      <option value="FAILURE_PREDICTION">Failure prediction</option>
+                      <option value="ANOMALY_DETECTION">{t("features.anomalyDetection")}</option>
+                      <option value="FAILURE_PREDICTION">{t("design.failurePrediction")}</option>
                     </select>
                   </label>
                   <label>
-                    Feature template
+                    {t("features.featureTemplate")}{" "}
                     <select
                       value={featureTemplateId}
                       onChange={(event) => setFeatureTemplateId(event.target.value)}
                     >
-                      <option value="generic-appliance">Generic appliance</option>
-                      <option value="fridge-freezer">Fridge/freezer</option>
+                      <option value="generic-appliance">{t("devices.genericAppliance")}</option>
+                      <option value="fridge-freezer">{t("features.fridgeFreezer")}</option>
                     </select>
                   </label>
                   <label>
-                    Template version
+                    {t("features.templateVersion")}{" "}
                     <input
                       value={featureTemplateVersion}
                       onChange={(event) => setFeatureTemplateVersion(event.target.value)}
                     />
                   </label>
                   <label>
-                    Rolling window
+                    {t("features.rollingWindow")}{" "}
                     <input
                       min="1"
                       type="number"
@@ -346,7 +371,7 @@ export function DatasetsTab(props: {
                     />
                   </label>
                   <label>
-                    Max gap seconds
+                    {t("features.maxGapSeconds")}{" "}
                     <input
                       min="1"
                       type="number"
@@ -356,7 +381,7 @@ export function DatasetsTab(props: {
                   </label>
                   {modelFamily === "FAILURE_PREDICTION" && (
                     <label>
-                      Snapshot horizon days
+                      {t("features.snapshotHorizonDays")}{" "}
                       <input
                         min="1"
                         max="365"
@@ -370,14 +395,14 @@ export function DatasetsTab(props: {
                 </div>
                 {modelFamily === "FAILURE_PREDICTION" && (
                   <div className="ml-readout">
-                    <strong>Failure feature snapshot</strong>
+                    <strong>{t("features.failureFeatureSnapshot")}</strong>
                     <span>
-                      Use the same horizon as generated labels and failure-prediction training.
+                      {t("features.useTheSameHorizonAsGeneratedLabelsAndFailurePrediction")}
                     </span>
                   </div>
                 )}
                 <label>
-                  Feature families
+                  {t("features.featureFamilies")}{" "}
                   <textarea
                     className="ml-compact-editor"
                     value={featureFamiliesText}
@@ -394,12 +419,12 @@ export function DatasetsTab(props: {
                     onClick={generateSnapshot}
                     type="button"
                   >
-                    Generate feature snapshot
+                    {t("features.generateFeatureSnapshot")}
                   </button>
                 </div>
                 {detailSnapshots.length === 0 ? (
                   <div className="empty-state">
-                    No feature snapshots generated for this dataset yet.
+                    {t("features.noFeatureSnapshotsGeneratedForThisDatasetYet")}
                   </div>
                 ) : (
                   detailSnapshots.map((snapshot) => (
@@ -407,7 +432,7 @@ export function DatasetsTab(props: {
                       <FeatureSnapshotSummary snapshot={snapshot} />
                       <div className="action-row action-row-start">
                         <button
-                          aria-label={`Archive snapshot ${snapshot.id}`}
+                          aria-label={t("features.archiveSnapshotValue", { value0: snapshot.id })}
                           className="ghost-button"
                           disabled={props.isLifecyclePending?.("snapshot", snapshot.id, "archive")}
                           onClick={() =>
@@ -420,10 +445,10 @@ export function DatasetsTab(props: {
                           }
                           type="button"
                         >
-                          Archive snapshot
+                          {t("features.archiveSnapshot")}
                         </button>
                         <button
-                          aria-label={`Delete snapshot ${snapshot.id}`}
+                          aria-label={t("features.deleteSnapshotValue", { value0: snapshot.id })}
                           className="ghost-button"
                           disabled={props.isLifecyclePending?.("snapshot", snapshot.id, "delete")}
                           onClick={() =>
@@ -436,7 +461,7 @@ export function DatasetsTab(props: {
                           }
                           type="button"
                         >
-                          Delete snapshot
+                          {t("features.deleteSnapshot")}
                         </button>
                       </div>
                     </div>
@@ -452,49 +477,57 @@ export function DatasetsTab(props: {
 }
 
 function FeatureSnapshotSummary({ snapshot }: { snapshot: MlFeatureSnapshotResponse }) {
+  const { t } = useTranslation();
   return (
     <div className={snapshot.rejectedRowCount > 0 ? "warning-message" : "success-message"}>
       <dl className="detail-list">
         <div>
-          <dt>Snapshot id</dt>
+          <dt>{t("features.snapshotId")}</dt>
           <dd className="mono-value">{snapshot.id}</dd>
         </div>
         <div>
-          <dt>Family</dt>
+          <dt>{t("features.family")}</dt>
           <dd>{snapshot.modelFamily ?? "ANOMALY_DETECTION"}</dd>
         </div>
         <div>
-          <dt>Horizon</dt>
-          <dd>{snapshot.horizonDays ? `${snapshot.horizonDays} days` : "Not required"}</dd>
-        </div>
-        <div>
-          <dt>Rows</dt>
+          <dt>{t("features.horizon")}</dt>
           <dd>
-            {snapshot.rowCount} ready / {snapshot.rejectedRowCount} rejected
+            {snapshot.horizonDays ? `${snapshot.horizonDays} days` : t("features.notRequired")}
           </dd>
         </div>
         <div>
-          <dt>Feature schema hash</dt>
+          <dt>{t("features.rows")}</dt>
+          <dd>
+            <Trans
+              i18nKey="features.readyRejected"
+              values={{ value0: snapshot.rowCount, value1: snapshot.rejectedRowCount }}
+            />
+          </dd>
+        </div>
+        <div>
+          <dt>{t("features.featureSchemaHash")}</dt>
           <dd className="mono-value">{snapshot.featureSchemaHash}</dd>
         </div>
         <div>
-          <dt>Feature data hash</dt>
-          <dd className="mono-value">{snapshot.featureDataHash ?? "Pending"}</dd>
+          <dt>{t("features.featureDataHash")}</dt>
+          <dd className="mono-value">{snapshot.featureDataHash ?? t("features.pending")}</dd>
         </div>
         <div>
-          <dt>Feature config hash</dt>
-          <dd className="mono-value">{snapshot.featureConfigHash ?? "Pending"}</dd>
+          <dt>{t("features.featureConfigHash")}</dt>
+          <dd className="mono-value">{snapshot.featureConfigHash ?? t("features.pending")}</dd>
         </div>
         <div>
-          <dt>Artifact URI</dt>
+          <dt>{t("features.artifactUri")}</dt>
           <dd className="mono-value">{snapshot.artifactUri}</dd>
         </div>
         <div>
-          <dt>Immutable rows</dt>
-          <dd className="mono-value">{snapshot.immutableRowReference ?? "Unavailable"}</dd>
+          <dt>{t("features.immutableRows")}</dt>
+          <dd className="mono-value">
+            {snapshot.immutableRowReference ?? t("aiAgent.unavailable")}
+          </dd>
         </div>
         <div>
-          <dt>Template</dt>
+          <dt>{t("features.template")}</dt>
           <dd>
             {snapshot.featureTemplateId ?? "generic-appliance"} /{" "}
             {snapshot.featureTemplateVersion ?? "template-v1"}

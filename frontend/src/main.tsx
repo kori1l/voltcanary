@@ -1,4 +1,5 @@
 import React from "react";
+import "./i18n";
 import ReactDOM from "react-dom/client";
 import { createBrowserRouter, createRoutesFromElements, RouterProvider } from "react-router-dom";
 import { appRouteElements } from "./app/App";

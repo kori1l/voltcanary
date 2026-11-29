@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.domain.DashboardOperation;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -208,17 +209,37 @@ class DashboardOperationCompilerTest {
         var renamed = compile(
             false,
             new DashboardOperation.ShowCurrent("speed", "data_speedKmh", null),
-            new DashboardOperation.RenameWidget("title", "@speed", "Скорость сейчас")
+            new DashboardOperation.RenameWidget(
+                "title",
+                "@speed",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardOperationCompilerTest.sample1"
+                )
+            )
         );
         var expected = new LinkedHashMap<>(
             (Map<String, Object>) ((List<?>) created.intent().get("widgets")).getFirst()
         );
-        expected.put("title", "Скорость сейчас");
+        expected.put(
+            "title",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardOperationCompilerTest.sample2"
+            )
+        );
         assertThat(((List<?>) renamed.intent().get("widgets")).getFirst()).isEqualTo(expected);
         assertThatThrownBy(() ->
             compile(
                 false,
-                new DashboardOperation.RenameWidget("title", "@speed", "Скорость"),
+                new DashboardOperation.RenameWidget(
+                    "title",
+                    "@speed",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardOperationCompilerTest.sample3"
+                    )
+                ),
                 new DashboardOperation.ShowCurrent("speed", "data_speedKmh", null)
             )
         ).isInstanceOf(DashboardPreparationRejected.class);
@@ -344,7 +365,7 @@ class DashboardOperationCompilerTest {
         for (int index = 1; index <= 2; index++) {
             var choice = new LinkedHashMap<>(position.summary());
             choice.put("requiresSourceChoice", true);
-            choice.put("sourceChoiceLabel", "Источник " + index);
+            choice.put("sourceChoiceLabel", "Source " + index);
             choice.put("externalSourceId", "fixture-source-" + index);
             refs.add(
                 new AuthorizedPlanningContext.ResourceRef(
@@ -596,7 +617,10 @@ class DashboardOperationCompilerTest {
             )
             .andRespond(
                 org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(
-                    "{\"status\":\"READY\",\"digest\":\"replacement\",\"definition\":{\"name\":\"Трамвай\",\"widgets\":[]},\"devices\":[]}",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardOperationCompilerTest.sample4"
+                    ),
                     org.springframework.http.MediaType.APPLICATION_JSON
                 )
             );
@@ -629,7 +653,10 @@ class DashboardOperationCompilerTest {
         var plan = new com.voltcanary.aiagent.model.AgentPlan(
             UUID.randomUUID(),
             original.scope().userId(),
-            "Поменяй данные",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardOperationCompilerTest.sample5"
+            ),
             "Replace",
             "Replace",
             List.of(),
@@ -733,13 +760,22 @@ class DashboardOperationCompilerTest {
 
     AuthorizedPlanningContext.Prepared context(boolean previous) {
         var values = new LinkedHashMap<String, Object>();
-        values.put("name", "Трамвай");
+        values.put(
+            "name",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardOperationCompilerTest.sample6"
+            )
+        );
         values.put("selectedDashboardDeviceRefs", List.of("device"));
         if (previous) values.put(
             "previousDashboardIntent",
             Map.of(
                 "name",
-                "Трамвай",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardOperationCompilerTest.sample7"
+                ),
                 "period",
                 "LAST_1_HOUR",
                 "deviceRefs",
@@ -919,7 +955,14 @@ class DashboardOperationCompilerTest {
     void titleAndSettingsDoNotPermitGeometryOrBindingChangesAndNullResetsAreRetained() {
         var result = compile(
             true,
-            new DashboardOperation.RenameWidget("rename", "map", "Положение"),
+            new DashboardOperation.RenameWidget(
+                "rename",
+                "map",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardOperationCompilerTest.sample8"
+                )
+            ),
             new DashboardOperation.Presentation(
                 "hide",
                 List.of("ALL"),
@@ -934,7 +977,12 @@ class DashboardOperationCompilerTest {
         var panel = (Map<?, ?>) ((List<?>) result.intent().get("widgets")).getFirst();
         assertThat(panel.get("height")).isEqualTo(map.get("height"));
         assertThat(panel.get("sourceRef")).isEqualTo(map.get("sourceRef"));
-        assertThat(panel.get("title")).isEqualTo("Положение");
+        assertThat(panel.get("title")).isEqualTo(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "DashboardOperationCompilerTest.sample9"
+            )
+        );
         assertThat(result.responsiveReflow()).isFalse();
         assertThat(result.allowedChanges().get("map")).containsExactlyInAnyOrder(
             "title",
@@ -1106,12 +1154,34 @@ class DashboardOperationCompilerTest {
     void noteDashboardRenameAndGlobalPeriodAreBoundedAndPreserveExistingPanels() {
         var result = compile(
             true,
-            new DashboardOperation.AddNote("note", "Примечание", "Проверить двери"),
-            new DashboardOperation.RenameDashboard("name", "Новый трамвай"),
+            new DashboardOperation.AddNote(
+                "note",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardOperationCompilerTest.sample10"
+                ),
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardOperationCompilerTest.sample11"
+                )
+            ),
+            new DashboardOperation.RenameDashboard(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardOperationCompilerTest.sample12"
+                )
+            ),
             new DashboardOperation.Period("period", List.of(), "LAST_6_HOURS")
         );
         assertThat(result.intent())
-            .containsEntry("name", "Новый трамвай")
+            .containsEntry(
+                "name",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "DashboardOperationCompilerTest.sample13"
+                )
+            )
             .containsEntry("period", "LAST_6_HOURS");
         assertThat(((List<?>) result.intent().get("widgets")).subList(0, 5)).isEqualTo(
             List.of(map, speed, doorHistory, speedHistory, stop)

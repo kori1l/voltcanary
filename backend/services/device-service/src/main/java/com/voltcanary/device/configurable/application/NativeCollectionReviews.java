@@ -1,11 +1,11 @@
 package com.voltcanary.device.configurable.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.voltcanary.device.configurable.adapter.NativeDatasetMetadata;
 import com.voltcanary.device.configurable.domain.NativeCollectionReview;
 import com.voltcanary.device.configurable.domain.NativeSchema;
 import com.voltcanary.device.configurable.port.NativeCollectionReviewStore;
 import com.voltcanary.device.configurable.port.NativeDatasetCatalog;
+import com.voltcanary.device.configurable.port.NativeOwnerMetadata;
 import com.voltcanary.device.domain.AccountStatus;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
@@ -14,7 +14,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
-import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -40,7 +39,7 @@ public class NativeCollectionReviews {
     private final AccountService accounts;
     private final NativeCollectionReviewStore reviews;
     private final NativeDatasetCatalog catalog;
-    private final DataSource source;
+    private final NativeOwnerMetadata ownerMetadata;
     private final Clock clock;
 
     public View reserve(AuthenticatedUser actor, NativeReviewRequests.Reservation request) {
@@ -58,7 +57,7 @@ public class NativeCollectionReviews {
         UUID account = account(actor);
         var schema = NativeSchema.compile(
             request.document(),
-            new NativeDatasetMetadata(source, catalog, account, actor.id())
+            ownerMetadata.forActor(account, actor.id())
         );
         for (var field : schema.fields()) {
             if (field.at("/target/kind").asText().equals("DATASET")) {
@@ -108,7 +107,7 @@ public class NativeCollectionReviews {
             if (!clock.instant().isBefore(review.expiresAt())) return view(
                 reviews.unknown(account, actor, review.id(), "REVIEW_EXPIRED")
             );
-            var metadata = new NativeDatasetMetadata(source, catalog, account, actor);
+            var metadata = ownerMetadata.forActor(account, actor);
             if (!metadata.accessScopeDigest().equals(review.scopeDigest())) return view(
                 reviews.unknown(account, actor, review.id(), "ACCESS_SCOPE_CHANGED")
             );

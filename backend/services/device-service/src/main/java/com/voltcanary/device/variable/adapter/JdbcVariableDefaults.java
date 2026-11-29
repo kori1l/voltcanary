@@ -1,0 +1,87 @@
+package com.voltcanary.device.variable.adapter;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.device.variable.port.VariableDefaultStore;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+@Component
+@RequiredArgsConstructor
+public final class JdbcVariableDefaults implements VariableDefaultStore {
+
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper mapper;
+    private final VariableBindingRows bindings;
+
+    public Optional<DefaultBinding> find(UUID variable) {
+        return jdbc
+            .query(
+                "select source_type,input_paths_json,device_cursor from device_variable_default_bindings where variable_id=?",
+                (row, index) ->
+                    new DefaultBinding(
+                        row.getString(1),
+                        bindings.paths(row.getString(2)),
+                        row.getString(3)
+                    ),
+                variable
+            )
+            .stream()
+            .findFirst();
+    }
+
+    public void configure(UUID variable, String sourceType, Map<String, String> paths, UUID actor) {
+        String payload;
+        try {
+            payload = mapper.writeValueAsString(paths);
+        } catch (Exception failure) {
+            throw new IllegalArgumentException("Invalid default binding", failure);
+        }
+        jdbc.update("delete from device_variable_default_bindings where variable_id=?", variable);
+        jdbc.update(
+            "insert into device_variable_default_bindings(variable_id,source_type,input_paths_json,created_by) values(?,?,?,?)",
+            variable,
+            sourceType,
+            payload,
+            actor
+        );
+    }
+
+    public List<UUID> pendingDevices(UUID account, String type, UUID variable, String cursor) {
+        return jdbc.query(
+            """
+            select d.id from devices d join device_types t on t.id=d.device_type_id
+            where d.account_id=? and t.code=? and d.status<>'DECOMMISSIONED'
+            and not exists (select 1 from source_variable_bindings b join data_sources s
+                on s.id=b.data_source_id where b.variable_id=? and s.device_id=d.id)
+            and cast(d.id as varchar)>? order by cast(d.id as varchar) limit 50
+            """,
+            (row, index) -> row.getObject(1, UUID.class),
+            account,
+            type,
+            variable,
+            cursor
+        );
+    }
+
+    public List<UUID> activeSources(UUID device, String sourceType) {
+        return jdbc.query(
+            "select id from data_sources where device_id=? and source_type=? and enabled=true and status='ACTIVE' order by id",
+            (row, index) -> row.getObject(1, UUID.class),
+            device,
+            sourceType
+        );
+    }
+
+    public void advanceCursor(UUID variable, String cursor) {
+        jdbc.update(
+            "update device_variable_default_bindings set device_cursor=? where variable_id=?",
+            cursor,
+            variable
+        );
+    }
+}

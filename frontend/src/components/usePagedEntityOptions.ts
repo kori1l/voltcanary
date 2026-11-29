@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { sessionIdentityRevision, subscribeSession } from "../api/client";
 import { useDebouncedValue } from "./useDebouncedValue";
@@ -10,6 +11,7 @@ export type EntityOptionLoader = (request: {
   signal: AbortSignal;
 }) => Promise<EntityOption[]>;
 export function usePagedEntityOptions(query: string, loader?: EntityOptionLoader) {
+  const { t } = useTranslation();
   const search = useDebouncedValue(query.trim());
   const identity = useSyncExternalStore(subscribeSession, sessionIdentityRevision);
   const scope = `${identity}:${search}`;
@@ -37,7 +39,7 @@ export function usePagedEntityOptions(query: string, loader?: EntityOptionLoader
           signal: controller.signal,
         });
         if (controller.signal.aborted) throw new DOMException("Obsolete choices", "AbortError");
-        if (!Array.isArray(records)) throw new Error("Choices unavailable: invalid page");
+        if (!Array.isArray(records)) throw new Error(t("components.choicesUnavailableInvalidPage"));
         const previous =
           offset && accumulated.current.scope === scope ? accumulated.current.options : [];
         const options = [

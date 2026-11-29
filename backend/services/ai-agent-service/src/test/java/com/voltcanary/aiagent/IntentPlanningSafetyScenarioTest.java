@@ -14,6 +14,7 @@ import com.voltcanary.aiagent.orchestration.plan.RoutedIntentModels;
 import com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -251,7 +252,14 @@ class IntentPlanningSafetyScenarioTest {
             f.runner
         );
         var runtime = f.orchestration(models);
-        var state = f.send(runtime, null, "Создай устройство");
+        var state = f.send(
+            runtime,
+            null,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "IntentPlanningSafetyScenarioTest.sample1"
+            )
+        );
         assertEquals("WAITING_CONFIRMATION", state.status());
         assertEquals(3, network.get());
         assertEquals(
@@ -271,7 +279,14 @@ class IntentPlanningSafetyScenarioTest {
             )
         );
         rejectCorrection.set(true);
-        var failed = f.send(runtime, null, "Подготовь ещё одно устройство");
+        var failed = f.send(
+            runtime,
+            null,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "IntentPlanningSafetyScenarioTest.sample2"
+            )
+        );
         assertEquals("FAILED", failed.status());
         assertEquals(5, network.get(), "a repeated invalid graph stops after one correction");
         assertEquals(
@@ -380,9 +395,23 @@ class IntentPlanningSafetyScenarioTest {
                 }
             }
         );
-        var accepted = f.send(runtime, null, "Первое имя");
+        var accepted = f.send(
+            runtime,
+            null,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "IntentPlanningSafetyScenarioTest.sample3"
+            )
+        );
         var original = accepted.reviews().get("device");
-        var failed = f.send(runtime, accepted, "Изменённое имя");
+        var failed = f.send(
+            runtime,
+            accepted,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "IntentPlanningSafetyScenarioTest.sample4"
+            )
+        );
         assertEquals("FAILED", failed.status());
         assertEquals(original, failed.reviews().get("device"));
         assertEquals("READY", f.reviews.find(original.reviewId(), f.session.owner()).status());
@@ -445,7 +474,14 @@ class IntentPlanningSafetyScenarioTest {
         assertThrows(IntentPlans.Rejected.class, () -> f.confirm(failed, "device"));
         f.restart();
         var refreshed = f.store.read(f.session.owner(), failed.planId());
-        var replacement = f.send(runtime, refreshed, "Точное новое имя");
+        var replacement = f.send(
+            runtime,
+            refreshed,
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "IntentPlanningSafetyScenarioTest.sample5"
+            )
+        );
         assertEquals("WAITING_CONFIRMATION", replacement.status());
         assertNotEquals(
             original.reviewId(),
@@ -453,7 +489,10 @@ class IntentPlanningSafetyScenarioTest {
         );
         assertEquals("SUPERSEDED", f.reviews.find(original.reviewId(), f.session.owner()).status());
         assertEquals(
-            "Точное новое имя",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "IntentPlanningSafetyScenarioTest.sample6"
+            ),
             f.reviews
                 .find(replacement.reviews().get("device-replacement").reviewId(), f.session.owner())
                 .plan()
@@ -629,7 +668,10 @@ class IntentPlanningSafetyScenarioTest {
                         "assistant-v2",
                         "planner.response",
                         "PLAN",
-                        "Два устройства",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "IntentPlanningSafetyScenarioTest.sample7"
+                        ),
                         null,
                         List.of(),
                         null,
@@ -644,7 +686,10 @@ class IntentPlanningSafetyScenarioTest {
                         "assistant-v2",
                         "planner.response",
                         "AMEND",
-                        "Явная замена незавершённых шагов",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "IntentPlanningSafetyScenarioTest.sample8"
+                        ),
                         null,
                         List.of("a", "b"),
                         null,
@@ -674,7 +719,15 @@ class IntentPlanningSafetyScenarioTest {
                         }
                         response = f.prepared(
                             "CREATE_DEVICE",
-                            f.mapper.createObjectNode().put("name", "Автобус")
+                            f.mapper
+                                .createObjectNode()
+                                .put(
+                                    "name",
+                                    LanguageFixtures.text(
+                                        "ai-agent-service-ru-fixtures",
+                                        "IntentPlanningSafetyScenarioTest.sample9"
+                                    )
+                                )
                         );
                     }
                 }
@@ -728,7 +781,14 @@ class IntentPlanningSafetyScenarioTest {
         var oldReview = state.reviews().get("a");
         UUID plan = state.planId();
         assertEquals(2, calls.get());
-        var changed = f.submit("Вместо двух создай один трамвай", state.revision(), null);
+        var changed = f.submit(
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "IntentPlanningSafetyScenarioTest.sample10"
+            ),
+            state.revision(),
+            null
+        );
         state = runtime.submit(f.session, f.conversation, plan, changed, "policy", "1", f.skills);
         assertEquals("WAITING_CONFIRMATION", state.status());
         assertEquals("SUPERSEDED", state.step("a").status());
@@ -776,7 +836,14 @@ class IntentPlanningSafetyScenarioTest {
         );
         var beforeLate = f.store.read(f.session.owner(), plan);
         assertThrows(IntentPlans.Rejected.class, () ->
-            f.send(runtime, beforeLate, "Продолжай с трамваем")
+            f.send(
+                runtime,
+                beforeLate,
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "IntentPlanningSafetyScenarioTest.sample11"
+                )
+            )
         );
         var cancelled = f.store.read(f.session.owner(), plan);
         assertEquals("CANCELLED", cancelled.status());

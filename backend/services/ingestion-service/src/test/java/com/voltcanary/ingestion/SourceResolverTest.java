@@ -46,7 +46,8 @@ class SourceResolverTest {
             original.status(),
             original.tokenPrefix(),
             original.tokenHash(),
-            mapping
+            mapping,
+            10L
         );
         org.mockito.Mockito.when(registry.tokenPrefix(original.tokenPrefix())).thenReturn(
             java.util.Optional.of(registered)

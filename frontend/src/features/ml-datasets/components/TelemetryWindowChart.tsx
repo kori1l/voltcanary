@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { type PointerEvent, useState } from "react";
 import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
 import type {
@@ -25,6 +26,7 @@ export function TelemetryWindowChart({
   previewStatus: DatasetWorkbenchPreviewStatus;
   onPatch: (patch: Partial<DatasetWorkbenchDraft>, affectsPreview?: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const [selection, setSelection] = useState<{ startX: number; currentX: number } | null>(null);
   const timeline = preview?.timeline ?? [];
   const candidates = preview?.candidateWindows ?? [];
@@ -100,17 +102,20 @@ export function TelemetryWindowChart({
     <section className="workbench-section" aria-labelledby="workbench-timeline-title">
       <div className="workbench-section-header">
         <div>
-          <h3 id="workbench-timeline-title">Telemetry timeline</h3>
+          <h3 id="workbench-timeline-title">{t("features.telemetryTimeline")}</h3>
           <span>
-            {timeline.length} buckets / {candidates.length} candidate windows
+            <Trans
+              i18nKey="features.bucketsCandidateWindows"
+              values={{ value0: timeline.length, value1: candidates.length }}
+            />
           </span>
         </div>
       </div>
       <div className="workbench-range-controls">
         <label>
-          From
+          {t("devices.from")}{" "}
           <input
-            aria-label="Workbench range from"
+            aria-label={t("features.workbenchRangeFrom")}
             type="datetime-local"
             value={draft.from}
             onChange={(event) =>
@@ -119,9 +124,9 @@ export function TelemetryWindowChart({
           />
         </label>
         <label>
-          To
+          {t("devices.to")}{" "}
           <input
-            aria-label="Workbench range to"
+            aria-label={t("features.workbenchRangeTo")}
             type="datetime-local"
             value={draft.to}
             onChange={(event) =>
@@ -132,12 +137,11 @@ export function TelemetryWindowChart({
       </div>
       {!preview && previewStatus !== "loading" ? (
         <div className="empty-state">
-          Select a valid device scope and range to start automatic preview. Use refresh if
-          dependencies need another attempt.
+          {t("features.selectAValidDeviceScopeAndRangeToStartAutomatic")}
         </div>
       ) : null}
       {previewStatus === "loading" ? (
-        <div className="empty-state">Loading telemetry preview...</div>
+        <div className="empty-state">{t("features.loadingTelemetryPreview")}</div>
       ) : null}
       {preview ? (
         <div className="workbench-chart-wrap">
@@ -145,7 +149,7 @@ export function TelemetryWindowChart({
             className="workbench-chart"
             viewBox={`0 0 ${width} ${height}`}
             role="img"
-            aria-label="Telemetry candidate window chart"
+            aria-label={t("features.telemetryCandidateWindowChart")}
             onPointerDown={startSelection}
             onPointerMove={updateSelection}
             onPointerUp={finishSelection}
@@ -200,7 +204,11 @@ export function TelemetryWindowChart({
               const selected = candidate.id === draft.selectedCandidateId;
               return (
                 <g
-                  aria-label={`Use ${candidate.kind} candidate from ${formatDateTime(candidate.from)} to ${formatDateTime(candidate.to)}`}
+                  aria-label={t("features.useValueCandidateFromValueToValue", {
+                    value0: candidate.kind,
+                    value1: formatDateTime(candidate.from),
+                    value2: formatDateTime(candidate.to),
+                  })}
                   className={`workbench-candidate-band ${workbenchStatusClass(candidate.status)}${selected ? " workbench-candidate-band-selected" : ""}`}
                   key={candidate.id}
                   onClick={(event) => {
@@ -281,26 +289,39 @@ export function TelemetryWindowChart({
               {formatDateTime(dateTimeLocalToIso(draft.to))}
             </text>
           </svg>
-          <div className="workbench-chart-legend" aria-label="Telemetry timeline legend">
+          <div
+            className="workbench-chart-legend"
+            aria-label={t("features.telemetryTimelineLegend")}
+          >
             <span>
-              <i className="legend-selected" />
-              Selected range
+              <Trans
+                i18nKey="features.selectedRange2"
+                components={{ part0: <i className="legend-selected" /> }}
+              />
             </span>
             <span>
-              <i className="legend-candidate" />
-              Candidate window
+              <Trans
+                i18nKey="features.candidateWindow2"
+                components={{ part0: <i className="legend-candidate" /> }}
+              />
             </span>
             <span>
-              <i className="legend-gap" />
-              Gap or low coverage
+              <Trans
+                i18nKey="features.gapOrLowCoverage2"
+                components={{ part0: <i className="legend-gap" /> }}
+              />
             </span>
             <span>
-              <i className="legend-maintenance" />
-              Maintenance
+              <Trans
+                i18nKey="features.maintenance2"
+                components={{ part0: <i className="legend-maintenance" /> }}
+              />
             </span>
             <span>
-              <i className="legend-failure" />
-              Failure evidence
+              <Trans
+                i18nKey="features.failureEvidence2"
+                components={{ part0: <i className="legend-failure" /> }}
+              />
             </span>
           </div>
         </div>

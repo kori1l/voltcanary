@@ -1,3 +1,4 @@
+import { t } from "../../../i18n";
 import { workingGrid } from "./dashboardGrid";
 import type {
   Breakpoint,
@@ -261,16 +262,16 @@ export function relativePlacementReason(
   direction: RelativePosition,
   breakpoint: Breakpoint,
 ): string | null {
-  if (id === anchorId) return "Choose another widget as the anchor.";
+  if (id === anchorId) return t("features.chooseAnotherWidgetAsTheAnchor");
   const widget = definition.widgets.find((widget) => widget.id === id),
     anchor = definition.widgets.find((widget) => widget.id === anchorId);
-  if (!widget || !anchor) return "Choose an existing anchor.";
+  if (!widget || !anchor) return t("features.chooseAnExistingAnchor");
   if (
     definition.screens?.length &&
     definition.screens.find((screen) => screen.widgetIds.includes(id))?.id !==
       definition.screens.find((screen) => screen.widgetIds.includes(anchorId))?.id
   )
-    return "Move the widget to this screen before choosing its anchor.";
+    return t("features.moveTheWidgetToThisScreenBeforeChoosingIts");
   if (direction === "above" || direction === "below") return null;
   const selected = resolveLayout(
       surface(definition, id),
@@ -285,12 +286,16 @@ export function relativePlacementReason(
       workingGrid(definition, breakpoint, anchorId).columns,
     ).find((item) => item.widgetId === anchorId)!;
   if (selected.w + target.w > workingGrid(definition, breakpoint, id).columns)
-    return `These widgets need ${selected.w + target.w} columns; ${breakpoint} has ${workingGrid(definition, breakpoint, id).columns}. Choose above/below or resize first.`;
+    return t("features.theseWidgetsNeedValueColumnsValueHasValueChoose", {
+      value0: selected.w + target.w,
+      value1: breakpoint,
+      value2: workingGrid(definition, breakpoint, id).columns,
+    });
   if (
     direction === "right" &&
     target.x + target.w + selected.w > workingGrid(definition, breakpoint, id).columns
   )
-    return "No space to the right at this width. Choose below or move/resize the anchor.";
+    return t("features.noSpaceToTheRightAtThisWidthChoose");
   return null;
 }
 export function placeRelative(

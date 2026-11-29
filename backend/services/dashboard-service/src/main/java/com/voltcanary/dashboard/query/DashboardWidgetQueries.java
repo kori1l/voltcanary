@@ -2,10 +2,10 @@ package com.voltcanary.dashboard.query;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.dashboard.contract.QueryTypes.Batch;
+import com.voltcanary.dashboard.contract.QueryTypes.Panel;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
-import com.voltcanary.dashboard.query.QueryTypes.Batch;
-import com.voltcanary.dashboard.query.QueryTypes.Panel;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

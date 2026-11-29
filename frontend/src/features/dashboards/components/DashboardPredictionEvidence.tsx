@@ -1,11 +1,14 @@
+import i18n from "../../../i18n";
+import { t } from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 
 type Row = Record<string, unknown>;
 const percent = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
-    ? `${(value * 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`
-    : "Unavailable";
+    ? `${(value * 100).toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 2 })}%`
+    : t("aiAgent.unavailable");
 function risk(row: Row) {
   return row.modelFamily === "FAILURE_PREDICTION" &&
     row.predictionStatus === "TRAINED_MODEL" &&
@@ -14,11 +17,19 @@ function risk(row: Row) {
     : null;
 }
 const states: Record<string, string> = {
-  TRAINED_MODEL: "Trained model",
-  BASELINE_HEURISTIC: "Baseline heuristic",
-  READY_HEURISTIC: "Baseline heuristic",
+  get TRAINED_MODEL() {
+    return t("features.trainedModel");
+  },
+  get BASELINE_HEURISTIC() {
+    return t("features.baselineHeuristic");
+  },
+  get READY_HEURISTIC() {
+    return t("features.baselineHeuristic");
+  },
   UNAVAILABLE: "Unavailable",
-  INSUFFICIENT_DATA: "Insufficient data",
+  get INSUFFICIENT_DATA() {
+    return t("features.insufficientData");
+  },
 };
 function modelHref(row: Row) {
   if (
@@ -40,6 +51,7 @@ export function DashboardPredictionEvidence({
   widget: DashboardWidget;
   data: Row;
 }) {
+  const { t } = useTranslation();
   const items = Array.isArray(data.rows)
     ? data.rows.filter((r): r is Row => !!r && typeof r === "object")
     : [];
@@ -55,28 +67,32 @@ export function DashboardPredictionEvidence({
   return (
     <>
       <p className="dashboard-prediction-caption">
-        Stored predictions · confidence is not measured accuracy.
-        {data.hasNext
-          ? ` Showing ${items.length} of ${String(data.total)}; sorting applies to this page.`
-          : ""}
+        <Trans
+          i18nKey="features.storedPredictionsConfidenceIsNotMeasuredAccuracy2"
+          values={{
+            value0: data.hasNext
+              ? ` Showing ${items.length} of ${String(data.total)}; sorting applies to this page.`
+              : "",
+          }}
+        />
       </p>
       {ordered.length ? (
         <div
           className="dashboard-table-scroll"
           role="region"
-          aria-label="Stored predictions"
+          aria-label={t("features.storedPredictions")}
           tabIndex={0}
         >
           <table className="dashboard-prediction-table">
             <thead>
               <tr>
-                <th>Equipment</th>
-                <th>Failure risk</th>
-                <th>Horizon</th>
-                <th>Confidence</th>
-                <th>Prediction state</th>
-                {showModel ? <th>Model</th> : null}
-                {showTime ? <th>Calculated</th> : null}
+                <th>{t("features.equipment")}</th>
+                <th>{t("features.failureRisk")}</th>
+                <th>{t("features.horizon")}</th>
+                <th>{t("features.confidence")}</th>
+                <th>{t("features.predictionState")}</th>
+                {showModel ? <th>{t("devices.model")}</th> : null}
+                {showTime ? <th>{t("features.calculated")}</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -91,12 +107,12 @@ export function DashboardPredictionEvidence({
                       {name ? (
                         <Link to={`/devices/${encodeURIComponent(id)}`}>{String(name)}</Link>
                       ) : (
-                        "Unavailable equipment"
+                        t("features.unavailableEquipment")
                       )}
                     </td>
                     <td>
                       <span className="dashboard-prediction-risk">
-                        {score === null ? "Unavailable" : percent(score)}
+                        {score === null ? t("aiAgent.unavailable") : percent(score)}
                       </span>
                       {score !== null ? (
                         <meter
@@ -106,14 +122,16 @@ export function DashboardPredictionEvidence({
                           high={0.6}
                           optimum={0}
                           value={score}
-                          aria-label={`Failure risk for ${String(name ?? "equipment")}`}
+                          aria-label={t("features.failureRiskForValue", {
+                            value0: String(name ?? "equipment"),
+                          })}
                         />
                       ) : null}
                     </td>
                     <td>
                       {typeof row.horizonDays === "number" && row.horizonDays > 0
                         ? `${row.horizonDays} days`
-                        : "Unavailable"}
+                        : t("aiAgent.unavailable")}
                     </td>
                     <td>
                       {[
@@ -123,7 +141,7 @@ export function DashboardPredictionEvidence({
                         "READY_HEURISTIC",
                       ].includes(String(row.predictionStatus))
                         ? percent(row.confidence)
-                        : "Unavailable"}
+                        : t("aiAgent.unavailable")}
                     </td>
                     <td>
                       <>
@@ -131,14 +149,17 @@ export function DashboardPredictionEvidence({
                           <Link
                             className="dashboard-state-badge dashboard-model-link"
                             to={href}
-                            title={`Open ${String(row.modelName ?? "recorded model")} v${String(row.modelVersion ?? "")}`}
+                            title={t("features.openValueVValue", {
+                              value0: String(row.modelName ?? "recorded model"),
+                              value1: String(row.modelVersion ?? ""),
+                            })}
                           >
-                            Trained model
+                            {t("features.trainedModel")}
                           </Link>
                         ) : (
                           <span className="dashboard-state-badge">
                             {states[String(row.predictionStatus)] ??
-                              String(row.predictionStatus ?? "Unavailable")}
+                              String(row.predictionStatus ?? t("aiAgent.unavailable"))}
                           </span>
                         )}
                       </>
@@ -147,8 +168,8 @@ export function DashboardPredictionEvidence({
                     {showModel ? (
                       <td>
                         {row.modelName
-                          ? `${String(row.modelName)} · ${String(row.modelVersion ?? "Unavailable")}`
-                          : "Unavailable"}
+                          ? `${String(row.modelName)} · ${String(row.modelVersion ?? t("aiAgent.unavailable"))}`
+                          : t("aiAgent.unavailable")}
                       </td>
                     ) : null}
                     {showTime ? (
@@ -156,10 +177,10 @@ export function DashboardPredictionEvidence({
                         {typeof row.measuredAt === "string" &&
                         Number.isFinite(Date.parse(row.measuredAt)) ? (
                           <time dateTime={row.measuredAt}>
-                            {new Date(row.measuredAt).toLocaleString()}
+                            {new Date(row.measuredAt).toLocaleString(i18n.resolvedLanguage)}
                           </time>
                         ) : (
-                          "Unavailable"
+                          t("aiAgent.unavailable")
                         )}
                       </td>
                     ) : null}
@@ -170,10 +191,7 @@ export function DashboardPredictionEvidence({
           </table>
         </div>
       ) : (
-        <p>
-          No stored predictions for this selection. Open ML workspace to review deployment and
-          calculation.
-        </p>
+        <p>{t("features.noStoredPredictionsForThisSelectionOpenMlWorkspaceTo")}</p>
       )}
     </>
   );

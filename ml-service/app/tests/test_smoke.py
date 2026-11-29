@@ -1,20 +1,9 @@
 import unittest
 
-from fastapi.testclient import TestClient
-
-from app.main import app
-from app.tests.settings_helpers import SettingsOverride
+from app.tests.ml_fixtures import MlTestCase
 
 
-class MlServiceSmokeTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self._settings_override = SettingsOverride()
-        self._settings_override.set(ml_internal_auth_required=False)
-        self.client = TestClient(app)
-
-    def tearDown(self) -> None:
-        self._settings_override.restore()
-
+class MlServiceSmokeTest(MlTestCase):
     def test_health_returns_200(self) -> None:
         response = self.client.get("/health")
 

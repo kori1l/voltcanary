@@ -149,6 +149,7 @@ public class NotificationChannelService {
             validateConfig(channel.getChannelType(), request.config());
             channel.setConfigJson(writeConfig(request.config()));
         } else if (create) {
+            validateConfig(channel.getChannelType(), Map.of());
             channel.setConfigJson("{}");
         }
         if (request.credentialsRef() != null) {

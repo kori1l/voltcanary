@@ -5,7 +5,7 @@ from app.schemas.training import TrainingRequest, TrainingRunResponse
 from app.services.anomaly_evaluation import AnomalyEvaluation
 from app.services.feature_service import FeatureService
 from app.services.model_artifact_publisher import ModelArtifactPublisher
-from app.services.model_registry_service import model_registry_service
+from app.services.model_registry_service import ModelRegistryService
 from app.services.training_coordinator import TrainingRunCoordinator
 from app.services.training_fit import fit_with_deadline
 
@@ -16,10 +16,12 @@ class AnomalyTrainingRunner:
         feature_service: FeatureService,
         publisher: ModelArtifactPublisher,
         coordinator: TrainingRunCoordinator,
+        registry: ModelRegistryService,
     ) -> None:
         self.feature_service = feature_service
         self.publisher = publisher
         self.coordinator = coordinator
+        self.registry = registry
 
     def run(self, run_id: str, request: TrainingRequest, started_at: float) -> TrainingRunResponse:
         self.coordinator.checkpoint(request, started_at)
@@ -75,7 +77,7 @@ class AnomalyTrainingRunner:
             },
         )
         self.coordinator.checkpoint(request, started_at)
-        model_registry_service.register_model(
+        self.registry.register_model(
             {
                 "name": model_name,
                 "version": model_version,

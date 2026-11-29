@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
+import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -142,7 +143,10 @@ class AuthorizedPlanningContextTest {
             .andExpect(header("Authorization", "Bearer current"))
             .andRespond(
                 withSuccess(
-                    "[{\"code\":\"FRIDGE\",\"displayName\":\"Холодильник\"}]",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "AuthorizedPlanningContextTest.sample1"
+                    ),
                     MediaType.APPLICATION_JSON
                 )
             );
@@ -152,14 +156,20 @@ class AuthorizedPlanningContextTest {
                 withSuccess(
                     "[{\"id\":\"" +
                         location +
-                        "\",\"name\":\"Кухня\",\"privateMetadata\":\"never-forward\"}]",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "AuthorizedPlanningContextTest.sample2"
+                        ),
                     MediaType.APPLICATION_JSON
                 )
             );
         var prepared = contexts().prepare(
             actor,
             "Bearer current",
-            "Создай устройство",
+            LanguageFixtures.text(
+                "ai-agent-service-ru-fixtures",
+                "AuthorizedPlanningContextTest.sample3"
+            ),
             Map.of(
                 "accountId",
                 UUID.randomUUID().toString(),
@@ -171,7 +181,16 @@ class AuthorizedPlanningContextTest {
         );
         assertThat(prepared.scope().accountId()).isEqualTo(account).isNotEqualTo(actor.userId());
         assertThat(prepared.context().toString())
-            .contains("Кухня", "Холодильник")
+            .contains(
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "AuthorizedPlanningContextTest.sample4"
+                ),
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "AuthorizedPlanningContextTest.sample5"
+                )
+            )
             .doesNotContain("forged", "ADMIN", "never-forward", "Bearer");
         assertThat(prepared.refs()).hasSize(2);
         assertThat(prepared.refs().getLast().resourceId()).isEqualTo(location.toString());
@@ -190,7 +209,10 @@ class AuthorizedPlanningContextTest {
             contexts().prepare(
                 actor,
                 "Bearer current",
-                "Открой устройство",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "AuthorizedPlanningContextTest.sample6"
+                ),
                 Map.of("deviceId", foreign.toString())
             )
         ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
@@ -202,7 +224,15 @@ class AuthorizedPlanningContextTest {
             .expect(requestTo("http://devices/accounts/current/scope"))
             .andRespond(withStatus(HttpStatus.CONFLICT));
         assertThatThrownBy(() ->
-            contexts().prepare(actor, "Bearer current", "Создай устройство", Map.of())
+            contexts().prepare(
+                actor,
+                "Bearer current",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "AuthorizedPlanningContextTest.sample7"
+                ),
+                Map.of()
+            )
         ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
             assertThat(error.getReason()).isEqualTo("ACCOUNT_SETUP_REQUIRED")
         );
@@ -215,7 +245,10 @@ class AuthorizedPlanningContextTest {
             contexts().prepare(
                 actor,
                 "Bearer current",
-                "Создай устройство",
+                LanguageFixtures.text(
+                    "ai-agent-service-ru-fixtures",
+                    "AuthorizedPlanningContextTest.sample8"
+                ),
                 Map.of("nested", List.of(Map.of("sourceToken", "private")))
             )
         ).isInstanceOf(ResponseStatusException.class);

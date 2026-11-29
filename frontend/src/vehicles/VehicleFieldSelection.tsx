@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { getTelemetryFields, type TelemetryField } from "../telemetry/telemetryFieldsApi";
 import {
@@ -24,6 +25,7 @@ export function VehicleFieldSelection({
   widgetType?: string;
   visualization?: string;
 }) {
+  const { t } = useTranslation();
   const [fields, setFields] = useState<TelemetryField[]>([]),
     [error, setError] = useState("");
   const [choices, setChoices] = useState<DashboardDataChoice[]>([]),
@@ -50,7 +52,8 @@ export function VehicleFieldSelection({
           }
         })
         .catch(() => {
-          if (!controller.signal.aborted) setError("Recorded field capabilities are unavailable.");
+          if (!controller.signal.aborted)
+            setError(t("vehicles.recordedFieldCapabilitiesAreUnavailable"));
         });
     else if (deviceId && sourceId)
       void getTelemetryFields(deviceId, sourceId, controller.signal)
@@ -58,7 +61,8 @@ export function VehicleFieldSelection({
           if (!controller.signal.aborted) setFields(items);
         })
         .catch(() => {
-          if (!controller.signal.aborted) setError("Recorded field choices are unavailable.");
+          if (!controller.signal.aborted)
+            setError(t("vehicles.recordedFieldChoicesAreUnavailable"));
         });
     return () => controller.abort();
   }, [deviceId, sourceId, widgetType]);
@@ -90,11 +94,13 @@ export function VehicleFieldSelection({
       }));
   return (
     <label>
-      Vehicle field
+      {t("vehicles.vehicleField")}{" "}
       <select value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">Select a recorded field</option>
+        <option value="">{t("vehicles.selectARecordedField")}</option>
         {value && !available.some((field) => field.key === value) ? (
-          <option value={value}>{value} (no current value)</option>
+          <option value={value}>
+            <Trans i18nKey="vehicles.noCurrentValue2" values={{ value0: value }} />
+          </option>
         ) : null}
         {available.map((field) => (
           <option key={field.key} value={field.key} disabled={field.disabled}>
@@ -104,12 +110,11 @@ export function VehicleFieldSelection({
         ))}
       </select>
       {widgetType && !loaded && !error && deviceId && sourceId ? (
-        <small role="status">Loading compatible recorded fields…</small>
+        <small role="status">{t("vehicles.loadingCompatibleRecordedFields")}</small>
       ) : null}
       {incompatible ? (
         <small role="alert">
-          This presentation does not support the recorded field type. Select a compatible field or
-          another visualization.
+          {t("vehicles.thisPresentationDoesNotSupportTheRecordedFieldTypeSelect")}
         </small>
       ) : null}
       {error ? <small role="status">{error}</small> : null}

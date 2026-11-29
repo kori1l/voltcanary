@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import type { AgentPlan } from "./aiAgentApi";
 
 export function sourceMappingExample(action: AgentPlan["actions"][number]) {
@@ -68,31 +69,39 @@ function tokens(value: unknown): value is string[] {
 }
 
 export function SourceMappingPreview({ action }: { action: AgentPlan["actions"][number] }) {
+  const { t } = useTranslation();
   const example = sourceMappingExample(action);
-  if (!example) return <p role="alert">Пример преобразования недоступен.</p>;
+  if (!example) return <p role="alert">{t("aiAgent.mappingExampleUnavailable")}</p>;
   return (
-    <section aria-label="Предпросмотр маппинга">
+    <section aria-label={t("aiAgent.mappingPreview")}>
       <dl>
-        <dt>Привязка источника</dt>
+        <dt>{t("aiAgent.sourceBinding")}</dt>
         <dd>
-          <code>{example.bindingId}</code> · ревизия {example.schemaRevision}
+          <Trans
+            i18nKey="aiAgent.revision2"
+            values={{ value0: example.bindingId, value1: example.schemaRevision }}
+            components={{ part0: <code /> }}
+          />
         </dd>
-        <dt>Поле</dt>
+        <dt>{t("aiAgent.field")}</dt>
         <dd>
           <code>{example.fieldId}</code>
         </dd>
-        <dt>Значения для true</dt>
+        <dt>{t("aiAgent.valuesForTrue")}</dt>
         <dd>
           <code>{example.trueTokens.map((token) => JSON.stringify(token)).join(", ")}</code>
         </dd>
-        <dt>Значения для false</dt>
+        <dt>{t("aiAgent.valuesForFalse")}</dt>
         <dd>
           <code>{example.falseTokens.map((token) => JSON.stringify(token)).join(", ")}</code>
         </dd>
       </dl>
       <p>
-        Пример преобразования <code>{JSON.stringify(example.sample)}</code> →{" "}
-        <code>{String(example.value)}</code>
+        <Trans
+          i18nKey="aiAgent.mappingExample2"
+          values={{ value0: JSON.stringify(example.sample), value1: String(example.value) }}
+          components={{ part0: <code />, part1: <code /> }}
+        />
       </p>
     </section>
   );

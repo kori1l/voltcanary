@@ -4,6 +4,7 @@ from app.models.tabular_anomaly_model import TabularAnomalyModel
 from app.schemas.inference import InferenceRequest, InferenceResponse, PredictionSignal
 from app.services.inference_responses import InferenceResponseFactory
 from app.services.inference_values import recommended_actions, risk_level
+from app.services.runtime_metadata import ModelIdentity
 
 
 class AnomalyModelScorer:
@@ -13,7 +14,7 @@ class AnomalyModelScorer:
     def predict(
         self,
         request: InferenceRequest,
-        model: dict[str, Any],
+        model: ModelIdentity,
         artifact: dict[str, Any],
         pipeline: Any,
         metric_values: dict[str, float],
@@ -33,7 +34,7 @@ class AnomalyModelScorer:
                         metric=metric,
                         score=round(score, 4),
                         severity=risk_level(score),
-                        explanation=f"{metric}={value:g} was scored against trained model {model['version']}.",
+                        explanation=f"{metric}={value:g} was scored against trained model {model.version}.",
                     )
                 )
 
@@ -50,16 +51,16 @@ class AnomalyModelScorer:
                     metric="telemetry",
                     score=round(anomaly_score, 4),
                     severity=current_risk_level,
-                    explanation=f"Telemetry matched trained model {model['version']} within expected range.",
+                    explanation=f"Telemetry matched trained model {model.version} within expected range.",
                 )
             )
         return InferenceResponse(
             deviceId=request.device_id,
-            modelVersionId=model.get("modelVersionId"),
-            modelName=model["name"],
-            modelVersion=model["version"],
-            modelType=model["modelType"],
-            modelStatus=model["status"],
+            modelVersionId=model.model_version_id,
+            modelName=model.name,
+            modelVersion=model.version,
+            modelType=model.model_type,
+            modelStatus=model.status,
             predictionStatus="TRAINED_MODEL",
             anomalyScore=round(anomaly_score, 4),
             degradationScore=round(anomaly_score * 0.75, 4),
