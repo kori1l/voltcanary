@@ -1,5 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
+import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -44,13 +46,16 @@ public class JdbcNativeAccountArchive
             accountId
         );
         jdbc.update(
-            "UPDATE cfg_native_generation SET status='ARCHIVED' WHERE account_id=?",
+            "UPDATE cfg_native_generation SET status=? WHERE account_id=?",
+            NativeGenerationStatus.ARCHIVED.name(),
             accountId
         );
         jdbc.update("DELETE FROM cfg_native_query_snapshot WHERE account_id=?", accountId);
         jdbc.update(
-            "UPDATE cfg_dataset SET status='ARCHIVED',updated_at=CURRENT_TIMESTAMP WHERE account_id=? AND status<>'ARCHIVED'",
-            accountId
+            "UPDATE cfg_dataset SET status=?,updated_at=CURRENT_TIMESTAMP WHERE account_id=? AND status<>?",
+            NativeDatasetStatus.ARCHIVED.name(),
+            accountId,
+            NativeDatasetStatus.ARCHIVED.name()
         );
         jdbc.update(
             """

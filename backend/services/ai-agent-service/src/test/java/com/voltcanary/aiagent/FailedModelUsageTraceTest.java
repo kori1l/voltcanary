@@ -5,10 +5,15 @@ import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelRouteReason;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls;
+import com.voltcanary.aiagent.orchestration.routing.ModelAttemptOutcome;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
@@ -39,17 +44,17 @@ class FailedModelUsageTraceTest {
                 128000L,
                 112000L,
                 12000L,
-                "JSON_TEXT",
+                ModelOutputMode.JSON_TEXT,
                 null
             ),
             ModelRouting.estimate(body, 12000, 4096),
             100000,
             null,
-            "test"
+            ModelRouteReason.PINNED_EXPLICIT
         );
         var attempt = new AttemptLedger.Attempt(
             UUID.randomUUID(),
-            "PLANNER",
+            ModelAttemptPhase.PLANNER,
             null,
             SkillRegistry.digest(body),
             "policy",
@@ -60,7 +65,7 @@ class FailedModelUsageTraceTest {
             route
         );
         when(ledger.reserve(turn, attempt)).thenReturn(
-            new AttemptLedger.Receipt(true, "STARTED", null)
+            new AttemptLedger.Receipt(true, ModelAttemptStatus.STARTED, null)
         );
         when(ledger.remainingTimeMillis(turn)).thenReturn(1000L);
         var outcomes = new ArrayList<Map<String, Object>>();
@@ -84,7 +89,7 @@ class FailedModelUsageTraceTest {
                     eq(route),
                     longThat(timeout -> timeout > 0 && timeout <= 1000)
                 )
-            ).thenReturn(new BudgetedModelCalls.Reply("JSON_TEXT", "{}", usage));
+            ).thenReturn(new BudgetedModelCalls.Reply(ModelOutputMode.JSON_TEXT, "{}", usage));
         } catch (Exception impossible) {
             throw new AssertionError(impossible);
         }
@@ -126,7 +131,7 @@ class FailedModelUsageTraceTest {
             ),
             outcomes.getFirst().get("proposalShape")
         );
-        verify(ledger).finish(turn, attempt.callId(), "FAILED", usage, null);
+        verify(ledger).finish(turn, attempt.callId(), ModelAttemptOutcome.FAILED, usage, null);
         try {
             verify(exchange, times(1)).send(
                 eq(body),

@@ -4,6 +4,7 @@ import com.voltcanary.device.configurable.port.SourceBindingCatalog;
 import com.voltcanary.device.configurable.port.SourceCaptureJournal;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclJournalState;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
 import java.util.UUID;
@@ -38,7 +39,7 @@ public class SourceCaptureDescriptions {
         );
         var capture = source.sourceActive()
             ? journals.read(pin)
-            : VclObservationReadiness.absent(pin, "DISABLED");
+            : VclObservationReadiness.absent(pin, VclJournalState.DISABLED);
         if (!source.equals(sources.describe(actor.id(), id, revision))) throw new VclException(
             "METADATA_SNAPSHOT_CHANGED",
             ""

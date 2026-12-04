@@ -1,3 +1,5 @@
+import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
+import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
 import { EditorStatus } from "../model/dashboardUiStates";
 
 import { Trans, useTranslation } from "react-i18next";
@@ -53,7 +55,7 @@ export function DashboardEditor({
   metadata: DashboardMetadata;
   initial: DashboardDraft;
   definitionReadyAt?: number;
-  permissions?: string[];
+  permissions?: DashboardPermission[];
 }) {
   const { t } = useTranslation();
   const [interactiveMs, setInteractiveMs] = useState<number | null>(null);
@@ -71,7 +73,7 @@ export function DashboardEditor({
   const editor = useDashboardEditor(metadata, initial),
     navigate = useNavigate(),
     query = useConsoleQuery();
-  const canPublish = permissions === undefined || permissions.includes("publish");
+  const canPublish = permissions === undefined || permissions.includes(DashboardPermission.PUBLISH);
   const [manifests, setManifests] = useState<WidgetManifest[]>([]),
     [catalogError, setCatalogError] = useState<string | null>(null);
   const [screenToolbar, setScreenToolbar] = useState<HTMLDivElement | null>(null);
@@ -192,8 +194,8 @@ export function DashboardEditor({
           "vehicle-value",
           "vehicle-timeline",
         ].includes(type)
-          ? ("UNBOUND" as const)
-          : ("DYNAMIC" as const),
+          ? DashboardScopeMode.UNBOUND
+          : DashboardScopeMode.DYNAMIC,
       },
       query: { rows: 20 },
       presentation: visualization ? { visualization } : {},

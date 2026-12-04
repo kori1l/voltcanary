@@ -1,5 +1,6 @@
 package com.voltcanary.identity.controller;
 
+import com.voltcanary.identity.domain.IdentityPagePolicy;
 import com.voltcanary.identity.dto.AdminRefreshSessionResponse;
 import com.voltcanary.identity.dto.AdminRevokeSessionsResponse;
 import com.voltcanary.identity.dto.AdminUpdateUserRoleRequest;
@@ -26,13 +27,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AdminIdentityController {
 
+    private static final int FIRST_PAGE_INDEX = 0;
+
     private final AdminIdentityService service;
 
     @GetMapping("/users")
     public List<AdminUserResponse> listUsers(
         @RequestHeader(value = "Authorization", required = false) String authorizationHeader,
-        @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "100") int size,
+        @RequestParam(defaultValue = "" + FIRST_PAGE_INDEX) int page,
+        @RequestParam(defaultValue = "" + IdentityPagePolicy.DEFAULT_SIZE) int size,
         @RequestParam(defaultValue = "") String search
     ) {
         return service.listUsers(authorizationHeader, page, size, search);

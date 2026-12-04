@@ -6,7 +6,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.conversation.ConversationRequestStatus;
+import com.voltcanary.aiagent.model.PlanningStatus;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.BindingKind;
+import com.voltcanary.aiagent.orchestration.contract.ControlAction;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
+import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.ConfirmedInputs;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
@@ -46,7 +58,7 @@ class IntentPlanningSafetyScenarioTest {
             1_000_000L,
             900_000L,
             1000L,
-            "JSON_TEXT",
+            ModelOutputMode.JSON_TEXT,
             null
         );
         var policy = new AssistantProtocol.RoutingPolicy(
@@ -54,27 +66,27 @@ class IntentPlanningSafetyScenarioTest {
             "routing.policy",
             "policy",
             "1",
-            "AUTO",
+            ModelRoutingMode.AUTO,
             null,
             List.of(
                 new AssistantProtocol.RoutingPolicyProfilesItem(
                     "planner",
                     List.of(),
-                    List.of("PLANNER"),
+                    List.of(ModelCallPhase.PLANNER),
                     List.of(candidate),
                     false
                 ),
                 new AssistantProtocol.RoutingPolicyProfilesItem(
                     "economical",
                     List.of("CREATE_DEVICE"),
-                    List.of("STEP"),
+                    List.of(ModelCallPhase.STEP),
                     List.of(candidate),
                     false
                 )
             ),
             limits,
             limits,
-            "RESERVED_UPPER_BOUND",
+            UnknownPriceBehavior.RESERVED_UPPER_BOUND,
             500L,
             BigDecimal.ONE,
             null
@@ -107,14 +119,14 @@ class IntentPlanningSafetyScenarioTest {
             100_000
         );
         var adapter = new RoutedModelCalls.WireAdapter() {
-            public String serialize(JsonNode request, JsonNode schema, String mode) {
+            public String serialize(JsonNode request, JsonNode schema, ModelOutputMode mode) {
                 return request.toString();
             }
 
             public String serializeCorrection(
                 JsonNode request,
                 JsonNode schema,
-                String mode,
+                ModelOutputMode mode,
                 com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected rejected
             ) {
                 assertTrue(rejected.diagnostic().contains("UNKNOWN_FACT"));
@@ -139,17 +151,17 @@ class IntentPlanningSafetyScenarioTest {
                     AssistantProtocol.Binding binding =
                         call % 2 == 1 || rejectCorrection.get()
                             ? new AssistantProtocol.BindingFactRef(
-                                  "fact_ref",
+                                  BindingKind.FACT_REF,
                                   "selected-choice-is-not-a-fact"
                               )
                             : new AssistantProtocol.BindingLiteral(
-                                  "literal",
+                                  BindingKind.LITERAL,
                                   f.mapper.valueToTree("Reviewed")
                               );
                     response = new AssistantProtocol.PlannerResponse(
                         "assistant-v2",
                         "planner.response",
-                        "PLAN",
+                        PlannerDecision.PLAN,
                         "Create",
                         null,
                         List.of(),
@@ -177,7 +189,7 @@ class IntentPlanningSafetyScenarioTest {
                     f.mapper.createObjectNode().put("name", "Reviewed")
                 );
                 return new BudgetedModelCalls.Reply(
-                    "JSON_TEXT",
+                    ModelOutputMode.JSON_TEXT,
                     f.mapper.writeValueAsString(response),
                     null
                 );
@@ -193,13 +205,13 @@ class IntentPlanningSafetyScenarioTest {
                 String model,
                 String profile,
                 String intent,
-                String phase
+                ModelCallPhase phase
             ) {
                 return true;
             }
 
-            public Set<String> outputModes(String model) {
-                return Set.of("JSON_TEXT");
+            public Set<ModelOutputMode> outputModes(String model) {
+                return Set.of(ModelOutputMode.JSON_TEXT);
             }
 
             public AssistantProtocol.PriceSnapshot price(String id) {
@@ -213,7 +225,7 @@ class IntentPlanningSafetyScenarioTest {
                 new RoutedIntentModels.Route(
                     f.mapper.valueToTree(policy),
                     new RoutedModelCalls.Selection(
-                        phase.equals("PLANNER") ? "planner" : "economical",
+                        phase == ModelCallPhase.PLANNER ? "planner" : "economical",
                         phase,
                         null,
                         100L,
@@ -224,7 +236,7 @@ class IntentPlanningSafetyScenarioTest {
                     availability,
                     adapter,
                     response -> {
-                        if (!phase.equals("PLANNER")) return;
+                        if (phase != ModelCallPhase.PLANNER) return;
                         try {
                             f.graph.apply(
                                 input.state(),
@@ -260,7 +272,7 @@ class IntentPlanningSafetyScenarioTest {
                 "IntentPlanningSafetyScenarioTest.sample1"
             )
         );
-        assertEquals("WAITING_CONFIRMATION", state.status());
+        assertEquals(PlanStatus.WAITING_CONFIRMATION, state.status());
         assertEquals(3, network.get());
         assertEquals(
             3,
@@ -287,7 +299,7 @@ class IntentPlanningSafetyScenarioTest {
                 "IntentPlanningSafetyScenarioTest.sample2"
             )
         );
-        assertEquals("FAILED", failed.status());
+        assertEquals(PlanStatus.FAILED, failed.status());
         assertEquals(5, network.get(), "a repeated invalid graph stops after one correction");
         assertEquals(
             1,
@@ -308,11 +320,11 @@ class IntentPlanningSafetyScenarioTest {
                     UUID call
                 ) {
                     if (
-                        input.state().status().equals("FAILED")
+                        input.state().status() == PlanStatus.FAILED
                     ) return new AssistantProtocol.PlannerResponse(
                         "assistant-v2",
                         "planner.response",
-                        "AMEND",
+                        PlannerDecision.AMEND,
                         "Replace failed candidate",
                         null,
                         List.of("device"),
@@ -341,7 +353,7 @@ class IntentPlanningSafetyScenarioTest {
                                     new AssistantProtocol.Input(
                                         "name",
                                         new AssistantProtocol.BindingLiteral(
-                                            "literal",
+                                            BindingKind.LITERAL,
                                             f.mapper.valueToTree("Planner's old name")
                                         )
                                     )
@@ -362,7 +374,10 @@ class IntentPlanningSafetyScenarioTest {
                         var previous = input.state().focus().reviewId();
                         org.junit.jupiter.api.Assertions.assertNotNull(previous);
                         assertTrue(
-                            List.of("READY", "SUPERSEDED").contains(
+                            List.of(
+                                ReviewedPlanStatus.READY,
+                                ReviewedPlanStatus.SUPERSEDED
+                            ).contains(
                                 f.reviews
                                     .find(UUID.fromString(previous), f.session.owner())
                                     .status()
@@ -373,7 +388,7 @@ class IntentPlanningSafetyScenarioTest {
                                 .state()
                                 .steps()
                                 .stream()
-                                .anyMatch(step -> step.status().equals("PREPARING"))
+                                .anyMatch(step -> step.status() == StepStatus.PREPARING)
                         );
                         assertTrue(
                             !input.resolvedInputs().containsKey("name"),
@@ -412,9 +427,12 @@ class IntentPlanningSafetyScenarioTest {
                 "IntentPlanningSafetyScenarioTest.sample4"
             )
         );
-        assertEquals("FAILED", failed.status());
+        assertEquals(PlanStatus.FAILED, failed.status());
         assertEquals(original, failed.reviews().get("device"));
-        assertEquals("READY", f.reviews.find(original.reviewId(), f.session.owner()).status());
+        assertEquals(
+            ReviewedPlanStatus.READY,
+            f.reviews.find(original.reviewId(), f.session.owner()).status()
+        );
         var journal = org.mockito.Mockito.mock(
             com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal.class
         );
@@ -456,15 +474,15 @@ class IntentPlanningSafetyScenarioTest {
             )
         );
         var detail = primary.detail(f.session.user(), f.conversation, f.session.authorization());
-        assertEquals("FAILED", detail.pendingStatus());
+        assertEquals(ConversationRequestStatus.FAILED, detail.pendingStatus());
         assertEquals(original.reviewId(), detail.acceptedReview().planId());
-        assertEquals("FAILED", detail.plan().planningStatus());
+        assertEquals(PlanningStatus.FAILED, detail.plan().planningStatus());
         f.jdbc.update(
             "update ai_conversation_requests set status='PENDING' where conversation_id=?",
             f.conversation
         );
         var pending = primary.detail(f.session.user(), f.conversation, f.session.authorization());
-        assertEquals("PENDING", pending.pendingStatus());
+        assertEquals(ConversationRequestStatus.PENDING, pending.pendingStatus());
         org.junit.jupiter.api.Assertions.assertNull(pending.plan());
         assertEquals(original.reviewId(), pending.acceptedReview().planId());
         f.jdbc.update(
@@ -482,12 +500,15 @@ class IntentPlanningSafetyScenarioTest {
                 "IntentPlanningSafetyScenarioTest.sample5"
             )
         );
-        assertEquals("WAITING_CONFIRMATION", replacement.status());
+        assertEquals(PlanStatus.WAITING_CONFIRMATION, replacement.status());
         assertNotEquals(
             original.reviewId(),
             replacement.reviews().get("device-replacement").reviewId()
         );
-        assertEquals("SUPERSEDED", f.reviews.find(original.reviewId(), f.session.owner()).status());
+        assertEquals(
+            ReviewedPlanStatus.SUPERSEDED,
+            f.reviews.find(original.reviewId(), f.session.owner()).status()
+        );
         assertEquals(
             LanguageFixtures.text(
                 "ai-agent-service-ru-fixtures",
@@ -528,13 +549,13 @@ class IntentPlanningSafetyScenarioTest {
                 "control.request",
                 UUID.randomUUID().toString(),
                 replacement.revision(),
-                "CANCEL",
+                ControlAction.CANCEL,
                 null
             ),
             f.session.authorization()
         );
         assertEquals(
-            "CANCELLED",
+            PlanStatus.CANCELLED,
             cancelled.status(),
             "cancellation must not resolve or call an unavailable model"
         );
@@ -563,7 +584,7 @@ class IntentPlanningSafetyScenarioTest {
             1_000_000L,
             900_000L,
             1000L,
-            "JSON_TEXT",
+            ModelOutputMode.JSON_TEXT,
             null
         );
         var policy = new AssistantProtocol.RoutingPolicy(
@@ -571,27 +592,27 @@ class IntentPlanningSafetyScenarioTest {
             "routing.policy",
             "policy",
             "1",
-            "AUTO",
+            ModelRoutingMode.AUTO,
             null,
             List.of(
                 new AssistantProtocol.RoutingPolicyProfilesItem(
                     "planner",
                     List.of(),
-                    List.of("PLANNER"),
+                    List.of(ModelCallPhase.PLANNER),
                     List.of(candidate),
                     false
                 ),
                 new AssistantProtocol.RoutingPolicyProfilesItem(
                     "economical",
                     List.of("CREATE_DEVICE", "CONNECT_SOURCE", "CREATE_DASHBOARD"),
-                    List.of("STEP", "REPAIR"),
+                    List.of(ModelCallPhase.STEP, ModelCallPhase.REPAIR),
                     List.of(candidate),
                     false
                 )
             ),
             limits,
             limits,
-            "RESERVED_UPPER_BOUND",
+            UnknownPriceBehavior.RESERVED_UPPER_BOUND,
             500L,
             BigDecimal.ONE,
             null
@@ -606,13 +627,13 @@ class IntentPlanningSafetyScenarioTest {
                 String model,
                 String profile,
                 String intent,
-                String phase
+                ModelCallPhase phase
             ) {
                 return true;
             }
 
-            public Set<String> outputModes(String model) {
-                return Set.of("JSON_TEXT");
+            public Set<ModelOutputMode> outputModes(String model) {
+                return Set.of(ModelOutputMode.JSON_TEXT);
             }
 
             public AssistantProtocol.PriceSnapshot price(String id) {
@@ -647,7 +668,7 @@ class IntentPlanningSafetyScenarioTest {
             100_000
         );
         var adapter = new RoutedModelCalls.WireAdapter() {
-            public String serialize(JsonNode request, JsonNode schema, String mode) {
+            public String serialize(JsonNode request, JsonNode schema, ModelOutputMode mode) {
                 return f.mapper
                     .createObjectNode()
                     .setAll(Map.of("request", request, "responseSchema", schema))
@@ -667,7 +688,7 @@ class IntentPlanningSafetyScenarioTest {
                     if (number == 1) response = new AssistantProtocol.PlannerResponse(
                         "assistant-v2",
                         "planner.response",
-                        "PLAN",
+                        PlannerDecision.PLAN,
                         LanguageFixtures.text(
                             "ai-agent-service-ru-fixtures",
                             "IntentPlanningSafetyScenarioTest.sample7"
@@ -685,7 +706,7 @@ class IntentPlanningSafetyScenarioTest {
                     else if (number == 2) response = new AssistantProtocol.PlannerResponse(
                         "assistant-v2",
                         "planner.response",
-                        "AMEND",
+                        PlannerDecision.AMEND,
                         LanguageFixtures.text(
                             "ai-agent-service-ru-fixtures",
                             "IntentPlanningSafetyScenarioTest.sample8"
@@ -712,7 +733,7 @@ class IntentPlanningSafetyScenarioTest {
                                     "control.request",
                                     UUID.randomUUID().toString(),
                                     active.revision(),
-                                    "CANCEL",
+                                    ControlAction.CANCEL,
                                     null
                                 )
                             );
@@ -732,7 +753,7 @@ class IntentPlanningSafetyScenarioTest {
                     }
                 }
                 return new BudgetedModelCalls.Reply(
-                    "JSON_TEXT",
+                    ModelOutputMode.JSON_TEXT,
                     f.mapper.writeValueAsString(response),
                     null
                 );
@@ -746,7 +767,7 @@ class IntentPlanningSafetyScenarioTest {
                 new RoutedIntentModels.Route(
                     f.mapper.valueToTree(policy),
                     new RoutedModelCalls.Selection(
-                        phase.equals("PLANNER") ? "planner" : "economical",
+                        phase == ModelCallPhase.PLANNER ? "planner" : "economical",
                         phase,
                         null,
                         100L,
@@ -773,7 +794,7 @@ class IntentPlanningSafetyScenarioTest {
             f.skills
         );
         assertEquals(
-            "WAITING_CONFIRMATION",
+            PlanStatus.WAITING_CONFIRMATION,
             state.status(),
             f.mapper.valueToTree(state).toString() + f.traceEvents.toString()
         );
@@ -790,12 +811,12 @@ class IntentPlanningSafetyScenarioTest {
             null
         );
         state = runtime.submit(f.session, f.conversation, plan, changed, "policy", "1", f.skills);
-        assertEquals("WAITING_CONFIRMATION", state.status());
-        assertEquals("SUPERSEDED", state.step("a").status());
-        assertEquals("SUPERSEDED", state.step("b").status());
-        assertEquals("WAITING_CONFIRMATION", state.step("c").status());
+        assertEquals(PlanStatus.WAITING_CONFIRMATION, state.status());
+        assertEquals(StepStatus.SUPERSEDED, state.step("a").status());
+        assertEquals(StepStatus.SUPERSEDED, state.step("b").status());
+        assertEquals(StepStatus.WAITING_CONFIRMATION, state.step("c").status());
         assertEquals(
-            "SUPERSEDED",
+            ReviewedPlanStatus.SUPERSEDED,
             f.reviews.find(oldReview.reviewId(), f.session.owner()).status()
         );
         assertEquals(4, calls.get(), "a new edit uses planner and selected skill exactly once");
@@ -846,8 +867,8 @@ class IntentPlanningSafetyScenarioTest {
             )
         );
         var cancelled = f.store.read(f.session.owner(), plan);
-        assertEquals("CANCELLED", cancelled.status());
-        assertEquals("CANCELLED", cancelled.step("c").status());
+        assertEquals(PlanStatus.CANCELLED, cancelled.status());
+        assertEquals(StepStatus.CANCELLED, cancelled.step("c").status());
         assertTrue(f.mutations.isEmpty());
         assertEquals(
             2,
@@ -870,7 +891,7 @@ class IntentPlanningSafetyScenarioTest {
             UUID.randomUUID(),
             f.conversation,
             0,
-            "ACTIVE",
+            PlanStatus.ACTIVE,
             List.of(),
             List.of(),
             List.of(),
@@ -892,7 +913,7 @@ class IntentPlanningSafetyScenarioTest {
         var forward = new AssistantProtocol.PlannerResponse(
             "assistant-v2",
             "planner.response",
-            "PLAN",
+            PlannerDecision.PLAN,
             "Forward dependency",
             null,
             List.of(),
@@ -906,7 +927,7 @@ class IntentPlanningSafetyScenarioTest {
                         new AssistantProtocol.Input(
                             "deviceId",
                             new AssistantProtocol.BindingStepOutput(
-                                "step_output",
+                                BindingKind.STEP_OUTPUT,
                                 "create",
                                 "deviceId"
                             )
@@ -928,12 +949,12 @@ class IntentPlanningSafetyScenarioTest {
             f.skills.authorized(),
             Set.of()
         );
-        assertEquals("BLOCKED", checked.step("connect").status());
-        assertEquals("READY", checked.step("create").status());
+        assertEquals(StepStatus.BLOCKED, checked.step("connect").status());
+        assertEquals(StepStatus.READY, checked.step("create").status());
         var missingDependency = new AssistantProtocol.PlannerResponse(
             "assistant-v2",
             "planner.response",
-            "PLAN",
+            PlannerDecision.PLAN,
             "Missing dependency",
             null,
             List.of(),
@@ -981,7 +1002,7 @@ class IntentPlanningSafetyScenarioTest {
         var cycle = new AssistantProtocol.PlannerResponse(
             "assistant-v2",
             "planner.response",
-            "PLAN",
+            PlannerDecision.PLAN,
             "cycle",
             null,
             List.of(),
@@ -1007,7 +1028,7 @@ class IntentPlanningSafetyScenarioTest {
         var wrongType = new AssistantProtocol.PlannerResponse(
             "assistant-v2",
             "planner.response",
-            "PLAN",
+            PlannerDecision.PLAN,
             "type mismatch",
             null,
             List.of(),
@@ -1022,7 +1043,7 @@ class IntentPlanningSafetyScenarioTest {
                         new AssistantProtocol.Input(
                             "deviceId",
                             new AssistantProtocol.BindingStepOutput(
-                                "step_output",
+                                BindingKind.STEP_OUTPUT,
                                 "source",
                                 "sourceId"
                             )
@@ -1048,7 +1069,7 @@ class IntentPlanningSafetyScenarioTest {
         var unknown = new AssistantProtocol.PlannerResponse(
             "assistant-v2",
             "planner.response",
-            "PLAN",
+            PlannerDecision.PLAN,
             "unknown",
             null,
             List.of(),
@@ -1091,18 +1112,18 @@ class IntentPlanningSafetyScenarioTest {
             List.of(
                 new AssistantProtocol.Input(
                     "deviceId",
-                    new AssistantProtocol.BindingFactRef("fact_ref", "proposed")
+                    new AssistantProtocol.BindingFactRef(BindingKind.FACT_REF, "proposed")
                 )
             ),
             List.of("x"),
-            "READY",
+            StepStatus.READY,
             null,
             null,
             null
         );
         var proposedState = seed.revise(
             0,
-            "ACTIVE",
+            PlanStatus.ACTIVE,
             List.of(proposedStep),
             List.of(),
             List.of(unconfirmed),
@@ -1115,7 +1136,7 @@ class IntentPlanningSafetyScenarioTest {
         assertThrows(IntentPlans.Rejected.class, () ->
             new ConfirmedInputs(f.receipts).resolve(proposedState, "use", f.session)
         );
-        assertNotEquals("SUCCEEDED", cancelled.step("c").status());
+        assertNotEquals(StepStatus.SUCCEEDED, cancelled.step("c").status());
     }
 
     private static AssistantProtocol.StepProposal proposal(

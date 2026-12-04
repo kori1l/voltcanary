@@ -3,6 +3,8 @@ package com.voltcanary.alert.controller;
 import com.voltcanary.alert.config.VclWorkerIdentityProperties;
 import com.voltcanary.alert.configurable.adapter.RuleWindowAlertEffects;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,6 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class RuleWindowAlertEffectsController {
+
+    private static final int MAX_ATTESTATION_BYTES = 8_192;
 
     private final RuleWindowAlertEffects effects;
     private final VclWorkerAssertion verifier;
@@ -28,21 +32,25 @@ public class RuleWindowAlertEffectsController {
 
     @PostMapping("/internal/vcl/window-alert-proposals/{id}")
     public RuleWindowAlertEffects.Receipt apply(
-        @RequestHeader(value = "X-VCL-Worker-Assertion", required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestBody byte[] body
     ) {
-        return effects.apply(scope(assertion, id, body, "WINDOW_ALERT_EFFECT", ""), id, body);
+        return effects.apply(
+            scope(assertion, id, body, VclWorkerOperation.WINDOW_ALERT_EFFECT, ""),
+            id,
+            body
+        );
     }
 
     @PostMapping("/internal/vcl/window-alert-proposals/{id}/receipt")
     public RuleWindowAlertEffects.Receipt receipt(
-        @RequestHeader(value = "X-VCL-Worker-Assertion", required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestBody byte[] body
     ) {
         return effects.reconcile(
-            scope(assertion, id, body, "WINDOW_ALERT_RECEIPT", "/receipt"),
+            scope(assertion, id, body, VclWorkerOperation.WINDOW_ALERT_RECEIPT, "/receipt"),
             id,
             body
         );
@@ -50,12 +58,12 @@ public class RuleWindowAlertEffectsController {
 
     @PostMapping("/internal/vcl/window-alert-proposals/{id}/settlement")
     public RuleWindowAlertEffects.Settlement settlement(
-        @RequestHeader(value = "X-VCL-Worker-Assertion", required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestBody byte[] body
     ) {
         return effects.settle(
-            scope(assertion, id, body, "WINDOW_ALERT_SETTLEMENT", "/settlement"),
+            scope(assertion, id, body, VclWorkerOperation.WINDOW_ALERT_SETTLEMENT, "/settlement"),
             id,
             body
         );
@@ -65,19 +73,19 @@ public class RuleWindowAlertEffectsController {
         String assertion,
         UUID id,
         byte[] body,
-        String operation,
+        VclWorkerOperation operation,
         String suffix
     ) {
-        if (verifier == null || body.length > 8192) throw new ResponseStatusException(
-            HttpStatus.UNAUTHORIZED
-        );
+        if (
+            verifier == null || body.length > MAX_ATTESTATION_BYTES
+        ) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         try {
             return verifier.verify(
                 assertion,
                 operation,
                 id,
                 VclWorkerAssertion.requestDigest(
-                    "POST",
+                    VclWorkerRequestMethod.POST,
                     "/internal/vcl/window-alert-proposals/" + id + suffix,
                     body
                 )

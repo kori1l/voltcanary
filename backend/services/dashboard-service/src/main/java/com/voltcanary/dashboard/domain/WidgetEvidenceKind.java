@@ -1,5 +1,6 @@
 package com.voltcanary.dashboard.domain;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import java.util.List;
 
 /** Evidence ownership is attached to manifest result kinds, independent of editor widget names. */
@@ -27,6 +28,11 @@ public enum WidgetEvidenceKind {
 
     WidgetEvidenceKind(String... owners) {
         this.owners = List.of(owners);
+    }
+
+    @JsonCreator
+    public static WidgetEvidenceKind fromWire(String value) {
+        return valueOf(value);
     }
 
     public List<String> owners() {

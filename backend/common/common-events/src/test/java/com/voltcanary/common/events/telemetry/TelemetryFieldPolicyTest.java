@@ -10,7 +10,15 @@ import org.junit.jupiter.api.Test;
 class TelemetryFieldPolicyTest {
 
     private TelemetryFieldPolicy.Field field(String path, String type, boolean store) {
-        return new TelemetryFieldPolicy.Field(path, path, path, type, "", store, true);
+        return new TelemetryFieldPolicy.Field(
+            path,
+            path,
+            path,
+            TelemetryFieldType.fromWire(type),
+            "",
+            store,
+            true
+        );
     }
 
     @Test

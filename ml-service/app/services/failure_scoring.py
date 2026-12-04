@@ -1,10 +1,22 @@
-from typing import Any
+from typing import Any, Final
 
 from app.models.failure_prediction_model import FailurePredictionModel
 from app.schemas.inference import InferenceRequest, InferenceResponse, PredictionSignal
+from app.schemas.inference_states import PredictionStatus, RiskLevel
 from app.services.inference_responses import InferenceResponseFactory
 from app.services.inference_values import recommended_actions
 from app.services.runtime_metadata import ModelIdentity
+
+SCORE_DECIMAL_PLACES: Final = 4
+MAX_RISK_DRIVERS: Final = 3
+UNAVAILABLE_CONFIDENCE: Final = 0.1
+BASE_CONFIDENCE: Final = 0.55
+CONFIDENCE_PER_METRIC: Final = 0.03
+MAX_LABEL_COVERAGE_CONFIDENCE_BONUS: Final = 0.2
+EVALUATION_CONFIDENCE_BONUS: Final = 0.08
+APPROVAL_CONFIDENCE_BONUS: Final = 0.05
+MAX_CONFIDENCE: Final = 0.95
+MIN_CONFIDENCE: Final = 0.35
 
 
 class FailureModelScorer:
@@ -36,7 +48,7 @@ class FailureModelScorer:
         metric_values: dict[str, float],
     ) -> InferenceResponse:
         score = FailurePredictionModel.score_with_pipeline(pipeline, metric_values)
-        failure_risk_score = round(float(score["failureRiskScore"]), 4)
+        failure_risk_score = round(float(score["failureRiskScore"]), SCORE_DECIMAL_PLACES)
         failure_risk_band = str(score["failureRiskBand"])
         risk_drivers = score["riskDrivers"]
         metrics = artifact.get("metrics") or {}
@@ -49,7 +61,7 @@ class FailureModelScorer:
             modelVersion=model.version,
             modelType=model.model_type,
             modelStatus=model.status,
-            predictionStatus="TRAINED_MODEL",
+            predictionStatus=PredictionStatus.TRAINED_MODEL,
             anomalyScore=0.0,
             degradationScore=0.0,
             failureRiskScore=failure_risk_score,
@@ -74,7 +86,7 @@ class FailureModelScorer:
                     severity=failure_risk_band,
                     explanation=f"{driver['feature']} contributed to {failure_risk_band} failure risk.",
                 )
-                for driver in risk_drivers[:3]
+                for driver in risk_drivers[:MAX_RISK_DRIVERS]
             ],
             explanations=[
                 f"Failure risk is estimated for the next {artifact.get('failureHorizonDays')} days using {algorithm}."
@@ -107,11 +119,11 @@ class FailureModelScorer:
             modelVersion=model.version,
             modelType=model.model_type,
             modelStatus=model.status,
-            predictionStatus="INSUFFICIENT_LABELS",
+            predictionStatus=PredictionStatus.INSUFFICIENT_LABELS,
             anomalyScore=0.0,
             degradationScore=0.0,
-            riskLevel="LOW",
-            confidence=0.1,
+            riskLevel=RiskLevel.LOW,
+            confidence=UNAVAILABLE_CONFIDENCE,
             labelCoverage=(artifact.get("metrics") or {}).get("labelCoverage"),
             trainingDataWindow={
                 "datasetVersionId": artifact.get("datasetVersionId"),
@@ -149,11 +161,11 @@ class FailureModelScorer:
             modelVersion=model.version,
             modelType=model.model_type,
             modelStatus=model.status,
-            predictionStatus="FEATURES_UNAVAILABLE",
+            predictionStatus=PredictionStatus.FEATURES_UNAVAILABLE,
             anomalyScore=0.0,
             degradationScore=0.0,
-            riskLevel="LOW",
-            confidence=0.1,
+            riskLevel=RiskLevel.LOW,
+            confidence=UNAVAILABLE_CONFIDENCE,
             signals=[],
             explanations=[
                 f"Missing required failure model features: {', '.join(missing_features)}."
@@ -168,10 +180,13 @@ class FailureModelScorer:
         self, artifact: dict[str, Any], metric_values: dict[str, float]
     ) -> float:
         metrics = artifact.get("metrics") or {}
-        confidence = 0.55 + 0.03 * len(metric_values)
-        confidence += min(0.2, float(metrics.get("labelCoverage") or 0.0) * 0.2)
+        confidence = BASE_CONFIDENCE + CONFIDENCE_PER_METRIC * len(metric_values)
+        confidence += min(
+            MAX_LABEL_COVERAGE_CONFIDENCE_BONUS,
+            float(metrics.get("labelCoverage") or 0.0) * MAX_LABEL_COVERAGE_CONFIDENCE_BONUS,
+        )
         if (artifact.get("evaluation") or {}).get("status") == "EVALUATED":
-            confidence += 0.08
+            confidence += EVALUATION_CONFIDENCE_BONUS
         if (artifact.get("approvalGates") or {}).get("promotionEligible"):
-            confidence += 0.05
-        return round(min(0.95, max(0.35, confidence)), 4)
+            confidence += APPROVAL_CONFIDENCE_BONUS
+        return round(min(MAX_CONFIDENCE, max(MIN_CONFIDENCE, confidence)), SCORE_DECIMAL_PLACES)

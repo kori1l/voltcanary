@@ -4,6 +4,10 @@ import com.voltcanary.alert.config.AlertDownstreamProperties;
 import com.voltcanary.alert.config.AlertInternalProperties;
 import com.voltcanary.alert.dto.AlertRuleTestResponse;
 import com.voltcanary.alert.dto.CreateAlertRuleRequest;
+import com.voltcanary.common.events.alert.AlertRuleConditionType;
+import com.voltcanary.common.events.alert.AlertRuleType;
+import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.events.alert.RuleEvaluationStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -147,14 +151,14 @@ public class AlertRuleEvaluationClient {
 
     private record AnalyticsRuleTestRequest(
         UUID deviceId,
-        String ruleType,
+        AlertRuleType ruleType,
         String metric,
-        String conditionType,
+        AlertRuleConditionType conditionType,
         Double threshold,
         String thresholdUnit,
         Double baselineMultiplier,
         Integer minPoints,
-        String severity,
+        AlertSeverity severity,
         Instant from,
         Instant to,
         java.util.Map<String, Object> config
@@ -164,10 +168,10 @@ public class AlertRuleEvaluationClient {
         boolean matched,
         int matchCount,
         boolean wouldCreateAlert,
-        String severity,
+        AlertSeverity severity,
         String previewTitle,
         String previewDescription,
-        String evaluationStatus,
+        RuleEvaluationStatus evaluationStatus,
         List<Evidence> evidence
     ) {}
 

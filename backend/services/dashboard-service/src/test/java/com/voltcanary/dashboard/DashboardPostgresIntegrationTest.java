@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -13,6 +14,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
+import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.dashboard.application.DashboardCatalog;
 import com.voltcanary.dashboard.application.DashboardPublication;
 import com.voltcanary.dashboard.domain.DashboardActor;
@@ -47,6 +51,114 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @AutoConfigureMockMvc
 @org.junit.jupiter.api.Tag("docker")
 class DashboardPostgresIntegrationTest {
+
+    @Test
+    void typedCatalogFiltersKeepOwnerScopeDeletionAndSeekPagination() throws Exception {
+        String owner = actor();
+        String active = create(owner, "Active catalog entry").path("id").asText();
+        String archived = create(owner, "Archived catalog entry").path("id").asText();
+        String removed = create(owner, "Deleted catalog entry").path("id").asText();
+        create(actor(), "Foreign catalog entry");
+        var archivedDraft = request(
+            get("/dashboards/" + archived + "/draft"),
+            owner,
+            null,
+            null,
+            null,
+            200
+        );
+        request(
+            post("/dashboards/" + archived + "/archive"),
+            owner,
+            null,
+            null,
+            etag(archivedDraft),
+            200
+        );
+        var removedDraft = request(
+            get("/dashboards/" + removed + "/draft"),
+            owner,
+            null,
+            null,
+            null,
+            200
+        );
+        assertThat(
+            mvc
+                .perform(
+                    delete("/dashboards/" + removed)
+                        .header("Authorization", owner)
+                        .header("If-Match", etag(removedDraft))
+                )
+                .andReturn()
+                .getResponse()
+                .getStatus()
+        ).isEqualTo(204);
+
+        for (String filter : List.of("", "ACTIVE")) {
+            var page = request(
+                get("/dashboards").param("status", filter),
+                owner,
+                null,
+                null,
+                null,
+                200
+            );
+            assertThat(page.path("items").size()).isEqualTo(1);
+            assertThat(page.path("items").get(0).path("id").asText()).isEqualTo(active);
+            assertThat(page.path("items").get(0).path("status").asText()).isEqualTo("ACTIVE");
+        }
+        var archivedPage = request(
+            get("/dashboards").param("status", "ARCHIVED"),
+            owner,
+            null,
+            null,
+            null,
+            200
+        );
+        assertThat(archivedPage.path("items").size()).isEqualTo(1);
+        assertThat(archivedPage.path("items").get(0).path("id").asText()).isEqualTo(archived);
+        assertThat(archivedPage.path("items").get(0).path("status").asText()).isEqualTo("ARCHIVED");
+        var first = request(
+            get("/dashboards").param("status", "ALL").param("limit", "1"),
+            owner,
+            null,
+            null,
+            null,
+            200
+        );
+        assertThat(first.path("hasNext").asBoolean()).isTrue();
+        var second = request(
+            get("/dashboards")
+                .param("status", "ALL")
+                .param("limit", "1")
+                .param("cursor", first.path("nextCursor").asText()),
+            owner,
+            null,
+            null,
+            null,
+            200
+        );
+        assertThat(second.path("hasNext").asBoolean()).isFalse();
+        assertThat(
+            List.of(
+                first.path("items").get(0).path("id").asText(),
+                second.path("items").get(0).path("id").asText()
+            )
+        ).containsExactlyInAnyOrder(active, archived);
+
+        for (String invalid : List.of("UNKNOWN", "0", "1", "active", " ACTIVE ")) {
+            var error = request(
+                get("/dashboards").param("status", invalid),
+                owner,
+                null,
+                null,
+                null,
+                422
+            );
+            assertThat(error.path("code").asText()).isEqualTo("VALIDATION_ERROR");
+        }
+    }
 
     @Test
     void reviewedDraftUpdateHasAtomicScopedReceiptAndRejectsStaleVersions() throws Exception {
@@ -421,10 +533,10 @@ class DashboardPostgresIntegrationTest {
                 "Authorized fridge",
                 "FRIDGE",
                 null,
-                "ACTIVE",
+                DeviceStatus.ACTIVE,
                 5L,
-                "fixture",
-                "SINGLE",
+                DashboardCadenceSource.SOURCE_CONFIGURATION,
+                DashboardFreshnessPolicy.PERIODIC,
                 java.time.Instant.EPOCH
             );
             return new com.voltcanary.dashboard.port.DashboardEvidenceReads.ScopeSnapshot(
@@ -1041,7 +1153,7 @@ class DashboardPostgresIntegrationTest {
             new com.voltcanary.common.security.WorkspaceAuthorization.Membership(
                 workspace,
                 ownerActor.userId(),
-                "OWNER",
+                com.voltcanary.common.security.WorkspaceRole.OWNER,
                 1,
                 List.of()
             )
@@ -1050,7 +1162,7 @@ class DashboardPostgresIntegrationTest {
             new com.voltcanary.common.security.WorkspaceAuthorization.Membership(
                 workspace,
                 editorActor.userId(),
-                "MEMBER",
+                com.voltcanary.common.security.WorkspaceRole.MEMBER,
                 1,
                 List.of()
             )
@@ -1060,7 +1172,7 @@ class DashboardPostgresIntegrationTest {
                 eq(workspace),
                 eq(ownerActor.accountId()),
                 any(),
-                anyString()
+                any(com.voltcanary.common.security.ResourceAction.class)
             )
         ).thenAnswer(i ->
             new com.voltcanary.common.security.WorkspaceAuthorization.Decision(
@@ -1084,14 +1196,52 @@ class DashboardPostgresIntegrationTest {
         );
         publish(owner, id, privateDraft, "initial", 200);
         sharing.attach(ownerActor, dashboardId, workspace, true);
+        // Malformed wire values must not replace the audience or consume its reviewed version.
+        for (String field : List.of("subjectKind", "capabilities")) {
+            List<Object> invalidValues = field.equals("subjectKind")
+                ? List.of(0, 1, true, "0", "ADMIN", "DEVICE")
+                : List.of(0, 1, true, "0", "DELETE", "RESTORE", "device.read", "view");
+            for (Object invalid : invalidValues) {
+                var recipient = mapper
+                    .createObjectNode()
+                    .put("subjectId", editorActor.userId().toString())
+                    .put("subjectKind", "USER");
+                recipient.putArray("capabilities").add("VIEW");
+                recipient.set(
+                    field,
+                    mapper.valueToTree(
+                        field.equals("capabilities") ? List.of("VIEW", invalid) : invalid
+                    )
+                );
+                var command = mapper
+                    .createObjectNode()
+                    .put("expectedVersion", 1)
+                    .put("reviewed", true);
+                command.putArray("audience").add(recipient);
+                request(put("/dashboards/" + id + "/grants"), owner, command, null, null, 400);
+            }
+        }
+        var unchangedAudience = request(
+            get("/dashboards/" + id + "/grants"),
+            owner,
+            null,
+            null,
+            null,
+            200
+        );
+        assertThat(unchangedAudience.path("version").asLong()).isEqualTo(1L);
+        assertThat(unchangedAudience.path("audience").isEmpty()).isTrue();
         sharing.grants(
             ownerActor,
             dashboardId,
             List.of(
                 new com.voltcanary.dashboard.sharing.DashboardAudienceRepository.Audience(
                     editorActor.userId(),
-                    "USER",
-                    List.of("VIEW", "EDIT")
+                    com.voltcanary.dashboard.domain.DashboardRecipientKind.USER,
+                    List.of(
+                        com.voltcanary.dashboard.domain.DashboardCapability.VIEW,
+                        com.voltcanary.dashboard.domain.DashboardCapability.EDIT
+                    )
                 )
             ),
             1,
@@ -1110,7 +1260,7 @@ class DashboardPostgresIntegrationTest {
             editorDraft.path("etag").asText()
         );
         var view = request(get("/dashboards/" + id), editor, null, null, null, 200);
-        assertThat(view.path("permissions").toString()).doesNotContain("publish");
+        assertThat(view.path("permissions").toString()).isEqualTo("[\"edit\",\"view\"]");
         ObjectNode hiddenDefinition = (ObjectNode) body("Hidden GPS").path("definition");
         ObjectNode hiddenWidget = hiddenDefinition
             .withArray("widgets")
@@ -1157,8 +1307,12 @@ class DashboardPostgresIntegrationTest {
             List.of(
                 new com.voltcanary.dashboard.sharing.DashboardAudienceRepository.Audience(
                     editorActor.userId(),
-                    "USER",
-                    List.of("VIEW", "EDIT", "PUBLISH")
+                    com.voltcanary.dashboard.domain.DashboardRecipientKind.USER,
+                    List.of(
+                        com.voltcanary.dashboard.domain.DashboardCapability.VIEW,
+                        com.voltcanary.dashboard.domain.DashboardCapability.EDIT,
+                        com.voltcanary.dashboard.domain.DashboardCapability.PUBLISH
+                    )
                 )
             ),
             2,

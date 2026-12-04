@@ -17,6 +17,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class InternalProcessingBundlesController {
 
+    private static final long INITIAL_CURSOR = 0L;
+
+    private static final int DEFAULT_BUNDLE_PAGE_SIZE = 100;
+
     private final ProcessingBundleReads useCase;
 
     public InternalProcessingBundlesController(ProcessingBundleReads useCase) {
@@ -26,8 +30,8 @@ public class InternalProcessingBundlesController {
     @GetMapping("/internal/source-processing-bundles")
     public List<Entry> list(
         @RequestHeader(value = InternalServiceAuth.HEADER, required = false) String token,
-        @RequestParam(value = "after", defaultValue = "0") long after,
-        @RequestParam(value = "limit", defaultValue = "100") int limit,
+        @RequestParam(value = "after", defaultValue = "" + INITIAL_CURSOR) long after,
+        @RequestParam(value = "limit", defaultValue = "" + DEFAULT_BUNDLE_PAGE_SIZE) int limit,
         @RequestParam(value = "sourceId", required = false) UUID sourceId,
         @RequestParam(value = "generation", required = false) Long generation
     ) {

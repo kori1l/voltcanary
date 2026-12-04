@@ -1,6 +1,10 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
+import com.voltcanary.device.configurable.domain.NativeSchemaDataMode;
+import com.voltcanary.device.configurable.domain.NativeSchemaMigrationReview;
 import com.voltcanary.device.configurable.port.NativeMigrationDependencies;
 import com.voltcanary.device.configurable.port.NativeSchemaMigrations;
 import com.voltcanary.vcl.VclException;
@@ -71,10 +75,11 @@ public final class JdbcNativeSchemaMigrations implements NativeSchemaMigrations 
                 review
             );
             NativeSchemaMigrationReviews.verify(saved);
-            return NativeImportPlans.payload(saved.path("canonical_request").asText(), false)
-                .path("dataMode")
-                .asText()
-                .equals("ARCHIVE");
+            return (
+                NativeSchemaMigrationReviews.mode(
+                    NativeImportPlans.payload(saved.canonicalRequest(), false)
+                ) == NativeSchemaDataMode.ARCHIVE
+            );
         });
         try {
             return archive
@@ -115,35 +120,42 @@ public final class JdbcNativeSchemaMigrations implements NativeSchemaMigrations 
                 review
             );
             boolean exact =
-                revision == saved.path("revision").longValue() &&
+                revision == saved.revision() &&
                 digest != null &&
                 key != null &&
-                digest.equals(saved.path("review_digest").asText()) &&
-                key.equals(saved.path("reservation_key").asText());
+                digest.equals(saved.reviewDigest()) &&
+                key.equals(saved.reservationKey());
             if (!exact) return null;
             NativeSchemaMigrationReviews.verify(saved);
             if (
-                saved.path("status").asText().equals("SUCCEEDED")
+                saved.status() == NativeReviewStatus.SUCCEEDED
             ) return NativeSchemaMigrationReviews.view(saved);
             if (Set.of("VALIDATION_STALE", "REVIEW_EXPIRED").contains(failure.code())) {
                 JdbcNativeDatasetCatalog.execute(
                     connection,
                     """
-                    UPDATE cfg_native_schema_migration SET status='FAILED',outcome_code=?
-                    WHERE id=? AND status IN ('PREPARED','APPLYING','UNKNOWN')
+                    UPDATE cfg_native_schema_migration SET status=?,outcome_code=?
+                    WHERE id=? AND status IN (?,?,?)
                     """,
+                    NativeReviewStatus.FAILED.name(),
                     failure.code(),
-                    review
+                    review,
+                    NativeReviewStatus.PREPARED.name(),
+                    NativeReviewStatus.APPLYING.name(),
+                    NativeReviewStatus.UNKNOWN.name()
                 );
                 JdbcNativeDatasetCatalog.execute(
                     connection,
                     """
-                    UPDATE cfg_native_generation SET status='ARCHIVED'
-                    WHERE dataset_id=? AND account_id=? AND migration_review_id=? AND status IN ('PROVISIONING','READY')
+                    UPDATE cfg_native_generation SET status=?
+                    WHERE dataset_id=? AND account_id=? AND migration_review_id=? AND status IN (?,?)
                     """,
+                    NativeGenerationStatus.ARCHIVED.name(),
                     dataset,
                     account,
-                    review
+                    review,
+                    NativeGenerationStatus.PROVISIONING.name(),
+                    NativeGenerationStatus.READY.name()
                 );
             }
             return null;
@@ -157,7 +169,7 @@ public final class JdbcNativeSchemaMigrations implements NativeSchemaMigrations 
         if (
             request == null ||
             !request.isObject() ||
-            request.size() != 4 ||
+            request.size() != NativeSchemaMigrationLimits.ARCHIVE_CONFIRMATION_FIELD_COUNT ||
             !Set.of("reviewId", "reviewRevision", "reviewDigest", "idempotencyKey")
                 .stream()
                 .allMatch(request::has) ||

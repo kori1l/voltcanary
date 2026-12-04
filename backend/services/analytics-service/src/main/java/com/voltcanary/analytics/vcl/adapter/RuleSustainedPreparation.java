@@ -14,6 +14,7 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclObservationPage;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -22,6 +23,8 @@ import java.util.List;
 import java.util.UUID;
 
 final class RuleSustainedPreparation {
+
+    private static final int REQUIRED_PROFILE_METHODS = 3;
 
     private final RuleCompilationSnapshot snapshot;
 
@@ -43,12 +46,16 @@ final class RuleSustainedPreparation {
             .graph()
             .stream()
             .map(VclCompilation.Node::method)
-            .filter(method -> !"filter".equals(method))
+            .filter(method -> method != VclGraphMethod.FILTER)
             .toList();
         if (
-            methods.size() != 3 ||
+            methods.size() != REQUIRED_PROFILE_METHODS ||
             !java.util.Set.copyOf(methods).equals(
-                java.util.Set.of("read_stream", "sustained", "emit_alert")
+                java.util.Set.of(
+                    VclGraphMethod.READ_STREAM,
+                    VclGraphMethod.SUSTAINED,
+                    VclGraphMethod.EMIT_ALERT
+                )
             )
         ) {
             throw new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "");

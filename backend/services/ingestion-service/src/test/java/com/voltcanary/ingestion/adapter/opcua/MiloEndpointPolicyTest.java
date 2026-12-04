@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.adapter.api.*;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +31,7 @@ class MiloEndpointPolicyTest {
                 AdapterType.GENERIC_OPC_UA,
                 ProtocolType.OPC_UA,
                 TransportType.TCP,
-                "ACTIVE",
+                SourceStatus.ACTIVE,
                 "v1",
                 "v1",
                 Map.of("nodes", List.of(Map.of("metric", "power", "nodeId", "ns=2;s=Power"))),
@@ -79,7 +80,7 @@ class MiloEndpointPolicyTest {
             AdapterType.GENERIC_OPC_UA,
             ProtocolType.OPC_UA,
             TransportType.TCP,
-            "ACTIVE",
+            SourceStatus.ACTIVE,
             "v1",
             "v1",
             Map.of("nodes", List.of(Map.of("metric", "power", "nodeId", "ns=2;s=Power"))),

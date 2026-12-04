@@ -1,5 +1,6 @@
 package com.voltcanary.device.controller;
 
+import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.application.NativeReviewRequests;
 import com.voltcanary.device.configurable.application.SourceBindingDescriptions;
 import com.voltcanary.device.configurable.application.SourceMappingConfirmations;
@@ -20,6 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 public class SourceBindingsController {
+
+    private static final java.util.regex.Pattern SHA256_DIGEST = java.util.regex.Pattern.compile(
+        "[0-9a-f]{64}"
+    );
 
     private final SourceBindingDescriptions descriptions;
     private final AuthenticatedUserResolver users;
@@ -110,7 +115,7 @@ public class SourceBindingsController {
             Set.of("schemaRevision", "fieldId", "conversion", "mappingDigest")
         );
         var digest = request.path("mappingDigest").textValue();
-        if (digest == null || !digest.matches("[0-9a-f]{64}")) throw new VclException(
+        if (digest == null || !SHA256_DIGEST.matcher(digest).matches()) throw new VclException(
             "REVIEW_DIGEST_INVALID",
             ""
         );
@@ -132,9 +137,9 @@ public class SourceBindingsController {
         @RequestParam long schemaRevision
     ) {
         if (
-            !digest.matches("[0-9a-f]{64}") ||
+            !SHA256_DIGEST.matcher(digest).matches() ||
             schemaRevision < 1 ||
-            schemaRevision > 9_007_199_254_740_991L
+            schemaRevision > JsonIntegerRange.MAX_SAFE_INTEGER
         ) {
             throw new VclException("REVIEW_DIGEST_INVALID", "");
         }

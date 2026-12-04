@@ -2,6 +2,7 @@ package com.voltcanary.ingestion;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
 import com.voltcanary.ingestion.adapter.api.AdapterType;
 import com.voltcanary.ingestion.adapter.api.ProtocolType;
@@ -34,7 +35,7 @@ class SourceRuntimeConfigConsumerTest {
         assertThat(cache.getByTokenPrefix("vc_src_live_test")).hasValueSatisfying(source -> {
             assertThat(source.dataSourceId()).isEqualTo(dataSourceId);
             assertThat(source.externalId()).isEqualTo("sim-fridge-001");
-            assertThat(source.status()).isEqualTo("ACTIVE");
+            assertThat(source.status()).isEqualTo(SourceStatus.ACTIVE);
         });
         assertThat(cache.getByExternalId("sim-fridge-001")).isPresent();
         assertThat(runtimeConfigStore.get(dataSourceId)).hasValueSatisfying(config -> {
@@ -50,10 +51,10 @@ class SourceRuntimeConfigConsumerTest {
         consumer.consume(event(dataSourceId, "ACTIVE", 10L), dataSourceId.toString());
 
         assertThat(cache.getByExternalId("sim-fridge-001")).hasValueSatisfying(source ->
-            assertThat(source.status()).isEqualTo("DISABLED")
+            assertThat(source.status()).isEqualTo(SourceStatus.DISABLED)
         );
         assertThat(runtimeConfigStore.get(dataSourceId)).hasValueSatisfying(config ->
-            assertThat(config.status()).isEqualTo("DISABLED")
+            assertThat(config.status()).isEqualTo(SourceStatus.DISABLED)
         );
     }
 

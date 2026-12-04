@@ -1,6 +1,9 @@
 package com.voltcanary.dashboard.contract;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.dashboard.domain.WidgetEvidenceKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -9,13 +12,6 @@ import java.util.UUID;
 public final class QueryTypes {
 
     private QueryTypes() {}
-
-    public enum ScopeMode {
-        ALL,
-        DYNAMIC,
-        FIXED,
-        UNBOUND,
-    }
 
     public enum TimeMode {
         INHERITED,
@@ -52,19 +48,16 @@ public final class QueryTypes {
         P95,
     }
 
-    public enum FreshnessPolicy {
-        PERIODIC,
-        SPARSE,
-        MANUAL,
-    }
-
     public enum IncidentMode {
         ACTIVE,
         CREATED,
     }
 
     public record Scope(
-        ScopeMode mode,
+        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
+            using = com.voltcanary.common.web.DashboardScopeModeJsonDeserializer.class
+        )
+        DashboardScopeMode mode,
         Set<UUID> deviceIds,
         Set<UUID> locationIds,
         boolean includeSubtree,
@@ -74,7 +67,7 @@ public final class QueryTypes {
         UUID accountId
     ) {
         public Scope(
-            ScopeMode mode,
+            DashboardScopeMode mode,
             Set<UUID> deviceIds,
             Set<UUID> locationIds,
             boolean includeSubtree,
@@ -94,7 +87,7 @@ public final class QueryTypes {
         }
 
         public static Scope all() {
-            return new Scope(ScopeMode.ALL, Set.of(), Set.of(), false, Set.of(), Set.of());
+            return new Scope(DashboardScopeMode.ALL, Set.of(), Set.of(), false, Set.of(), Set.of());
         }
     }
 
@@ -116,11 +109,14 @@ public final class QueryTypes {
         Compare compare,
         int rows,
         int offset,
-        FreshnessPolicy freshnessPolicy,
+        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
+            using = com.voltcanary.common.web.DashboardFreshnessPolicyJsonDeserializer.class
+        )
+        DashboardFreshnessPolicy freshnessPolicy,
         Long cadenceSeconds,
         IncidentMode incidentMode,
         List<Series> series,
-        List<String> columns,
+        List<MatrixColumn> columns,
         boolean independentMetersConfirmed,
         String sourceId,
         java.util.Map<UUID, String> vehicleSources
@@ -133,11 +129,11 @@ public final class QueryTypes {
             Compare compare,
             int rows,
             int offset,
-            FreshnessPolicy freshnessPolicy,
+            DashboardFreshnessPolicy freshnessPolicy,
             Long cadenceSeconds,
             IncidentMode incidentMode,
             List<Series> series,
-            List<String> columns,
+            List<MatrixColumn> columns,
             boolean independentMetersConfirmed,
             String sourceId
         ) {
@@ -168,11 +164,11 @@ public final class QueryTypes {
             Compare compare,
             int rows,
             int offset,
-            FreshnessPolicy freshnessPolicy,
+            DashboardFreshnessPolicy freshnessPolicy,
             Long cadenceSeconds,
             IncidentMode incidentMode,
             List<Series> series,
-            List<String> columns,
+            List<MatrixColumn> columns,
             boolean independentMetersConfirmed
         ) {
             this(
@@ -201,11 +197,11 @@ public final class QueryTypes {
             Compare compare,
             int rows,
             int offset,
-            FreshnessPolicy freshnessPolicy,
+            DashboardFreshnessPolicy freshnessPolicy,
             Long cadenceSeconds,
             IncidentMode incidentMode,
             List<Series> series,
-            List<String> columns
+            List<MatrixColumn> columns
         ) {
             this(
                 metric,
@@ -239,7 +235,7 @@ public final class QueryTypes {
         boolean override,
         Instant compareFrom,
         Instant compareTo,
-        String comparisonBasis
+        ComparisonIntervalBasis comparisonBasis
     ) {}
 
     public record Comparison(Double difference, Double percent, String reason) {
@@ -268,7 +264,7 @@ public final class QueryTypes {
         String type,
         int typeVersion,
         String title,
-        String resultType,
+        WidgetEvidenceKind resultType,
         boolean supported,
         String dependency,
         List<Reducer> reducers,
@@ -276,7 +272,7 @@ public final class QueryTypes {
         int maxSeries,
         int maxDetailDevices,
         int maxRows,
-        String timeBasis,
+        ManifestTimeBasis timeBasis,
         SizeConstraints sizeConstraints
     ) {
         @com.fasterxml.jackson.annotation.JsonProperty("description")

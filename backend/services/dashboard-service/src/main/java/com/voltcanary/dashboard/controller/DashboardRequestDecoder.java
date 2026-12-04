@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.application.DefinitionValidation;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardIdentifiers;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -41,7 +42,11 @@ public class DashboardRequestDecoder {
             return null;
         }
         try {
-            if (value == null || !value.isTextual() || value.asText().length() != 36) {
+            if (
+                value == null ||
+                !value.isTextual() ||
+                value.asText().length() != DashboardIdentifiers.UUID_TEXT_LENGTH
+            ) {
                 throw new IllegalArgumentException();
             }
             return UUID.fromString(value.asText());

@@ -125,13 +125,13 @@ public final class VehicleMonitoringSkill {
             )
         );
         var manifest = new AssistantProtocol.Manifest(
-            "assistant-v2",
+            AssistantProtocol.VERSION,
             "skill.manifest",
             "vehicle-monitoring",
             "1",
             INTENT,
             "Change zones, speed limit or trip idle threshold for an existing vehicle in Vehicles, with shared manual/AI review and confirmation. No new vehicle/dashboard, GPS connection, rule activation or notifications.",
-            List.of("assistant-v2"),
+            List.of(AssistantProtocol.VERSION),
             INTENT + ":input:1",
             INTENT + ":output:1",
             INTENT + ":command:1",

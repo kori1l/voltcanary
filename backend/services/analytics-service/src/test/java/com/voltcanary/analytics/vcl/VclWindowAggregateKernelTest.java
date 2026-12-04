@@ -11,6 +11,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclGraphOutputKind;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclType;
@@ -587,7 +589,7 @@ class VclWindowAggregateKernelTest {
         var spec = (ObjectNode) wire.path("spec");
         ((ObjectNode) spec.path("decimalPolicy")).put("scale", EXACT.scale());
         var source = java.util.stream.StreamSupport.stream(spec.path("nodes").spliterator(), false)
-            .filter(node -> node.path("method").asText().equals("read_stream"))
+            .filter(node -> VclGraphMethod.READ_STREAM.matches(node.path("method")))
             .findFirst()
             .orElseThrow()
             .deepCopy();
@@ -595,7 +597,7 @@ class VclWindowAggregateKernelTest {
             spec.path("nodes").spliterator(),
             false
         )
-            .filter(node -> node.path("method").asText().equals("emit_alert"))
+            .filter(node -> VclGraphMethod.EMIT_ALERT.matches(node.path("method")))
             .findFirst()
             .orElseThrow()
             .deepCopy();
@@ -658,19 +660,19 @@ class VclWindowAggregateKernelTest {
               : type;
         var node = new VclCompilation.Node(
             "aggregate",
-            "window_aggregate",
+            VclGraphMethod.WINDOW_AGGREGATE,
             Map.of("events", "source"),
             config,
-            "MEASURE",
+            VclGraphOutputKind.MEASURE,
             Map.of("result", output),
             null
         );
         var source = new VclCompilation.Node(
             "source",
-            "read_stream",
+            VclGraphMethod.READ_STREAM,
             Map.of(),
             JSON.createObjectNode(),
-            "EVENT",
+            VclGraphOutputKind.EVENT,
             type == null ? Map.of() : Map.of("value", type),
             null
         );

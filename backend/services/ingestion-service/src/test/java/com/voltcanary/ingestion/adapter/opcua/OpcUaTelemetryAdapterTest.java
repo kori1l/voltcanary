@@ -3,6 +3,7 @@ package com.voltcanary.ingestion.adapter.opcua;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.adapter.api.AdapterType;
 import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
@@ -164,7 +165,7 @@ class OpcUaTelemetryAdapterTest {
             AdapterType.GENERIC_OPC_UA,
             ProtocolType.OPC_UA,
             TransportType.TCP,
-            "ACTIVE",
+            SourceStatus.ACTIVE,
             "v1",
             "v1",
             mapping,

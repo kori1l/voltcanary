@@ -6,7 +6,7 @@ import java.util.UUID;
 public record MaintenanceWindowChangedEvent(
     UUID eventId,
     String eventVersion,
-    String eventType,
+    MaintenanceWindowEventType eventType,
     UUID maintenanceWindowId,
     UUID accountId,
     UUID deviceId,
@@ -27,7 +27,7 @@ public record MaintenanceWindowChangedEvent(
 ) {
     public MaintenanceWindowChangedEvent(
         UUID eventId,
-        String eventType,
+        MaintenanceWindowEventType eventType,
         UUID maintenanceWindowId,
         UUID accountId,
         UUID deviceId,

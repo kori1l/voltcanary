@@ -11,7 +11,7 @@ public interface IntentPlanStore {
         IntentPlans.State seed,
         UUID requestId,
         long expectedRevision,
-        String requestKind,
+        OrchestrationRequestKind requestKind,
         String requestJson,
         String rawMessage,
         boolean interrupt
@@ -39,7 +39,7 @@ public interface IntentPlanStore {
         IntentPlans.State seed,
         UUID requestId,
         long expectedRevision,
-        String requestKind,
+        OrchestrationRequestKind requestKind,
         String requestJson,
         String rawMessage,
         boolean interrupt,

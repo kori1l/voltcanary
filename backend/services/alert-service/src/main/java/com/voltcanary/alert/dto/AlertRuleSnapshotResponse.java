@@ -1,18 +1,21 @@
 package com.voltcanary.alert.dto;
 
+import com.voltcanary.common.events.alert.AlertRuleConditionType;
+import com.voltcanary.common.events.alert.AlertRuleType;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import java.math.BigDecimal;
 import java.util.UUID;
 
 public record AlertRuleSnapshotResponse(
     UUID id,
-    String ruleType,
+    AlertRuleType ruleType,
     boolean enabled,
     String metric,
-    String conditionType,
+    AlertRuleConditionType conditionType,
     BigDecimal threshold,
     BigDecimal baselineMultiplier,
     Integer minPoints,
-    String severity,
+    AlertSeverity severity,
     Integer cooldownSeconds,
     Integer deduplicationWindowSeconds,
     int version,
@@ -21,14 +24,14 @@ public record AlertRuleSnapshotResponse(
 ) {
     public AlertRuleSnapshotResponse(
         UUID id,
-        String ruleType,
+        AlertRuleType ruleType,
         boolean enabled,
         String metric,
-        String conditionType,
+        AlertRuleConditionType conditionType,
         BigDecimal threshold,
         BigDecimal baselineMultiplier,
         Integer minPoints,
-        String severity,
+        AlertSeverity severity,
         Integer cooldownSeconds,
         Integer deduplicationWindowSeconds,
         int version

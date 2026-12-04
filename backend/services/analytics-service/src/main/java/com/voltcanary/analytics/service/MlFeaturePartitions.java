@@ -15,6 +15,13 @@ import java.util.function.Function;
 /** Stable partitions of observations, keeping devices/timestamps together as requested. */
 public final class MlFeaturePartitions {
 
+    private static final double DEFAULT_TRAIN_RATIO = 0.7;
+    private static final double DEFAULT_HOLDOUT_RATIO = 0.15;
+    private static final long DEFAULT_SPLIT_SEED = 42;
+    private static final double SPLIT_SUM_TOLERANCE = 0.000001;
+    private static final int UNUSED_HASH_BITS = 11;
+    private static final double HASH_UNIT_INTERVAL_SCALE = 0x1.0p-53;
+
     private MlFeaturePartitions() {}
 
     public static <T> Map<UUID, String> assign(
@@ -24,23 +31,23 @@ public final class MlFeaturePartitions {
         Function<T, Instant> timestamp,
         Function<T, String> device
     ) {
-        double train = 0.7,
-            validation = 0.15;
-        long seed = 42;
+        double train = DEFAULT_TRAIN_RATIO,
+            validation = DEFAULT_HOLDOUT_RATIO;
+        long seed = DEFAULT_SPLIT_SEED;
         try {
             if (dataset.getSplitConfigJson() != null && !dataset.getSplitConfigJson().isBlank()) {
                 var config = new ObjectMapper().readTree(dataset.getSplitConfigJson());
-                train = config.path("train").asDouble(0.7);
-                validation = config.path("validation").asDouble(0.15);
-                double test = config.path("test").asDouble(0.15);
+                train = config.path("train").asDouble(DEFAULT_TRAIN_RATIO);
+                validation = config.path("validation").asDouble(DEFAULT_HOLDOUT_RATIO);
+                double test = config.path("test").asDouble(DEFAULT_HOLDOUT_RATIO);
                 if (
                     !Double.isFinite(train + validation + test) ||
                     train <= 0 ||
                     validation < 0 ||
                     test < 0 ||
-                    Math.abs(train + validation + test - 1) > 0.000001
+                    Math.abs(train + validation + test - 1) > SPLIT_SUM_TOLERANCE
                 ) throw new IllegalArgumentException("Invalid dataset split weights");
-                seed = config.path("seed").asLong(42);
+                seed = config.path("seed").asLong(DEFAULT_SPLIT_SEED);
             }
         } catch (java.io.IOException invalid) {
             throw new IllegalArgumentException("Invalid dataset split configuration", invalid);
@@ -73,8 +80,8 @@ public final class MlFeaturePartitions {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(
                 key.getBytes(StandardCharsets.UTF_8)
             );
-            long value = java.nio.ByteBuffer.wrap(digest).getLong() >>> 11;
-            return value * 0x1.0p-53;
+            long value = java.nio.ByteBuffer.wrap(digest).getLong() >>> UNUSED_HASH_BITS;
+            return value * HASH_UNIT_INTERVAL_SCALE;
         } catch (java.security.NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }

@@ -5,6 +5,7 @@ import com.voltcanary.telemetry.adapter.VariableSourceAccess;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
 import com.voltcanary.telemetry.variable.VariableSeriesQueries;
 import com.voltcanary.telemetry.variable.domain.VariableEvaluator;
+import com.voltcanary.telemetry.variable.domain.VariableSeriesReducer;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 public class VariableTelemetryController {
+
+    private static final long UNBUCKETED_SECONDS = 0L;
+
+    private static final String DEFAULT_REDUCER = "AVG";
+
+    private static final int DEFAULT_READING_LIMIT = 1_000;
 
     public record Preview(
         UUID deviceId,
@@ -93,10 +100,16 @@ public class VariableTelemetryController {
         @RequestParam("from") Instant from,
         @RequestParam("to") Instant to,
         @RequestParam(value = "metric", required = false) String metric,
-        @RequestParam(value = "limit", defaultValue = "1000") int limit,
+        @RequestParam(value = "limit", defaultValue = "" + DEFAULT_READING_LIMIT) int limit,
         @RequestParam(value = "cursor", required = false) Instant cursor,
-        @RequestParam(value = "bucketSeconds", defaultValue = "0") long bucketSeconds,
-        @RequestParam(value = "reducer", defaultValue = "AVG") String reducer
+        @RequestParam(
+            value = "bucketSeconds",
+            defaultValue = "" + UNBUCKETED_SECONDS
+        ) long bucketSeconds,
+        @RequestParam(
+            value = "reducer",
+            defaultValue = DEFAULT_REDUCER
+        ) VariableSeriesReducer reducer
     ) {
         if (metric != null) throw new IllegalArgumentException(
             "Choose metric or variableId, not both"
@@ -116,7 +129,7 @@ public class VariableTelemetryController {
     }
 
     @GetMapping("/telemetry/devices/{deviceId}/variables/evaluations")
-    public List<Map<String, Object>> outcomes(
+    public List<VariableSeriesQueries.LineageOutcome> outcomes(
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID device,
         @RequestParam("sourceId") UUID source

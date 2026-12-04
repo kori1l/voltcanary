@@ -1,3 +1,4 @@
+import { DashboardMetadataStatus } from "../../../dashboards/dashboardsApi";
 import { useTranslation } from "react-i18next";
 import "../dashboard.css";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -9,6 +10,7 @@ import { Link, useLocation } from "react-router-dom";
 import { listDashboards, type DashboardMetadata } from "../../../dashboards/dashboardsApi";
 import { listTeamDashboards } from "../model/dashboardSharingApi";
 import { useDashboardMenu } from "../model/dashboardMenuPreferences";
+
 export function DashboardNavigation({ actorId }: { actorId?: string }) {
   const { t } = useTranslation();
   const revision = useSyncExternalStore(subscribeDashboardCatalog, dashboardCatalogRevision),
@@ -23,7 +25,11 @@ export function DashboardNavigation({ actorId }: { actorId?: string }) {
         const all: DashboardMetadata[] = [];
         let cursor: string | undefined;
         do {
-          const page = await listDashboards("ACTIVE", cursor, controller.signal);
+          const page = await listDashboards(
+            DashboardMetadataStatus.ACTIVE,
+            cursor,
+            controller.signal,
+          );
           all.push(...page.items);
           cursor = page.hasNext ? (page.nextCursor ?? undefined) : undefined;
         } while (cursor && !controller.signal.aborted);
@@ -43,7 +49,9 @@ export function DashboardNavigation({ actorId }: { actorId?: string }) {
     return () => controller.abort();
   }, [location.pathname, revision, actorId]);
   const visible = items
-    .filter((item) => item.status === "ACTIVE" && !menu.hidden.includes(item.id))
+    .filter(
+      (item) => item.status === DashboardMetadataStatus.ACTIVE && !menu.hidden.includes(item.id),
+    )
     .sort((a, b) => a.name.localeCompare(b.name));
   return menu.collapsed ? null : (
     <nav

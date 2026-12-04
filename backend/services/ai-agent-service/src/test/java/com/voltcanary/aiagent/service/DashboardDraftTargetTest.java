@@ -7,9 +7,12 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -48,13 +51,13 @@ class DashboardDraftTargetTest {
             Instant.now()
         );
         when(base.plan()).thenReturn(plan);
-        when(base.status()).thenReturn("SUCCESS");
+        when(base.status()).thenReturn(ReviewedPlanStatus.SUCCESS);
         when(reviews.actionResults(plan)).thenReturn(
             List.of(
                 new ActionExecutionResponse(
                     action.id(),
                     "CREATE_DASHBOARD",
-                    "SUCCESS",
+                    ActionExecutionStatus.SUCCESS,
                     Map.of("dashboardId", id),
                     null
                 )
@@ -98,7 +101,7 @@ class DashboardDraftTargetTest {
         );
         assertEquals("DASHBOARD_BASE_CHANGED_REVIEW_CURRENT_DRAFT", changed.getMessage());
         server.verify();
-        when(base.status()).thenReturn("READY");
+        when(base.status()).thenReturn(ReviewedPlanStatus.READY);
         assertThrows(com.voltcanary.aiagent.orchestration.plan.IntentPlans.Rejected.class, () ->
             target.load(base, "Bearer current")
         );

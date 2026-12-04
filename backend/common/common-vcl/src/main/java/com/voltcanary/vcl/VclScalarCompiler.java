@@ -50,7 +50,7 @@ public final class VclScalarCompiler {
             });
         // The complete tree is checked once before constructing any executable IR.
         var types = new VclExpressionTypes(registry, units, resolve);
-        types.infer(expression, fields, "", 1);
+        types.infer(expression, fields, "");
         var root = node(expression, types);
         var usedFields = new LinkedHashMap<UUID, VclType>();
         collectFields(root, usedFields);
@@ -69,26 +69,29 @@ public final class VclScalarCompiler {
 
     private VclScalarProgram.Node node(JsonNode expression, VclExpressionTypes types) {
         var type = types.inferredType(expression);
-        return switch (expression.path("op").asText()) {
-            case "CONST" -> new VclScalarProgram.Node(
-                "CONST",
+        return switch (VclExpressionOperation.fromWire(expression.path("op").textValue())) {
+            case CONST -> new VclScalarProgram.Node(
+                VclExpressionOperation.CONST,
+                null,
                 type,
                 null,
                 expression.path("literal"),
                 List.of()
             );
-            case "FIELD" -> new VclScalarProgram.Node(
-                "FIELD",
+            case FIELD -> new VclScalarProgram.Node(
+                VclExpressionOperation.FIELD,
+                null,
                 type,
                 UUID.fromString(expression.path("fieldId").asText()),
                 null,
                 List.of()
             );
-            default -> {
+            case CALL -> {
                 var arguments = new ArrayList<VclScalarProgram.Node>();
                 for (var argument : expression.path("args")) arguments.add(node(argument, types));
                 yield new VclScalarProgram.Node(
-                    expression.path("method").asText(),
+                    VclExpressionOperation.CALL,
+                    VclScalarMethod.parse(expression.path("method"), ""),
                     type,
                     null,
                     null,

@@ -20,6 +20,7 @@ import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.model.PlanningQuestion;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +33,11 @@ class TaskMemoryPlanningTest {
     @Test
     void repairsDeviceContractOnceWithSameModelAndPreservedFacts() throws Exception {
         for (boolean repaired : List.of(true, false)) {
-            var user = new AuthenticatedUser(UUID.randomUUID(), "device@example.test", "USER");
+            var user = new AuthenticatedUser(
+                UUID.randomUUID(),
+                "device@example.test",
+                UserRole.USER
+            );
             var provider = new AiModelProvider();
             provider.setId(UUID.randomUUID());
             provider.setName("Test");
@@ -124,7 +129,7 @@ class TaskMemoryPlanningTest {
 
     @Test
     void repairsQuestionAboutKnownValuesBeforeReturningToUser() throws Exception {
-        var user = new AuthenticatedUser(UUID.randomUUID(), "memory@example.test", "USER");
+        var user = new AuthenticatedUser(UUID.randomUUID(), "memory@example.test", UserRole.USER);
         var provider = new AiModelProvider();
         provider.setId(UUID.randomUUID());
         provider.setName("Test");
@@ -203,7 +208,7 @@ class TaskMemoryPlanningTest {
 
     @Test
     void repairsUnsupportedWidgetParametersWithSameModelBeforeShowingReview() throws Exception {
-        var user = new AuthenticatedUser(UUID.randomUUID(), "widgets@example.test", "USER");
+        var user = new AuthenticatedUser(UUID.randomUUID(), "widgets@example.test", UserRole.USER);
         var provider = new AiModelProvider();
         provider.setId(UUID.randomUUID());
         provider.setName("Test");
@@ -298,7 +303,7 @@ class TaskMemoryPlanningTest {
 
     @Test
     void refinementUsesLatestAnswerAndKeepsEditsThroughTheRealSanitizer() throws Exception {
-        var user = new AuthenticatedUser(UUID.randomUUID(), "widgets@example.test", "USER");
+        var user = new AuthenticatedUser(UUID.randomUUID(), "widgets@example.test", UserRole.USER);
         var provider = new AiModelProvider();
         provider.setId(UUID.randomUUID());
         provider.setName("Test");

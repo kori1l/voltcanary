@@ -155,7 +155,10 @@ public class TelegramNotificationProviderAdapter implements NotificationProvider
     }
 
     private boolean isRetryable(HttpStatusCode statusCode) {
-        return statusCode.value() == 429 || statusCode.is5xxServerError();
+        return (
+            statusCode.value() == org.springframework.http.HttpStatus.TOO_MANY_REQUESTS.value() ||
+            statusCode.is5xxServerError()
+        );
     }
 
     private String providerMessageId(String body) {

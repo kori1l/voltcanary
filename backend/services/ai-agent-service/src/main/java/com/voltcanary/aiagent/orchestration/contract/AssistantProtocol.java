@@ -10,6 +10,11 @@ import java.util.List;
 /** Typed wire shapes of the canonical assistant-v2 schema. Use ProtocolValidator before binding. */
 public final class AssistantProtocol {
 
+    public static final String VERSION = "assistant-v2";
+    public static final String PROPOSAL_TOOL_NAME = "assistant_proposal";
+    public static final int MAX_PLAN_STEPS = 8;
+    public static final int MAX_PLAN_GOALS = 32;
+
     private AssistantProtocol() {}
 
     public record Fact(
@@ -28,19 +33,31 @@ public final class AssistantProtocol {
         String goalId,
         String sourceMessageId,
         String text,
-        String disposition,
+        GoalDisposition disposition,
         String supersededByMessageId
     ) {}
 
-    public record BindingLiteral(String kind, JsonNode value) implements Binding {}
+    public record BindingLiteral(BindingKind kind, JsonNode value) implements Binding {
+        public BindingLiteral {
+            java.util.Objects.requireNonNull(kind).require(BindingKind.LITERAL);
+        }
+    }
 
-    public record BindingFactRef(String kind, String factId) implements Binding {}
+    public record BindingFactRef(BindingKind kind, String factId) implements Binding {
+        public BindingFactRef {
+            java.util.Objects.requireNonNull(kind).require(BindingKind.FACT_REF);
+        }
+    }
 
     public record BindingStepOutput(
-        String kind,
+        BindingKind kind,
         String stepId,
         String outputKey
-    ) implements Binding {}
+    ) implements Binding {
+        public BindingStepOutput {
+            java.util.Objects.requireNonNull(kind).require(BindingKind.STEP_OUTPUT);
+        }
+    }
 
     public record Input(String field, Binding binding) {}
 
@@ -75,7 +92,7 @@ public final class AssistantProtocol {
         String cursor
     ) {}
 
-    public record ContextSize(Long utf8Bytes, Long inputTokens, String estimate) {}
+    public record ContextSize(Long utf8Bytes, Long inputTokens, RequestSizePrecision estimate) {}
 
     public record Context(
         String version,
@@ -108,7 +125,7 @@ public final class AssistantProtocol {
     public record PlanSummaryStepsItem(
         String stepId,
         String intentId,
-        String status,
+        StepStatus status,
         String receiptId,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<String> dependsOn,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<String> goalIds
@@ -116,7 +133,7 @@ public final class AssistantProtocol {
         public PlanSummaryStepsItem(
             String stepId,
             String intentId,
-            String status,
+            StepStatus status,
             String receiptId
         ) {
             this(stepId, intentId, status, receiptId, null, null);
@@ -130,7 +147,7 @@ public final class AssistantProtocol {
         List<Goal> goals
     ) {}
 
-    public record RoutingPreference(String mode, String policyId, String modelConfigId) {}
+    public record RoutingPreference(ModelRoutingMode mode, String policyId, String modelConfigId) {}
 
     public record TurnSubmitSelectionItem(String field, String ref) {}
 
@@ -188,7 +205,7 @@ public final class AssistantProtocol {
     public record PlannerResponse(
         String version,
         String kind,
-        String decision,
+        PlannerDecision decision,
         String explanation,
         String targetStepId,
         List<String> supersedesStepIds,
@@ -359,7 +376,7 @@ public final class AssistantProtocol {
         List<String> dependsOn,
         List<Input> inputs,
         List<String> goalIds,
-        String status,
+        StepStatus status,
         String reviewId,
         String receiptId,
         Diagnostic diagnostic
@@ -371,7 +388,7 @@ public final class AssistantProtocol {
         String planId,
         String conversationId,
         Long revision,
-        String status,
+        PlanStatus status,
         List<StepState> steps,
         List<Fact> facts,
         List<Goal> goals,
@@ -399,14 +416,14 @@ public final class AssistantProtocol {
         Long contextWindow,
         Long maxInputTokens,
         Long maxOutputTokens,
-        String outputMode,
+        ModelOutputMode outputMode,
         String priceSnapshotId
     ) {}
 
     public record RoutingPolicyProfilesItem(
         String profileId,
         List<String> intentIds,
-        List<String> phases,
+        List<ModelCallPhase> phases,
         List<Candidate> candidates,
         Boolean allowEscalation
     ) {}
@@ -416,12 +433,12 @@ public final class AssistantProtocol {
         String kind,
         String policyId,
         String policyVersion,
-        String mode,
+        ModelRoutingMode mode,
         String pinnedModelConfigId,
         List<RoutingPolicyProfilesItem> profiles,
         Limits turnLimits,
         Limits planLimits,
-        String unknownPriceBehavior,
+        UnknownPriceBehavior unknownPriceBehavior,
         Long unknownCostUpperBoundMicros,
         BigDecimal successCostRatioAtMost,
         String referenceProfileId
@@ -437,7 +454,7 @@ public final class AssistantProtocol {
 
     public record BudgetStateAttemptsItem(
         String callId,
-        String phase,
+        ModelCallPhase phase,
         String stepId,
         String providerId,
         String modelConfigId,
@@ -446,7 +463,7 @@ public final class AssistantProtocol {
         Long estimatedInputTokens,
         Long reservedOutputTokens,
         Long reservedCostMicros,
-        String status,
+        ModelAttemptStatus status,
         Usage usage
     ) {}
 
@@ -461,7 +478,7 @@ public final class AssistantProtocol {
         Long callsStarted,
         Long reservedCostMicros,
         Long actualCostMicros,
-        String status,
+        BudgetStatus status,
         List<BudgetStateAttemptsItem> attempts
     ) {}
 
@@ -481,7 +498,7 @@ public final class AssistantProtocol {
         String kind,
         String requestId,
         Long expectedRevision,
-        String action,
+        ControlAction action,
         String stepId
     ) {}
 
@@ -589,7 +606,9 @@ public final class AssistantProtocol {
         @JsonSubTypes.Type(value = BindingFactRef.class, name = "fact_ref"),
         @JsonSubTypes.Type(value = BindingStepOutput.class, name = "step_output"),
     })
-    public sealed interface Binding permits BindingLiteral, BindingFactRef, BindingStepOutput {}
+    public sealed interface Binding permits BindingLiteral, BindingFactRef, BindingStepOutput {
+        BindingKind kind();
+    }
 
     @JsonTypeInfo(
         use = JsonTypeInfo.Id.NAME,

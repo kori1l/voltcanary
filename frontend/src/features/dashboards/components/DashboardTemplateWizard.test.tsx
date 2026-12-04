@@ -7,6 +7,7 @@ import { listDevices } from "../../../devices/devicesApi";
 import { getTelemetryMetrics } from "../../../telemetry/telemetryApi";
 import { listDashboardTemplates, type DashboardTemplate } from "../model/dashboardTemplates";
 import { DashboardTemplateWizard } from "./DashboardTemplateWizard";
+
 vi.mock("../model/dashboardTemplates", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../model/dashboardTemplates")>()),
   listDashboardTemplates: vi.fn(),
@@ -15,9 +16,14 @@ vi.mock("../../../dashboards/dashboardsApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../dashboards/dashboardsApi")>()),
   createDashboard: vi.fn(),
 }));
-vi.mock("../../../devices/devicesApi", () => ({
-  listDevices: vi.fn(),
-  listLocations: async () => [],
+vi.mock("../../../devices/devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("../../../devices/devicesApi")>(
+    "../../../devices/devicesApi",
+  )),
+  ...{
+    listDevices: vi.fn(),
+    listLocations: async () => [],
+  },
 }));
 vi.mock("../../../telemetry/telemetryApi", () => ({ getTelemetryMetrics: vi.fn() }));
 const template: DashboardTemplate = {

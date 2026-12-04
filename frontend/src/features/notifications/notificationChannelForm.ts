@@ -1,7 +1,13 @@
 import { t } from "../../i18n";
 import { NotificationChannelRequest } from "../../alerts/alertsApi";
 
-export type NotificationChannelType = "WEBHOOK" | "EMAIL" | "TELEGRAM";
+export const NotificationChannelType = {
+  WEBHOOK: "WEBHOOK",
+  EMAIL: "EMAIL",
+  TELEGRAM: "TELEGRAM",
+} as const;
+export type NotificationChannelType =
+  (typeof NotificationChannelType)[keyof typeof NotificationChannelType];
 
 export interface NotificationChannelDraft {
   name: string;
@@ -43,12 +49,12 @@ export function createNotificationChannelRequestFromDraft(
 
 function providerConfig(draft: NotificationChannelDraft): Record<string, unknown> {
   switch (draft.channelType) {
-    case "WEBHOOK":
+    case NotificationChannelType.WEBHOOK:
       if (!draft.webhookUrl.trim()) {
         throw new Error(t("features.webhookUrlIsRequired"));
       }
       return { url: draft.webhookUrl.trim() };
-    case "EMAIL": {
+    case NotificationChannelType.EMAIL: {
       const recipients = listValue(draft.emailRecipients);
       if (recipients.length === 0) {
         throw new Error(t("features.atLeastOneEmailRecipientIsRequired"));
@@ -61,7 +67,7 @@ function providerConfig(draft: NotificationChannelDraft): Record<string, unknown
         subjectPrefix: draft.emailSubjectPrefix.trim(),
       });
     }
-    case "TELEGRAM":
+    case NotificationChannelType.TELEGRAM:
       if (!draft.telegramChatId.trim()) {
         throw new Error(t("features.telegramChatIdIsRequired"));
       }

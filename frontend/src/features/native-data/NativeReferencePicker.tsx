@@ -1,3 +1,4 @@
+import { QueryCompleteness } from "./nativeQueryContract";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { nativeDataApi, type Dataset, type Page, type Row } from "./nativeDataApi";
@@ -78,7 +79,7 @@ export function NativeReferencePicker({
           ) : (
             <p>{t("features.noRecordsOnThisPage")}</p>
           )}
-          {candidates.page.completeness === "UNKNOWN" ? (
+          {candidates.page.completeness === QueryCompleteness.UNKNOWN ? (
             <p role="status">{t("features.theLinkedTableChangedWhilePagingReloadToRefreshThe")}</p>
           ) : candidates.page.nextCursor ? (
             <button
@@ -92,7 +93,7 @@ export function NativeReferencePicker({
         </>
       ) : null}
       <div className="action-row">
-        {error || request.cursor || candidates?.page.completeness === "UNKNOWN" ? (
+        {error || request.cursor || candidates?.page.completeness === QueryCompleteness.UNKNOWN ? (
           <button type="button" className="ghost-button" onClick={() => browse(null)}>
             {t("features.reloadLinkedRecords")}
           </button>

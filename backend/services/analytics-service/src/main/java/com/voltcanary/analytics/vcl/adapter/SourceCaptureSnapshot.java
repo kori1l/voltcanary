@@ -1,11 +1,13 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCaptureCoverageReason;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
 import com.voltcanary.vcl.VclSourceCoverage;
+import com.voltcanary.vcl.VclSourceCoverageStatus;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -228,7 +230,7 @@ public final class SourceCaptureSnapshot implements VclMetadata {
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         }
         var latest = current();
-        if (!"COVERED".equals(result.coverage())) return result;
+        if (result.coverage() != VclSourceCoverageStatus.COVERED) return result;
         if (!capture.inputGeneration().equals(result.inputGeneration())) throw new VclException(
             "CAPTURE_GENERATION_CHANGED",
             ""
@@ -244,8 +246,8 @@ public final class SourceCaptureSnapshot implements VclMetadata {
                 proof,
                 null,
                 result.snapshotId(),
-                "UNKNOWN",
-                "PROOF_OUTSIDE_CAPTURED_CUT",
+                VclSourceCoverageStatus.UNKNOWN,
+                VclCaptureCoverageReason.PROOF_OUTSIDE_CAPTURED_CUT,
                 null,
                 null
             );

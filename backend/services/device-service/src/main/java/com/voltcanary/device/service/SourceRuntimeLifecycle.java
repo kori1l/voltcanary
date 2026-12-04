@@ -1,5 +1,7 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
 import com.voltcanary.device.repository.DataSourceRepository;
@@ -17,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class SourceRuntimeLifecycle {
+
     private final DeviceRepository devices;
     private final DataSourceRepository sources;
     private final SourceRuntimeConfigEventPublisher events;
@@ -24,29 +27,52 @@ public class SourceRuntimeLifecycle {
 
     @Transactional(propagation = Propagation.REQUIRED)
     public void repairAccount(UUID accountId) {
-        accounts.lockById(accountId).ifPresent(account -> repairInactive(accountId, account.getStatus()));
+        accounts
+            .lockById(accountId)
+            .ifPresent(account -> repairInactive(accountId, account.getStatus()));
     }
 
     public void accountChanged(UUID accountId) {
-        refresh(accountId, devices.lockForLifecycleByAccount(accountId)
-            .stream().map(Device::getId).toList(), false);
+        refresh(
+            accountId,
+            devices.lockForLifecycleByAccount(accountId).stream().map(Device::getId).toList(),
+            false
+        );
     }
 
     public void deviceChanged(Device device) {
         refresh(device.getAccountId(), List.of(device.getId()), false);
     }
 
-    public void repairInactive(UUID accountId, com.voltcanary.device.domain.AccountStatus accountStatus) {
-        refresh(accountId, devices.lockForLifecycleByAccount(accountId).stream()
-            .filter(device -> accountStatus != com.voltcanary.device.domain.AccountStatus.ACTIVE ||
-                device.getStatus() != com.voltcanary.device.domain.DeviceStatus.ACTIVE)
-            .map(Device::getId).toList(), true);
+    public void repairInactive(
+        UUID accountId,
+        com.voltcanary.common.events.identity.AccountStatus accountStatus
+    ) {
+        refresh(
+            accountId,
+            devices
+                .lockForLifecycleByAccount(accountId)
+                .stream()
+                .filter(
+                    device ->
+                        accountStatus !=
+                            com.voltcanary.common.events.identity.AccountStatus.ACTIVE ||
+                        device.getStatus() !=
+                            com.voltcanary.common.events.device.DeviceStatus.ACTIVE
+                )
+                .map(Device::getId)
+                .toList(),
+            true
+        );
     }
 
     private void refresh(UUID accountId, List<UUID> deviceIds, boolean repairOnly) {
         if (deviceIds.isEmpty()) return;
-        var changed = sources.lockForRuntimeByDeviceIds(deviceIds).stream()
-            .filter(source -> !repairOnly || events.requiresRuntimeRepair(accountId, source)).toList();
+        var changed = sources
+            .lockForRuntimeByDeviceIds(deviceIds)
+            .stream()
+            .filter(source -> !repairOnly || events.requiresRuntimeRepair(accountId, source))
+            .toList();
         changed.forEach(source -> source.advanceRuntimeVersion(Instant.now()));
         sources.saveAllAndFlush(changed);
         changed.forEach(source -> events.publish(accountId, source));

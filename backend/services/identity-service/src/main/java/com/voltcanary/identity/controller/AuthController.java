@@ -28,6 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AuthController {
 
+    private static final int FIRST_PROXY_SPLIT_LIMIT = 2;
+
     private final AuthService authService;
 
     @PostMapping("/register")
@@ -107,7 +109,7 @@ public class AuthController {
     private String clientIp(HttpServletRequest request) {
         String forwardedFor = request.getHeader("X-Forwarded-For");
         if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",", 2)[0].trim();
+            return forwardedFor.split(",", FIRST_PROXY_SPLIT_LIMIT)[0].trim();
         }
 
         String realIp = request.getHeader("X-Real-IP");

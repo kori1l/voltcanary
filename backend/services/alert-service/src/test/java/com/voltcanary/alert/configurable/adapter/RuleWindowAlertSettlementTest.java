@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.nio.charset.StandardCharsets;
@@ -47,7 +48,7 @@ class RuleWindowAlertSettlementTest {
             parsed.uuid("epoch"),
             parsed.uuid("grant"),
             proposalId,
-            "WINDOW_ALERT_SETTLEMENT",
+            VclWorkerOperation.WINDOW_ALERT_SETTLEMENT,
             "a".repeat(64)
         );
         UUID reservation = UUID.randomUUID(),
@@ -402,7 +403,7 @@ class RuleWindowAlertSettlementTest {
                 worker.rule(),
                 "source-native-fields-grant-1",
                 "1",
-                "ACTIVE",
+                com.voltcanary.alert.configurable.domain.AutomationGrantStatus.ACTIVE,
                 expiry,
                 grantDigest,
                 grantDefinition,
@@ -420,7 +421,7 @@ class RuleWindowAlertSettlementTest {
                 grantDigest,
                 "private-reference-evidence-1",
                 1,
-                "ACTIVE",
+                com.voltcanary.alert.configurable.domain.EvidencePolicyStatus.ACTIVE,
                 true,
                 expiry,
                 policyDigest,

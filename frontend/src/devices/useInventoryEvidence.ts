@@ -1,3 +1,4 @@
+import { HttpStatus } from "../api/httpStatus";
 import { getDeviceRisk } from "../analytics/analyticsApi";
 import { getLatestTelemetry } from "../telemetry/telemetryApi";
 import { useEntityResources } from "../components/useEntityResources";
@@ -41,7 +42,7 @@ export function useInventoryEvidence(scope: string) {
           try {
             return await getDeviceRisk(id, current);
           } catch (error) {
-            if (error instanceof ApiError && error.status === 404) {
+            if (error instanceof ApiError && error.status === HttpStatus.NOT_FOUND) {
               absent = true;
               return null;
             }

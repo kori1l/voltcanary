@@ -1,14 +1,15 @@
 package com.voltcanary.aiagent.security;
 
+import com.voltcanary.common.security.UserRole;
 import java.util.UUID;
 
 public record AuthenticatedUser(
     UUID userId,
     String email,
-    String role,
+    UserRole role,
     java.time.Instant expiresAt
 ) {
-    public AuthenticatedUser(UUID userId, String email, String role) {
+    public AuthenticatedUser(UUID userId, String email, UserRole role) {
         this(userId, email, role, null);
     }
 
@@ -21,6 +22,6 @@ public record AuthenticatedUser(
     }
 
     public boolean isAdmin() {
-        return role != null && role.equalsIgnoreCase("ADMIN");
+        return role == UserRole.ADMIN;
     }
 }

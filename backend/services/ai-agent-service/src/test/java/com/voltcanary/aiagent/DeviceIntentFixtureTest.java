@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.llm.*;
 import com.voltcanary.aiagent.model.*;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.*;
@@ -21,14 +23,18 @@ class DeviceIntentFixtureTest {
             getClass().getResourceAsStream("/evaluation/device-intent-ru-v1.json")
         );
         assertThat(fixture.path("cases").size()).isEqualTo(40);
-        var actor = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.invalid", "USER");
+        var actor = new AuthenticatedUser(
+            UUID.randomUUID(),
+            "fixture@example.invalid",
+            UserRole.USER
+        );
         var prepared = new AuthorizedPlanningContext.Prepared(
             new AuthorizedPlanningContext.Scope(actor.userId(), UUID.randomUUID()),
             Map.of(),
             List.of(
                 new AuthorizedPlanningContext.ResourceRef(
                     "type-ref",
-                    "type",
+                    PlanningResourceKind.TYPE,
                     "FRIDGE",
                     Map.of(
                         "displayName",

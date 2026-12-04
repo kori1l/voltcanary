@@ -8,10 +8,14 @@ import static org.mockito.Mockito.*;
 import com.voltcanary.aiagent.audit.AuditLogger;
 import com.voltcanary.aiagent.dto.*;
 import com.voltcanary.aiagent.model.*;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
 import com.voltcanary.aiagent.trace.AssistantTrace;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.*;
@@ -21,7 +25,11 @@ class CreationReconciliationTest {
 
     @Test
     void requiredTraceStartBlocksDispatchAndOutcomeCaptureFailureDoesNotRepeatIt() {
-        var actor = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.invalid", "USER");
+        var actor = new AuthenticatedUser(
+            UUID.randomUUID(),
+            "fixture@example.invalid",
+            UserRole.USER
+        );
         var scope = new AuthorizedPlanningContext.Scope(actor.userId(), UUID.randomUUID());
         var action = new AgentAction(
             UUID.randomUUID(),
@@ -47,7 +55,7 @@ class CreationReconciliationTest {
             1,
             "digest",
             Instant.now().plusSeconds(3600),
-            "READY",
+            ReviewedPlanStatus.READY,
             null,
             List.of()
         );
@@ -110,7 +118,7 @@ class CreationReconciliationTest {
         var receipt = new ActionExecutionResponse(
             action.id(),
             "CREATE_DEVICE",
-            "SUCCESS",
+            ActionExecutionStatus.SUCCESS,
             Map.of("deviceId", UUID.randomUUID()),
             null
         );
@@ -126,7 +134,7 @@ class CreationReconciliationTest {
         try (var trace = AssistantTrace.open(outcomeRecorder, correlation)) {
             assertThat(
                 orchestrator.execute(actor, plan.id(), true, "Bearer current", 1, "digest").status()
-            ).isEqualTo("SUCCESS");
+            ).isEqualTo(ReviewedPlanStatus.SUCCESS);
         }
         verify(executor, times(1)).execute(
             eq(action),
@@ -139,13 +147,17 @@ class CreationReconciliationTest {
         verify(store).finish(
             eq(saved),
             eq(scope),
-            argThat(result -> result.status().equals("SUCCESS"))
+            argThat(result -> result.status() == ReviewedPlanStatus.SUCCESS)
         );
     }
 
     @Test
     void lostResponseUsesTheOriginalReviewedPayloadAndKeyAndNeverReplaysLegacyChains() {
-        var actor = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.invalid", "USER");
+        var actor = new AuthenticatedUser(
+            UUID.randomUUID(),
+            "fixture@example.invalid",
+            UserRole.USER
+        );
         var scope = new AuthorizedPlanningContext.Scope(actor.userId(), UUID.randomUUID());
         var action = new AgentAction(
             UUID.randomUUID(),
@@ -174,7 +186,7 @@ class CreationReconciliationTest {
             1,
             "digest",
             Instant.now().plusSeconds(3600),
-            "UNKNOWN",
+            ReviewedPlanStatus.UNKNOWN,
             null,
             List.of()
         );
@@ -198,7 +210,7 @@ class CreationReconciliationTest {
             new ActionExecutionResponse(
                 action.id(),
                 "CREATE_DEVICE",
-                "SUCCESS",
+                ActionExecutionStatus.SUCCESS,
                 Map.of("deviceId", "committed-device"),
                 null
             )
@@ -215,7 +227,7 @@ class CreationReconciliationTest {
         );
         assertThat(
             orchestrator.execute(actor, plan.id(), true, "Bearer current", 1, "digest").status()
-        ).isEqualTo("SUCCESS");
+        ).isEqualTo(ReviewedPlanStatus.SUCCESS);
         verify(executor).execute(
             eq(action),
             eq("Bearer current"),
@@ -227,7 +239,7 @@ class CreationReconciliationTest {
         verify(store).finish(
             eq(saved),
             eq(scope),
-            argThat(result -> result.status().equals("SUCCESS"))
+            argThat(result -> result.status() == ReviewedPlanStatus.SUCCESS)
         );
         assertThat(
             reconciliation.supports(

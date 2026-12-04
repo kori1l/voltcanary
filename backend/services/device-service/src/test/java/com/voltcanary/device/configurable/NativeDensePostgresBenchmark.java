@@ -16,6 +16,9 @@ import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.device.configurable.domain.NativeRowReview;
 import com.voltcanary.device.configurable.domain.NativeSchema;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclQueryCompleteness;
+import com.voltcanary.vcl.VclQueryConsistency;
+import com.voltcanary.vcl.VclQueryPageReason;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.lang.management.ManagementFactory;
@@ -549,7 +552,7 @@ class NativeDensePostgresBenchmark extends NativeRowsPostgresTest {
                 dataset.schema().digest(),
                 scope,
                 digest,
-                "LIVE",
+                VclQueryConsistency.LIVE,
                 null
             );
             connection.commit();
@@ -557,8 +560,8 @@ class NativeDensePostgresBenchmark extends NativeRowsPostgresTest {
                 rows,
                 cursor,
                 manifest,
-                more ? "PARTIAL" : "COMPLETE",
-                more ? "PAGE_LIMIT" : null
+                more ? VclQueryCompleteness.PARTIAL : VclQueryCompleteness.COMPLETE,
+                more ? VclQueryPageReason.PAGE_LIMIT : null
             );
         }
     }

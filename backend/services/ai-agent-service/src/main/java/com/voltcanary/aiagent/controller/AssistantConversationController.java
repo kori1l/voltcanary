@@ -23,6 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AssistantConversationController {
 
+    private static final long INITIAL_CURSOR = 0L;
+
+    private static final int DEFAULT_CONVERSATION_PAGE_SIZE = 30;
+    private static final int DEFAULT_MESSAGE_PAGE_SIZE = 100;
+
     private final JwtIdentityService identity;
     private final ConversationStore store;
     private final AssistantConversations conversations;
@@ -41,7 +46,7 @@ public class AssistantConversationController {
     public ConversationContracts.History list(
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @RequestParam(value = "before", required = false) UUID before,
-        @RequestParam(value = "limit", defaultValue = "30") int limit
+        @RequestParam(value = "limit", defaultValue = "" + DEFAULT_CONVERSATION_PAGE_SIZE) int limit
     ) {
         var user = scope(authorization);
         return new ConversationContracts.History(
@@ -78,8 +83,8 @@ public class AssistantConversationController {
     public ConversationContracts.Page<ConversationContracts.Message> messages(
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @PathVariable("id") UUID id,
-        @RequestParam(value = "after", defaultValue = "0") long after,
-        @RequestParam(value = "limit", defaultValue = "100") int limit
+        @RequestParam(value = "after", defaultValue = "" + INITIAL_CURSOR) long after,
+        @RequestParam(value = "limit", defaultValue = "" + DEFAULT_MESSAGE_PAGE_SIZE) int limit
     ) {
         if (after < 0) throw new org.springframework.web.server.ResponseStatusException(
             org.springframework.http.HttpStatus.BAD_REQUEST,

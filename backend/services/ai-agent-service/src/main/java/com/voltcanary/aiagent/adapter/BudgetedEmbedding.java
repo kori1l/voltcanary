@@ -3,11 +3,19 @@ package com.voltcanary.aiagent.adapter;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.orchestration.collaboration.PrivateKnowledge;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Candidate;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Usage;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
+import com.voltcanary.aiagent.orchestration.contract.ModelRouteReason;
+import com.voltcanary.aiagent.orchestration.contract.RequestSizePrecision;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
+import com.voltcanary.aiagent.orchestration.routing.ModelAttemptOutcome;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +25,13 @@ import java.util.UUID;
 import java.util.function.Function;
 
 public final class BudgetedEmbedding {
+
+    private static final int MAX_QUERY_CHARACTERS = 4096;
+    private static final int MIN_SEARCH_RESULTS = 1;
+    private static final int MAX_SEARCH_RESULTS = 80;
+    private static final int QUERY_VECTOR_COUNT = 1;
+    private static final long ESTIMATED_INPUT_OVERHEAD_TOKENS = 4096L;
+    private static final long EMBEDDING_OUTPUT_TOKENS = 0L;
 
     private BudgetedEmbedding() {}
 
@@ -86,7 +101,12 @@ public final class BudgetedEmbedding {
         ) {
             throw new ModelRouting.Stop("KNOWLEDGE_SCOPE_MISMATCH");
         }
-        if (query.isBlank() || query.length() > 4096 || limit < 1 || limit > 80) {
+        if (
+            query.isBlank() ||
+            query.length() > MAX_QUERY_CHARACTERS ||
+            limit < MIN_SEARCH_RESULTS ||
+            limit > MAX_SEARCH_RESULTS
+        ) {
             throw new ModelRouting.Stop("INVALID_KNOWLEDGE_SEARCH");
         }
         if (scope.corpusIds().isEmpty()) return List.of();
@@ -108,12 +128,12 @@ public final class BudgetedEmbedding {
             policy,
             stepId,
             scopedCall,
-            "KNOWLEDGE_QUERY_EMBEDDING",
+            ModelAttemptPurpose.KNOWLEDGE_QUERY_EMBEDDING,
             List.of(query)
         );
-        if (vectors.size() != 1 || vectors.getFirst() == null) throw new ModelRouting.Stop(
-            "EMBEDDING_RECEIPT_INVALID"
-        );
+        if (
+            vectors.size() != QUERY_VECTOR_COUNT || vectors.getFirst() == null
+        ) throw new ModelRouting.Stop("EMBEDDING_RECEIPT_INVALID");
         return knowledge.searchHybrid(scope, query, generation, vectors.getFirst(), limit);
     }
 
@@ -128,24 +148,29 @@ public final class BudgetedEmbedding {
         RoutingPolicy policy,
         String stepId,
         UUID parentCall,
-        String purpose,
+        ModelAttemptPurpose purpose,
         List<String> texts
     ) {
         String body = mapper.valueToTree(texts).toString();
         String digest = SkillRegistry.digest(identity + ":" + body);
         UUID call = UUID.nameUUIDFromBytes(
-            (parentCall + ":" + purpose + ":" + digest).getBytes(StandardCharsets.UTF_8)
+            (parentCall + ":" + purpose.name() + ":" + digest).getBytes(StandardCharsets.UTF_8)
         );
         long bytes = body.getBytes(StandardCharsets.UTF_8).length;
-        var size = new ModelRouting.Size(bytes + 4096, 0, bytes, "ESTIMATED");
-        var candidate = new Candidate(
+        var size = new ModelRouting.Size(
+            bytes + ESTIMATED_INPUT_OVERHEAD_TOKENS,
+            EMBEDDING_OUTPUT_TOKENS,
+            bytes,
+            RequestSizePrecision.ESTIMATED
+        );
+        var candidate = new ModelRouting.ReservedCandidate(
             "deployment-embedding",
             identity,
             null,
             size.inputTokens(),
             size.inputTokens(),
-            0L,
-            "EMBEDDING",
+            EMBEDDING_OUTPUT_TOKENS,
+            ModelAttemptOutputMode.EMBEDDING,
             null
         );
         if (policy.unknownCostUpperBoundMicros() == null) throw new ModelRouting.Stop(
@@ -156,24 +181,24 @@ public final class BudgetedEmbedding {
             size,
             policy.unknownCostUpperBoundMicros(),
             null,
-            "DEPLOYMENT_EMBEDDING"
+            ModelRouteReason.DEPLOYMENT_EMBEDDING
         );
         var attempt = new AttemptLedger.Attempt(
             call,
-            "EMBEDDING",
+            ModelAttemptPhase.EMBEDDING,
             stepId,
             digest,
             policy.policyId(),
             policy.policyVersion(),
             version,
-            "assistant-v2",
+            AssistantProtocol.VERSION,
             context,
             route,
             purpose
         );
         var reservation = ledger.reserve(turn, attempt);
         if (!reservation.newlyReserved()) {
-            if (!reservation.status().equals("SUCCEEDED")) throw new ModelRouting.Stop(
+            if (reservation.status() != ModelAttemptStatus.SUCCEEDED) throw new ModelRouting.Stop(
                 "EMBEDDING_REPLAY_UNAVAILABLE"
             );
             try {
@@ -196,13 +221,13 @@ public final class BudgetedEmbedding {
                     "callId",
                     call.toString(),
                     "phase",
-                    "EMBEDDING",
+                    ModelAttemptPhase.EMBEDDING.name(),
                     "purpose",
-                    purpose,
+                    purpose.name(),
                     "modelConfigId",
                     identity,
                     "outputMode",
-                    "EMBEDDING",
+                    ModelAttemptOutputMode.EMBEDDING.name(),
                     "estimatedInputTokens",
                     size.inputTokens(),
                     "reservedOutputTokens",
@@ -217,14 +242,20 @@ public final class BudgetedEmbedding {
                 trace.failure("EMBEDDING_OUTCOME_UNKNOWN", Map.of("usage", "UNKNOWN"));
                 trace.close();
             }
-            ledger.finish(turn, call, trace == null ? "FAILED" : "UNCERTAIN", unknownUsage, null);
+            ledger.finish(
+                turn,
+                call,
+                trace == null ? ModelAttemptOutcome.FAILED : ModelAttemptOutcome.UNCERTAIN,
+                unknownUsage,
+                null
+            );
             throw failure;
         }
         try (var span = trace) {
             ledger.finish(
                 turn,
                 call,
-                "SUCCEEDED",
+                ModelAttemptOutcome.SUCCEEDED,
                 unknownUsage,
                 mapper.valueToTree(vectors).toString()
             );
@@ -233,7 +264,7 @@ public final class BudgetedEmbedding {
             if ("LATE_RESULT".equals(stopped.getMessage())) ledger.finish(
                 turn,
                 call,
-                "UNCERTAIN",
+                ModelAttemptOutcome.UNCERTAIN,
                 unknownUsage,
                 null
             );

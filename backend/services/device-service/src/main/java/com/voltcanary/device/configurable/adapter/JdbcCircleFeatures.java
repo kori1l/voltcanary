@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.port.CircleFeatureStore;
 import com.voltcanary.vcl.VclCircleRevision;
 import com.voltcanary.vcl.VclException;
@@ -134,10 +135,10 @@ public class JdbcCircleFeatures implements CircleFeatureStore {
 
     public UUID account(UUID actor, boolean lock) {
         var rows = jdbc.queryForList(
-            "SELECT id FROM accounts WHERE user_id=? AND status='ACTIVE'" +
-                (lock ? " FOR UPDATE" : ""),
+            "SELECT id FROM accounts WHERE user_id=? AND status=?" + (lock ? " FOR UPDATE" : ""),
             UUID.class,
-            actor
+            actor,
+            AccountStatus.ACTIVE.name()
         );
         if (rows.size() != 1) throw new VclException("OWNER_ACCESS_REVOKED", "");
         return rows.getFirst();

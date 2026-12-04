@@ -2,6 +2,7 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -58,11 +59,12 @@ final class NativeReferenceGuards {
             var query = connection.prepareStatement(
                 """
                 SELECT d.id,d.schema_revision,f.field_id,f.definition_json FROM cfg_dataset d JOIN cfg_field f
-                ON f.dataset_id=d.id AND f.schema_revision=d.schema_revision WHERE d.account_id=? AND d.status='READY'
+                ON f.dataset_id=d.id AND f.schema_revision=d.schema_revision WHERE d.account_id=? AND d.status=?
                 """
             )
         ) {
             query.setObject(1, target.accountId());
+            query.setString(2, NativeDatasetStatus.READY.name());
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
                     try {

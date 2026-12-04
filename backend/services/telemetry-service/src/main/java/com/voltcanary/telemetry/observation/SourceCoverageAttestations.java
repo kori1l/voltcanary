@@ -1,7 +1,12 @@
 package com.voltcanary.telemetry.observation;
 
 import com.voltcanary.common.events.telemetry.SourcePosition;
+import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
 import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclSourceCoverage;
+import com.voltcanary.vcl.VclSourceCoverageReason;
+import com.voltcanary.vcl.VclSourceCoverageStatus;
+import com.voltcanary.vcl.VclSourceEventTimeBasis;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,6 +24,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SourceCoverageAttestations {
 
+    private static final int MAX_STORED_ATTESTATIONS = 1024;
+    private static final int MAX_STORED_COMPOSITES = 1024;
+    private static final int MAX_SEARCH_CANDIDATES = 1024;
+    private static final int SINGLE_PROOF_PART = 1;
+    private static final int CONTRADICTION_PROBE_ROWS = 1;
+    private static final long MIN_REQUIRED_CHECKPOINT = 1;
+    private static final long NO_QUALIFIED_CHECKPOINT = -1;
+    private static final String COMPOSITE_ID_DOMAIN = "SOURCE_COVERAGE_COMPOSITE/1";
     private final JdbcTemplate jdbc;
     private final SourcePositionProgress positions;
 
@@ -37,7 +50,7 @@ public class SourceCoverageAttestations {
         @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
         )
-        String eventTimeBasis,
+        VclSourceEventTimeBasis eventTimeBasis,
         @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY
         )
@@ -59,7 +72,7 @@ public class SourceCoverageAttestations {
             SourcePosition position,
             Instant from,
             Instant until,
-            String basis
+            VclSourceEventTimeBasis basis
         ) {
             this(proofId, inputGeneration, position, from, until, basis, java.util.List.of());
         }
@@ -73,17 +86,17 @@ public class SourceCoverageAttestations {
             Objects.requireNonNull(until);
             if (
                 eventTimeBasis != null &&
-                !com.voltcanary.vcl.VclSourceCoverage.SOURCE_EVENT_TIME.equals(eventTimeBasis)
+                eventTimeBasis != VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1
             ) {
                 throw new IllegalArgumentException("Invalid event-time basis");
             }
             if (
                 !from.isBefore(until) ||
-                from.getNano() % 1000 != 0 ||
-                until.getNano() % 1000 != 0 ||
+                from.getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND != 0 ||
+                until.getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND != 0 ||
                 Duration.between(from, until).compareTo(
                     parts.isEmpty()
-                        ? Duration.ofHours(24)
+                        ? VclSourceCoverage.MAX_ATTESTATION_INTERVAL
                         : com.voltcanary.vcl.VclCoverageSearch.MAX_INTERVAL
                 ) > 0
             ) {
@@ -96,8 +109,8 @@ public class SourceCoverageAttestations {
         UUID proofId,
         UUID inputGeneration,
         UUID snapshotId,
-        String coverage,
-        String reason,
+        VclSourceCoverageStatus coverage,
+        VclSourceCoverageReason reason,
         String requiredCheckpoint,
         Proof evidence,
         @com.fasterxml.jackson.annotation.JsonInclude(
@@ -107,7 +120,14 @@ public class SourceCoverageAttestations {
             shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING
         )
         Instant acceptedAt
-    ) {}
+    ) {
+        public Result {
+            Objects.requireNonNull(coverage, "Coverage status is required");
+            if ((coverage == VclSourceCoverageStatus.UNKNOWN) != (reason != null)) {
+                throw new IllegalArgumentException("Coverage reason does not match status");
+            }
+        }
+    }
 
     private record StoredProof(Proof proof, Instant acceptedAt) {}
 
@@ -125,9 +145,11 @@ public class SourceCoverageAttestations {
             pin.accountId(),
             pin.deviceId()
         );
-        if (stream.isEmpty()) throw new ObservationCaptureUnavailable("SOURCE_CAPTURE_UNAVAILABLE");
+        if (stream.isEmpty()) throw new ObservationCaptureUnavailable(
+            ObservationFailureCode.SOURCE_CAPTURE_UNAVAILABLE
+        );
         if (storedComposite(pin, proof.proofId()) != null) throw new ObservationCaptureUnavailable(
-            "SOURCE_COVERAGE_CONFLICT"
+            ObservationFailureCode.SOURCE_COVERAGE_CONFLICT
         );
         var acceptedAt = Objects.requireNonNull(
             jdbc.queryForObject("SELECT CURRENT_TIMESTAMP", OffsetDateTime.class)
@@ -135,12 +157,12 @@ public class SourceCoverageAttestations {
             .toInstant()
             .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         if (proof.until().isAfter(acceptedAt)) throw new ObservationCaptureUnavailable(
-            "SOURCE_COVERAGE_TIME_INVALID"
+            ObservationFailureCode.SOURCE_COVERAGE_TIME_INVALID
         );
         var existing = stored(pin, proof.proofId());
         if (existing != null) {
             if (!existing.proof().equals(proof)) throw new ObservationCaptureUnavailable(
-                "SOURCE_COVERAGE_CONFLICT"
+                ObservationFailureCode.SOURCE_COVERAGE_CONFLICT
             );
             return evaluate(pin, existing);
         }
@@ -148,16 +170,19 @@ public class SourceCoverageAttestations {
         // A trusted statement can arrive before Kafka has filled the producer prefix. Keep it
         // for read-time recovery, but never retain an assertion for a different generation.
         if (
-            !"COVERED".equals(result.coverage()) && !"SOURCE_GAP".equals(result.reason())
+            result.coverage() != VclSourceCoverageStatus.COVERED &&
+            result.reason() != VclSourceCoverageReason.SOURCE_GAP
         ) return result;
         if (
             jdbc.queryForObject(
                 "SELECT COUNT(*) FROM cfg_source_coverage_attestation WHERE binding_id=?",
                 Long.class,
                 pin.bindingId()
-            ) >= 1024
+            ) >= MAX_STORED_ATTESTATIONS
         ) {
-            throw new ObservationCaptureUnavailable("SOURCE_COVERAGE_CAPACITY_REACHED");
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.SOURCE_COVERAGE_CAPACITY_REACHED
+            );
         }
         jdbc.update(
             """
@@ -173,7 +198,7 @@ public class SourceCoverageAttestations {
             Timestamp.from(proof.from()),
             Timestamp.from(proof.until()),
             Timestamp.from(acceptedAt),
-            proof.eventTimeBasis()
+            proof.eventTimeBasis() == null ? null : proof.eventTimeBasis().name()
         );
         return result;
     }
@@ -207,23 +232,24 @@ public class SourceCoverageAttestations {
             JOIN cfg_observation_stream s ON p.binding_id=s.binding_id
             WHERE p.binding_id=? AND p.snapshot_id=? AND p.input_generation=? AND s.account_id=? AND s.device_id=?
                 AND p.event_time_basis=? AND p.covered_from<? AND p.covered_until>?
-            ORDER BY p.producer_epoch,p.covered_until DESC,p.covered_from,p.proof_id FETCH FIRST 1024 ROWS ONLY
+            ORDER BY p.producer_epoch,p.covered_until DESC,p.covered_from,p.proof_id FETCH FIRST ? ROWS ONLY
             """,
             (row, index) ->
                 new Segment(
-                    row.getObject(1, UUID.class),
-                    row.getObject(2, UUID.class),
-                    row.getObject(3, OffsetDateTime.class).toInstant(),
-                    row.getObject(4, OffsetDateTime.class).toInstant()
+                    row.getObject("proof_id", UUID.class),
+                    row.getObject("producer_epoch", UUID.class),
+                    row.getObject("covered_from", OffsetDateTime.class).toInstant(),
+                    row.getObject("covered_until", OffsetDateTime.class).toInstant()
                 ),
             pin.bindingId(),
             pin.snapshotId(),
             search.generation(),
             pin.accountId(),
             pin.deviceId(),
-            com.voltcanary.vcl.VclSourceCoverage.SOURCE_EVENT_TIME,
+            VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1.name(),
             Timestamp.from(search.until()),
-            Timestamp.from(search.from())
+            Timestamp.from(search.from()),
+            MAX_SEARCH_CANDIDATES
         );
         var groups = new java.util.LinkedHashMap<UUID, java.util.List<Segment>>();
         candidates.forEach(segment ->
@@ -236,9 +262,9 @@ public class SourceCoverageAttestations {
             checked.computeIfAbsent(segment.id(), id -> {
                 var saved = stored(pin, id);
                 var result = saved == null ? null : evaluate(pin, saved);
-                return result != null && "COVERED".equals(result.coverage())
+                return result != null && result.coverage() == VclSourceCoverageStatus.COVERED
                     ? Long.parseLong(result.requiredCheckpoint())
-                    : -1L;
+                    : NO_QUALIFIED_CHECKPOINT;
             });
         for (var segments : groups.values()) {
             var parts = cover(search, segments, checkpoint, null);
@@ -257,7 +283,7 @@ public class SourceCoverageAttestations {
         com.voltcanary.vcl.VclCoverageSearch search,
         java.util.List<UUID> parts
     ) {
-        return parts.size() == 1
+        return parts.size() == SINGLE_PROOF_PART
             ? parts.getFirst()
             : saveComposite(
                   pin,
@@ -273,8 +299,11 @@ public class SourceCoverageAttestations {
     ) {
         var parts = new java.util.ArrayList<UUID>();
         Instant frontier = search.from();
-        long through = -1;
-        while ((frontier.isBefore(search.until()) || anchor != null) && parts.size() < 64) {
+        long through = NO_QUALIFIED_CHECKPOINT;
+        while (
+            (frontier.isBefore(search.until()) || anchor != null) &&
+            parts.size() < VclSourceCoverage.MAX_COMPOSITE_PARTS
+        ) {
             Instant point = frontier;
             Segment next;
             if (anchor != null && !anchor.from().isAfter(point)) {
@@ -315,7 +344,8 @@ public class SourceCoverageAttestations {
 
     private static UUID compositeId(VclObservationReadiness.Pin pin, Composite composite) {
         String identity =
-            "SOURCE_COVERAGE_COMPOSITE/1\n" +
+            COMPOSITE_ID_DOMAIN +
+            "\n" +
             pin.accountId() +
             "\n" +
             pin.bindingId() +
@@ -341,15 +371,17 @@ public class SourceCoverageAttestations {
         var previous = storedComposite(pin, id);
         if (composite.equals(previous)) return id;
         if (previous != null || stored(pin, id) != null) throw new ObservationCaptureUnavailable(
-            "SOURCE_COVERAGE_CONFLICT"
+            ObservationFailureCode.SOURCE_COVERAGE_CONFLICT
         );
         if (
             jdbc.queryForObject(
                 "SELECT COUNT(*) FROM cfg_source_coverage_composite WHERE binding_id=?",
                 Long.class,
                 pin.bindingId()
-            ) >= 1024
-        ) throw new ObservationCaptureUnavailable("SOURCE_COVERAGE_CAPACITY_REACHED");
+            ) >= MAX_STORED_COMPOSITES
+        ) throw new ObservationCaptureUnavailable(
+            ObservationFailureCode.SOURCE_COVERAGE_CAPACITY_REACHED
+        );
         jdbc.update(
             """
             INSERT INTO cfg_source_coverage_composite(proof_id,binding_id,snapshot_id,input_generation,
@@ -375,10 +407,10 @@ public class SourceCoverageAttestations {
             """,
             (row, index) ->
                 new Composite(
-                    row.getObject(1, UUID.class),
-                    row.getObject(2, OffsetDateTime.class).toInstant(),
-                    row.getObject(3, OffsetDateTime.class).toInstant(),
-                    java.util.Arrays.stream(row.getString(4).split(","))
+                    row.getObject("input_generation", UUID.class),
+                    row.getObject("covered_from", OffsetDateTime.class).toInstant(),
+                    row.getObject("covered_until", OffsetDateTime.class).toInstant(),
+                    java.util.Arrays.stream(row.getString("part_ids").split(","))
                         .map(UUID::fromString)
                         .toList()
                 ),
@@ -398,8 +430,8 @@ public class SourceCoverageAttestations {
     ) {
         if (
             !id.equals(compositeId(pin, composite)) ||
-            composite.parts().size() < 2 ||
-            composite.parts().size() > 64
+            composite.parts().size() < VclSourceCoverage.MIN_COMPOSITE_PARTS ||
+            composite.parts().size() > VclSourceCoverage.MAX_COMPOSITE_PARTS
         ) {
             return unavailable(pin, id);
         }
@@ -413,9 +445,7 @@ public class SourceCoverageAttestations {
             if (stored == null || stored.acceptedAt() == null) return unavailable(pin, id);
             var proof = stored.proof();
             if (
-                !com.voltcanary.vcl.VclSourceCoverage.SOURCE_EVENT_TIME.equals(
-                    proof.eventTimeBasis()
-                ) ||
+                proof.eventTimeBasis() != VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1 ||
                 !composite.generation().equals(proof.inputGeneration()) ||
                 proof.from().isAfter(frontier) ||
                 !proof.until().isAfter(frontier) ||
@@ -424,12 +454,12 @@ public class SourceCoverageAttestations {
                 return unavailable(pin, id);
             }
             var validated = evaluate(pin, stored);
-            if (!"COVERED".equals(validated.coverage())) {
+            if (validated.coverage() != VclSourceCoverageStatus.COVERED) {
                 return new Result(
                     id,
                     null,
                     pin.snapshotId(),
-                    "UNKNOWN",
+                    VclSourceCoverageStatus.UNKNOWN,
                     validated.reason(),
                     null,
                     null,
@@ -449,14 +479,14 @@ public class SourceCoverageAttestations {
             new SourcePosition(epoch, Long.toString(sequence)),
             composite.from(),
             composite.until(),
-            com.voltcanary.vcl.VclSourceCoverage.SOURCE_EVENT_TIME,
+            VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1,
             composite.parts()
         );
         return new Result(
             id,
             composite.generation(),
             pin.snapshotId(),
-            "COVERED",
+            VclSourceCoverageStatus.COVERED,
             null,
             Long.toString(checkpoint),
             proof,
@@ -469,8 +499,8 @@ public class SourceCoverageAttestations {
             id,
             null,
             pin.snapshotId(),
-            "UNKNOWN",
-            "PROOF_UNAVAILABLE",
+            VclSourceCoverageStatus.UNKNOWN,
+            VclSourceCoverageReason.PROOF_UNAVAILABLE,
             null,
             null,
             null
@@ -487,13 +517,16 @@ public class SourceCoverageAttestations {
             (row, index) -> {
                 var proof = new Proof(
                     id,
-                    row.getObject(1, UUID.class),
-                    new SourcePosition(row.getObject(2, UUID.class), Long.toString(row.getLong(3))),
-                    row.getObject(4, OffsetDateTime.class).toInstant(),
-                    row.getObject(5, OffsetDateTime.class).toInstant(),
-                    row.getString(7)
+                    row.getObject("input_generation", UUID.class),
+                    new SourcePosition(
+                        row.getObject("producer_epoch", UUID.class),
+                        Long.toString(row.getLong("through_sequence"))
+                    ),
+                    row.getObject("covered_from", OffsetDateTime.class).toInstant(),
+                    row.getObject("covered_until", OffsetDateTime.class).toInstant(),
+                    nullableBasis(row.getString("event_time_basis"))
                 );
-                var accepted = row.getObject(6, OffsetDateTime.class);
+                var accepted = row.getObject("accepted_at", OffsetDateTime.class);
                 return new StoredProof(proof, accepted == null ? null : accepted.toInstant());
             },
             id,
@@ -505,28 +538,32 @@ public class SourceCoverageAttestations {
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
+    private static VclSourceEventTimeBasis nullableBasis(String value) {
+        return value == null ? null : VclSourceEventTimeBasis.fromWire(value);
+    }
+
     private Result evaluate(VclObservationReadiness.Pin pin, StoredProof stored) {
         var proof = stored.proof();
         SourcePositionProgress.Evidence evidence;
         try {
             evidence = positions.read(pin, proof.position().epoch());
         } catch (ObservationCaptureUnavailable unavailable) {
-            return unknown(pin, proof, "JOURNAL_UNAVAILABLE");
+            return unknown(pin, proof, VclSourceCoverageReason.JOURNAL_UNAVAILABLE);
         }
         if (!proof.inputGeneration().equals(evidence.inputGeneration())) return unknown(
             pin,
             proof,
-            "GENERATION_CHANGED"
+            VclSourceCoverageReason.GENERATION_CHANGED
         );
         if (
             Long.parseLong(evidence.contiguousThrough()) < proof.position().ordinal()
-        ) return unknown(pin, proof, "SOURCE_GAP");
+        ) return unknown(pin, proof, VclSourceCoverageReason.SOURCE_GAP);
         var contradictory = jdbc.queryForList(
             """
             SELECT event_id FROM cfg_observation WHERE binding_id=? AND input_generation=? AND
                 occurred_at>=? AND occurred_at<? AND
                 (snapshot_id<>? OR producer_epoch IS NULL OR producer_epoch<>? OR producer_sequence>?)
-            LIMIT 1
+            LIMIT ?
             """,
             UUID.class,
             pin.bindingId(),
@@ -535,9 +572,14 @@ public class SourceCoverageAttestations {
             Timestamp.from(proof.until()),
             pin.snapshotId(),
             proof.position().epoch(),
-            proof.position().ordinal()
+            proof.position().ordinal(),
+            CONTRADICTION_PROBE_ROWS
         );
-        if (!contradictory.isEmpty()) return unknown(pin, proof, "CONTRADICTORY_OBSERVATION");
+        if (!contradictory.isEmpty()) return unknown(
+            pin,
+            proof,
+            VclSourceCoverageReason.CONTRADICTORY_OBSERVATION
+        );
         Long required = jdbc.queryForObject(
             """
             SELECT MAX(checkpoint) FROM cfg_observation WHERE binding_id=? AND input_generation=?
@@ -550,12 +592,16 @@ public class SourceCoverageAttestations {
             proof.position().epoch(),
             proof.position().ordinal()
         );
-        if (required == null || required < 1) return unknown(pin, proof, "JOURNAL_UNAVAILABLE");
+        if (required == null || required < MIN_REQUIRED_CHECKPOINT) return unknown(
+            pin,
+            proof,
+            VclSourceCoverageReason.JOURNAL_UNAVAILABLE
+        );
         return new Result(
             proof.proofId(),
             proof.inputGeneration(),
             pin.snapshotId(),
-            "COVERED",
+            VclSourceCoverageStatus.COVERED,
             null,
             Long.toString(required),
             proof,
@@ -563,12 +609,16 @@ public class SourceCoverageAttestations {
         );
     }
 
-    private static Result unknown(VclObservationReadiness.Pin pin, Proof proof, String reason) {
+    private static Result unknown(
+        VclObservationReadiness.Pin pin,
+        Proof proof,
+        VclSourceCoverageReason reason
+    ) {
         return new Result(
             proof.proofId(),
             null,
             pin.snapshotId(),
-            "UNKNOWN",
+            VclSourceCoverageStatus.UNKNOWN,
             reason,
             null,
             null,

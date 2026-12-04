@@ -1,5 +1,7 @@
 package com.voltcanary.dashboard.port;
 
+import com.voltcanary.dashboard.domain.CapabilitySourceFreshness;
+import com.voltcanary.dashboard.domain.VehicleFieldValueType;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -9,14 +11,18 @@ public interface DashboardCapabilityEvidence {
     record Field(
         String key,
         String label,
-        String valueType,
+        VehicleFieldValueType valueType,
         String unit,
         String sourceId,
         boolean observed,
         Instant recordedAt
     ) {}
 
-    record Source(UUID id, String externalId, String freshness) {}
+    record Source(UUID id, String externalId, CapabilitySourceFreshness freshness) {
+        public Source {
+            java.util.Objects.requireNonNull(freshness, "Source freshness is required");
+        }
+    }
 
     record Device(
         UUID id,

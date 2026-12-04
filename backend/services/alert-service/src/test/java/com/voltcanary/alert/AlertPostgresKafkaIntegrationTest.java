@@ -2,7 +2,9 @@ package com.voltcanary.alert;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.dto.AlertResponse;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import java.time.Duration;
 import java.time.Instant;
@@ -175,7 +177,7 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
         assertThat(waitForAlertsContaining(deviceId)).anySatisfy(alert -> {
             assertThat(alert.deviceId()).isEqualTo(deviceId);
             assertThat(alert.alertType()).isEqualTo("POWER_SPIKE");
-            assertThat(alert.status()).isEqualTo("OPEN");
+            assertThat(alert.status()).isEqualTo(AlertStatus.OPEN);
         });
     }
 
@@ -214,7 +216,7 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
         assertThat(waitForAlertsContaining(deviceId)).anySatisfy(alert -> {
             assertThat(alert.deviceId()).isEqualTo(deviceId);
             assertThat(alert.alertType()).isEqualTo("POWER_SPIKE");
-            assertThat(alert.status()).isEqualTo("OPEN");
+            assertThat(alert.status()).isEqualTo(AlertStatus.OPEN);
         });
     }
 

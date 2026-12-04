@@ -1,6 +1,7 @@
 package com.voltcanary.telemetry.observation;
 
 import com.voltcanary.common.events.telemetry.SourcePosition;
+import com.voltcanary.vcl.VclJournalCoverage;
 import com.voltcanary.vcl.VclObservationReadiness;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SourcePositionProgress {
 
+    private static final long FIRST_SEQUENCE = 1;
+    private static final long SEQUENCE_STEP = 1;
+    private static final long NO_OBSERVED_SEQUENCE = 0;
+    private static final int LATEST_RANGE_ROWS = 1;
     private static final String STREAM =
         "binding_id=? AND input_generation=? AND snapshot_id=? AND producer_epoch=?";
     private final JdbcTemplate jdbc;
@@ -26,8 +31,14 @@ public class SourcePositionProgress {
         String contiguousThrough,
         String highestObserved,
         boolean gapPresent,
-        String upstreamCoverage
-    ) {}
+        VclJournalCoverage upstreamCoverage
+    ) {
+        public Evidence {
+            if (upstreamCoverage != VclJournalCoverage.UNKNOWN) {
+                throw new IllegalArgumentException("Position progress cannot assert coverage");
+            }
+        }
+    }
 
     /** Caller holds the binding's journal lock until observation, ranges and outbox commit together. */
     static void record(
@@ -49,7 +60,7 @@ public class SourcePositionProgress {
             sequence
         );
         if (!occupied.isEmpty()) throw new ObservationCaptureUnavailable(
-            "SOURCE_POSITION_CONFLICT"
+            ObservationFailureCode.SOURCE_POSITION_CONFLICT
         );
         var left = jdbc.queryForList(
             "SELECT first_sequence FROM cfg_source_position_range WHERE " +
@@ -60,7 +71,7 @@ public class SourcePositionProgress {
             generation,
             snapshot,
             epoch,
-            sequence - 1
+            sequence - SEQUENCE_STEP
         );
         var right = jdbc.queryForList(
             "SELECT last_sequence FROM cfg_source_position_range WHERE " +
@@ -71,7 +82,7 @@ public class SourcePositionProgress {
             generation,
             snapshot,
             epoch,
-            sequence + 1
+            sequence + SEQUENCE_STEP
         );
         if (!left.isEmpty()) jdbc.update(
             "DELETE FROM cfg_source_position_range WHERE " + STREAM + " AND last_sequence=?",
@@ -79,7 +90,7 @@ public class SourcePositionProgress {
             generation,
             snapshot,
             epoch,
-            sequence - 1
+            sequence - SEQUENCE_STEP
         );
         if (!right.isEmpty()) jdbc.update(
             "DELETE FROM cfg_source_position_range WHERE " + STREAM + " AND first_sequence=?",
@@ -87,7 +98,7 @@ public class SourcePositionProgress {
             generation,
             snapshot,
             epoch,
-            sequence + 1
+            sequence + SEQUENCE_STEP
         );
         jdbc.update(
             """
@@ -107,31 +118,33 @@ public class SourcePositionProgress {
     public Evidence read(VclObservationReadiness.Pin pin, UUID epoch) {
         var journal = readiness.read(pin);
         if (!journal.journalReady()) throw new ObservationCaptureUnavailable(
-            "SOURCE_CAPTURE_UNAVAILABLE"
+            ObservationFailureCode.SOURCE_CAPTURE_UNAVAILABLE
         );
         UUID generation = journal.inputGeneration();
         var prefix = jdbc.queryForList(
             "SELECT last_sequence FROM cfg_source_position_range WHERE " +
                 STREAM +
-                " AND first_sequence=1",
+                " AND first_sequence=?",
             Long.class,
             pin.bindingId(),
             generation,
             pin.snapshotId(),
-            epoch
+            epoch,
+            FIRST_SEQUENCE
         );
         var maximum = jdbc.queryForList(
             "SELECT last_sequence FROM cfg_source_position_range WHERE " +
                 STREAM +
-                " ORDER BY last_sequence DESC LIMIT 1",
+                " ORDER BY last_sequence DESC LIMIT ?",
             Long.class,
             pin.bindingId(),
             generation,
             pin.snapshotId(),
-            epoch
+            epoch,
+            LATEST_RANGE_ROWS
         );
-        long through = prefix.isEmpty() ? 0 : prefix.getFirst();
-        long highest = maximum.isEmpty() ? 0 : maximum.getFirst();
+        long through = prefix.isEmpty() ? NO_OBSERVED_SEQUENCE : prefix.getFirst();
+        long highest = maximum.isEmpty() ? NO_OBSERVED_SEQUENCE : maximum.getFirst();
         return new Evidence(
             generation,
             pin.snapshotId(),
@@ -139,7 +152,7 @@ public class SourcePositionProgress {
             Long.toString(through),
             Long.toString(highest),
             highest > through,
-            "UNKNOWN"
+            VclJournalCoverage.UNKNOWN
         );
     }
 }

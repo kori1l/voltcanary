@@ -1,6 +1,9 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.events.JsonIntegerRange;
+import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
+import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
@@ -10,7 +13,7 @@ import java.util.UUID;
 public record VclObservationReadiness(
     Pin pin,
     String profile,
-    String state,
+    VclJournalState state,
     UUID inputGeneration,
     String generationStartCheckpoint,
     String headCheckpoint,
@@ -18,9 +21,9 @@ public record VclObservationReadiness(
     boolean journalReady,
     boolean negativeEvidenceReady,
     boolean ruleExecutionReady,
-    String transitionCoverage,
-    String deletionCoverage,
-    String eventTimeProvenance,
+    VclJournalCoverage transitionCoverage,
+    VclJournalCoverage deletionCoverage,
+    VclJournalTimeProvenance eventTimeProvenance,
     Long maximumGapUs
 ) {
     public record Pin(
@@ -40,35 +43,33 @@ public record VclObservationReadiness(
             if (
                 externalSourceId == null ||
                 externalSourceId.isBlank() ||
-                externalSourceId.length() > 512 ||
-                schemaRevision < 1 ||
-                schemaRevision > 9_007_199_254_740_991L ||
+                externalSourceId.length() > SourceBindingSchemaPin.MAX_EXTERNAL_SOURCE_ID_LENGTH ||
+                schemaRevision < SourceBindingSchemaPin.MIN_SCHEMA_REVISION ||
+                schemaRevision > JsonIntegerRange.MAX_SAFE_INTEGER ||
                 definitionDigest == null ||
-                !definitionDigest.matches("[0-9a-f]{64}")
+                !VclCanonical.isSha256Digest(definitionDigest)
             ) throw new IllegalArgumentException();
         }
     }
 
+    private static final int MAX_CHECKPOINT_DIGITS = Long.toString(Long.MAX_VALUE).length();
+    private static final java.util.regex.Pattern CHECKPOINT_TEXT = java.util.regex.Pattern.compile(
+        "0|[1-9][0-9]{0," + (MAX_CHECKPOINT_DIGITS - 1) + "}"
+    );
     private static final VclParser PARSER = new VclParser();
 
     public VclObservationReadiness {
         java.util.Objects.requireNonNull(pin);
         if (
             !VclObservationProfile.VERSION.equals(profile) ||
-            !Set.of(
-                "DISABLED",
-                "SCHEMA_PENDING",
-                "AWAITING_INPUT",
-                "INPUT_PENDING",
-                "READY"
-            ).contains(state) ||
-            journalReady != "READY".equals(state) ||
+            state == null ||
+            journalReady != (state == VclJournalState.READY) ||
             negativeEvidenceReady ||
             ruleExecutionReady ||
             maximumGapUs != null ||
-            !"UNKNOWN".equals(transitionCoverage) ||
-            !"UNKNOWN".equals(deletionCoverage) ||
-            !"UNQUALIFIED".equals(eventTimeProvenance)
+            transitionCoverage != VclJournalCoverage.UNKNOWN ||
+            deletionCoverage != VclJournalCoverage.UNKNOWN ||
+            eventTimeProvenance != VclJournalTimeProvenance.UNQUALIFIED
         ) throw new IllegalArgumentException();
         boolean absent =
             inputGeneration == null &&
@@ -84,17 +85,21 @@ public record VclObservationReadiness(
                 inputGeneration.equals(pin.bindingId()) ||
                 generationStartedAt == null ||
                 checkpoint(generationStartCheckpoint) > checkpoint(headCheckpoint) ||
-                generationStartedAt.getNano() % 1000 != 0 ||
-                generationStartedAt.atOffset(java.time.ZoneOffset.UTC).getYear() < 1 ||
-                generationStartedAt.atOffset(java.time.ZoneOffset.UTC).getYear() > 9999 ||
-                Set.of("DISABLED", "SCHEMA_PENDING").contains(state) ||
+                generationStartedAt.getNano() %
+                    TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND !=
+                    0 ||
+                generationStartedAt.atOffset(java.time.ZoneOffset.UTC).getYear() <
+                    TelemetryFieldConstraints.MIN_INSTANT_YEAR ||
+                generationStartedAt.atOffset(java.time.ZoneOffset.UTC).getYear() >
+                    TelemetryFieldConstraints.MAX_INSTANT_YEAR ||
+                Set.of(VclJournalState.DISABLED, VclJournalState.SCHEMA_PENDING).contains(state) ||
                 (journalReady &&
                     checkpoint(generationStartCheckpoint) == checkpoint(headCheckpoint))
             ) throw new IllegalArgumentException();
         }
     }
 
-    public static VclObservationReadiness absent(Pin pin, String state) {
+    public static VclObservationReadiness absent(Pin pin, VclJournalState state) {
         return new VclObservationReadiness(
             pin,
             VclObservationProfile.VERSION,
@@ -106,9 +111,9 @@ public record VclObservationReadiness(
             false,
             false,
             false,
-            "UNKNOWN",
-            "UNKNOWN",
-            "UNQUALIFIED",
+            VclJournalCoverage.UNKNOWN,
+            VclJournalCoverage.UNKNOWN,
+            VclJournalTimeProvenance.UNQUALIFIED,
             null
         );
     }
@@ -155,7 +160,7 @@ public record VclObservationReadiness(
             return new VclObservationReadiness(
                 pin(value.path("pin")),
                 value.path("profile").textValue(),
-                value.path("state").textValue(),
+                VclJournalState.fromWire(value.path("state").textValue()),
                 value.path("inputGeneration").isNull() ? null : uuid(value.path("inputGeneration")),
                 nullable(value.path("generationStartCheckpoint")),
                 nullable(value.path("headCheckpoint")),
@@ -163,9 +168,9 @@ public record VclObservationReadiness(
                 value.path("journalReady").booleanValue(),
                 value.path("negativeEvidenceReady").booleanValue(),
                 value.path("ruleExecutionReady").booleanValue(),
-                value.path("transitionCoverage").textValue(),
-                value.path("deletionCoverage").textValue(),
-                value.path("eventTimeProvenance").textValue(),
+                VclJournalCoverage.fromWire(value.path("transitionCoverage").textValue()),
+                VclJournalCoverage.fromWire(value.path("deletionCoverage").textValue()),
+                VclJournalTimeProvenance.fromWire(value.path("eventTimeProvenance").textValue()),
                 null
             );
         } catch (RuntimeException failure) {
@@ -203,7 +208,7 @@ public record VclObservationReadiness(
 
     public static long checkpoint(String value) {
         if (
-            value == null || !value.matches("0|[1-9][0-9]{0,18}")
+            value == null || !CHECKPOINT_TEXT.matcher(value).matches()
         ) throw new IllegalArgumentException();
         return Long.parseLong(value);
     }

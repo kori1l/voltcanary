@@ -4,20 +4,29 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.dashboard.application.DashboardCatalog;
 import com.voltcanary.dashboard.application.DashboardDrafts;
 import com.voltcanary.dashboard.application.DashboardLifecycle;
+import com.voltcanary.dashboard.domain.DashboardCapability;
+import com.voltcanary.dashboard.domain.DashboardCatalogLimits;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardPermission;
 import com.voltcanary.dashboard.domain.DashboardRecords.Cursor;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
+import com.voltcanary.dashboard.domain.DashboardStatus;
+import com.voltcanary.dashboard.domain.DashboardStatusFilter;
 import com.voltcanary.dashboard.port.DashboardOwnership;
+import java.beans.PropertyEditorSupport;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -31,13 +40,20 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class DashboardCatalogController {
 
+    private static final String DEFAULT_STATUS_FILTER = "ACTIVE";
+
+    private static final int MAX_CURSOR_LENGTH = 160;
+    private static final int CURSOR_COMPONENTS = 2;
+
+    private static final int DEFAULT_CATALOG_PAGE_SIZE = 20;
+
     public record CatalogPage(List<Dashboard> items, boolean hasNext, String nextCursor) {}
 
     public record DashboardView(
         Dashboard dashboard,
         DashboardDefinition definition,
         int revision,
-        List<String> permissions,
+        List<DashboardPermission> permissions,
         UUID draftEtag,
         List<String> unsupportedWidgetIds
     ) {}
@@ -50,11 +66,28 @@ public class DashboardCatalogController {
     private final com.voltcanary.dashboard.query.WidgetManifests manifests;
     private final com.voltcanary.dashboard.sharing.DashboardSharing sharing;
 
+    @InitBinder
+    public void bindCatalogFilter(WebDataBinder binder) {
+        // A property editor prevents Spring's fallback enum conversion from trimming rejected input.
+        binder.registerCustomEditor(
+            DashboardStatusFilter.class,
+            new PropertyEditorSupport() {
+                @Override
+                public void setAsText(String value) {
+                    setValue(DashboardStatusFilter.valueOf(value));
+                }
+            }
+        );
+    }
+
     @GetMapping
     public CatalogPage list(
         @RequestHeader(value = "Authorization", required = false) String authorization,
-        @RequestParam(value = "status", defaultValue = "ACTIVE") String status,
-        @RequestParam(value = "limit", defaultValue = "20") int limit,
+        @RequestParam(
+            value = "status",
+            defaultValue = DEFAULT_STATUS_FILTER
+        ) DashboardStatusFilter status,
+        @RequestParam(value = "limit", defaultValue = "" + DEFAULT_CATALOG_PAGE_SIZE) int limit,
         @RequestParam(value = "cursor", required = false) String cursor
     ) {
         var actor = ownership.resolve(authorization);
@@ -80,7 +113,7 @@ public class DashboardCatalogController {
         @RequestBody JsonNode body
     ) {
         var actor = ownership.resolve(authorization);
-        return ResponseEntity.status(201).body(
+        return ResponseEntity.status(HttpStatus.CREATED).body(
             catalog.create(actor, authorization, key, body, decoder.definition(body))
         );
     }
@@ -94,37 +127,45 @@ public class DashboardCatalogController {
         var actor = ownership.resolve(authorization);
         Dashboard dashboard = catalog.get(actor, id);
         int requested = revision == null ? dashboard.publishedRevision() : revision;
-        List<String> permissions = catalog.permissions(actor, id);
+        List<DashboardPermission> permissions = catalog
+            .permissions(actor, id)
+            .stream()
+            .map(DashboardCapability::permission)
+            .toList();
         if (
             dashboard.ownerUserId().equals(actor.userId()) &&
             dashboard.accountId().equals(actor.accountId())
         ) {
             permissions = java.util.stream.Stream.concat(
                 permissions.stream(),
-                java.util.stream.Stream.of("delete")
+                java.util.stream.Stream.of(DashboardPermission.DELETE)
             )
                 .distinct()
                 .toList();
         }
         DashboardDefinition definition =
-            requested == 0 ? null : catalog.definition(actor, id, requested);
+            requested == DashboardCatalogLimits.UNPUBLISHED_REVISION
+                ? null
+                : catalog.definition(actor, id, requested);
         if (sharing != null && definition != null) definition = sharing.viewerDefinition(
             actor,
             id,
             definition
         );
-        UUID draftEtag = permissions.contains("edit")
+        UUID draftEtag = permissions.contains(DashboardPermission.EDIT)
             ? drafts.get(actor, id).etag()
-            : permissions.contains("archive")
+            : permissions.contains(DashboardPermission.ARCHIVE)
               ? drafts.lifecycleEtag(actor, id)
               : null;
-        if (!"ACTIVE".equals(dashboard.status()) && permissions.contains("archive")) permissions =
-            java.util.stream.Stream.concat(
-                permissions.stream(),
-                java.util.stream.Stream.of("restore")
-            )
-                .distinct()
-                .toList();
+        if (
+            dashboard.status() != DashboardStatus.ACTIVE &&
+            permissions.contains(DashboardPermission.ARCHIVE)
+        ) permissions = java.util.stream.Stream.concat(
+            permissions.stream(),
+            java.util.stream.Stream.of(DashboardPermission.RESTORE)
+        )
+            .distinct()
+            .toList();
         return ResponseEntity.ok()
             .eTag(id + "-r" + requested + "-" + dashboard.status())
             .body(
@@ -168,7 +209,7 @@ public class DashboardCatalogController {
     ) {
         var actor = ownership.resolve(authorization);
         decoder.validateRequest(body);
-        return ResponseEntity.status(201).body(
+        return ResponseEntity.status(HttpStatus.CREATED).body(
             catalog.copy(actor, authorization, id, key, body, body.path("name").asText())
         );
     }
@@ -206,7 +247,7 @@ public class DashboardCatalogController {
             return null;
         }
         try {
-            if (value.length() > 160) {
+            if (value.length() > MAX_CURSOR_LENGTH) {
                 throw new IllegalArgumentException();
             }
             String decoded = new String(
@@ -214,7 +255,7 @@ public class DashboardCatalogController {
                 StandardCharsets.UTF_8
             );
             String[] parts = decoded.split("\\|", -1);
-            if (parts.length != 2) {
+            if (parts.length != CURSOR_COMPONENTS) {
                 throw new IllegalArgumentException();
             }
             return new Cursor(Instant.parse(parts[0]), UUID.fromString(parts[1]));

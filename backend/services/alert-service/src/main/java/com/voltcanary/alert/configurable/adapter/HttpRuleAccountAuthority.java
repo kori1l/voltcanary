@@ -3,7 +3,9 @@ package com.voltcanary.alert.configurable.adapter;
 import com.voltcanary.alert.config.AlertAuthorizationProperties;
 import com.voltcanary.alert.config.AlertInternalProperties;
 import com.voltcanary.alert.configurable.port.RuleAccountAuthority;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
+import com.voltcanary.common.web.OwnerReadFailureCode;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.time.Duration;
@@ -16,6 +18,7 @@ import org.springframework.web.client.RestClient;
 @Component
 public class HttpRuleAccountAuthority implements RuleAccountAuthority {
 
+    private static final Duration OWNER_READ_DEADLINE = Duration.ofSeconds(5);
     private final ConfigurableOwnerReads reads;
     private final String token;
     private final VclParser parser = new VclParser();
@@ -40,7 +43,7 @@ public class HttpRuleAccountAuthority implements RuleAccountAuthority {
                 reads.accountLifecycle(
                     token,
                     actor,
-                    System.nanoTime() + Duration.ofSeconds(5).toNanos()
+                    System.nanoTime() + OWNER_READ_DEADLINE.toNanos()
                 )
             );
             var fields = new java.util.HashSet<String>();
@@ -50,19 +53,17 @@ public class HttpRuleAccountAuthority implements RuleAccountAuthority {
                 !actor.toString().equals(value.path("userId").asText()) ||
                 !value.path("userId").isTextual() ||
                 !value.path("accountId").isTextual() ||
-                !value.path("status").isTextual() ||
-                !Set.of("ACTIVE", "DISABLED", "DELETED").contains(value.path("status").asText())
+                !value.path("status").isTextual()
             ) {
                 throw new VclException("ACCOUNT_OWNER_UNAVAILABLE", "");
             }
-            if (!value.path("status").asText().equals("ACTIVE")) throw new VclException(
-                "ACCOUNT_ACCESS_REVOKED",
-                ""
-            );
+            if (
+                AccountStatus.valueOf(value.path("status").textValue()) != AccountStatus.ACTIVE
+            ) throw new VclException("ACCOUNT_ACCESS_REVOKED", "");
             return UUID.fromString(value.path("accountId").asText());
         } catch (ConfigurableOwnerReads.Failure failure) {
             throw new VclException(
-                failure.code().equals("ACCOUNT_UNAVAILABLE")
+                failure.code() == OwnerReadFailureCode.ACCOUNT_UNAVAILABLE
                     ? "ACCOUNT_ACCESS_REVOKED"
                     : "ACCOUNT_OWNER_UNAVAILABLE",
                 ""

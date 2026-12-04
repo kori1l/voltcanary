@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.telemetry.config.VariableProcessingProperties;
 import com.voltcanary.telemetry.producer.TelemetryDeadLetterPublisher;
+import com.voltcanary.telemetry.variable.domain.PendingVariableEventStatus;
+import com.voltcanary.telemetry.variable.domain.VariableParkingReason;
+import com.voltcanary.telemetry.variable.domain.VariablePendingPolicy;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -15,6 +18,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 public class PendingVariableEvents {
+
+    private record ParkedEvent(String payload, int attempts, PendingVariableEventStatus status) {}
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -39,34 +44,47 @@ public class PendingVariableEvents {
         this.transactions = new TransactionTemplate(manager);
     }
 
-    @Scheduled(fixedDelay = 15000, initialDelay = 15000)
+    @Scheduled(
+        fixedDelay = VariablePendingPolicy.RETRY_INTERVAL_MILLIS,
+        initialDelay = VariablePendingPolicy.RETRY_INTERVAL_MILLIS
+    )
     public void retryPending() {
         if (!properties.isEnabled()) return;
         var ids = jdbc.query(
-            "select event_id from variable_pending_events where status='PENDING' order by updated_at,event_id limit 50",
-            (row, index) -> row.getObject(1, UUID.class)
+            "select event_id from variable_pending_events where status=? order by updated_at,event_id limit ?",
+            (row, index) -> row.getObject(1, UUID.class),
+            PendingVariableEventStatus.PENDING.name(),
+            VariablePendingPolicy.RETRY_BATCH_ROWS
         );
         for (UUID id : ids) {
             try {
                 transactions.executeWithoutResult(status -> {
-                    var records = jdbc.queryForList(
-                        "select * from variable_pending_events where event_id=? for update",
+                    var records = jdbc.query(
+                        "select payload_json,attempts,status from variable_pending_events where event_id=? for update",
+                        (row, index) ->
+                            new ParkedEvent(
+                                row.getString("payload_json"),
+                                row.getInt("attempts"),
+                                PendingVariableEventStatus.valueOf(row.getString("status"))
+                            ),
                         id
                     );
                     if (
-                        records.isEmpty() || !"PENDING".equals(records.getFirst().get("status"))
+                        records.isEmpty() ||
+                        records.getFirst().status() != PendingVariableEventStatus.PENDING
                     ) return;
                     var record = records.getFirst();
-                    TelemetryReceivedEvent event = decode(record.get("payload_json").toString());
-                    int attempts = ((Number) record.get("attempts")).intValue();
-                    if (attempts >= 30) {
+                    TelemetryReceivedEvent event = decode(record.payload());
+                    int attempts = record.attempts();
+                    if (attempts >= VariablePendingPolicy.MAX_ATTEMPTS) {
                         deadLetters.publish(
                             event,
-                            "processing_bundle_unavailable",
-                            List.of("BUNDLE_UNAVAILABLE")
+                            VariablePendingPolicy.DEAD_LETTER_CLASSIFICATION,
+                            List.of(VariableParkingReason.BUNDLE_UNAVAILABLE.name())
                         );
                         jdbc.update(
-                            "update variable_pending_events set status='DLQ',updated_at=? where event_id=?",
+                            "update variable_pending_events set status=?,updated_at=? where event_id=?",
+                            PendingVariableEventStatus.DLQ.name(),
                             Timestamp.from(Instant.now()),
                             id
                         );

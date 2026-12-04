@@ -1,5 +1,6 @@
 package com.voltcanary.device.controller;
 
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.dto.AccountResponse;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.device.service.AccountService;
@@ -37,7 +38,7 @@ public class AccountController {
                     "ACCOUNT_SETUP_REQUIRED"
                 )
             );
-        if (account.getStatus() != com.voltcanary.device.domain.AccountStatus.ACTIVE) {
+        if (account.getStatus() != com.voltcanary.common.events.identity.AccountStatus.ACTIVE) {
             throw new com.voltcanary.device.exception.AccountInactiveException(
                 "Active account required"
             );

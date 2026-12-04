@@ -1,3 +1,15 @@
+import {
+  AlertRuleType,
+  AlertRuleScopeType,
+  AlertRuleConditionType,
+  AlertSeverity,
+  alertRuleTypeSchema,
+  alertRuleScopeSchema,
+  alertRuleConditionSchema,
+  alertSeveritySchema,
+  alertRuleDraftSchema,
+  alertRuleEditorPolicy,
+} from "../../alerts/alertRuleContract";
 import { Trans, useTranslation } from "react-i18next";
 import { FormEvent, useState } from "react";
 import {
@@ -16,20 +28,27 @@ import { EntitySelector } from "../../components/EntitySelector";
 import { DEFAULT_METRIC_DEFINITIONS } from "../telemetry/model/telemetry.constants";
 import { getMetricDefinition } from "../telemetry/model/telemetry.utils";
 import { TimezoneNote } from "../../components/TimeDisplay";
-import { decodeDraftFields, draftScope, sessionUserId } from "../../components/scopedDrafts";
+import { draftScope, sessionUserId } from "../../components/scopedDrafts";
 import { useScopedDraftValue } from "../../components/useScopedDraftValue";
 import { markWorkflowDraftSaved, useWorkflowDraft } from "../../components/workflowDraftContext";
 import { CommandFeedback } from "../../components/CommandFeedback";
 import { useEntityCommands } from "../../components/useEntityCommands";
 import { PageNavigation } from "../../components/PageNavigation";
-const conditions = [
-  "BASELINE_MULTIPLIER",
-  "ABOVE_THRESHOLD",
-  "BELOW_THRESHOLD",
-  "GROWTH_RATE",
-  "LONG_HIGH_RUN",
-  "MISSING_TELEMETRY",
-];
+
+const conditions = Object.values(AlertRuleConditionType);
+const ruleTypes = Object.values(AlertRuleType);
+const thresholdConditions = new Set<AlertRuleConditionType>([
+  AlertRuleConditionType.ABOVE_THRESHOLD,
+  AlertRuleConditionType.BELOW_THRESHOLD,
+]);
+const pointCountConditions = new Set<AlertRuleConditionType>([
+  AlertRuleConditionType.GROWTH_RATE,
+  AlertRuleConditionType.LONG_HIGH_RUN,
+]);
+const resourceScopes = new Set<AlertRuleScopeType>([
+  AlertRuleScopeType.LOCATION,
+  AlertRuleScopeType.DEVICE,
+]);
 export function AlertRuleEditor({
   existing,
   devices,
@@ -81,17 +100,17 @@ export function AlertRuleEditor({
       }
     : {
         name: t("features.powerSpikeRule"),
-        ruleType: "POWER_SPIKE",
+        ruleType: AlertRuleType.POWER_SPIKE,
         enabled: true,
-        scopeType: deviceId ? "DEVICE" : "FLEET",
+        scopeType: deviceId ? AlertRuleScopeType.DEVICE : AlertRuleScopeType.FLEET,
         scopeId: deviceId || null,
         metric,
-        conditionType: "BASELINE_MULTIPLIER",
+        conditionType: AlertRuleConditionType.BASELINE_MULTIPLIER,
         threshold: null,
-        baselineMultiplier: 1.8,
-        severity: "WARNING",
-        cooldownSeconds: 900,
-        deduplicationWindowSeconds: 900,
+        baselineMultiplier: alertRuleEditorPolicy.baselineMultiplier,
+        severity: AlertSeverity.WARNING,
+        cooldownSeconds: alertRuleEditorPolicy.cooldownSeconds,
+        deduplicationWindowSeconds: alertRuleEditorPolicy.deduplicationWindowSeconds,
         notificationChannelIds: [],
         config: {},
       };
@@ -112,32 +131,8 @@ export function AlertRuleEditor({
     scope,
     initial,
     (value) => {
-      const { threshold, baselineMultiplier, minPoints, ...nonNumeric } = value;
-      const {
-        threshold: initialThreshold,
-        baselineMultiplier: initialMultiplier,
-        minPoints: initialPoints,
-        ...defaults
-      } = persistedInitial;
-      const fields = decodeDraftFields(nonNumeric, {
-        ...defaults,
-        description: defaults.description ?? null,
-        deviceType: defaults.deviceType ?? null,
-        thresholdUnit: defaults.thresholdUnit ?? null,
-      }) as Partial<AlertRuleRequest> | null;
-      if (
-        !fields ||
-        (fields.conditionType && !conditions.includes(fields.conditionType)) ||
-        (fields.scopeType &&
-          !["FLEET", "LOCATION", "DEVICE_TYPE", "DEVICE"].includes(fields.scopeType))
-      )
-        return null;
-      for (const [key, field] of Object.entries({ threshold, baselineMultiplier, minPoints })) {
-        if (field === undefined) continue;
-        if (field !== null && (typeof field !== "number" || !Number.isFinite(field))) return null;
-        (fields as Record<string, unknown>)[key] = field;
-      }
-      return fields;
+      const decoded = alertRuleDraftSchema.safeParse(value);
+      return decoded.success ? decoded.data : null;
     },
     undefined,
     allowedFields,
@@ -145,9 +140,15 @@ export function AlertRuleEditor({
   useWorkflowDraft(recovered, clearDraft);
   const local = (value: string | null | undefined, fallback: number) => {
     const date = value && Number.isFinite(Date.parse(value)) ? new Date(value) : new Date(fallback);
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+    return new Date(
+      date.getTime() - date.getTimezoneOffset() * alertRuleEditorPolicy.millisecondsPerMinute,
+    )
+      .toISOString()
+      .slice(0, alertRuleEditorPolicy.localDateTimeLength);
   };
-  const [testFrom, setTestFrom] = useState(local(from, Date.now() - 86_400_000));
+  const [testFrom, setTestFrom] = useState(
+    local(from, Date.now() - alertRuleEditorPolicy.defaultPreviewRangeMs),
+  );
   const [testTo, setTestTo] = useState(local(to, Date.now()));
   const [result, setResult] = useState<AlertRuleTestResponse | null>(null);
   const [busy, setBusy] = useState(false);
@@ -156,9 +157,9 @@ export function AlertRuleEditor({
     setDraft((current) => ({ ...current, ...values }));
     setResult(null);
   };
-  const thresholdRequired = ["ABOVE_THRESHOLD", "BELOW_THRESHOLD"].includes(draft.conditionType);
-  const multiplierRequired = draft.conditionType === "BASELINE_MULTIPLIER";
-  const pointsRequired = ["GROWTH_RATE", "LONG_HIGH_RUN"].includes(draft.conditionType);
+  const thresholdRequired = thresholdConditions.has(draft.conditionType);
+  const multiplierRequired = draft.conditionType === AlertRuleConditionType.BASELINE_MULTIPLIER;
+  const pointsRequired = pointCountConditions.has(draft.conditionType);
   const valid = Boolean(
     draft.name.trim() &&
     draft.metric &&
@@ -168,8 +169,8 @@ export function AlertRuleEditor({
         Number.isFinite(draft.threshold))) &&
     (!multiplierRequired || (draft.baselineMultiplier && draft.baselineMultiplier > 0)) &&
     (!pointsRequired || (draft.minPoints && draft.minPoints >= 1)) &&
-    (!["LOCATION", "DEVICE"].includes(draft.scopeType) || draft.scopeId) &&
-    (draft.scopeType !== "DEVICE_TYPE" || draft.deviceType),
+    (!resourceScopes.has(draft.scopeType) || draft.scopeId) &&
+    (draft.scopeType !== AlertRuleScopeType.DEVICE_TYPE || draft.deviceType),
   );
   const validInterval =
     Number.isFinite(Date.parse(testFrom)) &&
@@ -214,7 +215,10 @@ export function AlertRuleEditor({
       if (test)
         setResult(
           await testAlertRule({
-            deviceId: draft.scopeType === "DEVICE" ? draft.scopeId || undefined : undefined,
+            deviceId:
+              draft.scopeType === AlertRuleScopeType.DEVICE
+                ? draft.scopeId || undefined
+                : undefined,
             rule: payload(),
             from: new Date(testFrom).toISOString(),
             to: new Date(testTo).toISOString(),
@@ -300,13 +304,15 @@ export function AlertRuleEditor({
           {t("features.ruleType")}{" "}
           <select
             value={draft.ruleType}
-            onChange={(event) => update({ ruleType: event.target.value })}
+            onChange={(event) =>
+              update({ ruleType: alertRuleTypeSchema.parse(event.target.value) })
+            }
           >
-            {["POWER_SPIKE", "CONSUMPTION_GROWTH", "LONG_CYCLE", "THRESHOLD", "OFFLINE"].map(
-              (value) => (
-                <option key={value}>{value}</option>
-              ),
-            )}
+            {ruleTypes.map((value) => (
+              <option key={value} value={value}>
+                {t(`alerts.ruleType.${value}`)}
+              </option>
+            ))}
           </select>
         </label>
         <label>
@@ -328,17 +334,21 @@ export function AlertRuleEditor({
           {t("features.condition")}{" "}
           <select
             value={draft.conditionType}
-            onChange={(event) => update({ conditionType: event.target.value })}
+            onChange={(event) =>
+              update({ conditionType: alertRuleConditionSchema.parse(event.target.value) })
+            }
           >
             {conditions.map((value) => (
-              <option key={value}>{value}</option>
+              <option key={value} value={value}>
+                {t(`alerts.ruleCondition.${value}`)}
+              </option>
             ))}
           </select>
         </label>
         {thresholdRequired ? (
           <label>
             {t("features.threshold")}
-            {getMetricDefinition(draft.metric).unit || "metric units"})
+            {getMetricDefinition(draft.metric).unit || t("alerts.metricUnits")})
             <input
               required
               type="number"
@@ -376,17 +386,21 @@ export function AlertRuleEditor({
             />
           </label>
         ) : null}
-        {draft.conditionType === "MISSING_TELEMETRY" ? (
+        {draft.conditionType === AlertRuleConditionType.MISSING_TELEMETRY ? (
           <p>{t("features.missingTelemetryIsEvaluatedUsingTheServerOfflineCriteriaNo")}</p>
         ) : null}
         <label>
           {t("devices.severity")}{" "}
           <select
             value={draft.severity}
-            onChange={(event) => update({ severity: event.target.value })}
+            onChange={(event) =>
+              update({ severity: alertSeveritySchema.parse(event.target.value) })
+            }
           >
-            {["WARNING", "HIGH", "CRITICAL", "INFO"].map((value) => (
-              <option key={value}>{value}</option>
+            {Object.values(AlertSeverity).map((value) => (
+              <option key={value} value={value}>
+                {t(`alerts.severity.${value}`)}
+              </option>
             ))}
           </select>
         </label>
@@ -395,30 +409,39 @@ export function AlertRuleEditor({
           <select
             value={draft.scopeType}
             onChange={(event) =>
-              update({ scopeType: event.target.value, scopeId: null, deviceType: null })
+              update({
+                scopeType: alertRuleScopeSchema.parse(event.target.value),
+                scopeId: null,
+                deviceType: null,
+              })
             }
           >
-            {["FLEET", "LOCATION", "DEVICE_TYPE", "DEVICE"].map((value) => (
-              <option key={value}>{value}</option>
+            {Object.values(AlertRuleScopeType).map((value) => (
+              <option key={value} value={value}>
+                {t(`alerts.ruleScope.${value}`)}
+              </option>
             ))}
           </select>
         </label>
       </div>
-      {draft.scopeType === "DEVICE" || draft.scopeType === "LOCATION" ? (
+      {draft.scopeType === AlertRuleScopeType.DEVICE ||
+      draft.scopeType === AlertRuleScopeType.LOCATION ? (
         <EntitySelector
           label={
-            draft.scopeType === "DEVICE" ? t("features.ruleDevice") : t("features.ruleLocation")
+            draft.scopeType === AlertRuleScopeType.DEVICE
+              ? t("features.ruleDevice")
+              : t("features.ruleLocation")
           }
           value={draft.scopeId || ""}
           onChange={(scopeId) => update({ scopeId })}
           options={
-            draft.scopeType === "DEVICE"
+            draft.scopeType === AlertRuleScopeType.DEVICE
               ? devices.map((device) => ({ id: device.id, name: device.name }))
               : locations.map((location) => ({ id: location.id, name: location.name }))
           }
         />
       ) : null}
-      {draft.scopeType === "DEVICE_TYPE" ? (
+      {draft.scopeType === AlertRuleScopeType.DEVICE_TYPE ? (
         <label>
           {t("devices.deviceType")}{" "}
           <input
@@ -462,15 +485,15 @@ export function AlertRuleEditor({
           i18nKey="features.ifSatisfiesThenCreateAAlertForAndRoute"
           values={{
             value0: getMetricDefinition(draft.metric).name,
-            value1: draft.conditionType.replace(/_/g, " ").toLowerCase(),
+            value1: t(`alerts.ruleCondition.${draft.conditionType}`),
             value2: thresholdRequired
               ? draft.threshold
               : multiplierRequired
                 ? `× ${draft.baselineMultiplier}`
                 : pointsRequired
-                  ? `over at least ${draft.minPoints ?? "?"} points`
+                  ? t("alerts.minimumSampleCount", { value: draft.minPoints ?? "?" })
                   : "",
-            value3: draft.severity.toLowerCase(),
+            value3: t(`alerts.severity.${draft.severity}`),
             value4: draft.scopeType.toLowerCase(),
             value5: draft.notificationChannelIds?.length ?? 0,
           }}
@@ -521,7 +544,7 @@ export function AlertRuleEditor({
             values={{
               value0: result.previewTitle,
               value1: result.previewDescription,
-              value2: result.evaluationStatus,
+              value2: t(`alerts.ruleEvaluation.${result.evaluationStatus}`),
               value3: result.matchCount,
             }}
           />

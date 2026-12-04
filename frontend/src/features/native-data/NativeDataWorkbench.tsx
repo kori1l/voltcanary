@@ -1,3 +1,5 @@
+import { NativeReviewStatus } from "./nativeReviewContract";
+import { isOneOf } from "../../shared/valueMembership";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -77,7 +79,7 @@ export function NativeDataWorkbench() {
       .then((result) => {
         if (controller.signal.aborted) return;
         setReview(result);
-        if (result.status === "PREPARED")
+        if (result.status === NativeReviewStatus.PREPARED)
           setApplyKey(
             typeof result.typedDiff?.idempotencyKey === "string"
               ? result.typedDiff.idempotencyKey
@@ -170,12 +172,15 @@ export function NativeDataWorkbench() {
     setBusy(true);
     setError(null);
     try {
-      const result = await (["APPLYING", "UNKNOWN"].includes(review.status)
+      const result = await (isOneOf(review.status, [
+        NativeReviewStatus.APPLYING,
+        NativeReviewStatus.UNKNOWN,
+      ])
         ? nativeDataApi.reconcile(review.reviewId)
         : nativeDataApi.inspect(review.reviewId));
       setReview(result);
       setUncertain(false);
-      if (result.status === "SUCCEEDED") setReload((value) => value + 1);
+      if (result.status === NativeReviewStatus.SUCCEEDED) setReload((value) => value + 1);
     } catch (error) {
       setError((error as Error).message);
     } finally {

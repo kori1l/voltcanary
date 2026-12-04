@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.nativeops.NativeTableWorkflow;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
@@ -303,7 +304,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
             input.currentMessage().text(),
             AssistantMessages.VEHICLE_MONITORING_SETTINGS.text(),
             AssistantMessages.REVIEW_CHANGES_BEFORE_CONFIRMING_BACKGROUND_NOTIFICATIONS_WILL_NOT_BE.text(),
-            List.of("assistant-v2"),
+            List.of(AssistantProtocol.VERSION),
             List.of(action),
             Instant.now()
         );
@@ -315,7 +316,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
                 List.of(
                     new AuthorizedPlanningContext.ResourceRef(
                         device.toString(),
-                        "device",
+                        PlanningResourceKind.DEVICE,
                         device.toString(),
                         Map.of()
                     )

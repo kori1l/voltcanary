@@ -1,3 +1,5 @@
+import { isOneOf } from "../../../shared/valueMembership";
+import { MlModelFamily } from "../../../analytics/mlModuleApi";
 import { useTranslation } from "react-i18next";
 import { t } from "../../../i18n";
 import { MlFeatureSnapshotResponse } from "../../../analytics/mlModuleApi";
@@ -27,7 +29,7 @@ export function useTrainingDraft(
   const initial: TrainingDraft = {
     datasetVersionId: datasetVersionId === "new" ? "" : datasetVersionId,
     featureSnapshotId: selection?.snapshotId ?? "",
-    modelFamily: selection?.family ?? "ANOMALY_DETECTION",
+    modelFamily: selection?.family ?? MlModelFamily.ANOMALY_DETECTION,
     algorithm: "baseline-statistical-anomaly-v1",
     failureHorizonDays: selection?.horizonDays ?? 14,
     minimumPositiveLabels: 20,
@@ -41,7 +43,10 @@ export function useTrainingDraft(
       const decoded = decodeDraftFields(data, initial);
       if (
         decoded?.modelFamily &&
-        !["ANOMALY_DETECTION", "FAILURE_PREDICTION"].includes(decoded.modelFamily)
+        !isOneOf(decoded.modelFamily, [
+          MlModelFamily.ANOMALY_DETECTION,
+          MlModelFamily.FAILURE_PREDICTION,
+        ])
       )
         return null;
       if (
@@ -78,11 +83,14 @@ export function trainingBlockReason(
       value1: modelFamily,
     });
   }
-  if (modelFamily === "FAILURE_PREDICTION" && (!failureHorizonDays || failureHorizonDays < 1)) {
+  if (
+    modelFamily === MlModelFamily.FAILURE_PREDICTION &&
+    (!failureHorizonDays || failureHorizonDays < 1)
+  ) {
     return t("features.failurePredictionRequiresAPositiveHorizon");
   }
   if (
-    modelFamily === "FAILURE_PREDICTION" &&
+    modelFamily === MlModelFamily.FAILURE_PREDICTION &&
     selectedSnapshot.horizonDays &&
     selectedSnapshot.horizonDays !== failureHorizonDays
   ) {

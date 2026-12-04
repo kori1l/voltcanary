@@ -16,6 +16,7 @@ import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -423,7 +424,7 @@ final class ReviewedWindowCorrections {
             .findFirst()
             .orElseThrow(() -> new VclException("WINDOW_OPERATOR_REQUIRED", ""));
         var subject = ScalarValue.known(parser, schedule.subjectLiteral());
-        if ("window_aggregate".equals(operator.method())) {
+        if (operator.method() == VclGraphMethod.WINDOW_AGGREGATE) {
             var batch = lookup.journalAggregate(schedule.node());
             if (
                 !batch.aggregateSubjectDigest(subject).equals(key.subjectDigest())
@@ -455,7 +456,7 @@ final class ReviewedWindowCorrections {
                 evaluated.proof(),
                 true
             );
-        } else if ("interval_union_window".equals(operator.method())) {
+        } else if (operator.method() == VclGraphMethod.INTERVAL_UNION_WINDOW) {
             if (
                 !VclWindowSessionKernel.identity(subject).equals(key.subjectDigest())
             ) throw new VclException("WINDOW_SUBJECT_INVALID", "");

@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,7 +24,8 @@ record PrimaryDeviceProposal(
                 .stream()
                 .noneMatch(
                     ref ->
-                        ref.kind().equals("type") && ref.resourceId().equals(parameters.get("type"))
+                        ref.kind() == PlanningResourceKind.TYPE &&
+                        ref.resourceId().equals(parameters.get("type"))
                 )
         ) {
             throw IntentPlans.reject("DEVICE_TYPE_UNAVAILABLE");
@@ -43,7 +45,7 @@ record PrimaryDeviceProposal(
         if (locationChoice instanceof String location) {
             String id = catalogue
                 .stream()
-                .filter(ref -> ref.kind().equals("location"))
+                .filter(ref -> ref.kind() == PlanningResourceKind.LOCATION)
                 .filter(ref -> ref.ref().equals(location) || ref.resourceId().equals(location))
                 .map(AuthorizedPlanningContext.ResourceRef::resourceId)
                 .findFirst()

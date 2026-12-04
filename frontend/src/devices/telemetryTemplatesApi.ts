@@ -1,9 +1,13 @@
+import {
+  telemetryFieldTypeSchema,
+  type TelemetryFieldType,
+} from "../telemetry/telemetryFieldContract";
 import { apiRequest } from "../api/client";
 export interface FieldRule {
   path: string;
   key: string;
   label: string;
-  type: "number" | "string" | "boolean";
+  type: TelemetryFieldType;
   unit: string;
   store: boolean;
   display: boolean;
@@ -16,7 +20,9 @@ export interface TelemetryTemplate {
   policy: { fields: FieldRule[] };
 }
 export function listTelemetryTemplates() {
-  return apiRequest<TelemetryTemplate[]>("/devices/telemetry-templates");
+  return apiRequest<TelemetryTemplate[]>("/devices/telemetry-templates").then((items) =>
+    items.map(validateTemplate),
+  );
 }
 export function saveTelemetryTemplate(
   template: Omit<TelemetryTemplate, "id" | "version"> & { id?: string; version?: number },
@@ -24,7 +30,19 @@ export function saveTelemetryTemplate(
   return apiRequest<TelemetryTemplate>(
     `/devices/telemetry-templates${template.id ? `/${template.id}` : ""}`,
     { method: template.id ? "PUT" : "POST", body: JSON.stringify(template) },
-  );
+  ).then(validateTemplate);
+}
+function validateTemplate(template: TelemetryTemplate): TelemetryTemplate {
+  return {
+    ...template,
+    policy: {
+      ...template.policy,
+      fields: template.policy.fields.map((field) => ({
+        ...field,
+        type: telemetryFieldTypeSchema.parse(field.type),
+      })),
+    },
+  };
 }
 export function assignTelemetryTemplate(
   templateId: string | null,

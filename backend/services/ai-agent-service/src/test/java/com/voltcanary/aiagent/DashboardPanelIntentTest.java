@@ -10,6 +10,7 @@ import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardCreationCompiler;
 import com.voltcanary.common.test.LanguageFixtures;
@@ -33,7 +34,7 @@ class DashboardPanelIntentTest {
         var user = UUID.randomUUID();
         var template = new AuthorizedPlanningContext.ResourceRef(
             "template-ref",
-            "template",
+            PlanningResourceKind.TEMPLATE,
             "refrigeration",
             Map.of(
                 "name",
@@ -51,7 +52,7 @@ class DashboardPanelIntentTest {
                 template,
                 new AuthorizedPlanningContext.ResourceRef(
                     "device-ref",
-                    "device",
+                    PlanningResourceKind.DEVICE,
                     UUID.randomUUID().toString(),
                     Map.of("name", "Fridge")
                 )
@@ -122,7 +123,7 @@ class DashboardPanelIntentTest {
         );
         var template = new AuthorizedPlanningContext.ResourceRef(
             "template-ref",
-            "template",
+            PlanningResourceKind.TEMPLATE,
             "refrigeration",
             Map.of(
                 "name",
@@ -140,7 +141,7 @@ class DashboardPanelIntentTest {
                 template,
                 new AuthorizedPlanningContext.ResourceRef(
                     "device-ref",
-                    "device",
+                    PlanningResourceKind.DEVICE,
                     device,
                     Map.of("name", "Fridge")
                 )

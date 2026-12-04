@@ -3,14 +3,20 @@ package com.voltcanary.device.configurable;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog;
 import com.voltcanary.device.configurable.adapter.JdbcNativeRowMutations;
 import com.voltcanary.device.configurable.adapter.JdbcNativeRowQueries;
 import com.voltcanary.device.configurable.adapter.JdbcNativeRowReviews;
+import com.voltcanary.device.configurable.adapter.JdbcNativeSharedRows;
+import com.voltcanary.device.configurable.adapter.JdbcNativeSharing;
 import com.voltcanary.device.configurable.adapter.NativeQueryCursor;
 import com.voltcanary.device.configurable.adapter.NativeSqlLayout;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeRowReview;
+import com.voltcanary.device.configurable.domain.NativeSharedAccess;
+import com.voltcanary.device.configurable.port.NativeWorkspaceIdentity;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.time.Clock;
@@ -18,6 +24,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import javax.sql.DataSource;
@@ -150,6 +157,44 @@ abstract class NativeRowsContract {
     }
 
     @Test
+    void dispatchedFailureIsTypedAndCannotFabricateASuccessReceipt() {
+        var f = fixture(false);
+        var reserved = reserve(f);
+        var prepared = prepare(f, reserved, mutation(f, reserved, "INSERT", "failed row", null));
+        var claimed = reviews().begin(
+            f.account(),
+            f.actor(),
+            prepared.id(),
+            prepared.revision(),
+            prepared.reviewDigest(),
+            prepared.reservationKey()
+        );
+        assertEquals(NativeReviewStatus.APPLYING, claimed.status());
+        var failed = reviews().outcome(
+            f.account(),
+            f.actor(),
+            prepared.id(),
+            com.voltcanary.device.configurable.domain.NativeRowOutcome.FAILED,
+            "FIXTURE_FAILURE"
+        );
+        assertEquals(NativeReviewStatus.FAILED, failed.status());
+        assertEquals("FIXTURE_FAILURE", failed.outcomeCode());
+        assertNull(failed.resultJson());
+        assertEquals(
+            0,
+            sql().queryForObject(
+                "SELECT COUNT(*) FROM cfg_row_receipt WHERE review_id=?",
+                Integer.class,
+                prepared.id()
+            )
+        );
+        assertEquals(
+            NativeReviewStatus.FAILED,
+            reviews().inspect(f.account(), f.actor(), prepared.id()).status()
+        );
+    }
+
+    @Test
     void historicalCutRetainsPreDeleteRowAndDetectsMissingCheckpoint() {
         var f = fixture(true);
         insert(f, "archived row");
@@ -169,7 +214,7 @@ abstract class NativeRowsContract {
             captured.dataVersion(),
             query
         );
-        assertEquals("HISTORY", old.readManifest().consistency());
+        assertEquals("HISTORY", old.readManifest().consistency().name());
         assertEquals(
             "archived row",
             old.rows().getFirst().values().get(NativeFixtures.TEXT).path("value").asText()
@@ -306,6 +351,188 @@ abstract class NativeRowsContract {
         assertEquals("2", row.recordVersion());
     }
 
+    @Test
+    void reviewedResetCreatesAnEmptyGenerationAndKeepsItsExactReceipt() {
+        var f = fixture(true);
+        insert(f, "reset row");
+        var before = head(f);
+        var migrations = new com.voltcanary.device.configurable.adapter.JdbcNativeSchemaMigrations(
+            source(),
+            clock,
+            NativeRowsContract::emptyDependencyCuts
+        );
+        UUID dataset = before.schema().id();
+        String key = UUID.randomUUID().toString();
+        var reserved = migrations.reserve(f.account(), f.actor(), dataset, key, List.of());
+        UUID review = UUID.fromString(reserved.path("id").asText());
+        var schema = NativeFixtures.document(dataset, true);
+        ((ObjectNode) schema.path("spec")).put("revision", 2).put("label", "Reset collection");
+        var request = NativeFixtures.MAPPER.createObjectNode().put("dataMode", "RESET");
+        request.set("schema", schema);
+        request.putArray("mappings");
+        var prepared = migrations.prepare(f.account(), f.actor(), dataset, review, request);
+        assertEquals("PREPARED", prepared.path("status").asText(), prepared.toString());
+        var applied = migrations.apply(
+            f.account(),
+            f.actor(),
+            dataset,
+            review,
+            prepared.path("reviewRevision").longValue(),
+            prepared.path("reviewDigest").asText(),
+            key
+        );
+        assertEquals("SUCCEEDED", applied.path("status").asText());
+        assertTrue(applied.at("/receipt/reset").booleanValue());
+        assertEquals(0, applied.at("/receipt/rows").intValue());
+        var current = new JdbcNativeDatasetCatalog(source())
+            .current(f.account(), dataset)
+            .orElseThrow();
+        assertNotEquals(before.generation(), current.generation());
+        assertEquals(2, current.schema().revision());
+        var live = query(f, 10, null);
+        ((ObjectNode) live.at("/spec/target")).put("schemaRevision", 2);
+        assertTrue(
+            queries(clock)
+                .query(f.account(), f.actor(), parser.parse(live.toString()))
+                .rows()
+                .isEmpty()
+        );
+        assertEquals(
+            applied,
+            migrations.apply(
+                f.account(),
+                f.actor(),
+                dataset,
+                review,
+                prepared.path("reviewRevision").longValue(),
+                prepared.path("reviewDigest").asText(),
+                key
+            )
+        );
+        assertEquals(
+            "RETIRED",
+            sql().queryForObject(
+                "SELECT status FROM cfg_native_generation WHERE dataset_id=? AND generation=?",
+                String.class,
+                dataset,
+                before.generation()
+            )
+        );
+        assertEquals(
+            "ACTIVE",
+            sql().queryForObject(
+                "SELECT status FROM cfg_native_generation WHERE dataset_id=? AND generation=?",
+                String.class,
+                dataset,
+                current.generation()
+            )
+        );
+    }
+
+    @Test
+    void reviewedArchiveRetainsRowsAndCancelsPendingReviewsWithoutRedispatch() {
+        var f = fixture(true);
+        insert(f, "archived collection row");
+        var before = head(f);
+        var rowReview = reserve(f);
+        var migrations = new com.voltcanary.device.configurable.adapter.JdbcNativeSchemaMigrations(
+            source(),
+            clock,
+            NativeRowsContract::emptyDependencyCuts
+        );
+        UUID dataset = before.schema().id();
+        var pending = migrations.reserve(
+            f.account(),
+            f.actor(),
+            dataset,
+            UUID.randomUUID().toString(),
+            List.of()
+        );
+        String key = UUID.randomUUID().toString();
+        var reserved = migrations.reserve(f.account(), f.actor(), dataset, key, List.of());
+        UUID review = UUID.fromString(reserved.path("id").asText());
+        var request = NativeFixtures.MAPPER.createObjectNode().put("dataMode", "ARCHIVE");
+        request.putNull("schema");
+        request.putArray("mappings");
+        var prepared = migrations.prepare(f.account(), f.actor(), dataset, review, request);
+        assertEquals("PREPARED", prepared.path("status").asText(), prepared.toString());
+        var applied = migrations.apply(
+            f.account(),
+            f.actor(),
+            dataset,
+            review,
+            prepared.path("reviewRevision").longValue(),
+            prepared.path("reviewDigest").asText(),
+            key
+        );
+        assertEquals("SUCCEEDED", applied.path("status").asText());
+        assertEquals("ARCHIVED", applied.at("/receipt/status").textValue());
+        assertTrue(applied.at("/receipt/retainedData").booleanValue());
+        assertEquals(
+            NativeReviewStatus.CANCELLED,
+            reviews().inspect(f.account(), f.actor(), rowReview.id()).status()
+        );
+        assertEquals(
+            "CANCELLED",
+            migrations
+                .inspect(
+                    f.account(),
+                    f.actor(),
+                    dataset,
+                    UUID.fromString(pending.path("id").asText())
+                )
+                .path("status")
+                .asText()
+        );
+        assertTrue(new JdbcNativeDatasetCatalog(source()).current(f.account(), dataset).isEmpty());
+        var history = new com.voltcanary.device.configurable.adapter.JdbcNativeHistoryRows(
+            source(),
+            new com.voltcanary.device.configurable.adapter.NativeQueryCursor(new byte[32], clock),
+            null
+        );
+        final int generationPageRows = 10;
+        var generations = history.generations(
+            f.account(),
+            f.actor(),
+            dataset,
+            null,
+            generationPageRows
+        );
+        assertEquals(1, generations.items().size());
+        assertEquals(
+            com.voltcanary.device.configurable.domain.NativeGenerationStatus.ARCHIVED,
+            generations.items().getFirst().status()
+        );
+        assertEquals(
+            "ARCHIVED",
+            NativeFixtures.MAPPER.valueToTree(generations).at("/items/0/status").asText()
+        );
+        assertEquals(
+            before.schema().digest(),
+            history.schema(f.account(), f.actor(), dataset, before.generation()).schemaDigest()
+        );
+        assertEquals(
+            1,
+            sql().queryForObject(
+                "SELECT COUNT(*) FROM " +
+                    NativeSqlLayout.identifier(new NativeSqlLayout(before).table()),
+                Integer.class
+            )
+        );
+        assertEquals(
+            applied,
+            migrations.apply(
+                f.account(),
+                f.actor(),
+                dataset,
+                review,
+                prepared.path("reviewRevision").longValue(),
+                prepared.path("reviewDigest").asText(),
+                key
+            )
+        );
+    }
+
     private static com.fasterxml.jackson.databind.JsonNode emptyDependencyCuts(
         UUID account,
         UUID actor,
@@ -346,14 +573,14 @@ abstract class NativeRowsContract {
             snapshotQuery(f, 1, sealed.snapshotId(), null)
         );
         assertEquals(sealed.snapshotId(), first.readManifest().snapshotId());
-        assertEquals("PARTIAL", first.completeness());
+        assertEquals("PARTIAL", first.completeness().name());
         insert(f, "three");
         var second = queries(clock).query(
             f.account(),
             f.actor(),
             snapshotQuery(f, 1, sealed.snapshotId(), first.nextCursor())
         );
-        assertEquals("COMPLETE", second.completeness());
+        assertEquals("COMPLETE", second.completeness().name());
         assertEquals(first.readManifest(), second.readManifest());
         assertEquals(original.rows(), List.of(first.rows().getFirst(), second.rows().getFirst()));
         var newer = queries(clock).seal(f.account(), f.actor(), template);
@@ -408,7 +635,7 @@ abstract class NativeRowsContract {
         var document = snapshotQuery(f, 1, id, null);
         assertEquals(
             "COMPLETE",
-            queries(clock).query(f.account(), f.actor(), document).completeness()
+            queries(clock).query(f.account(), f.actor(), document).completeness().name()
         );
         sql().update(
             "UPDATE cfg_native_query_snapshot SET canonical_rows='{}' WHERE snapshot_id=?",
@@ -481,11 +708,17 @@ abstract class NativeRowsContract {
         var oldQuery = snapshotQuery(f, 10, older.snapshotId(), null);
         assertEquals(
             "KNOWN",
-            queries(clock).asOf(f.account(), f.actor(), oldQuery, interval, start, key).status()
+            queries(clock)
+                .asOf(f.account(), f.actor(), oldQuery, interval, start, key)
+                .status()
+                .name()
         );
         assertEquals(
             "ASOF_MISSING",
-            queries(clock).asOf(f.account(), f.actor(), oldQuery, interval, boundary, key).reason()
+            queries(clock)
+                .asOf(f.account(), f.actor(), oldQuery, interval, boundary, key)
+                .reason()
+                .name()
         );
         var originalSplit = queries(clock).splitAsOf(
             f.account(),
@@ -505,7 +738,7 @@ abstract class NativeRowsContract {
             originalSplit
                 .segments()
                 .stream()
-                .map(segment -> segment.status())
+                .map(segment -> segment.status().name())
                 .toList()
         );
         assertEquals(start, originalSplit.segments().get(1).start());
@@ -522,11 +755,14 @@ abstract class NativeRowsContract {
         var newer = queries(clock).seal(f.account(), f.actor(), template, projection);
         var newQuery = snapshotQuery(f, 10, newer.snapshotId(), null);
         var ambiguous = queries(clock).asOf(f.account(), f.actor(), newQuery, interval, start, key);
-        assertEquals("ASOF_AMBIGUOUS", ambiguous.reason());
+        assertEquals("ASOF_AMBIGUOUS", ambiguous.reason().name());
         assertNull(ambiguous.row());
         assertEquals(
             "KNOWN",
-            queries(clock).asOf(f.account(), f.actor(), newQuery, interval, boundary, key).status()
+            queries(clock)
+                .asOf(f.account(), f.actor(), newQuery, interval, boundary, key)
+                .status()
+                .name()
         );
         var correctedSplit = queries(clock).splitAsOf(
             f.account(),
@@ -542,10 +778,10 @@ abstract class NativeRowsContract {
             correctedSplit
                 .segments()
                 .stream()
-                .map(segment -> segment.status())
+                .map(segment -> segment.status().name())
                 .toList()
         );
-        assertEquals("ASOF_AMBIGUOUS", correctedSplit.segments().get(1).reason());
+        assertEquals("ASOF_AMBIGUOUS", correctedSplit.segments().get(1).reason().name());
         assertEquals(
             originalSplit,
             queries(clock).splitAsOf(
@@ -560,11 +796,17 @@ abstract class NativeRowsContract {
         );
         assertEquals(
             "KNOWN",
-            queries(clock).asOf(f.account(), f.actor(), oldQuery, interval, start, key).status()
+            queries(clock)
+                .asOf(f.account(), f.actor(), oldQuery, interval, start, key)
+                .status()
+                .name()
         );
         assertEquals(
             "ASOF_MISSING",
-            queries(clock).asOf(f.account(), f.actor(), oldQuery, interval, boundary, key).reason()
+            queries(clock)
+                .asOf(f.account(), f.actor(), oldQuery, interval, boundary, key)
+                .reason()
+                .name()
         );
         assertEquals(
             "ASOF_FIELDS_INVALID",
@@ -592,7 +834,7 @@ abstract class NativeRowsContract {
             .putNull("end");
         value(document, 11, "ENUM").put("value", "OPEN");
         var success = apply(f, prepare(f, reserved, document));
-        assertEquals("SUCCEEDED", success.status());
+        assertEquals(NativeReviewStatus.SUCCEEDED, success.status());
         assertEquals(success, apply(f, success));
         var row = queries(clock)
             .query(f.account(), f.actor(), parser.parse(query(f, 10, null).toString()))
@@ -664,7 +906,7 @@ abstract class NativeRowsContract {
                     .stream()
                     .<java.util.concurrent.Callable<String>>map(review -> () -> {
                         try {
-                            return apply(f, review).status();
+                            return apply(f, review).status().name();
                         } catch (VclException conflict) {
                             return conflict.code();
                         }
@@ -675,9 +917,11 @@ abstract class NativeRowsContract {
             assertEquals(1, statuses.stream().filter("SUCCEEDED"::equals).count());
             assertTrue(statuses.contains("TARGET_CONFLICT"), statuses.toString());
         }
-        var winner = reviews().inspect(f.account(), f.actor(), a.id()).status().equals("SUCCEEDED")
-            ? a
-            : b;
+        var winner =
+            reviews().inspect(f.account(), f.actor(), a.id()).status() ==
+            NativeReviewStatus.SUCCEEDED
+                ? a
+                : b;
         var expected = mutations().apply(f.account(), f.actor(), winner.id());
         assertEquals(
             expected.resultJson(),
@@ -739,13 +983,13 @@ abstract class NativeRowsContract {
                 )
             );
             assertEquals(
-                "APPLYING",
+                NativeReviewStatus.APPLYING,
                 reviews().inspect(f.account(), f.actor(), reserved.id()).status()
             );
         } finally {
             sql().execute("ALTER TABLE cfg_outbox DROP CONSTRAINT " + constraint);
         }
-        assertEquals("SUCCEEDED", apply(f, prepared).status());
+        assertEquals(NativeReviewStatus.SUCCEEDED, apply(f, prepared).status());
     }
 
     @Test
@@ -759,7 +1003,7 @@ abstract class NativeRowsContract {
             f.actor(),
             parser.parse(query(f, 1, null).toString())
         );
-        assertEquals("PARTIAL", first.completeness());
+        assertEquals("PARTIAL", first.completeness().name());
         assertNotNull(first.nextCursor());
         var next = query(f, 1, first.nextCursor());
         var second = queries(clock).query(f.account(), f.actor(), parser.parse(next.toString()));
@@ -799,8 +1043,8 @@ abstract class NativeRowsContract {
             );
             cursor = last.nextCursor();
         } while (cursor != null);
-        assertEquals("UNKNOWN", last.completeness());
-        assertEquals("LIVE_DATA_CHANGED", last.truncationReason());
+        assertEquals("UNKNOWN", last.completeness().name());
+        assertEquals("LIVE_DATA_CHANGED", last.truncationReason().name());
     }
 
     @Test
@@ -823,7 +1067,10 @@ abstract class NativeRowsContract {
             ).code()
         );
         var later = new JdbcNativeRowReviews(source(), Clock.offset(clock, Duration.ofMinutes(16)));
-        assertEquals("EXPIRED", later.inspect(f.account(), f.actor(), reserved.id()).status());
+        assertEquals(
+            NativeReviewStatus.EXPIRED,
+            later.inspect(f.account(), f.actor(), reserved.id()).status()
+        );
         assertEquals(
             "REVIEW_EXPIRED",
             assertThrows(VclException.class, () ->
@@ -1153,7 +1400,7 @@ abstract class NativeRowsContract {
             );
             actual.add(page.rows().getFirst().recordId());
             cursor = page.nextCursor();
-            if (cursor == null) assertEquals("COMPLETE", page.completeness());
+            if (cursor == null) assertEquals("COMPLETE", page.completeness().name());
         } while (cursor != null);
         assertEquals(
             ascending
@@ -1235,6 +1482,174 @@ abstract class NativeRowsContract {
                 .query(f.account(), f.actor(), parser.parse(query(f, 10, null).toString()))
                 .rows()
                 .isEmpty()
+        );
+    }
+
+    @Test
+    void sharingReviewGrantDiscoveryAndRevocationKeepTypedBoundaries() {
+        for (String subjectKind : List.of("USER", "TEAM")) {
+            var f = fixture(true);
+            UUID workspace = UUID.randomUUID(),
+                recipient = UUID.randomUUID(),
+                team = UUID.randomUUID();
+            sql().update(
+                "INSERT INTO accounts(id,user_id,status) VALUES(?,?,'ACTIVE')",
+                UUID.randomUUID(),
+                recipient
+            );
+            sql().update(
+                "INSERT INTO workspace_resource_accounts(workspace_id,account_id,consented_by) VALUES(?,?,?)",
+                workspace,
+                f.account(),
+                f.actor()
+            );
+            var identity = new NativeWorkspaceIdentity() {
+                public Membership membership(UUID requestedWorkspace, UUID actor) {
+                    assertEquals(workspace, requestedWorkspace);
+                    return new Membership(
+                        workspace,
+                        actor,
+                        actor.equals(f.actor()) ? WorkspaceRole.OWNER : WorkspaceRole.MEMBER,
+                        1,
+                        subjectKind.equals("TEAM") ? Set.of(team) : Set.of()
+                    );
+                }
+
+                public boolean teamExists(UUID requestedWorkspace, UUID requestedTeam) {
+                    return workspace.equals(requestedWorkspace) && team.equals(requestedTeam);
+                }
+
+                public ResourceReads resources(UUID requestedWorkspace, UUID account, UUID actor) {
+                    throw new AssertionError(
+                        "Read-only metadata does not require resource-write authority"
+                    );
+                }
+            };
+            var definition = NativeFixtures.MAPPER.createObjectNode().put(
+                "workspaceId",
+                workspace.toString()
+            );
+            definition
+                .putObject("subject")
+                .put("kind", subjectKind)
+                .put("id", (subjectKind.equals("USER") ? recipient : team).toString());
+            var policy = definition.putObject("policy");
+            policy.putArray("readFieldIds").add(NativeFixtures.TEXT.toString());
+            policy.putArray("writeFieldIds");
+            policy.putObject("rows").put("mode", "ALL").putArray("recordIds");
+            policy.putArray("actions").add("READ");
+            var sharing = new JdbcNativeSharing(source(), clock, identity);
+            UUID dataset = f.dataset().schema().id();
+            String key = UUID.randomUUID().toString();
+            var prepared = sharing.prepare(f.account(), f.actor(), dataset, key, definition);
+            assertEquals("PREPARED", prepared.path("status").asText());
+            assertEquals(
+                prepared,
+                sharing.prepare(f.account(), f.actor(), dataset, key, definition)
+            );
+            UUID review = UUID.fromString(prepared.path("reviewId").asText());
+            var applied = sharing.apply(
+                f.account(),
+                f.actor(),
+                dataset,
+                review,
+                1,
+                prepared.path("reviewDigest").asText(),
+                key
+            );
+            assertEquals("SUCCEEDED", applied.path("status").asText());
+            assertEquals(
+                applied,
+                sharing.apply(
+                    f.account(),
+                    f.actor(),
+                    dataset,
+                    review,
+                    1,
+                    prepared.path("reviewDigest").asText(),
+                    key
+                )
+            );
+            assertEquals(1, sharing.list(f.account(), f.actor(), dataset).size());
+            UUID grant = UUID.fromString(prepared.path("grantId").asText());
+            var shared = new JdbcNativeSharedRows(
+                source(),
+                new NativeQueryCursor(new byte[32], clock),
+                identity
+            );
+            assertEquals(
+                grant,
+                shared.discover(workspace, recipient, null, 10).items().getFirst().grantId()
+            );
+            var access = new NativeSharedAccess(f.account(), recipient, workspace, dataset, grant);
+            assertEquals(policy, shared.describe(access).path("policy"));
+            String revokedKey = UUID.randomUUID().toString();
+            var revoked = sharing.revoke(f.account(), f.actor(), dataset, grant, 1, revokedKey);
+            assertEquals("REVOKED", revoked.path("status").asText());
+            assertEquals(2, revoked.path("revision").asLong());
+            assertEquals(
+                revoked,
+                sharing.revoke(f.account(), f.actor(), dataset, grant, 1, revokedKey)
+            );
+            assertTrue(sharing.list(f.account(), f.actor(), dataset).isEmpty());
+            assertTrue(shared.discover(workspace, recipient, null, 10).items().isEmpty());
+            assertThrows(VclException.class, () -> shared.describe(access));
+        }
+    }
+
+    @Test
+    void typedMutationOperationsRetainReceiptWiresAndOneHeadAdvancePerWrite() throws Exception {
+        var f = fixture(true);
+        var inserted = insert(f, "operation-contract");
+        var update = reserve(f);
+        var edit = mutation(f, update, "UPDATE", "operation-contract", "1");
+        value(edit, 2, "DECIMAL").put("value", "2.000").put("unit", "V");
+        var updated = apply(f, prepare(f, update, edit));
+        var deletion = reserve(f);
+        var deleted = apply(
+            f,
+            prepare(f, deletion, mutation(f, deletion, "DELETE", "operation-contract", "2"))
+        );
+        var receipts = java.util.Map.of("INSERT", inserted, "UPDATE", updated, "DELETE", deleted);
+        for (var entry : receipts.entrySet()) {
+            assertEquals(
+                entry.getKey(),
+                sql().queryForObject(
+                    "SELECT operation FROM cfg_row_receipt WHERE review_id=?",
+                    String.class,
+                    entry.getValue().id()
+                )
+            );
+        }
+        assertEquals(
+            3,
+            sql().queryForObject(
+                "SELECT COUNT(*) FROM cfg_outbox WHERE account_id=? AND aggregate_id=? AND event_type=?",
+                Integer.class,
+                f.account(),
+                f.dataset().schema().id(),
+                "NATIVE_ROW_MUTATED"
+            )
+        );
+        var result = NativeFixtures.MAPPER.readTree(deleted.resultJson());
+        assertEquals("3", result.path("recordVersion").asText());
+        assertEquals(3, result.path("dataVersion").asLong());
+        assertTrue(result.path("deleted").booleanValue());
+        assertEquals(3, head(f).dataVersion());
+        var layout = new NativeSqlLayout(head(f));
+        assertEquals(
+            0,
+            sql().queryForObject(
+                "SELECT COUNT(*) FROM " + NativeSqlLayout.identifier(layout.table()),
+                Integer.class
+            )
+        );
+        assertEquals(
+            3,
+            sql().queryForObject(
+                "SELECT COUNT(*) FROM " + NativeSqlLayout.identifier(layout.historyTable()),
+                Integer.class
+            )
         );
     }
 }

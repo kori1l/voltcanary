@@ -1,8 +1,8 @@
 package com.voltcanary.device.configurable.application;
 
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.port.NativeDatasetCatalog;
 import com.voltcanary.device.configurable.port.NativeOwnerMetadata;
-import com.voltcanary.device.domain.AccountStatus;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.vcl.VclDatasetDescription;

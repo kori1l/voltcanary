@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeImportInput;
+import com.voltcanary.device.configurable.domain.NativeImportLimits;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclImportConversionMethod;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -41,12 +43,17 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
         var requested = new java.util.TreeMap<UUID, Long>();
         for (var column : spec.path("columns"))
             for (var conversion : column.path("conversions")) {
-                if (!conversion.path("method").asText().equals("resolve_ref")) continue;
+                if (
+                    !VclImportConversionMethod.RESOLVE_REF.matches(conversion.path("method"))
+                ) continue;
                 UUID id = UUID.fromString(conversion.at("/target/datasetId").asText());
                 long revision = conversion.at("/target/schemaRevision").longValue();
                 Long previous = requested.putIfAbsent(id, revision);
                 require(previous == null || previous == revision, "METADATA_SNAPSHOT_CHANGED");
-                require(requested.size() <= 32, "REFERENCE_CHECK_LIMIT");
+                require(
+                    requested.size() <= NativeImportLimits.MAX_REFERENCE_OWNERS,
+                    "REFERENCE_CHECK_LIMIT"
+                );
             }
         var result = new LinkedHashMap<UUID, NativeDataset>();
         for (var request : requested.entrySet()) {
@@ -82,7 +89,7 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
                             column.path("conversions").spliterator(),
                             false
                         ).noneMatch(conversion ->
-                            conversion.path("method").asText().equals("resolve_ref")
+                            VclImportConversionMethod.RESOLVE_REF.matches(conversion.path("method"))
                         )
                     ) continue;
                     try {
@@ -94,7 +101,9 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
                 }
             if (references.pending.isEmpty()) return references;
             require(
-                pass < 4 && references.resolved.size() + references.pending.size() <= 2048,
+                pass < NativeImportLimits.MAX_REFERENCE_LOOKUP_ROUNDS &&
+                    references.resolved.size() + references.pending.size() <=
+                        NativeImportLimits.MAX_REFERENCE_KEYS,
                 "REFERENCE_CHECK_LIMIT"
             );
             references.load(connection, new ArrayList<>(references.pending.keySet()));
@@ -146,10 +155,20 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
             groups.computeIfAbsent(key.dataset(), ignored -> new ArrayList<>()).add(key);
         for (var group : groups.entrySet()) {
             var owner = owners.get(group.getKey());
-            for (int start = 0; start < group.getValue().size(); start += 500) {
+            for (
+                int start = 0;
+                start < group.getValue().size();
+                start += NativeImportLimits.REFERENCE_LOOKUP_BATCH_SIZE
+            ) {
                 List<Key> batch = group
                     .getValue()
-                    .subList(start, Math.min(start + 500, group.getValue().size()));
+                    .subList(
+                        start,
+                        Math.min(
+                            start + NativeImportLimits.REFERENCE_LOOKUP_BATCH_SIZE,
+                            group.getValue().size()
+                        )
+                    );
                 var byHash = new HashMap<String, Key>();
                 for (var key : batch) {
                     var previous = byHash.putIfAbsent(key.hash(), key);
@@ -296,7 +315,8 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
                 "VALIDATION_STALE"
             );
             require(
-                owners.putIfAbsent(id, owner) == null && owners.size() <= 32,
+                owners.putIfAbsent(id, owner) == null &&
+                    owners.size() <= NativeImportLimits.MAX_REFERENCE_OWNERS,
                 "IMPORT_INTEGRITY"
             );
             for (var record : pin.path("records")) {
@@ -311,7 +331,8 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
                     : record.path("recordVersion").asLong();
                 var resolution = new Resolution(recordId, version, null);
                 require(
-                    requested.putIfAbsent(key, resolution) == null && requested.size() <= 2048,
+                    requested.putIfAbsent(key, resolution) == null &&
+                        requested.size() <= NativeImportLimits.MAX_REFERENCE_KEYS,
                     "IMPORT_INTEGRITY"
                 );
             }

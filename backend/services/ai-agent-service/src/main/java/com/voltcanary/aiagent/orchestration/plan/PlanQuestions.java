@@ -10,7 +10,9 @@ import com.voltcanary.aiagent.orchestration.collaboration.RequirementChanges;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PendingQuestion;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Question;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -19,6 +21,12 @@ import java.util.UUID;
 
 /** Pure question selection and requirement projection; the store owns atomic persistence. */
 public final class PlanQuestions {
+
+    private static final java.time.Duration QUESTION_TTL = java.time.Duration.ofMinutes(10);
+    private static final int UNAMBIGUOUS_STEP_COUNT = 1;
+    private static final int SINGLE_NAME_SLOT_COUNT = 1;
+    private static final long INITIAL_SLOT_REVISION = 0L;
+    private static final long INITIAL_QUESTION_REVISION = 0L;
 
     private final ProtocolValidator validator;
 
@@ -35,11 +43,11 @@ public final class PlanQuestions {
     public static boolean canArbitrate(IntentPlans.State state) {
         return (
             state.pendingQuestion() == null &&
-            "ACTIVE".equals(state.status()) &&
+            state.status() == PlanStatus.ACTIVE &&
             state
                 .steps()
                 .stream()
-                .anyMatch(step -> "PREPARING".equals(step.status()))
+                .anyMatch(step -> step.status() == StepStatus.PREPARING)
         );
     }
 
@@ -70,12 +78,12 @@ public final class PlanQuestions {
             .filter(
                 step ->
                     "CREATE_DASHBOARD".equals(step.intentId()) &&
-                    "PREPARING".equals(step.status()) &&
+                    step.status() == StepStatus.PREPARING &&
                     step.reviewId() == null &&
                     step.receiptId() == null
             )
             .toList();
-        if (eligibleSteps.size() != 1) return null;
+        if (eligibleSteps.size() != UNAMBIGUOUS_STEP_COUNT) return null;
         var step = eligibleSteps.getFirst();
         String prefix = NameConsultation.pathPrefix(step.stepId());
         var changes = new RequirementChanges((type, value) ->
@@ -83,8 +91,8 @@ public final class PlanQuestions {
         );
         var arbiter = new QuestionArbiter(changes);
         UUID questionId = stable(token.requestId(), "consultation-question");
-        Instant expiry = now.plusSeconds(600).isBefore(state.expiresAt())
-            ? now.plusSeconds(600)
+        Instant expiry = now.plus(QUESTION_TTL).isBefore(state.expiresAt())
+            ? now.plus(QUESTION_TTL)
             : state.expiresAt();
         var decision = arbiter.decide(
             snapshot.requirements(),
@@ -96,7 +104,7 @@ public final class PlanQuestions {
             expiry
         );
         var question = decision.requirements().question();
-        if (question == null || question.slots().size() != 1) return null;
+        if (question == null || question.slots().size() != SINGLE_NAME_SLOT_COUNT) return null;
         var slot = decision.requirements().slots().get(question.slots().getFirst());
         if (
             !slot.path().startsWith(prefix) ||
@@ -112,8 +120,8 @@ public final class PlanQuestions {
         );
         var plan = IntentPlans.replace(
             state,
-            IntentPlans.step(step, "WAITING_INPUT", null, null, null),
-            "WAITING_INPUT",
+            IntentPlans.step(step, StepStatus.WAITING_INPUT, null, null, null),
+            PlanStatus.WAITING_INPUT,
             pending
         );
         return new ConsultationQuestion(plan, decision.requirements(), question);
@@ -173,7 +181,7 @@ public final class PlanQuestions {
                 Set.of(token.messageId()),
                 Set.of(),
                 Set.of(),
-                0,
+                INITIAL_SLOT_REVISION,
                 Requirements.Origin.MODEL_PROPOSED
             );
             var changes = new RequirementChanges((schema, value) ->
@@ -186,13 +194,13 @@ public final class PlanQuestions {
                 List.of(slot),
                 Set.of(token.messageId())
             );
-            var expires = now.plusSeconds(600);
+            var expires = now.plus(QUESTION_TTL);
             if (state.expiresAt().isBefore(expires)) expires = state.expiresAt();
             requirements = changes.question(
                 requirements,
                 new Requirements.Question(
                     questionId,
-                    0,
+                    INITIAL_QUESTION_REVISION,
                     requirements.revision(),
                     List.of(slot.id()),
                     pending.question().text(),

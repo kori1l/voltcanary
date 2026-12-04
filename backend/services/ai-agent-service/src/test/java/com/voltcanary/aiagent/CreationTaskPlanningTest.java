@@ -7,8 +7,10 @@ import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.PlanningFailure;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
@@ -20,7 +22,7 @@ class CreationTaskPlanningTest {
 
     @Test
     void unavailableCapabilitiesStopBeforeAnyModelCall() {
-        var user = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.test", "USER");
+        var user = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.test", UserRole.USER);
         var planner = mock(ActionPlanner.class);
         var contexts = mock(AuthorizedPlanningContext.class);
         var catalogue = mock(DashboardPlanningContext.class);
@@ -61,7 +63,7 @@ class CreationTaskPlanningTest {
 
     @Test
     void confirmedNameWinsOverAnOlderNameInModelOutputBeforePreparation() {
-        var user = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.test", "USER");
+        var user = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.test", UserRole.USER);
         var planner = mock(ActionPlanner.class);
         var contexts = mock(AuthorizedPlanningContext.class);
         var catalogue = mock(DashboardPlanningContext.class);
@@ -148,7 +150,7 @@ class CreationTaskPlanningTest {
 
     @Test
     void aPersistedKnownNameCannotBecomeAnotherNameQuestion() {
-        var user = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.test", "USER");
+        var user = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.test", UserRole.USER);
         var planner = mock(ActionPlanner.class);
         var contexts = mock(AuthorizedPlanningContext.class);
         var catalogue = mock(DashboardPlanningContext.class);
@@ -253,7 +255,7 @@ class CreationTaskPlanningTest {
 
     @Test
     void onlyCompiledSelectionsAreRetainedAndImplicitFrozenSourcesGetCurrentAccessChecks() {
-        var user = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.test", "USER");
+        var user = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.test", UserRole.USER);
         var planner = mock(ActionPlanner.class);
         var contexts = mock(AuthorizedPlanningContext.class);
         var catalogue = mock(DashboardPlanningContext.class);
@@ -267,10 +269,15 @@ class CreationTaskPlanningTest {
             scope,
             Map.of(),
             List.of(
-                new AuthorizedPlanningContext.ResourceRef("selected", "device", selected, Map.of()),
+                new AuthorizedPlanningContext.ResourceRef(
+                    "selected",
+                    PlanningResourceKind.DEVICE,
+                    selected,
+                    Map.of()
+                ),
                 new AuthorizedPlanningContext.ResourceRef(
                     "unrelated",
-                    "device",
+                    PlanningResourceKind.DEVICE,
                     unrelated,
                     Map.of()
                 )

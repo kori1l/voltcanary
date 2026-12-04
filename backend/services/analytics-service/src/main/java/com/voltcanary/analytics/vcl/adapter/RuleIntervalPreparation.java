@@ -19,6 +19,8 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclLookupTemporalMode;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationReadiness;
@@ -31,6 +33,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 final class RuleIntervalPreparation {
+
+    private static final int REQUIRED_PROFILE_METHODS = 4;
 
     private final RuleCompilationSnapshot snapshot;
 
@@ -320,12 +324,22 @@ final class RuleIntervalPreparation {
             .graph()
             .stream()
             .map(VclCompilation.Node::method)
-            .filter(method -> !java.util.Set.of("lookup_asof", "filter").contains(method))
+            .filter(
+                method ->
+                    !java.util.Set.of(VclGraphMethod.LOOKUP_ASOF, VclGraphMethod.FILTER).contains(
+                        method
+                    )
+            )
             .toList();
         if (
-            methods.size() != 4 ||
+            methods.size() != REQUIRED_PROFILE_METHODS ||
             !java.util.Set.copyOf(methods).equals(
-                java.util.Set.of("read_stream", "interval_union_window", "compare", "emit_alert")
+                java.util.Set.of(
+                    VclGraphMethod.READ_STREAM,
+                    VclGraphMethod.INTERVAL_UNION_WINDOW,
+                    VclGraphMethod.COMPARE,
+                    VclGraphMethod.EMIT_ALERT
+                )
             ) ||
             compilation.graph().size() != methods.size() + input.steps().size() ||
             !java.util.Set.of("ON_CLOSE", "LOWER_BOUND_PROVEN").contains(
@@ -387,7 +401,9 @@ final class RuleIntervalPreparation {
             .graph()
             .stream()
             .filter(
-                node -> node.id().equals(nodeId) && "interval_union_window".equals(node.method())
+                node ->
+                    node.id().equals(nodeId) &&
+                    node.method() == VclGraphMethod.INTERVAL_UNION_WINDOW
             )
             .findFirst()
             .orElseThrow(() -> new VclException("INTERVAL_OPERATOR_REQUIRED", ""));
@@ -666,12 +682,12 @@ final class RuleIntervalPreparation {
         var source = nodes.get(operator.inputs().get("events"));
         while (
             source != null &&
-            ("filter".equals(source.method()) ||
-                (prepared != null && "lookup_asof".equals(source.method())))
+            (source.method() == VclGraphMethod.FILTER ||
+                (prepared != null && source.method() == VclGraphMethod.LOOKUP_ASOF))
         ) {
             var temporal = source.config().path("temporal");
             if (
-                "INTERVAL_SPLIT".equals(temporal.path("mode").textValue()) &&
+                VclLookupTemporalMode.INTERVAL_SPLIT.matches(temporal.path("mode")) &&
                 (!temporal.path("startFieldId").equals(operator.config().path("startFieldId")) ||
                     !temporal.path("endFieldId").equals(operator.config().path("endFieldId")))
             ) {
@@ -680,9 +696,9 @@ final class RuleIntervalPreparation {
             lookups.addFirst(source);
             source = nodes.get(source.inputs().get("events"));
         }
-        if (source == null || !"read_stream".equals(source.method())) {
+        if (source == null || !(source.method() == VclGraphMethod.READ_STREAM)) {
             throw new VclException(
-                "window_aggregate".equals(operator.method())
+                operator.method() == VclGraphMethod.WINDOW_AGGREGATE
                     ? "WINDOW_DIRECT_JOURNAL_REQUIRED"
                     : "INTERVAL_DIRECT_JOURNAL_REQUIRED",
                 ""
@@ -713,7 +729,7 @@ final class RuleIntervalPreparation {
         );
         var decimal = intervalDecimalPolicy();
         for (var step : input.steps()) {
-            if (!"filter".equals(step.method())) continue;
+            if (!(step.method() == VclGraphMethod.FILTER)) continue;
             var fields = new java.util.LinkedHashMap<UUID, com.voltcanary.vcl.VclType>();
             step.fields().forEach((id, type) -> fields.put(UUID.fromString(id), type));
             var predicate = compiler.compile(

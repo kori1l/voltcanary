@@ -13,7 +13,8 @@ describe("condition-aware rule editing", () => {
         JSON.stringify({
           previewTitle: "Threshold check",
           previewDescription: "Recorded readings only",
-          evaluationStatus: "MATCHED",
+          evaluationStatus: "EVALUATED",
+          severity: "WARNING",
           matchCount: 2,
         }),
         { status: 200 },
@@ -52,7 +53,18 @@ describe("condition-aware rule editing", () => {
   it("does not require or send a stale multiplier for missing telemetry", async () => {
     const fetch = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(JSON.stringify({ id: "created" }), { status: 200 }));
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            id: "created",
+            ruleType: "POWER_SPIKE",
+            scopeType: "FLEET",
+            conditionType: "MISSING_TELEMETRY",
+            severity: "WARNING",
+          }),
+          { status: 200 },
+        ),
+      );
     const saved = vi.fn();
     render(<AlertRuleEditor devices={[]} locations={[]} channels={[]} onSaved={saved} />);
     await userEvent.selectOptions(screen.getByLabelText("Condition"), "MISSING_TELEMETRY");
@@ -63,6 +75,8 @@ describe("condition-aware rule editing", () => {
       baselineMultiplier: null,
       threshold: null,
     });
-    expect(saved).toHaveBeenCalledWith({ id: "created" });
+    expect(saved).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "created", conditionType: "MISSING_TELEMETRY" }),
+    );
   });
 });

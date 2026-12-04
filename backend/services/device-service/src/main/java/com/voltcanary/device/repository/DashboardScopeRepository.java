@@ -2,6 +2,13 @@ package com.voltcanary.device.repository;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
+import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.device.domain.DashboardCadencePolicy;
+import com.voltcanary.device.domain.DataSourceType;
 import com.voltcanary.device.dto.DashboardScopeRequest;
 import com.voltcanary.device.dto.DashboardScopeResponse;
 import com.voltcanary.device.dto.DashboardScopeResponse.DeviceEntry;
@@ -26,7 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class DashboardScopeRepository {
 
-    private record SourceCadence(Long seconds, String policy) {}
+    private record SourceCadence(Long seconds, DashboardFreshnessPolicy policy) {}
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -48,7 +55,7 @@ public class DashboardScopeRepository {
         DashboardScopeRequest request,
         Set<UUID> permitted
     ) {
-        if ("UNBOUND".equals(request.mode())) {
+        if (request.mode() == DashboardScopeMode.UNBOUND) {
             return new DashboardScopeResponse(
                 userId,
                 accountId,
@@ -108,10 +115,15 @@ public class DashboardScopeRepository {
             Long.class,
             parameters.toArray()
         );
-        if (count > 500) {
+        if (
+            count >
+            com.voltcanary.common.security.ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION
+        ) {
             throw new ResponseStatusException(
                 HttpStatus.UNPROCESSABLE_CONTENT,
-                "Scope exceeds500 devices; choose a narrower binding"
+                "Scope exceeds " +
+                    com.voltcanary.common.security.ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION +
+                    " devices; choose a narrower binding"
             );
         }
         List<DeviceEntry> devices = jdbc.query(
@@ -125,10 +137,10 @@ public class DashboardScopeRepository {
                     row.getString("name"),
                     row.getString("code"),
                     row.getObject("location_id", UUID.class),
-                    row.getString("status"),
+                    DeviceStatus.valueOf(row.getString("status")),
                     null,
-                    "dashboard_default",
-                    "PERIODIC",
+                    DashboardCadenceSource.DASHBOARD_DEFAULT,
+                    DashboardFreshnessPolicy.PERIODIC,
                     row.getTimestamp("updated_at").toInstant()
                 ),
             parameters.toArray()
@@ -152,9 +164,9 @@ public class DashboardScopeRepository {
                     device.registrationStatus(),
                     cadence == null ? null : cadence.seconds(),
                     cadence != null && cadence.seconds() != null
-                        ? "source_configuration"
-                        : "dashboard_default",
-                    cadence == null ? "PERIODIC" : cadence.policy(),
+                        ? DashboardCadenceSource.SOURCE_CONFIGURATION
+                        : DashboardCadenceSource.DASHBOARD_DEFAULT,
+                    cadence == null ? DashboardFreshnessPolicy.PERIODIC : cadence.policy(),
                     device.updatedAt(),
                     energyMeters.getOrDefault(device.id(), List.of())
                 );
@@ -249,27 +261,35 @@ public class DashboardScopeRepository {
             return Map.of();
         }
         Map<UUID, List<SourceCadence>> sources = new HashMap<>();
+        var arguments = new ArrayList<Object>();
+        arguments.add(SourceStatus.ACTIVE.name());
+        arguments.addAll(ids);
         jdbc.query(
-            "SELECT device_id,type,adapter_config_json FROM data_sources WHERE enabled=true AND status='ACTIVE' AND device_id IN (" +
+            "SELECT device_id,type,adapter_config_json FROM data_sources WHERE enabled=true AND status=? AND device_id IN (" +
                 placeholders(ids.size()) +
                 ")",
             row -> {
                 UUID id = row.getObject("device_id", UUID.class);
-                String policy = "CSV".equals(row.getString("type")) ? "MANUAL" : "PERIODIC";
+                DashboardFreshnessPolicy policy =
+                    DataSourceType.valueOf(row.getString("type")) == DataSourceType.CSV
+                        ? DashboardFreshnessPolicy.MANUAL
+                        : DashboardFreshnessPolicy.PERIODIC;
                 sources
                     .computeIfAbsent(id, unused -> new ArrayList<>())
                     .add(new SourceCadence(interval(row.getString("adapter_config_json")), policy));
             },
-            ids.toArray()
+            arguments.toArray()
         );
         Map<UUID, SourceCadence> result = new HashMap<>();
         sources.forEach((id, entries) -> {
-            String policy = entries.stream().allMatch(entry -> "MANUAL".equals(entry.policy()))
-                ? "MANUAL"
-                : "PERIODIC";
+            DashboardFreshnessPolicy policy = entries
+                .stream()
+                .allMatch(entry -> entry.policy() == DashboardFreshnessPolicy.MANUAL)
+                ? DashboardFreshnessPolicy.MANUAL
+                : DashboardFreshnessPolicy.PERIODIC;
             Long seconds = entries
                 .stream()
-                .filter(entry -> "PERIODIC".equals(entry.policy()))
+                .filter(entry -> entry.policy() == DashboardFreshnessPolicy.PERIODIC)
                 .map(SourceCadence::seconds)
                 .filter(java.util.Objects::nonNull)
                 .min(Long::compareTo)
@@ -285,16 +305,22 @@ public class DashboardScopeRepository {
         }
         try {
             JsonNode config = mapper.readTree(json);
-            for (String key : List.of("expectedIntervalSeconds", "samplingIntervalSeconds")) {
+            for (String key : DashboardCadencePolicy.SECONDS_FIELDS) {
                 if (config.path(key).isNumber()) {
                     long value = config.path(key).asLong();
-                    if (value > 0 && value <= 86400) return value;
+                    if (
+                        value >= DashboardCadencePolicy.MIN_INTERVAL_SECONDS &&
+                        value <= DashboardCadencePolicy.MAX_INTERVAL.toSeconds()
+                    ) return value;
                 }
             }
-            for (String key : List.of("pollIntervalMs", "samplingIntervalMs", "intervalMillis")) {
+            for (String key : DashboardCadencePolicy.MILLIS_FIELDS) {
                 if (config.path(key).isNumber()) {
                     long value = config.path(key).asLong();
-                    if (value > 0 && value <= 86400000) return Math.max(1, (value + 999) / 1000);
+                    if (
+                        value >= DashboardCadencePolicy.MIN_INTERVAL_MILLIS &&
+                        value <= DashboardCadencePolicy.MAX_INTERVAL.toMillis()
+                    ) return Math.ceilDiv(value, DashboardCadencePolicy.MILLIS_PER_SECOND);
                 }
             }
         } catch (Exception ignored) {

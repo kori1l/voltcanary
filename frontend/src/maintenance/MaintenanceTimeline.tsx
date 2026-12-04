@@ -1,12 +1,13 @@
+import { formatMaintenanceStatus } from "./calendarPresentation";
+import { MaintenanceOperationStatus } from "./maintenanceApi";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { KeyboardEvent, MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-
 import { Device } from "../devices/devicesApi";
 import { MaintenanceOperation } from "./maintenanceApi";
-
 import { columnMinWidth, formatTimeRange, formatEnum, TimelineSlot } from "./calendarPresentation";
+
 export function MaintenanceTimelineGrid({
   devices,
   operations,
@@ -259,7 +260,7 @@ function MaintenanceOperationBlock({
       tabIndex={0}
       onClick={() => onSelect(operation.id)}
       onKeyDown={keySelect}
-      aria-label={`${operation.title} ${formatEnum(operation.status)}`}
+      aria-label={`${operation.title} ${formatMaintenanceStatus(operation.status)}`}
     >
       <div className="maintenance-operation-content">
         <strong>{operation.title}</strong>
@@ -276,9 +277,9 @@ function MaintenanceOperationBlock({
       </div>
       <div className="maintenance-operation-actions">
         <span className={`status-pill status-pill-${operation.status.toLowerCase()}`}>
-          {formatEnum(operation.status)}
+          {formatMaintenanceStatus(operation.status)}
         </span>
-        {operation.status === "ACTIVE" ? (
+        {operation.status === MaintenanceOperationStatus.ACTIVE ? (
           <button
             type="button"
             onClick={(event) => {
@@ -290,7 +291,8 @@ function MaintenanceOperationBlock({
             {t("maintenance.finish")}
           </button>
         ) : null}
-        {operation.status === "ACTIVE" || operation.status === "SCHEDULED" ? (
+        {operation.status === MaintenanceOperationStatus.ACTIVE ||
+        operation.status === MaintenanceOperationStatus.SCHEDULED ? (
           <button
             type="button"
             onClick={(event) => {

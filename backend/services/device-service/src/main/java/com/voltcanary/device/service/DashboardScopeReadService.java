@@ -1,11 +1,14 @@
 package com.voltcanary.device.service;
 
-import com.voltcanary.device.domain.AccountStatus;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.business.dashboard.DashboardScopePolicy;
+import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.security.ResourceAuthorizationPolicy;
 import com.voltcanary.device.dto.DashboardScopeRequest;
 import com.voltcanary.device.dto.DashboardScopeResponse;
 import com.voltcanary.device.repository.DashboardScopeRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -22,19 +25,23 @@ public class DashboardScopeReadService {
     public DashboardScopeResponse read(AuthenticatedUser actor, DashboardScopeRequest request) {
         if (
             request == null ||
-            !List.of("ALL", "DYNAMIC", "FIXED", "UNBOUND").contains(request.mode()) ||
-            request.deviceIds().size() > 500 ||
-            request.locationIds().size() > 500 ||
-            request.deviceTypes().size() > 50 ||
-            request.locationTags().size() > 50 ||
+            request.mode() == null ||
+            request.deviceIds().size() > ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION ||
+            request.locationIds().size() > DashboardScopePolicy.MAX_LOCATION_IDS ||
+            request.deviceTypes().size() > DashboardScopePolicy.MAX_DEVICE_TYPES ||
+            request.locationTags().size() > DashboardScopePolicy.MAX_LOCATION_TAGS ||
             request
                 .deviceTypes()
                 .stream()
-                .anyMatch(value -> value.length() > 100) ||
+                .anyMatch(
+                    value -> value.length() > DashboardScopePolicy.MAX_METADATA_KEY_CHARACTERS
+                ) ||
             request
                 .locationTags()
                 .stream()
-                .anyMatch(value -> value.length() > 100)
+                .anyMatch(
+                    value -> value.length() > DashboardScopePolicy.MAX_METADATA_KEY_CHARACTERS
+                )
         ) {
             throw new ResponseStatusException(
                 HttpStatus.UNPROCESSABLE_CONTENT,
@@ -42,7 +49,7 @@ public class DashboardScopeReadService {
             );
         }
         if (
-            "FIXED".equals(request.mode()) &&
+            request.mode() == DashboardScopeMode.FIXED &&
             request.deviceIds().isEmpty() &&
             request.locationIds().isEmpty()
         ) {
@@ -66,7 +73,7 @@ public class DashboardScopeReadService {
                 request.workspaceId(),
                 request.accountId(),
                 actor.id(),
-                request.action() == null ? "device.read" : request.action()
+                request.action() == null ? ResourceAction.DEVICE_READ : request.action()
             );
             var result = repository.resolve(
                 actor.id(),

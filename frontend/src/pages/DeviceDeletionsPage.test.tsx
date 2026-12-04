@@ -4,7 +4,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { DeviceDeletionsPage } from "./DeviceDeletionsPage";
 import { listDeviceDeletions } from "../devices/devicesApi";
 import { getTelemetryMetrics, getTelemetryReadings } from "../telemetry/telemetryApi";
-vi.mock("../devices/devicesApi", () => ({ listDeviceDeletions: vi.fn() }));
+
+vi.mock("../devices/devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("../devices/devicesApi")>("../devices/devicesApi")),
+  ...{ listDeviceDeletions: vi.fn() },
+}));
 vi.mock("../telemetry/telemetryApi", () => ({
   getTelemetryMetrics: vi.fn(),
   getTelemetryReadings: vi.fn(),

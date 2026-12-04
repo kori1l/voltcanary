@@ -9,12 +9,13 @@ import static org.mockito.Mockito.doThrow;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.test.SignedUserTokens;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.port.NativeCollectionReviewStore;
 import com.voltcanary.device.configurable.port.NativeDatasetCatalog;
-import com.voltcanary.device.domain.AccountStatus;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.vcl.VclException;
 import java.util.UUID;
@@ -94,7 +95,9 @@ class NativeCollectionsApiTest extends SignedUserTest {
         );
         UUID dataset = UUID.fromString(reservation.path("resourceId").asText());
         var headers = new HttpHeaders();
-        headers.setBearerAuth(SignedUserTokens.create(actor.id(), actor.email(), actor.role()));
+        headers.setBearerAuth(
+            SignedUserTokens.create(actor.id(), actor.email(), actor.role().userRole())
+        );
         headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
         headers.set("Idempotency-Key", UUID.randomUUID().toString());
         var upload = rest.exchange(
@@ -867,6 +870,14 @@ class NativeCollectionsApiTest extends SignedUserTest {
         var pendingRow = rowReservation(actor, prepared, UUID.randomUUID().toString());
         accounts.syncUser(actor.id(), actor.email(), AccountStatus.DELETED);
         assertEquals(
+            java.util.List.of("ARCHIVED"),
+            jdbc.queryForList(
+                "SELECT status FROM cfg_native_generation WHERE dataset_id=?",
+                String.class,
+                UUID.fromString(prepared.path("resourceId").asText())
+            )
+        );
+        assertEquals(
             "ARCHIVED",
             jdbc.queryForObject(
                 "SELECT status FROM cfg_dataset WHERE id=?",
@@ -908,7 +919,11 @@ class NativeCollectionsApiTest extends SignedUserTest {
     }
 
     private AuthenticatedUser actor() {
-        var actor = new AuthenticatedUser(UUID.randomUUID(), "native@example.invalid", "USER");
+        var actor = new AuthenticatedUser(
+            UUID.randomUUID(),
+            "native@example.invalid",
+            DeviceActorRole.USER
+        );
         accounts.currentAccount(actor);
         return actor;
     }
@@ -981,7 +996,9 @@ class NativeCollectionsApiTest extends SignedUserTest {
         String body
     ) {
         var headers = new HttpHeaders();
-        headers.setBearerAuth(SignedUserTokens.create(actor.id(), actor.email(), actor.role()));
+        headers.setBearerAuth(
+            SignedUserTokens.create(actor.id(), actor.email(), actor.role().userRole())
+        );
         headers.setContentType(MediaType.APPLICATION_JSON);
         return rest.exchange(path, method, new HttpEntity<>(body, headers), JsonNode.class);
     }

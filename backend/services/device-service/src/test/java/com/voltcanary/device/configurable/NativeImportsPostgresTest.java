@@ -7,6 +7,7 @@ import com.voltcanary.device.configurable.adapter.JdbcNativeHistoryRows;
 import com.voltcanary.device.configurable.adapter.NativeGenerationRetention;
 import com.voltcanary.device.configurable.adapter.NativeQueryCursor;
 import com.voltcanary.device.configurable.adapter.NativeSqlLayout;
+import com.voltcanary.device.configurable.domain.NativeImportStatus;
 import com.voltcanary.vcl.VclException;
 import java.time.Clock;
 import java.time.Duration;
@@ -62,7 +63,7 @@ class NativeImportsPostgresTest extends NativeImportsContract {
             document(fixture, "name,amount\nactive value,1.5\n", "CSV", "STAGED_REPLACE"),
             key
         );
-        assertEquals("SUCCEEDED", applyImport(fixture, prepared, key).status());
+        assertEquals(NativeImportStatus.SUCCEEDED, applyImport(fixture, prepared, key).status());
         var layout = new NativeSqlLayout(retired);
         sql().update(
             "UPDATE cfg_native_generation SET retired_at=? WHERE dataset_id=? AND generation=?",

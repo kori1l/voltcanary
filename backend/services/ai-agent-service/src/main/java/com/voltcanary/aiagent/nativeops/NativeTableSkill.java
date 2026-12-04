@@ -80,13 +80,13 @@ public final class NativeTableSkill {
             )
         );
         var manifest = new AssistantProtocol.Manifest(
-            "assistant-v2",
+            AssistantProtocol.VERSION,
             "skill.manifest",
             "native-table",
             VERSION,
             INTENT,
             "Create a NEW owned native data table with explicitly typed fields, optional business key/indexes and history capture. No rows, imports, existing table edits or executable RULEs.",
-            List.of("assistant-v2"),
+            List.of(AssistantProtocol.VERSION),
             INTENT + ":input:1",
             INTENT + ":output:1",
             INTENT + ":command:1",

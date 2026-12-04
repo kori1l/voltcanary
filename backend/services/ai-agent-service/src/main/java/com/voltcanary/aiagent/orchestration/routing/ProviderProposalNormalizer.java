@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.orchestration.routing;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Usage;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import lombok.RequiredArgsConstructor;
 
@@ -9,11 +10,17 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class ProviderProposalNormalizer {
 
+    private static final int EXPECTED_PROVIDER_CHOICES = 1;
+    private static final int EXPECTED_PROPOSAL_TOOLS = 1;
+    private static final int EXPECTED_OUTPUT_PARTS = 1;
+
     private final ProtocolValidator validator;
 
-    public BudgetedModelCalls.Reply openAi(JsonNode envelope, String mode, Usage usage) {
+    public BudgetedModelCalls.Reply openAi(JsonNode envelope, ModelOutputMode mode, Usage usage) {
         var choices = envelope.path("choices");
-        if (choices.size() != 1) throw new ModelRouting.Stop("PROVIDER_CHOICE_INVALID");
+        if (choices.size() != EXPECTED_PROVIDER_CHOICES) throw new ModelRouting.Stop(
+            "PROVIDER_CHOICE_INVALID"
+        );
         var choice = choices.get(0);
         String stop = choice.path("finish_reason").asText();
         if (!java.util.Set.of("stop", "tool_calls").contains(stop)) throw new ModelRouting.Stop(
@@ -21,12 +28,18 @@ public final class ProviderProposalNormalizer {
         );
         var message = choice.path("message");
         if (message.hasNonNull("refusal")) throw new ModelRouting.Stop("PROVIDER_REFUSAL");
-        if (mode.equals("NATIVE_TOOLS")) {
+        if (mode == ModelOutputMode.NATIVE_TOOLS) {
             var tools = message.path("tool_calls");
             if (
                 !stop.equals("tool_calls") ||
-                tools.size() != 1 ||
-                !tools.get(0).at("/function/name").asText().equals("assistant_proposal")
+                tools.size() != EXPECTED_PROPOSAL_TOOLS ||
+                !tools
+                    .get(0)
+                    .at("/function/name")
+                    .asText()
+                    .equals(
+                        com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PROPOSAL_TOOL_NAME
+                    )
             ) {
                 throw new ModelRouting.Stop("PROVIDER_TOOL_INVALID");
             }
@@ -38,16 +51,27 @@ public final class ProviderProposalNormalizer {
         return normalize(mode, message.path("content"), usage);
     }
 
-    public BudgetedModelCalls.Reply anthropic(JsonNode envelope, String mode, Usage usage) {
+    public BudgetedModelCalls.Reply anthropic(
+        JsonNode envelope,
+        ModelOutputMode mode,
+        Usage usage
+    ) {
         var content = envelope.path("content");
         String stop = envelope.path("stop_reason").asText();
-        if (content.size() != 1) throw new ModelRouting.Stop("PROVIDER_OUTPUT_INVALID");
+        if (content.size() != EXPECTED_OUTPUT_PARTS) throw new ModelRouting.Stop(
+            "PROVIDER_OUTPUT_INVALID"
+        );
         var part = content.get(0);
-        if (mode.equals("NATIVE_TOOLS")) {
+        if (mode == ModelOutputMode.NATIVE_TOOLS) {
             if (
                 !stop.equals("tool_use") ||
                 !part.path("type").asText().equals("tool_use") ||
-                !part.path("name").asText().equals("assistant_proposal")
+                !part
+                    .path("name")
+                    .asText()
+                    .equals(
+                        com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PROPOSAL_TOOL_NAME
+                    )
             ) throw new ModelRouting.Stop("PROVIDER_TOOL_INVALID");
             return normalize(mode, part.path("input"), usage);
         }
@@ -57,18 +81,25 @@ public final class ProviderProposalNormalizer {
         return normalize(mode, part.path("text"), usage);
     }
 
-    public BudgetedModelCalls.Reply gemini(JsonNode envelope, String mode, Usage usage) {
+    public BudgetedModelCalls.Reply gemini(JsonNode envelope, ModelOutputMode mode, Usage usage) {
         var candidates = envelope.path("candidates");
         if (
-            candidates.size() != 1 ||
+            candidates.size() != EXPECTED_PROVIDER_CHOICES ||
             !candidates.get(0).path("finishReason").asText().equals("STOP")
         ) throw new ModelRouting.Stop("PROVIDER_INCOMPLETE");
         var parts = candidates.get(0).at("/content/parts");
-        if (parts.size() != 1) throw new ModelRouting.Stop("PROVIDER_OUTPUT_INVALID");
-        if (mode.equals("NATIVE_TOOLS")) {
+        if (parts.size() != EXPECTED_OUTPUT_PARTS) throw new ModelRouting.Stop(
+            "PROVIDER_OUTPUT_INVALID"
+        );
+        if (mode == ModelOutputMode.NATIVE_TOOLS) {
             var call = parts.get(0).path("functionCall");
             if (
-                !call.path("name").asText().equals("assistant_proposal")
+                !call
+                    .path("name")
+                    .asText()
+                    .equals(
+                        com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PROPOSAL_TOOL_NAME
+                    )
             ) throw new ModelRouting.Stop("PROVIDER_TOOL_INVALID");
             return normalize(mode, call.path("args"), usage);
         }
@@ -78,10 +109,12 @@ public final class ProviderProposalNormalizer {
         return normalize(mode, parts.get(0).path("text"), usage);
     }
 
-    public BudgetedModelCalls.Reply normalize(String mode, JsonNode proposal, Usage usage) {
-        if (
-            !java.util.Set.of("NATIVE_TOOLS", "STRICT_JSON", "JSON_TEXT").contains(mode)
-        ) throw new ModelRouting.Stop("OUTPUT_MODE_UNSUPPORTED");
+    public BudgetedModelCalls.Reply normalize(
+        ModelOutputMode mode,
+        JsonNode proposal,
+        Usage usage
+    ) {
+        if (mode == null) throw new ModelRouting.Stop("OUTPUT_MODE_UNSUPPORTED");
         String json = proposal.isTextual() ? proposal.asText() : proposal.toString();
         // No extraction from prose, markdown cleanup, format correction or hidden retry.
         validator.parse(json);

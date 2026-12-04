@@ -4,15 +4,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.Config;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.MeasurementFreshness;
 import com.voltcanary.dashboard.domain.WidgetEvidenceKind;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.Device;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ScopeSnapshot;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -24,21 +26,29 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class WidgetEvidenceProjection {
 
+    private static final int WIDGET_MANIFEST_VERSION = 1;
+    private static final int MAX_NOTE_CHARACTERS = 1000;
+    private static final long UNKNOWN_EVALUATED_COUNT = -1;
+    private static final int SINGLE_DEVICE_REQUIRED = 1;
+    private static final double MIN_CONFIDENCE = 0;
+    private static final double MAX_CONFIDENCE = 1;
+
     private final ObjectMapper mapper;
+    private final WidgetQueryDecoder decoder;
 
     private static final WidgetManifests MANIFESTS = new WidgetManifests();
 
     private WidgetEvidenceKind kind(String type) {
-        return MANIFESTS.find(type, 1)
-            .map(manifest -> WidgetEvidenceKind.valueOf(manifest.resultType()))
+        return MANIFESTS.find(type, WIDGET_MANIFEST_VERSION)
+            .map(manifest -> manifest.resultType())
             .orElseThrow(() ->
                 new DashboardFailure("UNSUPPORTED_WIDGET", "Widget manifest is unavailable")
             );
     }
 
     public List<String> owners(String type) {
-        return MANIFESTS.find(type, 1)
-            .map(manifest -> WidgetEvidenceKind.valueOf(manifest.resultType()).owners())
+        return MANIFESTS.find(type, WIDGET_MANIFEST_VERSION)
+            .map(manifest -> manifest.resultType().owners())
             .orElse(List.of());
     }
 
@@ -55,7 +65,8 @@ public class WidgetEvidenceProjection {
                 "Resource access changed during the read"
             );
             if (
-                source.path("evaluatedCount").asLong(-1) != scope.devices().size()
+                source.path("evaluatedCount").asLong(UNKNOWN_EVALUATED_COUNT) !=
+                scope.devices().size()
             ) throw new DashboardFailure(
                 "INVALID_READ_RESPONSE",
                 "Owner evaluated a different scope"
@@ -85,9 +96,8 @@ public class WidgetEvidenceProjection {
             .put("singleAccount", true)
             .put(
                 "scopeOverride",
-                "FIXED".equals(
-                    widget.binding() == null ? "" : widget.binding().path("mode").asText()
-                )
+                decoder.scope(widget.binding()).mode() ==
+                    com.voltcanary.common.business.dashboard.DashboardScopeMode.FIXED
             );
         result.set("devices", mapper.valueToTree(scope.devices()));
         result.set("locations", mapper.valueToTree(scope.locations()));
@@ -185,7 +195,7 @@ public class WidgetEvidenceProjection {
             active = 0;
         ArrayNode rows = result.putArray("freshness");
         for (Device device : scope.devices()) {
-            if ("ACTIVE".equals(device.registrationStatus())) active++;
+            if (device.registrationStatus() == DeviceStatus.ACTIVE) active++;
             Instant measured = null;
             for (JsonNode sample : telemetry.path("latest")) {
                 if (
@@ -196,40 +206,26 @@ public class WidgetEvidenceProjection {
                     if (measured == null || at.isAfter(measured)) measured = at;
                 }
             }
-            String policy =
-                config.freshnessPolicy() == null
-                    ? device.sourcePolicy()
-                    : config.freshnessPolicy().name();
+            DashboardFreshnessPolicy policy =
+                config.freshnessPolicy() == null ? device.sourcePolicy() : config.freshnessPolicy();
             Long cadence =
                 config.cadenceSeconds() == null ? device.cadenceSeconds() : config.cadenceSeconds();
-            long threshold = cadence == null ? 300 : Math.max(60, cadence * 3);
-            String state;
-            if ("MANUAL".equals(policy)) {
-                state = "manual_import";
-                manual++;
-            } else if ("SPARSE".equals(policy)) {
-                state = "sparse";
-                sparse++;
-            } else if (measured == null) {
-                state = "unknown";
-                unknown++;
-            } else if (Duration.between(measured, frame.asOf()).getSeconds() <= threshold) {
-                state = "fresh";
-                fresh++;
-            } else {
-                state = "stale";
-                stale++;
+            long threshold = MeasurementFreshness.thresholdSeconds(cadence);
+            var state = MeasurementFreshness.classify(policy, measured, frame.asOf(), threshold);
+            switch (state) {
+                case MANUAL_IMPORT -> manual++;
+                case SPARSE -> sparse++;
+                case UNKNOWN -> unknown++;
+                case FRESH -> fresh++;
+                case STALE -> stale++;
             }
             ObjectNode row = rows
                 .addObject()
                 .put("deviceId", device.id().toString())
-                .put("state", state)
+                .put("state", state.wireValue())
                 .put("thresholdSeconds", threshold)
-                .put(
-                    "cadenceBasis",
-                    cadence == null ? "DASHBOARD_DEFAULT" : "CONFIGURED_SOURCE_OR_WIDGET"
-                )
-                .put("meaning", "MEASUREMENT_AGE_NOT_CONNECTIVITY");
+                .put("cadenceBasis", MeasurementFreshness.cadenceBasis(cadence).name())
+                .put("meaning", MeasurementFreshness.EVIDENCE_MEANING);
             if (measured != null) row.put("measuredAt", measured.toString());
             else row.putNull("measuredAt");
         }
@@ -244,7 +240,9 @@ public class WidgetEvidenceProjection {
     }
 
     private void latest(ObjectNode result, Config config, ScopeSnapshot scope, JsonNode source) {
-        if (scope.devices().size() != 1 || config.metric() == null) throw new DashboardFailure(
+        if (
+            scope.devices().size() != SINGLE_DEVICE_REQUIRED || config.metric() == null
+        ) throw new DashboardFailure(
             "VALIDATION_ERROR",
             "Latest value requires one device and a metric"
         );
@@ -401,8 +399,8 @@ public class WidgetEvidenceProjection {
                     "READY_HEURISTIC"
                 ).contains(row.path("predictionStatus").asText()) ||
                     !row.path("confidence").isNumber() ||
-                    row.path("confidence").asDouble() < 0 ||
-                    row.path("confidence").asDouble() > 1)
+                    row.path("confidence").asDouble() < MIN_CONFIDENCE ||
+                    row.path("confidence").asDouble() > MAX_CONFIDENCE)
             ) {
                 row.putNull("confidence");
                 row.put("confidenceState", "UNAVAILABLE_PREDICTION_STATUS");
@@ -536,9 +534,9 @@ public class WidgetEvidenceProjection {
 
     private void note(ObjectNode result, Widget widget) {
         String text = widget.payload() == null ? "" : widget.payload().path("text").asText();
-        if (text.length() > 1000) throw new DashboardFailure(
+        if (text.length() > MAX_NOTE_CHARACTERS) throw new DashboardFailure(
             "LIMIT_EXCEEDED",
-            "Notes are limited to 1000 characters"
+            "Notes are limited to " + MAX_NOTE_CHARACTERS + " characters"
         );
         result.put("text", text).put("format", "PLAIN_TEXT");
         result.set(

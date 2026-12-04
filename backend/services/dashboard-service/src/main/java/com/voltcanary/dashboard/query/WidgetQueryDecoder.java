@@ -3,22 +3,44 @@ package com.voltcanary.dashboard.query;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.business.dashboard.DashboardScopePolicy;
+import com.voltcanary.common.web.DashboardReadPolicy;
+import com.voltcanary.dashboard.contract.PositionWidgetKind;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.Config;
 import com.voltcanary.dashboard.contract.QueryTypes.Manifest;
 import com.voltcanary.dashboard.contract.QueryTypes.RuntimeContext;
 import com.voltcanary.dashboard.contract.QueryTypes.Scope;
-import com.voltcanary.dashboard.contract.QueryTypes.ScopeMode;
 import com.voltcanary.dashboard.contract.QueryTypes.Time;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import java.time.Duration;
 import java.util.List;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
 public class WidgetQueryDecoder {
+
+    private static final int DEFAULT_ROWS = 20;
+    private static final int UNSPECIFIED_ROWS = 0;
+    private static final int SINGLE_VEHICLE = 1;
+    private static final int MAX_FLEET_VEHICLES = 20;
+    private static final int MAX_SOURCE_ID_CHARACTERS = 255;
+    private static final long MIN_CADENCE_SECONDS = 1;
+    private static final Duration MAX_CADENCE = Duration.ofDays(1);
+    private static final int MAX_MATRIX_COLUMNS = 8;
+    private static final int MAX_DATA_FIELD_KEY_CHARACTERS = 100;
+    private static final String VARIABLE_METRIC_PREFIX = "var_";
+    private static final Pattern DEVICE_TYPE_KEY = Pattern.compile(
+        "[A-Za-z][A-Za-z0-9_]{0," + (DashboardScopePolicy.MAX_METADATA_KEY_CHARACTERS - 1) + "}"
+    );
+    private static final Pattern DATA_FIELD_KEY = Pattern.compile(
+        "[A-Za-z][A-Za-z0-9_.]{0," + (MAX_DATA_FIELD_KEY_CHARACTERS - 1) + "}"
+    );
 
     private final ObjectMapper mapper;
 
@@ -34,14 +56,17 @@ public class WidgetQueryDecoder {
                 parsed
                     .deviceTypes()
                     .stream()
-                    .anyMatch(
-                        item -> item == null || !item.matches("[A-Za-z][A-Za-z0-9_]{0,99}")
-                    )) ||
+                    .anyMatch(item -> item == null || !DEVICE_TYPE_KEY.matcher(item).matches())) ||
             (parsed.locationTags() != null &&
                 parsed
                     .locationTags()
                     .stream()
-                    .anyMatch(item -> item == null || item.isBlank() || item.length() > 100))
+                    .anyMatch(
+                        item ->
+                            item == null ||
+                            item.isBlank() ||
+                            item.length() > DashboardScopePolicy.MAX_METADATA_KEY_CHARACTERS
+                    ))
         ) {
             throw failure(
                 "VALIDATION_ERROR",
@@ -50,7 +75,7 @@ public class WidgetQueryDecoder {
             );
         }
         Scope normalized = new Scope(
-            parsed.mode() == null ? ScopeMode.DYNAMIC : parsed.mode(),
+            parsed.mode() == null ? DashboardScopeMode.DYNAMIC : parsed.mode(),
             parsed.deviceIds() == null
                 ? java.util.Set.of()
                 : new java.util.TreeSet<>(parsed.deviceIds()),
@@ -73,11 +98,12 @@ public class WidgetQueryDecoder {
             "scope"
         );
         if (
-            normalized.deviceIds().size() > 500 ||
-            normalized.locationIds().size() > 500 ||
-            normalized.deviceTypes().size() > 50 ||
-            normalized.locationTags().size() > 50 ||
-            (normalized.mode() == ScopeMode.FIXED &&
+            normalized.deviceIds().size() >
+                com.voltcanary.common.security.ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION ||
+            normalized.locationIds().size() > DashboardScopePolicy.MAX_LOCATION_IDS ||
+            normalized.deviceTypes().size() > DashboardScopePolicy.MAX_DEVICE_TYPES ||
+            normalized.locationTags().size() > DashboardScopePolicy.MAX_LOCATION_TAGS ||
+            (normalized.mode() == DashboardScopeMode.FIXED &&
                 normalized.deviceIds().isEmpty() &&
                 normalized.locationIds().isEmpty())
         ) {
@@ -117,8 +143,8 @@ public class WidgetQueryDecoder {
                       null,
                       null,
                       null,
-                      20,
-                      0,
+                      DEFAULT_ROWS,
+                      DashboardReadPolicy.MIN_OFFSET,
                       null,
                       null,
                       null,
@@ -126,18 +152,17 @@ public class WidgetQueryDecoder {
                       List.of()
                   )
                 : decode(widget.query(), Config.class, "query");
-        if (PositionWidgets.contains(widget.type())) {
+        var positionKind = PositionWidgetKind.fromType(widget.type());
+        if (positionKind.isPresent()) {
             Scope binding = scope(widget.binding());
             if (
-                !"vehicle-map".equals(widget.type()) &&
-                (binding.deviceIds().size() != 1 ||
+                positionKind.get() != PositionWidgetKind.MAP &&
+                (binding.deviceIds().size() != SINGLE_VEHICLE ||
                     parsed.vehicleSources() != null ||
                     widget.presentation() == null ||
-                    !widget
-                        .presentation()
-                        .path("vehicleField")
-                        .asText()
-                        .matches("[A-Za-z][A-Za-z0-9_.]{0,99}"))
+                    !DATA_FIELD_KEY.matcher(
+                        widget.presentation().path("vehicleField").asText()
+                    ).matches())
             ) {
                 throw failure(
                     "VALIDATION_ERROR",
@@ -154,23 +179,26 @@ public class WidgetQueryDecoder {
                       .values()
                       .stream()
                       .allMatch(
-                          source -> source != null && !source.isBlank() && source.length() <= 255
+                          source ->
+                              source != null &&
+                              !source.isBlank() &&
+                              source.length() <= MAX_SOURCE_ID_CHARACTERS
                       )
-                : binding.deviceIds().size() == 1 &&
+                : binding.deviceIds().size() == SINGLE_VEHICLE &&
                   parsed.sourceId() != null &&
                   !parsed.sourceId().isBlank() &&
-                  parsed.sourceId().length() <= 255;
+                  parsed.sourceId().length() <= MAX_SOURCE_ID_CHARACTERS;
             if (
-                binding.mode() != ScopeMode.FIXED ||
+                binding.mode() != DashboardScopeMode.FIXED ||
                 binding.deviceIds().isEmpty() ||
-                binding.deviceIds().size() > 20 ||
+                binding.deviceIds().size() > MAX_FLEET_VEHICLES ||
                 !binding.locationIds().isEmpty() ||
                 !validSources ||
                 parsed.metric() != null ||
                 parsed.reducer() != null ||
                 parsed.unit() != null ||
                 parsed.compare() != null ||
-                parsed.offset() != 0
+                parsed.offset() != DashboardReadPolicy.MIN_OFFSET
             ) {
                 throw failure(
                     "VALIDATION_ERROR",
@@ -180,15 +208,16 @@ public class WidgetQueryDecoder {
             }
         }
         List<QueryTypes.Series> series = parsed.series() == null ? List.of() : parsed.series();
-        int rows = parsed.rows() == 0 ? 20 : parsed.rows();
+        int rows = parsed.rows() == UNSPECIFIED_ROWS ? DEFAULT_ROWS : parsed.rows();
         if (
-            rows < 1 ||
+            rows < DashboardReadPolicy.MIN_ROWS ||
             rows > manifest.maxRows() ||
-            parsed.offset() < 0 ||
-            parsed.offset() > 1000000 ||
+            parsed.offset() < DashboardReadPolicy.MIN_OFFSET ||
+            parsed.offset() > DashboardReadPolicy.MAX_OFFSET ||
             series.size() > manifest.maxSeries() ||
             (parsed.cadenceSeconds() != null &&
-                (parsed.cadenceSeconds() < 1 || parsed.cadenceSeconds() > 86400))
+                (parsed.cadenceSeconds() < MIN_CADENCE_SECONDS ||
+                    parsed.cadenceSeconds() > MAX_CADENCE.toSeconds()))
         ) {
             throw failure("LIMIT_EXCEEDED", "Widget exceeds row/series/cadence bounds", "query");
         }
@@ -198,7 +227,7 @@ public class WidgetQueryDecoder {
         if (parsed.unit() != null && !manifest.units().contains(parsed.unit())) {
             throw failure("VALIDATION_ERROR", "Unit is unsupported by this widget", "unit");
         }
-        if (parsed.metric() != null && !parsed.metric().matches("[A-Za-z][A-Za-z0-9_.]{0,99}")) {
+        if (parsed.metric() != null && !DATA_FIELD_KEY.matcher(parsed.metric()).matches()) {
             throw failure("VALIDATION_ERROR", "Metric must be a registered key", "metric");
         }
         if (
@@ -209,7 +238,7 @@ public class WidgetQueryDecoder {
                         item == null ||
                         item.deviceId() == null ||
                         item.metric() == null ||
-                        !item.metric().matches("[A-Za-z][A-Za-z0-9_.]{0,99}")
+                        !DATA_FIELD_KEY.matcher(item.metric()).matches()
                 )
         ) {
             throw failure(
@@ -228,10 +257,12 @@ public class WidgetQueryDecoder {
                                 !item
                                     .metric()
                                     .equals(
-                                        "var_" + item.variableId().toString().replace("-", "")
+                                        VARIABLE_METRIC_PREFIX +
+                                            item.variableId().toString().replace("-", "")
                                     ))) ||
                         (item.variableId() == null &&
-                            (item.dataSourceId() != null || item.metric().startsWith("var_")))
+                            (item.dataSourceId() != null ||
+                                item.metric().startsWith(VARIABLE_METRIC_PREFIX)))
                 )
         ) {
             throw failure(
@@ -242,21 +273,8 @@ public class WidgetQueryDecoder {
         }
         if (
             parsed.columns() != null &&
-            (parsed.columns().size() > 8 ||
-                parsed
-                    .columns()
-                    .stream()
-                    .anyMatch(
-                        column ->
-                            !List.of(
-                                "registered",
-                                "freshness",
-                                "risk",
-                                "activeIncidents",
-                                "criticalIncidents",
-                                "energy"
-                            ).contains(column)
-                    ))
+            (parsed.columns().size() > MAX_MATRIX_COLUMNS ||
+                parsed.columns().stream().anyMatch(java.util.Objects::isNull))
         ) {
             throw failure("VALIDATION_ERROR", "Unsupported matrix columns", "columns");
         }

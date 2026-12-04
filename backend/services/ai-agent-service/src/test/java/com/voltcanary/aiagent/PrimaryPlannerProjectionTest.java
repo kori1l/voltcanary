@@ -10,8 +10,15 @@ import com.voltcanary.aiagent.adapter.PrimaryPlannerProjection;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelRouteReason;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
@@ -40,7 +47,7 @@ class PrimaryPlannerProjectionTest {
     @ParameterizedTest
     @ValueSource(strings = { "JSON_TEXT", "STRICT_JSON", "NATIVE_TOOLS" })
     void springAiExchangeReservesBeforeNetworkAndReplaysCanonicalOutputFromDurableLedger(
-        String mode
+        ModelOutputMode mode
     ) throws Exception {
         var f = new IntentScenarioSupport();
         var network = new AtomicInteger();
@@ -78,13 +85,17 @@ class PrimaryPlannerProjectionTest {
                     .putArray("choices")
                     .addObject()
                     .put("index", 0)
-                    .put("finish_reason", mode.equals("NATIVE_TOOLS") ? "tool_calls" : "stop");
+                    .put(
+                        "finish_reason",
+                        mode == ModelOutputMode.NATIVE_TOOLS ? "tool_calls" : "stop"
+                    );
                 var message = choice.putObject("message").put("role", "assistant");
-                String proposal = mode.equals("JSON_TEXT")
-                    ? response().toString()
-                    : mapper.createObjectNode().set("proposal", response()).toString();
+                String proposal =
+                    mode == ModelOutputMode.JSON_TEXT
+                        ? response().toString()
+                        : mapper.createObjectNode().set("proposal", response()).toString();
                 if (invocation == 2) proposal = "{broken json";
-                if (mode.equals("NATIVE_TOOLS")) {
+                if (mode == ModelOutputMode.NATIVE_TOOLS) {
                     message
                         .putArray("tool_calls")
                         .addObject()
@@ -155,7 +166,7 @@ class PrimaryPlannerProjectionTest {
                 ModelRouting.estimate(body, 1000, 4096),
                 500L,
                 null,
-                "PINNED_EXPLICIT"
+                ModelRouteReason.PINNED_EXPLICIT
             );
             var limits = new AssistantProtocol.Limits(2L, 4_000_000L, 2000L, 60_000L, 1000L, "USD");
             var policy = new AssistantProtocol.RoutingPolicy(
@@ -163,20 +174,20 @@ class PrimaryPlannerProjectionTest {
                 "routing.policy",
                 "policy",
                 "1",
-                "PINNED",
+                ModelRoutingMode.PINNED,
                 "pinned",
                 List.of(
                     new AssistantProtocol.RoutingPolicyProfilesItem(
                         "primary",
                         List.of(),
-                        List.of("PLANNER"),
+                        List.of(ModelCallPhase.PLANNER),
                         List.of(candidate),
                         false
                     )
                 ),
                 limits,
                 limits,
-                "RESERVED_UPPER_BOUND",
+                UnknownPriceBehavior.RESERVED_UPPER_BOUND,
                 500L,
                 BigDecimal.ONE,
                 null
@@ -191,7 +202,7 @@ class PrimaryPlannerProjectionTest {
             ledger.open(turn, policy);
             var attempt = new AttemptLedger.Attempt(
                 UUID.randomUUID(),
-                "PLANNER",
+                ModelAttemptPhase.PLANNER,
                 null,
                 SkillRegistry.digest(body),
                 "policy",
@@ -200,7 +211,7 @@ class PrimaryPlannerProjectionTest {
                 "assistant-v2",
                 "dialogue-v1",
                 route,
-                "PRIMARY"
+                ModelAttemptPurpose.PRIMARY
             );
             var correlation = new AssistantTraceRecorder.Correlation(
                 turn.owner(),
@@ -260,7 +271,7 @@ class PrimaryPlannerProjectionTest {
 
             var malformed = new AttemptLedger.Attempt(
                 UUID.randomUUID(),
-                "PLANNER",
+                ModelAttemptPhase.PLANNER,
                 null,
                 SkillRegistry.digest(body),
                 "policy",
@@ -269,7 +280,7 @@ class PrimaryPlannerProjectionTest {
                 "assistant-v2",
                 "dialogue-v1",
                 route,
-                "PRIMARY"
+                ModelAttemptPurpose.PRIMARY
             );
             assertThrows(RuntimeException.class, () ->
                 new BudgetedModelCalls(ledger, validator, f.traces).call(
@@ -325,7 +336,11 @@ class PrimaryPlannerProjectionTest {
             .put("reviewId", "review")
             .put("requiredIntent", "REFINE_DASHBOARD_REVIEW");
         request.withObject("/dialogue").putObject("focus").put("reviewId", "review");
-        for (String mode : List.of("JSON_TEXT", "STRICT_JSON", "NATIVE_TOOLS")) {
+        for (ModelOutputMode mode : List.of(
+            ModelOutputMode.JSON_TEXT,
+            ModelOutputMode.STRICT_JSON,
+            ModelOutputMode.NATIVE_TOOLS
+        )) {
             String body = transport.serialize(
                 request,
                 validator.projection("plannerResponse"),
@@ -428,7 +443,7 @@ class PrimaryPlannerProjectionTest {
         String body = transport.serialize(
             request(),
             validator.projection("plannerResponse"),
-            "JSON_TEXT"
+            ModelOutputMode.JSON_TEXT
         );
         var size = ModelRouting.estimate(body, 1000, 64);
         var candidate = new AssistantProtocol.Candidate(
@@ -438,30 +453,36 @@ class PrimaryPlannerProjectionTest {
             1_000_000L,
             900_000L,
             1000L,
-            "JSON_TEXT",
+            ModelOutputMode.JSON_TEXT,
             null
         );
-        var route = new ModelRouting.Route(candidate, size, 500L, null, "PINNED_EXPLICIT");
+        var route = new ModelRouting.Route(
+            candidate,
+            size,
+            500L,
+            null,
+            ModelRouteReason.PINNED_EXPLICIT
+        );
         var limits = new AssistantProtocol.Limits(2L, 4_000_000L, 2000L, 60_000L, 1000L, "USD");
         var policy = new AssistantProtocol.RoutingPolicy(
             "assistant-v2",
             "routing.policy",
             "policy",
             "1",
-            "PINNED",
+            ModelRoutingMode.PINNED,
             "pinned",
             List.of(
                 new AssistantProtocol.RoutingPolicyProfilesItem(
                     "primary",
                     List.of(),
-                    List.of("PLANNER"),
+                    List.of(ModelCallPhase.PLANNER),
                     List.of(candidate),
                     false
                 )
             ),
             limits,
             limits,
-            "RESERVED_UPPER_BOUND",
+            UnknownPriceBehavior.RESERVED_UPPER_BOUND,
             500L,
             BigDecimal.ONE,
             null
@@ -495,7 +516,7 @@ class PrimaryPlannerProjectionTest {
                     .withArray("refs")
                     .set(0, mapper.valueToTree("foreign-reference"));
                 return new BudgetedModelCalls.Reply(
-                    "JSON_TEXT",
+                    ModelOutputMode.JSON_TEXT,
                     proposal.toString(),
                     new AssistantProtocol.Usage(100L, 0L, 50L, 10L, null)
                 );
@@ -507,7 +528,7 @@ class PrimaryPlannerProjectionTest {
         };
         var first = new AttemptLedger.Attempt(
             UUID.randomUUID(),
-            "PLANNER",
+            ModelAttemptPhase.PLANNER,
             null,
             SkillRegistry.digest(body),
             "policy",
@@ -516,14 +537,14 @@ class PrimaryPlannerProjectionTest {
             "assistant-v2",
             "dialogue-v1",
             route,
-            "PRIMARY"
+            ModelAttemptPurpose.PRIMARY
         );
         assertThrows(ModelProposalRejected.class, () ->
             calls.call(turn, first, body, "plannerResponse", correlation, exchange, proposal -> {})
         );
         var corrected = new AttemptLedger.Attempt(
             UUID.randomUUID(),
-            "PLANNER",
+            ModelAttemptPhase.PLANNER,
             null,
             SkillRegistry.digest(body),
             "policy",
@@ -532,7 +553,7 @@ class PrimaryPlannerProjectionTest {
             "assistant-v2",
             "dialogue-v1",
             route,
-            "FORMAT_CORRECTION"
+            ModelAttemptPurpose.FORMAT_CORRECTION
         );
         var result = calls.call(
             turn,
@@ -591,16 +612,21 @@ class PrimaryPlannerProjectionTest {
         );
         var original = request();
         var before = original.deepCopy();
-        for (String mode : List.of("JSON_TEXT", "STRICT_JSON", "NATIVE_TOOLS")) {
+        for (ModelOutputMode mode : List.of(
+            ModelOutputMode.JSON_TEXT,
+            ModelOutputMode.STRICT_JSON,
+            ModelOutputMode.NATIVE_TOOLS
+        )) {
             var body = transport.serialize(original, validator.projection("plannerResponse"), mode);
             var input = mapper.readTree(mapper.readTree(body).path("input").asText());
             assertEquals("resource1", input.at("/resourceChoices/0/ref").asText());
             assertFalse(input.at("/resourceChoices/0/properties").has("deviceId"));
             assertEquals(original.path("dialogue"), input.path("dialogue"));
             var wire = response();
-            String text = mode.equals("JSON_TEXT")
-                ? wire.toString()
-                : mapper.createObjectNode().set("proposal", wire).toString();
+            String text =
+                mode == ModelOutputMode.JSON_TEXT
+                    ? wire.toString()
+                    : mapper.createObjectNode().set("proposal", wire).toString();
             var decoded = transport.complete(
                 new com.voltcanary.aiagent.adapter.springai.SpringAiExchange.Result(
                     text,
@@ -874,7 +900,7 @@ class PrimaryPlannerProjectionTest {
             null,
             null
         );
-        for (var mode : List.of("STRICT_JSON", "NATIVE_TOOLS")) {
+        for (var mode : List.of(ModelOutputMode.STRICT_JSON, ModelOutputMode.NATIVE_TOOLS)) {
             String serialized = transport.serialize(
                 request,
                 validator.projection("plannerResponse"),
@@ -882,7 +908,7 @@ class PrimaryPlannerProjectionTest {
             );
             var body = mapper.readTree(serialized);
             var schema = body.at(
-                mode.equals("STRICT_JSON") ? "/text/format/schema" : "/tools/0/parameters"
+                mode == ModelOutputMode.STRICT_JSON ? "/text/format/schema" : "/tools/0/parameters"
             );
             var proposal = response();
             var envelope = mapper.createObjectNode().set("proposal", proposal);

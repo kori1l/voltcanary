@@ -7,9 +7,12 @@ import com.voltcanary.analytics.vcl.KeyedStateStore.State;
 import com.voltcanary.analytics.vcl.VclTimingPlan;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCaptureCoverageReason;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceCoverage;
+import com.voltcanary.vcl.VclSourceCoverageStatus;
+import com.voltcanary.vcl.VclSourceEventTimeBasis;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -279,11 +282,21 @@ public final class DurableJournalWindow {
         JdbcJournalWatermarks.Candidate candidate = null;
         result
             .put("phase", "MEASURED")
-            .put("coverage", proof == null ? "UNKNOWN" : proof.coverage())
-            .put("coverageReason", proof == null ? "PROOF_UNAVAILABLE" : proof.reason())
+            .put(
+                "coverage",
+                (proof == null ? VclSourceCoverageStatus.UNKNOWN : proof.coverage()).name()
+            )
+            .put(
+                "coverageReason",
+                proof == null
+                    ? VclCaptureCoverageReason.PROOF_UNAVAILABLE.name()
+                    : proof.reason() == null
+                      ? null
+                      : proof.reason().name()
+            )
             .put("finalized", false);
         if (selectedProof != null) result.put("coverageProof", selectedProof.toString());
-        if (proof != null && "COVERED".equals(proof.coverage())) {
+        if (proof != null && proof.coverage() == VclSourceCoverageStatus.COVERED) {
             var evidence = proof.evidence();
             var pin = result
                 .putObject("coveragePin")
@@ -301,7 +314,7 @@ public final class DurableJournalWindow {
             if (proof.acceptedAt() != null) pin.put("acceptedAt", proof.acceptedAt().toString());
             if (evidence.eventTimeBasis() != null) pin.put(
                 "eventTimeBasis",
-                evidence.eventTimeBasis()
+                evidence.eventTimeBasis().name()
             );
             if (!evidence.parts().isEmpty()) {
                 var parts = pin.putArray("coverageParts");
@@ -343,7 +356,7 @@ public final class DurableJournalWindow {
                         proof.inputGeneration().toString(),
                         evidence.position().epoch().toString(),
                         proof.qualifiesEventTime()
-                            ? VclSourceCoverage.SOURCE_EVENT_TIME
+                            ? VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1.name()
                             : "UNQUALIFIED"
                     )
                 );
@@ -416,7 +429,7 @@ public final class DurableJournalWindow {
         authorize.run();
         if (
             proof != null &&
-            "COVERED".equals(proof.coverage()) &&
+            proof.coverage() == VclSourceCoverageStatus.COVERED &&
             !proof.equals(coverage.apply(selectedProof))
         ) {
             throw new VclException("WINDOW_COVERAGE_CHANGED", "");

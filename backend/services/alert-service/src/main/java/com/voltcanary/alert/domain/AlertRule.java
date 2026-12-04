@@ -1,7 +1,12 @@
 package com.voltcanary.alert.domain;
 
+import com.voltcanary.common.events.alert.AlertRuleConditionType;
+import com.voltcanary.common.events.alert.AlertRuleType;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
@@ -29,13 +34,15 @@ public class AlertRule {
     private String description;
 
     @Column(name = "rule_type", nullable = false)
-    private String ruleType;
+    @Enumerated(EnumType.STRING)
+    private AlertRuleType ruleType;
 
     @Column(name = "enabled", nullable = false)
     private boolean enabled;
 
     @Column(name = "scope_type", nullable = false)
-    private String scopeType;
+    @Enumerated(EnumType.STRING)
+    private AlertRuleScopeType scopeType;
 
     @Column(name = "scope_id")
     private UUID scopeId;
@@ -47,7 +54,8 @@ public class AlertRule {
     private String metric;
 
     @Column(name = "condition_type", nullable = false)
-    private String conditionType;
+    @Enumerated(EnumType.STRING)
+    private AlertRuleConditionType conditionType;
 
     @Column(name = "threshold")
     private BigDecimal threshold;
@@ -62,7 +70,8 @@ public class AlertRule {
     private Integer minPoints;
 
     @Column(name = "severity", nullable = false)
-    private String severity;
+    @Enumerated(EnumType.STRING)
+    private AlertSeverity severity;
 
     @Column(name = "cooldown_seconds", nullable = false)
     private int cooldownSeconds;

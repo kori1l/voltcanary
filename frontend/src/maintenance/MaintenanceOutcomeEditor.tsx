@@ -1,3 +1,10 @@
+import {
+  maintenanceOutcomeTypeSchema,
+  maintenanceOutcomeSeveritySelectionSchema,
+  maintenanceOutcomePolicy,
+} from "./maintenanceContract";
+import { isOneOf } from "../shared/valueMembership";
+import { MaintenanceOutcomeSource } from "./maintenanceApi";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import {
@@ -9,16 +16,9 @@ import {
   MaintenanceOutcomeType,
 } from "./maintenanceApi";
 import { TimeDisplay, TimezoneNote } from "../components/TimeDisplay";
-const outcomes: MaintenanceOutcomeType[] = [
-  "CONFIRMED_FAILURE",
-  "CORRECTIVE_MAINTENANCE",
-  "PREVENTIVE_MAINTENANCE",
-  "INSPECTION_NORMAL",
-  "FALSE_POSITIVE",
-  "SENSOR_FAULT",
-  "UNRESOLVED_ANOMALY",
-  "UNKNOWN",
-];
+
+const outcomes = Object.values(MaintenanceOutcomeType);
+const severities = Object.values(MaintenanceOutcomeSeverity);
 export function MaintenanceOutcomeEditor({
   operation,
   onSaved,
@@ -32,16 +32,22 @@ export function MaintenanceOutcomeEditor({
 }) {
   const { t } = useTranslation();
   const [deviceId, setDeviceId] = useState(operation.devices[0]?.deviceId ?? "");
-  const [outcomeType, setOutcomeType] = useState<MaintenanceOutcomeType>("INSPECTION_NORMAL");
+  const [outcomeType, setOutcomeType] = useState<MaintenanceOutcomeType>(
+    MaintenanceOutcomeType.INSPECTION_NORMAL,
+  );
   const localNow = () => {
     const date = new Date();
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+    return new Date(
+      date.getTime() - date.getTimezoneOffset() * maintenanceOutcomePolicy.millisecondsPerMinute,
+    )
+      .toISOString()
+      .slice(0, maintenanceOutcomePolicy.localDateTimeLength);
   };
   const [observed, setObserved] = useState(localNow);
   const [resolved, setResolved] = useState("");
   const [component, setComponent] = useState("");
   const [failureMode, setFailureMode] = useState("");
-  const [severity, setSeverity] = useState("");
+  const [severity, setSeverity] = useState<MaintenanceOutcomeSeverity | "">("");
   const [downtime, setDowntime] = useState("");
   const [notes, setNotes] = useState("");
   const [history, setHistory] = useState<MaintenanceOutcome[] | null>(null);
@@ -65,12 +71,12 @@ export function MaintenanceOutcomeEditor({
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
-  const failureFields = [
-    "CONFIRMED_FAILURE",
-    "CORRECTIVE_MAINTENANCE",
-    "SENSOR_FAULT",
-    "UNRESOLVED_ANOMALY",
-  ].includes(outcomeType);
+  const failureFields = isOneOf(outcomeType, [
+    MaintenanceOutcomeType.CONFIRMED_FAILURE,
+    MaintenanceOutcomeType.CORRECTIVE_MAINTENANCE,
+    MaintenanceOutcomeType.SENSOR_FAULT,
+    MaintenanceOutcomeType.UNRESOLVED_ANOMALY,
+  ]);
   const validTime =
     Number.isFinite(Date.parse(observed)) &&
     (!resolved ||
@@ -109,11 +115,11 @@ export function MaintenanceOutcomeEditor({
               resolvedAt: resolved ? new Date(resolved).toISOString() : null,
               component: failureFields ? component.trim() || null : null,
               failureMode: failureFields ? failureMode.trim() || null : null,
-              severity: failureFields && severity ? (severity as MaintenanceOutcomeSeverity) : null,
+              severity: failureFields && severity ? severity : null,
               downtimeMinutes: downtime ? Number(downtime) : null,
               technicianNotes: notes.trim() || null,
-              source: "OPERATOR",
-              confidence: 1,
+              source: MaintenanceOutcomeSource.OPERATOR,
+              confidence: maintenanceOutcomePolicy.defaultConfidence,
             });
             setHistory((current) => [saved, ...(current ?? [])]);
             setSavedDraft(draftKey);
@@ -145,11 +151,13 @@ export function MaintenanceOutcomeEditor({
               {t("maintenance.outcome")}{" "}
               <select
                 value={outcomeType}
-                onChange={(event) => setOutcomeType(event.target.value as MaintenanceOutcomeType)}
+                onChange={(event) =>
+                  setOutcomeType(maintenanceOutcomeTypeSchema.parse(event.target.value))
+                }
               >
                 {outcomes.map((value) => (
                   <option key={value} value={value}>
-                    {value.replace(/_/g, " ")}
+                    {t(`maintenance.outcomeType.${value}`)}
                   </option>
                 ))}
               </select>
@@ -213,10 +221,17 @@ export function MaintenanceOutcomeEditor({
               </label>
               <label>
                 {t("maintenance.outcomeSeverity")}{" "}
-                <select value={severity} onChange={(event) => setSeverity(event.target.value)}>
+                <select
+                  value={severity}
+                  onChange={(event) =>
+                    setSeverity(maintenanceOutcomeSeveritySelectionSchema.parse(event.target.value))
+                  }
+                >
                   <option value="">{t("maintenance.unset")}</option>
-                  {["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((value) => (
-                    <option key={value}>{value}</option>
+                  {severities.map((value) => (
+                    <option key={value} value={value}>
+                      {t(`maintenance.outcomeSeverity.${value}`)}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -245,7 +260,7 @@ export function MaintenanceOutcomeEditor({
         history.map((outcome) => (
           <article className="registry-row" key={outcome.id}>
             <div>
-              <strong>{outcome.outcomeType.replace(/_/g, " ")}</strong>
+              <strong>{t(`maintenance.outcomeType.${outcome.outcomeType}`)}</strong>
               <TimeDisplay value={outcome.observedAt} />
               <p>
                 {operation.devices.find((device) => device.deviceId === outcome.deviceId)

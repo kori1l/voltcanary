@@ -22,6 +22,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class MlDatasetLabelReadinessService {
 
+    private static final double MIN_LABEL_COVERAGE = 0.8;
+
     private final MaintenanceOutcomeReadModelRepository maintenanceOutcomeRepository;
     private final MaintenanceWindowReadModelRepository maintenanceWindowRepository;
     private final MlDatasetSupportService support;
@@ -147,7 +149,7 @@ public class MlDatasetLabelReadinessService {
         MlWorkbenchStatus status =
             positive == 0
                 ? MlWorkbenchStatus.BLOCKED
-                : coverageRatio < 0.8 || normal == 0
+                : coverageRatio < MIN_LABEL_COVERAGE || normal == 0
                   ? MlWorkbenchStatus.READY_WITH_WARNINGS
                   : MlWorkbenchStatus.READY;
         return new MlDatasetLabelReadinessDto(

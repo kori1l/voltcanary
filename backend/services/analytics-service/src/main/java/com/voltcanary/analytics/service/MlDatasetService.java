@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.dto.MlDatasetDetailDto;
 import com.voltcanary.analytics.dto.MlDatasetSummaryDto;
 import com.voltcanary.analytics.dto.MlDatasetWorkbenchPreviewRequest;
@@ -53,7 +54,11 @@ public class MlDatasetService {
         return queryService.detail(accountId, datasetVersionId);
     }
 
-    public MlLifecycleImpactResponse impact(UUID accountId, UUID datasetVersionId, String action) {
+    public MlLifecycleImpactResponse impact(
+        UUID accountId,
+        UUID datasetVersionId,
+        MlLifecycleAction action
+    ) {
         return lifecycleService.impact(accountId, datasetVersionId, action);
     }
 

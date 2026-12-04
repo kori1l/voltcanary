@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.llm.adapter;
 
+import com.voltcanary.aiagent.domain.AiModelAuthType;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderStatus;
@@ -67,7 +68,7 @@ public class AiModelResolver {
                 )
             )
             .orElse("");
-        if (!provider.getAuthType().name().equals("NONE") && apiKey.isBlank()) {
+        if (provider.getAuthType() != AiModelAuthType.NONE && apiKey.isBlank()) {
             return Optional.empty();
         }
         return Optional.of(new AiResolvedModel(provider, modelOptional.get(), apiKey));

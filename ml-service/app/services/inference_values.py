@@ -1,23 +1,28 @@
 import math
-from typing import Any
+from typing import Any, Final
 
 from app.schemas.inference import PredictionSignal
+from app.schemas.inference_states import RiskLevel
+
+CRITICAL_RISK_THRESHOLD: Final = 0.85
+HIGH_RISK_THRESHOLD: Final = 0.65
+MEDIUM_RISK_THRESHOLD: Final = 0.35
 
 
-def risk_level(score: float) -> str:
-    if score >= 0.85:
-        return "CRITICAL"
-    if score >= 0.65:
-        return "HIGH"
-    if score >= 0.35:
-        return "MEDIUM"
-    return "LOW"
+def risk_level(score: float) -> RiskLevel:
+    if score >= CRITICAL_RISK_THRESHOLD:
+        return RiskLevel.CRITICAL
+    if score >= HIGH_RISK_THRESHOLD:
+        return RiskLevel.HIGH
+    if score >= MEDIUM_RISK_THRESHOLD:
+        return RiskLevel.MEDIUM
+    return RiskLevel.LOW
 
 
 def recommended_actions(current_risk_level: str, signals: list[PredictionSignal]) -> list[str]:
-    if current_risk_level in {"HIGH", "CRITICAL"}:
+    if current_risk_level in {RiskLevel.HIGH, RiskLevel.CRITICAL}:
         return ["Inspect device load and electrical conditions for the signaled metrics."]
-    if current_risk_level == "MEDIUM":
+    if current_risk_level == RiskLevel.MEDIUM:
         return ["Monitor signaled metrics and compare against the next baseline window."]
     return ["Continue normal monitoring."]
 

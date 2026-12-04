@@ -8,6 +8,7 @@ import com.voltcanary.analytics.repository.AnomalyRepository;
 import com.voltcanary.analytics.service.AlertRuleClient;
 import com.voltcanary.analytics.service.MaintenanceWindowProjectionService;
 import com.voltcanary.common.events.analytics.VariableRuleEvidence;
+import com.voltcanary.common.events.telemetry.MeasurementEligibility;
 import com.voltcanary.common.events.telemetry.MeasurementsAcceptedEvent;
 import com.voltcanary.common.events.telemetry.VariableRuleSelector;
 import java.sql.Timestamp;
@@ -24,6 +25,10 @@ public class VariableRuleEvaluation {
     private final VariableRuleTelemetry telemetry;
     private final MaintenanceWindowProjectionService maintenance;
     private final com.voltcanary.common.web.JdbcDeviceFence fence;
+    private static final int DEFAULT_COOLDOWN_SECONDS = 900;
+    private static final int DEFAULT_DEDUPLICATION_WINDOW_SECONDS = 900;
+    private static final long MAX_LIVE_AGE_SECONDS = java.time.Duration.ofDays(1).toSeconds();
+
     private final JdbcTemplate jdbc;
     private final AnomalyRepository anomalies;
     private final AnalyticsOutboxService outbox;
@@ -51,10 +56,10 @@ public class VariableRuleEvaluation {
     @Transactional
     public void evaluate(MeasurementsAcceptedEvent event) {
         if (!fence.writable(event.deviceId())) return;
-        if (!"LIVE".equals(event.eligibility())) return;
+        if (event.eligibility() != MeasurementEligibility.LIVE) return;
         if (
             event.measurements() == null ||
-            event.measurements().size() > 32 ||
+            event.measurements().size() > MeasurementsAcceptedEvent.MAX_MEASUREMENTS ||
             event.recordedAt() == null ||
             event.accountId() == null ||
             event.deviceId() == null ||
@@ -130,12 +135,15 @@ public class VariableRuleEvaluation {
         ) return;
         String status = "NO_MATCH";
         Instant now = Instant.now();
-        int cooldown = rule.cooldownSeconds() == null ? 900 : rule.cooldownSeconds();
+        int cooldown =
+            rule.cooldownSeconds() == null ? DEFAULT_COOLDOWN_SECONDS : rule.cooldownSeconds();
         int dedup =
-            rule.deduplicationWindowSeconds() == null ? 900 : rule.deduplicationWindowSeconds();
+            rule.deduplicationWindowSeconds() == null
+                ? DEFAULT_DEDUPLICATION_WINDOW_SECONDS
+                : rule.deduplicationWindowSeconds();
         if (
             selector.maxLiveAgeSeconds() < 1 ||
-            selector.maxLiveAgeSeconds() > 86400 ||
+            selector.maxLiveAgeSeconds() > MAX_LIVE_AGE_SECONDS ||
             rule.threshold() == null ||
             !selector.unit().equals(measurement.unit()) ||
             !"OK".equals(measurement.quality()) ||
@@ -169,7 +177,7 @@ public class VariableRuleEvaluation {
             anomaly.setRuleId(rule.id().toString());
             anomaly.setRuleVersion(Integer.toString(rule.version()));
             anomaly.setType("VARIABLE_THRESHOLD");
-            anomaly.setSeverity(rule.severity());
+            anomaly.setSeverity(rule.severity().name());
             anomaly.setScore(1);
             anomaly.setDescription(
                 measurement.key() +

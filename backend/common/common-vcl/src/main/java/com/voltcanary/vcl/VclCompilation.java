@@ -27,14 +27,16 @@ public record VclCompilation(
 
     public record Node(
         String id,
-        String method,
+        VclGraphMethod method,
         Map<String, String> inputs,
         com.fasterxml.jackson.databind.JsonNode config,
-        String outputKind,
+        VclGraphOutputKind outputKind,
         Map<String, VclType> fields,
         String sessionId
     ) {
         public Node {
+            java.util.Objects.requireNonNull(method, "Graph method is required");
+            java.util.Objects.requireNonNull(outputKind, "Graph output kind is required");
             inputs = Map.copyOf(inputs);
             config = config.deepCopy();
             fields = Map.copyOf(fields);

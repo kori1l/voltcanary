@@ -1,4 +1,11 @@
-import { t } from "../../i18n";
+import {
+  AsOfReason,
+  AsOfStatus,
+  MAX_ASOF_KEY_FIELDS,
+  TemporalQueryMode,
+  temporalQueryModeSchema,
+} from "./nativeQueryContract";
+import type { MessageKey } from "../../i18n";
 import i18n from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useState } from "react";
@@ -13,15 +20,11 @@ import {
 import { displayLiteral, literal } from "./nativeDocuments";
 
 const instantPattern = "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?Z";
-const reasons: Record<string, string> = {
-  get ASOF_MISSING() {
-    return t("features.noMatchingRecord");
-  },
-  get ASOF_AMBIGUOUS() {
-    return t("features.multipleMatchingRecords");
-  },
-  ASOF_INTERVAL_UNKNOWN: "A matching record has an unknown interval",
-};
+const reasonKeys = {
+  [AsOfReason.ASOF_MISSING]: "features.noMatchingRecord",
+  [AsOfReason.ASOF_AMBIGUOUS]: "features.multipleMatchingRecords",
+  [AsOfReason.ASOF_INTERVAL_UNKNOWN]: "features.matchingRecordIntervalUnknown",
+} satisfies Record<AsOfReason, MessageKey>;
 
 export function NativeTemporalPane({
   dataset,
@@ -38,7 +41,7 @@ export function NativeTemporalPane({
   const [keys, setKeys] = useState<string[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<TemporalSnapshot | null>(null);
-  const [mode, setMode] = useState<"POINT" | "SPLIT">("POINT");
+  const [mode, setMode] = useState<TemporalQueryMode>(TemporalQueryMode.POINT);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [result, setResult] = useState<{
@@ -67,7 +70,7 @@ export function NativeTemporalPane({
           fieldId: field.id,
           literal: literal(field, { mode: "VALUE", value: values[field.id] ?? "" }),
         }));
-      if (mode === "POINT") {
+      if (mode === TemporalQueryMode.POINT) {
         const response = await nativeDataApi.lookupTemporal(
           dataset,
           snapshot.snapshotId,
@@ -97,7 +100,7 @@ export function NativeTemporalPane({
   }
 
   function display(match: TemporalMatch) {
-    return match.row ? (
+    return match.status === AsOfStatus.KNOWN ? (
       <dl>
         {fields.map((field) => (
           <div key={field.id}>
@@ -107,7 +110,7 @@ export function NativeTemporalPane({
         ))}
       </dl>
     ) : (
-      <p>{match.reason ? (reasons[match.reason] ?? match.reason) : match.status}</p>
+      <p>{t(reasonKeys[match.reason])}</p>
     );
   }
 
@@ -139,7 +142,7 @@ export function NativeTemporalPane({
             <input
               type="checkbox"
               checked={keys.includes(field.id)}
-              disabled={keys.length >= 8 && !keys.includes(field.id)}
+              disabled={keys.length >= MAX_ASOF_KEY_FIELDS && !keys.includes(field.id)}
               onChange={(event) => {
                 setKeys((current) =>
                   event.target.checked
@@ -185,12 +188,12 @@ export function NativeTemporalPane({
               <select
                 value={mode}
                 onChange={(event) => {
-                  setMode(event.target.value as typeof mode);
+                  setMode(temporalQueryModeSchema.parse(event.target.value));
                   setResult(null);
                 }}
               >
-                <option value="POINT">{t("features.atAnEventTime")}</option>
-                <option value="SPLIT">{t("features.acrossATimeRange")}</option>
+                <option value={TemporalQueryMode.POINT}>{t("features.atAnEventTime")}</option>
+                <option value={TemporalQueryMode.SPLIT}>{t("features.acrossATimeRange")}</option>
               </select>
             </label>
             {keyFields
@@ -225,7 +228,9 @@ export function NativeTemporalPane({
                 </label>
               ))}
             <label>
-              {mode === "POINT" ? t("features.eventTimeUtc") : t("features.startUtc")}
+              {mode === TemporalQueryMode.POINT
+                ? t("features.eventTimeUtc")
+                : t("features.startUtc")}
               <input
                 required
                 pattern={instantPattern}
@@ -234,7 +239,7 @@ export function NativeTemporalPane({
                 onChange={(event) => setStart(event.target.value)}
               />
             </label>
-            {mode === "SPLIT" ? (
+            {mode === TemporalQueryMode.SPLIT ? (
               <label>
                 {t("features.endUtc")}
                 <input

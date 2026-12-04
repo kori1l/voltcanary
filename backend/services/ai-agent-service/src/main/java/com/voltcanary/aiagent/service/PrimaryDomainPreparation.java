@@ -4,10 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
@@ -105,7 +108,7 @@ public final class PrimaryDomainPreparation
             result.add(new AssistantProtocol.Choice(id, "device", name, properties));
         }
         var base = base(input, session);
-        if (base != null && base.plan().actions().size() == 1) {
+        if (base != null && base.plan().actions().size() == DashboardReviewPolicy.ACTION_COUNT) {
             var action = base.plan().actions().getFirst();
             if (
                 List.of(AgentTool.CREATE_DASHBOARD, AgentTool.UPDATE_DASHBOARD_DRAFT).contains(
@@ -119,7 +122,7 @@ public final class PrimaryDomainPreparation
                 var properties = mapper
                     .createObjectNode()
                     .put("reviewId", base.plan().id().toString())
-                    .put("reviewStatus", base.status())
+                    .put("reviewStatus", base.status().name())
                     .put("resourceType", "DASHBOARD")
                     .put("name", dashboardName);
                 var turn = validator.parse(
@@ -134,7 +137,7 @@ public final class PrimaryDomainPreparation
                     base.plan().id().toString().equals(turn.path("selectedReviewId").asText())
                 );
                 if (
-                    base.status().equals("SUCCESS") ||
+                    base.status() == ReviewedPlanStatus.SUCCESS ||
                     action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT
                 ) {
                     properties.set(
@@ -246,7 +249,7 @@ public final class PrimaryDomainPreparation
             .state()
             .steps()
             .stream()
-            .filter(item -> item.status().equals("PREPARING"))
+            .filter(item -> item.status() == StepStatus.PREPARING)
             .findFirst()
             .orElseThrow()
             .stepId();
@@ -290,7 +293,7 @@ public final class PrimaryDomainPreparation
         }
         if (
             base != null &&
-            base.plan().actions().size() == 1 &&
+            base.plan().actions().size() == DashboardReviewPolicy.ACTION_COUNT &&
             base.plan().actions().getFirst().parameters().get("prepareIntent") instanceof
                 Map<?, ?> previous
         ) {
@@ -327,7 +330,9 @@ public final class PrimaryDomainPreparation
                 intent.equals(DashboardSkillContract.REFINE) &&
                 (!dashboardBase ||
                     base.plan().actions().getFirst().tool() != AgentTool.CREATE_DASHBOARD ||
-                    !List.of("READY", "SUPERSEDED").contains(base.status()))
+                    !List.of(ReviewedPlanStatus.READY, ReviewedPlanStatus.SUPERSEDED).contains(
+                        base.status()
+                    ))
             ) throw IntentPlans.reject("UNEXECUTED_DASHBOARD_REVIEW_REQUIRED");
             Map<String, Object> target = intent.equals("UPDATE_DASHBOARD_DRAFT")
                 ? draftTarget.load(base, session.authorization())
@@ -370,7 +375,7 @@ public final class PrimaryDomainPreparation
     private boolean dashboardBase(PlanStore.Stored base) {
         return (
             base != null &&
-            base.plan().actions().size() == 1 &&
+            base.plan().actions().size() == DashboardReviewPolicy.ACTION_COUNT &&
             List.of(AgentTool.CREATE_DASHBOARD, AgentTool.UPDATE_DASHBOARD_DRAFT).contains(
                 base.plan().actions().getFirst().tool()
             ) &&

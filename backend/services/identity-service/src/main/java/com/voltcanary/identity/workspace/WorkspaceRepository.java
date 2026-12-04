@@ -1,5 +1,7 @@
 package com.voltcanary.identity.workspace;
 
+import com.voltcanary.common.events.identity.UserStatus;
+import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Member;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Team;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Workspace;
@@ -19,9 +21,10 @@ public class WorkspaceRepository {
     public boolean activeUser(UUID id) {
         return Boolean.TRUE.equals(
             jdbc.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND status='ACTIVE')",
+                "SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND status=?)",
                 Boolean.class,
-                id
+                id,
+                UserStatus.ACTIVE.name()
             )
         );
     }
@@ -29,15 +32,17 @@ public class WorkspaceRepository {
     public Optional<Member> member(UUID workspace, UUID user) {
         return jdbc
             .query(
-                "SELECT m.* FROM workspace_members m JOIN users u ON u.id=m.user_id WHERE workspace_id=? AND user_id=? AND m.status='ACTIVE' AND u.status='ACTIVE'",
+                "SELECT m.* FROM workspace_members m JOIN users u ON u.id=m.user_id WHERE workspace_id=? AND user_id=? AND m.status=? AND u.status=?",
                 (r, i) ->
                     new Member(
                         r.getObject("user_id", UUID.class),
-                        r.getString("role"),
-                        r.getString("status")
+                        WorkspaceRole.valueOf(r.getString("role")),
+                        WorkspaceMemberStatus.valueOf(r.getString("status"))
                     ),
                 workspace,
-                user
+                user,
+                WorkspaceMemberStatus.ACTIVE.name(),
+                UserStatus.ACTIVE.name()
             )
             .stream()
             .findFirst();
@@ -63,7 +68,7 @@ public class WorkspaceRepository {
 
     public List<Workspace> list(UUID user) {
         return jdbc.query(
-            "SELECT w.* FROM workspaces w JOIN workspace_members m ON m.workspace_id=w.id JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND m.status='ACTIVE' AND u.status='ACTIVE' ORDER BY w.created_at,w.id LIMIT 100",
+            "SELECT w.* FROM workspaces w JOIN workspace_members m ON m.workspace_id=w.id JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND m.status=? AND u.status=? ORDER BY w.created_at,w.id LIMIT ?",
             (r, i) ->
                 new Workspace(
                     r.getObject("id", UUID.class),
@@ -71,7 +76,10 @@ public class WorkspaceRepository {
                     r.getObject("owner_user_id", UUID.class),
                     r.getLong("version")
                 ),
-            user
+            user,
+            WorkspaceMemberStatus.ACTIVE.name(),
+            UserStatus.ACTIVE.name(),
+            WorkspaceLimits.MAX_LISTED_WORKSPACES
         );
     }
 
@@ -82,31 +90,37 @@ public class WorkspaceRepository {
             name,
             owner
         );
-        saveMember(id, owner, "OWNER", "ACTIVE");
+        saveMember(id, owner, WorkspaceRole.OWNER, WorkspaceMemberStatus.ACTIVE);
     }
 
     public List<Member> members(UUID workspace) {
         return jdbc.query(
-            "SELECT user_id,role,status FROM workspace_members WHERE workspace_id=? ORDER BY user_id LIMIT 200",
+            "SELECT user_id,role,status FROM workspace_members WHERE workspace_id=? ORDER BY user_id LIMIT ?",
             (r, i) ->
                 new Member(
                     r.getObject("user_id", UUID.class),
-                    r.getString("role"),
-                    r.getString("status")
+                    WorkspaceRole.valueOf(r.getString("role")),
+                    WorkspaceMemberStatus.valueOf(r.getString("status"))
                 ),
-            workspace
+            workspace,
+            WorkspaceLimits.MAX_WORKSPACE_MEMBERS
         );
     }
 
-    public void saveMember(UUID workspace, UUID user, String role, String status) {
+    public void saveMember(
+        UUID workspace,
+        UUID user,
+        WorkspaceRole role,
+        WorkspaceMemberStatus status
+    ) {
         jdbc.update(
             "INSERT INTO workspace_members(workspace_id,user_id,role,status) VALUES (?,?,?,?) ON CONFLICT(workspace_id,user_id) DO UPDATE SET role=excluded.role,status=excluded.status",
             workspace,
             user,
-            role,
-            status
+            role.name(),
+            status.name()
         );
-        if ("REMOVED".equals(status)) jdbc.update(
+        if (status == WorkspaceMemberStatus.REMOVED) jdbc.update(
             "DELETE FROM workspace_team_members WHERE workspace_id=? AND user_id=?",
             workspace,
             user
@@ -124,7 +138,7 @@ public class WorkspaceRepository {
 
     public List<Team> teams(UUID workspace) {
         return jdbc.query(
-            "SELECT id,name FROM workspace_teams WHERE workspace_id=? ORDER BY id LIMIT 100",
+            "SELECT id,name FROM workspace_teams WHERE workspace_id=? ORDER BY id LIMIT ?",
             (r, i) -> {
                 UUID id = r.getObject("id", UUID.class);
                 return new Team(
@@ -138,7 +152,8 @@ public class WorkspaceRepository {
                     )
                 );
             },
-            workspace
+            workspace,
+            WorkspaceLimits.MAX_TEAMS
         );
     }
 
@@ -176,22 +191,27 @@ public class WorkspaceRepository {
         jdbc.update("UPDATE workspaces SET owner_user_id=? WHERE id=?", owner, workspace);
     }
 
-    public void changed(UUID workspace, UUID actor, String action, UUID subject) {
-        jdbc.update("UPDATE workspaces SET version=version+1 WHERE id=?", workspace);
+    public void changed(UUID workspace, UUID actor, WorkspaceAuditAction action, UUID subject) {
+        jdbc.update(
+            "UPDATE workspaces SET version=version+? WHERE id=?",
+            WorkspaceLimits.REVISION_INCREMENT,
+            workspace
+        );
         jdbc.update(
             "INSERT INTO workspace_audit(id,workspace_id,actor_id,action,subject_id) VALUES (?,?,?,?,?)",
             UUID.randomUUID(),
             workspace,
             actor,
-            action,
+            action.name(),
             subject
         );
     }
 
     public List<java.util.Map<String, Object>> audit(UUID workspace) {
         return jdbc.queryForList(
-            "SELECT actor_id,action,subject_id,occurred_at FROM workspace_audit WHERE workspace_id=? ORDER BY occurred_at DESC LIMIT 100",
-            workspace
+            "SELECT actor_id,action,subject_id,occurred_at FROM workspace_audit WHERE workspace_id=? ORDER BY occurred_at DESC LIMIT ?",
+            workspace,
+            WorkspaceLimits.MAX_AUDIT_ENTRIES
         );
     }
 }

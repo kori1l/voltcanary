@@ -11,12 +11,20 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.voltcanary.aiagent.config.ConversationProperties;
 import com.voltcanary.aiagent.conversation.AssistantConversations;
+import com.voltcanary.aiagent.conversation.ConversationCompletion;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
+import com.voltcanary.aiagent.conversation.ConversationMessageKind;
+import com.voltcanary.aiagent.conversation.ConversationMessageRole;
 import com.voltcanary.aiagent.conversation.ConversationRedaction;
+import com.voltcanary.aiagent.conversation.ConversationRequestStatus;
 import com.voltcanary.aiagent.conversation.ConversationStore;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.DashboardTaskConversation;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -44,7 +52,7 @@ class ConversationStoreTest {
     private final AuthenticatedUser actor = new AuthenticatedUser(
         UUID.randomUUID(),
         "owner@example.test",
-        "USER"
+        UserRole.USER
     );
 
     private final com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope owner =
@@ -88,7 +96,15 @@ class ConversationStoreTest {
             LanguageFixtures.text("ai-agent-service-ru-fixtures", "ConversationStoreTest.sample1")
         );
         assertThat(store.begin(owner, id, request, "hash").claimed()).isTrue();
-        store.finish(owner, id, request.requestId(), null, null, "Provider unavailable", "FAILED");
+        store.finish(
+            owner,
+            id,
+            request.requestId(),
+            null,
+            null,
+            "Provider unavailable",
+            ConversationCompletion.FAILED
+        );
         var first = store.messages(owner, id, 0, 1);
         var restarted = new ConversationStore(
             jdbc,
@@ -97,7 +113,7 @@ class ConversationStoreTest {
             JsonMapper.builder().findAndAddModules().build()
         );
         var second = restarted.messages(owner, id, Long.parseLong(first.nextCursor()), 1);
-        assertThat(first.items().getFirst().role()).isEqualTo("user");
+        assertThat(first.items().getFirst().role()).isEqualTo(ConversationMessageRole.USER);
         assertThat(second.items().getFirst().outcome()).isEqualTo("FAILED");
         assertThat(restarted.messages(owner, id, 0, 100).items()).hasSize(2);
         assertThat(restarted.messages(owner, id, 0, 1).items().getFirst().id()).isEqualTo(
@@ -247,10 +263,10 @@ class ConversationStoreTest {
             )
         );
         assertThat(service.detail(actor, id, "Bearer fixture").pendingStatus()).isEqualTo(
-            "UNKNOWN"
+            ConversationRequestStatus.UNKNOWN
         );
         assertThat(service.detail(actor, id, "Bearer fixture").pendingStatus()).isEqualTo(
-            "UNKNOWN"
+            ConversationRequestStatus.UNKNOWN
         );
         assertThat(store.messages(owner, id, 0, 100).items()).hasSize(2);
         verifyNoInteractions(planning, orchestrator);
@@ -285,10 +301,10 @@ class ConversationStoreTest {
         );
         var request = request(0, "Hello");
         assertThat(service.submit(actor, id, request, "Bearer fixture").pendingStatus()).isEqualTo(
-            "FAILED"
+            ConversationRequestStatus.FAILED
         );
         assertThat(service.submit(actor, id, request, "Bearer fixture").pendingStatus()).isEqualTo(
-            "FAILED"
+            ConversationRequestStatus.FAILED
         );
         verify(planning, times(1)).create(
             org.mockito.ArgumentMatchers.any(),
@@ -315,7 +331,7 @@ class ConversationStoreTest {
             plan,
             null,
             "Please review bus22",
-            "COMPLETED"
+            ConversationCompletion.COMPLETED
         );
         Instant now = Instant.now();
         jdbc.update(
@@ -337,7 +353,7 @@ class ConversationStoreTest {
         var messages = store.messages(owner, id, 0, 100).items();
         assertThat(messages).hasSize(3);
         assertThat(messages.get(1).text()).isEqualTo("Please review bus22");
-        assertThat(messages.get(2).kind()).isEqualTo("EXECUTION");
+        assertThat(messages.get(2).kind()).isEqualTo(ConversationMessageKind.EXECUTION);
         assertThat(messages.get(2).planId()).isEqualTo(plan);
         jdbc.update(
             "update ai_reviewed_plans set status='UNKNOWN',result_json=null where id=?",
@@ -406,17 +422,25 @@ class ConversationStoreTest {
             LanguageFixtures.text("ai-agent-service-ru-fixtures", "ConversationStoreTest.sample2")
         );
         store.begin(owner, id, request, "hash");
-        store.finish(owner, id, request.requestId(), plan, null, "Review", "COMPLETED");
+        store.finish(
+            owner,
+            id,
+            request.requestId(),
+            plan,
+            null,
+            "Review",
+            ConversationCompletion.COMPLETED
+        );
         var mapper = JsonMapper.builder().findAndAddModules().build();
         String receipt = mapper.writeValueAsString(
             new com.voltcanary.aiagent.dto.ExecutePlanResponse(
                 plan,
-                "SUCCESS",
+                ReviewedPlanStatus.SUCCESS,
                 List.of(
                     new com.voltcanary.aiagent.dto.ActionExecutionResponse(
                         UUID.randomUUID(),
                         "CREATE_DEVICE",
-                        "SUCCESS",
+                        ActionExecutionStatus.SUCCESS,
                         Map.of(
                             "deviceId",
                             device.toString(),
@@ -479,5 +503,52 @@ class ConversationStoreTest {
                 id
             )
         ).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void rejectsForeignStoredRequestStatusAndMessageVocabulary() {
+        UUID id = store.create(owner, UUID.randomUUID()).id();
+        var request = request(0, "Hello");
+        store.begin(owner, id, request, "hash");
+        jdbc.update(
+            "update ai_conversation_requests set status=? where conversation_id=?",
+            "ALMOST_DONE",
+            id
+        );
+        assertThatThrownBy(() -> store.pending(owner, id)).isInstanceOf(
+            IllegalStateException.class
+        );
+        assertThatThrownBy(() -> store.begin(owner, id, request, "hash")).isInstanceOf(
+            IllegalStateException.class
+        );
+        jdbc.update(
+            "update ai_conversation_messages set kind=? where conversation_id=?",
+            "TOOL",
+            id
+        );
+        assertThatThrownBy(() -> store.messages(owner, id, 0, 100)).isInstanceOf(
+            IllegalStateException.class
+        );
+        jdbc.update(
+            "update ai_conversation_messages set kind=?,role=? where conversation_id=?",
+            "CONTROL",
+            "assistant",
+            id
+        );
+        assertThatThrownBy(() -> store.messages(owner, id, 0, 100))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Message kind and role disagree");
+        jdbc.update(
+            "update ai_conversation_messages set kind=?,role=? where conversation_id=?",
+            "EXECUTION",
+            "assistant",
+            id
+        );
+        assertThat(store.messages(owner, id, 0, 100).items())
+            .singleElement()
+            .satisfies(message -> {
+                assertThat(message.kind()).isEqualTo(ConversationMessageKind.EXECUTION);
+                assertThat(message.role()).isEqualTo(ConversationMessageRole.ASSISTANT);
+            });
     }
 }

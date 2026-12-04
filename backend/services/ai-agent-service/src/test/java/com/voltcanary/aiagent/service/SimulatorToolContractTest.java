@@ -9,6 +9,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.common.web.JacksonRestClients;
@@ -126,7 +127,7 @@ class SimulatorToolContractTest {
             new LinkedHashMap<>(),
             "fixture-key"
         );
-        assertEquals("SUCCESS", result.status(), result::error);
+        assertEquals(ActionExecutionStatus.SUCCESS, result.status(), result::error);
         return result.result();
     }
 }

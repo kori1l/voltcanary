@@ -3,6 +3,8 @@ package com.voltcanary.alert.configurable.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
+import com.voltcanary.alert.configurable.domain.GrantReviewStatus;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.sql.SQLException;
@@ -16,10 +18,16 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class NativeDatasetDependencies {
 
+    private static final int MAX_DEPENDENCIES = 500;
+    private static final int SCAN_LOOKAHEAD_ROWS = MAX_DEPENDENCIES + 1;
+    private static final int MAX_DEFINITION_BYTES = 1_048_576;
+    private static final long MAX_SCANNED_DEFINITION_BYTES = 8L * MAX_DEFINITION_BYTES;
+    private static final int QUERY_TIMEOUT_SECONDS = 2;
+    private static final long MIN_SCHEMA_REVISION = 1;
     private final DataSource source;
 
     public JsonNode inspect(UUID account, UUID dataset, long revision) {
-        if (revision < 1) throw new VclException("SCHEMA_REVISION_CONFLICT", "");
+        if (revision < MIN_SCHEMA_REVISION) throw new VclException("SCHEMA_REVISION_CONFLICT", "");
         var output = JsonNodeFactory.instance
             .objectNode()
             .put("owner", "alerts")
@@ -37,20 +45,26 @@ public class NativeDatasetDependencies {
                 var query = connection.prepareStatement(
                     """
                     SELECT id,rule_id,epoch,definition_digest,
-                        CASE WHEN OCTET_LENGTH(canonical_definition)<=1048576 THEN canonical_definition ELSE NULL END
-                    FROM cfg_automation_grant WHERE account_id=? AND status='ACTIVE' AND expires_at>?
-                    ORDER BY id LIMIT 501
+                        CASE WHEN OCTET_LENGTH(canonical_definition)<=? THEN canonical_definition ELSE NULL END
+                    FROM cfg_automation_grant WHERE account_id=? AND status=? AND expires_at>?
+                    ORDER BY id LIMIT ?
                     """
                 )
             ) {
-                query.setObject(1, account);
-                query.setObject(2, now);
-                query.setQueryTimeout(2);
+                query.setInt(1, MAX_DEFINITION_BYTES);
+                query.setObject(2, account);
+                query.setString(3, AutomationGrantStatus.ACTIVE.name());
+                query.setObject(4, now);
+                query.setInt(5, SCAN_LOOKAHEAD_ROWS);
+                query.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
                 int scanned = 0;
                 long bytes = 0;
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
-                        if (++scanned > 500) throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        if (++scanned > MAX_DEPENDENCIES) throw new VclException(
+                            "DEPENDENCY_SCAN_LIMIT",
+                            ""
+                        );
                         String definition = rows.getString(5);
                         if (
                             definition == null ||
@@ -61,7 +75,7 @@ public class NativeDatasetDependencies {
                         bytes += definition
                             .getBytes(java.nio.charset.StandardCharsets.UTF_8)
                             .length;
-                        if (bytes > 8 * 1_048_576L) throw new VclException(
+                        if (bytes > MAX_SCANNED_DEFINITION_BYTES) throw new VclException(
                             "DEPENDENCY_SCAN_LIMIT",
                             ""
                         );
@@ -91,26 +105,34 @@ public class NativeDatasetDependencies {
                 var query = connection.prepareStatement(
                     """
                     SELECT id,rule_id,revision,status,review_digest,
-                        CASE WHEN OCTET_LENGTH(canonical_definition)<=1048576 THEN canonical_definition ELSE NULL END
-                    FROM cfg_grant_review WHERE account_id=? AND status IN ('PREPARED','APPLYING','UNKNOWN')
-                        AND expires_at>? ORDER BY id LIMIT 501
+                        CASE WHEN OCTET_LENGTH(canonical_definition)<=? THEN canonical_definition ELSE NULL END
+                    FROM cfg_grant_review WHERE account_id=? AND status IN (?,?,?)
+                        AND expires_at>? ORDER BY id LIMIT ?
                     """
                 )
             ) {
-                query.setObject(1, account);
-                query.setObject(2, now);
-                query.setQueryTimeout(2);
+                query.setInt(1, MAX_DEFINITION_BYTES);
+                query.setObject(2, account);
+                query.setString(3, GrantReviewStatus.PREPARED.name());
+                query.setString(4, GrantReviewStatus.APPLYING.name());
+                query.setString(5, GrantReviewStatus.UNKNOWN.name());
+                query.setObject(6, now);
+                query.setInt(7, SCAN_LOOKAHEAD_ROWS);
+                query.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
                 int scanned = 0;
                 long bytes = 0;
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
-                        if (++scanned > 500) throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        if (++scanned > MAX_DEPENDENCIES) throw new VclException(
+                            "DEPENDENCY_SCAN_LIMIT",
+                            ""
+                        );
                         String definition = rows.getString(6);
                         if (definition == null) throw new VclException("GRANT_STATE_CORRUPT", "");
                         bytes += definition
                             .getBytes(java.nio.charset.StandardCharsets.UTF_8)
                             .length;
-                        if (bytes > 8 * 1_048_576L) throw new VclException(
+                        if (bytes > MAX_SCANNED_DEFINITION_BYTES) throw new VclException(
                             "DEPENDENCY_SCAN_LIMIT",
                             ""
                         );
@@ -125,7 +147,7 @@ public class NativeDatasetDependencies {
                                         target.schemaRevision() == revision
                                 )
                         ) continue;
-                        if (dependencies.size() >= 500) throw new VclException(
+                        if (dependencies.size() >= MAX_DEPENDENCIES) throw new VclException(
                             "DEPENDENCY_SCAN_LIMIT",
                             ""
                         );
@@ -135,9 +157,13 @@ public class NativeDatasetDependencies {
                             .put("kind", "GRANT_REVIEW")
                             .put("ruleId", rows.getObject(2, UUID.class).toString())
                             .put("revision", Long.toString(rows.getLong(3)))
-                            .put("state", rows.getString(4))
+                            .put("state", GrantReviewStatus.valueOf(rows.getString(4)).name())
                             .put("reviewDigest", rows.getString(5))
-                            .put("blocking", !rows.getString(4).equals("PREPARED"));
+                            .put(
+                                "blocking",
+                                GrantReviewStatus.valueOf(rows.getString(4)) !=
+                                    GrantReviewStatus.PREPARED
+                            );
                     }
                 }
             }

@@ -1,3 +1,5 @@
+import { ReviewedPlanStatus, ActionExecutionStatus } from "./aiAgentApi";
+import { DashboardTaskSummaryStatus } from "./aiAgentApi";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -12,7 +14,6 @@ import { DeviceSetupResult } from "./DeviceSetupResult";
 import { NativeTableCreationPreview, nativeTableDefinition } from "./NativeTableCreationPreview";
 import { SourceMappingPreview, sourceMappingExample } from "./SourceMappingPreview";
 import { VehicleMonitoringPreview, monitoringReview } from "./VehicleMonitoringPreview";
-
 import { planMutates } from "./planPolicy";
 
 export function PlanReview({
@@ -75,14 +76,14 @@ export function PlanReview({
   const needsInput =
     plan.planningStatus === "NEEDS_INPUT" ||
     plan.actions.length === 0 ||
-    Boolean(plan.task && plan.task.status !== "READY");
+    Boolean(plan.task && plan.task.status !== DashboardTaskSummaryStatus.READY);
   const expired =
     taskStatus === "EXPIRED" || Boolean(plan.expiresAt && Date.parse(plan.expiresAt) <= Date.now());
   const recorded =
-    (execution?.planId === plan.planId && execution.status !== "READY") ||
+    (execution?.planId === plan.planId && execution.status !== ReviewedPlanStatus.READY) ||
     ["RUNNING", "UNKNOWN", "SUCCESS", "FAILED", "PARTIAL_SUCCESS"].includes(taskStatus ?? "");
   const canReconcile =
-    (execution?.status ?? taskStatus) === "UNKNOWN" &&
+    (execution?.status ?? taskStatus) === ReviewedPlanStatus.UNKNOWN &&
     plan.actions.length === 1 &&
     ([
       "UPDATE_VEHICLE_MONITORING",
@@ -193,7 +194,9 @@ export function PlanReview({
       {!needsInput && !conversational ? <p>{plan.explanation}</p> : null}
       {needsInput ? (
         <div role="status">
-          {(plan.task && plan.task.status !== "READY" && plan.actions.length
+          {(plan.task &&
+          plan.task.status !== DashboardTaskSummaryStatus.READY &&
+          plan.actions.length
             ? [t("aiAgent.showingTheLastPreparedVersionPendingChangesHaveNotBeen")]
             : plan.questions?.length
               ? plan.questions
@@ -317,7 +320,7 @@ export function PlanReview({
           <h3>
             <Trans i18nKey="aiAgent.result2" values={{ value0: execution.status }} />
           </h3>
-          {execution.status === "UNKNOWN" ? (
+          {execution.status === ReviewedPlanStatus.UNKNOWN ? (
             <p>{t("aiAgent.theResponseIsUncertainCheckTaskStatusBeforeAnyFurther")}</p>
           ) : null}
           {execution.actions.map((action) => (
@@ -354,7 +357,7 @@ export function PlanReview({
                     {t("aiAgent.openResult")}
                   </Link>
                 ) : null}
-                {action.status === "SUCCESS" &&
+                {action.status === ActionExecutionStatus.SUCCESS &&
                 action.tool === "CREATE_DEVICE" &&
                 typeof action.result?.deviceId === "string" &&
                 /^[0-9a-f-]{36}$/i.test(action.result.deviceId) ? (

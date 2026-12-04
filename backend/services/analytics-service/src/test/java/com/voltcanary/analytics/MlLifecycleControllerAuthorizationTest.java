@@ -19,6 +19,7 @@ import com.voltcanary.analytics.service.MlHorizonLabelGenerationService;
 import com.voltcanary.analytics.service.MlLabelService;
 import com.voltcanary.analytics.service.MlModelRegistryService;
 import com.voltcanary.analytics.service.MlTrainingService;
+import com.voltcanary.common.security.UserRole;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -36,7 +37,7 @@ class MlLifecycleControllerAuthorizationTest {
     );
 
     @Test
-    void datasetLifecycleWritesRejectViewerRole() {
+    void datasetLifecycleWritesRejectSupportRole() {
         MlDatasetController controller = new MlDatasetController(
             mock(MlDatasetService.class),
             mock(MlExternalDatasetImportService.class),
@@ -51,7 +52,7 @@ class MlLifecycleControllerAuthorizationTest {
                 TARGET_ID,
                 ACCOUNT_ID,
                 USER_ID.toString(),
-                "VIEWER",
+                UserRole.SUPPORT,
                 "corr",
                 REQUEST
             )
@@ -59,7 +60,7 @@ class MlLifecycleControllerAuthorizationTest {
     }
 
     @Test
-    void featureSnapshotLifecycleWritesRejectViewerRole() {
+    void featureSnapshotLifecycleWritesRejectSupportRole() {
         MlDatasetController controller = new MlDatasetController(
             mock(MlDatasetService.class),
             mock(MlExternalDatasetImportService.class),
@@ -74,7 +75,7 @@ class MlLifecycleControllerAuthorizationTest {
                 TARGET_ID,
                 ACCOUNT_ID,
                 USER_ID.toString(),
-                "VIEWER",
+                UserRole.SUPPORT,
                 "corr",
                 REQUEST
             )
@@ -96,7 +97,7 @@ class MlLifecycleControllerAuthorizationTest {
         controller.previewInternalTelemetryDataset(
             ACCOUNT_ID,
             USER_ID.toString(),
-            "VIEWER",
+            UserRole.SUPPORT,
             "corr",
             new MlDatasetWorkbenchPreviewRequest(
                 null,
@@ -118,23 +119,35 @@ class MlLifecycleControllerAuthorizationTest {
             )
         );
 
-        verify(accessService).requireReadAccess(TARGET_ID, USER_ID.toString(), "VIEWER", "corr");
+        verify(accessService).requireReadAccess(
+            TARGET_ID,
+            USER_ID.toString(),
+            UserRole.SUPPORT,
+            "corr"
+        );
     }
 
     @Test
-    void trainingLifecycleWritesRejectViewerRole() {
+    void trainingLifecycleWritesRejectSupportRole() {
         MlTrainingController controller = new MlTrainingController(
             mock(MlTrainingService.class),
             mock(AnalyticsAccessService.class)
         );
 
         assertForbidden(() ->
-            controller.delete(TARGET_ID, ACCOUNT_ID, USER_ID.toString(), "VIEWER", "corr", REQUEST)
+            controller.delete(
+                TARGET_ID,
+                ACCOUNT_ID,
+                USER_ID.toString(),
+                UserRole.SUPPORT,
+                "corr",
+                REQUEST
+            )
         );
     }
 
     @Test
-    void modelAndPolicyLifecycleWritesRejectViewerRole() {
+    void modelAndPolicyLifecycleWritesRejectSupportRole() {
         MlModelRegistryController controller = new MlModelRegistryController(
             mock(MlModelRegistryService.class),
             mock(AnalyticsAccessService.class)
@@ -145,7 +158,7 @@ class MlLifecycleControllerAuthorizationTest {
                 TARGET_ID,
                 ACCOUNT_ID,
                 USER_ID.toString(),
-                "VIEWER",
+                UserRole.SUPPORT,
                 "corr",
                 REQUEST
             )
@@ -155,7 +168,7 @@ class MlLifecycleControllerAuthorizationTest {
                 TARGET_ID,
                 ACCOUNT_ID,
                 USER_ID.toString(),
-                "VIEWER",
+                UserRole.SUPPORT,
                 "corr",
                 REQUEST
             )
@@ -163,14 +176,21 @@ class MlLifecycleControllerAuthorizationTest {
     }
 
     @Test
-    void labelLifecycleWritesRejectViewerRole() {
+    void labelLifecycleWritesRejectSupportRole() {
         MlLabelController controller = new MlLabelController(
             mock(MlLabelService.class),
             mock(AnalyticsAccessService.class)
         );
 
         assertForbidden(() ->
-            controller.delete(TARGET_ID, ACCOUNT_ID, USER_ID.toString(), "VIEWER", "corr", REQUEST)
+            controller.delete(
+                TARGET_ID,
+                ACCOUNT_ID,
+                USER_ID.toString(),
+                UserRole.SUPPORT,
+                "corr",
+                REQUEST
+            )
         );
     }
 

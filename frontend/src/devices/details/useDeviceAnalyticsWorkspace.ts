@@ -1,3 +1,6 @@
+import { isOneOf } from "../../shared/valueMembership";
+import { AnalyticsJobStatus } from "../../analytics/analyticsApi";
+import { AnalyticsJobType } from "../../analytics/analyticsApi";
 import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
 import {
@@ -17,6 +20,9 @@ import {
 } from "../../analytics/analyticsApi";
 import { delay } from "./deviceDetailsFormatting";
 import { useSectionResource } from "../../components/useSectionResource";
+
+const ANALYTICS_POLL_MAX_ATTEMPTS = 12;
+const ANALYTICS_POLL_INTERVAL_MS = 1000;
 
 export function useDeviceAnalyticsWorkspace(deviceId: string | undefined) {
   const { t } = useTranslation();
@@ -66,8 +72,8 @@ export function useDeviceAnalyticsWorkspace(deviceId: string | undefined) {
     let job: AnalyticsJobResponse = {
       id: response.jobId,
       deviceId: currentDeviceId,
-      jobType: "RECALCULATE",
-      status: "PENDING",
+      jobType: AnalyticsJobType.RECALCULATION,
+      status: AnalyticsJobStatus.PENDING,
       createdAt: new Date().toISOString(),
       startedAt: null,
       completedAt: null,
@@ -80,16 +86,18 @@ export function useDeviceAnalyticsWorkspace(deviceId: string | undefined) {
     }
     for (
       let attempt = 0;
-      attempt < 12 && job && ["PENDING", "RUNNING"].includes(job.status);
+      attempt < ANALYTICS_POLL_MAX_ATTEMPTS &&
+      job &&
+      isOneOf(job.status, [AnalyticsJobStatus.PENDING, AnalyticsJobStatus.RUNNING]);
       attempt += 1
     ) {
-      await delay(1000);
+      await delay(ANALYTICS_POLL_INTERVAL_MS);
       job = await getAnalyticsJob(currentDeviceId, response.jobId).catch(() => job);
       if (job) {
         setAnalyticsJob(job);
       }
     }
-    if (job?.status === "FAILED") {
+    if (job?.status === AnalyticsJobStatus.FAILED) {
       throw new Error(job.errorMessage ?? t("devices.analyticsRecalculationFailed"));
     }
     return job;
@@ -99,7 +107,8 @@ export function useDeviceAnalyticsWorkspace(deviceId: string | undefined) {
     if (
       !deviceId ||
       recalculationPending.current ||
-      (analyticsJob && ["PENDING", "RUNNING"].includes(analyticsJob.status))
+      (analyticsJob &&
+        isOneOf(analyticsJob.status, [AnalyticsJobStatus.PENDING, AnalyticsJobStatus.RUNNING]))
     ) {
       return;
     }

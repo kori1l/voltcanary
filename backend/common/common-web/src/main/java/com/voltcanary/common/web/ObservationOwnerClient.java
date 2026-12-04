@@ -1,11 +1,27 @@
 package com.voltcanary.common.web;
 
-import static com.voltcanary.common.web.ConfigurableOwnerReads.MAX_BYTES;
-
 import com.voltcanary.common.web.ConfigurableOwnerReads.Failure;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 
 final class ObservationOwnerClient extends OwnerRevisionClient {
+
+    private static final OwnerResponsePolicy READINESS_RESPONSE = new OwnerResponsePolicy(
+        OwnerReadFailureCode.CAPTURE_OWNER_UNAVAILABLE,
+        Map.of()
+    );
+
+    private static final OwnerResponsePolicy EVIDENCE_RESPONSE = new OwnerResponsePolicy(
+        OwnerReadFailureCode.CAPTURE_OWNER_UNAVAILABLE,
+        Map.of(
+            HttpStatus.CONFLICT,
+            OwnerReadFailureCode.CAPTURE_READ_CONFLICT,
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            OwnerReadFailureCode.SOURCE_CAPTURE_UNAVAILABLE
+        )
+    );
 
     ObservationOwnerClient(BoundedOwnerTransport transport) {
         super(transport);
@@ -17,7 +33,7 @@ final class ObservationOwnerClient extends OwnerRevisionClient {
             internalToken,
             schemaPin,
             deadline,
-            false
+            READINESS_RESPONSE
         );
     }
 
@@ -27,7 +43,7 @@ final class ObservationOwnerClient extends OwnerRevisionClient {
             internalToken,
             request,
             deadline,
-            true
+            EVIDENCE_RESPONSE
         );
     }
 
@@ -37,13 +53,13 @@ final class ObservationOwnerClient extends OwnerRevisionClient {
         byte[] request,
         long deadline
     ) {
-        if (proof == null) throw new Failure("OWNER_TARGET_INVALID");
+        if (proof == null) throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
         return internalObservationRead(
             "/internal/observations/source-coverage/" + proof + "/read",
             internalToken,
             request,
             deadline,
-            true
+            EVIDENCE_RESPONSE
         );
     }
 
@@ -53,7 +69,7 @@ final class ObservationOwnerClient extends OwnerRevisionClient {
             internalToken,
             request,
             deadline,
-            true
+            EVIDENCE_RESPONSE
         );
     }
 
@@ -62,37 +78,35 @@ final class ObservationOwnerClient extends OwnerRevisionClient {
         String internalToken,
         byte[] schemaPin,
         long deadline,
-        boolean page
+        OwnerResponsePolicy responsePolicy
     ) {
         if (
             internalToken == null ||
             internalToken.isBlank() ||
             schemaPin == null ||
             schemaPin.length == 0 ||
-            schemaPin.length > 8192
+            schemaPin.length > MAX_CONTROL_REQUEST_BYTES
         ) {
-            throw new Failure("CAPTURE_OWNER_UNAVAILABLE");
+            throw new Failure(OwnerReadFailureCode.CAPTURE_OWNER_UNAVAILABLE);
         }
-        if (System.nanoTime() - deadline >= 0) throw new Failure("OWNER_SNAPSHOT_EXPIRED");
+        if (System.nanoTime() - deadline >= 0) throw new Failure(
+            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
+        );
         try {
             return transport.exchange(
-                org.springframework.http.HttpMethod.POST,
+                HttpMethod.POST,
                 path,
                 new Object[] {},
-                "X-Internal-Service-Token",
+                INTERNAL_SERVICE_TOKEN_HEADER,
                 internalToken,
                 schemaPin,
                 deadline,
-                status -> {
-                    if (page && status == 409) throw new Failure("CAPTURE_READ_CONFLICT");
-                    if (page && status == 422) throw new Failure("SOURCE_CAPTURE_UNAVAILABLE");
-                    if (status != 200) throw new Failure("CAPTURE_OWNER_UNAVAILABLE");
-                }
+                responsePolicy
             );
         } catch (Failure failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            throw new Failure("CAPTURE_OWNER_UNAVAILABLE");
+            throw new Failure(OwnerReadFailureCode.CAPTURE_OWNER_UNAVAILABLE);
         }
     }
 }

@@ -14,6 +14,9 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
+import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.dashboard.application.DashboardAccess;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
@@ -21,6 +24,7 @@ import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardRecords.Revision;
+import com.voltcanary.dashboard.domain.DashboardStatus;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import com.voltcanary.dashboard.query.DashboardWidgetQueries;
@@ -62,10 +66,10 @@ class DashboardWidgetQueriesTest {
                 "Device " + i,
                 "SENSOR",
                 null,
-                "ACTIVE",
+                DeviceStatus.ACTIVE,
                 60L,
-                "SOURCE_CONFIG",
-                "PERIODIC",
+                DashboardCadenceSource.SOURCE_CONFIGURATION,
+                DashboardFreshnessPolicy.PERIODIC,
                 Instant.EPOCH
             )
         );
@@ -77,7 +81,7 @@ class DashboardWidgetQueriesTest {
                     actor.accountId(),
                     "Test",
                     null,
-                    "ACTIVE",
+                    DashboardStatus.ACTIVE,
                     1,
                     1,
                     Instant.EPOCH,
@@ -88,7 +92,7 @@ class DashboardWidgetQueriesTest {
         when(reads.scope(anyString(), any(), any())).thenAnswer(call -> {
             var scope = (com.voltcanary.dashboard.contract.QueryTypes.Scope) call.getArgument(2);
             var selected =
-                scope.mode() == com.voltcanary.dashboard.contract.QueryTypes.ScopeMode.UNBOUND
+                scope.mode() == com.voltcanary.common.business.dashboard.DashboardScopeMode.UNBOUND
                     ? List.<DashboardEvidenceReads.Device>of()
                     : scope.deviceIds().isEmpty()
                       ? devices
@@ -125,7 +129,10 @@ class DashboardWidgetQueriesTest {
             new WidgetScopeResolver(reads),
             new QueryTimeResolver(),
             scheduler,
-            new WidgetEvidenceProjection(mapper),
+            new WidgetEvidenceProjection(
+                mapper,
+                new com.voltcanary.dashboard.query.WidgetQueryDecoder(mapper)
+            ),
             mapper
         );
     }
@@ -204,10 +211,10 @@ class DashboardWidgetQueriesTest {
                 "Tram A",
                 "VEHICLE",
                 null,
-                "ACTIVE",
+                DeviceStatus.ACTIVE,
                 5L,
-                "source",
-                "PERIODIC",
+                DashboardCadenceSource.SOURCE_CONFIGURATION,
+                DashboardFreshnessPolicy.PERIODIC,
                 Instant.EPOCH
             )
         );
@@ -217,10 +224,10 @@ class DashboardWidgetQueriesTest {
                 "Tram B",
                 "VEHICLE",
                 null,
-                "ACTIVE",
+                DeviceStatus.ACTIVE,
                 5L,
-                "source",
-                "PERIODIC",
+                DashboardCadenceSource.SOURCE_CONFIGURATION,
+                DashboardFreshnessPolicy.PERIODIC,
                 Instant.EPOCH
             )
         );
@@ -317,7 +324,7 @@ class DashboardWidgetQueriesTest {
             false,
             null,
             null,
-            "NONE"
+            com.voltcanary.dashboard.contract.ComparisonIntervalBasis.NONE
         );
         var series = List.of(
             new com.voltcanary.dashboard.contract.QueryTypes.Series(device, "activePowerW")
@@ -510,10 +517,10 @@ class DashboardWidgetQueriesTest {
             "Car",
             "VEHICLE",
             null,
-            "ACTIVE",
+            DeviceStatus.ACTIVE,
             5L,
-            "SOURCE_CONFIG",
-            "PERIODIC",
+            DashboardCadenceSource.SOURCE_CONFIGURATION,
+            DashboardFreshnessPolicy.PERIODIC,
             Instant.EPOCH
         );
         devices.clear();
@@ -567,10 +574,10 @@ class DashboardWidgetQueriesTest {
             "Car",
             "VEHICLE",
             null,
-            "ACTIVE",
+            DeviceStatus.ACTIVE,
             5L,
-            "SOURCE_CONFIG",
-            "PERIODIC",
+            DashboardCadenceSource.SOURCE_CONFIGURATION,
+            DashboardFreshnessPolicy.PERIODIC,
             Instant.EPOCH
         );
         devices.clear();
@@ -819,10 +826,10 @@ class DashboardWidgetQueriesTest {
             "Bus",
             "VEHICLE",
             null,
-            "ACTIVE",
+            DeviceStatus.ACTIVE,
             5L,
-            "SOURCE_CONFIG",
-            "PERIODIC",
+            DashboardCadenceSource.SOURCE_CONFIGURATION,
+            DashboardFreshnessPolicy.PERIODIC,
             Instant.EPOCH
         );
         devices.clear();

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.fasterxml.jackson.databind.node.TextNode;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import java.util.List;
 import java.util.Locale;
@@ -39,7 +40,7 @@ class PrimarySourceBindingTest {
         var bound = TextNode.valueOf(source);
         var result = PrimaryCommandPreparation.retainSimulatorSource(initial, device, bound, bound);
         var ref = result.refs().getFirst();
-        assertEquals("source", ref.kind());
+        assertEquals(PlanningResourceKind.SOURCE, ref.kind());
         assertEquals(source, ref.resourceId());
         assertEquals(device, ref.summary().get("deviceId"));
         assertEquals(
@@ -63,7 +64,7 @@ class PrimarySourceBindingTest {
         var reviewed = PrimaryCommandPreparation.retainSourceDevice(initial, id);
         assertEquals(scope, reviewed.scope());
         assertEquals(id, reviewed.refs().getFirst().resourceId());
-        assertEquals("device", reviewed.refs().getFirst().kind());
+        assertEquals(PlanningResourceKind.DEVICE, reviewed.refs().getFirst().kind());
         assertEquals(reviewed, PrimaryCommandPreparation.retainSourceDevice(reviewed, id));
     }
 

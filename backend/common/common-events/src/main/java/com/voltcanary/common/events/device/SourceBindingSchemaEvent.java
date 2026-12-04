@@ -15,15 +15,22 @@ public record SourceBindingSchemaEvent(
     Instant occurredAt,
     String producer
 ) {
+    public static final String TOPIC = "source.binding-schema.v1";
+    public static final String EVENT_TYPE = "SourceBindingSchemaPublished";
+    public static final int ENVELOPE_VERSION = 1;
+    public static final String RECORD_VERSION = "v1";
+    public static final String PRODUCER = "device-service";
+    private static final int MAX_DEFINITION_CHARACTERS = 262_144;
+
     public SourceBindingSchemaEvent {
         Objects.requireNonNull(eventId);
         Objects.requireNonNull(pin);
         Objects.requireNonNull(occurredAt);
         if (
-            !"v1".equals(eventVersion) ||
-            !"device-service".equals(producer) ||
+            !RECORD_VERSION.equals(eventVersion) ||
+            !PRODUCER.equals(producer) ||
             canonicalDefinition == null ||
-            canonicalDefinition.length() > 262_144
+            canonicalDefinition.length() > MAX_DEFINITION_CHARACTERS
         ) throw new IllegalArgumentException("Invalid binding schema publication");
     }
 
@@ -37,8 +44,8 @@ public record SourceBindingSchemaEvent(
     public com.voltcanary.common.events.EventEnvelope<Payload> envelope() {
         return new com.voltcanary.common.events.EventEnvelope<>(
             eventId,
-            "SourceBindingSchemaPublished",
-            1,
+            EVENT_TYPE,
+            ENVELOPE_VERSION,
             occurredAt,
             eventId.toString(),
             producer,

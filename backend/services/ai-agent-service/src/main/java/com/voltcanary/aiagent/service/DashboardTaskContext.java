@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.domain.DashboardTaskLimits;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +22,9 @@ final class DashboardTaskContext {
                 : input.get("deviceId") != null
                   ? List.of(input.get("deviceId"))
                   : List.of();
-        if (values.size() > 100) throw new ResponseStatusException(
+        if (
+            values.size() > DashboardTaskLimits.MAX_SELECTED_DEVICES
+        ) throw new ResponseStatusException(
             HttpStatus.UNPROCESSABLE_CONTENT,
             "Narrow the device selection"
         );
@@ -108,7 +111,9 @@ final class DashboardTaskContext {
             )
             .map(DashboardTaskState.PendingChange::request)
             .collect(java.util.stream.Collectors.joining("\n"));
-        if (pending.length() > 6000) throw new ResponseStatusException(
+        if (
+            pending.length() > DashboardTaskLimits.MAX_PENDING_REQUEST_CHARACTERS
+        ) throw new ResponseStatusException(
             HttpStatus.UNPROCESSABLE_CONTENT,
             "Split pending changes into a new task"
         );
@@ -133,7 +138,9 @@ final class DashboardTaskContext {
         String command = DashboardTaskName.explicit(rawMessage, Map.of());
         if (command != null) return command;
         // Direct, structured user input is already validated by PlanningInputGuard.
-        return input.get("name") instanceof String name && !name.isBlank() && name.length() <= 80
+        return input.get("name") instanceof String name &&
+            !name.isBlank() &&
+            name.length() <= DashboardTaskLimits.MAX_NAME_CHARACTERS
             ? name
             : null;
     }
@@ -142,7 +149,7 @@ final class DashboardTaskContext {
         return (
             candidate != null &&
             !candidate.isBlank() &&
-            candidate.length() <= 80 &&
+            candidate.length() <= DashboardTaskLimits.MAX_NAME_CHARACTERS &&
             (candidate.equals(rawMessage.strip()) ||
                 candidate.equals(DashboardTaskName.explicit(rawMessage, Map.of())) ||
                 rawMessage.contains("«" + candidate + "»") ||

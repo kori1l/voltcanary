@@ -2,11 +2,16 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.device.configurable.domain.NativeAccessGrantStatus;
+import com.voltcanary.device.configurable.domain.NativeAccessReviewStatus;
+import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
 import com.voltcanary.device.configurable.domain.NativeSharedAccess;
 import com.voltcanary.device.configurable.port.NativeRowQueries;
 import com.voltcanary.device.configurable.port.NativeSharedRows;
 import com.voltcanary.device.configurable.port.NativeWorkspaceIdentity;
+import com.voltcanary.device.workspace.ResourceSubjectKind;
 import com.voltcanary.vcl.VclDocument;
 import java.time.Instant;
 import java.util.Map;
@@ -18,17 +23,23 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class JdbcNativeSharedRows implements NativeSharedRows {
 
+    private static final int MAX_MEMBERSHIP_TEAMS = 1000;
+    private static final int DISCOVERY_QUERY_TIMEOUT_SECONDS = 2;
+    private static final int FIRST_OPTIONAL_DISCOVERY_PARAMETER = 10;
+    private static final int DISCOVERY_LOOKAHEAD_ROWS = 1;
     private final DataSource source;
     private final NativeQueryCursor cursors;
     private final NativeWorkspaceIdentity identity;
 
     @Override
     public SharedTables discover(UUID workspace, UUID actor, UUID afterGrant, int limit) {
-        if (limit < 1 || limit > 100) throw new com.voltcanary.vcl.VclException("QUERY_LIMIT", "");
+        if (
+            limit < NativeCatalogLimits.MIN_LIST_ROWS || limit > NativeCatalogLimits.MAX_LIST_ROWS
+        ) throw new com.voltcanary.vcl.VclException("QUERY_LIMIT", "");
         var member = identity.membership(workspace, actor);
         var teams = member.teams().stream().sorted().toList();
         if (
-            teams.size() > 1000 ||
+            teams.size() > MAX_MEMBERSHIP_TEAMS ||
             !workspace.equals(member.workspace()) ||
             !actor.equals(member.actor())
         ) {
@@ -37,7 +48,7 @@ public final class JdbcNativeSharedRows implements NativeSharedRows {
         var result = new java.util.ArrayList<SharedTable>();
         String teamClause = teams.isEmpty()
             ? ""
-            : " OR (g.subject_kind='TEAM' AND g.subject_id IN (" +
+            : " OR (g.subject_kind=? AND g.subject_id IN (" +
               String.join(",", java.util.Collections.nCopies(teams.size(), "?")) +
               "))";
         String sql =
@@ -45,17 +56,17 @@ public final class JdbcNativeSharedRows implements NativeSharedRows {
             SELECT g.account_id,g.dataset_id,g.id,g.schema_revision,s.document_digest,s.canonical_document
             FROM cfg_native_access_grant g
             JOIN cfg_dataset d ON d.id=g.dataset_id AND d.account_id=g.account_id
-                AND d.schema_revision=g.schema_revision AND d.status='READY'
+                AND d.schema_revision=g.schema_revision AND d.status=?
             JOIN cfg_schema_revision s ON s.dataset_id=d.id AND s.revision=d.schema_revision
-            JOIN cfg_native_access_review r ON r.id=g.review_id AND r.status='SUCCEEDED' AND r.grant_id=g.id
+            JOIN cfg_native_access_review r ON r.id=g.review_id AND r.status=? AND r.grant_id=g.id
                 AND r.account_id=g.account_id AND r.dataset_id=g.dataset_id AND r.workspace_id=g.workspace_id
                 AND r.actor_id=g.created_by AND r.expected_schema_revision=g.schema_revision
-            JOIN accounts a ON a.id=g.account_id AND a.status='ACTIVE'
+            JOIN accounts a ON a.id=g.account_id AND a.status=?
             JOIN workspace_resource_accounts w ON w.workspace_id=g.workspace_id AND w.account_id=g.account_id
                 AND w.active=TRUE AND w.consented_by=a.user_id
-            WHERE g.workspace_id=? AND g.status='ACTIVE'
-              AND EXISTS (SELECT 1 FROM accounts actor WHERE actor.user_id=? AND actor.status='ACTIVE')
-              AND ((g.subject_kind='USER' AND g.subject_id=?)
+            WHERE g.workspace_id=? AND g.status=?
+              AND EXISTS (SELECT 1 FROM accounts actor WHERE actor.user_id=? AND actor.status=?)
+              AND ((g.subject_kind=? AND g.subject_id=?)
             """ +
             teamClause +
             ")" +
@@ -65,14 +76,21 @@ public final class JdbcNativeSharedRows implements NativeSharedRows {
             var connection = source.getConnection();
             var query = connection.prepareStatement(sql)
         ) {
-            query.setQueryTimeout(2);
-            query.setObject(1, workspace);
-            query.setObject(2, actor);
-            query.setObject(3, actor);
-            int parameter = 4;
+            query.setQueryTimeout(DISCOVERY_QUERY_TIMEOUT_SECONDS);
+            query.setString(1, NativeDatasetStatus.READY.name());
+            query.setString(2, NativeAccessReviewStatus.SUCCEEDED.name());
+            query.setString(3, AccountStatus.ACTIVE.name());
+            query.setObject(4, workspace);
+            query.setString(5, NativeAccessGrantStatus.ACTIVE.name());
+            query.setObject(6, actor);
+            query.setString(7, AccountStatus.ACTIVE.name());
+            query.setString(8, ResourceSubjectKind.USER.name());
+            query.setObject(9, actor);
+            int parameter = FIRST_OPTIONAL_DISCOVERY_PARAMETER;
+            if (!teams.isEmpty()) query.setString(parameter++, ResourceSubjectKind.TEAM.name());
             for (UUID team : teams) query.setObject(parameter++, team);
             if (afterGrant != null) query.setObject(parameter++, afterGrant);
-            query.setInt(parameter, limit + 1);
+            query.setInt(parameter, limit + DISCOVERY_LOOKAHEAD_ROWS);
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
                     UUID account = rows.getObject(1, UUID.class);
@@ -123,7 +141,7 @@ public final class JdbcNativeSharedRows implements NativeSharedRows {
                     connection,
                     access.account(),
                     access.dataset(),
-                    0
+                    NativeRowTransactions.CURRENT_SCHEMA_REVISION
                 );
                 scope.policy().validate(dataset);
                 var metadata = scope.metadata(dataset);

@@ -11,17 +11,20 @@ import org.springframework.stereotype.Component;
 @Getter
 public class AiTaskProperties {
 
-    private Duration expiry = Duration.ofHours(24);
+    public static final Duration MAX_EXPIRY = Duration.ofHours(24);
+    public static final Duration MIN_RETENTION = Duration.ofDays(30);
+
+    private Duration expiry = MAX_EXPIRY;
 
     @Setter
-    private Duration retention = Duration.ofDays(30);
+    private Duration retention = MIN_RETENTION;
 
     public void setExpiry(Duration expiry) {
         if (
             expiry == null ||
             expiry.isZero() ||
             expiry.isNegative() ||
-            expiry.compareTo(Duration.ofHours(24)) > 0
+            expiry.compareTo(MAX_EXPIRY) > 0
         ) {
             throw new IllegalArgumentException(
                 "AI task retry window must be positive and at most 24 hours"

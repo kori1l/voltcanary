@@ -7,21 +7,24 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.test.SignedUserTokens;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
-import com.voltcanary.device.domain.AccountStatus;
 import com.voltcanary.device.domain.DataSourceProtocol;
 import com.voltcanary.device.domain.DataSourceType;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.service.DataSourceService;
 import com.voltcanary.device.service.DeviceService;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclJournalCoverage;
+import com.voltcanary.vcl.VclJournalState;
 import com.voltcanary.vcl.VclSourceBindingDescription;
 import java.time.Duration;
 import java.util.List;
@@ -108,7 +111,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         var pin = catalog.publication(account, f.source()).orElseThrow().pin();
         var headers = new HttpHeaders();
         headers.setBearerAuth(
-            SignedUserTokens.create(f.actor().id(), f.actor().email(), f.actor().role())
+            SignedUserTokens.create(f.actor().id(), f.actor().email(), f.actor().role().userRole())
         );
         headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
         var entity = new HttpEntity<>(mapper.valueToTree(pin).toString(), headers);
@@ -138,7 +141,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
             SignedUserTokens.create(
                 fixture.actor().id(),
                 fixture.actor().email(),
-                fixture.actor().role()
+                fixture.actor().role().userRole()
             );
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         var actual = VclSourceBindingDescription.parse(
@@ -153,7 +156,9 @@ abstract class SourceBindingsContract extends SignedUserTest {
             "OWNER_ACCESS_REVOKED",
             assertThrows(ConfigurableOwnerReads.Failure.class, () ->
                 reads.sourceBinding(authorization, fixture.source(), 1, deadline)
-            ).code()
+            )
+                .code()
+                .name()
         );
     }
 
@@ -171,7 +176,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         conversion.putArray("falseTokens").add("off");
         var headers = new HttpHeaders();
         headers.setBearerAuth(
-            SignedUserTokens.create(f.actor().id(), f.actor().email(), f.actor().role())
+            SignedUserTokens.create(f.actor().id(), f.actor().email(), f.actor().role().userRole())
         );
         headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
         String path = "/data/source-bindings/" + f.source() + "/mapping-preview";
@@ -252,7 +257,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         conversion.putArray("falseTokens").add("closed");
         var headers = new HttpHeaders();
         headers.setBearerAuth(
-            SignedUserTokens.create(f.actor().id(), f.actor().email(), f.actor().role())
+            SignedUserTokens.create(f.actor().id(), f.actor().email(), f.actor().role().userRole())
         );
         headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
         String path = "/data/source-bindings/" + f.source();
@@ -738,14 +743,14 @@ abstract class SourceBindingsContract extends SignedUserTest {
         assertTrue(decoded.capture().journalReady());
         assertFalse(decoded.capture().ruleExecutionReady());
         assertFalse(decoded.capture().negativeEvidenceReady());
-        assertEquals("UNKNOWN", decoded.capture().transitionCoverage());
+        assertEquals(VclJournalCoverage.UNKNOWN, decoded.capture().transitionCoverage());
         assertNotEquals(decoded.source().snapshotId(), decoded.capture().inputGeneration());
     }
 
     @Test
     void captureUnavailableStateIsTruthfulAndInactiveSourceDoesNotCallJournalOwner() {
         var fixture = fixture();
-        CaptureJournalFixture.state = "SCHEMA_PENDING";
+        CaptureJournalFixture.state = VclJournalState.SCHEMA_PENDING;
         var response = get(fixture.actor(), capturePath(fixture));
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertFalse(response.getBody().at("/capture/journalReady").asBoolean());
@@ -853,7 +858,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         assertEquals(request, page.request());
         assertEquals(1, page.observations().size());
         assertFalse(page.ruleExecutionReady());
-        assertEquals("UNKNOWN", page.upstreamCoverage());
+        assertEquals(VclJournalCoverage.UNKNOWN, page.upstreamCoverage());
         assertTrue(page.observations().getFirst().toString().contains("private-observation"));
     }
 
@@ -1021,7 +1026,9 @@ abstract class SourceBindingsContract extends SignedUserTest {
         byte[] body
     ) {
         var headers = new HttpHeaders();
-        headers.setBearerAuth(SignedUserTokens.create(actor.id(), actor.email(), actor.role()));
+        headers.setBearerAuth(
+            SignedUserTokens.create(actor.id(), actor.email(), actor.role().userRole())
+        );
         headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
         headers.set("X-User-Id", UUID.randomUUID().toString());
         return http.exchange(
@@ -1208,7 +1215,11 @@ abstract class SourceBindingsContract extends SignedUserTest {
     }
 
     private AuthenticatedUser actor() {
-        return new AuthenticatedUser(UUID.randomUUID(), "source-binding@example.invalid", "USER");
+        return new AuthenticatedUser(
+            UUID.randomUUID(),
+            "source-binding@example.invalid",
+            DeviceActorRole.USER
+        );
     }
 
     private DataSourceRequest request(String external, String path, boolean storeText) {
@@ -1284,7 +1295,9 @@ abstract class SourceBindingsContract extends SignedUserTest {
         String path
     ) {
         var headers = new HttpHeaders();
-        headers.setBearerAuth(SignedUserTokens.create(actor.id(), actor.email(), actor.role()));
+        headers.setBearerAuth(
+            SignedUserTokens.create(actor.id(), actor.email(), actor.role().userRole())
+        );
         headers.set("X-User-Id", UUID.randomUUID().toString());
         return http.exchange(path, HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class);
     }

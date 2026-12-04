@@ -1,14 +1,18 @@
 package com.voltcanary.dashboard.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
+import com.voltcanary.dashboard.domain.CapabilitySourceFreshness;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.VehicleFieldValueType;
 import com.voltcanary.dashboard.port.DashboardCapabilityEvidence;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -17,6 +21,12 @@ import org.springframework.web.client.RestClientResponseException;
 
 @Component
 public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvidence {
+
+    private static final int MAX_RECORDED_FIELD_METADATA = 400;
+    private static final int MAX_FIELD_KEY_CHARACTERS = 100;
+    private static final java.util.regex.Pattern FIELD_KEY = java.util.regex.Pattern.compile(
+        "[A-Za-z][A-Za-z0-9_.]{0," + (MAX_FIELD_KEY_CHARACTERS - 1) + "}"
+    );
 
     private final TemplateDeviceCatalogue catalogue;
     private final RestClient telemetry;
@@ -43,7 +53,7 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
             "INVALID_READ_RESPONSE",
             "Recorded field metadata is unavailable"
         );
-        if (response.size() > 400) {
+        if (response.size() > MAX_RECORDED_FIELD_METADATA) {
             throw new DashboardFailure(
                 "LIMIT_EXCEEDED",
                 "Narrow the device/source selection; recorded field metadata exceeds limits"
@@ -52,8 +62,8 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
         var fields = new ArrayList<Field>();
         for (JsonNode field : response) {
             if (
-                !field.path("key").asText().matches("[A-Za-z][A-Za-z0-9_.]{0,99}") ||
-                !List.of("number", "boolean", "string").contains(field.path("type").asText())
+                !field.path("key").isTextual() ||
+                !FIELD_KEY.matcher(field.path("key").asText()).matches()
             ) {
                 throw new DashboardFailure(
                     "INVALID_READ_RESPONSE",
@@ -65,7 +75,7 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
                     new Field(
                         field.path("key").asText(),
                         field.path("label").asText(),
-                        field.path("type").asText(),
+                        vehicleFieldType(field.path("type")),
                         field.path("unit").asText(),
                         field.path("sourceId").asText(),
                         field.hasNonNull("value"),
@@ -89,7 +99,7 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
                 "INVALID_READ_RESPONSE",
                 "Recorded source identity is unavailable"
             );
-            String freshness = "UNKNOWN";
+            CapabilitySourceFreshness freshness = CapabilitySourceFreshness.UNKNOWN;
             if (device.type().equals("VEHICLE")) {
                 JsonNode latest = get(
                     "/telemetry/devices/" + deviceId + "/positions/latest?sourceId={source}",
@@ -100,13 +110,7 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
                     "INVALID_READ_RESPONSE",
                     "Source availability response is unavailable"
                 );
-                freshness = latest.path("freshness").asText("UNKNOWN");
-                if (!List.of("FRESH", "STALE", "NO_DATA", "UNKNOWN").contains(freshness)) {
-                    throw new DashboardFailure(
-                        "INVALID_READ_RESPONSE",
-                        "Source availability response is invalid"
-                    );
-                }
+                freshness = sourceFreshness(latest);
             }
             sources.add(new Source(source.id(), source.sourceId(), freshness));
         }
@@ -120,6 +124,43 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
         );
     }
 
+    private VehicleFieldValueType vehicleFieldType(JsonNode value) {
+        if (value.isTextual()) {
+            try {
+                return VehicleFieldValueType.fromTelemetry(
+                    TelemetryFieldType.fromWire(value.textValue())
+                );
+            } catch (IllegalArgumentException invalid) {
+                throw new DashboardFailure(
+                    "INVALID_READ_RESPONSE",
+                    "Recorded field type is unsupported"
+                );
+            }
+        }
+        throw new DashboardFailure("INVALID_READ_RESPONSE", "Recorded field type must be textual");
+    }
+
+    private CapabilitySourceFreshness sourceFreshness(JsonNode latest) {
+        if (!latest.isObject()) throw invalidFreshness();
+        JsonNode value = latest.get("freshness");
+        if (value == null || value.isNull()) return CapabilitySourceFreshness.UNKNOWN;
+        if (value.isTextual()) {
+            try {
+                return CapabilitySourceFreshness.fromWire(value.textValue());
+            } catch (IllegalArgumentException invalid) {
+                throw invalidFreshness();
+            }
+        }
+        throw invalidFreshness();
+    }
+
+    private DashboardFailure invalidFreshness() {
+        return new DashboardFailure(
+            "INVALID_READ_RESPONSE",
+            "Source availability response is invalid"
+        );
+    }
+
     private JsonNode get(String path, String authorization, Object... variables) {
         try {
             return telemetry
@@ -129,7 +170,10 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
                 .retrieve()
                 .body(JsonNode.class);
         } catch (RestClientResponseException failure) {
-            if (failure.getStatusCode().value() == 404 || failure.getStatusCode().value() == 403) {
+            if (
+                failure.getStatusCode().isSameCodeAs(HttpStatus.NOT_FOUND) ||
+                failure.getStatusCode().isSameCodeAs(HttpStatus.FORBIDDEN)
+            ) {
                 throw new DashboardFailure(
                     "NOT_FOUND",
                     "Selected capability evidence is unavailable"

@@ -11,7 +11,10 @@ import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponse;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ControlAction;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanActions;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
@@ -21,6 +24,7 @@ import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
 import com.voltcanary.aiagent.service.PrimaryRuntime;
+import com.voltcanary.common.security.UserRole;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -34,7 +38,7 @@ class PlanningSessionLifetimeTest {
         var user = new AuthenticatedUser(
             UUID.randomUUID(),
             "fixture@example.test",
-            "USER",
+            UserRole.USER,
             Instant.now().plusSeconds(900)
         );
         var owner = new AuthorizedPlanningContext.Scope(user.userId(), UUID.randomUUID());
@@ -156,7 +160,7 @@ class PlanningSessionLifetimeTest {
 
     @Test
     void disabledGenerationPreservesHistoryCancellationAndSavedReceipts() {
-        var user = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.test", "USER");
+        var user = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.test", UserRole.USER);
         String authorization = "Bearer fixture";
         var owner = new AuthorizedPlanningContext.Scope(user.userId(), UUID.randomUUID());
         var session = new OrchestrationPorts.Session(user, owner, authorization);
@@ -192,7 +196,7 @@ class PlanningSessionLifetimeTest {
             review = UUID.randomUUID();
         var state = mock(IntentPlans.State.class);
         when(state.planId()).thenReturn(plan);
-        when(state.status()).thenReturn("SUCCEEDED");
+        when(state.status()).thenReturn(PlanStatus.SUCCEEDED);
         when(state.focus()).thenReturn(
             new AssistantProtocol.Focus(null, null, review.toString(), null, null)
         );
@@ -206,7 +210,11 @@ class PlanningSessionLifetimeTest {
         );
         var saved = mock(PlanResponse.class);
         when(saved.planId()).thenReturn(review);
-        var receipt = new ExecutePlanResponse(review, "SUCCESS", java.util.List.of());
+        var receipt = new ExecutePlanResponse(
+            review,
+            ReviewedPlanStatus.SUCCESS,
+            java.util.List.of()
+        );
         when(saved.execution()).thenReturn(receipt);
         when(reviews.getPlan(user, review, authorization)).thenReturn(saved);
 
@@ -224,7 +232,7 @@ class PlanningSessionLifetimeTest {
             "control.request",
             UUID.randomUUID().toString(),
             0L,
-            "CANCEL",
+            ControlAction.CANCEL,
             null
         );
         when(actions.control(session, plan, cancel)).thenReturn(state);
@@ -239,7 +247,7 @@ class PlanningSessionLifetimeTest {
         var user = new AuthenticatedUser(
             UUID.randomUUID(),
             "fixture@example.test",
-            "USER",
+            UserRole.USER,
             Instant.now().plusSeconds(20)
         );
         var authority = mock(AuthorizedPlanningContext.class);

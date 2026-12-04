@@ -12,7 +12,12 @@ import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclQueryCompleteness;
+import com.voltcanary.vcl.VclQueryConsistency;
+import com.voltcanary.vcl.VclQueryPageReason;
+import com.voltcanary.vcl.VclQueryReadMode;
 import com.voltcanary.vcl.VclRegistry;
+import com.voltcanary.vcl.VclScalarMethod;
 import com.voltcanary.vcl.VclUnits;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -28,6 +33,13 @@ import org.springframework.util.ConcurrentLruCache;
 
 public final class JdbcNativeRowQueries implements NativeRowQueries {
 
+    private static final int QUERY_TIMEOUT_SECONDS = 2;
+    private static final int COMPILED_QUERY_CACHE_ENTRIES = 128;
+    private static final int MAX_CACHED_DOCUMENT_CHARACTERS = 16_384;
+    private static final int OVERFLOW_PROBE_ROWS = 1;
+    private static final int MAX_ORDER_FIELDS = 1;
+    private static final int MAX_QUERY_PAGE_ROWS = 100;
+
     private final NativeDataTransactions transactions;
     private final NativeQueryCursor cursors;
     private final VclParser parser = new VclParser();
@@ -36,7 +48,7 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
         VclUnits.standard()
     );
     private final ConcurrentLruCache<CompileRequest, CompiledQuery> compiled =
-        new ConcurrentLruCache<>(128, this::compile);
+        new ConcurrentLruCache<>(COMPILED_QUERY_CACHE_ENTRIES, this::compile);
 
     public JdbcNativeRowQueries(DataSource source, NativeQueryCursor cursors) {
         this(cursors, NativeDataTransactions.owner(source));
@@ -56,14 +68,14 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
             var spec = query.spec();
             var dataset = query.dataset();
             String digest = query.digest();
-            if (spec.at("/read/mode").asText().equals("SNAPSHOT")) {
+            if (document.queryReadMode() == VclQueryReadMode.SNAPSHOT) {
                 return snapshotPage(connection, actor, scope, query);
             }
             var position = spec.path("cursor").isNull()
                 ? cursors.first(dataset)
                 : cursors.decode(spec.path("cursor").asText(), actor, dataset, scope, digest);
             int limit = spec.path("limit").asInt();
-            var rows = select(connection, query, position.recordId(), limit + 1);
+            var rows = select(connection, query, position.recordId(), limit + OVERFLOW_PROBE_ROWS);
             boolean more = rows.size() > limit;
             if (more) rows.removeLast();
             boolean drifted =
@@ -82,13 +94,21 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
                       )
                   )
                 : null;
-            String completeness = more ? "PARTIAL" : drifted ? "UNKNOWN" : "COMPLETE";
+            VclQueryCompleteness completeness = more
+                ? VclQueryCompleteness.PARTIAL
+                : drifted
+                  ? VclQueryCompleteness.UNKNOWN
+                  : VclQueryCompleteness.COMPLETE;
             return new NativeQueryPage(
                 rows,
                 next,
                 manifest(dataset, scope, digest, null),
                 completeness,
-                more ? "PAGE_LIMIT" : drifted ? "LIVE_DATA_CHANGED" : null
+                more
+                    ? VclQueryPageReason.PAGE_LIMIT
+                    : drifted
+                      ? VclQueryPageReason.LIVE_DATA_CHANGED
+                      : null
             );
         });
     }
@@ -107,7 +127,7 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
     ) {
         if (document.kind() != VclDocument.Kind.QUERY) throw new VclException("QUERY_REQUIRED", "");
         if (
-            !document.spec().at("/read/mode").asText().equals("LIVE") ||
+            document.queryReadMode() != VclQueryReadMode.LIVE ||
             !document.spec().path("cursor").isNull()
         ) {
             throw new VclException("SNAPSHOT_TEMPLATE_REQUIRED", "");
@@ -123,7 +143,12 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
                           query.spec().path("select"),
                           projection
                       );
-            var rows = select(connection, query, null, NativeQuerySnapshots.MAX_ROWS + 1);
+            var rows = select(
+                connection,
+                query,
+                null,
+                NativeQuerySnapshots.MAX_ROWS + OVERFLOW_PROBE_ROWS
+            );
             var sealed = NativeQuerySnapshots.insert(
                 connection,
                 query.dataset(),
@@ -238,7 +263,7 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
     ) {
         if (
             document.kind() != VclDocument.Kind.QUERY ||
-            !"SNAPSHOT".equals(document.spec().at("/read/mode").textValue()) ||
+            document.queryReadMode() != VclQueryReadMode.SNAPSHOT ||
             !document.spec().path("cursor").isNull()
         ) {
             throw new VclException("ASOF_SNAPSHOT_REQUIRED", "");
@@ -305,23 +330,26 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
         UUID id = UUID.fromString(spec.at("/target/datasetId").asText());
         access.target(id);
         long revision = spec.at("/target/schemaRevision").asLong();
-        var dataset = spec.at("/read/mode").asText().equals("SNAPSHOT")
-            ? NativeQuerySnapshots.pinnedDataset(
-                  connection,
-                  account,
-                  actor,
-                  id,
-                  revision,
-                  UUID.fromString(spec.at("/read/snapshotId").asText()),
-                  scope,
-                  cursors.now()
-              )
-            : NativeRowTransactions.head(connection, account, id, revision);
+        var dataset =
+            document.queryReadMode() == VclQueryReadMode.SNAPSHOT
+                ? NativeQuerySnapshots.pinnedDataset(
+                      connection,
+                      account,
+                      actor,
+                      id,
+                      revision,
+                      UUID.fromString(spec.at("/read/snapshotId").asText()),
+                      scope,
+                      cursors.now()
+                  )
+                : NativeRowTransactions.head(connection, account, id, revision);
         // Reuse semantic validation only after the fresh transaction has established the
         // complete input, physical head and exact access scope.
         var request = new CompileRequest(document.json().toString(), dataset, access);
         var selection =
-            request.document().length() <= 16_384 ? compiled.get(request) : compile(request);
+            request.document().length() <= MAX_CACHED_DOCUMENT_CHARACTERS
+                ? compiled.get(request)
+                : compile(request);
         return new Prepared(dataset, selection.spec(), selection.digest(), access);
     }
 
@@ -353,7 +381,7 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
         };
         compiler.compile(normalized, metadata);
         if (
-            spec.path("order").size() != 1 ||
+            spec.path("order").size() != MAX_ORDER_FIELDS ||
             !spec.at("/order/0/fieldId").asText().equals(dataset.recordIdFieldId().toString())
         ) {
             throw new VclException("QUERY_ORDER_UNSUPPORTED", "");
@@ -361,7 +389,7 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
         var digestDocument = normalized.json();
         var digestSpec = (ObjectNode) digestDocument.path("spec");
         digestSpec.putNull("cursor");
-        digestSpec.putObject("read").put("mode", "LIVE");
+        digestSpec.putObject("read").put("mode", VclQueryReadMode.LIVE.name());
         return new CompiledQuery(
             spec,
             VclCanonical.documentDigest(parser.parse(digestDocument.toString()))
@@ -431,8 +459,8 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
             rows.subList(start, end),
             next,
             manifest(pinned, scope, query.digest(), id),
-            more ? "PARTIAL" : "COMPLETE",
-            more ? "PAGE_LIMIT" : null
+            more ? VclQueryCompleteness.PARTIAL : VclQueryCompleteness.COMPLETE,
+            more ? VclQueryPageReason.PAGE_LIMIT : null
         );
     }
 
@@ -450,7 +478,7 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
             dataset.schema().digest(),
             scope,
             digest,
-            snapshotId == null ? "LIVE" : "SNAPSHOT",
+            snapshotId == null ? VclQueryConsistency.LIVE : VclQueryConsistency.SNAPSHOT,
             snapshotId
         );
     }
@@ -490,7 +518,7 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
             " LIMIT ?";
         var rows = new ArrayList<NativeRow>();
         try (var query = connection.prepareStatement(sql)) {
-            query.setQueryTimeout(2);
+            query.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
             int parameter = 1;
             for (Object value : builder.parameters()) query.setObject(parameter++, value);
             if (after != null) query.setObject(parameter++, after);
@@ -513,10 +541,13 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
             .objectNode()
             .put("profile", "native-live-sql-1")
             .put("order", "SYSTEM_RECORD_ID")
-            .put("maxOrderFields", 1)
-            .put("maxPageRows", 100)
+            .put("maxOrderFields", MAX_ORDER_FIELDS)
+            .put("maxPageRows", MAX_QUERY_PAGE_ROWS)
             .put("filterIndexesRequired", true);
-        result.putArray("readModes").add("LIVE").add("SNAPSHOT");
+        result
+            .putArray("readModes")
+            .add(VclQueryReadMode.LIVE.name())
+            .add(VclQueryReadMode.SNAPSHOT.name());
         result
             .putObject("snapshot")
             .put("maxRows", NativeQuerySnapshots.MAX_ROWS)
@@ -524,18 +555,18 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
             .put("ttlSeconds", NativeQuerySnapshots.TTL.toSeconds());
         var methods = result.putArray("methods");
         java.util.stream.Stream.of(
-            "eq",
-            "ne",
-            "lt",
-            "le",
-            "gt",
-            "ge",
-            "and",
-            "or",
-            "not",
-            "is_null",
-            "is_known"
-        ).forEach(methods::add);
+            VclScalarMethod.EQ,
+            VclScalarMethod.NE,
+            VclScalarMethod.LT,
+            VclScalarMethod.LE,
+            VclScalarMethod.GT,
+            VclScalarMethod.GE,
+            VclScalarMethod.AND,
+            VclScalarMethod.OR,
+            VclScalarMethod.NOT,
+            VclScalarMethod.IS_NULL,
+            VclScalarMethod.IS_KNOWN
+        ).forEach(method -> methods.add(method.wireValue()));
         var types = result.putArray("predicateFieldTypes");
         java.util.stream.Stream.of(
             "BOOLEAN",

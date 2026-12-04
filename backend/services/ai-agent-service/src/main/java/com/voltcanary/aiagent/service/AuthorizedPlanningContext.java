@@ -3,8 +3,10 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.adapter.PlanningContextRead;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.port.DeviceIntegration;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.events.identity.AccountStatus;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,12 +22,29 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public class AuthorizedPlanningContext {
 
+    private static final int MAX_CATALOGUE_CHOICES = 100;
+    private static final int MAX_RESOURCE_LABEL_CHARACTERS = 255;
+    private static final int DUPLICATE_NAME_SEARCH_LIMIT = 100;
+    private static final List<PlanningResourceKind> SELECTABLE_RESOURCE_KINDS = List.of(
+        PlanningResourceKind.DEVICE,
+        PlanningResourceKind.LOCATION,
+        PlanningResourceKind.ALERT,
+        PlanningResourceKind.RULE
+    );
+
     public record ResourceRef(
         String ref,
-        String kind,
+        PlanningResourceKind kind,
         String resourceId,
         Map<String, Object> summary
-    ) {}
+    ) {
+        public ResourceRef {
+            java.util.Objects.requireNonNull(kind, "Resource kind is required");
+        }
+    }
+
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    private record AccountScopeSnapshot(UUID id, UUID userId, AccountStatus status) {}
 
     public record Scope(UUID userId, UUID accountId) {}
 
@@ -59,18 +78,28 @@ public class AuthorizedPlanningContext {
     }
 
     public Scope scope(AuthenticatedUser user, String authorization) {
-        JsonNode account = read(devices, "/accounts/current/scope", authorization);
+        AccountScopeSnapshot account = PlanningContextRead.read(
+            devices,
+            "/accounts/current/scope",
+            authorization,
+            true,
+            AccountScopeSnapshot.class
+        );
         if (
             account == null ||
-            !user.userId().toString().equals(account.path("userId").asText()) ||
-            !"ACTIVE".equals(account.path("status").asText())
+            !user.userId().equals(account.userId()) ||
+            account.status() != AccountStatus.ACTIVE
         ) {
             throw new ResponseStatusException(
                 HttpStatus.FORBIDDEN,
                 "Active owned account required"
             );
         }
-        return new Scope(user.userId(), UUID.fromString(account.path("id").asText()));
+        if (account.id() == null) throw new ResponseStatusException(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Account scope snapshot unavailable"
+        );
+        return new Scope(user.userId(), account.id());
     }
 
     public Prepared prepare(
@@ -116,8 +145,8 @@ public class AuthorizedPlanningContext {
             "clarificationAnswers",
             List.copyOf(answers)
         );
-        for (String kind : List.of("device", "location", "alert", "rule")) {
-            Object candidate = input.get(kind + "Id");
+        for (PlanningResourceKind kind : SELECTABLE_RESOURCE_KINDS) {
+            Object candidate = input.get(kind.wireValue() + "Id");
             if (candidate == null) continue;
             UUID id;
             try {
@@ -129,8 +158,8 @@ public class AuthorizedPlanningContext {
                 );
             }
             JsonNode resource = read(
-                kind.equals("alert") || kind.equals("rule") ? alerts : devices,
-                (kind.equals("rule") ? "/alert-rules/" : "/" + kind + "s/") + id,
+                resourceClient(kind),
+                resourcePath(kind, id.toString()),
                 authorization
             );
             Map<String, Object> summary = summary(resource);
@@ -141,17 +170,30 @@ public class AuthorizedPlanningContext {
                 summary
             );
             refs.add(ref);
-            context.put(kind + "Id", id.toString());
-            context.put(kind, Map.of("ref", ref.ref(), "name", summary.getOrDefault("name", "")));
+            context.put(kind.wireValue() + "Id", id.toString());
+            context.put(
+                kind.wireValue(),
+                Map.of("ref", ref.ref(), "name", summary.getOrDefault("name", ""))
+            );
         }
         // Candidate summaries are fetched through the caller's domain APIs, never taken from browser names.
         context.put(
             "deviceTypes",
-            catalogue(read(devices, "/device-types", authorization), "type", "code", refs)
+            catalogue(
+                read(devices, "/device-types", authorization),
+                PlanningResourceKind.TYPE,
+                "code",
+                refs
+            )
         );
         context.put(
             "locations",
-            catalogue(read(devices, "/locations", authorization), "location", "id", refs)
+            catalogue(
+                read(devices, "/locations", authorization),
+                PlanningResourceKind.LOCATION,
+                "id",
+                refs
+            )
         );
         guard.inspect(context);
         com.voltcanary.aiagent.trace.AssistantTrace.event(
@@ -174,122 +216,166 @@ public class AuthorizedPlanningContext {
         JsonNode widgetTypes = null;
         var checkedPaths = new java.util.HashSet<String>();
         for (ResourceRef ref : refs) {
-            if (List.of("type", "template", "metric").contains(ref.kind())) continue;
-            if (ref.kind().equals("widget-descriptor")) {
-                if (widgetTypes == null) widgetTypes = read(
-                    dashboards,
-                    "/dashboards/composition/widget-types",
-                    authorization
-                );
-                JsonNode descriptor = null;
-                if (widgetTypes != null && widgetTypes.isArray()) {
-                    for (JsonNode candidate : widgetTypes) {
-                        if (ref.resourceId().equals(candidate.path("type").asText())) descriptor =
-                            candidate;
+            switch (ref.kind()) {
+                case TYPE, TEMPLATE, METRIC -> {
+                }
+                case WIDGET_DESCRIPTOR -> {
+                    if (widgetTypes == null) widgetTypes = read(
+                        dashboards,
+                        "/dashboards/composition/widget-types",
+                        authorization
+                    );
+                    JsonNode descriptor = null;
+                    if (widgetTypes != null && widgetTypes.isArray()) {
+                        for (JsonNode candidate : widgetTypes) {
+                            if (
+                                ref.resourceId().equals(candidate.path("type").asText())
+                            ) descriptor = candidate;
+                        }
                     }
-                }
-                if (descriptor == null) throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Widget descriptor unavailable"
-                );
-                if (
-                    !descriptor
-                        .path("capabilities")
-                        .path("settings")
-                        .equals(
-                            new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(
-                                ref.summary().get("settings")
+                    if (descriptor == null) throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Widget descriptor unavailable"
+                    );
+                    if (
+                        !descriptor
+                            .path("capabilities")
+                            .path("settings")
+                            .equals(
+                                new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(
+                                    ref.summary().get("settings")
+                                )
                             )
+                    ) {
+                        throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Widget descriptor changed"
+                        );
+                    }
+                    continue;
+                }
+                case DASHBOARD_DATA -> {
+                    Object device = ref.summary().get("deviceId");
+                    if (device == null) throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Dashboard data selection unavailable"
+                    );
+                    readOnce(devices, "/devices/" + device, authorization, checkedPaths);
+                    if (ref.summary().get("sourceId") != null) readOnce(
+                        devices,
+                        "/devices/" + device + "/data-sources/" + ref.summary().get("sourceId"),
+                        authorization,
+                        checkedPaths
+                    );
+                    continue;
+                }
+                case SOURCE -> {
+                    readOnce(
+                        devices,
+                        "/devices/" +
+                            ref.summary().get("deviceId") +
+                            "/data-sources/" +
+                            ref.resourceId(),
+                        authorization,
+                        checkedPaths
+                    );
+                    continue;
+                }
+                case DASHBOARD -> {
+                    readOnce(
+                        dashboards,
+                        "/dashboards/" + ref.resourceId(),
+                        authorization,
+                        checkedPaths
+                    );
+                    continue;
+                }
+                case DATASET -> {
+                    readOnce(
+                        devices,
+                        "/data/datasets/" + UUID.fromString(ref.resourceId()),
+                        authorization,
+                        checkedPaths
+                    );
+                    continue;
+                }
+                case NATIVE_REVIEW -> {
+                    var value = read(
+                        devices,
+                        "/data/reviews/" + UUID.fromString(ref.resourceId()),
+                        authorization
+                    );
+                    if (
+                        !ref.resourceId().equals(value.path("reviewId").asText()) ||
+                        !String.valueOf(ref.summary().get("reviewDigest")).equals(
+                            value.path("reviewDigest").asText()
+                        ) ||
+                        !String.valueOf(ref.summary().get("revision")).equals(
+                            value.path("revision").asText()
+                        ) ||
+                        !String.valueOf(ref.summary().get("datasetId")).equals(
+                            value.path("resourceId").asText()
+                        ) ||
+                        !String.valueOf(ref.summary().get("receiptId")).equals(
+                            value.path("receiptId").asText()
                         )
-                ) {
-                    throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Widget descriptor changed"
-                    );
+                    ) {
+                        throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Native owner review changed"
+                        );
+                    }
+                    continue;
                 }
-                continue;
-            }
-            if (ref.kind().equals("dashboard-data")) {
-                Object device = ref.summary().get("deviceId");
-                if (device == null) throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Dashboard data selection unavailable"
-                );
-                readOnce(devices, "/devices/" + device, authorization, checkedPaths);
-                if (ref.summary().get("sourceId") != null) readOnce(
-                    devices,
-                    "/devices/" + device + "/data-sources/" + ref.summary().get("sourceId"),
+                case DEVICE, LOCATION, ALERT, RULE -> readOnce(
+                    resourceClient(ref.kind()),
+                    resourcePath(ref.kind(), ref.resourceId()),
                     authorization,
                     checkedPaths
                 );
-                continue;
             }
-            if (ref.kind().equals("source")) {
-                readOnce(
-                    devices,
-                    "/devices/" +
-                        ref.summary().get("deviceId") +
-                        "/data-sources/" +
-                        ref.resourceId(),
-                    authorization,
-                    checkedPaths
-                );
-                continue;
-            }
-            if (ref.kind().equals("dashboard")) {
-                readOnce(
-                    dashboards,
-                    "/dashboards/" + ref.resourceId(),
-                    authorization,
-                    checkedPaths
-                );
-                continue;
-            }
-            if (ref.kind().equals("dataset")) {
-                readOnce(
-                    devices,
-                    "/data/datasets/" + UUID.fromString(ref.resourceId()),
-                    authorization,
-                    checkedPaths
-                );
-                continue;
-            }
-            if (ref.kind().equals("native-review")) {
-                var value = read(
-                    devices,
-                    "/data/reviews/" + UUID.fromString(ref.resourceId()),
-                    authorization
-                );
-                if (
-                    !ref.resourceId().equals(value.path("reviewId").asText()) ||
-                    !String.valueOf(ref.summary().get("reviewDigest")).equals(
-                        value.path("reviewDigest").asText()
-                    ) ||
-                    !String.valueOf(ref.summary().get("revision")).equals(
-                        value.path("revision").asText()
-                    ) ||
-                    !String.valueOf(ref.summary().get("datasetId")).equals(
-                        value.path("resourceId").asText()
-                    ) ||
-                    !String.valueOf(ref.summary().get("receiptId")).equals(
-                        value.path("receiptId").asText()
-                    )
-                ) {
-                    throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Native owner review changed"
-                    );
-                }
-                continue;
-            }
-            boolean rule = ref.kind().equals("rule");
-            readOnce(
-                rule || ref.kind().equals("alert") ? alerts : devices,
-                (rule ? "/alert-rules/" : "/" + ref.kind() + "s/") + ref.resourceId(),
-                authorization,
-                checkedPaths
-            );
         }
+    }
+
+    private RestClient resourceClient(PlanningResourceKind kind) {
+        return switch (kind) {
+            case DEVICE, LOCATION -> devices;
+            case ALERT, RULE -> alerts;
+            case
+                TYPE,
+                TEMPLATE,
+                METRIC,
+                WIDGET_DESCRIPTOR,
+                DASHBOARD_DATA,
+                SOURCE,
+                DASHBOARD,
+                DATASET,
+                NATIVE_REVIEW -> throw new IllegalArgumentException(
+                "Resource requires a dedicated access policy: " + kind.wireValue()
+            );
+        };
+    }
+
+    private String resourcePath(PlanningResourceKind kind, String id) {
+        String collection = switch (kind) {
+            case DEVICE -> "/devices/";
+            case LOCATION -> "/locations/";
+            case ALERT -> "/alerts/";
+            case RULE -> "/alert-rules/";
+            case
+                TYPE,
+                TEMPLATE,
+                METRIC,
+                WIDGET_DESCRIPTOR,
+                DASHBOARD_DATA,
+                SOURCE,
+                DASHBOARD,
+                DATASET,
+                NATIVE_REVIEW -> throw new IllegalArgumentException(
+                "Resource requires a dedicated access path: " + kind.wireValue()
+            );
+        };
+        return collection + id;
     }
 
     private void readOnce(
@@ -307,7 +393,11 @@ public class AuthorizedPlanningContext {
             matches = devices
                 .get()
                 .uri(uri ->
-                    uri.path("/devices").queryParam("search", name).queryParam("limit", 100).build()
+                    uri
+                        .path("/devices")
+                        .queryParam("search", name)
+                        .queryParam("limit", DUPLICATE_NAME_SEARCH_LIMIT)
+                        .build()
                 )
                 .header("Authorization", authorization)
                 .retrieve()
@@ -362,7 +452,7 @@ public class AuthorizedPlanningContext {
 
     private List<Map<String, Object>> catalogue(
         JsonNode values,
-        String kind,
+        PlanningResourceKind kind,
         String idField,
         List<ResourceRef> refs
     ) {
@@ -370,9 +460,9 @@ public class AuthorizedPlanningContext {
             HttpStatus.SERVICE_UNAVAILABLE,
             "Catalogue unavailable"
         );
-        if (values.size() > 100) throw new ResponseStatusException(
+        if (values.size() > MAX_CATALOGUE_CHOICES) throw new ResponseStatusException(
             HttpStatus.UNPROCESSABLE_CONTENT,
-            "Narrow the catalogue to at most 100 choices"
+            "Narrow the catalogue to at most " + MAX_CATALOGUE_CHOICES + " choices"
         );
         List<Map<String, Object>> result = new ArrayList<>();
         for (JsonNode value : values) {
@@ -387,7 +477,7 @@ public class AuthorizedPlanningContext {
             refs.add(ref);
             Map<String, Object> entry = new LinkedHashMap<>(ref.summary());
             entry.put("ref", ref.ref());
-            if (kind.equals("type")) entry.put("code", id);
+            if (kind == PlanningResourceKind.TYPE) entry.put("code", id);
             result.add(entry);
         }
         return result;
@@ -398,7 +488,9 @@ public class AuthorizedPlanningContext {
         for (String key : List.of("name", "displayName", "type", "code")) {
             if (value.hasNonNull(key) && value.path(key).isTextual()) {
                 String text = value.path(key).asText();
-                if (text.length() > 255) throw new ResponseStatusException(
+                if (
+                    text.length() > MAX_RESOURCE_LABEL_CHARACTERS
+                ) throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "Resource label exceeds limit"
                 );

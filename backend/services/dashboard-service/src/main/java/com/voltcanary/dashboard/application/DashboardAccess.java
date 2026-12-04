@@ -1,8 +1,10 @@
 package com.voltcanary.dashboard.application;
 
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
+import com.voltcanary.dashboard.domain.DashboardStatus;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -16,31 +18,33 @@ public class DashboardAccess {
     private final com.voltcanary.dashboard.sharing.DashboardSharing sharing;
 
     public Dashboard owned(DashboardActor actor, UUID id) {
-        if (sharing != null && sharing.shared(id)) return sharing.require(actor, id, "VIEW");
+        if (sharing != null && sharing.shared(id)) return sharing.require(
+            actor,
+            id,
+            DashboardCapability.VIEW
+        );
         return storage
             .findOwned(actor, id)
             .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Dashboard not found"));
     }
 
     public Dashboard editable(DashboardActor actor, UUID id) {
-        Dashboard dashboard = capability(actor, id, "EDIT");
-        if (!"ACTIVE".equals(dashboard.status())) {
+        Dashboard dashboard = capability(actor, id, DashboardCapability.EDIT);
+        if (dashboard.status() != DashboardStatus.ACTIVE) {
             throw new DashboardFailure("CONFLICT", "Restore the dashboard before editing");
         }
         return dashboard;
     }
 
-    public Dashboard capability(DashboardActor actor, UUID id, String capability) {
+    public Dashboard capability(DashboardActor actor, UUID id, DashboardCapability capability) {
         if (sharing != null && sharing.shared(id)) return sharing.require(actor, id, capability);
         return owned(actor, id);
     }
 
-    public java.util.List<String> permissions(DashboardActor actor, UUID id) {
+    public java.util.List<DashboardCapability> permissions(DashboardActor actor, UUID id) {
         var dashboard = owned(actor, id);
         return sharing == null
-            ? com.voltcanary.dashboard.sharing.DashboardSharing.CAPABILITIES.stream()
-                  .sorted()
-                  .toList()
+            ? DashboardCapability.allSorted()
             : sharing.permissions(actor, dashboard);
     }
 

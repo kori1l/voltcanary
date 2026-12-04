@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.nativeops;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
+import com.voltcanary.common.events.JsonIntegerRange;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -18,7 +19,7 @@ record ReviewedSourceMapping(
         Objects.requireNonNull(fieldId);
         if (
             schemaRevision < 1 ||
-            schemaRevision > 9_007_199_254_740_991L ||
+            schemaRevision > JsonIntegerRange.MAX_SAFE_INTEGER ||
             digest == null ||
             !digest.matches("[0-9a-f]{64}")
         ) {

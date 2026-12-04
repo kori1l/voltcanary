@@ -1,3 +1,5 @@
+import { MlModelFamily } from "../../../analytics/mlModuleApi";
+import { MlWorkbenchStatus } from "../../../analytics/mlModuleApi";
 import i18n from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
@@ -64,7 +66,7 @@ export function DatasetReadinessPanel({
         <div>
           <dt>{t("features.horizon")}</dt>
           <dd>
-            {draft.modelFamily === "FAILURE_PREDICTION"
+            {draft.modelFamily === MlModelFamily.FAILURE_PREDICTION
               ? `${draft.horizonDays} days`
               : t("features.notRequired")}
           </dd>
@@ -113,8 +115,9 @@ export function DatasetReadinessPanel({
                 <Trans
                   i18nKey="features.areUsableWithCurrentGates2"
                   values={{
-                    value0: preview.availableMetrics.filter((metric) => metric.status !== "BLOCKED")
-                      .length,
+                    value0: preview.availableMetrics.filter(
+                      (metric) => metric.status !== MlWorkbenchStatus.BLOCKED,
+                    ).length,
                   }}
                 />
               </span>
@@ -122,7 +125,7 @@ export function DatasetReadinessPanel({
           </article>
         </div>
       ) : null}
-      {draft.modelFamily === "FAILURE_PREDICTION" ? (
+      {draft.modelFamily === MlModelFamily.FAILURE_PREDICTION ? (
         <div className="workbench-gate-list">
           <h4>{t("features.failureLabels")}</h4>
           {preview?.labelReadiness ? (
@@ -179,7 +182,9 @@ export function DatasetReadinessPanel({
             <strong>{t("features.featureSnapshotDefaults")}</strong>
             <span>
               {humanizeModelFamily(draft.modelFamily)}
-              {draft.modelFamily === "FAILURE_PREDICTION" ? ` / ${draft.horizonDays} days` : ""}
+              {draft.modelFamily === MlModelFamily.FAILURE_PREDICTION
+                ? ` / ${draft.horizonDays} days`
+                : ""}
             </span>
           </div>
         </article>

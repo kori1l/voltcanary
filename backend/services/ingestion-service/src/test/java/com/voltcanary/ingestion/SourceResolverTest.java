@@ -3,6 +3,7 @@ package com.voltcanary.ingestion;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.IngestionContext;
 import com.voltcanary.ingestion.canonical.TelemetryOrigin;
@@ -202,7 +203,7 @@ class SourceResolverTest {
             "sim-fridge-001",
             "SIMULATOR",
             protocol,
-            status,
+            SourceStatus.parse(status),
             token == null ? null : token.substring(0, Math.min(16, token.length())),
             token == null ? null : sha256Hex(token)
         );

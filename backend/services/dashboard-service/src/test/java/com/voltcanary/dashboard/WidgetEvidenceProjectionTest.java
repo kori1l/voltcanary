@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
+import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
@@ -20,10 +23,114 @@ import org.junit.jupiter.api.Test;
 
 class WidgetEvidenceProjectionTest {
 
+    @Test
+    void widgetOverridesAffectAgeWithoutRewritingOwnerProvenance() throws Exception {
+        var override = mapper.readValue(
+            "{\"freshnessPolicy\":\"PERIODIC\",\"cadenceSeconds\":20}",
+            QueryTypes.Config.class
+        );
+        var telemetry = source();
+        telemetry
+            .putArray("latest")
+            .addObject()
+            .put("deviceId", device.toString())
+            .put("measuredAt", asOf.toString());
+        var result = projection.project(
+            widget("fleet-count"),
+            override,
+            frame,
+            scope,
+            Map.of("telemetry", telemetry)
+        );
+        assertThat(result.at("/freshness/0/state").asText()).isEqualTo("fresh");
+        assertThat(result.at("/freshness/0/thresholdSeconds").asLong()).isEqualTo(60);
+        assertThat(result.at("/freshness/0/cadenceBasis").asText()).isEqualTo(
+            "CONFIGURED_SOURCE_OR_WIDGET"
+        );
+        assertThat(result.at("/devices/0/sourcePolicy").asText()).isEqualTo("MANUAL");
+        assertThat(result.at("/devices/0/cadenceSource").asText()).isEqualTo("dashboard_default");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(
+        value = {
+            "PERIODIC,OFFLINE,NULL,300,fresh,300,0",
+            "PERIODIC,OFFLINE,NULL,301,stale,300,0",
+            "PERIODIC,ACTIVE,20,60,fresh,60,1",
+            "PERIODIC,ACTIVE,20,61,stale,60,1",
+            "PERIODIC,ACTIVE,120,360,fresh,360,1",
+            "PERIODIC,DISABLED,120,361,stale,360,0",
+            "MANUAL,ACTIVE,60,NULL,manual_import,180,1",
+            "SPARSE,ACTIVE,60,NULL,sparse,180,1",
+            "PERIODIC,ACTIVE,60,NULL,unknown,180,1",
+            "NULL,ACTIVE,60,180,fresh,180,1",
+        },
+        nullValues = "NULL"
+    )
+    void measurementAgeKeepsThresholdEdgesAndRegistrationIndependent(
+        DashboardFreshnessPolicy policy,
+        DeviceStatus registration,
+        Long cadence,
+        Long ageSeconds,
+        String expectedState,
+        long expectedThreshold,
+        long expectedActive
+    ) {
+        var selected = new DashboardEvidenceReads.Device(
+            device,
+            "Fixture",
+            "SENSOR",
+            null,
+            registration,
+            cadence,
+            cadence == null
+                ? DashboardCadenceSource.DASHBOARD_DEFAULT
+                : DashboardCadenceSource.SOURCE_CONFIGURATION,
+            policy,
+            asOf
+        );
+        var snapshot = new DashboardEvidenceReads.ScopeSnapshot(
+            scope.userId(),
+            scope.accountId(),
+            1,
+            1,
+            0,
+            List.of(selected),
+            List.of(),
+            false,
+            asOf
+        );
+        var telemetry = source();
+        var latest = telemetry.putArray("latest");
+        if (ageSeconds != null) latest
+            .addObject()
+            .put("deviceId", device.toString())
+            .put("measuredAt", asOf.minusSeconds(ageSeconds).toString());
+        var result = projection.project(
+            widget("fleet-count"),
+            config,
+            frame,
+            snapshot,
+            Map.of("telemetry", telemetry)
+        );
+        var row = result.path("freshness").get(0);
+        assertThat(row.path("state").asText()).isEqualTo(expectedState);
+        assertThat(row.path("thresholdSeconds").asLong()).isEqualTo(expectedThreshold);
+        assertThat(row.path("cadenceBasis").asText()).isEqualTo(
+            cadence == null ? "DASHBOARD_DEFAULT" : "CONFIGURED_SOURCE_OR_WIDGET"
+        );
+        assertThat(row.path("meaning").asText()).isEqualTo("MEASUREMENT_AGE_NOT_CONNECTIVITY");
+        assertThat(result.at("/counts/registrationActive").asLong()).isEqualTo(expectedActive);
+        assertThat(result.at("/counts/registered").asLong()).isEqualTo(1);
+    }
+
     private final ObjectMapper mapper = JsonMapper.builder()
         .addModule(new JavaTimeModule())
         .build();
-    private final WidgetEvidenceProjection projection = new WidgetEvidenceProjection(mapper);
+    private final WidgetEvidenceProjection projection = new WidgetEvidenceProjection(
+        mapper,
+        new com.voltcanary.dashboard.query.WidgetQueryDecoder(mapper)
+    );
     private final UUID device = UUID.randomUUID();
     private final Instant asOf = Instant.parse("2026-10-09T00:00:00Z");
     private final DashboardEvidenceReads.ScopeSnapshot scope =
@@ -39,10 +146,10 @@ class WidgetEvidenceProjectionTest {
                     "Fixture",
                     "SENSOR",
                     null,
-                    "ACTIVE",
+                    DeviceStatus.ACTIVE,
                     null,
-                    "DASHBOARD_DEFAULT",
-                    "MANUAL",
+                    DashboardCadenceSource.DASHBOARD_DEFAULT,
+                    DashboardFreshnessPolicy.MANUAL,
                     asOf
                 )
             ),

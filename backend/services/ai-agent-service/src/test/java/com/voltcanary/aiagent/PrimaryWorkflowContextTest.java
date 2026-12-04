@@ -6,6 +6,8 @@ import static org.mockito.Mockito.*;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
 import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.BindingKind;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
@@ -52,7 +54,10 @@ class PrimaryWorkflowContextTest {
             ) {
                 var devices = new AssistantProtocol.Input(
                     "deviceIds",
-                    new AssistantProtocol.BindingLiteral("literal", f.mapper.valueToTree(deviceIds))
+                    new AssistantProtocol.BindingLiteral(
+                        BindingKind.LITERAL,
+                        f.mapper.valueToTree(deviceIds)
+                    )
                 );
                 return f.plan(
                     input,
@@ -87,7 +92,7 @@ class PrimaryWorkflowContextTest {
             }
         };
         assertEquals(
-            "WAITING_CONFIRMATION",
+            PlanStatus.WAITING_CONFIRMATION,
             f.send(f.orchestration(models), null, "Create a dashboard for both devices").status()
         );
         verify(dashboards).enrich(any(), any(), eq(f.session.authorization()));
@@ -269,7 +274,7 @@ class PrimaryWorkflowContextTest {
             )
         );
         assertEquals(
-            "WAITING_CONFIRMATION",
+            PlanStatus.WAITING_CONFIRMATION,
             state.status(),
             f.mapper.valueToTree(state).toString()
         );
@@ -324,7 +329,7 @@ class PrimaryWorkflowContextTest {
                                 new AssistantProtocol.Input(
                                     "name",
                                     new AssistantProtocol.BindingLiteral(
-                                        "literal",
+                                        BindingKind.LITERAL,
                                         f.mapper.valueToTree(
                                             LanguageFixtures.text(
                                                 "ai-agent-service-ru-fixtures",
@@ -336,7 +341,7 @@ class PrimaryWorkflowContextTest {
                                 new AssistantProtocol.Input(
                                     "deviceId",
                                     new AssistantProtocol.BindingLiteral(
-                                        "literal",
+                                        BindingKind.LITERAL,
                                         f.mapper.valueToTree(device)
                                     )
                                 )
@@ -403,7 +408,7 @@ class PrimaryWorkflowContextTest {
             }
         };
         assertEquals(
-            "WAITING_CONFIRMATION",
+            PlanStatus.WAITING_CONFIRMATION,
             f
                 .send(
                     f.orchestration(models),

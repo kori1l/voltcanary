@@ -1,3 +1,6 @@
+import { isOneOf } from "../../shared/valueMembership";
+import { HttpStatus } from "../../api/httpStatus";
+import { AlertResponseStatus } from "../../alerts/alertsApi";
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef } from "react";
 import { listAlerts, type AlertResponse } from "../../alerts/alertsApi";
@@ -55,7 +58,8 @@ export function useFleetDashboard() {
               return {
                 device,
                 telemetry:
-                  error instanceof ApiError && [401, 403].includes(error.status)
+                  error instanceof ApiError &&
+                  isOneOf(error.status, [HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN])
                     ? null
                     : (signals.data?.find((signal) => signal.device.id === device.id)?.telemetry ??
                       null),
@@ -81,7 +85,7 @@ export function useFleetDashboard() {
   const attention = useMemo(() => {
     const priority: Record<string, number> = { CRITICAL: 4, HIGH: 3, WARNING: 2, INFO: 1 };
     return [...(alerts.data ?? [])]
-      .filter((alert) => alert.status !== "RESOLVED")
+      .filter((alert) => alert.status !== AlertResponseStatus.RESOLVED)
       .sort(
         (a, b) =>
           (priority[b.severity] ?? 0) - (priority[a.severity] ?? 0) ||

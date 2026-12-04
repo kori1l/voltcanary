@@ -3,7 +3,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { DeviceDeletionAction } from "./DeviceDeletionAction";
 import { requestDeviceDeletion } from "../devicesApi";
-vi.mock("../devicesApi", () => ({ requestDeviceDeletion: vi.fn() }));
+
+vi.mock("../devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("../devicesApi")>("../devicesApi")),
+  ...{ requestDeviceDeletion: vi.fn() },
+}));
 beforeEach(() => vi.resetAllMocks());
 function show() {
   render(

@@ -19,7 +19,7 @@ public record AlertNotificationMessage(String subject, String text, Map<String, 
             .append(valueOrUnknown(command.alert().alertType()))
             .append('\n')
             .append("Status: ")
-            .append(valueOrUnknown(command.alert().status()))
+            .append(command.alert().status() == null ? "UNKNOWN" : command.alert().status().name())
             .append('\n')
             .append("Device: ")
             .append(command.alert().deviceId());
@@ -34,7 +34,7 @@ public record AlertNotificationMessage(String subject, String text, Map<String, 
 
     private static Map<String, Object> payload(NotificationDeliveryCommand command) {
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("eventType", command.deliveryEventType());
+        payload.put("eventType", command.deliveryEventType().name());
         payload.put("idempotencyKey", command.idempotencyKey());
         payload.put("channelType", command.channelType());
         payload.put("alertId", command.alert().alertId());
@@ -50,7 +50,10 @@ public record AlertNotificationMessage(String subject, String text, Map<String, 
         payload.put("calculationInputHash", command.alert().calculationInputHash());
         payload.put("alertType", command.alert().alertType());
         payload.put("severity", command.alert().severity());
-        payload.put("status", command.alert().status());
+        payload.put(
+            "status",
+            command.alert().status() == null ? null : command.alert().status().name()
+        );
         payload.put("title", command.alert().title());
         payload.put("description", command.alert().description());
         payload.put("createdAt", command.alert().occurredAt());

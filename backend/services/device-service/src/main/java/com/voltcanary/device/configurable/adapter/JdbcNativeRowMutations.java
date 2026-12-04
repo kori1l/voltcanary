@@ -3,9 +3,11 @@ package com.voltcanary.device.configurable.adapter;
 import static com.voltcanary.device.configurable.adapter.NativeRowReviewRows.require;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.device.configurable.domain.NativeRowReview;
 import com.voltcanary.device.configurable.port.NativeRowMutations;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclMutationOperation;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -15,6 +17,9 @@ import javax.sql.DataSource;
 
 /** Mutation, optional dense history, head CAS, exact receipt and outbox commit in one database transaction. */
 public final class JdbcNativeRowMutations implements NativeRowMutations {
+
+    private static final int COMPLETED_REVIEW_ROW_COUNT = 1;
+    private static final String ROW_MUTATED_EVENT_TYPE = "NATIVE_ROW_MUTATED";
 
     private final NativeDataTransactions transactions;
     private final Clock clock;
@@ -35,9 +40,11 @@ public final class JdbcNativeRowMutations implements NativeRowMutations {
             NativeSharedMutationChecks.writer(access);
             var review = NativeRowReviewRows.locked(connection, account, actor, id);
             NativeSharedMutationChecks.review(access, review);
-            if (review.status().equals("SUCCEEDED")) return review;
+            if (review.status() == NativeReviewStatus.SUCCEEDED) return review;
             require(
-                List.of("APPLYING", "UNKNOWN").contains(review.status()),
+                List.of(NativeReviewStatus.APPLYING, NativeReviewStatus.UNKNOWN).contains(
+                    review.status()
+                ),
                 "REVIEW_STATE_CONFLICT"
             );
             require(clock.instant().isBefore(review.expiresAt()), "REVIEW_EXPIRED");
@@ -80,7 +87,7 @@ public final class JdbcNativeRowMutations implements NativeRowMutations {
                 .put("schemaRevision", dataset.schema().revision())
                 .put("deleted", result.deleted());
             String bytes = VclCanonical.encode(payload);
-            complete(connection, review, document.spec().path("operation").asText(), bytes);
+            complete(connection, review, document.mutationOperation(), bytes);
             return review.succeeded(bytes);
         });
     }
@@ -88,7 +95,7 @@ public final class JdbcNativeRowMutations implements NativeRowMutations {
     private static void complete(
         Connection connection,
         NativeRowReview review,
-        String operation,
+        VclMutationOperation operation,
         String bytes
     ) throws SQLException {
         String receipt = """
@@ -96,7 +103,7 @@ public final class JdbcNativeRowMutations implements NativeRowMutations {
         VALUES(?,?,?,?,?,?,?)
         """;
         String finish =
-            "UPDATE cfg_row_review SET status='SUCCEEDED',outcome_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?";
+            "UPDATE cfg_row_review SET status=?,outcome_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?";
         if (connection.getMetaData().getDatabaseProductName().equals("PostgreSQL")) {
             try (
                 var statement = connection.prepareStatement(
@@ -105,7 +112,7 @@ public final class JdbcNativeRowMutations implements NativeRowMutations {
                         """
                         RETURNING id,account_id,result_json), event AS (
                             INSERT INTO cfg_outbox(id,account_id,aggregate_id,event_type,payload_json)
-                            SELECT id,account_id,?,'NATIVE_ROW_MUTATED',result_json FROM receipt RETURNING id
+                            SELECT id,account_id,?,?,result_json FROM receipt RETURNING id
                         )
                         """ +
                         finish +
@@ -115,13 +122,18 @@ public final class JdbcNativeRowMutations implements NativeRowMutations {
                 statement.setObject(1, review.receiptId());
                 statement.setObject(2, review.accountId());
                 statement.setObject(3, review.id());
-                statement.setString(4, operation);
+                statement.setString(4, operation.name());
                 statement.setString(5, review.reservationKey());
                 statement.setString(6, review.documentDigest());
                 statement.setString(7, bytes);
                 statement.setObject(8, review.datasetId());
-                statement.setObject(9, review.id());
-                require(statement.executeUpdate() == 1, "REVIEW_STATE_CONFLICT");
+                statement.setString(9, ROW_MUTATED_EVENT_TYPE);
+                statement.setString(10, NativeReviewStatus.SUCCEEDED.name());
+                statement.setObject(11, review.id());
+                require(
+                    statement.executeUpdate() == COMPLETED_REVIEW_ROW_COUNT,
+                    "REVIEW_STATE_CONFLICT"
+                );
             }
             return;
         }
@@ -131,22 +143,27 @@ public final class JdbcNativeRowMutations implements NativeRowMutations {
             review.receiptId(),
             review.accountId(),
             review.id(),
-            operation,
+            operation.name(),
             review.reservationKey(),
             review.documentDigest(),
             bytes
         );
         JdbcNativeDatasetCatalog.execute(
             connection,
-            "INSERT INTO cfg_outbox(id,account_id,aggregate_id,event_type,payload_json) VALUES(?,?,?,'NATIVE_ROW_MUTATED',?)",
+            "INSERT INTO cfg_outbox(id,account_id,aggregate_id,event_type,payload_json) VALUES(?,?,?,?,?)",
             review.receiptId(),
             review.accountId(),
             review.datasetId(),
+            ROW_MUTATED_EVENT_TYPE,
             bytes
         );
         try (var statement = connection.prepareStatement(finish)) {
-            statement.setObject(1, review.id());
-            require(statement.executeUpdate() == 1, "REVIEW_STATE_CONFLICT");
+            statement.setString(1, NativeReviewStatus.SUCCEEDED.name());
+            statement.setObject(2, review.id());
+            require(
+                statement.executeUpdate() == COMPLETED_REVIEW_ROW_COUNT,
+                "REVIEW_STATE_CONFLICT"
+            );
         }
     }
 }

@@ -1,8 +1,8 @@
 package com.voltcanary.identity.service;
 
+import com.voltcanary.common.events.identity.UserStatus;
 import com.voltcanary.identity.domain.RefreshToken;
 import com.voltcanary.identity.domain.User;
-import com.voltcanary.identity.domain.UserStatus;
 import com.voltcanary.identity.dto.AuthMessageResponse;
 import com.voltcanary.identity.dto.AuthTokenResponse;
 import com.voltcanary.identity.dto.ChangePasswordRequest;
@@ -143,7 +143,7 @@ public class AuthService {
         return new MeResponse(
             user.getId(),
             user.getEmail(),
-            user.getRole().name(),
+            user.getRole(),
             user.getStatus(),
             user.isEmailVerified()
         );

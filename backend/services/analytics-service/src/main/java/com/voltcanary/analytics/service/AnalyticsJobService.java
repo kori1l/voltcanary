@@ -2,6 +2,7 @@ package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.config.AnalyticsJobProperties;
 import com.voltcanary.analytics.domain.AnalyticsJob;
+import com.voltcanary.analytics.domain.AnalyticsJobStatus;
 import com.voltcanary.analytics.dto.AnalyticsJobResponse;
 import com.voltcanary.analytics.repository.AnalyticsJobRepository;
 import java.time.Instant;
@@ -40,7 +41,7 @@ public class AnalyticsJobService {
     public AnalyticsJobResponse enqueueRecalculation(UUID deviceId, Instant eventTime) {
         AnalyticsJob job = queue.enqueueRecalculation(deviceId, eventTime);
         UUID jobId = job.getId();
-        if (!properties.isAsync() && "PENDING".equals(job.getStatus())) {
+        if (!properties.isAsync() && job.getStatus() == AnalyticsJobStatus.PENDING) {
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
                 TransactionSynchronizationManager.registerSynchronization(
                     new TransactionSynchronization() {

@@ -11,6 +11,7 @@ import com.voltcanary.analytics.dto.RiskResponse;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
 import com.voltcanary.analytics.service.AnalyticsJobService;
 import com.voltcanary.analytics.service.AnalyticsRecalculationService;
+import com.voltcanary.common.security.UserRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
@@ -43,7 +44,7 @@ public class AnalyticsController {
     public BaselineResponse baseline(
         @PathVariable("deviceId") UUID deviceId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         accessService.requireReadAccess(deviceId, userId, role, correlationId);
@@ -62,7 +63,7 @@ public class AnalyticsController {
     public List<FeatureSetResponse> features(
         @PathVariable("deviceId") UUID deviceId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         accessService.requireReadAccess(deviceId, userId, role, correlationId);
@@ -77,7 +78,7 @@ public class AnalyticsController {
     public List<AnomalyResponse> anomalies(
         @PathVariable("deviceId") UUID deviceId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         accessService.requireReadAccess(deviceId, userId, role, correlationId);
@@ -92,7 +93,7 @@ public class AnalyticsController {
     public RiskResponse risk(
         @PathVariable("deviceId") UUID deviceId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         accessService.requireReadAccess(deviceId, userId, role, correlationId);
@@ -111,7 +112,7 @@ public class AnalyticsController {
     public List<RecommendationResponse> recommendations(
         @PathVariable("deviceId") UUID deviceId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         accessService.requireReadAccess(deviceId, userId, role, correlationId);
@@ -126,7 +127,7 @@ public class AnalyticsController {
     public PredictionResponse latestPrediction(
         @PathVariable("deviceId") UUID deviceId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         accessService.requireReadAccess(deviceId, userId, role, correlationId);
@@ -145,13 +146,13 @@ public class AnalyticsController {
     public RecalculateResponse recalculate(
         @PathVariable("deviceId") UUID deviceId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         accessService.requireReadAccess(deviceId, userId, role, correlationId);
         AnalyticsJobResponse job = jobService.enqueueRecalculation(deviceId);
         return new RecalculateResponse(
-            job.status().toLowerCase(),
+            job.status().name().toLowerCase(java.util.Locale.ROOT),
             deviceId,
             job.id(),
             null,
@@ -170,7 +171,7 @@ public class AnalyticsController {
     public List<AnalyticsJobResponse> jobs(
         @PathVariable("deviceId") UUID deviceId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         accessService.requireReadAccess(deviceId, userId, role, correlationId);
@@ -186,7 +187,7 @@ public class AnalyticsController {
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("jobId") UUID jobId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         accessService.requireReadAccess(deviceId, userId, role, correlationId);

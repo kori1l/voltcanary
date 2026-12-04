@@ -1,7 +1,8 @@
 package com.voltcanary.dashboard.query;
 
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.dashboard.contract.QueryTypes.Scope;
-import com.voltcanary.dashboard.contract.QueryTypes.ScopeMode;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
@@ -45,15 +46,15 @@ public class WidgetScopeResolver {
         }
         // Start with the narrowest explicit binding, so a fixed one-device panel does not read the whole fleet.
         Scope start =
-            widget.mode() == ScopeMode.FIXED || widget.mode() == ScopeMode.UNBOUND
+            widget.mode() == DashboardScopeMode.FIXED || widget.mode() == DashboardScopeMode.UNBOUND
                 ? widget
                 : !runtime.deviceIds().isEmpty()
                   ? runtime
                   : !widget.deviceIds().isEmpty()
                     ? widget
-                    : runtime.mode() != ScopeMode.ALL
+                    : runtime.mode() != DashboardScopeMode.ALL
                       ? runtime
-                      : widget.mode() != ScopeMode.ALL
+                      : widget.mode() != DashboardScopeMode.ALL
                         ? widget
                         : dashboard;
         ScopeSnapshot snapshot = load(authorization, actor, start, memo);
@@ -61,11 +62,11 @@ public class WidgetScopeResolver {
         snapshot.devices().forEach(device -> ids.add(device.id()));
         for (Scope restriction : List.of(
             dashboard,
-            widget.mode() == ScopeMode.FIXED && !enforceRuntime ? Scope.all() : runtime,
+            widget.mode() == DashboardScopeMode.FIXED && !enforceRuntime ? Scope.all() : runtime,
             widget
         )) {
-            if (restriction.equals(start) || restriction.mode() == ScopeMode.ALL) continue;
-            if (restriction.mode() == ScopeMode.UNBOUND) {
+            if (restriction.equals(start) || restriction.mode() == DashboardScopeMode.ALL) continue;
+            if (restriction.mode() == DashboardScopeMode.UNBOUND) {
                 ids.clear();
                 continue;
             }
@@ -76,7 +77,7 @@ public class WidgetScopeResolver {
                 continue;
             }
             Scope narrowed = new Scope(
-                ScopeMode.FIXED,
+                DashboardScopeMode.FIXED,
                 candidates,
                 restriction.locationIds(),
                 restriction.includeSubtree(),
@@ -142,28 +143,40 @@ public class WidgetScopeResolver {
             .stream()
             .map(DashboardEvidenceReads.Device::id)
             .collect(java.util.stream.Collectors.toSet());
-        java.util.List<String> actions = switch (type) {
-            case "incident-list" -> java.util.List.of("incident.read");
-            case "maintenance-agenda" -> java.util.List.of("maintenance.read");
-            case "risk-list" -> java.util.List.of("analytics.read");
-            case "prediction-evidence" -> java.util.List.of("analytics.read", "ml.read");
-            case "estimated-cost" -> java.util.List.of("telemetry.read", "tariff.read");
-            case "uptime-or-cycle" -> java.util.List.of("telemetry.read", "operational.read");
-            case "quality-and-freshness" -> java.util.List.of("telemetry.read", "analytics.read");
+        java.util.List<ResourceAction> actions = switch (type) {
+            case "incident-list" -> java.util.List.of(ResourceAction.INCIDENT_READ);
+            case "maintenance-agenda" -> java.util.List.of(ResourceAction.MAINTENANCE_READ);
+            case "risk-list" -> java.util.List.of(ResourceAction.ANALYTICS_READ);
+            case "prediction-evidence" -> java.util.List.of(
+                ResourceAction.ANALYTICS_READ,
+                ResourceAction.ML_READ
+            );
+            case "estimated-cost" -> java.util.List.of(
+                ResourceAction.TELEMETRY_READ,
+                ResourceAction.TARIFF_READ
+            );
+            case "uptime-or-cycle" -> java.util.List.of(
+                ResourceAction.TELEMETRY_READ,
+                ResourceAction.OPERATIONAL_READ
+            );
+            case "quality-and-freshness" -> java.util.List.of(
+                ResourceAction.TELEMETRY_READ,
+                ResourceAction.ANALYTICS_READ
+            );
             case "location-matrix" -> java.util.List.of(
-                "telemetry.read",
-                "analytics.read",
-                "incident.read"
+                ResourceAction.TELEMETRY_READ,
+                ResourceAction.ANALYTICS_READ,
+                ResourceAction.INCIDENT_READ
             );
             case "context-note" -> java.util.List.of();
-            default -> java.util.List.of("telemetry.read");
+            default -> java.util.List.of(ResourceAction.TELEMETRY_READ);
         };
         StringBuilder fingerprint = new StringBuilder(
             String.valueOf(snapshot.authorizationFingerprint())
         );
-        for (String action : actions) {
+        for (ResourceAction action : actions) {
             Scope scope = new Scope(
-                ids.isEmpty() ? ScopeMode.UNBOUND : ScopeMode.FIXED,
+                ids.isEmpty() ? DashboardScopeMode.UNBOUND : DashboardScopeMode.FIXED,
                 ids,
                 java.util.Set.of(),
                 false,

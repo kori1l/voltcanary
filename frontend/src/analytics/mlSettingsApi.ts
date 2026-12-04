@@ -1,9 +1,25 @@
 import { t } from "../i18n";
 import { apiRequest } from "../api/client";
 
-export type PredictionMode = "MODEL_ONLY" | "MODEL_OR_BASELINE_HEURISTIC" | "RULE_BASED_ONLY";
-export type MaintenanceMlBehavior = "SUPPRESS_ML" | "REDUCE_CONFIDENCE";
-export type MlSettingsSource = "DEFAULT" | "ACCOUNT" | "INHERITED" | "DEVICE_OVERRIDE";
+export const PredictionMode = {
+  MODEL_ONLY: "MODEL_ONLY",
+  MODEL_OR_BASELINE_HEURISTIC: "MODEL_OR_BASELINE_HEURISTIC",
+  RULE_BASED_ONLY: "RULE_BASED_ONLY",
+} as const;
+export type PredictionMode = (typeof PredictionMode)[keyof typeof PredictionMode];
+export const MaintenanceMlBehavior = {
+  SUPPRESS_ML: "SUPPRESS_ML",
+  REDUCE_CONFIDENCE: "REDUCE_CONFIDENCE",
+} as const;
+export type MaintenanceMlBehavior =
+  (typeof MaintenanceMlBehavior)[keyof typeof MaintenanceMlBehavior];
+export const MlSettingsSource = {
+  DEFAULT: "DEFAULT",
+  ACCOUNT: "ACCOUNT",
+  INHERITED: "INHERITED",
+  DEVICE_OVERRIDE: "DEVICE_OVERRIDE",
+} as const;
+export type MlSettingsSource = (typeof MlSettingsSource)[keyof typeof MlSettingsSource];
 export interface MlSettingsValues {
   mlEnabled: boolean;
   predictionMode: PredictionMode;

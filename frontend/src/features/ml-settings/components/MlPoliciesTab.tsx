@@ -1,3 +1,4 @@
+import { MlModelStatus } from "../../../analytics/mlModuleApi";
 import { Trans, useTranslation } from "react-i18next";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import {
@@ -37,10 +38,12 @@ export function MlPoliciesTab(props: {
 }) {
   const { t } = useTranslation();
   const deployableModels = props.models.filter(
-    (model) => (model.status === "APPROVED" || model.status === "ACTIVE") && !model.demoModel,
+    (model) =>
+      (model.status === MlModelStatus.APPROVED || model.status === MlModelStatus.ACTIVE) &&
+      !model.demoModel,
   );
-  const [scope, setScope] = useState<MlDeploymentScope>("ACCOUNT");
-  const [mode, setMode] = useState<MlDeploymentMode>("SHADOW");
+  const [scope, setScope] = useState<MlDeploymentScope>(MlDeploymentScope.ACCOUNT);
+  const [mode, setMode] = useState<MlDeploymentMode>(MlDeploymentMode.SHADOW);
   const [modelVersionId, setModelVersionId] = useState("");
   const [deviceId, setDeviceId] = useState("");
   const [deviceType, setDeviceType] = useState("");
@@ -58,10 +61,11 @@ export function MlPoliciesTab(props: {
   const commands = useEntityCommands();
   const saving = commands.isBlocked("policy:save");
   const validPolicy =
-    (mode === "DISABLED" || deployableModels.some((model) => model.id === modelVersionId)) &&
-    (scope !== "DEVICE" || Boolean(deviceId)) &&
-    (scope !== "DEVICE_TYPE" || Boolean(deviceType)) &&
-    (mode !== "CANARY" ||
+    (mode === MlDeploymentMode.DISABLED ||
+      deployableModels.some((model) => model.id === modelVersionId)) &&
+    (scope !== MlDeploymentScope.DEVICE || Boolean(deviceId)) &&
+    (scope !== MlDeploymentScope.DEVICE_TYPE || Boolean(deviceType)) &&
+    (mode !== MlDeploymentMode.CANARY ||
       (Number.isFinite(canaryPercent) && canaryPercent >= 0 && canaryPercent <= 100));
 
   useEffect(() => {
@@ -77,7 +81,7 @@ export function MlPoliciesTab(props: {
   useEffect(() => {
     if (props.selectedDeviceId !== undefined) {
       setDeviceId(props.selectedDeviceId ?? "");
-      setScope(props.selectedDeviceId ? "DEVICE" : "ACCOUNT");
+      setScope(props.selectedDeviceId ? MlDeploymentScope.DEVICE : MlDeploymentScope.ACCOUNT);
     }
   }, [props.selectedDeviceId]);
 
@@ -86,9 +90,9 @@ export function MlPoliciesTab(props: {
     if (!validPolicy || saving) return;
     submittedPolicy.current = {
       scope,
-      deviceId: scope === "DEVICE" ? deviceId : "",
-      deviceType: scope === "DEVICE_TYPE" ? deviceType : "",
-      modelVersionId: mode === "DISABLED" ? "" : modelVersionId,
+      deviceId: scope === MlDeploymentScope.DEVICE ? deviceId : "",
+      deviceType: scope === MlDeploymentScope.DEVICE_TYPE ? deviceType : "",
+      modelVersionId: mode === MlDeploymentMode.DISABLED ? "" : modelVersionId,
       mode,
     };
     let reason = "";
@@ -98,20 +102,20 @@ export function MlPoliciesTab(props: {
       review: async () => {
         const answer = await confirmation.confirm({
           title: t("features.applyDeploymentPolicy"),
-          object: `${scope === "DEVICE" ? (props.devices.find((device) => device.id === deviceId)?.name ?? deviceId) : scope === "DEVICE_TYPE" ? deviceType : t("features.accountDefaults")} · ${mode}`,
+          object: `${scope === MlDeploymentScope.DEVICE ? (props.devices.find((device) => device.id === deviceId)?.name ?? deviceId) : scope === MlDeploymentScope.DEVICE_TYPE ? deviceType : t("features.accountDefaults")} · ${mode}`,
           impact: t("features.valueModelValueBaselineFallbackValueMoreSpecificDevice", {
             value0:
-              mode === "SHADOW"
+              mode === MlDeploymentMode.SHADOW
                 ? t("features.evaluatesTheModelSeparatelyFromThePrimaryServingPath")
-                : mode === "CANARY"
+                : mode === MlDeploymentMode.CANARY
                   ? t("features.usesTheModelForValueOfTheConfiguredCanary", {
                       value0: canaryPercent,
                     })
-                  : mode === "ACTIVE"
+                  : mode === MlDeploymentMode.ACTIVE
                     ? t("features.usesThisApprovedModelForEligiblePredictions")
                     : t("features.disablesTheSelectedDeploymentScope"),
             value1:
-              mode === "DISABLED"
+              mode === MlDeploymentMode.DISABLED
                 ? "none"
                 : (deployableModels.find((model) => model.id === modelVersionId)?.modelKey ??
                   modelVersionId),
@@ -125,11 +129,11 @@ export function MlPoliciesTab(props: {
       mutate: () =>
         saveDeploymentPolicy({
           scope,
-          deviceId: scope === "DEVICE" ? deviceId || null : null,
-          deviceType: scope === "DEVICE_TYPE" ? deviceType || null : null,
-          modelVersionId: mode === "DISABLED" ? null : modelVersionId || null,
+          deviceId: scope === MlDeploymentScope.DEVICE ? deviceId || null : null,
+          deviceType: scope === MlDeploymentScope.DEVICE_TYPE ? deviceType || null : null,
+          modelVersionId: mode === MlDeploymentMode.DISABLED ? null : modelVersionId || null,
           mode,
-          canaryPercent: mode === "CANARY" ? canaryPercent : null,
+          canaryPercent: mode === MlDeploymentMode.CANARY ? canaryPercent : null,
           fallbackEnabled,
           reason,
         }),
@@ -231,7 +235,7 @@ export function MlPoliciesTab(props: {
               ))}
             </select>
           </label>
-          {scope === "DEVICE" && (
+          {scope === MlDeploymentScope.DEVICE && (
             <label>
               {t("devices.device")}{" "}
               <select value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
@@ -244,7 +248,7 @@ export function MlPoliciesTab(props: {
               </select>
             </label>
           )}
-          {scope === "DEVICE_TYPE" && (
+          {scope === MlDeploymentScope.DEVICE_TYPE && (
             <label>
               {t("devices.deviceType")}{" "}
               <select value={deviceType} onChange={(e) => setDeviceType(e.target.value)}>
@@ -257,7 +261,7 @@ export function MlPoliciesTab(props: {
               </select>
             </label>
           )}
-          {mode === "CANARY" && (
+          {mode === MlDeploymentMode.CANARY && (
             <label>
               {t("features.canaryPercent")}{" "}
               <input
@@ -322,7 +326,7 @@ export function MlPoliciesTab(props: {
                 />
               </span>
               <div className="action-row action-row-start">
-                {policy.mode !== "DISABLED" && (
+                {policy.mode !== MlDeploymentMode.DISABLED && (
                   <button
                     aria-label={t("features.disablePolicyValueValue", {
                       value0: policy.scope,
@@ -336,7 +340,7 @@ export function MlPoliciesTab(props: {
                     {t("devices.disable")}
                   </button>
                 )}
-                {policy.mode === "DISABLED" && (
+                {policy.mode === MlDeploymentMode.DISABLED && (
                   <button
                     aria-label={t("features.deletePolicyValueValue", {
                       value0: policy.scope,

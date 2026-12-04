@@ -9,6 +9,7 @@ import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
@@ -21,10 +22,18 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** Command admission and review persistence, independent of context discovery. */
 final class PrimaryCommandPreparation {
+
+    private static final Set<PlanningResourceKind> REVALIDATED_SELECTION_KINDS = Set.of(
+        PlanningResourceKind.DEVICE,
+        PlanningResourceKind.LOCATION,
+        PlanningResourceKind.ALERT,
+        PlanningResourceKind.RULE
+    );
 
     private final ObjectMapper mapper;
     private final ProtocolValidator validator;
@@ -144,7 +153,7 @@ final class PrimaryCommandPreparation {
             input.currentMessage().text(),
             AssistantMessages.PREPARED_THROUGH_ASSISTANT_V2.text(),
             AssistantMessages.REVIEW_THE_RESULT_BEFORE_CONFIRMING.text(),
-            List.of("assistant-v2"),
+            List.of(AssistantProtocol.VERSION),
             List.of(action),
             Instant.now()
         );
@@ -212,13 +221,13 @@ final class PrimaryCommandPreparation {
             validated
                 .refs()
                 .stream()
-                .filter(ref -> List.of("device", "location", "alert", "rule").contains(ref.kind()))
+                .filter(ref -> REVALIDATED_SELECTION_KINDS.contains(ref.kind()))
                 .filter(ref ->
                     refs
                         .stream()
                         .noneMatch(
                             existing ->
-                                existing.kind().equals(ref.kind()) &&
+                                existing.kind() == ref.kind() &&
                                 existing.resourceId().equals(ref.resourceId())
                         )
                 )
@@ -268,11 +277,11 @@ final class PrimaryCommandPreparation {
                     review.actions().getFirst(),
                     "/" + output.key(),
                     output.type().equals("device-id")
-                        ? "device"
+                        ? PlanningResourceKind.DEVICE
                         : output.type().equals("dashboard-id")
-                          ? "dashboard"
+                          ? PlanningResourceKind.DASHBOARD
                           : output.type().equals("source-id")
-                            ? "source"
+                            ? PlanningResourceKind.SOURCE
                             : null
                 )
             )
@@ -333,12 +342,16 @@ final class PrimaryCommandPreparation {
         if (
             refs
                 .stream()
-                .noneMatch(ref -> "device".equals(ref.kind()) && deviceId.equals(ref.resourceId()))
+                .noneMatch(
+                    ref ->
+                        ref.kind() == PlanningResourceKind.DEVICE &&
+                        deviceId.equals(ref.resourceId())
+                )
         ) {
             refs.add(
                 new AuthorizedPlanningContext.ResourceRef(
                     UUID.randomUUID().toString(),
-                    "device",
+                    PlanningResourceKind.DEVICE,
                     deviceId,
                     Map.of()
                 )
@@ -368,7 +381,7 @@ final class PrimaryCommandPreparation {
         refs.add(
             new AuthorizedPlanningContext.ResourceRef(
                 UUID.randomUUID().toString(),
-                "source",
+                PlanningResourceKind.SOURCE,
                 sourceId,
                 Map.of("deviceId", deviceId)
             )

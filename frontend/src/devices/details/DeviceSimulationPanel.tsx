@@ -1,3 +1,4 @@
+import { SimulationRunStatus } from "../../simulation/simulationApi";
 import { Trans, useTranslation } from "react-i18next";
 import { SimulatorStatusIcon } from "../../simulation/SimulatorStatusIcon";
 import { VehicleRouteEditor } from "../../vehicles/VehicleRouteEditor";
@@ -5,6 +6,7 @@ import { formatEnum, formatShortDateTime } from "./deviceDetailsFormatting";
 import { SimulationSettingsForm } from "./SimulationSettingsForm";
 import { DeviceMetricCard as Metric } from "./DeviceMetricCard";
 import { useDeviceSimulationWorkspace } from "./useDeviceSimulationWorkspace";
+
 export function DeviceSimulationPanel({
   simulation,
 }: {
@@ -136,7 +138,9 @@ export function DeviceSimulationPanel({
             onClick={() => void toggleSimulation()}
             disabled={!simulationConfig || isSimulationBusy || !simulationValidation.valid}
           >
-            {simulationStatus?.status === "RUNNING" ? t("devices.stop") : t("devices.start")}
+            {simulationStatus?.status === SimulationRunStatus.RUNNING
+              ? t("devices.stop")
+              : t("devices.start")}
           </button>
         </div>
       </div>

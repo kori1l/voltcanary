@@ -387,7 +387,7 @@ final class ReviewedRuleCompilation {
             }
             return circle;
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
     }
 

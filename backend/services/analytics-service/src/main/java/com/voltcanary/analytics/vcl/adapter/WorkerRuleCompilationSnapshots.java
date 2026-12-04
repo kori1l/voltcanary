@@ -9,6 +9,7 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceCoverage;
@@ -730,32 +731,33 @@ public final class WorkerRuleCompilationSnapshots {
         String interval = null;
         boolean zone = false;
         for (var node : compiled.path("graph")) {
-            if ("emit_alert".equals(node.path("method").textValue())) policy = uuid(
+            if (VclGraphMethod.EMIT_ALERT.matches(node.path("method"))) policy = uuid(
                 node.at("/config/evidencePolicyId").textValue()
             );
-            if ("window_aggregate".equals(node.path("method").textValue())) aggregate = node
+            if (VclGraphMethod.WINDOW_AGGREGATE.matches(node.path("method"))) aggregate = node
                 .path("id")
                 .textValue();
-            if ("interval_union_window".equals(node.path("method").textValue())) {
+            if (VclGraphMethod.INTERVAL_UNION_WINDOW.matches(node.path("method"))) {
                 if (interval != null) throw new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "");
                 interval = node.path("id").textValue();
             }
-            if ("sustained".equals(node.path("method").textValue())) {
+            if (VclGraphMethod.SUSTAINED.matches(node.path("method"))) {
                 if (sustained != null) throw new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "");
                 sustained = node.path("id").textValue();
             }
-            if ("absent_within".equals(node.path("method").textValue())) {
+            if (VclGraphMethod.ABSENT_WITHIN.matches(node.path("method"))) {
                 if (absence != null) throw new VclException("SESSION_PROFILE_UNAVAILABLE", "");
                 absence = node.path("id").textValue();
             }
             if (
-                java.util.Set.of("window_session", "zone_session").contains(
-                    node.path("method").textValue()
-                )
+                java.util.Set.of(
+                    VclGraphMethod.WINDOW_SESSION,
+                    VclGraphMethod.ZONE_SESSION
+                ).contains(VclGraphMethod.parse(node.path("method"), ""))
             ) {
                 if (session != null) throw new VclException("SESSION_PROFILE_UNAVAILABLE", "");
                 session = node.path("id").textValue();
-                zone = "zone_session".equals(node.path("method").textValue());
+                zone = VclGraphMethod.ZONE_SESSION.matches(node.path("method"));
             }
         }
         int profiles =
@@ -853,8 +855,8 @@ public final class WorkerRuleCompilationSnapshots {
         UUID policy = null;
         int sources = 0;
         for (var node : compiled.path("graph")) {
-            switch (node.path("method").textValue()) {
-                case "read_stream" -> {
+            switch (VclGraphMethod.parse(node.path("method"), "")) {
+                case READ_STREAM -> {
                     sources++;
                     if (
                         !recipe
@@ -866,8 +868,8 @@ public final class WorkerRuleCompilationSnapshots {
                         throw new VclException("WINDOW_RECIPE_INVALID", "");
                     }
                 }
-                case "lookup_asof" -> throw new VclException("ASOF_SNAPSHOT_REQUIRED", "");
-                case "emit_alert" -> {
+                case LOOKUP_ASOF -> throw new VclException("ASOF_SNAPSHOT_REQUIRED", "");
+                case EMIT_ALERT -> {
                     var id = uuid(node.at("/config/evidencePolicyId").textValue());
                     if (policy != null && !policy.equals(id)) throw new VclException(
                         "WORKER_POLICY_NOT_PINNED",

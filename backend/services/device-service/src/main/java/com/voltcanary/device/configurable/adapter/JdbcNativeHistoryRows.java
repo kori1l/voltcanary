@@ -2,7 +2,10 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.events.JsonIntegerRange;
+import com.voltcanary.device.configurable.domain.NativeAccessAction;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
 import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.device.configurable.domain.NativeSharedAccess;
@@ -14,6 +17,10 @@ import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclQueryCompleteness;
+import com.voltcanary.vcl.VclQueryConsistency;
+import com.voltcanary.vcl.VclQueryPageReason;
+import com.voltcanary.vcl.VclQueryReadMode;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclUnits;
 import java.sql.Connection;
@@ -77,7 +84,11 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
         UUID afterGeneration,
         int limit
     ) {
-        require(limit >= 1 && limit <= 100, "HISTORY_REQUEST_INVALID");
+        require(
+            limit >= NativeHistoryReadLimits.MIN_GENERATION_PAGE_ROWS &&
+                limit <= NativeHistoryReadLimits.MAX_GENERATION_PAGE_ROWS,
+            "HISTORY_REQUEST_INVALID"
+        );
         return transactions.run(account, actor, (connection, scope) -> {
             historyPermission(scope);
             try (
@@ -102,8 +113,8 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
                 JOIN cfg_schema_revision s ON s.dataset_id=g.dataset_id AND s.revision=g.schema_revision
                 JOIN cfg_dataset d ON d.account_id=g.account_id AND d.id=g.dataset_id
                 WHERE g.account_id=? AND g.dataset_id=? AND g.reclaimed_at IS NULL
-                    AND ((g.status='ACTIVE' AND h.last_data_version IS NULL AND g.generation=d.generation)
-                      OR (g.status IN ('RETIRED','ARCHIVED') AND h.last_data_version IS NOT NULL))
+                    AND ((g.status=? AND h.last_data_version IS NULL AND g.generation=d.generation)
+                      OR (g.status IN (?,?) AND h.last_data_version IS NOT NULL))
                 """ +
                 (scope.policy() == null ? "" : " AND g.schema_revision=d.schema_revision") +
                 (afterGeneration == null ? "" : " AND g.generation>?") +
@@ -111,10 +122,13 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
             try (var query = connection.prepareStatement(sql)) {
                 query.setObject(1, account);
                 query.setObject(2, dataset);
-                int parameter = 3;
+                query.setString(3, NativeGenerationStatus.ACTIVE.name());
+                query.setString(4, NativeGenerationStatus.RETIRED.name());
+                query.setString(5, NativeGenerationStatus.ARCHIVED.name());
+                int parameter = 6;
                 if (afterGeneration != null) query.setObject(parameter++, afterGeneration);
-                query.setInt(parameter, limit + 1);
-                query.setQueryTimeout(2);
+                query.setInt(parameter, limit + NativeHistoryReadLimits.NEXT_PAGE_PROBE_ROWS);
+                query.setQueryTimeout(NativeHistoryReadLimits.QUERY_TIMEOUT_SECONDS);
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
                         long first = rows.getLong(5);
@@ -124,7 +138,7 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
                                 rows.getObject(1, UUID.class),
                                 rows.getLong(2),
                                 rows.getString(3),
-                                rows.getString(4),
+                                NativeGenerationStatus.valueOf(rows.getString(4)),
                                 first,
                                 last
                             )
@@ -292,7 +306,7 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
             version > 0 &&
                 select != null &&
                 !select.isEmpty() &&
-                select.size() <= 64 &&
+                select.size() <= NativeHistoryReadLimits.MAX_SELECTED_FIELDS &&
                 select.stream().distinct().count() == select.size(),
             "HISTORY_REQUEST_INVALID"
         );
@@ -327,7 +341,7 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
                 query.setObject(2, generation);
                 query.setObject(3, record);
                 query.setLong(4, version);
-                query.setQueryTimeout(2);
+                query.setQueryTimeout(NativeHistoryReadLimits.QUERY_TIMEOUT_SECONDS);
                 try (var rows = query.executeQuery()) {
                     require(rows.next(), "HISTORY_REVISION_UNAVAILABLE");
                     require(
@@ -392,14 +406,11 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
     ) {
         require(
             through >= 1 &&
-                through <= 9_007_199_254_740_991L &&
+                through <= JsonIntegerRange.MAX_SAFE_INTEGER &&
                 document.kind() == VclDocument.Kind.QUERY,
             "HISTORY_REQUEST_INVALID"
         );
-        require(
-            document.spec().at("/read/mode").asText().equals("LIVE"),
-            "HISTORY_TEMPLATE_REQUIRED"
-        );
+        require(document.queryReadMode() == VclQueryReadMode.LIVE, "HISTORY_TEMPLATE_REQUIRED");
         return transactions.run(account, actor, (connection, access) -> {
             historyPermission(access);
             UUID id = UUID.fromString(document.spec().at("/target/datasetId").asText());
@@ -480,15 +491,15 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
                 pinned.schema().digest(),
                 access.digest(),
                 digest,
-                "HISTORY",
+                VclQueryConsistency.HISTORY,
                 null
             );
             return new NativeQueryPage(
                 rows,
                 next,
                 manifest,
-                more ? "PARTIAL" : "COMPLETE",
-                more ? "PAGE_LIMIT" : null
+                more ? VclQueryCompleteness.PARTIAL : VclQueryCompleteness.COMPLETE,
+                more ? VclQueryPageReason.PAGE_LIMIT : null
             );
         });
     }
@@ -556,7 +567,7 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
         var result = new ArrayList<NativeRow>();
         long bytes = 2;
         try (var query = connection.prepareStatement(sql)) {
-            query.setQueryTimeout(2);
+            query.setQueryTimeout(NativeHistoryReadLimits.QUERY_TIMEOUT_SECONDS);
             int parameter = 1;
             for (Object value : state.parameters()) query.setObject(parameter++, value);
             for (Object value : builder.parameters()) query.setObject(parameter++, value);
@@ -577,7 +588,8 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
 
     private static void historyPermission(NativeReadScope access) {
         require(
-            access.policy() == null || access.policy().actions().contains("HISTORY"),
+            access.policy() == null ||
+                access.policy().actions().contains(NativeAccessAction.HISTORY),
             "DATA_ACCESS_DENIED"
         );
     }

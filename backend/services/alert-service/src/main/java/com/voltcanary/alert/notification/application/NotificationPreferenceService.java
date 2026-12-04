@@ -1,12 +1,13 @@
 package com.voltcanary.alert.notification.application;
 
-import com.voltcanary.alert.domain.AlertSeverity;
+import com.voltcanary.alert.domain.AlertTypeNames;
 import com.voltcanary.alert.notification.domain.NotificationPreference;
 import com.voltcanary.alert.notification.dto.NotificationPreferenceRequest;
 import com.voltcanary.alert.notification.dto.NotificationPreferenceResponse;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.notification.repository.NotificationPreferenceRepository;
 import com.voltcanary.alert.service.AlertAccessService;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -57,7 +58,7 @@ public class NotificationPreferenceService {
 
     @Transactional(readOnly = true)
     public boolean shouldDeliver(AlertNotificationRequest request, String channelType) {
-        if ("CONFIGURABLE_RULE".equals(request.alertType())) {
+        if (AlertTypeNames.CONFIGURABLE_RULE.equals(request.alertType())) {
             return repository
                 .findByAccountIdAndUserIdIsNull(request.accountId())
                 .filter(NotificationPreferenceService::allowsConfigurableRuleAlerts)

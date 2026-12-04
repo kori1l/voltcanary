@@ -1,9 +1,9 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.domain.Device;
-import com.voltcanary.device.domain.DeviceStatus;
-import com.voltcanary.device.domain.SourceStatus;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceRepository;

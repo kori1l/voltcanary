@@ -1,7 +1,8 @@
 package com.voltcanary.common.security;
 
+/** Identity-issued platform roles; workspace and worker roles have separate contracts. */
 public enum UserRole {
-    ADMIN,
     USER,
-    VIEWER,
+    ADMIN,
+    SUPPORT,
 }

@@ -63,6 +63,6 @@ public class DownstreamFailureGlobalFilter implements GlobalFilter, Ordered {
 
     @Override
     public int getOrder() {
-        return Ordered.LOWEST_PRECEDENCE;
+        return GatewayFilterOrder.DOWNSTREAM_FAILURE;
     }
 }

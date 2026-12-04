@@ -1,3 +1,15 @@
+import {
+  resourceGrantStateSchema,
+  type ResourceAction,
+  type ResourceSubjectKind,
+  type ResourceScopeKind,
+} from "../../shared/resourceAuthorization";
+import {
+  workspaceMemberStateSchema,
+  type WorkspaceRole,
+  type WorkspaceMemberStatus,
+  type AssignableWorkspaceRole,
+} from "./workspaceContract";
 import { apiRequest } from "../../api/client";
 export interface Workspace {
   id: string;
@@ -7,8 +19,8 @@ export interface Workspace {
 }
 export interface Member {
   userId: string;
-  role: string;
-  status: string;
+  role: WorkspaceRole;
+  status: WorkspaceMemberStatus;
 }
 export interface Team {
   id: string;
@@ -19,9 +31,9 @@ export interface ResourceGrant {
   id: string;
   accountId: string;
   subjectId: string;
-  subjectKind: string;
-  action: string;
-  scopeKind: string;
+  subjectKind: ResourceSubjectKind;
+  action: ResourceAction;
+  scopeKind: ResourceScopeKind;
   resourceId: string;
 }
 export const listWorkspaces = (signal?: AbortSignal) =>
@@ -29,8 +41,10 @@ export const listWorkspaces = (signal?: AbortSignal) =>
 export const createWorkspace = (name: string) =>
   apiRequest<Workspace>("/workspaces", { method: "POST", body: JSON.stringify({ name }) });
 export const listMembers = (id: string, signal?: AbortSignal) =>
-  apiRequest<Member[]>(`/workspaces/${id}/members`, { signal });
-export const saveMember = (id: string, userId: string, role: string) =>
+  apiRequest<Member[]>(`/workspaces/${id}/members`, { signal }).then((items) =>
+    items.map((item) => ({ ...item, ...workspaceMemberStateSchema.parse(item) })),
+  );
+export const saveMember = (id: string, userId: string, role: AssignableWorkspaceRole) =>
   apiRequest(`/workspaces/${id}/members`, {
     method: "PUT",
     body: JSON.stringify({ userId, role, reviewed: true }),
@@ -58,7 +72,7 @@ export const listResourceGrants = (id: string, accountId: string, signal?: Abort
   apiRequest<ResourceGrant[]>(
     `/workspaces/${id}/resource-grants?${new URLSearchParams({ accountId })}`,
     { signal },
-  );
+  ).then((items) => items.map((item) => ({ ...item, ...resourceGrantStateSchema.parse(item) })));
 export const saveResourceGrant = (id: string, grant: Omit<ResourceGrant, "id">) =>
   apiRequest(`/workspaces/${id}/resource-grants`, {
     method: "POST",

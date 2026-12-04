@@ -17,6 +17,7 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceCoverage;
@@ -30,6 +31,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 final class RuleSessionPreparation {
+
+    private static final int REQUIRED_PROFILE_METHODS = 5;
 
     private final RuleCompilationSnapshot snapshot;
 
@@ -69,7 +72,8 @@ final class RuleSessionPreparation {
             .stream()
             .filter(
                 candidate ->
-                    nodeId.equals(candidate.id()) && "window_session".equals(candidate.method())
+                    nodeId.equals(candidate.id()) &&
+                    candidate.method() == VclGraphMethod.WINDOW_SESSION
             )
             .findFirst()
             .orElseThrow(() -> new VclException("SESSION_OPERATOR_REQUIRED", ""));
@@ -141,7 +145,8 @@ final class RuleSessionPreparation {
             .stream()
             .filter(
                 candidate ->
-                    nodeId.equals(candidate.id()) && "zone_session".equals(candidate.method())
+                    nodeId.equals(candidate.id()) &&
+                    candidate.method() == VclGraphMethod.ZONE_SESSION
             )
             .findFirst()
             .orElseThrow(() -> new VclException("SESSION_OPERATOR_REQUIRED", ""));
@@ -207,18 +212,18 @@ final class RuleSessionPreparation {
             .graph()
             .stream()
             .map(VclCompilation.Node::method)
-            .filter(method -> !"filter".equals(method))
+            .filter(method -> method != VclGraphMethod.FILTER)
             .toList();
-        boolean zone = methods.contains("zone_session");
+        boolean zone = methods.contains(VclGraphMethod.ZONE_SESSION);
         if (
-            methods.size() != 5 ||
+            methods.size() != REQUIRED_PROFILE_METHODS ||
             !java.util.Set.copyOf(methods).equals(
                 java.util.Set.of(
-                    "read_stream",
-                    zone ? "zone_session" : "window_session",
-                    "observed_within",
-                    "absent_within",
-                    "emit_alert"
+                    VclGraphMethod.READ_STREAM,
+                    zone ? VclGraphMethod.ZONE_SESSION : VclGraphMethod.WINDOW_SESSION,
+                    VclGraphMethod.OBSERVED_WITHIN,
+                    VclGraphMethod.ABSENT_WITHIN,
+                    VclGraphMethod.EMIT_ALERT
                 )
             )
         ) {
@@ -227,7 +232,7 @@ final class RuleSessionPreparation {
         var absence = compilation
             .graph()
             .stream()
-            .filter(node -> "absent_within".equals(node.method()))
+            .filter(node -> node.method() == VclGraphMethod.ABSENT_WITHIN)
             .findFirst()
             .orElseThrow();
         sessionAlertIntent(absence.id(), bundleDigest).orElseThrow(() ->
@@ -239,7 +244,7 @@ final class RuleSessionPreparation {
             var session = compilation
                 .graph()
                 .stream()
-                .filter(node -> "zone_session".equals(node.method()))
+                .filter(node -> node.method() == VclGraphMethod.ZONE_SESSION)
                 .findFirst()
                 .orElseThrow();
             var input = VclJournalInputPlan.compile(compilation, session, metadata).source();
@@ -314,7 +319,7 @@ final class RuleSessionPreparation {
     ) {
         for (var node : snapshot.document.spec().path("nodes")) {
             if (
-                !"emit_alert".equals(node.path("method").textValue()) ||
+                !VclGraphMethod.EMIT_ALERT.matches(node.path("method")) ||
                 !nodeId.equals(node.at("/inputs/decisions").textValue())
             ) continue;
             var config = node.path("config");

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.notification.domain.NotificationChannel;
+import com.voltcanary.alert.notification.domain.NotificationTextLimits;
 import com.voltcanary.alert.notification.dto.NotificationChannelRequest;
 import com.voltcanary.alert.notification.dto.NotificationChannelResponse;
 import com.voltcanary.alert.notification.provider.NotificationProviderRegistry;
@@ -125,16 +126,20 @@ public class NotificationChannelService {
             );
         }
         if (request.name() != null) {
-            channel.setName(nonBlank(request.name(), "name", 255));
+            channel.setName(
+                nonBlank(request.name(), "name", NotificationTextLimits.CHANNEL_NAME_CHARACTERS)
+            );
         } else if (create) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "name is required");
         }
         String originalType = channel.getChannelType();
         String originalCredentials = channel.getCredentialsRef();
         if (request.channelType() != null) {
-            String type = nonBlank(request.channelType(), "channelType", 100).toUpperCase(
-                Locale.ROOT
-            );
+            String type = nonBlank(
+                request.channelType(),
+                "channelType",
+                NotificationTextLimits.CHANNEL_TYPE_CHARACTERS
+            ).toUpperCase(Locale.ROOT);
             if (!SUPPORTED_TYPES.contains(type)) {
                 throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -193,7 +198,7 @@ public class NotificationChannelService {
         if (trimmed.isEmpty()) {
             return null;
         }
-        if (trimmed.length() > 500) {
+        if (trimmed.length() > NotificationTextLimits.CREDENTIAL_REFERENCE_CHARACTERS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "credentialsRef is too long");
         }
         return trimmed;
@@ -204,7 +209,7 @@ public class NotificationChannelService {
         if (
             config.containsKey("configurableRuleIds") &&
             (!(config.get("configurableRuleIds") instanceof java.util.List<?> rules) ||
-                rules.size() > 100 ||
+                rules.size() > NotificationTextLimits.MAX_RULE_SUBSCRIPTIONS ||
                 rules.stream().anyMatch(value -> !isRuleId(value)))
         ) {
             throw new ResponseStatusException(

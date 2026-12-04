@@ -4,6 +4,13 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Candidate
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PriceSnapshot;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Usage;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelRouteReason;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.RequestSizePrecision;
+import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -14,6 +21,14 @@ import java.util.Set;
 
 /** Pure policy: no natural-language routing and no provider-name rankings. */
 public final class ModelRouting {
+
+    private static final long MIN_OUTPUT_RESERVE_TOKENS = 1L;
+    private static final long MIN_FRAMING_ALLOWANCE_TOKENS = 0L;
+    private static final long MIN_TOKEN_USAGE = 0L;
+    private static final long NO_CACHED_INPUT_TOKENS = 0L;
+    private static final long NO_REASONING_TOKENS = 0L;
+    private static final BigDecimal TOKENS_PER_PRICE_UNIT = BigDecimal.valueOf(1_000_000L);
+    private static final int WHOLE_MICRO_COST_SCALE = 0;
 
     private ModelRouting() {}
 
@@ -32,21 +47,61 @@ public final class ModelRouting {
             String modelConfigId,
             String profileId,
             String intentId,
-            String phase
+            ModelCallPhase phase
         );
-        Set<String> outputModes(String modelConfigId);
+        Set<ModelOutputMode> outputModes(String modelConfigId);
         PriceSnapshot price(String snapshotId);
     }
 
-    public record Size(long inputTokens, long outputTokens, long bytes, String precision) {}
+    public record Size(
+        long inputTokens,
+        long outputTokens,
+        long bytes,
+        RequestSizePrecision precision
+    ) {}
+
+    /** Same persisted JSON fields as a canonical candidate, with the ledger's independent output kind. */
+    public record ReservedCandidate(
+        String providerId,
+        String modelConfigId,
+        String qualificationId,
+        Long contextWindow,
+        Long maxInputTokens,
+        Long maxOutputTokens,
+        ModelAttemptOutputMode outputMode,
+        String priceSnapshotId
+    ) {
+        static ReservedCandidate fromModelCall(Candidate value) {
+            return new ReservedCandidate(
+                value.providerId(),
+                value.modelConfigId(),
+                value.qualificationId(),
+                value.contextWindow(),
+                value.maxInputTokens(),
+                value.maxOutputTokens(),
+                ModelAttemptOutputMode.fromModelCall(value.outputMode()),
+                value.priceSnapshotId()
+            );
+        }
+    }
 
     public record Route(
-        Candidate candidate,
+        ReservedCandidate candidate,
         Size size,
         long costMicros,
         PriceSnapshot price,
-        String reason
-    ) {}
+        ModelRouteReason reason
+    ) {
+        public Route(
+            Candidate candidate,
+            Size size,
+            long costMicros,
+            PriceSnapshot price,
+            ModelRouteReason reason
+        ) {
+            this(ReservedCandidate.fromModelCall(candidate), size, costMicros, price, reason);
+        }
+    }
 
     /** The serialized body MUST include instructions, schema, actual dialogue and all mandatory data.
      * UTF-8 bytes/token plus explicit provider framing allowance is a conservative estimate.
@@ -58,14 +113,16 @@ public final class ModelRouting {
         long framingAllowance
     ) {
         if (
-            serializedBody == null || outputIncludingReasoning <= 0 || framingAllowance < 0
+            serializedBody == null ||
+            outputIncludingReasoning < MIN_OUTPUT_RESERVE_TOKENS ||
+            framingAllowance < MIN_FRAMING_ALLOWANCE_TOKENS
         ) throw new Stop("REQUEST_SIZE_INVALID");
         long bytes = serializedBody.getBytes(StandardCharsets.UTF_8).length;
         return new Size(
             Math.addExact(bytes, framingAllowance),
             outputIncludingReasoning,
             bytes,
-            "ESTIMATED"
+            RequestSizePrecision.ESTIMATED
         );
     }
 
@@ -73,7 +130,7 @@ public final class ModelRouting {
         RoutingPolicy policy,
         String profileId,
         String intent,
-        String phase,
+        ModelCallPhase phase,
         Size size,
         Availability availability,
         long affordableMicros,
@@ -97,7 +154,7 @@ public final class ModelRouting {
         RoutingPolicy policy,
         String profileId,
         String intent,
-        String phase,
+        ModelCallPhase phase,
         java.util.function.Function<Candidate, Size> sizes,
         Availability availability,
         long affordableMicros,
@@ -111,7 +168,7 @@ public final class ModelRouting {
                 item ->
                     item.profileId().equals(profileId) &&
                     item.phases().contains(phase) &&
-                    (phase.equals("PLANNER") || item.intentIds().contains(intent))
+                    (phase == ModelCallPhase.PLANNER || item.intentIds().contains(intent))
             )
             .findFirst()
             .orElseThrow(() -> new Stop("PROFILE_UNAVAILABLE"));
@@ -119,14 +176,14 @@ public final class ModelRouting {
         String failure = "MODEL_UNAVAILABLE";
         for (var candidate : profile.candidates()) {
             if (
-                policy.mode().equals("PINNED") &&
+                policy.mode() == ModelRoutingMode.PINNED &&
                 !candidate.modelConfigId().equals(policy.pinnedModelConfigId())
             ) continue;
             if (
                 !availability.authorized(candidate.providerId(), candidate.modelConfigId())
             ) continue;
             if (
-                policy.mode().equals("AUTO") &&
+                policy.mode() == ModelRoutingMode.AUTO &&
                 !availability.qualified(
                     candidate.qualificationId(),
                     candidate.modelConfigId(),
@@ -141,7 +198,7 @@ public final class ModelRouting {
             if (
                 previousModel != null &&
                 !previousModel.equals(candidate.modelConfigId()) &&
-                (policy.mode().equals("PINNED") || !profile.allowEscalation())
+                (policy.mode() == ModelRoutingMode.PINNED || !profile.allowEscalation())
             ) continue;
             if (
                 !availability
@@ -163,9 +220,16 @@ public final class ModelRouting {
             PriceSnapshot price = availability.price(candidate.priceSnapshotId());
             boolean priced = usable(price, candidate, policy.turnLimits().currency(), now);
             long cost;
-            if (priced) cost = cost(price, size.inputTokens(), 0, size.outputTokens(), 0);
-            else if (policy.unknownPriceBehavior().equals("RESERVED_UPPER_BOUND")) cost =
-                policy.unknownCostUpperBoundMicros();
+            if (priced) cost = cost(
+                price,
+                size.inputTokens(),
+                NO_CACHED_INPUT_TOKENS,
+                size.outputTokens(),
+                NO_REASONING_TOKENS
+            );
+            else if (
+                policy.unknownPriceBehavior() == UnknownPriceBehavior.RESERVED_UPPER_BOUND
+            ) cost = policy.unknownCostUpperBoundMicros();
             else {
                 failure = "PRICE_UNAVAILABLE";
                 continue;
@@ -181,11 +245,12 @@ public final class ModelRouting {
                 failure = "NO_AFFORDABLE_MODEL";
                 continue;
             }
-            String reason = policy.mode().equals("PINNED")
-                ? "PINNED_EXPLICIT"
-                : previousModel != null && !previousModel.equals(candidate.modelConfigId())
-                  ? "AUTO_AUTHORIZED_ESCALATION"
-                  : "AUTO_LOWEST_RESERVED_COST";
+            ModelRouteReason reason =
+                policy.mode() == ModelRoutingMode.PINNED
+                    ? ModelRouteReason.PINNED_EXPLICIT
+                    : previousModel != null && !previousModel.equals(candidate.modelConfigId())
+                      ? ModelRouteReason.AUTO_AUTHORIZED_ESCALATION
+                      : ModelRouteReason.AUTO_LOWEST_RESERVED_COST;
             eligible.add(new Route(candidate, size, cost, priced ? price : null, reason));
         }
         String stopCode = failure;
@@ -224,11 +289,11 @@ public final class ModelRouting {
         long reasoning
     ) {
         if (
-            input < 0 ||
-            cached < 0 ||
+            input < MIN_TOKEN_USAGE ||
+            cached < MIN_TOKEN_USAGE ||
             cached > input ||
-            output < 0 ||
-            reasoning < 0 ||
+            output < MIN_TOKEN_USAGE ||
+            reasoning < MIN_TOKEN_USAGE ||
             (price.reasoningIncludedInOutput() && reasoning > output)
         ) throw new Stop("USAGE_INVALID");
         var rates = price.rates();
@@ -240,9 +305,9 @@ public final class ModelRouting {
             .multiply(BigDecimal.valueOf(input - cached))
             .add(rates.cachedInputMicrosPerMillion().multiply(BigDecimal.valueOf(cached)))
             .add(rates.outputMicrosPerMillion().multiply(BigDecimal.valueOf(billableOutput)))
-            .divide(BigDecimal.valueOf(1_000_000))
+            .divide(TOKENS_PER_PRICE_UNIT)
             .add(rates.additionalMicrosPerCall());
-        return total.setScale(0, RoundingMode.CEILING).longValueExact();
+        return total.setScale(WHOLE_MICRO_COST_SCALE, RoundingMode.CEILING).longValueExact();
     }
 
     public static Usage reconcile(PriceSnapshot price, Usage usage) {

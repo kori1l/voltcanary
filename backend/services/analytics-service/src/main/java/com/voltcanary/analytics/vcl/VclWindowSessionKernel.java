@@ -4,6 +4,7 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
@@ -146,7 +147,8 @@ public final class VclWindowSessionKernel {
             .stream()
             .filter(
                 candidate ->
-                    nodeId.equals(candidate.id()) && "window_session".equals(candidate.method())
+                    nodeId.equals(candidate.id()) &&
+                    candidate.method() == VclGraphMethod.WINDOW_SESSION
             )
             .findFirst()
             .orElseThrow(() -> new VclException("SESSION_OPERATOR_REQUIRED", ""));
@@ -159,7 +161,7 @@ public final class VclWindowSessionKernel {
             .orElseThrow(() -> new VclException("SESSION_PLAN_CHANGED", ""));
         var config = node.config();
         require(
-            node.method().equals(authored.path("method").textValue()) &&
+            node.method().matches(authored.path("method")) &&
                 config.equals(authored.path("config")) &&
                 java.util.Objects.equals(
                     node.inputs().get("events"),

@@ -1,8 +1,8 @@
 package com.voltcanary.device.dto;
 
-import com.voltcanary.device.domain.MaintenanceOutcomeSeverity;
-import com.voltcanary.device.domain.MaintenanceOutcomeSource;
-import com.voltcanary.device.domain.MaintenanceOutcomeType;
+import com.voltcanary.common.events.device.MaintenanceOutcomeSeverity;
+import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
+import com.voltcanary.common.events.device.MaintenanceOutcomeType;
 import java.time.Instant;
 import java.util.UUID;
 

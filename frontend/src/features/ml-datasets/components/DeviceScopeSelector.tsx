@@ -1,3 +1,4 @@
+import { DeviceStatus } from "../../../devices/devicesApi";
 import { Trans, useTranslation } from "react-i18next";
 import type { Device } from "../../../devices/devicesApi";
 import type { DatasetWorkbenchDraft } from "../model/datasetWorkbench.types";
@@ -22,7 +23,7 @@ export function DeviceScopeSelector({
   const filteredDevices = filterDevices(devices, draft);
   const summary = selectedDeviceSummary(devices, draft.deviceIds, preview);
   const deviceTypes = Array.from(new Set(devices.map((device) => device.type))).sort();
-  const statuses = ["ACTIVE", "DISABLED", "OFFLINE", "DECOMMISSIONED"];
+  const statuses = ["ACTIVE", "DISABLED", DeviceStatus.OFFLINE, DeviceStatus.DECOMMISSIONED];
 
   return (
     <section className="workbench-section" aria-labelledby="workbench-device-scope-title">

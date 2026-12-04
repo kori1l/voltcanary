@@ -8,8 +8,14 @@ import { getSimulationStatus } from "../simulation/simulationApi";
 import { DeviceActivationSummary, activationRoute } from "./DeviceActivationSummary";
 import type { Device, DataSource } from "./devicesApi";
 import { safeReturnTo } from "../app/consoleRouteContext";
+
 vi.mock("../telemetry/telemetryApi", () => ({ getLatestTelemetry: vi.fn() }));
-vi.mock("../simulation/simulationApi", () => ({ getSimulationStatus: vi.fn() }));
+vi.mock("../simulation/simulationApi", async () => ({
+  ...(await vi.importActual<typeof import("../simulation/simulationApi")>(
+    "../simulation/simulationApi",
+  )),
+  ...{ getSimulationStatus: vi.fn() },
+}));
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();

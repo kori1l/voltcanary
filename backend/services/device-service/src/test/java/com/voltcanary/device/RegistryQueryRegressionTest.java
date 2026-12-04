@@ -2,16 +2,17 @@ package com.voltcanary.device;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.domain.Account;
-import com.voltcanary.device.domain.AccountStatus;
 import com.voltcanary.device.domain.Device;
-import com.voltcanary.device.domain.DeviceStatus;
 import com.voltcanary.device.domain.MaintenanceWindow;
 import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.repository.DeviceTypeRepository;
 import com.voltcanary.device.repository.MaintenanceWindowRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.DeviceService;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
@@ -65,7 +66,7 @@ class RegistryQueryRegressionTest {
         accounts.save(account);
         return new Owner(
             account,
-            new AuthenticatedUser(account.getUserId(), "query@example.test", "USER")
+            new AuthenticatedUser(account.getUserId(), "query@example.test", DeviceActorRole.USER)
         );
     }
 

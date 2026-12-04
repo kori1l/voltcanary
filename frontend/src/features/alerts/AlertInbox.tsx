@@ -1,3 +1,4 @@
+import { AlertResponseStatus } from "../../alerts/alertsApi";
 import { t } from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -6,6 +7,7 @@ import { Device } from "../../devices/devicesApi";
 import { SectionFeedback } from "../../components/SectionFeedback";
 import { initialResource, type SectionResource } from "../../components/useSectionResource";
 import { useEvidenceClock } from "../../components/useEvidenceClock";
+
 export function AlertInbox({
   alerts,
   deviceById,
@@ -118,7 +120,7 @@ export function AlertInbox({
                     >
                       {expandedAttempts[alert.id] ? t("auth.hide") : t("features.details")}
                     </button>
-                    {alert.status === "OPEN" ? (
+                    {alert.status === AlertResponseStatus.OPEN ? (
                       <button
                         className="primary-button"
                         type="button"
@@ -129,7 +131,7 @@ export function AlertInbox({
                         {t("devices.acknowledge")}
                       </button>
                     ) : null}
-                    {alert.status === "ACKNOWLEDGED" ? (
+                    {alert.status === AlertResponseStatus.ACKNOWLEDGED ? (
                       <button
                         className="primary-button"
                         type="button"
@@ -142,7 +144,7 @@ export function AlertInbox({
                     ) : null}
                   </div>
                 </div>
-                {alert.status === "RESOLVED" ? (
+                {alert.status === AlertResponseStatus.RESOLVED ? (
                   <p className="resolution-reason">
                     <Trans
                       i18nKey="features.resolutionReason2"

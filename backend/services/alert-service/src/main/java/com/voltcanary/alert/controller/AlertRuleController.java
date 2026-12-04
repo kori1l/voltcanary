@@ -1,5 +1,8 @@
 package com.voltcanary.alert.controller;
 
+import com.voltcanary.alert.domain.AlertRulePolicy;
+import com.voltcanary.alert.domain.AlertRuleScopeFilter;
+import com.voltcanary.alert.domain.AlertRuleTypeFilter;
 import com.voltcanary.alert.dto.AlertRuleResponse;
 import com.voltcanary.alert.dto.AlertRuleTestRequest;
 import com.voltcanary.alert.dto.AlertRuleTestResponse;
@@ -37,18 +40,45 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AlertRuleController {
 
+    private static final int FIRST_PAGE_INDEX = AlertRulePolicy.FIRST_PAGE;
+
+    private static final int DEFAULT_RULE_PAGE_SIZE = AlertRulePolicy.MAX_PAGE_SIZE;
+
     private final AlertRuleService service;
+
+    @org.springframework.web.bind.annotation.InitBinder
+    void bindFilters(org.springframework.web.bind.WebDataBinder binder) {
+        binder.registerCustomEditor(
+            AlertRuleTypeFilter.class,
+            filterEditor(AlertRuleTypeFilter::parse)
+        );
+        binder.registerCustomEditor(
+            AlertRuleScopeFilter.class,
+            filterEditor(AlertRuleScopeFilter::parse)
+        );
+    }
+
+    private static <E extends Enum<E>> java.beans.PropertyEditorSupport filterEditor(
+        java.util.function.Function<String, E> parser
+    ) {
+        return new java.beans.PropertyEditorSupport() {
+            @Override
+            public void setAsText(String value) {
+                setValue(parser.apply(value));
+            }
+        };
+    }
 
     @GetMapping
     public List<AlertRuleResponse> list(
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-Account-Id", required = false) String accountId,
         @RequestParam(value = "enabled", required = false) Boolean enabled,
-        @RequestParam(value = "ruleType", required = false) String ruleType,
-        @RequestParam(value = "scopeType", required = false) String scopeType,
+        @RequestParam(value = "ruleType", required = false) AlertRuleTypeFilter ruleType,
+        @RequestParam(value = "scopeType", required = false) AlertRuleScopeFilter scopeType,
         @RequestParam(value = "metric", required = false) String metric,
-        @RequestParam(value = "page", defaultValue = "0") int page,
-        @RequestParam(value = "size", defaultValue = "100") int size
+        @RequestParam(value = "page", defaultValue = "" + FIRST_PAGE_INDEX) int page,
+        @RequestParam(value = "size", defaultValue = "" + DEFAULT_RULE_PAGE_SIZE) int size
     ) {
         return service.list(userId, accountId, enabled, ruleType, scopeType, metric, page, size);
     }

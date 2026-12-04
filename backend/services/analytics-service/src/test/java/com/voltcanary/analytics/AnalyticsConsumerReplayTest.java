@@ -15,7 +15,11 @@ import com.voltcanary.analytics.service.AnalyticsJobService;
 import com.voltcanary.analytics.service.MaintenanceOutcomeProjectionService;
 import com.voltcanary.analytics.service.MaintenanceWindowProjectionService;
 import com.voltcanary.analytics.service.TelemetryValidatedEventHandler;
+import com.voltcanary.common.events.device.MaintenanceOutcomeSeverity;
+import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
+import com.voltcanary.common.events.device.MaintenanceOutcomeType;
 import com.voltcanary.common.events.device.MaintenanceWindowChangedEvent;
+import com.voltcanary.common.events.device.MaintenanceWindowEventType;
 import com.voltcanary.common.events.telemetry.TelemetryValidatedEvent;
 import java.time.Instant;
 import java.util.List;
@@ -95,7 +99,7 @@ class AnalyticsConsumerReplayTest {
             new MaintenanceWindowChangedEvent(
                 UUID.randomUUID(),
                 "v1",
-                "MAINTENANCE_WINDOW_CREATED",
+                MaintenanceWindowEventType.MAINTENANCE_WINDOW_CREATED,
                 maintenanceWindowId,
                 accountId,
                 deviceId,
@@ -144,7 +148,7 @@ class AnalyticsConsumerReplayTest {
             new MaintenanceWindowChangedEvent(
                 UUID.randomUUID(),
                 "v1",
-                "MAINTENANCE_WINDOW_UPDATED",
+                MaintenanceWindowEventType.MAINTENANCE_WINDOW_UPDATED,
                 maintenanceWindowId,
                 accountId,
                 deviceId,
@@ -168,7 +172,7 @@ class AnalyticsConsumerReplayTest {
             new MaintenanceWindowChangedEvent(
                 UUID.randomUUID(),
                 "v1",
-                "MAINTENANCE_WINDOW_CREATED",
+                MaintenanceWindowEventType.MAINTENANCE_WINDOW_CREATED,
                 maintenanceWindowId,
                 accountId,
                 deviceId,
@@ -215,13 +219,13 @@ class AnalyticsConsumerReplayTest {
                 windowId,
                 observedAt,
                 observedAt.plusSeconds(1800),
-                "CONFIRMED_FAILURE",
+                MaintenanceOutcomeType.CONFIRMED_FAILURE,
                 "COMPRESSOR_OVERHEAT",
                 "compressor",
-                "HIGH",
+                MaintenanceOutcomeSeverity.HIGH,
                 30,
                 "Replaced compressor",
-                "TECHNICIAN",
+                MaintenanceOutcomeSource.TECHNICIAN,
                 0.95,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
@@ -239,13 +243,13 @@ class AnalyticsConsumerReplayTest {
                 windowId,
                 observedAt,
                 observedAt.plusSeconds(1200),
-                "UNKNOWN",
+                MaintenanceOutcomeType.UNKNOWN,
                 null,
                 null,
-                "LOW",
+                MaintenanceOutcomeSeverity.LOW,
                 10,
                 null,
-                "OPERATOR",
+                MaintenanceOutcomeSource.OPERATOR,
                 0.5,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
@@ -256,7 +260,9 @@ class AnalyticsConsumerReplayTest {
         );
 
         assertThat(maintenanceOutcomeRepository.findById(outcomeId)).hasValueSatisfying(outcome -> {
-            assertThat(outcome.getOutcomeType()).isEqualTo("CONFIRMED_FAILURE");
+            assertThat(outcome.getOutcomeType()).isEqualTo(
+                MaintenanceOutcomeType.CONFIRMED_FAILURE
+            );
             assertThat(outcome.getFailureMode()).isEqualTo("COMPRESSOR_OVERHEAT");
             assertThat(outcome.getVersion()).isEqualTo(2);
         });

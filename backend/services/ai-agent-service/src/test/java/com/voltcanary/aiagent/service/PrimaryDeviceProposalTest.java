@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import java.util.List;
 import java.util.Map;
@@ -14,8 +15,18 @@ class PrimaryDeviceProposalTest {
     private final String locationRef = UUID.randomUUID().toString();
     private final String locationId = UUID.randomUUID().toString();
     private final List<AuthorizedPlanningContext.ResourceRef> catalogue = List.of(
-        new AuthorizedPlanningContext.ResourceRef("custom", "type", "CUSTOM_SENSOR", Map.of()),
-        new AuthorizedPlanningContext.ResourceRef(locationRef, "location", locationId, Map.of())
+        new AuthorizedPlanningContext.ResourceRef(
+            "custom",
+            PlanningResourceKind.TYPE,
+            "CUSTOM_SENSOR",
+            Map.of()
+        ),
+        new AuthorizedPlanningContext.ResourceRef(
+            locationRef,
+            PlanningResourceKind.LOCATION,
+            locationId,
+            Map.of()
+        )
     );
 
     @Test
@@ -71,7 +82,12 @@ class PrimaryDeviceProposalTest {
         String selectedId = UUID.randomUUID().toString();
         var available = new java.util.ArrayList<>(catalogue);
         available.add(
-            new AuthorizedPlanningContext.ResourceRef("selected", "location", selectedId, Map.of())
+            new AuthorizedPlanningContext.ResourceRef(
+                "selected",
+                PlanningResourceKind.LOCATION,
+                selectedId,
+                Map.of()
+            )
         );
         var proposal = Map.<String, Object>of(
             "name",

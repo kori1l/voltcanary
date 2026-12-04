@@ -1,4 +1,8 @@
 import { TelemetrySample } from "./telemetry.types";
+
+const MIN_GAP_INTERVAL_MS = 60_000;
+const SAMPLING_GAP_MULTIPLIER = 3;
+
 /** A gap is explicit missing data or more than three typical sampling intervals. */
 export function splitSampleSegments(series: TelemetrySample[]) {
   const intervals = series
@@ -6,8 +10,10 @@ export function splitSampleSegments(series: TelemetrySample[]) {
     .map((sample, index) => Date.parse(sample.timestamp) - Date.parse(series[index].timestamp))
     .filter((value) => value > 0)
     .sort((a, b) => a - b);
-  const typical = intervals.length ? intervals[Math.floor((intervals.length - 1) / 2)] : 60_000;
-  const limit = Math.max(typical * 3, 60_000);
+  const typical = intervals.length
+    ? intervals[Math.floor((intervals.length - 1) / 2)]
+    : MIN_GAP_INTERVAL_MS;
+  const limit = Math.max(typical * SAMPLING_GAP_MULTIPLIER, MIN_GAP_INTERVAL_MS);
   const segments: TelemetrySample[][] = [];
   let segment: TelemetrySample[] = [];
   for (const sample of series) {

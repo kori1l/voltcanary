@@ -18,7 +18,7 @@ it("retains an accepted job through status outages and refreshes it without subm
       return new Response(
         JSON.stringify(
           statusAvailable
-            ? { id: "job-1", deviceId: "device-1", status: "SUCCEEDED" }
+            ? { id: "job-1", deviceId: "device-1", jobType: "RECALCULATION", status: "COMPLETED" }
             : { message: "Status unavailable" },
         ),
         { status: statusAvailable ? 200 : 503 },
@@ -41,6 +41,6 @@ it("retains an accepted job through status outages and refreshes it without subm
   await act(async () => {
     await result.current.refreshAnalyticsJob();
   });
-  expect(result.current.analyticsJob?.status).toBe("SUCCEEDED");
+  expect(result.current.analyticsJob?.status).toBe("COMPLETED");
   expect(fetch.mock.calls.filter(([url]) => String(url).endsWith("/recalculate"))).toHaveLength(1);
 });

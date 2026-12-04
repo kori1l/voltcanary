@@ -1,6 +1,8 @@
+import { IncidentMode } from "../../../dashboards/dashboardQueriesApi";
 import { Trans, useTranslation } from "react-i18next";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 import type { WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
+
 export function WidgetCalculationSettings({
   draft,
   manifest,
@@ -59,11 +61,11 @@ export function WidgetCalculationSettings({
         <label>
           {t("features.incidentBasis")}{" "}
           <select
-            value={String(draft.query.incidentMode ?? "ACTIVE")}
+            value={String(draft.query.incidentMode ?? IncidentMode.ACTIVE)}
             onChange={(event) => query({ incidentMode: event.target.value })}
           >
-            <option value="ACTIVE">{t("features.currentActiveIncidents")}</option>
-            <option value="CREATED">{t("features.createdWithinInterval")}</option>
+            <option value={IncidentMode.ACTIVE}>{t("features.currentActiveIncidents")}</option>
+            <option value={IncidentMode.CREATED}>{t("features.createdWithinInterval")}</option>
           </select>
         </label>
       ) : null}

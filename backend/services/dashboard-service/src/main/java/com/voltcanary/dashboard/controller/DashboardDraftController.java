@@ -28,6 +28,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class DashboardDraftController {
 
+    private static final int DEFAULT_REVISION_PAGE_SIZE = 20;
+    private static final int LATEST_REVISION_BOUND = Integer.MAX_VALUE;
+
     public record RevisionMetadata(int revision, UUID publishedBy, Instant publishedAt) {}
 
     public record RevisionPage(List<RevisionMetadata> items, boolean hasNext, Integer nextBefore) {}
@@ -130,8 +133,8 @@ public class DashboardDraftController {
     public RevisionPage revisions(
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @PathVariable("id") UUID id,
-        @RequestParam(value = "before", defaultValue = "2147483647") int before,
-        @RequestParam(value = "limit", defaultValue = "20") int limit
+        @RequestParam(value = "before", defaultValue = "" + LATEST_REVISION_BOUND) int before,
+        @RequestParam(value = "limit", defaultValue = "" + DEFAULT_REVISION_PAGE_SIZE) int limit
     ) {
         var loaded = drafts.revisions(ownership.resolve(authorization), id, before, limit);
         boolean next = loaded.size() > limit;

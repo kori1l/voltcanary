@@ -1,3 +1,5 @@
+import { isOneOf } from "../../shared/valueMembership";
+import { NotificationChannelType } from "../../alerts/alertsApi";
 import { useTranslation } from "react-i18next";
 import { FormEvent, useEffect, useState } from "react";
 import { useSectionResource } from "../../components/useSectionResource";
@@ -18,7 +20,14 @@ import {
 } from "../../alerts/alertsApi";
 
 const severityOptions = ["WARNING", "HIGH", "CRITICAL"];
-const channelTypeOptions = ["WEBHOOK", "EMAIL", "TELEGRAM", "SLACK", "SMS", "PUSH"];
+const channelTypeOptions = [
+  NotificationChannelType.WEBHOOK,
+  NotificationChannelType.EMAIL,
+  NotificationChannelType.TELEGRAM,
+  "SLACK",
+  "SMS",
+  "PUSH",
+];
 
 export function NotificationPreferenceSettings() {
   const { t } = useTranslation();
@@ -315,7 +324,11 @@ export function NotificationPreferenceSettings() {
               />
               <span>{formatEnum(channelType)}</span>
               <small>
-                {!["WEBHOOK", "EMAIL", "TELEGRAM"].includes(channelType)
+                {!isOneOf(channelType, [
+                  NotificationChannelType.WEBHOOK,
+                  NotificationChannelType.EMAIL,
+                  NotificationChannelType.TELEGRAM,
+                ])
                   ? t("features.noCurrentDeliveryAdapter")
                   : channels === null
                     ? t("features.availabilityUnknown")

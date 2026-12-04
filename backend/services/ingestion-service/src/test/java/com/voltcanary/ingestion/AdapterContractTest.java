@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.adapter.api.AdapterCapabilities;
 import com.voltcanary.ingestion.adapter.api.AdapterCapability;
 import com.voltcanary.ingestion.adapter.api.AdapterManifest;
@@ -89,7 +90,7 @@ class AdapterContractTest {
             AdapterType.GENERIC_HTTP_PUSH,
             ProtocolType.REST,
             TransportType.HTTP,
-            "ACTIVE",
+            SourceStatus.ACTIVE,
             "mapping.v1",
             "adapter.v1",
             Map.of(),

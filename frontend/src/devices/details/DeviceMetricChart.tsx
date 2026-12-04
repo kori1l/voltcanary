@@ -1,3 +1,4 @@
+import { MaintenanceWindowStatus } from "../devicesApi";
 import { useTranslation } from "react-i18next";
 import { type PointerEvent, useState } from "react";
 import { AnomalyResponse } from "../../analytics/analyticsApi";
@@ -143,7 +144,11 @@ export function DeviceMetricChart({
   const yTicks = [minValue, minValue + range / 2, maxValue];
   const xTicks = metricChartRangeTicks(timeRange, padding.left, width - padding.right);
   const maintenanceBands = maintenanceWindows
-    .filter((window) => window.status === "ACTIVE" || window.status === "SCHEDULED")
+    .filter(
+      (window) =>
+        window.status === MaintenanceWindowStatus.ACTIVE ||
+        window.status === MaintenanceWindowStatus.SCHEDULED,
+    )
     .map((window) => {
       const start = Math.max(new Date(window.startAt).getTime(), timeStart);
       const end = Math.min(new Date(window.endAt).getTime(), timeEnd);

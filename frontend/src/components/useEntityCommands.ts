@@ -1,3 +1,5 @@
+import { isOneOf } from "../shared/valueMembership";
+import { HttpStatus } from "../api/httpStatus";
 import { t } from "../i18n";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
@@ -16,13 +18,17 @@ export interface CommandOutcome {
 }
 export function commandGuidance(error: unknown) {
   const status = error instanceof ApiError ? error.status : 0;
-  if (status === 401) return t("components.yourSessionChangedOrExpiredSignInAndReview");
-  if (status === 403) return t("components.accessDeniedCheckYourPermissionsForThisResource");
-  if ([400, 422].includes(status))
+  if (status === HttpStatus.UNAUTHORIZED)
+    return t("components.yourSessionChangedOrExpiredSignInAndReview");
+  if (status === HttpStatus.FORBIDDEN)
+    return t("components.accessDeniedCheckYourPermissionsForThisResource");
+  if (isOneOf(status, [HttpStatus.BAD_REQUEST, HttpStatus.UNPROCESSABLE_ENTITY]))
     return t("components.theServerRejectedTheseValuesReviewTheFormFields");
-  if (status === 409) return t("components.theResourceChangedOrHasBlockingDependenciesRefreshAnd");
-  if (status === 429) return t("components.tooManyRequestsWaitBeforeTryingAgain");
-  if (status >= 500)
+  if (status === HttpStatus.CONFLICT)
+    return t("components.theResourceChangedOrHasBlockingDependenciesRefreshAnd");
+  if (status === HttpStatus.TOO_MANY_REQUESTS)
+    return t("components.tooManyRequestsWaitBeforeTryingAgain");
+  if (status >= HttpStatus.INTERNAL_SERVER_ERROR)
     return "A required service is unavailable. Refresh the records before trying another command.";
   return t("components.theResponseWasNotConfirmedRefreshAndReviewExisting");
 }
@@ -128,7 +134,14 @@ export function useEntityCommands() {
         return outcome.result as T;
       }
       const status = error instanceof ApiError ? error.status : 0;
-      const unknown = submitted && (status === 0 || [502, 503, 504].includes(status));
+      const unknown =
+        submitted &&
+        (status === 0 ||
+          isOneOf(status, [
+            HttpStatus.BAD_GATEWAY,
+            HttpStatus.SERVICE_UNAVAILABLE,
+            HttpStatus.GATEWAY_TIMEOUT,
+          ]));
       outcome = {
         phase: unknown ? "unknown-result" : "failed",
         label: options.label,

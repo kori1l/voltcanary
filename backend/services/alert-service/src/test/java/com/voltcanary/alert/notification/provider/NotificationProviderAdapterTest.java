@@ -10,6 +10,8 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.alert.notification.config.AlertNotificationProperties;
+import com.voltcanary.alert.notification.domain.NotificationAlertStatus;
+import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
@@ -215,7 +217,7 @@ class NotificationProviderAdapterTest {
             UUID.randomUUID(),
             channelType,
             "event:channel",
-            "ALERT_CREATED",
+            NotificationEventType.ALERT_CREATED,
             config,
             null,
             new AlertNotificationRequest(
@@ -230,10 +232,10 @@ class NotificationProviderAdapterTest {
                 Instant.parse("2026-09-08T10:00:00Z"),
                 Instant.parse("2026-09-08T10:15:00Z"),
                 "input-hash",
-                "ALERT_CREATED",
+                NotificationEventType.ALERT_CREATED,
                 "POWER_SPIKE",
                 "HIGH",
-                "OPEN",
+                NotificationAlertStatus.OPEN,
                 "Power spike detected",
                 "Power moved outside the expected range.",
                 Instant.parse("2026-09-08T10:15:00Z"),

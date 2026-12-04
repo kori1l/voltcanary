@@ -1,7 +1,9 @@
 package com.voltcanary.dashboard.sharing;
 
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.WorkspaceAuthorization.Decision;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
+import com.voltcanary.common.web.WorkspaceMembershipResponse;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import java.util.UUID;
@@ -24,18 +26,18 @@ public class DashboardWorkspaceAuthority {
 
     public Membership member(UUID workspace, UUID user) {
         try {
-            Membership result = client
+            WorkspaceMembershipResponse result = client
                 .get()
                 .uri("/internal/workspaces/{w}/membership?userId={u}", workspace, user)
                 .header("X-Internal-Service-Token", token)
                 .retrieve()
-                .body(Membership.class);
+                .body(WorkspaceMembershipResponse.class);
             if (
                 result == null ||
                 !workspace.equals(result.workspaceId()) ||
                 !user.equals(result.userId())
             ) throw new DashboardFailure("NO_ACCESS", "Current workspace membership unavailable");
-            return result;
+            return result.membership();
         } catch (org.springframework.web.client.HttpClientErrorException denied) {
             throw new DashboardFailure("NO_ACCESS", "Current workspace membership unavailable");
         } catch (DashboardFailure denied) {
@@ -62,20 +64,20 @@ public class DashboardWorkspaceAuthority {
         }
     }
 
-    public Decision resources(UUID workspace, UUID account, UUID user, String action) {
+    public Decision resources(UUID workspace, UUID account, UUID user, ResourceAction action) {
         try {
-            Decision result = client
+            com.voltcanary.common.web.ResourceAccessDecisionResponse result = client
                 .get()
                 .uri(
                     "/internal/workspaces/{w}/resource-access?accountId={a}&userId={u}&action={action}",
                     workspace,
                     account,
                     user,
-                    action
+                    action.wireValue()
                 )
                 .header("X-Internal-Service-Token", token)
                 .retrieve()
-                .body(Decision.class);
+                .body(com.voltcanary.common.web.ResourceAccessDecisionResponse.class);
             if (
                 result == null ||
                 !workspace.equals(result.workspaceId()) ||
@@ -83,7 +85,7 @@ public class DashboardWorkspaceAuthority {
                 !user.equals(result.userId()) ||
                 !action.equals(result.action())
             ) throw new DashboardFailure("NO_ACCESS", "Current resource capability unavailable");
-            return result;
+            return result.decision();
         } catch (org.springframework.web.client.HttpClientErrorException denied) {
             throw new DashboardFailure("NO_ACCESS", "Current resource capability unavailable");
         } catch (DashboardFailure denied) {

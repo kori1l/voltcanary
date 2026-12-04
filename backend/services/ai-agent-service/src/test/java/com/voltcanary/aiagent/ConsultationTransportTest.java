@@ -14,9 +14,12 @@ import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.collaboration.ConsultationPrompt;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelRouteReason;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.security.UserRole;
 import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +46,11 @@ class ConsultationTransportTest {
             Set.of(),
             "Only assess supplied metadata."
         );
-        for (String mode : List.of("JSON_TEXT", "STRICT_JSON", "NATIVE_TOOLS")) {
+        for (ModelOutputMode mode : List.of(
+            ModelOutputMode.JSON_TEXT,
+            ModelOutputMode.STRICT_JSON,
+            ModelOutputMode.NATIVE_TOOLS
+        )) {
             var answer = mapper
                 .createObjectNode()
                 .put("outcome", "ANSWER")
@@ -68,7 +75,7 @@ class ConsultationTransportTest {
                     .contains("read-only specialist")
                     .doesNotContain("PREPARED requires");
                 var message = mapper.createObjectNode().put("role", "assistant");
-                if (mode.equals("NATIVE_TOOLS")) {
+                if (mode == ModelOutputMode.NATIVE_TOOLS) {
                     assertThat(body.at("/tools/0/function/name").asText()).isEqualTo(
                         "assistant_proposal"
                     );
@@ -94,7 +101,7 @@ class ConsultationTransportTest {
                     );
                 } else message.put(
                     "content",
-                    mode.equals("JSON_TEXT") ? answer.toString() : wire.toString()
+                    mode == ModelOutputMode.JSON_TEXT ? answer.toString() : wire.toString()
                 );
                 byte[] bytes = mapper.writeValueAsBytes(
                     Map.of(
@@ -112,7 +119,7 @@ class ConsultationTransportTest {
                                 "index",
                                 0,
                                 "finish_reason",
-                                mode.equals("NATIVE_TOOLS") ? "tool_calls" : "stop",
+                                mode == ModelOutputMode.NATIVE_TOOLS ? "tool_calls" : "stop",
                                 "message",
                                 message
                             )
@@ -137,7 +144,11 @@ class ConsultationTransportTest {
                 var transport = new PrimaryModelTransport(
                     mapper,
                     new AiResolvedModel(provider, config, "fixture-only"),
-                    new AuthenticatedUser(UUID.randomUUID(), "fixture@example.invalid", "USER"),
+                    new AuthenticatedUser(
+                        UUID.randomUUID(),
+                        "fixture@example.invalid",
+                        UserRole.USER
+                    ),
                     mock(AiAgentModelRunRecorder.class)
                 );
                 var request = mapper
@@ -168,7 +179,7 @@ class ConsultationTransportTest {
                         ModelRouting.estimate(body, 1000, 4096),
                         100,
                         null,
-                        "PINNED_EXPLICIT"
+                        ModelRouteReason.PINNED_EXPLICIT
                     ),
                     5000
                 );

@@ -2,6 +2,7 @@ package com.voltcanary.ingestion;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.config.SourceRegistryReconciliationProperties;
 import com.voltcanary.ingestion.source.InternalDataSourceResponse;
 import com.voltcanary.ingestion.source.SourceRegistryCache;
@@ -41,7 +42,7 @@ class SourceRegistryReconciliationServiceTest {
             null,
             "SIMULATOR",
             "REST",
-            "ACTIVE",
+            SourceStatus.ACTIVE,
             "vc_src_live_test",
             "token-hash"
         );
@@ -63,7 +64,7 @@ class SourceRegistryReconciliationServiceTest {
             "sim-fridge-001",
             "SIMULATOR",
             "REST",
-            status,
+            SourceStatus.parse(status),
             "vc_src_live_test",
             "token-hash"
         );

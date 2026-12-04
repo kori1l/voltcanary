@@ -12,8 +12,61 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class VclObservationPageTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "true", "null", "[]", "{}", "\"COVERED\"", "\"SOURCE_EVENT_TIME_V1\"", "\"READY\"", "\"0\""})
+    void proofValuesAndMalformedMetadataAreRejectedInBothPageAndCapturedRows(String input) throws Exception {
+        for (String field : List.of("upstreamCoverage", "eventTimeProvenance")) {
+            var request = request("0", "1", 1);
+            var page = VclObservationPage.of(request, List.of(row("1")), null);
+            var wire = (ObjectNode) JSON.readTree(page.bytes());
+            wire.set(field, JSON.readTree(input));
+            assertThrows(VclException.class, () -> VclObservationPage.parse(wire.toString().getBytes(StandardCharsets.UTF_8)));
+            var value = row("1"); value.set(field, JSON.readTree(input));
+            assertThrows(VclException.class, () -> VclObservationPage.of(request, List.of(value), null));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = { "0", "true", "null", "[]", "{}", "\"0\"", "\"READY\"", "\"page_rows\"" }
+    )
+    void incompletePageRequiresAValidPaginationReason(String input) throws Exception {
+        var page = VclObservationPage.of(
+            request("0", "2", 1),
+            List.of(row("1")),
+            VclObservationTruncationReason.PAGE_ROWS
+        );
+        var wire = (ObjectNode) JSON.readTree(page.bytes());
+        wire.set("truncationReason", JSON.readTree(input));
+        assertThrows(VclException.class, () ->
+            VclObservationPage.parse(wire.toString().getBytes(StandardCharsets.UTF_8))
+        );
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "INT64", "ENUM", "DATE", "DURATION", "INTERVAL", "NULL" })
+    void otherVclKindsCannotBecomeCapturedSourceFields(String type) {
+        var value = row("1");
+        ((ObjectNode) value.at("/fields/0")).put("type", type);
+        assertThrows(VclException.class, () ->
+            VclObservationPage.of(request("0", "1", 1), List.of(value), null)
+        );
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "0", "true", "null", "[]", "{}", "\"known\"", "\"READY\"" })
+    void malformedKnowledgeDoesNotBecomeAnUnknownObservation(String input) throws Exception {
+        var value = row("1");
+        ((ObjectNode) value.at("/fields/0")).set("knowledge", JSON.readTree(input));
+        assertThrows(VclException.class, () ->
+            VclObservationPage.of(request("0", "1", 1), List.of(value), null)
+        );
+    }
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final VclObservationReadiness.Pin PIN = new VclObservationReadiness.Pin(
@@ -33,7 +86,11 @@ class VclObservationPageTest {
     void requestAndPageRoundTripExactFalseEmptyTextAndConservativeFlags() {
         var request = request("0", "2", 1);
         assertEquals(request, VclObservationRead.parse(request.bytes()));
-        var page = VclObservationPage.of(request, List.of(row("1")), "PAGE_ROWS");
+        var page = VclObservationPage.of(
+            request,
+            List.of(row("1")),
+            VclObservationTruncationReason.PAGE_ROWS
+        );
         var actual = VclObservationPage.parse(page.bytes());
         assertEquals(request, actual.request());
         assertEquals("1", actual.nextCheckpoint());
@@ -62,10 +119,14 @@ class VclObservationPageTest {
         assertFalse(actual.hasMore());
         assertEquals(first.path("eventTime"), second.path("eventTime"));
         var truncated = VclObservationPage.parse(
-            VclObservationPage.of(request, List.of(first), "PAGE_BYTES").bytes()
+            VclObservationPage.of(
+                request,
+                List.of(first),
+                VclObservationTruncationReason.PAGE_BYTES
+            ).bytes()
         );
         assertTrue(truncated.hasMore());
-        assertEquals("PAGE_BYTES", truncated.truncationReason());
+        assertEquals(VclObservationTruncationReason.PAGE_BYTES, truncated.truncationReason());
     }
 
     @Test
@@ -116,10 +177,18 @@ class VclObservationPageTest {
             VclObservationPage.of(request("0", "2", 10), List.of(row("1"), duplicate), null)
         );
         assertThrows(VclException.class, () ->
-            VclObservationPage.of(request("0", "2", 10), List.of(), "PAGE_BYTES")
+            VclObservationPage.of(
+                request("0", "2", 10),
+                List.of(),
+                VclObservationTruncationReason.PAGE_BYTES
+            )
         );
         assertThrows(VclException.class, () ->
-            VclObservationPage.of(request("0", "2", 10), List.of(row("1")), "PAGE_ROWS")
+            VclObservationPage.of(
+                request("0", "2", 10),
+                List.of(row("1")),
+                VclObservationTruncationReason.PAGE_ROWS
+            )
         );
     }
 

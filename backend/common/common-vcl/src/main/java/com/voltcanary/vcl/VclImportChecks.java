@@ -7,18 +7,18 @@ import java.util.UUID;
 
 final class VclImportChecks {
 
-    private static final Map<String, VclType.Kind> PARSERS = Map.of(
-        "parse_int64",
+    private static final Map<VclImportConversionMethod, VclType.Kind> PARSERS = Map.of(
+        VclImportConversionMethod.PARSE_INT64,
         VclType.Kind.INT64,
-        "parse_decimal",
+        VclImportConversionMethod.PARSE_DECIMAL,
         VclType.Kind.DECIMAL,
-        "parse_boolean",
+        VclImportConversionMethod.PARSE_BOOLEAN,
         VclType.Kind.BOOLEAN,
-        "parse_date",
+        VclImportConversionMethod.PARSE_DATE,
         VclType.Kind.DATE,
-        "parse_instant",
+        VclImportConversionMethod.PARSE_INSTANT,
         VclType.Kind.INSTANT,
-        "parse_duration",
+        VclImportConversionMethod.PARSE_DURATION,
         VclType.Kind.DURATION
     );
     private final VclUnits units;
@@ -29,7 +29,7 @@ final class VclImportChecks {
         this.owner = owner;
     }
 
-    void check(JsonNode spec) {
+    void check(JsonNode spec, VclImportMode mode, VclImportFormat format) {
         var dataset = owner.dataset(spec.path("target"), "/spec/target");
         var fields = owner.fields(dataset.path("fields"), "/spec/target");
         owner.precondition(dataset, spec.path("targetPrecondition"));
@@ -42,15 +42,15 @@ final class VclImportChecks {
             "/spec/keyFields"
         );
         for (var key : keys) VclExpressionTypes.field(fields, key, "/spec/keyFields");
-        if (Set.of("ATOMIC_INSERT", "ATOMIC_UPSERT").contains(spec.path("mode").asText())) {
+        if (mode.isAtomic()) {
             VclException.require(
-                spec.at("/limits/maxRows").asLong() <= 500,
+                spec.at("/limits/maxRows").asLong() <= VclImportProfile.MAX_ATOMIC_ROWS,
                 "ATOMIC_ROW_LIMIT",
                 "/spec/limits/maxRows"
             );
         }
         for (var column : spec.path("columns")) {
-            if (spec.at("/format/kind").asText().equals("CSV")) VclException.require(
+            if (format == VclImportFormat.CSV) VclException.require(
                 column.path("sourceType").asText().equals("TEXT"),
                 "SOURCE_TYPE_MISMATCH",
                 "/spec/columns"
@@ -107,22 +107,28 @@ final class VclImportChecks {
             current = conversion(current, conversion, path);
         target.compatible(current, path);
         VclException.require(
-            !column.path("emptyValue").asText().equals("AS_NULL") || target.nullable(),
+            VclImportEmptyValue.parse(column.path("emptyValue").textValue(), path) !=
+                VclImportEmptyValue.AS_NULL ||
+                target.nullable(),
             "NULL_NOT_ALLOWED",
             path
         );
     }
 
     private VclType conversion(VclType input, JsonNode config, String path) {
-        String method = config.path("method").asText();
+        VclImportConversionMethod method = VclImportConversionMethod.parse(
+            config.path("method"),
+            path
+        );
         if (PARSERS.containsKey(method)) {
             VclExpressionTypes.require(input, VclType.Kind.TEXT, path);
-            if (method.equals("parse_boolean")) {
+            if (method == VclImportConversionMethod.PARSE_BOOLEAN) {
                 VclBooleanTokens.parse(config, path);
             }
             if (
-                method.equals("parse_instant") &&
-                "YYYY-MM-DD HH:mm:ss".equals(config.path("format").asText())
+                method == VclImportConversionMethod.PARSE_INSTANT &&
+                VclImportInstantFormat.parse(config.path("format"), path) ==
+                    VclImportInstantFormat.LOCAL_DATE_TIME
             ) {
                 try {
                     java.time.ZoneId.of(config.path("timezone").asText());
@@ -130,7 +136,7 @@ final class VclImportChecks {
                     throw new VclException("TIMEZONE_INVALID", path);
                 }
             }
-            if (method.equals("parse_duration")) {
+            if (method == VclImportConversionMethod.PARSE_DURATION) {
                 VclException.require(
                     input.unit().equals("1") ||
                         input.unit().equals(config.path("sourceUnit").asText()),
@@ -139,12 +145,17 @@ final class VclImportChecks {
                 );
                 return new VclType(VclType.Kind.DURATION, input.nullable(), "1", null);
             }
-            if (!Set.of("parse_decimal", "parse_int64").contains(method)) {
+            if (
+                !Set.of(
+                    VclImportConversionMethod.PARSE_DECIMAL,
+                    VclImportConversionMethod.PARSE_INT64
+                ).contains(method)
+            ) {
                 VclException.require(input.unit().equals("1"), "UNIT_MISMATCH", path);
             }
             return new VclType(PARSERS.get(method), input.nullable(), input.unit(), null);
         }
-        if (method.equals("convert_unit")) {
+        if (method == VclImportConversionMethod.CONVERT_UNIT) {
             VclException.require(input.numeric(), "CONVERSION_TYPE_MISMATCH", path);
             String source = config.path("sourceUnit").asText();
             String target = config.path("targetUnit").asText();
@@ -159,7 +170,7 @@ final class VclImportChecks {
             );
             return new VclType(VclType.Kind.DECIMAL, input.nullable(), target, null);
         }
-        if (method.equals("resolve_ref")) {
+        if (method == VclImportConversionMethod.RESOLVE_REF) {
             var dataset = owner.dataset(config.path("target"), path);
             var field = VclExpressionTypes.field(
                 owner.fields(dataset.path("fields"), path),
@@ -181,7 +192,7 @@ final class VclImportChecks {
                 "DATASET:" + config.at("/target/datasetId").asText()
             );
         }
-        VclException.require(method.equals("identity"), "METHOD_UNKNOWN", path);
+        VclException.require(method == VclImportConversionMethod.IDENTITY, "METHOD_UNKNOWN", path);
         return input;
     }
 }

@@ -14,6 +14,9 @@ import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.common.test.LanguageFixtures;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.time.Instant;
@@ -156,7 +159,7 @@ class DashboardReviewHistoryTest {
             1,
             "digest",
             Instant.now().plusSeconds(600),
-            status,
+            ReviewedPlanStatus.valueOf(status),
             null,
             List.of()
         );
@@ -210,7 +213,7 @@ class DashboardReviewHistoryTest {
             1,
             "first",
             Instant.now().plusSeconds(600),
-            "READY",
+            ReviewedPlanStatus.READY,
             null,
             List.of()
         );
@@ -230,12 +233,12 @@ class DashboardReviewHistoryTest {
             1,
             "second",
             Instant.now().plusSeconds(600),
-            "READY",
+            ReviewedPlanStatus.READY,
             null,
             List.of(
                 new AuthorizedPlanningContext.ResourceRef(
                     "current-source",
-                    "source",
+                    PlanningResourceKind.SOURCE,
                     "source-id",
                     Map.of()
                 )
@@ -318,7 +321,7 @@ class DashboardReviewHistoryTest {
             1,
             "second",
             Instant.now().plusSeconds(600),
-            "NEEDS_INPUT",
+            ReviewedPlanStatus.NEEDS_INPUT,
             null,
             parent.refs()
         );
@@ -331,7 +334,7 @@ class DashboardReviewHistoryTest {
             1,
             "second",
             parent.expiresAt(),
-            "SUPERSEDED",
+            ReviewedPlanStatus.SUPERSEDED,
             null,
             parent.refs()
         );
@@ -341,7 +344,7 @@ class DashboardReviewHistoryTest {
             1,
             "first",
             old.expiresAt(),
-            "SUPERSEDED",
+            ReviewedPlanStatus.SUPERSEDED,
             null,
             old.refs()
         );

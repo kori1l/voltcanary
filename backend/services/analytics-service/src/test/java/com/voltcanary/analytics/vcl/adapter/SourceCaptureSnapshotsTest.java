@@ -13,9 +13,13 @@ import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclJournalCoverage;
+import com.voltcanary.vcl.VclJournalState;
+import com.voltcanary.vcl.VclJournalTimeProvenance;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclObservationProfile;
 import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclObservationTruncationReason;
 import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
@@ -89,7 +93,7 @@ class SourceCaptureSnapshotsTest {
         var capture = new VclObservationReadiness(
             pin,
             VclObservationProfile.VERSION,
-            "READY",
+            VclJournalState.READY,
             GENERATION,
             "0",
             "5",
@@ -97,9 +101,9 @@ class SourceCaptureSnapshotsTest {
             true,
             false,
             false,
-            "UNKNOWN",
-            "UNKNOWN",
-            "UNQUALIFIED",
+            VclJournalCoverage.UNKNOWN,
+            VclJournalCoverage.UNKNOWN,
+            VclJournalTimeProvenance.UNQUALIFIED,
             null
         );
         original = JSON.valueToTree(new VclSourceCaptureDescription(source, capture));
@@ -136,7 +140,11 @@ class SourceCaptureSnapshotsTest {
                     .putNull("reason")
                     .put("value", false);
                 var value = (ObjectNode) JSON.valueToTree(
-                    com.voltcanary.vcl.VclObservationPage.of(pageRequest, List.of(row), "PAGE_ROWS")
+                    com.voltcanary.vcl.VclObservationPage.of(
+                        pageRequest,
+                        List.of(row),
+                        VclObservationTruncationReason.PAGE_ROWS
+                    )
                 );
                 if (pageMutation != null) pageMutation.accept(value);
                 if (afterPage != null) afterPage.run();
@@ -292,7 +300,7 @@ class SourceCaptureSnapshotsTest {
                         SCHEMA,
                         source.definitionDigest()
                     ),
-                    "DISABLED"
+                    VclJournalState.DISABLED
                 )
             )
         );

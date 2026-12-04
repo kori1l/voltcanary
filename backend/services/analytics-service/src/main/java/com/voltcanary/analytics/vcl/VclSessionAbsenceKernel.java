@@ -3,6 +3,7 @@ package com.voltcanary.analytics.vcl;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclParser;
@@ -182,8 +183,12 @@ public final class VclSessionAbsenceKernel {
             compiled.accessScopeDigest().equals(metadata.accessScopeDigest()),
             "ACCESS_SCOPE_CHANGED"
         );
-        var absence = node(compiled, absenceId, "absent_within");
-        var witnessNode = node(compiled, absence.inputs().get("witnesses"), "observed_within");
+        var absence = node(compiled, absenceId, VclGraphMethod.ABSENT_WITHIN);
+        var witnessNode = node(
+            compiled,
+            absence.inputs().get("witnesses"),
+            VclGraphMethod.OBSERVED_WITHIN
+        );
         String sessionId = absence.inputs().get("sessions");
         require(
             sessionId != null && sessionId.equals(witnessNode.inputs().get("sessions")),
@@ -195,13 +200,16 @@ public final class VclSessionAbsenceKernel {
             .filter(
                 node ->
                     sessionId.equals(node.id()) &&
-                    List.of("window_session", "zone_session").contains(node.method())
+                    List.of(VclGraphMethod.WINDOW_SESSION, VclGraphMethod.ZONE_SESSION).contains(
+                        node.method()
+                    )
             )
             .findFirst()
             .orElseThrow(() -> new VclException("SESSION_OPERATOR_REQUIRED", ""));
-        var windowSession = "window_session".equals(session.method())
-            ? VclWindowSessionKernel.compile(compiled, sessionId, metadata)
-            : null;
+        var windowSession =
+            session.method() == VclGraphMethod.WINDOW_SESSION
+                ? VclWindowSessionKernel.compile(compiled, sessionId, metadata)
+                : null;
         var config = session.config();
         ZoneReplay zoneReplay = null;
         if (windowSession == null) {
@@ -770,11 +778,15 @@ public final class VclSessionAbsenceKernel {
         return continuous(qualified, maxGap);
     }
 
-    private static VclCompilation.Node node(VclCompilation compiled, String id, String method) {
+    private static VclCompilation.Node node(
+        VclCompilation compiled,
+        String id,
+        VclGraphMethod method
+    ) {
         return compiled
             .graph()
             .stream()
-            .filter(node -> node.id().equals(id) && method.equals(node.method()))
+            .filter(node -> node.id().equals(id) && method == node.method())
             .findFirst()
             .orElseThrow(() -> new VclException("SESSION_GRAPH_UNSUPPORTED", ""));
     }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
 import com.voltcanary.device.workspace.*;
 import java.util.*;
@@ -23,7 +24,13 @@ class WorkspaceResourceAccessTest {
 
     void active() {
         when(membership.require(workspace, user)).thenReturn(
-            new Membership(workspace, user, "MEMBER", 1, List.of(team))
+            new Membership(
+                workspace,
+                user,
+                com.voltcanary.common.security.WorkspaceRole.MEMBER,
+                1,
+                List.of(team)
+            )
         );
         when(repository.version(workspace, account, false)).thenReturn(1L);
         when(repository.activeActor(user)).thenReturn(true);
@@ -36,18 +43,18 @@ class WorkspaceResourceAccessTest {
             UUID.randomUUID(),
             account,
             team,
-            "TEAM",
-            "telemetry.read",
-            "DEVICE",
+            ResourceSubjectKind.TEAM,
+            ResourceAction.TELEMETRY_READ,
+            ResourceScopeKind.DEVICE,
             device
         );
         var write = new ResourceGrantRepository.Grant(
             UUID.randomUUID(),
             account,
             user,
-            "USER",
-            "maintenance.write",
-            "DEVICE",
+            ResourceSubjectKind.USER,
+            ResourceAction.MAINTENANCE_WRITE,
+            ResourceScopeKind.DEVICE,
             device
         );
         when(repository.grants(workspace, account)).thenReturn(List.of(read, write));
@@ -55,19 +62,25 @@ class WorkspaceResourceAccessTest {
             ((List<?>) i.getArgument(1)).isEmpty() ? Set.of() : Set.of(device)
         );
         assertThat(
-            access.resolve(workspace, account, user, "telemetry.read").deviceIds()
+            access.resolve(workspace, account, user, ResourceAction.TELEMETRY_READ).deviceIds()
         ).containsExactly(device);
         assertThat(
-            access.resolve(workspace, account, user, "incident.resolve").deviceIds()
+            access.resolve(workspace, account, user, ResourceAction.INCIDENT_RESOLVE).deviceIds()
         ).isEmpty();
         when(membership.require(workspace, user)).thenReturn(
-            new Membership(workspace, user, "OWNER", 2, List.of())
+            new Membership(
+                workspace,
+                user,
+                com.voltcanary.common.security.WorkspaceRole.OWNER,
+                2,
+                List.of()
+            )
         );
         assertThat(
-            access.resolve(workspace, account, user, "telemetry.read").deviceIds()
+            access.resolve(workspace, account, user, ResourceAction.TELEMETRY_READ).deviceIds()
         ).isEmpty();
         assertThat(
-            access.resolve(workspace, account, user, "maintenance.write").deviceIds()
+            access.resolve(workspace, account, user, ResourceAction.MAINTENANCE_WRITE).deviceIds()
         ).containsExactly(device);
     }
 
@@ -76,15 +89,18 @@ class WorkspaceResourceAccessTest {
         active();
         when(repository.grants(workspace, account)).thenReturn(List.of());
         when(repository.devices(eq(account), anyList())).thenReturn(Set.of(device));
-        String before = access.resolve(workspace, account, user, "telemetry.read").fingerprint();
+        String before = access
+            .resolve(workspace, account, user, ResourceAction.TELEMETRY_READ)
+            .fingerprint();
+        assertThat(before).isEqualTo(workspace + ":1:1:telemetry.read:" + List.of(device));
         when(repository.version(workspace, account, false)).thenReturn(2L);
         when(repository.devices(eq(account), anyList())).thenReturn(Set.of());
-        var after = access.resolve(workspace, account, user, "telemetry.read");
+        var after = access.resolve(workspace, account, user, ResourceAction.TELEMETRY_READ);
         assertThat(after.fingerprint()).isNotEqualTo(before);
         assertThat(after.deviceIds()).isEmpty();
         when(repository.version(workspace, account, false)).thenReturn(null);
         assertThatThrownBy(() ->
-            access.resolve(workspace, account, user, "telemetry.read")
+            access.resolve(workspace, account, user, ResourceAction.TELEMETRY_READ)
         ).isInstanceOf(ResponseStatusException.class);
     }
 
@@ -93,14 +109,14 @@ class WorkspaceResourceAccessTest {
         active();
         when(repository.activeActor(user)).thenReturn(false);
         assertThatThrownBy(() ->
-            access.resolve(workspace, account, user, "telemetry.read")
+            access.resolve(workspace, account, user, ResourceAction.TELEMETRY_READ)
         ).isInstanceOf(ResponseStatusException.class);
         when(repository.activeActor(user)).thenReturn(true);
         when(membership.require(workspace, user)).thenThrow(
             new ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN)
         );
         assertThatThrownBy(() ->
-            access.resolve(workspace, account, user, "telemetry.read")
+            access.resolve(workspace, account, user, ResourceAction.TELEMETRY_READ)
         ).isInstanceOf(ResponseStatusException.class);
         verify(repository, never()).devices(any(), any());
     }

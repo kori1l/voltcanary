@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.port.GrantReviewStore;
 import com.voltcanary.alert.configurable.port.GrantRevocationStore;
 import com.voltcanary.common.test.SignedUserTokens;
@@ -819,7 +820,7 @@ abstract class AutomationGrantsContract extends SignedUserTest {
             assertTrue(entered.await(2, TimeUnit.SECONDS));
             Thread.sleep(1400);
             blocker.commit();
-            assertEquals("EXPIRED", late.get(5, TimeUnit.SECONDS).status());
+            assertEquals(AutomationGrantStatus.EXPIRED, late.get(5, TimeUnit.SECONDS).status());
         }
     }
 

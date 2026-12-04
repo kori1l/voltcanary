@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardCatalogLimits;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardRecords.Cursor;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
@@ -11,6 +12,8 @@ import com.voltcanary.dashboard.domain.DashboardRecords.Draft;
 import com.voltcanary.dashboard.domain.DashboardRecords.Idempotency;
 import com.voltcanary.dashboard.domain.DashboardRecords.Preferences;
 import com.voltcanary.dashboard.domain.DashboardRecords.Revision;
+import com.voltcanary.dashboard.domain.DashboardStatus;
+import com.voltcanary.dashboard.domain.DashboardStatusFilter;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -28,6 +31,9 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class JdbcDashboardStorage implements DashboardStorage {
 
+    private static final int UNPUBLISHED_REVISION = 0;
+    private static final long OWNER_LOCK_HASH_SEED = 0L;
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
@@ -35,9 +41,10 @@ public class JdbcDashboardStorage implements DashboardStorage {
     public void lockActor(DashboardActor actor) {
         // A user-wide transaction lock also enforces quota across account changes.
         jdbc.query(
-            "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+            "SELECT pg_advisory_xact_lock(hashtextextended(?, ?))",
             (row, index) -> true,
-            actor.userId().toString()
+            actor.userId().toString(),
+            OWNER_LOCK_HASH_SEED
         );
     }
 
@@ -48,15 +55,16 @@ public class JdbcDashboardStorage implements DashboardStorage {
             (row, index) -> row.getInt("active_limit"),
             actor.userId()
         );
-        return limits.isEmpty() ? 10 : limits.getFirst();
+        return limits.isEmpty() ? DashboardCatalogLimits.DEFAULT_ACTIVE_QUOTA : limits.getFirst();
     }
 
     @Override
     public long activeCount(DashboardActor actor) {
         Long count = jdbc.queryForObject(
-            "SELECT count(*) FROM dashboards WHERE owner_user_id=? AND status='ACTIVE'",
+            "SELECT count(*) FROM dashboards WHERE owner_user_id=? AND status=?",
             Long.class,
-            actor.userId()
+            actor.userId(),
+            DashboardStatus.ACTIVE.name()
         );
         return count == null ? 0 : count;
     }
@@ -121,13 +129,14 @@ public class JdbcDashboardStorage implements DashboardStorage {
         if (!found.isEmpty()) return found.getFirst();
         Dashboard dashboard = findAny(id).orElseThrow();
         if (
-            dashboard.publishedRevision() == 0 && !author.equals(dashboard.ownerUserId())
+            dashboard.publishedRevision() == UNPUBLISHED_REVISION &&
+            !author.equals(dashboard.ownerUserId())
         ) throw new com.voltcanary.dashboard.domain.DashboardFailure(
             "CONFLICT",
             "Initial publication is required before another author's draft"
         );
         DashboardDefinition definition =
-            dashboard.publishedRevision() > 0
+            dashboard.publishedRevision() > UNPUBLISHED_REVISION
                 ? revision(id, dashboard.publishedRevision()).orElseThrow().definition()
                 : draft(id).definition();
         Draft created = new Draft(
@@ -143,13 +152,18 @@ public class JdbcDashboardStorage implements DashboardStorage {
     }
 
     @Override
-    public List<Dashboard> list(DashboardActor actor, String status, Cursor cursor, int limit) {
+    public List<Dashboard> list(
+        DashboardActor actor,
+        DashboardStatusFilter status,
+        Cursor cursor,
+        int limit
+    ) {
         String sql =
             "SELECT * FROM dashboards WHERE owner_user_id=? AND account_id=? AND deleted_at IS NULL";
         List<Object> args = new ArrayList<>(List.of(actor.userId(), actor.accountId()));
-        if (!"ALL".equals(status)) {
+        if (status.status().isPresent()) {
             sql += " AND status=?";
-            args.add(status);
+            args.add(status.status().orElseThrow().name());
         }
         if (cursor != null) {
             sql += " AND (created_at,id)>(?,?)";
@@ -173,7 +187,7 @@ public class JdbcDashboardStorage implements DashboardStorage {
             dashboard.accountId(),
             dashboard.name(),
             dashboard.description(),
-            dashboard.status(),
+            dashboard.status().name(),
             dashboard.publishedRevision(),
             dashboard.schemaVersion(),
             Timestamp.from(dashboard.createdAt()),
@@ -190,7 +204,7 @@ public class JdbcDashboardStorage implements DashboardStorage {
             """,
             dashboard.name(),
             dashboard.description(),
-            dashboard.status(),
+            dashboard.status().name(),
             dashboard.publishedRevision(),
             dashboard.schemaVersion(),
             Timestamp.from(dashboard.updatedAt()),
@@ -203,9 +217,10 @@ public class JdbcDashboardStorage implements DashboardStorage {
     @Override
     public void markDeleted(UUID id, Instant at) {
         jdbc.update(
-            "UPDATE dashboards SET deleted_at=?,updated_at=?,status='ARCHIVED' WHERE id=? AND deleted_at IS NULL",
+            "UPDATE dashboards SET deleted_at=?,updated_at=?,status=? WHERE id=? AND deleted_at IS NULL",
             Timestamp.from(at),
             Timestamp.from(at),
+            DashboardStatus.ARCHIVED.name(),
             id
         );
     }
@@ -438,7 +453,7 @@ public class JdbcDashboardStorage implements DashboardStorage {
             row.getObject("account_id", UUID.class),
             row.getString("name"),
             row.getString("description"),
-            row.getString("status"),
+            DashboardStatus.valueOf(row.getString("status")),
             row.getInt("published_revision"),
             row.getInt("schema_version"),
             instant(row, "created_at"),

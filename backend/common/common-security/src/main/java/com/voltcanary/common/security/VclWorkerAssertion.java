@@ -15,26 +15,70 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-/** Short-lived machine assertion for one exact read. It is never a user access token or owner grant. */
+/** Short-lived machine assertion for one exact scoped request. It is never a user access token or owner grant. */
 public final class VclWorkerAssertion {
+
+    private static final String CLAIM_ISS = "iss";
+    private static final String CLAIM_AUD = "aud";
+    private static final String CLAIM_JTI = "jti";
+    private static final String CLAIM_TYP = "typ";
+    private static final String CLAIM_IAT = "iat";
+    private static final String CLAIM_EXP = "exp";
+    private static final String CLAIM_ACTOR = "actor";
+    private static final String CLAIM_ACCOUNT = "account";
+    private static final String CLAIM_RULE = "rule";
+    private static final String CLAIM_EPOCH = "epoch";
+    private static final String CLAIM_GRANT = "grant";
+    private static final String CLAIM_TARGET = "target";
+    private static final String CLAIM_OPERATION = "operation";
+    private static final String CLAIM_REQUEST_DIGEST = "requestDigest";
+
+    public static final String HEADER = "X-VCL-Worker-Assertion";
+    public static final int DEFAULT_LIFETIME_SECONDS = 20;
+    private static final int MIN_LIFETIME_SECONDS = 1;
+    private static final int MAX_LIFETIME_SECONDS = 30;
+    private static final int MIN_KEY_BYTES = 32;
+    private static final int MAX_KEY_BYTES = 128;
+    private static final int MAX_KEY_ID_CHARACTERS = 32;
+    private static final int MIN_AUDIENCE_CHARACTERS = 3;
+    private static final int MAX_AUDIENCE_CHARACTERS = 64;
+    public static final int MAX_SERIALIZED_CHARACTERS = 4096;
+    private static final int MAX_RESOURCE_CHARACTERS = 512;
+    private static final int MAX_BODY_BYTES = 262_144;
+    private static final int SHA256_HEX_CHARACTERS = 64;
+    private static final String WORKER_RESOURCE_PREFIX = "/internal/vcl/";
+    private static final String DIGEST_ALGORITHM = "SHA-256";
+    private static final java.util.regex.Pattern KEY_ID = java.util.regex.Pattern.compile(
+        "[A-Za-z0-9_-]{1," + MAX_KEY_ID_CHARACTERS + "}"
+    );
+    private static final java.util.regex.Pattern AUDIENCE = java.util.regex.Pattern.compile(
+        "[a-z][a-z0-9-]{" +
+            (MIN_AUDIENCE_CHARACTERS - 1) +
+            "," +
+            (MAX_AUDIENCE_CHARACTERS - 1) +
+            "}"
+    );
+    private static final java.util.regex.Pattern REQUEST_DIGEST = java.util.regex.Pattern.compile(
+        "[0-9a-f]{" + SHA256_HEX_CHARACTERS + "}"
+    );
 
     public static final String TYPE = "vcl-worker-read-1";
     private static final String ISSUER = "voltcanary-analytics-worker";
     private static final Set<String> FIELDS = Set.of(
-        "iss",
-        "aud",
-        "jti",
-        "typ",
-        "iat",
-        "exp",
-        "actor",
-        "account",
-        "rule",
-        "epoch",
-        "grant",
-        "target",
-        "operation",
-        "requestDigest"
+        CLAIM_ISS,
+        CLAIM_AUD,
+        CLAIM_JTI,
+        CLAIM_TYP,
+        CLAIM_IAT,
+        CLAIM_EXP,
+        CLAIM_ACTOR,
+        CLAIM_ACCOUNT,
+        CLAIM_RULE,
+        CLAIM_EPOCH,
+        CLAIM_GRANT,
+        CLAIM_TARGET,
+        CLAIM_OPERATION,
+        CLAIM_REQUEST_DIGEST
     );
 
     public record Scope(
@@ -44,7 +88,7 @@ public final class VclWorkerAssertion {
         UUID epoch,
         UUID grant,
         UUID target,
-        String operation,
+        VclWorkerOperation operation,
         String requestDigest
     ) {
         public Scope {
@@ -56,9 +100,8 @@ public final class VclWorkerAssertion {
             Objects.requireNonNull(target);
             if (
                 operation == null ||
-                !operation.matches("[A-Z_]{3,48}") ||
                 requestDigest == null ||
-                !requestDigest.matches("[0-9a-f]{64}")
+                !REQUEST_DIGEST.matcher(requestDigest).matches()
             ) {
                 throw new IllegalArgumentException("Invalid worker scope");
             }
@@ -73,12 +116,12 @@ public final class VclWorkerAssertion {
     public VclWorkerAssertion(byte[] key, String keyId, String audience, Clock clock) {
         if (
             key == null ||
-            key.length < 32 ||
-            key.length > 128 ||
+            key.length < MIN_KEY_BYTES ||
+            key.length > MAX_KEY_BYTES ||
             keyId == null ||
-            !keyId.matches("[A-Za-z0-9_-]{1,32}") ||
+            !KEY_ID.matcher(keyId).matches() ||
             audience == null ||
-            !audience.matches("[a-z][a-z0-9-]{2,63}")
+            !AUDIENCE.matcher(audience).matches()
         ) {
             throw new IllegalArgumentException("Worker signing key unavailable");
         }
@@ -90,25 +133,25 @@ public final class VclWorkerAssertion {
 
     public String sign(Scope scope, int seconds) {
         Objects.requireNonNull(scope);
-        if (seconds < 1 || seconds > 30) throw new IllegalArgumentException(
-            "Invalid worker assertion lifetime"
-        );
+        if (
+            seconds < MIN_LIFETIME_SECONDS || seconds > MAX_LIFETIME_SECONDS
+        ) throw new IllegalArgumentException("Invalid worker assertion lifetime");
         Instant now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         var claims = new JWTClaimsSet.Builder()
             .issuer(ISSUER)
             .audience(audience)
             .jwtID(UUID.randomUUID().toString())
-            .claim("typ", TYPE)
+            .claim(CLAIM_TYP, TYPE)
             .issueTime(Date.from(now))
             .expirationTime(Date.from(now.plusSeconds(seconds)))
-            .claim("actor", scope.actor().toString())
-            .claim("account", scope.account().toString())
-            .claim("rule", scope.rule().toString())
-            .claim("epoch", scope.epoch().toString())
-            .claim("grant", scope.grant().toString())
-            .claim("target", scope.target().toString())
-            .claim("operation", scope.operation())
-            .claim("requestDigest", scope.requestDigest())
+            .claim(CLAIM_ACTOR, scope.actor().toString())
+            .claim(CLAIM_ACCOUNT, scope.account().toString())
+            .claim(CLAIM_RULE, scope.rule().toString())
+            .claim(CLAIM_EPOCH, scope.epoch().toString())
+            .claim(CLAIM_GRANT, scope.grant().toString())
+            .claim(CLAIM_TARGET, scope.target().toString())
+            .claim(CLAIM_OPERATION, scope.operation().name())
+            .claim(CLAIM_REQUEST_DIGEST, scope.requestDigest())
             .build();
         try {
             var token = new SignedJWT(
@@ -122,10 +165,15 @@ public final class VclWorkerAssertion {
         }
     }
 
-    public Scope verify(String serialized, String operation, UUID target, String requestDigest) {
+    public Scope verify(
+        String serialized,
+        VclWorkerOperation operation,
+        UUID target,
+        String requestDigest
+    ) {
         try {
             if (
-                serialized == null || serialized.length() > 4096
+                serialized == null || serialized.length() > MAX_SERIALIZED_CHARACTERS
             ) throw new IllegalArgumentException();
             var token = SignedJWT.parse(serialized);
             if (
@@ -139,7 +187,7 @@ public final class VclWorkerAssertion {
                 !FIELDS.equals(claims.getClaims().keySet()) ||
                 !ISSUER.equals(claims.getIssuer()) ||
                 !java.util.List.of(audience).equals(claims.getAudience()) ||
-                !TYPE.equals(claims.getStringClaim("typ")) ||
+                !TYPE.equals(claims.getStringClaim(CLAIM_TYP)) ||
                 claims.getIssueTime() == null ||
                 claims.getExpirationTime() == null ||
                 now.isBefore(claims.getIssueTime().toInstant()) ||
@@ -147,23 +195,23 @@ public final class VclWorkerAssertion {
                 claims
                     .getExpirationTime()
                     .toInstant()
-                    .isAfter(claims.getIssueTime().toInstant().plusSeconds(30))
+                    .isAfter(claims.getIssueTime().toInstant().plusSeconds(MAX_LIFETIME_SECONDS))
             ) {
                 throw new IllegalArgumentException();
             }
             UUID.fromString(claims.getJWTID());
             var scope = new Scope(
-                uuid(claims, "actor"),
-                uuid(claims, "account"),
-                uuid(claims, "rule"),
-                uuid(claims, "epoch"),
-                uuid(claims, "grant"),
-                uuid(claims, "target"),
-                claims.getStringClaim("operation"),
-                claims.getStringClaim("requestDigest")
+                uuid(claims, CLAIM_ACTOR),
+                uuid(claims, CLAIM_ACCOUNT),
+                uuid(claims, CLAIM_RULE),
+                uuid(claims, CLAIM_EPOCH),
+                uuid(claims, CLAIM_GRANT),
+                uuid(claims, CLAIM_TARGET),
+                VclWorkerOperation.fromWire(claims.getStringClaim(CLAIM_OPERATION)),
+                claims.getStringClaim(CLAIM_REQUEST_DIGEST)
             );
             if (
-                !scope.operation().equals(operation) ||
+                scope.operation() != operation ||
                 !scope.target().equals(target) ||
                 !scope.requestDigest().equals(requestDigest)
             ) throw new IllegalArgumentException();
@@ -173,30 +221,33 @@ public final class VclWorkerAssertion {
         }
     }
 
-    public static String requestDigest(String method, String resource, byte[] body) {
+    public static String requestDigest(
+        VclWorkerRequestMethod method,
+        String resource,
+        byte[] body
+    ) {
         if (
             method == null ||
-            !method.matches("GET|POST") ||
             resource == null ||
-            !resource.startsWith("/internal/vcl/") ||
-            resource.length() > 512 ||
+            !resource.startsWith(WORKER_RESOURCE_PREFIX) ||
+            resource.length() > MAX_RESOURCE_CHARACTERS ||
             resource.indexOf('\n') >= 0 ||
             body == null ||
-            body.length > 262_144
+            body.length > MAX_BODY_BYTES
         ) {
             throw new IllegalArgumentException("Invalid worker request");
         }
         try {
-            var bytes = MessageDigest.getInstance("SHA-256").digest(body);
+            var bytes = MessageDigest.getInstance(DIGEST_ALGORITHM).digest(body);
             var framing = (
-                method +
+                method.name() +
                 "\n" +
                 resource +
                 "\n" +
                 java.util.HexFormat.of().formatHex(bytes)
             ).getBytes(StandardCharsets.UTF_8);
             return java.util.HexFormat.of().formatHex(
-                MessageDigest.getInstance("SHA-256").digest(framing)
+                MessageDigest.getInstance(DIGEST_ALGORITHM).digest(framing)
             );
         } catch (java.security.NoSuchAlgorithmException failure) {
             throw new IllegalStateException(failure);

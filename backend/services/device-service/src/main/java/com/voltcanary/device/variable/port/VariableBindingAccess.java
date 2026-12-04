@@ -1,5 +1,6 @@
 package com.voltcanary.device.variable.port;
 
+import com.voltcanary.device.domain.DataSourceType;
 import com.voltcanary.device.variable.domain.VariableBinding;
 import java.util.List;
 import java.util.UUID;
@@ -11,7 +12,7 @@ public interface VariableBindingAccess {
         UUID sourceId,
         String externalId,
         String deviceType,
-        String sourceType,
+        DataSourceType sourceType,
         String mappingJson,
         boolean active
     ) {}

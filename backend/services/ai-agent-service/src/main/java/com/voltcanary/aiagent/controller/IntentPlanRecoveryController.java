@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.controller;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Focus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PendingQuestion;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlanState;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.security.JwtIdentityService;
@@ -21,11 +22,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class IntentPlanRecoveryController {
 
+    private static final long INITIAL_CURSOR = 0L;
+
+    private static final int DEFAULT_RECOVERY_PAGE_SIZE = 50;
+
     public record Recovery(
         UUID planId,
         UUID conversationId,
         long revision,
-        String status,
+        PlanStatus status,
         PlanState plan,
         PendingQuestion pendingQuestion,
         Focus focus
@@ -51,10 +56,10 @@ public class IntentPlanRecoveryController {
         @PathVariable("id") UUID id
     ) {
         var state = store.read(scope(authorization), id);
-        String status = state.expiresAt().isAfter(java.time.Instant.now())
+        PlanStatus status = state.expiresAt().isAfter(java.time.Instant.now())
             ? state.status()
-            : "EXPIRED";
-        if (status.equals("EXPIRED")) state = state.revise(
+            : PlanStatus.EXPIRED;
+        if (status == PlanStatus.EXPIRED) state = state.revise(
             state.revision(),
             status,
             state.steps(),
@@ -81,8 +86,8 @@ public class IntentPlanRecoveryController {
     public List<IntentPlans.ResourceEvent> resources(
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @PathVariable("id") UUID id,
-        @RequestParam(value = "after", defaultValue = "0") long after,
-        @RequestParam(value = "limit", defaultValue = "50") int limit
+        @RequestParam(value = "after", defaultValue = "" + INITIAL_CURSOR) long after,
+        @RequestParam(value = "limit", defaultValue = "" + DEFAULT_RECOVERY_PAGE_SIZE) int limit
     ) {
         return store.resources(scope(authorization), id, after, limit);
     }

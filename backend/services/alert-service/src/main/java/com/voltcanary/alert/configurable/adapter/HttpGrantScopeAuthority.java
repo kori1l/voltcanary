@@ -121,7 +121,7 @@ public class HttpGrantScopeAuthority implements GrantScopeAuthority {
             }
             return pins;
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         } catch (VclException failure) {
             throw failure;
         } catch (IllegalArgumentException | ClassCastException failure) {

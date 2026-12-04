@@ -137,6 +137,21 @@ runtime filters change, while dashboard restrictions and current resource rights
 still apply. UNBOUND remains empty. Names and values from denied bindings are
 purged. ADMIN/SUPPORT cannot expand personal scope.
 
+Dashboard and device-owner scopes share the `ALL`, `DYNAMIC`, `FIXED`, `UNBOUND`
+vocabulary; time modes remain independent. Numeric/boolean scope modes and
+unknown or foreign values such as `RELATIVE` are rejected during JSON decoding.
+An absent dashboard binding resolves to `ALL`; a present scope with missing/null
+mode resolves to `DYNAMIC`. The device-owner request independently defaults a
+missing/null mode to `ALL`. `FIXED` still requires device or location IDs, and
+`UNBOUND` stays empty even if IDs are supplied.
+
+Scope admission allows at most500 device IDs,500 location IDs,50 device types,
+and50 location tags; metadata keys are bounded to100 characters. Device decision
+size remains an authorization policy. Widget manifests expose the same typed
+scope vocabulary. The console validates manifest modes, saved/draft definition
+scopes and DOM selections, preserves nullable defaults and independent time
+modes, and renders scope labels through EN/RU resources.
+
 Query fields are metric, unit, reducer, time, compare, rows, offset,
 freshnessPolicy, cadenceSeconds, incidentMode, series[{deviceId,metric}] and
 columns. Unsupported fields or reducers/units fail that panel. Registered metric

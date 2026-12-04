@@ -8,15 +8,24 @@ import {
 } from "../simulation/simulationApi";
 import { createDemoDevice, createDeviceWithSource, DeviceSetupProgress } from "./createDeviceFlow";
 import { inspectImportCsv } from "./CsvImportPreview";
-vi.mock("./devicesApi", () => ({
-  createDevice: vi.fn(),
-  createDataSource: vi.fn(),
-  createDataSourceToken: vi.fn(),
+
+vi.mock("./devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("./devicesApi")>("./devicesApi")),
+  ...{
+    createDevice: vi.fn(),
+    createDataSource: vi.fn(),
+    createDataSourceToken: vi.fn(),
+  },
 }));
-vi.mock("../simulation/simulationApi", () => ({
-  getSimulationTemplate: vi.fn(),
-  saveSimulationConfig: vi.fn(),
-  startSimulation: vi.fn(),
+vi.mock("../simulation/simulationApi", async () => ({
+  ...(await vi.importActual<typeof import("../simulation/simulationApi")>(
+    "../simulation/simulationApi",
+  )),
+  ...{
+    getSimulationTemplate: vi.fn(),
+    saveSimulationConfig: vi.fn(),
+    startSimulation: vi.fn(),
+  },
 }));
 const request = { name: "Fridge", type: "FRIDGE", locationId: "room" };
 beforeEach(() => {

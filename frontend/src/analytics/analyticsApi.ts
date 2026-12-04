@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { apiRequest } from "../api/client";
 
 export interface BaselineResponse {
@@ -92,15 +93,36 @@ export interface RecalculateResponse {
   recommendationCount: number;
 }
 
+export const AnalyticsJobStatus = {
+  PENDING: "PENDING",
+  RUNNING: "RUNNING",
+  COMPLETED: "COMPLETED",
+  SKIPPED: "SKIPPED",
+  FAILED: "FAILED",
+  CANCELLED: "CANCELLED",
+} as const;
+export type AnalyticsJobStatus = (typeof AnalyticsJobStatus)[keyof typeof AnalyticsJobStatus];
+export const AnalyticsJobType = { RECALCULATION: "RECALCULATION" } as const;
+export type AnalyticsJobType = (typeof AnalyticsJobType)[keyof typeof AnalyticsJobType];
+
 export interface AnalyticsJobResponse {
   id: string;
   deviceId: string;
-  jobType: string;
-  status: string;
+  jobType: AnalyticsJobType;
+  status: AnalyticsJobStatus;
   createdAt: string;
   startedAt: string | null;
   completedAt: string | null;
   errorMessage: string | null;
+}
+
+const analyticsJobStateSchema = z.object({
+  status: z.enum(AnalyticsJobStatus),
+  jobType: z.enum(AnalyticsJobType),
+});
+
+function parseAnalyticsJob(job: AnalyticsJobResponse): AnalyticsJobResponse {
+  return { ...job, ...analyticsJobStateSchema.parse(job) };
 }
 
 export function recalculateAnalytics(deviceId: string) {
@@ -110,11 +132,15 @@ export function recalculateAnalytics(deviceId: string) {
 }
 
 export function getAnalyticsJobs(deviceId: string) {
-  return apiRequest<AnalyticsJobResponse[]>(`/analytics/devices/${deviceId}/jobs`);
+  return apiRequest<AnalyticsJobResponse[]>(`/analytics/devices/${deviceId}/jobs`).then((jobs) =>
+    jobs.map(parseAnalyticsJob),
+  );
 }
 
 export function getAnalyticsJob(deviceId: string, jobId: string) {
-  return apiRequest<AnalyticsJobResponse>(`/analytics/devices/${deviceId}/jobs/${jobId}`);
+  return apiRequest<AnalyticsJobResponse>(`/analytics/devices/${deviceId}/jobs/${jobId}`).then(
+    parseAnalyticsJob,
+  );
 }
 
 export function getDeviceBaseline(deviceId: string) {

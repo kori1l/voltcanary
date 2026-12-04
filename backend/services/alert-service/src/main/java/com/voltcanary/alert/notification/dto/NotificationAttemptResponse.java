@@ -1,5 +1,7 @@
 package com.voltcanary.alert.notification.dto;
 
+import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
+import com.voltcanary.alert.notification.domain.NotificationEventType;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -9,8 +11,8 @@ public record NotificationAttemptResponse(
     UUID channelId,
     UUID accountId,
     String channelType,
-    String deliveryEventType,
-    String status,
+    NotificationEventType deliveryEventType,
+    NotificationAttemptStatus status,
     int retryCount,
     int maxAttempts,
     Instant nextAttemptAt,

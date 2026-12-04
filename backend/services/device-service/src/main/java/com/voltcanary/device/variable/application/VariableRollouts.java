@@ -2,6 +2,9 @@ package com.voltcanary.device.variable.application;
 
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
+import com.voltcanary.device.variable.domain.VariablePolicy;
+import com.voltcanary.device.variable.domain.VariableRevisionState;
+import com.voltcanary.device.variable.domain.VariableRolloutStatus;
 import com.voltcanary.device.variable.port.VariableBindingAccess;
 import com.voltcanary.device.variable.port.VariableRolloutStore;
 import com.voltcanary.device.variable.port.VariableStore;
@@ -25,7 +28,7 @@ public class VariableRollouts {
         boolean enabled
     ) {}
 
-    public record Result(UUID id, UUID sourceId, String status, String diagnostic) {}
+    public record Result(UUID id, UUID sourceId, VariableRolloutStatus status, String diagnostic) {}
 
     private final VariableStore variables;
     private final AccountService accounts;
@@ -67,7 +70,7 @@ public class VariableRollouts {
             if (
                 request.targets() == null ||
                 request.targets().isEmpty() ||
-                request.targets().size() > 50 ||
+                request.targets().size() > VariablePolicy.MAX_ROLLOUT_TARGETS ||
                 request.targets().stream().distinct().count() != request.targets().size()
             ) {
                 throw new IllegalArgumentException(
@@ -76,7 +79,7 @@ public class VariableRollouts {
             }
             var revision = variables.revision(variable, request.revision());
             if (
-                !"PUBLISHED".equals(revision.state()) ||
+                revision.state() != VariableRevisionState.PUBLISHED ||
                 request.inputPaths() == null ||
                 !revision.contract().inputs().keySet().equals(request.inputPaths().keySet())
             ) {
@@ -102,7 +105,7 @@ public class VariableRollouts {
                         .filter(binding -> binding.variableId().equals(variable))
                         .mapToInt(binding -> binding.version())
                         .findFirst()
-                        .orElse(0);
+                        .orElse(VariablePolicy.UNBOUND_BINDING_VERSION);
                     store.insert(
                         new VariableRolloutStore.Intent(
                             id,
@@ -113,12 +116,12 @@ public class VariableRollouts {
                             expected,
                             request.inputPaths(),
                             request.enabled(),
-                            "PENDING",
+                            VariableRolloutStatus.PENDING,
                             null
                         ),
                         user.id()
                     );
-                    return new Result(id, target.sourceId(), "PENDING", null);
+                    return new Result(id, target.sourceId(), VariableRolloutStatus.PENDING, null);
                 })
                 .toList();
         });
@@ -132,8 +135,13 @@ public class VariableRollouts {
         UUID device = target.deviceId();
         try {
             return transactions.execute(status -> {
-                String state = store.lockStatus(targetId);
-                if ("APPLIED".equals(state)) return new Result(targetId, source, state, null);
+                VariableRolloutStatus state = store.lockStatus(targetId);
+                if (state == VariableRolloutStatus.APPLIED) return new Result(
+                    targetId,
+                    source,
+                    state,
+                    null
+                );
                 int version = target.expectedVersion();
                 bindings.save(
                     user,
@@ -147,20 +155,26 @@ public class VariableRollouts {
                         target.enabled()
                     )
                 );
-                store.update(targetId, "APPLIED", null);
-                return new Result(targetId, source, "APPLIED", null);
+                store.update(targetId, VariableRolloutStatus.APPLIED, null);
+                return new Result(targetId, source, VariableRolloutStatus.APPLIED, null);
             });
         } catch (IllegalArgumentException | ResponseStatusException failure) {
             String diagnostic = failure.getMessage();
             diagnostic =
                 diagnostic == null
                     ? "Binding rejected"
-                    : diagnostic.substring(0, Math.min(200, diagnostic.length()));
+                    : diagnostic.substring(
+                          0,
+                          Math.min(
+                              VariablePolicy.MAX_ROLLOUT_DIAGNOSTIC_CHARACTERS,
+                              diagnostic.length()
+                          )
+                      );
             String savedDiagnostic = diagnostic;
             transactions.executeWithoutResult(status ->
-                store.update(targetId, "FAILED", savedDiagnostic)
+                store.update(targetId, VariableRolloutStatus.FAILED, savedDiagnostic)
             );
-            return new Result(targetId, source, "FAILED", diagnostic);
+            return new Result(targetId, source, VariableRolloutStatus.FAILED, diagnostic);
         }
     }
 

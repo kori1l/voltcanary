@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.domain.EvidencePolicy;
 import com.voltcanary.alert.configurable.port.EvidencePolicyStore;
 import com.voltcanary.alert.configurable.port.RuleAccountAuthority;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.time.Instant;
@@ -46,7 +48,7 @@ class WorkerEvidencePolicyReviewsTest {
             UUID.randomUUID(),
             grantId,
             policyId,
-            "EVIDENCE_POLICY",
+            VclWorkerOperation.EVIDENCE_POLICY,
             "b".repeat(64)
         );
         var accounts = mock(RuleAccountAuthority.class);
@@ -64,7 +66,7 @@ class WorkerEvidencePolicyReviewsTest {
                 rule,
                 "source-native-fields-grant-1",
                 "3",
-                "ACTIVE",
+                AutomationGrantStatus.ACTIVE,
                 policy.expiresAt(),
                 policy.grantDefinitionDigest(),
                 new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode(),

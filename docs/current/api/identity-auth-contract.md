@@ -5,8 +5,21 @@ This contract describes the current identity-service and API Gateway auth surfac
 ## Roles
 
 - `USER`: regular application user.
-- `SUPPORT`: support/operator user. Route-level use is reserved for later service-specific checks.
+- `SUPPORT`: support/operator user. Alert support reads allow this role; ML writes do not.
 - `ADMIN`: identity administrator. Required for `/auth/admin/**`.
+
+The authoritative platform role enum is `common-security.UserRole`: `USER`,
+`ADMIN`, `SUPPORT`. Identity persistence, user responses, verified JWT claims and
+human principals retain that type. JWT role claims must be textual names from
+this vocabulary. Unknown roles, workspace `OWNER`, legacy `VIEWER`, worker role
+markers, numeric claims and boolean claims are rejected by token validation.
+Admin role-update JSON also rejects non-textual and unsupported values.
+
+Gateway authorization consumes the verified typed claims placed by its JWT
+filter. Forwarded user-role headers are a transport projection, and an unverified
+admin header grants no access. Workspace membership roles remain independent.
+Device worker actors use `DeviceActorRole.VCL_WORKER` with authority from their
+verified worker assertion; that marker cannot be converted to a human JWT role.
 
 Resource ownership checks remain the responsibility of downstream services.
 The gateway and user-facing services each authenticate the bearer access token.

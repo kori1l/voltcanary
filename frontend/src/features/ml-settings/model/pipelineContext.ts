@@ -1,3 +1,11 @@
+import { isOneOf } from "../../../shared/valueMembership";
+import { MlDatasetStatus } from "../../../analytics/mlModuleApi";
+import { MlTrainingRunStatus } from "../../../analytics/mlModuleApi";
+import { MlModelStatus } from "../../../analytics/mlModuleApi";
+import { MlDeploymentMode } from "../../../analytics/mlModuleApi";
+import { MlDeploymentScope } from "../../../analytics/mlModuleApi";
+import { MlModelFamily } from "../../../analytics/mlModuleApi";
+import { MlLabelType } from "../../../analytics/mlModuleApi";
 import { t } from "../../../i18n";
 import type { PredictionResponse } from "../../../analytics/analyticsApi";
 import type {
@@ -30,7 +38,7 @@ export const initialPipelineContext = (): PipelineContext => ({
   deviceId: null,
   deviceType: null,
   datasetVersionId: "",
-  family: "ANOMALY_DETECTION",
+  family: MlModelFamily.ANOMALY_DETECTION,
   horizonDays: null,
   snapshotId: "",
   runId: "",
@@ -65,7 +73,7 @@ export function selectedPipelineSteps(
   const run = evidence.runs.find((item) => item.id === context.runId);
   const model = evidence.models.find((item) => item.id === context.modelId);
   const policy = evidence.policies.find((item) => item.id === context.policyId);
-  const failure = context.family === "FAILURE_PREDICTION";
+  const failure = context.family === MlModelFamily.FAILURE_PREDICTION;
   const accountMatches = (accountId: string | null | undefined) =>
     Boolean(context.accountId && accountId === context.accountId);
   const horizonValid = !failure || Boolean(context.horizonDays && context.horizonDays > 0);
@@ -87,7 +95,7 @@ export function selectedPipelineSteps(
   const snapshotCompatible = Boolean(
     snapshot &&
     datasetCompatible &&
-    dataset?.status === "READY" &&
+    dataset?.status === MlDatasetStatus.READY &&
     snapshot.datasetVersionId === context.datasetVersionId &&
     accountMatches(snapshot.accountId) &&
     snapshot.modelFamily === context.family &&
@@ -121,18 +129,19 @@ export function selectedPipelineSteps(
     policy &&
     accountMatches(policy.accountId) &&
     (context.deviceId
-      ? (policy.scope === "DEVICE" && policy.deviceId === context.deviceId) ||
-        (policy.scope === "DEVICE_TYPE" && policy.deviceType === context.deviceType) ||
-        policy.scope === "ACCOUNT"
-      : policy.scope === "ACCOUNT"),
+      ? (policy.scope === MlDeploymentScope.DEVICE && policy.deviceId === context.deviceId) ||
+        (policy.scope === MlDeploymentScope.DEVICE_TYPE &&
+          policy.deviceType === context.deviceType) ||
+        policy.scope === MlDeploymentScope.ACCOUNT
+      : policy.scope === MlDeploymentScope.ACCOUNT),
   );
   const approved = Boolean(
     modelCompatible &&
     model &&
-    run?.status === "SUCCEEDED" &&
+    run?.status === MlTrainingRunStatus.SUCCEEDED &&
     run.artifactUri &&
     run.completedAt &&
-    ["APPROVED", "ACTIVE"].includes(model.status) &&
+    isOneOf(model.status, [MlModelStatus.APPROVED, MlModelStatus.ACTIVE]) &&
     model.approvedAt &&
     model.artifactUri,
   );
@@ -147,7 +156,7 @@ export function selectedPipelineSteps(
       (!context.deviceId || label.deviceId === context.deviceId),
   );
   const positive = labels?.some((label) =>
-    ["CONFIRMED_FAILURE", "CORRECTIVE_MAINTENANCE"].includes(label.label),
+    isOneOf(label.label, [MlLabelType.CONFIRMED_FAILURE, MlLabelType.CORRECTIVE_MAINTENANCE]),
   );
   const snapshotDetail = !snapshot
     ? t("features.selectAFeatureSnapshot")
@@ -184,7 +193,7 @@ export function selectedPipelineSteps(
         ? "blocked"
         : !datasetCompatible
           ? "review"
-          : dataset.status === "READY"
+          : dataset.status === MlDatasetStatus.READY
             ? "ready"
             : "review",
       !dataset
@@ -220,7 +229,7 @@ export function selectedPipelineSteps(
       "snapshot",
       t("features.featureSnapshot"),
       snapshotCompatible &&
-        dataset?.status === "READY" &&
+        dataset?.status === MlDatasetStatus.READY &&
         Boolean(snapshot?.rowCount && snapshot.artifactUri)
         ? "ready"
         : snapshot
@@ -235,23 +244,27 @@ export function selectedPipelineSteps(
         ? "blocked"
         : !runCompatible
           ? "review"
-          : run.status === "QUEUED"
+          : run.status === MlTrainingRunStatus.QUEUED
             ? "queued"
-            : run.status === "RUNNING"
+            : run.status === MlTrainingRunStatus.RUNNING
               ? "running"
-              : run.status === "SUCCEEDED" && run.artifactUri && run.completedAt
+              : run.status === MlTrainingRunStatus.SUCCEEDED && run.artifactUri && run.completedAt
                 ? "ready"
                 : "review",
       !run
         ? t("features.selectATrainingRun")
         : !runCompatible
           ? t("features.trainingLineageDoesNotMatchTheSelectedSnapshotDataset")
-          : `${run.status}${run.status === "SUCCEEDED" && (!run.artifactUri || !run.completedAt) ? " · completion artifact metadata unknown" : " · selected run"}`,
+          : `${run.status}${run.status === MlTrainingRunStatus.SUCCEEDED && (!run.artifactUri || !run.completedAt) ? " · completion artifact metadata unknown" : " · selected run"}`,
     ),
     step(
       "model",
       t("features.modelApproval"),
-      approved && run?.status === "SUCCEEDED" ? "ready" : model ? "review" : "blocked",
+      approved && run?.status === MlTrainingRunStatus.SUCCEEDED
+        ? "ready"
+        : model
+          ? "review"
+          : "blocked",
       !model
         ? t("features.selectAnEvaluatedModel")
         : modelHorizonMismatch
@@ -269,12 +282,12 @@ export function selectedPipelineSteps(
     step(
       "policy",
       t("features.deploymentConfiguration"),
-      policyCompatible && policy?.mode !== "DISABLED" ? "ready" : "blocked",
+      policyCompatible && policy?.mode !== MlDeploymentMode.DISABLED ? "ready" : "blocked",
       !policy
         ? t("features.selectADeploymentPolicy")
         : !policyCompatible
           ? t("features.policyModelOrDeploymentScopeDoesNotMatchSelected")
-          : `${policy.mode} configuration${policy.mode === "DISABLED" ? " · deployment disabled" : " · runtime inference remains independent"}`,
+          : `${policy.mode} configuration${policy.mode === MlDeploymentMode.DISABLED ? " · deployment disabled" : " · runtime inference remains independent"}`,
     ),
     step(
       "monitoring",

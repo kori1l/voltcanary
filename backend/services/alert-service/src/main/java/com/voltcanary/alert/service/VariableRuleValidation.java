@@ -5,10 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.config.AlertInternalProperties;
 import com.voltcanary.alert.config.VariableRuleProperties;
 import com.voltcanary.alert.domain.AlertRule;
+import com.voltcanary.alert.domain.AlertRulePolicy;
+import com.voltcanary.alert.domain.AlertRuleScopeType;
+import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.telemetry.VariableRuleSelector;
 import java.time.Duration;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -35,9 +37,11 @@ public class VariableRuleValidation {
         this.access = access;
         token = internal.getServiceToken();
         var factory = new JdkClientHttpRequestFactory(
-            java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
+            java.net.http.HttpClient.newBuilder()
+                .connectTimeout(AlertRulePolicy.METADATA_CONNECT_TIMEOUT)
+                .build()
         );
-        factory.setReadTimeout(Duration.ofSeconds(3));
+        factory.setReadTimeout(AlertRulePolicy.METADATA_READ_TIMEOUT);
         telemetry = builder
             .baseUrl(properties.getTelemetryServiceBaseUrl())
             .requestFactory(factory)
@@ -63,11 +67,14 @@ public class VariableRuleValidation {
             !("var_" + selector.variableId().toString().replace("-", "")).equals(
                 rule.getMetric()
             ) ||
-            !"DEVICE".equals(rule.getScopeType()) ||
+            rule.getScopeType() != AlertRuleScopeType.DEVICE ||
             rule.getScopeId() == null ||
-            !Set.of("ABOVE_THRESHOLD", "BELOW_THRESHOLD").contains(rule.getConditionType()) ||
+            !java.util.EnumSet.of(
+                AlertRuleConditionType.ABOVE_THRESHOLD,
+                AlertRuleConditionType.BELOW_THRESHOLD
+            ).contains(rule.getConditionType()) ||
             selector.maxLiveAgeSeconds() < 1 ||
-            selector.maxLiveAgeSeconds() > 86400 ||
+            selector.maxLiveAgeSeconds() > AlertRulePolicy.MAX_VARIABLE_LIVE_AGE_SECONDS ||
             !selector
                 .unit()
                 .equals(rule.getThresholdUnit() == null ? "" : rule.getThresholdUnit()) ||

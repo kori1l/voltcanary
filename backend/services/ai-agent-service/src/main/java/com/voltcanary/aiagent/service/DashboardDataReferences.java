@@ -1,6 +1,8 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
+import com.voltcanary.common.business.dashboard.DashboardDataFamily;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +26,7 @@ final class DashboardDataReferences {
             ) for (var candidate : context.refs()) {
                 var choice = candidate.summary();
                 if (
-                    candidate.kind().equals("dashboard-data") &&
+                    candidate.kind() == PlanningResourceKind.DASHBOARD_DATA &&
                     Boolean.TRUE.equals(choice.get("requiresSourceChoice")) &&
                     selection instanceof List<?> selected &&
                     selected.contains(choice.get("deviceRef")) &&
@@ -46,7 +48,10 @@ final class DashboardDataReferences {
         var ref = context
             .refs()
             .stream()
-            .filter(value -> value.kind().equals("dashboard-data") && value.ref().equals(token))
+            .filter(
+                value ->
+                    value.kind() == PlanningResourceKind.DASHBOARD_DATA && value.ref().equals(token)
+            )
             .findFirst()
             .orElseThrow(() ->
                 rejected("Data choice is expired or unavailable; use a current dataRef")
@@ -66,7 +71,7 @@ final class DashboardDataReferences {
             .stream()
             .filter(
                 value ->
-                    value.kind().equals("device") &&
+                    value.kind() == PlanningResourceKind.DEVICE &&
                     value.resourceId().equals(choice.get("deviceId")) &&
                     (choice.get("deviceRef") == null || value.ref().equals(choice.get("deviceRef")))
             )
@@ -80,7 +85,8 @@ final class DashboardDataReferences {
         normalized.remove("dataRef");
         normalized.put("_resolvedDataChoiceId", ref.resourceId());
         normalized.put("deviceRefs", List.of(device.ref()));
-        if ("REGISTERED_NUMERIC_METRIC".equals(choice.get("family"))) {
+        DashboardDataFamily family = DashboardCapabilityContext.readFamily(choice);
+        if (family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC) {
             exact(panel, "metric", choice.get("key"));
             exact(panel, "unit", choice.get("unit"));
             if (panel.get("vehicleField") != null || panel.get("sourceRef") != null) throw rejected(
@@ -88,7 +94,7 @@ final class DashboardDataReferences {
             );
             normalized.put("metric", choice.get("key"));
             normalized.put("unit", choice.get("unit"));
-        } else if ("RECORDED_VEHICLE_FIELD".equals(choice.get("family"))) {
+        } else if (family == DashboardDataFamily.RECORDED_VEHICLE_FIELD) {
             if (
                 panel.get("metric") != null ||
                 panel.get("unit") != null ||
@@ -103,7 +109,7 @@ final class DashboardDataReferences {
                 .stream()
                 .filter(
                     value ->
-                        value.kind().equals("source") &&
+                        value.kind() == PlanningResourceKind.SOURCE &&
                         value.resourceId().equals(choice.get("sourceId"))
                 )
                 .findFirst()

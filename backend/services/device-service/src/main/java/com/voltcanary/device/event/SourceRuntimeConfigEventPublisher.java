@@ -2,7 +2,10 @@ package com.voltcanary.device.event;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.config.DeviceKafkaProperties;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.domain.DataSourceProtocol;
@@ -17,7 +20,8 @@ import org.springframework.stereotype.Component;
 public class SourceRuntimeConfigEventPublisher {
 
     public static final String TOPIC = "source.runtime-config.v1";
-    public static final String BINDING_SCHEMA_TOPIC = "source.binding-schema.v1";
+    public static final String BINDING_SCHEMA_TOPIC =
+        com.voltcanary.common.events.device.SourceBindingSchemaEvent.TOPIC;
     private static final String VERSION = "v1";
     private static final TypeReference<Map<String, Object>> OBJECT_MAP = new TypeReference<>() {};
     private static final TypeReference<Map<String, String>> STRING_MAP = new TypeReference<>() {};
@@ -89,25 +93,41 @@ public class SourceRuntimeConfigEventPublisher {
                 BINDING_SCHEMA_TOPIC,
                 source.getId() + ":" + schema.pin().schemaRevision(),
                 new com.voltcanary.common.events.device.SourceBindingSchemaEvent(
-                    schema.eventId(), schema.eventVersion(), schema.pin(), schema.canonicalDefinition(),
-                    schema.sourceActive() && runtimeStatus == com.voltcanary.device.domain.SourceStatus.ACTIVE,
-                    schema.occurredAt(), schema.producer()
+                    schema.eventId(),
+                    schema.eventVersion(),
+                    schema.pin(),
+                    schema.canonicalDefinition(),
+                    schema.sourceActive() &&
+                        runtimeStatus == com.voltcanary.common.business.source.SourceStatus.ACTIVE,
+                    schema.occurredAt(),
+                    schema.producer()
                 ).envelope()
             )
         );
     }
 
-    private com.voltcanary.device.domain.SourceStatus runtimeStatus(UUID accountId, DataSource source) {
+    private com.voltcanary.common.business.source.SourceStatus runtimeStatus(
+        UUID accountId,
+        DataSource source
+    ) {
         var statuses = jdbc.query(
             "SELECT a.status AS account_status,d.status AS device_status FROM devices d " +
                 "JOIN accounts a ON a.id=d.account_id WHERE d.id=? AND a.id=?",
-            (row, index) -> source.runtimeStatus(
-                com.voltcanary.device.domain.AccountStatus.valueOf(row.getString("account_status")),
-                com.voltcanary.device.domain.DeviceStatus.valueOf(row.getString("device_status"))
-            ),
-            source.getDeviceId(), accountId
+            (row, index) ->
+                source.runtimeStatus(
+                    com.voltcanary.common.events.identity.AccountStatus.valueOf(
+                        row.getString("account_status")
+                    ),
+                    com.voltcanary.common.events.device.DeviceStatus.valueOf(
+                        row.getString("device_status")
+                    )
+                ),
+            source.getDeviceId(),
+            accountId
         );
-        return statuses.isEmpty() ? com.voltcanary.device.domain.SourceStatus.DISABLED : statuses.getFirst();
+        return statuses.isEmpty()
+            ? com.voltcanary.common.business.source.SourceStatus.DISABLED
+            : statuses.getFirst();
     }
 
     public boolean requiresRuntimeRepair(UUID accountId, DataSource source) {
@@ -116,14 +136,20 @@ public class SourceRuntimeConfigEventPublisher {
             "SELECT payload_json FROM device_event_outbox WHERE topic=? AND message_key=? ORDER BY created_at DESC LIMIT 1",
             (row, index) -> {
                 try {
-                    return objectMapper.readTree(row.getString("payload_json")).path("status").asText();
+                    return objectMapper
+                        .readTree(row.getString("payload_json"))
+                        .path("status")
+                        .asText();
                 } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
                     throw new IllegalStateException("Invalid stored source runtime publication");
                 }
             },
-            TOPIC, source.getId().toString()
+            TOPIC,
+            source.getId().toString()
         );
-        return latest.isEmpty() || !runtimeStatus(accountId, source).name().equals(latest.getFirst());
+        return (
+            latest.isEmpty() || !runtimeStatus(accountId, source).name().equals(latest.getFirst())
+        );
     }
 
     private Map<String, String> credentialReferences(DataSource source) {

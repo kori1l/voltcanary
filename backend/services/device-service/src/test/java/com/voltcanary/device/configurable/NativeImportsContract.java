@@ -3,9 +3,12 @@ package com.voltcanary.device.configurable;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.device.configurable.adapter.JdbcNativeImports;
 import com.voltcanary.device.configurable.adapter.NativeSqlLayout;
+import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import com.voltcanary.device.configurable.domain.NativeImport;
+import com.voltcanary.device.configurable.domain.NativeImportStatus;
 import com.voltcanary.vcl.VclException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -174,7 +177,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
         ((ObjectNode) document.at("/spec/limits")).put("maxRows", 1);
         String key = UUID.randomUUID().toString();
         var result = validate(f, document, key);
-        assertEquals("REJECTED", result.status());
+        assertEquals(NativeImportStatus.REJECTED, result.status());
         assertFalse(result.validationComplete());
         assertEquals(1, result.processedRows());
         assertEquals(1, result.validRows());
@@ -200,20 +203,20 @@ abstract class NativeImportsContract extends NativeRowsContract {
         StringBuilder csv = new StringBuilder("name,amount\n");
         for (int row = 0; row < 101; row++) csv.append("key-").append(row).append(",1.5\n");
         var prepared = validate(f, document(f, csv.toString(), "CSV", "CHUNKED_UPSERT"), key);
-        assertEquals("PREPARED", prepared.status(), prepared.errors().toString());
+        assertEquals(NativeImportStatus.PREPARED, prepared.status(), prepared.errors().toString());
         var running = applyImport(f, prepared, key);
-        assertEquals("RUNNING", running.status());
-        long revision = running.progress().path("revision").longValue();
+        assertEquals(NativeImportStatus.RUNNING, running.status());
+        long revision = running.progress().revision();
         var firstChunk = imports().advance(f.account(), f.actor(), prepared.id(), revision);
-        assertEquals(100, firstChunk.progress().path("committedRows").intValue());
+        assertEquals(100, firstChunk.progress().committedRows());
         assertEquals(
             firstChunk,
             imports().advance(f.account(), f.actor(), prepared.id(), revision)
         );
         assertEquals(2, head(f).dataVersion());
         var cancelled = imports().cancel(f.account(), f.actor(), prepared.id());
-        assertEquals("CANCELLED", cancelled.status());
-        assertEquals(100, cancelled.progress().path("committedRows").intValue());
+        assertEquals(NativeImportStatus.CANCELLED, cancelled.status());
+        assertEquals(100, cancelled.progress().committedRows());
         assertEquals(cancelled, applyImport(f, prepared, key));
         assertEquals(
             100,
@@ -232,10 +235,10 @@ abstract class NativeImportsContract extends NativeRowsContract {
         for (int row = 0; row < 101; row++) csv.append("key-").append(row).append(",1.5\n");
         var review = validate(f, document(f, csv.toString(), "CSV", "CHUNKED_UPSERT"), key);
         var running = applyImport(f, review, key);
-        long firstRevision = running.progress().path("revision").longValue();
+        long firstRevision = running.progress().revision();
         var first = imports().advance(f.account(), f.actor(), review.id(), firstRevision);
-        assertEquals(100, first.progress().path("committedRows").intValue());
-        long secondRevision = first.progress().path("revision").longValue();
+        assertEquals(100, first.progress().committedRows());
+        long secondRevision = first.progress().revision();
 
         var lostAcknowledgement = new org.springframework.jdbc.datasource.DelegatingDataSource(
             source()
@@ -268,8 +271,8 @@ abstract class NativeImportsContract extends NativeRowsContract {
         );
 
         var recovered = imports().advance(f.account(), f.actor(), review.id(), secondRevision);
-        assertEquals("SUCCEEDED", recovered.status());
-        assertEquals(101, recovered.progress().path("committedRows").intValue());
+        assertEquals(NativeImportStatus.SUCCEEDED, recovered.status());
+        assertEquals(101, recovered.progress().committedRows());
         assertEquals(2, recovered.result().path("chunks").size());
         assertEquals(100, recovered.result().at("/chunks/1/fromRow").intValue());
         assertEquals(101, recovered.result().at("/chunks/1/throughRow").intValue());
@@ -291,13 +294,13 @@ abstract class NativeImportsContract extends NativeRowsContract {
         String key = UUID.randomUUID().toString();
         var doc = document(f, "name,amount\r\none,12.500\r\ntwo,\r\n", "CSV", "ATOMIC_INSERT");
         var prepared = validate(f, doc, key);
-        assertEquals("PREPARED", prepared.status(), prepared.errors().toString());
+        assertEquals(NativeImportStatus.PREPARED, prepared.status(), prepared.errors().toString());
         assertTrue(prepared.validationComplete());
         assertEquals(2, prepared.validRows());
         assertEquals(prepared, validate(f, doc, key));
         assertEquals(1, head(f).dataVersion());
         var applied = applyImport(f, prepared, key);
-        assertEquals("SUCCEEDED", applied.status());
+        assertEquals(NativeImportStatus.SUCCEEDED, applied.status());
         assertEquals(2, head(f).dataVersion());
         assertEquals(applied, applyImport(f, prepared, key));
         assertEquals(
@@ -387,7 +390,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             ),
             key
         );
-        assertEquals("REJECTED", prepared.status());
+        assertEquals(NativeImportStatus.REJECTED, prepared.status());
         assertEquals(3, prepared.totalRows());
         assertEquals(2, prepared.invalidRows());
         assertFalse(prepared.errors().toString().contains("secret"));
@@ -448,13 +451,13 @@ abstract class NativeImportsContract extends NativeRowsContract {
             )
         );
         assertEquals(
-            "PREPARED",
+            NativeImportStatus.PREPARED,
             imports()
                 .inspect(f.account(), f.actor(), f.dataset().schema().id(), prepared.id())
                 .status()
         );
         sql().update("DELETE FROM cfg_outbox WHERE id=?", prepared.id());
-        assertEquals("SUCCEEDED", applyImport(f, prepared, key).status());
+        assertEquals(NativeImportStatus.SUCCEEDED, applyImport(f, prepared, key).status());
     }
 
     @Test
@@ -522,7 +525,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
                 )
             ).code()
         );
-        assertEquals("SUCCEEDED", applyImport(f, prepared, key).status());
+        assertEquals(NativeImportStatus.SUCCEEDED, applyImport(f, prepared, key).status());
         sql().update("UPDATE accounts SET status='DELETED' WHERE id=?", f.account());
         assertEquals(
             "ACCOUNT_ACCESS_REVOKED",
@@ -580,7 +583,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
                 document(f, content, "JSONL", "ATOMIC_INSERT"),
                 UUID.randomUUID().toString()
             );
-            assertEquals("REJECTED", prepared.status());
+            assertEquals(NativeImportStatus.REJECTED, prepared.status());
         }
         for (String content : new String[] {
             "{\"name\":\"one\",\"name\":\"two\",\"amount\":\"1\"}\n",
@@ -642,14 +645,14 @@ abstract class NativeImportsContract extends NativeRowsContract {
         try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             var one = pool.submit(() -> {
                 try {
-                    return applyImport(f, first, firstKey).status();
+                    return applyImport(f, first, firstKey).status().name();
                 } catch (VclException failure) {
                     return failure.code();
                 }
             });
             var two = pool.submit(() -> {
                 try {
-                    return applyImport(f, second, secondKey).status();
+                    return applyImport(f, second, secondKey).status().name();
                 } catch (VclException failure) {
                     return failure.code();
                 }
@@ -687,13 +690,65 @@ abstract class NativeImportsContract extends NativeRowsContract {
             document(f, "name,amount\nretained,12.5\ncreated,7\n", "CSV", "STAGED_REPLACE"),
             key
         );
-        assertEquals("PREPARED", review.status(), review.errors().toString());
+        assertEquals(NativeImportStatus.PREPARED, review.status(), review.errors().toString());
         assertEquals(1, review.typedDiff().path("deletes").intValue());
         assertEquals(1, review.typedDiff().path("inserts").intValue());
         assertEquals(1, review.typedDiff().path("updates").intValue());
         var applied = applyImport(f, review, key);
-        assertEquals("SUCCEEDED", applied.status());
+        assertEquals(NativeImportStatus.SUCCEEDED, applied.status());
         var after = head(f);
+        var history = new com.voltcanary.device.configurable.adapter.JdbcNativeHistoryRows(
+            source(),
+            new com.voltcanary.device.configurable.adapter.NativeQueryCursor(new byte[32], clock),
+            null
+        );
+        final int generationPageRows = 1;
+        var firstPage = history.generations(
+            f.account(),
+            f.actor(),
+            before.schema().id(),
+            null,
+            generationPageRows
+        );
+        assertNotNull(firstPage.nextAfterGeneration());
+        var secondPage = history.generations(
+            f.account(),
+            f.actor(),
+            before.schema().id(),
+            firstPage.nextAfterGeneration(),
+            generationPageRows
+        );
+        assertNull(secondPage.nextAfterGeneration());
+        var states = java.util.stream.Stream.concat(
+            firstPage.items().stream(),
+            secondPage.items().stream()
+        ).collect(
+            java.util.stream.Collectors.toMap(
+                com.voltcanary.device.configurable.port.NativeHistoryRows.Generation::generation,
+                com.voltcanary.device.configurable.port.NativeHistoryRows.Generation::status
+            )
+        );
+        assertEquals(
+            java.util.Map.of(
+                before.generation(),
+                NativeGenerationStatus.RETIRED,
+                after.generation(),
+                NativeGenerationStatus.ACTIVE
+            ),
+            states
+        );
+        assertEquals(
+            before.schema().digest(),
+            history
+                .schema(f.account(), f.actor(), before.schema().id(), before.generation())
+                .schemaDigest()
+        );
+        assertEquals(
+            after.schema().digest(),
+            history
+                .schema(f.account(), f.actor(), after.schema().id(), after.generation())
+                .schemaDigest()
+        );
         assertNotEquals(before.generation(), after.generation());
         assertNotEquals(before.physicalId(), after.physicalId());
         assertEquals(before.dataVersion() + 1, after.dataVersion());
@@ -836,7 +891,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             review.id()
         );
         sql().update("DELETE FROM cfg_outbox WHERE id=?", review.id());
-        assertEquals("SUCCEEDED", applyImport(f, review, key).status());
+        assertEquals(NativeImportStatus.SUCCEEDED, applyImport(f, review, key).status());
         assertEquals(physical, head(f).physicalId());
         assertEquals(
             1,
@@ -1013,7 +1068,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
         var cleared = mutation(source, unlink, "UPDATE", "linked", "1");
         value(cleared, 9, "NULL").putNull("value");
         apply(source, prepare(source, unlink, cleared));
-        assertEquals("SUCCEEDED", applyImport(target, stage, key).status());
+        assertEquals(NativeImportStatus.SUCCEEDED, applyImport(target, stage, key).status());
     }
 
     @Test
@@ -1129,7 +1184,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             } finally {
                 release.countDown();
             }
-            assertEquals("SUCCEEDED", write.get().status());
+            assertEquals(NativeReviewStatus.SUCCEEDED, write.get().status());
             assertEquals("VALIDATION_STALE", replace.get());
         } finally {
             release.countDown();
@@ -1223,7 +1278,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             .put("trim", false);
         String key = UUID.randomUUID().toString();
         var review = validate(f, doc, key);
-        assertEquals("PREPARED", review.status(), review.errors().toString());
+        assertEquals(NativeImportStatus.PREPARED, review.status(), review.errors().toString());
         assertEquals(1, review.typedDiff().path("deletes").intValue());
         var result = applyImport(f, review, key);
         var data = queries(clock).query(
@@ -1256,7 +1311,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             referenceDocument(target, lookup, "name,link\nlinked,destination\n", "ATOMIC_INSERT"),
             key
         );
-        assertEquals("PREPARED", review.status(), review.errors().toString());
+        assertEquals(NativeImportStatus.PREPARED, review.status(), review.errors().toString());
         assertEquals(1, review.typedDiff().path("referenceReadSet").size());
         assertEquals(1, review.typedDiff().at("/referenceReadSet/0/resolvedRecords").intValue());
         assertFalse(review.typedDiff().toString().contains("destination"));
@@ -1290,7 +1345,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             ),
             UUID.randomUUID().toString()
         );
-        assertEquals("REJECTED", missing.status());
+        assertEquals(NativeImportStatus.REJECTED, missing.status());
         assertEquals(2, missing.invalidRows());
         assertEquals("REF_NOT_FOUND", missing.errors().get(0).path("code").asText());
         assertFalse(missing.errors().toString().contains("private-absent"));
@@ -1298,7 +1353,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
         ((ObjectNode) nullable.at("/spec/columns/1")).put("emptyValue", "AS_NULL");
         String key = UUID.randomUUID().toString();
         assertEquals(
-            "SUCCEEDED",
+            NativeImportStatus.SUCCEEDED,
             applyImport(target, validate(target, nullable, key), key).status()
         );
         var row = queries(clock)
@@ -1451,10 +1506,10 @@ abstract class NativeImportsContract extends NativeRowsContract {
             key,
             parser.parse(doc.toString())
         );
-        assertEquals("PREPARED", review.status(), review.errors().toString());
+        assertEquals(NativeImportStatus.PREPARED, review.status(), review.errors().toString());
         assertEquals(1, batches.get());
         assertEquals(
-            "SUCCEEDED",
+            NativeImportStatus.SUCCEEDED,
             imports
                 .apply(
                     target.account(),
@@ -1536,7 +1591,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             .put("schemaRevision", 1);
         String key = UUID.randomUUID().toString();
         var review = validate(target, doc, key);
-        assertEquals("PREPARED", review.status(), review.errors().toString());
+        assertEquals(NativeImportStatus.PREPARED, review.status(), review.errors().toString());
         assertEquals(2, review.typedDiff().path("referenceReadSet").size());
         applyImport(target, review, key);
         var row = queries(clock)
@@ -1564,7 +1619,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             referenceDocument(target, lookup, "name,link\nlinked,destination\n", "STAGED_REPLACE"),
             key
         );
-        assertEquals("PREPARED", review.status(), review.errors().toString());
+        assertEquals(NativeImportStatus.PREPARED, review.status(), review.errors().toString());
         sql().update(
             "INSERT INTO cfg_outbox(id,account_id,aggregate_id,event_type,payload_json) VALUES(?,?,?,'CONFLICT','{}')",
             review.id(),
@@ -1664,7 +1719,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             referenceDocument(target, lookup, "name,link\nlinked,destination\n", "ATOMIC_INSERT"),
             key
         );
-        assertEquals("PREPARED", review.status(), review.errors().toString());
-        assertEquals("SUCCEEDED", applyImport(target, review, key).status());
+        assertEquals(NativeImportStatus.PREPARED, review.status(), review.errors().toString());
+        assertEquals(NativeImportStatus.SUCCEEDED, applyImport(target, review, key).status());
     }
 }

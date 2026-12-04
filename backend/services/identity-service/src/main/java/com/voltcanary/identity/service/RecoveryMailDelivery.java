@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 @Slf4j
 public class RecoveryMailDelivery {
 
+    private static final int MAX_DELIVERIES_PER_SCAN = 10;
+
     private final RecoveryMailQueue queue;
     private final RecoveryMailCipher cipher;
     private final ObjectProvider<JavaMailSender> senders;
@@ -34,7 +36,7 @@ public class RecoveryMailDelivery {
         fixedDelayString = "${app.auth.mail-delivery.delay:5s}"
     )
     public void deliverDue() {
-        for (int count = 0; count < 10; count++) {
+        for (int count = 0; count < MAX_DELIVERIES_PER_SCAN; count++) {
             var claim = queue.claim();
             if (claim == null) return;
             try {

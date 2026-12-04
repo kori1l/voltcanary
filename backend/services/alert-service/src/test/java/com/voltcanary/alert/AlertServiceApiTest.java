@@ -19,9 +19,12 @@ import com.voltcanary.alert.service.AlertEscalationService;
 import com.voltcanary.alert.service.AlertService;
 import com.voltcanary.alert.service.AnalyticsAlertEventHandler;
 import com.voltcanary.alert.service.MaintenanceWindowProjectionService;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import com.voltcanary.common.events.device.MaintenanceWindowChangedEvent;
+import com.voltcanary.common.events.device.MaintenanceWindowEventType;
+import com.voltcanary.common.security.UserRole;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -121,7 +124,7 @@ class AlertServiceApiTest extends SignedUserTest {
                 var start = new CountDownLatch(1);
                 var acknowledge = executor.submit(() -> {
                     start.await();
-                    return alertService.acknowledge(alert.getId(), null, "USER", "race-ack");
+                    return alertService.acknowledge(alert.getId(), null, UserRole.USER, "race-ack");
                 });
                 var resolve = executor.submit(() -> {
                     start.await();
@@ -129,7 +132,7 @@ class AlertServiceApiTest extends SignedUserTest {
                         alert.getId(),
                         "Resolved concurrently",
                         null,
-                        "USER",
+                        UserRole.USER,
                         "race-resolve"
                     );
                 });
@@ -259,7 +262,7 @@ class AlertServiceApiTest extends SignedUserTest {
         assertThat(alert.calculationWindowEnd()).isEqualTo(windowEnd);
         assertThat(alert.calculationInputHash()).isEqualTo("input-hash-1");
         assertThat(alert.alertType()).isEqualTo("POWER_SPIKE");
-        assertThat(alert.status()).isEqualTo("OPEN");
+        assertThat(alert.status()).isEqualTo(AlertStatus.OPEN);
 
         ResponseEntity<AlertActionResponse> ackResponse = restTemplate.postForEntity(
             "/alerts/{id}/ack",
@@ -268,7 +271,7 @@ class AlertServiceApiTest extends SignedUserTest {
             alert.id()
         );
         assertThat(ackResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(ackResponse.getBody().status()).isEqualTo("ACKNOWLEDGED");
+        assertThat(ackResponse.getBody().status()).isEqualTo(AlertStatus.ACKNOWLEDGED);
 
         ResponseEntity<AlertActionResponse> resolveResponse = restTemplate.postForEntity(
             "/alerts/{id}/resolve",
@@ -279,14 +282,14 @@ class AlertServiceApiTest extends SignedUserTest {
             alert.id()
         );
         assertThat(resolveResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(resolveResponse.getBody().status()).isEqualTo("RESOLVED");
+        assertThat(resolveResponse.getBody().status()).isEqualTo(AlertStatus.RESOLVED);
 
         ResponseEntity<AlertResponse> getResponse = restTemplate.getForEntity(
             "/alerts/{id}",
             AlertResponse.class,
             alert.id()
         );
-        assertThat(getResponse.getBody().status()).isEqualTo("RESOLVED");
+        assertThat(getResponse.getBody().status()).isEqualTo(AlertStatus.RESOLVED);
         assertThat(getResponse.getBody().resolvedAt()).isNotNull();
         assertThat(getResponse.getBody().resolutionReason()).isEqualTo(
             "Breaker was inspected and load returned to normal."
@@ -536,7 +539,7 @@ class AlertServiceApiTest extends SignedUserTest {
         );
         assertThat(listResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(listResponse.getBody()).hasSize(1);
-        assertThat(listResponse.getBody().getFirst().severity()).isEqualTo("HIGH");
+        assertThat(listResponse.getBody().getFirst().severity()).isEqualTo(AlertSeverity.HIGH);
     }
 
     @Test
@@ -658,7 +661,7 @@ class AlertServiceApiTest extends SignedUserTest {
                 detectedAt
             )
         );
-        alertService.resolve(first.getId(), "Investigated.", null, "ADMIN", "reopen-test");
+        alertService.resolve(first.getId(), "Investigated.", null, UserRole.ADMIN, "reopen-test");
 
         var reopened = alertService.handleAnomaly(
             new AnomalyDetectedEvent(
@@ -699,7 +702,7 @@ class AlertServiceApiTest extends SignedUserTest {
         assertThat(listResponse.getBody())
             .filteredOn(alert -> deviceId.equals(alert.deviceId()))
             .extracting(AlertResponse::status)
-            .containsExactlyInAnyOrder("OPEN", "RESOLVED");
+            .containsExactlyInAnyOrder(AlertStatus.OPEN, AlertStatus.RESOLVED);
     }
 
     @Test
@@ -829,7 +832,7 @@ class AlertServiceApiTest extends SignedUserTest {
                 createdAt
             )
         );
-        alertService.acknowledge(acknowledged.getId(), null, "ADMIN", "escalation-test");
+        alertService.acknowledge(acknowledged.getId(), null, UserRole.ADMIN, "escalation-test");
 
         int escalated = alertEscalationService.escalateDueAlerts(scanTime);
         int repeated = alertEscalationService.escalateDueAlerts(scanTime.plusSeconds(60));
@@ -954,7 +957,7 @@ class AlertServiceApiTest extends SignedUserTest {
     ) {
         return new MaintenanceWindowChangedEvent(
             UUID.randomUUID(),
-            eventType,
+            MaintenanceWindowEventType.valueOf(eventType),
             maintenanceWindowId,
             UUID.randomUUID(),
             deviceId,

@@ -13,6 +13,20 @@ import org.junit.jupiter.api.Test;
 class DashboardTaskStateTest {
 
     @Test
+    void acceptsThirtyContinuationsAndRequiresANewTaskAfterwards() {
+        final int maximumAcceptedTurns = 31;
+        var state = initial();
+        for (int turn = 0; turn < maximumAcceptedTurns; turn++) {
+            state = state.begin(UUID.randomUUID(), "Update dashboard").finish(null, false, null);
+        }
+        var full = state;
+        assertThat(full.pending()).hasSize(maximumAcceptedTurns);
+        assertThatThrownBy(() -> full.begin(UUID.randomUUID(), "Another update")).isInstanceOf(
+            IllegalArgumentException.class
+        );
+    }
+
+    @Test
     void exactRestoreReusesStoredFactsAndSupersedesOnlyLaterWork() {
         var initial = initial();
         UUID oldReview = UUID.randomUUID();
@@ -113,7 +127,7 @@ class DashboardTaskStateTest {
             null,
             null,
             null,
-            "NEW",
+            DashboardTaskState.Status.NEW,
             null,
             Instant.now().plusSeconds(3600),
             List.of()
@@ -159,7 +173,7 @@ class DashboardTaskStateTest {
             null,
             null,
             null,
-            "NEW",
+            DashboardTaskState.Status.NEW,
             null,
             Instant.now().plusSeconds(3600),
             List.of()

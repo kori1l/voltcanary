@@ -1,3 +1,7 @@
+import { nativeReviewStatusLabels } from "./nativeReviewContract";
+import { RowMutationOperation } from "./nativeRowMutationContract";
+import { NativeAccessAction } from "./nativeSharingContract";
+import { QueryCompleteness } from "./nativeQueryContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -18,6 +22,10 @@ import { NativeReviewPanel } from "./NativeReviewPanel";
 import { NativeHistoryPane } from "./NativeHistoryPane";
 import { NativeTemporalPane } from "./NativeTemporalPane";
 import { NativeRowFilter } from "./NativeRowFilter";
+
+const INITIAL_RELOAD_REVISION = 0;
+const RELOAD_REVISION_STEP = 1;
+const NO_WRITABLE_FIELDS = 0;
 
 const reviewParams = [
   "sharedReview",
@@ -120,7 +128,7 @@ function SavedSharedReview({
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
+  const [reload, setReload] = useState(INITIAL_RELOAD_REVISION);
   const table = { accountId: account, datasetId: dataset, grantId: grant, label: "" };
   useEffect(() => {
     const controller = new AbortController();
@@ -172,7 +180,7 @@ function SavedSharedReview({
       setSaved({ ...saved, review });
       setUncertain(false);
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(failure instanceof Error ? failure.message : t("nativeSharing.invalidResponse"));
     } finally {
       setBusy(false);
     }
@@ -189,7 +197,7 @@ function SavedSharedReview({
             busy={busy}
             uncertain={uncertain}
             onApply={() => void apply()}
-            onInspect={() => setReload((value) => value + 1)}
+            onInspect={() => setReload((value) => value + RELOAD_REVISION_STEP)}
             onClose={onClose}
           />
         ) : (
@@ -197,13 +205,13 @@ function SavedSharedReview({
             <p role="status">
               <Trans
                 i18nKey="features.reviewStatusTheRowChangeHasNoPreparedDocument"
-                values={{ value0: saved.review.status }}
+                values={{ value0: t(nativeReviewStatusLabels[saved.review.status]) }}
               />
             </p>
             <button
               type="button"
               className="ghost-button"
-              onClick={() => setReload((value) => value + 1)}
+              onClick={() => setReload((value) => value + RELOAD_REVISION_STEP)}
             >
               {t("features.checkSavedOutcome")}
             </button>
@@ -221,7 +229,7 @@ function SavedSharedReview({
             type="button"
             className="ghost-button"
             disabled={busy}
-            onClick={() => setReload((value) => value + 1)}
+            onClick={() => setReload((value) => value + RELOAD_REVISION_STEP)}
           >
             {t("features.retryInspection")}
           </button>
@@ -307,10 +315,10 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
   const [filterDescription, setFilterDescription] = useState<SharedDescription | null>(null);
   const [filter, setFilter] = useState<RowFilter | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
+  const [reload, setReload] = useState(INITIAL_RELOAD_REVISION);
   const [error, setError] = useState<string | null>(null);
   const [editor, setEditor] = useState<{
-    operation: "INSERT" | "UPDATE" | "DELETE";
+    operation: RowMutationOperation;
     row?: Row;
   } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -348,13 +356,13 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
     description?.fields.filter((field) => description.policy.writeFieldIds.includes(field.id)) ??
     [];
   const insertable =
-    actions.includes("INSERT") &&
-    writable.length > 0 &&
+    actions.includes(NativeAccessAction.INSERT) &&
+    writable.length > NO_WRITABLE_FIELDS &&
     writable.every((field) => editableTypes.includes(field.type));
   const updatable =
-    actions.includes("UPDATE") &&
+    actions.includes(NativeAccessAction.UPDATE) &&
     writable.some((field) => !keys.includes(field.id) && editableTypes.includes(field.type));
-  const deletable = actions.includes("DELETE");
+  const deletable = actions.includes(NativeAccessAction.DELETE);
   const dataset: Dataset | null =
     description && result
       ? {
@@ -380,7 +388,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
             fields: dataset.definition.fields.filter(
               (field) =>
                 keys.includes(field.id) ||
-                (editor.operation !== "DELETE" &&
+                (editor.operation !== RowMutationOperation.DELETE &&
                   description?.policy.writeFieldIds.includes(field.id) &&
                   editableTypes.includes(field.type)),
             ),
@@ -412,7 +420,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
       );
       await nativeDataApi.prepareSharedRow(workspace, table, reserved.reviewId, document);
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(failure instanceof Error ? failure.message : t("nativeSharing.invalidResponse"));
     } finally {
       setBusy(false);
       if (reservationId) {
@@ -445,7 +453,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
           disabled={Boolean(editor)}
           onClick={() => {
             setCursor(null);
-            setReload((value) => value + 1);
+            setReload((value) => value + RELOAD_REVISION_STEP);
           }}
         >
           {t("features.refreshSharedRecords")}
@@ -455,12 +463,12 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
             type="button"
             className="primary-button"
             disabled={Boolean(editor)}
-            onClick={() => setEditor({ operation: "INSERT" })}
+            onClick={() => setEditor({ operation: RowMutationOperation.INSERT })}
           >
             {t("features.addSharedRow")}
           </button>
         ) : null}
-        {description?.policy.actions.includes("HISTORY") ? (
+        {description?.policy.actions.includes(NativeAccessAction.HISTORY) ? (
           <button
             type="button"
             className="ghost-button"
@@ -524,7 +532,9 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
                               type="button"
                               className="ghost-button"
                               disabled={Boolean(editor)}
-                              onClick={() => setEditor({ operation: "UPDATE", row })}
+                              onClick={() =>
+                                setEditor({ operation: RowMutationOperation.UPDATE, row })
+                              }
                             >
                               {t("features.edit")}
                             </button>
@@ -534,7 +544,9 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
                               type="button"
                               className="ghost-button"
                               disabled={Boolean(editor)}
-                              onClick={() => setEditor({ operation: "DELETE", row })}
+                              onClick={() =>
+                                setEditor({ operation: RowMutationOperation.DELETE, row })
+                              }
                             >
                               {t("devices.delete")}
                             </button>
@@ -549,7 +561,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
           ) : (
             <p>{t("features.noSharedRecordsOnThisPage")}</p>
           )}
-          {result.page.completeness === "UNKNOWN" ? (
+          {result.page.completeness === QueryCompleteness.UNKNOWN ? (
             <p role="status">{t("features.recordsChangedWhilePagingRefreshToStartAgain")}</p>
           ) : null}
           {result.page.nextCursor ? (
@@ -573,7 +585,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
           onCancel={() => setEditor(null)}
         />
       ) : null}
-      {historyOpen && description?.policy.actions.includes("HISTORY") ? (
+      {historyOpen && description?.policy.actions.includes(NativeAccessAction.HISTORY) ? (
         <NativeHistoryPane id={table.datasetId} shared={shared} />
       ) : null}
       {temporalOpen && dataset ? <NativeTemporalPane dataset={dataset} shared={shared} /> : null}

@@ -1,5 +1,7 @@
 package com.voltcanary.telemetry.observability;
 
+import com.voltcanary.common.business.outbox.EventOutboxStatus;
+import com.voltcanary.common.web.EventOutboxPolicy;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -16,7 +18,11 @@ public class TelemetryOperationalMetrics {
 
     public TelemetryOperationalMetrics(JdbcTemplate jdbcTemplate, MeterRegistry meterRegistry) {
         this.jdbcTemplate = jdbcTemplate;
-        for (String status : new String[] { "PENDING", "PROCESSING", "FAILED" }) {
+        for (EventOutboxStatus status : java.util.EnumSet.of(
+            EventOutboxStatus.PENDING,
+            EventOutboxStatus.PROCESSING,
+            EventOutboxStatus.FAILED
+        )) {
             Gauge.builder("telemetry.outbox.depth", this, ignored ->
                 count(
                     """
@@ -24,10 +30,10 @@ public class TelemetryOperationalMetrics {
                     from telemetry_event_outbox
                     where status = ?
                     """,
-                    status
+                    status.name()
                 )
             )
-                .tag("status", status)
+                .tag("status", status.name())
                 .register(meterRegistry);
         }
         Gauge.builder("telemetry.outbox.oldest.pending.age.seconds", this, ignored ->
@@ -38,8 +44,11 @@ public class TelemetryOperationalMetrics {
                 """
                 select coalesce(sum(attempts), 0)
                 from telemetry_event_outbox
-                where status in ('PENDING', 'PROCESSING', 'FAILED')
-                """
+                where status in (?,?,?)
+                """,
+                EventOutboxStatus.PENDING.name(),
+                EventOutboxStatus.PROCESSING.name(),
+                EventOutboxStatus.FAILED.name()
             )
         ).register(meterRegistry);
         Gauge.builder("telemetry.outbox.stuck.processing", this, ignored ->
@@ -47,10 +56,11 @@ public class TelemetryOperationalMetrics {
                 """
                 select count(*)
                 from telemetry_event_outbox
-                where status = 'PROCESSING'
+                where status = ?
                   and locked_at < ?
                 """,
-                Timestamp.from(Instant.now().minus(Duration.ofMinutes(2)))
+                EventOutboxStatus.PROCESSING.name(),
+                Timestamp.from(Instant.now().minus(EventOutboxPolicy.LEASE_TTL))
             )
         ).register(meterRegistry);
     }
@@ -70,11 +80,13 @@ public class TelemetryOperationalMetrics {
                 """
                 select created_at
                 from telemetry_event_outbox
-                where status = 'PENDING'
+                where status = ?
                 order by created_at asc
-                limit 1
+                limit ?
                 """,
-                Timestamp.class
+                Timestamp.class,
+                EventOutboxStatus.PENDING.name(),
+                EventOutboxPolicy.OLDEST_PENDING_ROW_COUNT
             );
             return timestamp == null
                 ? 0

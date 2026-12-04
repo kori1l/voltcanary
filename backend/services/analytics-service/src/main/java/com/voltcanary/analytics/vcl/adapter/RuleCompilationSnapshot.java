@@ -20,6 +20,9 @@ import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclJournalCoverage;
+import com.voltcanary.vcl.VclJournalTimeProvenance;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclParser;
@@ -228,12 +231,12 @@ public final class RuleCompilationSnapshot {
 
     /** Diagnostic arithmetic with explicitly unknown upstream coverage and finalization. */
     public record WindowPreview(String inputDigest, ScalarValue localValue) {
-        public String upstreamCoverage() {
-            return "UNKNOWN";
+        public VclJournalCoverage upstreamCoverage() {
+            return VclJournalCoverage.UNKNOWN;
         }
 
-        public String eventTimeProvenance() {
-            return "UNQUALIFIED";
+        public VclJournalTimeProvenance eventTimeProvenance() {
+            return VclJournalTimeProvenance.UNQUALIFIED;
         }
 
         public boolean finalized() {
@@ -319,7 +322,8 @@ public final class RuleCompilationSnapshot {
             .stream()
             .filter(
                 candidate ->
-                    candidate.id().equals(nodeId) && candidate.method().equals("window_aggregate")
+                    candidate.id().equals(nodeId) &&
+                    candidate.method() == VclGraphMethod.WINDOW_AGGREGATE
             )
             .findFirst()
             .orElseThrow(() -> new VclException("WINDOW_OPERATOR_REQUIRED", ""));
@@ -714,9 +718,9 @@ public final class RuleCompilationSnapshot {
         java.util.function.Supplier<List<SpatialFeatureSnapshot>> circles,
         String bundleDigest
     ) {
-        var intervalNodes = evaluatorNodes("interval_union_window");
-        var windowNodes = evaluatorNodes("window_aggregate");
-        var sustainedNodes = evaluatorNodes("sustained");
+        var intervalNodes = evaluatorNodes(VclGraphMethod.INTERVAL_UNION_WINDOW);
+        var windowNodes = evaluatorNodes(VclGraphMethod.WINDOW_AGGREGATE);
+        var sustainedNodes = evaluatorNodes(VclGraphMethod.SUSTAINED);
         if (
             (!checkpoint.references().isEmpty() &&
                 intervalNodes.size() + windowNodes.size() != 1) ||
@@ -760,12 +764,10 @@ public final class RuleCompilationSnapshot {
         return planDigest;
     }
 
-    List<String> evaluatorNodes(String method) {
+    List<String> evaluatorNodes(VclGraphMethod method) {
         var nodes = new ArrayList<String>();
         for (var node : document.spec().path("nodes")) {
-            if (method.equals(node.path("method").textValue())) nodes.add(
-                node.path("id").textValue()
-            );
+            if (method.matches(node.path("method"))) nodes.add(node.path("id").textValue());
         }
         return nodes;
     }

@@ -1,6 +1,7 @@
 package com.voltcanary.device.workspace;
 
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
+import com.voltcanary.common.web.WorkspaceMembershipResponse;
 import com.voltcanary.device.config.InternalServiceProperties;
 import com.voltcanary.device.config.WorkspaceIdentityProperties;
 import java.util.UUID;
@@ -26,12 +27,12 @@ public class CurrentWorkspaceMembership {
 
     public Membership require(UUID workspace, UUID user) {
         try {
-            Membership result = client
+            WorkspaceMembershipResponse result = client
                 .get()
                 .uri("/internal/workspaces/{workspace}/membership?userId={user}", workspace, user)
                 .header("X-Internal-Service-Token", token)
                 .retrieve()
-                .body(Membership.class);
+                .body(WorkspaceMembershipResponse.class);
             if (
                 result == null ||
                 !workspace.equals(result.workspaceId()) ||
@@ -40,7 +41,7 @@ public class CurrentWorkspaceMembership {
                 HttpStatus.FORBIDDEN,
                 "Active workspace membership required"
             );
-            return result;
+            return result.membership();
         } catch (org.springframework.web.client.HttpClientErrorException denied) {
             throw new ResponseStatusException(
                 HttpStatus.FORBIDDEN,
@@ -58,9 +59,10 @@ public class CurrentWorkspaceMembership {
 
     public Membership manager(UUID workspace, UUID user) {
         Membership member = require(workspace, user);
-        if (
-            !java.util.List.of("OWNER", "MANAGER").contains(member.role())
-        ) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Workspace manager required");
+        if (!member.role().canManage()) throw new ResponseStatusException(
+            HttpStatus.FORBIDDEN,
+            "Workspace manager required"
+        );
         return member;
     }
 

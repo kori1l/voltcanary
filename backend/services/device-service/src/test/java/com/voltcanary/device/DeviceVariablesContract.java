@@ -5,9 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.voltcanary.common.events.telemetry.VariableContract;
 import com.voltcanary.common.events.telemetry.VariableExpression;
+import com.voltcanary.common.events.telemetry.VariableOperation;
+import com.voltcanary.common.events.telemetry.VariableOrigin;
+import com.voltcanary.common.events.telemetry.VariableUnit;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.DataSourceService;
 import com.voltcanary.device.service.DeviceService;
 import com.voltcanary.device.variable.adapter.VariableLifecycleWorker;
@@ -15,6 +19,9 @@ import com.voltcanary.device.variable.application.VariableBindings;
 import com.voltcanary.device.variable.application.VariableDefaults;
 import com.voltcanary.device.variable.application.VariableDefinitions;
 import com.voltcanary.device.variable.application.VariableRollouts;
+import com.voltcanary.device.variable.domain.VariableDefaultStatus;
+import com.voltcanary.device.variable.domain.VariableRevisionState;
+import com.voltcanary.device.variable.domain.VariableRolloutStatus;
 import com.voltcanary.device.variable.domain.VariableValidation;
 import java.util.List;
 import java.util.Map;
@@ -82,7 +89,9 @@ abstract class DeviceVariablesContract extends SignedUserTest {
             new VariableDefinitions.Publication(1, 1, true)
         );
         assertThat(published.definition().version()).isEqualTo(2);
-        assertThat(published.revisions().getFirst().state()).isEqualTo("PUBLISHED");
+        assertThat(published.revisions().getFirst().state()).isEqualTo(
+            VariableRevisionState.PUBLISHED
+        );
         assertThatThrownBy(() ->
             definitions.publish(
                 owner,
@@ -172,7 +181,12 @@ abstract class DeviceVariablesContract extends SignedUserTest {
             owner,
             "FRIDGE",
             id,
-            new VariableDefaults.Edit(2, 1, "SENSOR", Map.of("x", "sensorTemperatureRaw"))
+            new VariableDefaults.Edit(
+                2,
+                1,
+                com.voltcanary.device.domain.DataSourceType.SENSOR,
+                Map.of("x", "sensorTemperatureRaw")
+            )
         );
         UUID first = device(owner);
         UUID source = source(owner, first, true);
@@ -181,10 +195,12 @@ abstract class DeviceVariablesContract extends SignedUserTest {
         source(owner, ambiguous, true);
         var result = defaults.reconcile(owner, "FRIDGE", id);
         assertThat(result).anyMatch(
-            item -> item.deviceId().equals(first) && item.status().equals("PROPAGATING")
+            item ->
+                item.deviceId().equals(first) && item.status() == VariableDefaultStatus.PROPAGATING
         );
         assertThat(result).anyMatch(
-            item -> item.deviceId().equals(ambiguous) && item.status().equals("UNBOUND")
+            item ->
+                item.deviceId().equals(ambiguous) && item.status() == VariableDefaultStatus.UNBOUND
         );
         assertThat(bindings.list(owner, first, source).getFirst().inherited()).isTrue();
         var revised = definitions.revise(owner, "FRIDGE", id, draft("chamber", 3));
@@ -230,13 +246,13 @@ abstract class DeviceVariablesContract extends SignedUserTest {
         );
         assertThat(
             rollouts.resume(owner, "FRIDGE", variable, targets.getFirst().id()).status()
-        ).isEqualTo("APPLIED");
+        ).isEqualTo(VariableRolloutStatus.APPLIED);
         assertThat(
             rollouts.resume(owner, "FRIDGE", variable, targets.getFirst().id()).status()
-        ).isEqualTo("APPLIED");
+        ).isEqualTo(VariableRolloutStatus.APPLIED);
         assertThat(bindings.list(owner, device, good).getFirst().version()).isEqualTo(1);
         var failed = rollouts.resume(owner, "FRIDGE", variable, targets.getLast().id());
-        assertThat(failed.status()).isEqualTo("FAILED");
+        assertThat(failed.status()).isEqualTo(VariableRolloutStatus.FAILED);
         assertThat(bindings.list(owner, device, bad)).isEmpty();
         sources.update(
             owner,
@@ -245,7 +261,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
             sourceRequest(sources.get(owner, device, bad).externalId(), true)
         );
         assertThat(rollouts.resume(owner, "FRIDGE", variable, failed.id()).status()).isEqualTo(
-            "APPLIED"
+            VariableRolloutStatus.APPLIED
         );
     }
 
@@ -283,7 +299,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
         );
         assertThat(
             rollouts.resume(owner, "FRIDGE", variable, targets.getFirst().id()).status()
-        ).isEqualTo("FAILED");
+        ).isEqualTo(VariableRolloutStatus.FAILED);
         assertThat(bindings.list(owner, device, source).getFirst().version()).isEqualTo(1);
     }
 
@@ -316,7 +332,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
             variable
         );
         assertThat(rollouts.resume(owner, "FRIDGE", variable, target).status()).isEqualTo(
-            "APPLIED"
+            VariableRolloutStatus.APPLIED
         );
         assertThat(bindings.list(owner, device, source).getFirst().enabled()).isFalse();
         assertThat(
@@ -344,7 +360,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
             com.voltcanary.common.test.SignedUserTokens.create(
                 owner.id(),
                 owner.email(),
-                owner.role()
+                owner.role().userRole()
             )
         );
         headers.set("X-User-Email", owner.email());
@@ -378,8 +394,8 @@ abstract class DeviceVariablesContract extends SignedUserTest {
                     1,
                     "valid",
                     "Valid",
-                    "DERIVED",
-                    "W",
+                    VariableOrigin.DERIVED,
+                    VariableUnit.WATT,
                     "v1",
                     candidate.inputs(),
                     candidate.expression(),
@@ -388,7 +404,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
                 )
             )
         ).isInstanceOf(IllegalArgumentException.class);
-        var unsafe = new VariableExpression("CALL", null, "http", null, null);
+        var missingOperation = new VariableExpression(null, null, "http", null, null);
         assertThatThrownBy(() ->
             VariableValidation.contract(
                 new VariableContract(
@@ -396,11 +412,11 @@ abstract class DeviceVariablesContract extends SignedUserTest {
                     1,
                     "valid",
                     "Valid",
-                    "DERIVED",
-                    "C",
+                    VariableOrigin.DERIVED,
+                    VariableUnit.CELSIUS,
                     "v1",
                     candidate.inputs(),
-                    unsafe,
+                    missingOperation,
                     null,
                     null
                 )
@@ -452,16 +468,20 @@ abstract class DeviceVariablesContract extends SignedUserTest {
     }
 
     private AuthenticatedUser user() {
-        return new AuthenticatedUser(UUID.randomUUID(), "variable@example.com", "USER");
+        return new AuthenticatedUser(
+            UUID.randomUUID(),
+            "variable@example.com",
+            DeviceActorRole.USER
+        );
     }
 
     private VariableDefinitions.Draft draft(String key, Integer version) {
         var expression = new VariableExpression(
-            "SUBTRACT",
+            VariableOperation.SUBTRACT,
             null,
             null,
             new VariableExpression(
-                "MULTIPLY",
+                VariableOperation.MULTIPLY,
                 null,
                 null,
                 VariableExpression.input("x"),
@@ -472,9 +492,9 @@ abstract class DeviceVariablesContract extends SignedUserTest {
         return new VariableDefinitions.Draft(
             key,
             "Temperature",
-            "DERIVED",
-            "C",
-            Map.of("x", new VariableContract.Input("C", null, null)),
+            VariableOrigin.DERIVED,
+            VariableUnit.CELSIUS,
+            Map.of("x", new VariableContract.Input(VariableUnit.CELSIUS, null, null)),
             expression,
             -50.0,
             150.0,

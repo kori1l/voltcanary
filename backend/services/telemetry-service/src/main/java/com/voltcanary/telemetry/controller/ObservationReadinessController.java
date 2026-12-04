@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class ObservationReadinessController {
+    private static final String OWNER_UNAVAILABLE_REASON = "CAPTURE_OWNER_UNAVAILABLE";
 
     private final ObservationReadiness readiness;
     private final String token;
@@ -51,7 +52,7 @@ public class ObservationReadinessController {
         } catch (com.voltcanary.telemetry.observation.ObservationCaptureUnavailable unavailable) {
             throw new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE,
-                unavailable.getMessage()
+                unavailable.code().name()
             );
         }
     }
@@ -73,7 +74,7 @@ public class ObservationReadinessController {
         } catch (com.voltcanary.telemetry.observation.ObservationCaptureUnavailable unavailable) {
             throw new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE,
-                unavailable.getMessage()
+                unavailable.code().name()
             );
         } catch (
             org.springframework.dao.DataAccessException
@@ -81,7 +82,7 @@ public class ObservationReadinessController {
         ) {
             throw new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE,
-                "CAPTURE_OWNER_UNAVAILABLE"
+                OWNER_UNAVAILABLE_REASON
             );
         }
     }
@@ -101,18 +102,18 @@ public class ObservationReadinessController {
         try {
             return reads.read(request);
         } catch (com.voltcanary.telemetry.observation.ObservationCaptureUnavailable unavailable) {
-            HttpStatus status = switch (unavailable.getMessage()) {
-                case "OBSERVATION_READ_CONFLICT" -> HttpStatus.CONFLICT;
+            HttpStatus status = switch (unavailable.code()) {
+                case OBSERVATION_READ_CONFLICT -> HttpStatus.CONFLICT;
                 case
-                    "SOURCE_CAPTURE_UNAVAILABLE",
-                    "OBSERVATION_INTEGRITY_UNAVAILABLE" -> HttpStatus.UNPROCESSABLE_CONTENT;
+                    SOURCE_CAPTURE_UNAVAILABLE,
+                    OBSERVATION_INTEGRITY_UNAVAILABLE -> HttpStatus.UNPROCESSABLE_CONTENT;
                 default -> HttpStatus.SERVICE_UNAVAILABLE;
             };
             throw new ResponseStatusException(
                 status,
                 status == HttpStatus.SERVICE_UNAVAILABLE
-                    ? "CAPTURE_OWNER_UNAVAILABLE"
-                    : unavailable.getMessage()
+                    ? OWNER_UNAVAILABLE_REASON
+                    : unavailable.code().name()
             );
         } catch (
             org.springframework.dao.DataAccessException
@@ -121,7 +122,7 @@ public class ObservationReadinessController {
         ) {
             throw new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE,
-                "CAPTURE_OWNER_UNAVAILABLE"
+                OWNER_UNAVAILABLE_REASON
             );
         }
     }

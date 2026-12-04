@@ -1,3 +1,5 @@
+import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
+import { IncidentMode } from "../../../dashboards/dashboardQueriesApi";
 import { t } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { Plus, MoreHorizontal } from "lucide-react";
@@ -60,7 +62,7 @@ const taskPanels: Record<
       get title() {
         return t("features.currentIncidents");
       },
-      query: { incidentMode: "ACTIVE", rows: 20 },
+      query: { incidentMode: IncidentMode.ACTIVE, rows: 20 },
     },
     {
       type: "risk-list",
@@ -120,8 +122,8 @@ export function DashboardScreenNavigation({
       title: panel.title,
       binding: {
         mode: ["latest-value", "time-series", "metric-summary"].includes(panel.type)
-          ? "UNBOUND"
-          : "DYNAMIC",
+          ? DashboardScopeMode.UNBOUND
+          : DashboardScopeMode.DYNAMIC,
       },
       query: panel.query ?? {},
       presentation: panel.type === "risk-list" ? { riskFilter: "HIGH_OR_UNKNOWN" } : {},

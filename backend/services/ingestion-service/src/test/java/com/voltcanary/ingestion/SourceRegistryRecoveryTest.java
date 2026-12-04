@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.IngestionContext;
@@ -29,12 +30,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
 class SourceRegistryRecoveryTest {
+
     private final UUID id = UUID.randomUUID();
     private final UUID account = UUID.randomUUID();
     private final UUID device = UUID.randomUUID();
     private final SourceRegistryCache cache = new SourceRegistryCache();
     private final SourceRegistryLookup registry = mock(SourceRegistryLookup.class);
-    private final SourceResolver resolver = new SourceResolver(cache, new SourceTokenValidator(), registry);
+    private final SourceResolver resolver = new SourceResolver(
+        cache,
+        new SourceTokenValidator(),
+        registry
+    );
 
     @Test
     void recoveredCredentialSurvivesDelayedCreateButAcceptsLaterRevocation() throws Exception {
@@ -46,7 +52,8 @@ class SourceRegistryRecoveryTest {
         assertThat(cache.getByTokenPrefix("old-token")).isEmpty();
         cache.apply(event(snapshot("current-token", "REVOKED", 30L)));
         assertThatThrownBy(() -> resolver.resolve(message("current-token")))
-            .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("403");
     }
 
     @Test
@@ -62,45 +69,117 @@ class SourceRegistryRecoveryTest {
     }
 
     @Test
-    void ownerHttpSnapshotMustSupplyPositiveRevision() throws Exception {
+    void ownerHttpSnapshotMustSupplyPositiveRevisionAndNamedStatus() throws Exception {
         var mapper = new ObjectMapper();
-        var response = new AtomicReference<>(snapshot("current-token", "ACTIVE", 0L));
+        var response = new AtomicReference<Object>(snapshot("current-token", "ACTIVE", 0L));
         var authorization = new AtomicReference<String>();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/internal/data-sources/by-token-prefix/", exchange -> {
             authorization.set(exchange.getRequestHeaders().getFirst("X-Internal-Service-Token"));
             byte[] body = mapper.writeValueAsBytes(response.get());
             exchange.sendResponseHeaders(200, body.length);
-            try (var stream = exchange.getResponseBody()) { stream.write(body); }
+            try (var stream = exchange.getResponseBody()) {
+                stream.write(body);
+            }
         });
         server.start();
         try {
-            var lookup = new SourceRegistryLookup(mapper, "http://127.0.0.1:" + server.getAddress().getPort(), "internal-fixture");
+            var lookup = new SourceRegistryLookup(
+                mapper,
+                "http://127.0.0.1:" + server.getAddress().getPort(),
+                "internal-fixture"
+            );
             assertThatThrownBy(() -> lookup.tokenPrefix("current-token"))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("503");
             response.set(snapshot("current-token", "ACTIVE", 20L));
             assertThat(lookup.tokenPrefix("current-token")).hasValueSatisfying(value ->
-                assertThat(value.configVersion()).isEqualTo(20L));
+                assertThat(value.configVersion()).isEqualTo(20L)
+            );
             assertThat(authorization.get()).isEqualTo("internal-fixture");
+            for (String invalid : java.util.List.of(
+                "0",
+                "1",
+                "true",
+                "1.0",
+                "\"0\"",
+                "\"UNSUPPORTED\""
+            )) {
+                var malformed = mapper.<com.fasterxml.jackson.databind.node.ObjectNode>valueToTree(
+                    snapshot("current-token", "ACTIVE", 20L)
+                );
+                malformed.set("status", mapper.readTree(invalid));
+                response.set(malformed);
+                assertThatThrownBy(() -> lookup.tokenPrefix("current-token"))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("503");
+            }
         } finally {
             server.stop(0);
         }
     }
 
-    private InternalDataSourceResponse snapshot(String token, String status, long version) throws Exception {
-        var hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)));
-        return new InternalDataSourceResponse(account, device, id, "revision-test", "SIMULATOR", "REST",
-            status, token, hash, Map.of(), version);
+    private InternalDataSourceResponse snapshot(
+        String token,
+        String status,
+        long version
+    ) throws Exception {
+        var hash = HexFormat.of().formatHex(
+            MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8))
+        );
+        return new InternalDataSourceResponse(
+            account,
+            device,
+            id,
+            "revision-test",
+            "SIMULATOR",
+            "REST",
+            SourceStatus.parse(status),
+            token,
+            hash,
+            Map.of(),
+            version
+        );
     }
 
     private SourceRuntimeConfigEvent event(InternalDataSourceResponse source) {
-        return new SourceRuntimeConfigEvent(UUID.randomUUID(), "v1", source.externalId(), id, account, device,
-            "GENERIC_HTTP_PUSH", "REST", "HTTP", source.status(), "v1", "v1", Map.of(), Map.of(), Map.of(),
-            source.tokenPrefix(), source.tokenHash(), "local", source.configVersion(), Instant.now(), null, "device-service");
+        return new SourceRuntimeConfigEvent(
+            UUID.randomUUID(),
+            "v1",
+            source.externalId(),
+            id,
+            account,
+            device,
+            "GENERIC_HTTP_PUSH",
+            "REST",
+            "HTTP",
+            source.status().name(),
+            "v1",
+            "v1",
+            Map.of(),
+            Map.of(),
+            Map.of(),
+            source.tokenPrefix(),
+            source.tokenHash(),
+            "local",
+            source.configVersion(),
+            Instant.now(),
+            null,
+            "device-service"
+        );
     }
 
     private IncomingTelemetryMessage message(String token) {
-        return new IncomingTelemetryMessage("revision-test", device, account, Instant.now(), Instant.now(),
-            Map.of("activePowerW", 100), TelemetryOrigin.httpPush(), new IngestionContext(null, token, null, Map.of()), false);
+        return new IncomingTelemetryMessage(
+            "revision-test",
+            device,
+            account,
+            Instant.now(),
+            Instant.now(),
+            Map.of("activePowerW", 100),
+            TelemetryOrigin.httpPush(),
+            new IngestionContext(null, token, null, Map.of()),
+            false
+        );
     }
 }

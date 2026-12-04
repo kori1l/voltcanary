@@ -1,3 +1,7 @@
+import { MlDatasetStatus } from "../../../analytics/mlModuleApi";
+import { MlTrainingRunStatus } from "../../../analytics/mlModuleApi";
+import { MlModelStatus } from "../../../analytics/mlModuleApi";
+import { MlDeploymentMode } from "../../../analytics/mlModuleApi";
 import { useTranslation } from "react-i18next";
 import { statusText, formatCanaryState } from "../model/mlConsolePresentation";
 import { MlStatus } from "./MlPredictionStatus";
@@ -27,10 +31,16 @@ export function MlMonitoringTab(props: {
 }) {
   const { t } = useTranslation();
   const stats = useMemo(() => {
-    const failedRuns = props.trainingRuns.filter((run) => run.status === "FAILED").length;
+    const failedRuns = props.trainingRuns.filter(
+      (run) => run.status === MlTrainingRunStatus.FAILED,
+    ).length;
     const fallbackPolicies = props.policies.filter((policy) => policy.fallbackEnabled).length;
-    const readyDatasets = props.datasets.filter((dataset) => dataset.status === "READY").length;
-    const activeModels = props.models.filter((model) => model.status === "ACTIVE").length;
+    const readyDatasets = props.datasets.filter(
+      (dataset) => dataset.status === MlDatasetStatus.READY,
+    ).length;
+    const activeModels = props.models.filter(
+      (model) => model.status === MlModelStatus.ACTIVE,
+    ).length;
     const fallbackRate =
       props.policies.length === 0
         ? null
@@ -183,7 +193,7 @@ export function MlMonitoringTab(props: {
           <div>
             <dt>{t("components.canary")}</dt>
             <dd>
-              {props.prediction?.deploymentMode === "CANARY"
+              {props.prediction?.deploymentMode === MlDeploymentMode.CANARY
                 ? formatCanaryState(props.prediction)
                 : t("features.noCanaryPolicyInLatestTrace")}
             </dd>

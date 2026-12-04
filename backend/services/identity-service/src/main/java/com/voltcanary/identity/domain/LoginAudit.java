@@ -18,6 +18,8 @@ import lombok.Setter;
 @Setter
 public class LoginAudit {
 
+    public static final int MAX_USER_AGENT_LENGTH = 512;
+
     @Id
     private UUID id;
 
@@ -40,7 +42,7 @@ public class LoginAudit {
     @Column(name = "ip_address")
     private String ipAddress;
 
-    @Column(name = "user_agent", length = 512)
+    @Column(name = "user_agent", length = MAX_USER_AGENT_LENGTH)
     private String userAgent;
 
     @Column(name = "correlation_id")

@@ -3,7 +3,6 @@ package com.voltcanary.analytics.service;
 import com.voltcanary.analytics.config.AnalyticsJobProperties;
 import java.lang.management.ManagementFactory;
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -23,7 +22,6 @@ public class AnalyticsJobWorker {
     private record Claim(UUID id, String owner) {}
 
     private static final int BATCH_SIZE = 10;
-    private static final Duration LEASE_TTL = Duration.ofMinutes(15);
 
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
@@ -57,7 +55,7 @@ public class AnalyticsJobWorker {
         return transactionTemplate.execute(status -> {
             Instant now = Instant.now();
             String owner = workerId + ":" + UUID.randomUUID();
-            Instant staleBefore = now.minus(LEASE_TTL);
+            Instant staleBefore = now.minus(AnalyticsJobLease.TTL);
             List<UUID> ids = claimIds(staleBefore);
             if (ids.isEmpty()) {
                 return List.of();

@@ -1,3 +1,6 @@
+import type { TelemetryFieldValue } from "../telemetry/telemetryFieldContract";
+import { PositionFreshness, positionFreshnessSchema } from "./positionFreshnessContract";
+export { PositionFreshness } from "./positionFreshnessContract";
 import { apiRequest } from "../api/client";
 
 export interface TransportContext {
@@ -13,16 +16,7 @@ export interface TransportContext {
   locationSource: string | null;
 }
 export interface PositionPoint {
-  fields?: Record<
-    string,
-    {
-      value: number | string | boolean;
-      type: string;
-      label: string;
-      unit: string;
-      display: boolean;
-    }
-  >;
+  fields?: Record<string, TelemetryFieldValue & { label: string; unit: string; display: boolean }>;
   recordedAt: string;
   receivedAt: string;
   latitude: number;
@@ -35,11 +29,12 @@ export interface PositionPoint {
   odometerKm?: number | null;
   transport?: TransportContext | null;
 }
+
 export interface LatestPosition {
   deviceId: string;
   sourceId: string;
   asOf: string;
-  freshness: "FRESH" | "STALE" | "NO_DATA";
+  freshness: PositionFreshness;
   position: PositionPoint | null;
 }
 export interface PositionHistory {
@@ -74,5 +69,9 @@ export async function getPositionEvidence(
       { signal },
     ),
   ]);
-  return { latest, history };
+  return { latest: parseLatestPosition(latest), history };
+}
+
+export function parseLatestPosition(latest: LatestPosition): LatestPosition {
+  return { ...latest, freshness: positionFreshnessSchema.parse(latest.freshness) };
 }

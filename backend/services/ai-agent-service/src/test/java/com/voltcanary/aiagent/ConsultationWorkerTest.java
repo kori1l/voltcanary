@@ -11,7 +11,11 @@ import com.voltcanary.aiagent.orchestration.collaboration.ConsultationPolicy;
 import com.voltcanary.aiagent.orchestration.collaboration.ConsultationWorker;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
@@ -131,7 +135,7 @@ class ConsultationWorkerTest {
         var entered = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
         var adapter = new RoutedModelCalls.WireAdapter() {
-            public String serialize(JsonNode input, JsonNode schema, String outputMode) {
+            public String serialize(JsonNode input, JsonNode schema, ModelOutputMode outputMode) {
                 var document = f.mapper.createObjectNode();
                 document.set("input", input);
                 document.set("schema", schema);
@@ -180,7 +184,11 @@ class ConsultationWorkerTest {
                 answer.putObject("payload");
                 answer.putArray("evidenceRefs");
                 answer.putArray("unresolvedSlotIds").add(fixture.slot().toString());
-                return new BudgetedModelCalls.Reply("JSON_TEXT", answer.toString(), null);
+                return new BudgetedModelCalls.Reply(
+                    ModelOutputMode.JSON_TEXT,
+                    answer.toString(),
+                    null
+                );
             }
         };
         var worker = new ConsultationWorker(
@@ -206,13 +214,13 @@ class ConsultationWorkerTest {
             "routing.policy",
             "policy",
             "1",
-            "PINNED",
+            ModelRoutingMode.PINNED,
             "fixture-model",
             List.of(
                 new AssistantProtocol.RoutingPolicyProfilesItem(
                     "primary",
                     List.of("schema"),
-                    List.of("CONSULT"),
+                    List.of(ModelCallPhase.CONSULT),
                     List.of(
                         new AssistantProtocol.Candidate(
                             "fixture-provider",
@@ -221,7 +229,7 @@ class ConsultationWorkerTest {
                             128_000L,
                             112_000L,
                             12_000L,
-                            "JSON_TEXT",
+                            ModelOutputMode.JSON_TEXT,
                             null
                         )
                     ),
@@ -230,7 +238,7 @@ class ConsultationWorkerTest {
             ),
             limits,
             limits,
-            "RESERVED_UPPER_BOUND",
+            UnknownPriceBehavior.RESERVED_UPPER_BOUND,
             100_000L,
             BigDecimal.ONE,
             null
@@ -245,13 +253,13 @@ class ConsultationWorkerTest {
                 String model,
                 String profile,
                 String intent,
-                String phase
+                ModelCallPhase phase
             ) {
                 return true;
             }
 
-            public Set<String> outputModes(String model) {
-                return Set.of("JSON_TEXT");
+            public Set<ModelOutputMode> outputModes(String model) {
+                return Set.of(ModelOutputMode.JSON_TEXT);
             }
 
             public AssistantProtocol.PriceSnapshot price(String id) {
@@ -267,7 +275,7 @@ class ConsultationWorkerTest {
         );
         var route = new ConsultationWorker.Route(
             f.mapper.valueToTree(routePolicy),
-            new RoutedModelCalls.Selection("primary", "CONSULT", null, 12_000, 4096),
+            new RoutedModelCalls.Selection("primary", ModelCallPhase.CONSULT, null, 12_000, 4096),
             availability,
             correlation,
             adapter
@@ -287,7 +295,11 @@ class ConsultationWorkerTest {
                         Consultations.Status.RUNNING
                     );
                     var conflictingAdapter = new RoutedModelCalls.WireAdapter() {
-                        public String serialize(JsonNode input, JsonNode schema, String mode) {
+                        public String serialize(
+                            JsonNode input,
+                            JsonNode schema,
+                            ModelOutputMode mode
+                        ) {
                             return adapter.serialize(input, schema, mode) + " ";
                         }
 

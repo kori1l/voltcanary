@@ -25,7 +25,7 @@ public class PrimaryAssistantControlController {
         primary.session(identity.parseBearerToken(authorization), authorization);
         return Map.of(
             "generation",
-            primary.enabled() ? "assistant-v2" : "disabled",
+            primary.enabled() ? AssistantProtocol.VERSION : "disabled",
             "engine",
             "spring-ai-2",
             "hiddenFallback",

@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.conversation.ConversationCompletion;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
 import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
@@ -13,6 +14,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Import immutable legacy request/question context once; no provider call or domain mutation. */
 @RequiredArgsConstructor
 public final class LegacyAssistantContinuation {
+
+    private static final long INITIAL_CONVERSATION_REVISION = 0L;
 
     private final PlanStore reviews;
     private final ConversationStore conversations;
@@ -31,7 +34,7 @@ public final class LegacyAssistantContinuation {
         conversations.create(owner, conversation);
         var request = new ConversationContracts.Submit(
             requestId,
-            0,
+            INITIAL_CONVERSATION_REVISION,
             saved.plan().userMessage(),
             Map.of(),
             null,
@@ -51,7 +54,7 @@ public final class LegacyAssistantContinuation {
                 reviewId,
                 null,
                 saved.plan().explanation(),
-                "COMPLETED"
+                ConversationCompletion.COMPLETED
             );
         });
         return conversation;

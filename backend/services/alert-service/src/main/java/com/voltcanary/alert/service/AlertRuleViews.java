@@ -3,6 +3,7 @@ package com.voltcanary.alert.service;
 import com.voltcanary.alert.domain.AlertRule;
 import com.voltcanary.alert.dto.AlertRuleResponse;
 import com.voltcanary.alert.dto.AlertRuleSnapshotResponse;
+import com.voltcanary.common.events.alert.AlertRuleType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -59,13 +60,13 @@ class AlertRuleViews {
         );
     }
 
-    String title(String ruleType) {
+    String title(AlertRuleType ruleType) {
         return switch (ruleType) {
-            case "POWER_SPIKE" -> "Power spike detected";
-            case "CONSUMPTION_GROWTH" -> "Consumption growth detected";
-            case "LONG_CYCLE" -> "Long cycle detected";
-            case "OFFLINE" -> "Telemetry stopped";
-            default -> "Rule matched";
+            case POWER_SPIKE -> "Power spike detected";
+            case CONSUMPTION_GROWTH -> "Consumption growth detected";
+            case LONG_CYCLE -> "Long cycle detected";
+            case OFFLINE -> "Telemetry stopped";
+            case THRESHOLD, CUSTOM -> "Rule matched";
         };
     }
 }

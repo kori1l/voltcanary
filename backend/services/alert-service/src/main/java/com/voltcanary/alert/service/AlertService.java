@@ -1,12 +1,15 @@
 package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.domain.Alert;
+import com.voltcanary.alert.domain.AlertReadLimits;
 import com.voltcanary.alert.dto.AlertListFilters;
 import com.voltcanary.alert.dto.AlertPageResponse;
 import com.voltcanary.alert.dto.AlertResponse;
 import com.voltcanary.alert.dto.AlertSummaryResponse;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
+import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.security.UserRole;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -46,7 +49,7 @@ public class AlertService {
 
     public List<AlertResponse> listAlerts(
         String userId,
-        String role,
+        UserRole role,
         String correlationId,
         AlertListFilters filters
     ) {
@@ -55,7 +58,7 @@ public class AlertService {
 
     public AlertSummaryResponse alertSummary(
         String userId,
-        String role,
+        UserRole role,
         String correlationId,
         AlertListFilters filters
     ) {
@@ -64,7 +67,7 @@ public class AlertService {
 
     public AlertPageResponse pageAlerts(
         String userId,
-        String role,
+        UserRole role,
         String correlationId,
         AlertListFilters filters,
         Integer page,
@@ -80,7 +83,7 @@ public class AlertService {
 
     public AlertPageResponse supportSearchAlerts(
         String userId,
-        String role,
+        UserRole role,
         AlertListFilters filters,
         UUID accountId,
         Integer page,
@@ -95,11 +98,11 @@ public class AlertService {
         return reads.page(own, normalized(filters), normalizedPage(page), normalizedSize(size));
     }
 
-    public AlertResponse getAlert(UUID id, String userId, String role, String correlationId) {
+    public AlertResponse getAlert(UUID id, String userId, UserRole role, String correlationId) {
         return AlertViews.response(authorized(id, userId, role, correlationId));
     }
 
-    public AlertResponse acknowledge(UUID id, String userId, String role, String correlationId) {
+    public AlertResponse acknowledge(UUID id, String userId, UserRole role, String correlationId) {
         authorized(id, userId, role, correlationId);
         return lifecycle.acknowledge(id, parseUserId(userId), correlationId);
     }
@@ -108,7 +111,7 @@ public class AlertService {
         UUID id,
         String reason,
         String userId,
-        String role,
+        UserRole role,
         String correlationId
     ) {
         authorized(id, userId, role, correlationId);
@@ -130,7 +133,7 @@ public class AlertService {
             alert.getAccountId(),
             actor,
             alert.getDeviceId(),
-            "incident.ack"
+            ResourceAction.INCIDENT_ACK
         );
         return lifecycle.acknowledge(id, actor, correlationId);
     }
@@ -151,12 +154,12 @@ public class AlertService {
             alert.getAccountId(),
             actor,
             alert.getDeviceId(),
-            "incident.resolve"
+            ResourceAction.INCIDENT_RESOLVE
         );
         return lifecycle.resolve(id, reason, actor, correlationId);
     }
 
-    private Alert authorized(UUID id, String userId, String role, String correlationId) {
+    private Alert authorized(UUID id, String userId, UserRole role, String correlationId) {
         var alert = reads.snapshot(id);
         access.requireReadAccess(alert.getDeviceId(), userId, role, correlationId);
         return alert;
@@ -169,14 +172,19 @@ public class AlertService {
     }
 
     private int normalizedPage(Integer page) {
-        return page == null ? 0 : Math.max(0, page);
+        return page == null
+            ? AlertReadLimits.FIRST_PAGE
+            : Math.max(AlertReadLimits.FIRST_PAGE, page);
     }
 
     private int normalizedSize(Integer size) {
         if (size == null) {
-            return 50;
+            return AlertReadLimits.DEFAULT_PAGE_SIZE;
         }
-        return Math.max(1, Math.min(size, 200));
+        return Math.max(
+            AlertReadLimits.MIN_RESULT_COUNT,
+            Math.min(size, AlertReadLimits.MAX_PAGE_SIZE)
+        );
     }
 
     private UUID parseUserId(String userId) {

@@ -2,11 +2,15 @@ package com.voltcanary.dashboard.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardCapability;
+import com.voltcanary.dashboard.domain.DashboardCatalogLimits;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardRecords.Cursor;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardRecords.Draft;
+import com.voltcanary.dashboard.domain.DashboardStatus;
+import com.voltcanary.dashboard.domain.DashboardStatusFilter;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import java.time.Instant;
 import java.util.List;
@@ -47,15 +51,29 @@ public class DashboardCatalog {
     }
 
     @Transactional(readOnly = true)
-    public List<Dashboard> list(DashboardActor actor, String status, Cursor cursor, int limit) {
-        if (!List.of("ACTIVE", "ARCHIVED", "ALL").contains(status) || limit < 1 || limit > 100) {
+    public List<Dashboard> list(
+        DashboardActor actor,
+        DashboardStatusFilter status,
+        Cursor cursor,
+        int limit
+    ) {
+        if (
+            status == null ||
+            limit < DashboardCatalogLimits.MIN_PAGE_SIZE ||
+            limit > DashboardCatalogLimits.MAX_PAGE_SIZE
+        ) {
             throw new DashboardFailure(
                 "VALIDATION_ERROR",
                 "Invalid list status or page limit",
                 "limit"
             );
         }
-        return storage.list(actor, status, cursor, limit + 1);
+        return storage.list(
+            actor,
+            status,
+            cursor,
+            limit + DashboardCatalogLimits.NEXT_PAGE_PROBE_ROWS
+        );
     }
 
     @Transactional(readOnly = true)
@@ -74,13 +92,17 @@ public class DashboardCatalog {
             );
     }
 
-    public java.util.List<String> permissions(DashboardActor actor, UUID id) {
-        return access.permissions(actor, id).stream().map(String::toLowerCase).toList();
+    public java.util.List<DashboardCapability> permissions(DashboardActor actor, UUID id) {
+        return access.permissions(actor, id);
     }
 
     public DashboardDefinition definition(DashboardActor actor, UUID id, int revision) {
         var dashboard = access.owned(actor, id);
-        if (revision != dashboard.publishedRevision()) access.capability(actor, id, "HISTORY");
+        if (revision != dashboard.publishedRevision()) access.capability(
+            actor,
+            id,
+            DashboardCapability.HISTORY
+        );
         return storage
             .revision(id, revision)
             .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Revision unavailable"))
@@ -96,7 +118,7 @@ public class DashboardCatalog {
         JsonNode body,
         String name
     ) {
-        access.capability(actor, id, "COPY");
+        access.capability(actor, id, DashboardCapability.COPY);
         return idempotency.execute(
             actor,
             "/dashboards/" + id + "/copy",
@@ -104,11 +126,11 @@ public class DashboardCatalog {
             body,
             Dashboard.class,
             saved -> {
-                access.capability(actor, id, "COPY");
+                access.capability(actor, id, DashboardCapability.COPY);
                 access.owned(actor, saved.id());
             },
             () -> {
-                Dashboard source = access.capability(actor, id, "COPY");
+                Dashboard source = access.capability(actor, id, DashboardCapability.COPY);
                 if (
                     source.publishedRevision() == 0 && !source.ownerUserId().equals(actor.userId())
                 ) throw new DashboardFailure(
@@ -150,7 +172,7 @@ public class DashboardCatalog {
             actor.accountId(),
             definition.name(),
             definition.description(),
-            "ACTIVE",
+            DashboardStatus.ACTIVE,
             0,
             definition.schemaVersion(),
             now,

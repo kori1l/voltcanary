@@ -1,5 +1,6 @@
 package com.voltcanary.identity.service;
 
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.identity.config.IdentityDownstreamProperties;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,7 +25,7 @@ public class DeviceAccountLifecycleClient {
         this.restClient = restClientBuilder.baseUrl(properties.getDeviceServiceBaseUrl()).build();
     }
 
-    public Optional<String> findAccountStatus(UUID userId) {
+    public Optional<AccountStatus> findAccountStatus(UUID userId) {
         try {
             AccountLifecycleStatusResponse response = restClient
                 .get()
@@ -44,5 +45,5 @@ public class DeviceAccountLifecycleClient {
         }
     }
 
-    private record AccountLifecycleStatusResponse(UUID userId, String status) {}
+    private record AccountLifecycleStatusResponse(UUID userId, AccountStatus status) {}
 }

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type {
   WidgetManifest,
@@ -6,8 +6,112 @@ import type {
 } from "../../../dashboards/dashboardQueriesApi";
 import { WidgetPresentationSettings } from "./WidgetPresentationSettings";
 import { WidgetAppearanceSettings } from "./WidgetAppearanceSettings";
+import i18n, { Language } from "../../../i18n";
+import ruFixtures from "../../../test/fixtures/ru.json";
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await i18n.changeLanguage(Language.English);
+});
+
+it("translates explicit catalogue keys on language change and preserves extension labels and values", async () => {
+  await i18n.changeLanguage(Language.English);
+  const change = vi.fn();
+  render(
+    <WidgetPresentationSettings
+      manifest={manifest("future-widget", [
+        {
+          key: "compact",
+          type: "AUTO_BOOLEAN",
+          section: "APPEARANCE",
+          group: "Value card",
+          groupKey: "dashboards.widgetSettingGroups.valueCard",
+          label: "Value card layout",
+          labelKey: "dashboards.widgetSettings.compact.label",
+          defaultValue: null,
+          maxLength: null,
+          choices: [
+            {
+              value: "auto",
+              label: "Automatic — compact in small cards",
+              labelKey: "dashboards.widgetSettings.compact.choice.auto",
+            },
+            {
+              value: "true",
+              label: "Compact — value and short status",
+              labelKey: "dashboards.widgetSettings.compact.choice.true",
+            },
+            {
+              value: "false",
+              label: "Full — measurement details",
+              labelKey: "dashboards.widgetSettings.compact.choice.false",
+            },
+          ],
+        },
+        {
+          ...flag("extension", "Extension label", "APPEARANCE"),
+          labelKey: "extension.missing.label",
+          groupKey: "extension.missing.group",
+          group: "Extension group",
+        },
+      ])}
+      section="APPEARANCE"
+      presentation={{ compact: true, extensionValue: "retained" }}
+      onChange={change}
+    />,
+  );
+  expect(screen.getByRole("combobox", { name: "Value card layout" })).toHaveValue("true");
+  await act(async () => {
+    await i18n.changeLanguage(Language.Russian);
+  });
+  const select = screen.getByRole("combobox", {
+    name: ruFixtures["WidgetPresentationSettings.valueCardLabel"],
+  });
+  expect(select).toHaveValue("true");
+  expect(
+    screen.getByRole("heading", { name: ruFixtures["WidgetPresentationSettings.valueCardGroup"] }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("option", { name: ruFixtures["WidgetPresentationSettings.compactChoice"] }),
+  ).toHaveValue("true");
+  expect(screen.getByRole("checkbox", { name: "Extension label" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Extension group" })).toBeVisible();
+  fireEvent.change(select, { target: { value: "false" } });
+  expect(change).toHaveBeenLastCalledWith({ compact: false, extensionValue: "retained" });
+});
+
+it("keeps explicit false distinct from automatic reset in the actual select control", () => {
+  const change = vi.fn();
+  render(
+    <WidgetPresentationSettings
+      manifest={manifest("future-widget", [
+        {
+          key: "compact",
+          type: "AUTO_BOOLEAN",
+          section: "APPEARANCE",
+          group: "Layout",
+          label: "Layout",
+          defaultValue: null,
+          maxLength: null,
+          choices: [
+            { value: "auto", label: "Automatic" },
+            { value: "true", label: "Compact" },
+            { value: "false", label: "Full" },
+          ],
+        },
+      ])}
+      section="APPEARANCE"
+      presentation={{ compact: true, extension: "retained" }}
+      onChange={change}
+    />,
+  );
+  fireEvent.change(screen.getByRole("combobox", { name: "Layout" }), {
+    target: { value: "false" },
+  });
+  expect(change).toHaveBeenLastCalledWith({ compact: false, extension: "retained" });
+  fireEvent.change(screen.getByRole("combobox", { name: "Layout" }), { target: { value: "auto" } });
+  expect(change).toHaveBeenLastCalledWith({ extension: "retained" });
+});
 const flag = (
   key: string,
   label: string,

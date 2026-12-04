@@ -1,13 +1,14 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.business.source.SourceTokenPolicy;
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.audit.DeviceAuditService;
-import com.voltcanary.device.domain.AccountStatus;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.domain.DataSourceProtocol;
 import com.voltcanary.device.domain.DataSourceType;
 import com.voltcanary.device.domain.Device;
-import com.voltcanary.device.domain.DeviceStatus;
-import com.voltcanary.device.domain.SourceStatus;
 import com.voltcanary.device.dto.DataSourceImportResponse;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DataSourceResponse;
@@ -28,6 +29,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -40,6 +42,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class DataSourceService {
+
+    private static final int IMPORT_COLUMN_COUNT = 3;
+    private static final int EXTERNAL_ID_COLUMN = 0;
+    private static final int SOURCE_TYPE_COLUMN = 1;
+    private static final int PROTOCOL_COLUMN = 2;
+    private static final int FIRST_DATA_ROW = 1;
+    private static final int MAX_IDENTIFIER_CHARACTERS = 128;
 
     private final DeviceService deviceService;
     private final AccountRepository accountRepository;
@@ -132,14 +141,14 @@ public class DataSourceService {
         }
         if (
             rows.isEmpty() ||
-            rows.getFirst().length != 3 ||
-            !"externalId".equalsIgnoreCase(rows.getFirst()[0].trim()) ||
-            !"sourceType".equalsIgnoreCase(rows.getFirst()[1].trim()) ||
-            !"protocol".equalsIgnoreCase(rows.getFirst()[2].trim())
+            rows.getFirst().length != IMPORT_COLUMN_COUNT ||
+            !"externalId".equalsIgnoreCase(rows.getFirst()[EXTERNAL_ID_COLUMN].trim()) ||
+            !"sourceType".equalsIgnoreCase(rows.getFirst()[SOURCE_TYPE_COLUMN].trim()) ||
+            !"protocol".equalsIgnoreCase(rows.getFirst()[PROTOCOL_COLUMN].trim())
         ) {
             errors.add("Header must be externalId,sourceType,protocol");
         }
-        for (int index = 1; index < rows.size(); index++) {
+        for (int index = FIRST_DATA_ROW; index < rows.size(); index++) {
             String[] columns = rows.get(index);
             try {
                 DataSourceRequest request = validateImportRow(
@@ -204,7 +213,10 @@ public class DataSourceService {
         }
 
         String token = generateToken();
-        String prefix = token.substring(0, Math.min(16, token.length()));
+        String prefix = token.substring(
+            0,
+            Math.min(SourceTokenPolicy.LOOKUP_PREFIX_CHARACTERS, token.length())
+        );
         dataSource.setIngestionTokenHash(sha256Hex(token));
         dataSource.setTokenPrefix(prefix);
         dataSource.setCredentialsRef(prefix);
@@ -429,10 +441,12 @@ public class DataSourceService {
             dataSource.getSourceType().name(),
             dataSource.getProtocol().name(),
             dataSource.runtimeStatus(
-                accountRepository.findById(device.getAccountId())
-                    .map(com.voltcanary.device.domain.Account::getStatus).orElse(null),
+                accountRepository
+                    .findById(device.getAccountId())
+                    .map(com.voltcanary.device.domain.Account::getStatus)
+                    .orElse(null),
                 device.getStatus()
-            ).name(),
+            ),
             dataSource.getTokenPrefix(),
             dataSource.getIngestionTokenHash(),
             runtimeConfigEventPublisher.processingMapping(dataSource),
@@ -441,21 +455,20 @@ public class DataSourceService {
     }
 
     private String generateToken() {
-        byte[] bytes = new byte[32];
+        byte[] bytes = new byte[SourceTokenPolicy.ENTROPY_BYTES];
         secureRandom.nextBytes(bytes);
-        return "vc_src_live_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        return (
+            SourceTokenPolicy.TOKEN_PREFIX +
+            Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        );
     }
 
     private String sha256Hex(String value) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(
+            byte[] digest = MessageDigest.getInstance(SourceTokenPolicy.DIGEST_ALGORITHM).digest(
                 value.getBytes(StandardCharsets.UTF_8)
             );
-            StringBuilder hex = new StringBuilder(digest.length * 2);
-            for (byte b : digest) {
-                hex.append(String.format("%02x", b));
-            }
-            return hex.toString();
+            return HexFormat.of().formatHex(digest);
         } catch (Exception exception) {
             throw new IllegalStateException("Failed to hash source token", exception);
         }
@@ -466,7 +479,7 @@ public class DataSourceService {
             throw new IllegalArgumentException(field + " is required");
         }
         String normalized = value.trim();
-        if (normalized.length() > 128) {
+        if (normalized.length() > MAX_IDENTIFIER_CHARACTERS) {
             throw new IllegalArgumentException(field + " must be at most 128 characters");
         }
         if (!normalized.matches("^[A-Za-z0-9._:-]+$")) {
@@ -481,10 +494,10 @@ public class DataSourceService {
         Set<String> existingSourceIds,
         Set<String> importedSourceIds
     ) {
-        if (columns.length != 3) {
+        if (columns.length != IMPORT_COLUMN_COUNT) {
             throw new IllegalArgumentException("Row " + rowNumber + ": expected 3 columns");
         }
-        String externalId = normalizeRequired(columns[0], "externalId");
+        String externalId = normalizeRequired(columns[EXTERNAL_ID_COLUMN], "externalId");
         if (existingSourceIds.contains(externalId) || !importedSourceIds.add(externalId)) {
             throw new IllegalArgumentException(
                 "Row " + rowNumber + ": duplicate externalId " + externalId
@@ -492,8 +505,8 @@ public class DataSourceService {
         }
         try {
             return new DataSourceRequest(
-                DataSourceType.valueOf(columns[1].trim()),
-                DataSourceProtocol.valueOf(columns[2].trim()),
+                DataSourceType.valueOf(columns[SOURCE_TYPE_COLUMN].trim()),
+                DataSourceProtocol.valueOf(columns[PROTOCOL_COLUMN].trim()),
                 externalId
             );
         } catch (IllegalArgumentException exception) {

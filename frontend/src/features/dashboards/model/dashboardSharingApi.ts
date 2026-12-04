@@ -1,9 +1,14 @@
+import {
+  dashboardAudienceStateSchema,
+  type DashboardCapability,
+  type DashboardRecipientKind,
+} from "../../../dashboards/dashboardAccessContract";
 import { apiRequest } from "../../../api/client";
 import type { DashboardMetadata, DashboardDefinition } from "../../../dashboards/dashboardsApi";
 export interface Audience {
   subjectId: string;
-  subjectKind: "USER" | "TEAM";
-  capabilities: string[];
+  subjectKind: DashboardRecipientKind;
+  capabilities: DashboardCapability[];
 }
 export interface DashboardAudience {
   dashboardId: string;
@@ -14,7 +19,10 @@ export interface DashboardAudience {
 export const listTeamDashboards = (signal?: AbortSignal) =>
   apiRequest<DashboardMetadata[]>("/dashboards/team", { signal });
 export const dashboardAudience = (id: string, signal?: AbortSignal) =>
-  apiRequest<DashboardAudience>(`/dashboards/${id}/grants`, { signal });
+  apiRequest<DashboardAudience>(`/dashboards/${id}/grants`, { signal }).then((value) => ({
+    ...value,
+    ...dashboardAudienceStateSchema.parse(value),
+  }));
 export const associateDashboardWorkspace = (id: string, workspaceId: string) =>
   apiRequest(`/dashboards/${id}/workspace`, {
     method: "POST",

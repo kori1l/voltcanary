@@ -3,10 +3,13 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclEvidencePolicyDescription;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -17,6 +20,10 @@ import org.springframework.web.client.RestClient;
 /** Renews a graph-declared evidence policy against its sealed revision and current grant. */
 @Component
 public final class WorkerPolicyReads {
+
+    private static final java.time.Duration OWNER_REQUEST_TIMEOUT = java.time.Duration.ofSeconds(
+        20
+    );
 
     private final JdbcCompilationBundleStore bundles;
     private final JdbcRuleDeployments deployments;
@@ -60,7 +67,7 @@ public final class WorkerPolicyReads {
         boolean declared = false;
         for (var node : root.at("/compilation/graph")) {
             if (
-                "emit_alert".equals(node.path("method").textValue()) &&
+                VclGraphMethod.EMIT_ALERT.matches(node.path("method")) &&
                 policy.toString().equals(node.at("/config/evidencePolicyId").textValue())
             ) declared = true;
         }
@@ -88,19 +95,19 @@ public final class WorkerPolicyReads {
                 epoch,
                 active.grant(),
                 policy,
-                "EVIDENCE_POLICY",
-                VclWorkerAssertion.requestDigest("GET", path, new byte[0])
+                VclWorkerOperation.EVIDENCE_POLICY,
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.GET, path, new byte[0])
             ),
-            20
+            VclWorkerAssertion.DEFAULT_LIFETIME_SECONDS
         );
-        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();
         VclEvidencePolicyDescription result;
         try {
             result = VclEvidencePolicyDescription.parse(
                 reads.workerEvidencePolicy(assertion, policy, deadline)
             );
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
         if (
             !policy.equals(result.id()) ||

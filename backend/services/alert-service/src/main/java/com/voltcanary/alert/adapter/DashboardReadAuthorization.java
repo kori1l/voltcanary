@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.config.AlertAuthorizationProperties;
 import com.voltcanary.alert.config.AlertInternalProperties;
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.common.web.DashboardScopeAuthorization;
 import java.util.List;
@@ -25,7 +26,7 @@ public class DashboardReadAuthorization {
             properties.getDeviceServiceBaseUrl(),
             properties.getTimeout(),
             mapper,
-            "incident.read",
+            ResourceAction.INCIDENT_READ,
             "[A-Za-z][A-Za-z0-9_]{0,99}"
         );
     }

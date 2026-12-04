@@ -1,3 +1,4 @@
+import { MaintenanceWindowStatus } from "../devicesApi";
 import { Trans, useTranslation } from "react-i18next";
 import { useDeviceMaintenanceActions } from "./useDeviceMaintenanceActions";
 import {
@@ -6,6 +7,7 @@ import {
   validMaintenanceInterval,
 } from "../../maintenance/MaintenanceFields";
 import { TimeDisplay } from "../../components/TimeDisplay";
+
 export function DeviceMaintenancePanel({
   workspace,
 }: {
@@ -86,7 +88,7 @@ export function DeviceMaintenancePanel({
               </p>
             </div>
             <div className="action-row">
-              {window.status === "ACTIVE" ? (
+              {window.status === MaintenanceWindowStatus.ACTIVE ? (
                 <button
                   className="ghost-button"
                   disabled={workspace.isMaintenanceBusy}

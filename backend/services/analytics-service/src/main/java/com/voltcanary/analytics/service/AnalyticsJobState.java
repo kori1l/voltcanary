@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.domain.AnalyticsJob;
+import com.voltcanary.analytics.domain.AnalyticsJobStatus;
 import com.voltcanary.analytics.repository.AnalyticsJobRepository;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -29,17 +30,17 @@ public class AnalyticsJobState {
         entityManager.refresh(job);
         if (
             owner == null
-                ? !"PENDING".equals(job.getStatus())
-                : !"RUNNING".equals(job.getStatus()) ||
+                ? job.getStatus() != AnalyticsJobStatus.PENDING
+                : job.getStatus() != AnalyticsJobStatus.RUNNING ||
                       !owner.equals(job.getLockedBy()) ||
                       job.getLockedAt() == null ||
-                      job.getLockedAt().isBefore(Instant.now().minusSeconds(900))
+                      job.getLockedAt().isBefore(Instant.now().minus(AnalyticsJobLease.TTL))
         ) return null;
         if (owner == null) {
             job.setLockedBy("sync:" + UUID.randomUUID());
             job.setLockedAt(Instant.now());
         }
-        job.setStatus("RUNNING");
+        job.setStatus(AnalyticsJobStatus.RUNNING);
         job.setStartedAt(Instant.now());
         repository.saveAndFlush(job);
         // Use the database timestamp precision for subsequent exact-claim comparisons.
@@ -59,13 +60,19 @@ public class AnalyticsJobState {
         if (job != null) entityManager.refresh(job);
         if (
             job == null ||
-            !"RUNNING".equals(job.getStatus()) ||
+            job.getStatus() != AnalyticsJobStatus.RUNNING ||
             !Objects.equals(job.getLockedBy(), expected.getLockedBy()) ||
             !Objects.equals(job.getLockedAt(), expected.getLockedAt()) ||
             job.getLockedAt() == null ||
-            job.getLockedAt().isBefore(Instant.now().minusSeconds(900))
+            job.getLockedAt().isBefore(Instant.now().minus(AnalyticsJobLease.TTL))
         ) return;
-        job.setStatus(error != null ? "FAILED" : result.skipped() ? "SKIPPED" : "COMPLETED");
+        job.setStatus(
+            error != null
+                ? AnalyticsJobStatus.FAILED
+                : result.skipped()
+                  ? AnalyticsJobStatus.SKIPPED
+                  : AnalyticsJobStatus.COMPLETED
+        );
         job.setActiveKey(null);
         job.setCompletedAt(Instant.now());
         job.setLockedAt(null);

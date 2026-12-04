@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.adapter.springai.DashboardProposalTools;
 import com.voltcanary.aiagent.adapter.springai.ReviewedProposalTool;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
 import com.voltcanary.aiagent.service.DashboardSkillGuide;
@@ -50,7 +51,7 @@ class DashboardNativeToolsTest {
             request.set("instructions", skill.manifest().path("instructions"));
             request.set("contract", mapper.createObjectNode());
             var original = request.deepCopy();
-            String serialized = transport.serialize(request, schema, "NATIVE_TOOLS");
+            String serialized = transport.serialize(request, schema, ModelOutputMode.NATIVE_TOOLS);
             var body = mapper.readTree(serialized);
             assertEquals(names.get(intent), body.at("/tools/0/name").asText());
             assertEquals(names.get(intent), body.at("/tool_choice/name").asText());
@@ -66,7 +67,7 @@ class DashboardNativeToolsTest {
                         null,
                         null
                     ),
-                    "NATIVE_TOOLS",
+                    ModelOutputMode.NATIVE_TOOLS,
                     serialized
                 );
                 assertNull(reply.completionCode());

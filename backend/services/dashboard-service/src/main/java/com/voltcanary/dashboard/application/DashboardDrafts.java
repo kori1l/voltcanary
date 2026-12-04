@@ -1,6 +1,7 @@
 package com.voltcanary.dashboard.application;
 
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardRecords.Draft;
@@ -25,7 +26,7 @@ public class DashboardDrafts {
 
     @Transactional
     public Draft get(DashboardActor actor, UUID id) {
-        access.capability(actor, id, "EDIT");
+        access.capability(actor, id, DashboardCapability.EDIT);
         Draft draft = storage.draft(id, actor.userId());
         return new Draft(
             id,
@@ -39,7 +40,7 @@ public class DashboardDrafts {
 
     @Transactional
     public UUID lifecycleEtag(DashboardActor actor, UUID id) {
-        access.capability(actor, id, "ARCHIVE");
+        access.capability(actor, id, DashboardCapability.ARCHIVE);
         return storage.draft(id, actor.userId()).etag();
     }
 
@@ -101,7 +102,7 @@ public class DashboardDrafts {
         String key,
         com.fasterxml.jackson.databind.JsonNode request
     ) {
-        access.capability(actor, id, "EDIT");
+        access.capability(actor, id, DashboardCapability.EDIT);
         return idempotency.execute(
             actor,
             "/dashboards/" + id + "/draft",
@@ -109,7 +110,7 @@ public class DashboardDrafts {
             request,
             Draft.class,
             saved -> {
-                access.capability(actor, saved.dashboardId(), "EDIT");
+                access.capability(actor, saved.dashboardId(), DashboardCapability.EDIT);
                 bindings.requireAuthorized(authorization, actor, saved.definition());
             },
             () -> save(actor, authorization, id, ifMatch, baseRevision, definition, sourceRevision)
@@ -118,10 +119,10 @@ public class DashboardDrafts {
 
     @Transactional(readOnly = true)
     public Draft receipt(DashboardActor actor, String authorization, UUID id, String key) {
-        access.capability(actor, id, "EDIT");
+        access.capability(actor, id, DashboardCapability.EDIT);
         return idempotency
             .lookup(actor, "/dashboards/" + id + "/draft", key, Draft.class, saved -> {
-                access.capability(actor, saved.dashboardId(), "EDIT");
+                access.capability(actor, saved.dashboardId(), DashboardCapability.EDIT);
                 bindings.requireAuthorized(authorization, actor, saved.definition());
             })
             .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Draft update receipt not found"));
@@ -129,7 +130,7 @@ public class DashboardDrafts {
 
     @Transactional(readOnly = true)
     public Revision revision(DashboardActor actor, UUID id, int revision) {
-        access.capability(actor, id, "HISTORY");
+        access.capability(actor, id, DashboardCapability.HISTORY);
         return storage
             .revision(id, revision)
             .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Dashboard revision not found"));
@@ -137,7 +138,7 @@ public class DashboardDrafts {
 
     @Transactional(readOnly = true)
     public List<Revision> revisions(DashboardActor actor, UUID id, int before, int limit) {
-        access.capability(actor, id, "HISTORY");
+        access.capability(actor, id, DashboardCapability.HISTORY);
         if (before < 1 || limit < 1 || limit > 100) {
             throw new DashboardFailure(
                 "VALIDATION_ERROR",

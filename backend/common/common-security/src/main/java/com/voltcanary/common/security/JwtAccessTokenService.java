@@ -25,6 +25,11 @@ import java.util.UUID;
 public class JwtAccessTokenService {
 
     public static final String ACCESS_TOKEN_TYPE = "access";
+    private static final String RSA_ALGORITHM = "RSA";
+    private static final String ROLE_CLAIM = "role";
+    private static final String EMAIL_CLAIM = "email";
+    private static final String TOKEN_TYPE_CLAIM = "typ";
+    private static final int PUBLIC_KEY_ENTRY_PARTS = 2;
     public static final String DEV_KEY_ID = "dev-rsa";
     public static final String DEV_PRIVATE_KEY =
         "MIIEvwIBADANBgkqhkiG9w0BAQEFAASCBKkwggSlAgEAAoIBAQCvOZshEtH0obevcPg4xrPnAgsD98p04y0z5Cxcy/wHUbVn+TIoT5TaIFw9N9K4+i0RkDhEokpjkYIhA//gPFPkfZLh8dgiiMC9XFD4PUQDYNTVNu+kMWAcLm/Fo+t4tPAlRtmmYn6P/9safkCZzbNS1L5vgPqYfMOLn8m9NGwyvhO8skFnXsqCLV/xblkCNY9q2r2UQ9G7v48hLxnmxgubTrE5G0jRnFlX961it55NUUiiEor71L+vej4PZYQMG+YGWOmC26I3I1JRQCTdai2bGuhvkye6YIC1LEnhWr0hf6+uNRSbypwkhlihv7Km3UATFZaMsw+yZCCKK+JpqSrhAgMBAAECggEBAI1/zGkh5JBTQ50WciyPMVocCT80C7bmeWtNGBH729MhRYfn8Xwh/8dBmJsLCEy+IkTrnLS4BbBwIZB9xVSUAv8h9Mom3W3N1y9TbEN6XgEIYfan/U8vXDiFu1bz70QzgTXpB/vXz/KDH7E+QPay6Nu71uj+U99t6Q9IgsYankE+alcRGfd+igufCkljsEAQ0Nr0atEZk6/UoVbpw5L7KwpvThsLuSupWxStgPW5VEsOC+gJs+uZnYhTF6M5r4Eao0T9625Wtmbc6EHk6Kgqa4DLhYvJ+NnEvYxnn4L5xkI1vb+fPutCbLEAF/guyz1+jPzVL1P+zG41gl8bLu3Td5ECgYEA8ipiU8i+ZSQ80poRod8SnOkU2j5LVCIbCz0MtnE7sVBcjK+cgxQqsNYq28dHD5euiooNMxqDpEV5Gguivecf1Pr3/i72gGHGH6Pof3onCFgFQdg1BeupVSI70QD6JcMaqypm5eLF0SQDnmxqoWnRcBUSlCzkJfwC+y6AcPACQQ0CgYEAuTw7WH67ehf5R2XaxmUgIKjwSY7nHcrTb3TEP8Q9BSA1F46g2X0O3ndM7K4TeY30Uoh3/EpzfUfrHLf4QqpEw2dxxSL6/Or5qXcxmn+x8FKQRIecQheiOTlRxLJq43pByJb0ukidWquLxer7B7ojN6leiwtJdjWWwQWFYkWT1CUCgYEAiwVH819f5gJapHBsROgh8FBidzOh3QfDTL1cafQxV4aRyvYZvKo8I86fRhJtugbS3ZeJIlhLUGfNsOUTJT/k50i4S4S8YFFBAvL+ywfeFo0pX3Z2YhK64DPJ8R9Fe5441iB+d+SquXiaVz1YLZfo8xY11zi6NRAqyfYVKECwmpUCgYBgkJLLhn3Ln3XXj7SmWo+OFyP05Od9M4BYCUJJj87Tvj+PQU5/Mt+uf/j9JZ6HbsZgxD3wqwtb00MxHILylfr09xdrUtoPQZvXiYi1Zz5m71PANgXyuolaVZRX+z8XyWND49Y+yp4lZ2qdSeuF0raLTOM5jy/DzRoDFBK98VGodQKBgQCQBTMeIs+CWxcosT7ASZTSLvM2M3e6jT5/K4zhqFF3o23wfYnmFKqpD8Mn+tqGkZ9/9gEvHDqKvzSPbKtSA3FtcqEvIQvmwe6ebUNyXXeHPhQbYkPKMHWaYCrwLfAn6oeY9QvdF4HJIVGel+kHuRR766BxgB4/jROJLvJDrwHvbA==";
@@ -72,14 +77,14 @@ public class JwtAccessTokenService {
         this.audience = audience;
     }
 
-    public String create(String subject, String email, String role, long ttlSeconds) {
+    public String create(String subject, String email, UserRole role, long ttlSeconds) {
         return create(subject, email, role, ttlSeconds, ACCESS_TOKEN_TYPE);
     }
 
     public String create(
         String subject,
         String email,
-        String role,
+        UserRole role,
         long ttlSeconds,
         String tokenType
     ) {
@@ -91,9 +96,9 @@ public class JwtAccessTokenService {
             .subject(subject)
             .audience(audience)
             .jwtID(UUID.randomUUID().toString())
-            .claim("typ", tokenType)
-            .claim("email", email)
-            .claim("role", role)
+            .claim(TOKEN_TYPE_CLAIM, tokenType)
+            .claim(EMAIL_CLAIM, email)
+            .claim(ROLE_CLAIM, role == null ? null : role.name())
             .issueTime(Date.from(now))
             .expirationTime(Date.from(expiresAt))
             .build();
@@ -140,11 +145,11 @@ public class JwtAccessTokenService {
             if (claims.getSubject() == null || claims.getSubject().isBlank()) {
                 throw new IllegalArgumentException("Invalid access token subject");
             }
-            String email = claims.getStringClaim("email");
+            String email = claims.getStringClaim(EMAIL_CLAIM);
             if (email == null || email.isBlank()) {
                 throw new IllegalArgumentException("Invalid access token email");
             }
-            String role = claims.getStringClaim("role");
+            String role = claims.getStringClaim(ROLE_CLAIM);
             if (role == null || role.isBlank()) {
                 throw new IllegalArgumentException("Invalid access token role");
             }
@@ -158,7 +163,7 @@ public class JwtAccessTokenService {
             if (claims.getJWTID() == null || claims.getJWTID().isBlank()) {
                 throw new IllegalArgumentException("Invalid access token id");
             }
-            if (!ACCESS_TOKEN_TYPE.equals(claims.getStringClaim("typ"))) {
+            if (!ACCESS_TOKEN_TYPE.equals(claims.getStringClaim(TOKEN_TYPE_CLAIM))) {
                 throw new IllegalArgumentException("Invalid access token type");
             }
             Date issuedAt = claims.getIssueTime();
@@ -169,7 +174,7 @@ public class JwtAccessTokenService {
             return new JwtAccessTokenClaims(
                 claims.getSubject(),
                 email,
-                role,
+                UserRole.valueOf(role),
                 claims.getIssuer(),
                 audience,
                 claims.getJWTID(),
@@ -186,7 +191,7 @@ public class JwtAccessTokenService {
 
     private RSAPrivateKey parsePrivateKey(String value) {
         try {
-            PrivateKey key = KeyFactory.getInstance("RSA").generatePrivate(
+            PrivateKey key = KeyFactory.getInstance(RSA_ALGORITHM).generatePrivate(
                 new PKCS8EncodedKeySpec(decodeKey(value))
             );
             return (RSAPrivateKey) key;
@@ -202,13 +207,13 @@ public class JwtAccessTokenService {
                 if (entry.isBlank()) {
                     continue;
                 }
-                String[] parts = entry.split("=", 2);
-                if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank()) {
+                String[] parts = entry.split("=", PUBLIC_KEY_ENTRY_PARTS);
+                if (parts.length != PUBLIC_KEY_ENTRY_PARTS || parts[0].isBlank() || parts[1].isBlank()) {
                     throw new IllegalArgumentException(
                         "Public keys must use kid=base64;previousKid=base64 format"
                     );
                 }
-                PublicKey key = KeyFactory.getInstance("RSA").generatePublic(
+                PublicKey key = KeyFactory.getInstance(RSA_ALGORITHM).generatePublic(
                     new X509EncodedKeySpec(decodeKey(parts[1]))
                 );
                 parsed.put(parts[0].trim(), (RSAPublicKey) key);

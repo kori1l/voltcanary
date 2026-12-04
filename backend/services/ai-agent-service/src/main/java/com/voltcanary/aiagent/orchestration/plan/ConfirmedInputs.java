@@ -7,6 +7,7 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.BindingFa
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.BindingLiteral;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.BindingStepOutput;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Fact;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +25,7 @@ public final class ConfirmedInputs {
     ) {
         var step = state.step(stepId);
         for (String dependency : step.dependsOn())
-            if (!state.step(dependency).status().equals("SUCCEEDED")) throw reject(
+            if (!(state.step(dependency).status() == StepStatus.SUCCEEDED)) throw reject(
                 "DEPENDENCY_NOT_CONFIRMED"
             );
         var result = new LinkedHashMap<String, JsonNode>();
@@ -52,7 +53,7 @@ public final class ConfirmedInputs {
                     value = confirmed.fact().value().deepCopy();
                 } else value = receipts.output(confirmed.output(), session);
             } else if (input.binding() instanceof BindingStepOutput output) {
-                if (!state.step(output.stepId()).status().equals("SUCCEEDED")) throw reject(
+                if (!(state.step(output.stepId()).status() == StepStatus.SUCCEEDED)) throw reject(
                     "DEPENDENCY_NOT_CONFIRMED"
                 );
                 var binding = state

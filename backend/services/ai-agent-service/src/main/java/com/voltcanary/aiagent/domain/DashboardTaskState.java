@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.domain;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,21 +22,44 @@ public record DashboardTaskState(
     UUID modelConfigId,
     UUID lastAcceptedReviewId,
     UUID activeTurnId,
-    String status,
+    Status status,
     String failureCategory,
     Instant expiresAt,
     List<PendingChange> pending
 ) {
+    public enum Status {
+        NEW,
+        PENDING,
+        READY,
+        NEEDS_INPUT,
+        FAILED;
+
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        public static Status fromWire(String value) {
+            return valueOf(value);
+        }
+    }
+
     public enum Provenance {
         USER_EXPLICIT,
-        USER_ACCEPTED_DEFAULT,
+        USER_ACCEPTED_DEFAULT;
+
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        public static Provenance fromWire(String value) {
+            return valueOf(value);
+        }
     }
 
     public enum Disposition {
         PENDING,
         APPLIED,
         FAILED,
-        SUPERSEDED,
+        SUPERSEDED;
+
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        public static Disposition fromWire(String value) {
+            return valueOf(value);
+        }
     }
 
     public record Fact(String value, Provenance provenance, UUID turnId, long revision) {
@@ -43,7 +67,7 @@ public record DashboardTaskState(
             if (
                 value == null ||
                 value.isBlank() ||
-                value.length() > 80 ||
+                value.length() > DashboardTaskLimits.MAX_NAME_CHARACTERS ||
                 provenance == null ||
                 turnId == null
             ) {
@@ -86,22 +110,28 @@ public record DashboardTaskState(
 
         public Selection {
             deviceIds = List.copyOf(deviceIds);
-            if (deviceIds.size() > 100) throw new IllegalArgumentException(
-                "Selection exceeds the resource budget"
-            );
+            if (
+                deviceIds.size() > DashboardTaskLimits.MAX_SELECTED_DEVICES
+            ) throw new IllegalArgumentException("Selection exceeds the resource budget");
             sourcesByDevice = sourcesByDevice == null ? Map.of() : Map.copyOf(sourcesByDevice);
             if (
                 !deviceIds.containsAll(sourcesByDevice.keySet()) ||
-                sourcesByDevice.size() > 20 ||
+                sourcesByDevice.size() > DashboardTaskLimits.MAX_DEVICE_SOURCES ||
                 sourcesByDevice
                     .values()
                     .stream()
-                    .anyMatch(value -> value.isBlank() || value.length() > 255)
+                    .anyMatch(
+                        value ->
+                            value.isBlank() ||
+                            value.length() > DashboardTaskLimits.MAX_SOURCE_ID_CHARACTERS
+                    )
             ) {
                 throw new IllegalArgumentException("Invalid per-device source selection");
             }
             if (
-                sourcesByDevice.isEmpty() && sourceId != null && deviceIds.size() == 1
+                sourcesByDevice.isEmpty() &&
+                sourceId != null &&
+                deviceIds.size() == DashboardTaskLimits.SINGLE_SELECTED_DEVICE
             ) sourcesByDevice = Map.of(deviceIds.getFirst(), sourceId);
         }
     }
@@ -115,8 +145,8 @@ public record DashboardTaskState(
 
     public DashboardTaskState {
         if (
-            schemaVersion != 1 ||
-            revision < 0 ||
+            schemaVersion != DashboardTaskLimits.SCHEMA_VERSION ||
+            revision < DashboardTaskLimits.INITIAL_REVISION ||
             taskId == null ||
             branchId == null ||
             userId == null ||
@@ -125,15 +155,15 @@ public record DashboardTaskState(
             expiresAt == null ||
             originalRequest == null ||
             originalRequest.isBlank() ||
-            originalRequest.length() > 8000 ||
-            !List.of("NEW", "PENDING", "READY", "NEEDS_INPUT", "FAILED").contains(status)
+            originalRequest.length() > DashboardTaskLimits.MAX_REQUEST_CHARACTERS ||
+            status == null
         ) {
             throw new IllegalArgumentException("Invalid dashboard task state");
         }
         pending = List.copyOf(pending);
-        if (pending.size() > 31) throw new IllegalArgumentException(
-            "Start a new task after thirty continuations"
-        );
+        if (
+            pending.size() > DashboardTaskLimits.MAX_PENDING_CHANGES
+        ) throw new IllegalArgumentException("Start a new task after thirty continuations");
     }
 
     public DashboardTaskState begin(UUID turnId, String message) {
@@ -142,7 +172,15 @@ public record DashboardTaskState(
         );
         var changes = new ArrayList<>(pending);
         changes.add(new PendingChange(UUID.randomUUID(), turnId, message, Disposition.PENDING));
-        return copy(revision + 1, name, lastAcceptedReviewId, turnId, "PENDING", null, changes);
+        return copy(
+            revision + 1,
+            name,
+            lastAcceptedReviewId,
+            turnId,
+            Status.PENDING,
+            null,
+            changes
+        );
     }
 
     public DashboardTaskState confirmName(String value, Provenance provenance) {
@@ -161,7 +199,9 @@ public record DashboardTaskState(
     public DashboardTaskState confirmSource(String sourceId) {
         return confirmSource(
             sourceId,
-            selection.deviceIds().size() == 1 ? selection.deviceIds().getFirst() : null
+            selection.deviceIds().size() == DashboardTaskLimits.SINGLE_SELECTED_DEVICE
+                ? selection.deviceIds().getFirst()
+                : null
         );
     }
 
@@ -170,7 +210,7 @@ public record DashboardTaskState(
             activeTurnId == null ||
             sourceId == null ||
             sourceId.isBlank() ||
-            sourceId.length() > 255
+            sourceId.length() > DashboardTaskLimits.MAX_SOURCE_ID_CHARACTERS
         ) throw new IllegalStateException("No accepted source selection");
         var sources = new java.util.LinkedHashMap<>(selection.sourcesByDevice());
         if (deviceId != null) sources.put(deviceId, sourceId);
@@ -227,7 +267,7 @@ public record DashboardTaskState(
             name,
             ready && failure == null ? reviewId : lastAcceptedReviewId,
             null,
-            failure != null ? "FAILED" : ready ? "READY" : "NEEDS_INPUT",
+            failure != null ? Status.FAILED : ready ? Status.READY : Status.NEEDS_INPUT,
             failure,
             changes
         );
@@ -297,7 +337,7 @@ public record DashboardTaskState(
         Fact nextName,
         UUID review,
         UUID active,
-        String nextStatus,
+        Status nextStatus,
         String failure,
         List<PendingChange> changes
     ) {

@@ -16,6 +16,9 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class DashboardPositionController {
 
+    private static final int MAX_FLEET_TARGETS = 20;
+    private static final int MAX_SOURCE_ID_LENGTH = 255;
+
     private final DashboardReadAuthorization access;
     private final PositionSourceAccess sources;
     private final PositionReads reads;
@@ -32,13 +35,18 @@ public class DashboardPositionController {
                 request.deviceId() != null ||
                 request.sourceId() != null ||
                 targets.isEmpty() ||
-                targets.size() > 20 ||
+                targets.size() > MAX_FLEET_TARGETS ||
                 request.scope().deviceIds() == null ||
                 !targets.keySet().equals(java.util.Set.copyOf(request.scope().deviceIds())) ||
                 targets
                     .values()
                     .stream()
-                    .anyMatch(source -> source == null || source.isBlank() || source.length() > 255)
+                    .anyMatch(
+                        source ->
+                            source == null ||
+                            source.isBlank() ||
+                            source.length() > MAX_SOURCE_ID_LENGTH
+                    )
             ) {
                 throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,

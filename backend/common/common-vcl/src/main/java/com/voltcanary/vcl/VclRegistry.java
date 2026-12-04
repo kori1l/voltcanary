@@ -9,9 +9,15 @@ import java.util.Map;
 /** Method/config capability projections are derived from the same closed grammar used by the parser. */
 public final class VclRegistry {
 
-    public record Scalar(String name, int arity, String signature) {}
+    private static final int UNDECLARED_ARITY = -1;
 
-    public record Operator(String name, java.util.Set<String> ports, JsonNode configSchema) {
+    public record Scalar(VclScalarMethod name, int arity, String signature) {}
+
+    public record Operator(
+        VclGraphMethod name,
+        java.util.Set<String> ports,
+        JsonNode configSchema
+    ) {
         public Operator {
             ports = java.util.Set.copyOf(ports);
             configSchema = configSchema.deepCopy();
@@ -23,54 +29,58 @@ public final class VclRegistry {
         }
     }
 
-    private final Map<String, Scalar> scalars;
-    private final Map<String, Operator> operators;
+    private final Map<VclScalarMethod, Scalar> scalars;
+    private final Map<VclGraphMethod, Operator> operators;
     private final JsonNode schema;
 
     public VclRegistry(VclParser parser) {
         schema = parser.grammar();
-        var scalarMap = new LinkedHashMap<String, Scalar>();
+        var scalarMap = new LinkedHashMap<VclScalarMethod, Scalar>();
         findCalls(schema.path("$defs").path("Expression"), scalarMap);
         scalars = Map.copyOf(scalarMap);
-        var operatorMap = new LinkedHashMap<String, Operator>();
+        var operatorMap = new LinkedHashMap<VclGraphMethod, Operator>();
         for (var variant : schema.at("/$defs/Rule/properties/nodes/items/oneOf")) {
             var properties = variant.path("properties");
-            String name = properties.at("/method/const").asText();
+            VclGraphMethod name = VclGraphMethod.fromWire(
+                properties.at("/method/const").textValue()
+            );
             var ports = new java.util.LinkedHashSet<String>();
             properties.at("/inputs/properties").fieldNames().forEachRemaining(ports::add);
             operatorMap.put(name, new Operator(name, ports, properties.path("config")));
         }
         operators = Map.copyOf(operatorMap);
-        if (scalars.size() != 21 || operators.size() != 12) throw new IllegalStateException(
-            "VCL registry projection incomplete"
-        );
+        if (
+            scalars.size() != VclScalarMethod.values().length ||
+            operators.size() != VclGraphMethod.values().length
+        ) throw new IllegalStateException("VCL registry projection incomplete");
     }
 
-    private static void findCalls(JsonNode node, Map<String, Scalar> result) {
-        if (node.at("/properties/op/const").asText().equals("CALL")) {
+    private static void findCalls(JsonNode node, Map<VclScalarMethod, Scalar> result) {
+        if (VclExpressionOperation.CALL.matches(node.at("/properties/op/const"))) {
             for (var clause : node.path("allOf")) {
                 var condition = clause.at("/if/properties/method");
                 var methods = condition.path("enum");
-                int arity = clause.at("/then/properties/args/minItems").asInt(-1);
+                int arity = clause.at("/then/properties/args/minItems").asInt(UNDECLARED_ARITY);
                 if (condition.has("const")) {
-                    String name = condition.path("const").asText();
+                    VclScalarMethod name = VclScalarMethod.fromWire(
+                        condition.path("const").textValue()
+                    );
                     result.put(name, new Scalar(name, arity, signature(name)));
                 }
-                for (var method : methods)
-                    result.put(
-                        method.asText(),
-                        new Scalar(method.asText(), arity, signature(method.asText()))
-                    );
+                for (var method : methods) {
+                    var name = VclScalarMethod.fromWire(method.textValue());
+                    result.put(name, new Scalar(name, arity, signature(name)));
+                }
             }
         }
         node.forEach(child -> findCalls(child, result));
     }
 
-    public Map<String, Scalar> scalars() {
+    public Map<VclScalarMethod, Scalar> scalars() {
         return scalars;
     }
 
-    public Map<String, Operator> operators() {
+    public Map<VclGraphMethod, Operator> operators() {
         return operators;
     }
 
@@ -96,11 +106,11 @@ public final class VclRegistry {
         scalars
             .values()
             .stream()
-            .sorted(java.util.Comparator.comparing(Scalar::name))
+            .sorted(java.util.Comparator.comparing(scalar -> scalar.name().wireValue()))
             .forEach(s ->
                 scalarList
                     .addObject()
-                    .put("method", s.name())
+                    .put("method", s.name().wireValue())
                     .put("arity", s.arity())
                     .put("signature", s.signature())
             );
@@ -108,9 +118,9 @@ public final class VclRegistry {
         operators
             .values()
             .stream()
-            .sorted(java.util.Comparator.comparing(Operator::name))
+            .sorted(java.util.Comparator.comparing(operator -> operator.name().wireValue()))
             .forEach(o -> {
-                var entry = graph.addObject().put("method", o.name());
+                var entry = graph.addObject().put("method", o.name().wireValue());
                 var ports = entry.putArray("ports");
                 o.ports().stream().sorted().forEach(ports::add);
                 entry.set("configSchema", o.configSchema());
@@ -119,21 +129,20 @@ public final class VclRegistry {
         return result;
     }
 
-    private static String signature(String method) {
+    private static String signature(VclScalarMethod method) {
         return switch (method) {
-            case "eq", "ne" -> "(T,T)->Truth";
-            case "lt", "le", "gt", "ge" -> "(Ordered<T>,T)->Truth";
-            case "and", "or" -> "(Truth,Truth)->Truth";
-            case "not" -> "(Truth)->Truth";
-            case "is_known", "is_null" -> "(T?)->Truth";
-            case "add", "subtract" -> "(Numeric<T>,T)->T";
-            case "multiply", "divide" -> "(DECIMAL,DECIMAL)->DECIMAL";
-            case "convert_unit" -> "(Numeric,CONST<TEXT:UnitId>)->DECIMAL";
-            case "duration_from" -> "(DECIMAL<1>,CONST<TEXT:DurationUnit>)->DURATION";
-            case "text_eq", "text_prefix" -> "(TEXT,TEXT)->Truth";
-            case "distance_m" -> "(POINT,POINT)->DECIMAL<m>";
-            case "inside" -> "(POINT,REF<SPATIAL_FEATURE>,DECIMAL<m>)->Truth";
-            default -> throw new IllegalStateException("Unregistered scalar signature");
+            case EQ, NE -> "(T,T)->Truth";
+            case LT, LE, GT, GE -> "(Ordered<T>,T)->Truth";
+            case AND, OR -> "(Truth,Truth)->Truth";
+            case NOT -> "(Truth)->Truth";
+            case IS_KNOWN, IS_NULL -> "(T?)->Truth";
+            case ADD, SUBTRACT -> "(Numeric<T>,T)->T";
+            case MULTIPLY, DIVIDE -> "(DECIMAL,DECIMAL)->DECIMAL";
+            case CONVERT_UNIT -> "(Numeric,CONST<TEXT:UnitId>)->DECIMAL";
+            case DURATION_FROM -> "(DECIMAL<1>,CONST<TEXT:DurationUnit>)->DURATION";
+            case TEXT_EQ, TEXT_PREFIX -> "(TEXT,TEXT)->Truth";
+            case DISTANCE_M -> "(POINT,POINT)->DECIMAL<m>";
+            case INSIDE -> "(POINT,REF<SPATIAL_FEATURE>,DECIMAL<m>)->Truth";
         };
     }
 }

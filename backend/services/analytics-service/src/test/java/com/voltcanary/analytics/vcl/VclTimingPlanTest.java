@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -194,7 +195,7 @@ class VclTimingPlanTest {
         var nodes = new ArrayList<>(COMPILED.graph());
         var absent = nodes
             .stream()
-            .filter(node -> node.method().equals("absent_within"))
+            .filter(node -> node.method() == VclGraphMethod.ABSENT_WITHIN)
             .findFirst()
             .orElseThrow();
         var config = (ObjectNode) absent.config();
@@ -224,7 +225,7 @@ class VclTimingPlanTest {
         var wire = (ObjectNode) BundleFixtures.document("timing").json();
         ((ObjectNode) wire.at("/spec/timing")).put("allowedLatenessUs", "0");
         for (var node : wire.at("/spec/nodes"))
-            if (node.path("method").asText().equals("absent_within")) {
+            if (VclGraphMethod.ABSENT_WITHIN.matches(node.path("method"))) {
                 ((ObjectNode) node.path("config")).put("allowedLatenessUs", "0");
             }
         var changed = BundleFixtures.COMPILER.compile(
@@ -253,7 +254,7 @@ class VclTimingPlanTest {
             .put("maxFutureSkewUs", Long.toString(Long.MAX_VALUE))
             .put("idleTimeoutUs", Long.toString(Long.MAX_VALUE));
         for (var node : wire.at("/spec/nodes"))
-            if (node.path("method").asText().equals("absent_within")) {
+            if (VclGraphMethod.ABSENT_WITHIN.matches(node.path("method"))) {
                 ((ObjectNode) node.path("config")).put(
                     "allowedLatenessUs",
                     Long.toString(Long.MAX_VALUE)

@@ -8,6 +8,8 @@ import com.voltcanary.alert.config.VclWorkerIdentityProperties;
 import com.voltcanary.alert.configurable.application.AutomationGrantReviews;
 import com.voltcanary.alert.configurable.application.EvidencePolicyReviews;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import java.time.Clock;
 import java.util.Base64;
 import java.util.UUID;
@@ -33,8 +35,8 @@ class VclWorkerGrantControllerTest {
             UUID.randomUUID(),
             grant,
             grant,
-            "GRANT_DESCRIPTION",
-            VclWorkerAssertion.requestDigest("GET", path, new byte[0])
+            VclWorkerOperation.GRANT_DESCRIPTION,
+            VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.GET, path, new byte[0])
         );
         var token = signer.sign(scope, 30);
         var owner = mock(AutomationGrantReviews.class);
@@ -62,8 +64,8 @@ class VclWorkerGrantControllerTest {
             scope.epoch(),
             grant,
             policy,
-            "EVIDENCE_POLICY",
-            VclWorkerAssertion.requestDigest("GET", policyPath, new byte[0])
+            VclWorkerOperation.EVIDENCE_POLICY,
+            VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.GET, policyPath, new byte[0])
         );
         var policyToken = signer.sign(policyScope, 30);
         var policyResponse = mock(EvidencePolicyReviews.PolicyView.class);

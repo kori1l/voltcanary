@@ -8,10 +8,18 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.dashboard.DashboardDataFamily;
 import com.voltcanary.dashboard.application.DashboardCapabilityResolution;
+import com.voltcanary.dashboard.domain.CapabilityHistoryState;
+import com.voltcanary.dashboard.domain.CapabilityObservationState;
+import com.voltcanary.dashboard.domain.CapabilityPeriod;
+import com.voltcanary.dashboard.domain.CapabilityPurpose;
+import com.voltcanary.dashboard.domain.CapabilityReadiness;
+import com.voltcanary.dashboard.domain.CapabilitySourceFreshness;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDataChoices.Choice;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.VehicleFieldValueType;
 import com.voltcanary.dashboard.port.DashboardCapabilityEvidence;
 import com.voltcanary.dashboard.port.DashboardCapabilityEvidence.Field;
 import com.voltcanary.dashboard.port.DashboardCapabilityEvidence.Source;
@@ -25,6 +33,68 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class DashboardCapabilityResolutionTest {
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(
+        value = CapabilityPeriod.class,
+        names = { "LAST_7_DAYS", "LAST_30_DAYS" }
+    )
+    void longerPeriodsKeepMetricHistoryButDoNotAdvertiseRecordedVehicleViews(
+        CapabilityPeriod period
+    ) {
+        given(
+            List.of(new Source(source, "recorded", CapabilitySourceFreshness.FRESH)),
+            List.of(field("doors", "boolean", true)),
+            List.of(new Metric("power", "W"))
+        );
+        var result = resolver.resolve(
+            actor,
+            "auth",
+            new DashboardCapabilityResolution.Request(
+                List.of(device),
+                period,
+                CapabilityPurpose.HISTORY
+            )
+        );
+        assertThat(result.choices()).noneMatch(
+            choice -> choice.family() == DashboardDataFamily.RECORDED_VEHICLE_FIELD
+        );
+        assertThat(result.choices()).anySatisfy(choice -> {
+            assertThat(choice.family()).isEqualTo(DashboardDataFamily.REGISTERED_NUMERIC_METRIC);
+            assertThat(choice.views()).anyMatch(view -> view.widgetType().equals("time-series"));
+        });
+    }
+
+    @Test
+    void typedFamiliesKeepExistingChoiceIdentityBytes() {
+        UUID fixedDevice = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        when(evidence.read("auth", fixedDevice)).thenReturn(
+            new DashboardCapabilityEvidence.Device(
+                fixedDevice,
+                "Fixture",
+                "SENSOR",
+                List.of(new Metric("power", "W")),
+                List.of(),
+                List.of()
+            )
+        );
+        var result = resolver.resolve(
+            actor,
+            "auth",
+            new DashboardCapabilityResolution.Request(
+                List.of(fixedDevice),
+                CapabilityPeriod.LAST_1_HOUR,
+                null
+            )
+        );
+        var metric = result
+            .choices()
+            .stream()
+            .filter(choice -> choice.family() == DashboardDataFamily.REGISTERED_NUMERIC_METRIC)
+            .findFirst()
+            .orElseThrow();
+        assertThat(metric.choiceId()).isEqualTo("be24ca19-3880-37d0-9f00-182c213c9b07");
+    }
 
     private final DashboardOwnership ownership = mock(DashboardOwnership.class);
     private final DashboardCapabilityEvidence evidence = mock(DashboardCapabilityEvidence.class);
@@ -47,7 +117,7 @@ class DashboardCapabilityResolutionTest {
         return new Field(
             key,
             key,
-            type,
+            VehicleFieldValueType.fromWire(type),
             "",
             "recorded",
             observed,
@@ -69,19 +139,23 @@ class DashboardCapabilityResolutionTest {
     }
 
     private com.voltcanary.dashboard.domain.DashboardDataChoices.Resolution resolve(
-        String purpose
+        CapabilityPurpose purpose
     ) {
         return resolver.resolve(
             actor,
             "auth",
-            new DashboardCapabilityResolution.Request(List.of(device), "LAST_1_HOUR", purpose)
+            new DashboardCapabilityResolution.Request(
+                List.of(device),
+                CapabilityPeriod.LAST_1_HOUR,
+                purpose
+            )
         );
     }
 
     @Test
     void booleanAndTextUseRecordedIdentityAndDescriptorViewRules() {
         given(
-            List.of(new Source(source, "recorded", "STALE")),
+            List.of(new Source(source, "recorded", CapabilitySourceFreshness.STALE)),
             List.of(field("doors", "boolean", true), field("stop", "string", true)),
             List.of()
         );
@@ -92,10 +166,10 @@ class DashboardCapabilityResolutionTest {
             .filter(c -> "doors".equals(c.key()))
             .findFirst()
             .orElseThrow();
-        assertThat(doors.family()).isEqualTo("RECORDED_VEHICLE_FIELD");
-        assertThat(doors.currentStatus()).isEqualTo("OBSERVED");
-        assertThat(doors.sourceFreshness()).isEqualTo("STALE");
-        assertThat(doors.historyStatus()).isEqualTo("UNKNOWN");
+        assertThat(doors.family()).isEqualTo(DashboardDataFamily.RECORDED_VEHICLE_FIELD);
+        assertThat(doors.currentStatus()).isEqualTo(CapabilityObservationState.OBSERVED);
+        assertThat(doors.sourceFreshness()).isEqualTo(CapabilitySourceFreshness.STALE);
+        assertThat(doors.historyStatus()).isEqualTo(CapabilityHistoryState.UNKNOWN);
         assertThat(doors.views()).anySatisfy(v -> {
             assertThat(v.widgetType()).isEqualTo("vehicle-timeline");
             assertThat(v.visualizations()).contains("line", "list");
@@ -127,14 +201,25 @@ class DashboardCapabilityResolutionTest {
     void sourcesAreNotCollapsedAndUnselectedAmbiguityCannotPrepare() {
         UUID other = UUID.randomUUID();
         given(
-            List.of(new Source(source, "recorded", "FRESH"), new Source(other, "other", "FRESH")),
+            List.of(
+                new Source(source, "recorded", CapabilitySourceFreshness.FRESH),
+                new Source(other, "other", CapabilitySourceFreshness.FRESH)
+            ),
             List.of(
                 field("doors", "boolean", true),
-                new Field("doors", "doors", "boolean", "", "other", true, Instant.now())
+                new Field(
+                    "doors",
+                    "doors",
+                    VehicleFieldValueType.BOOLEAN,
+                    "",
+                    "other",
+                    true,
+                    Instant.now()
+                )
             ),
             List.of()
         );
-        var result = resolve("HISTORY");
+        var result = resolve(CapabilityPurpose.HISTORY);
         assertThat(result.diagnostics()).anySatisfy(d ->
             assertThat(d.code()).isEqualTo("AMBIGUOUS_SOURCE")
         );
@@ -167,17 +252,17 @@ class DashboardCapabilityResolutionTest {
     @Test
     void metadataTypeDriftInvalidatesOldViewAndChoiceIdentity() {
         given(
-            List.of(new Source(source, "recorded", "FRESH")),
+            List.of(new Source(source, "recorded", CapabilitySourceFreshness.FRESH)),
             List.of(field("state", "number", true)),
             List.of()
         );
-        var old = resolve("HISTORY");
+        var old = resolve(CapabilityPurpose.HISTORY);
         given(
-            List.of(new Source(source, "recorded", "FRESH")),
+            List.of(new Source(source, "recorded", CapabilitySourceFreshness.FRESH)),
             List.of(field("state", "string", true)),
             List.of()
         );
-        var current = resolve("HISTORY");
+        var current = resolve(CapabilityPurpose.HISTORY);
         assertThat(current.choices().getFirst().choiceId()).isNotEqualTo(
             old.choices().getFirst().choiceId()
         );
@@ -194,11 +279,11 @@ class DashboardCapabilityResolutionTest {
             )
         ).isInstanceOf(DashboardFailure.class);
         given(
-            List.of(new Source(source, "recorded", "FRESH")),
+            List.of(new Source(source, "recorded", CapabilitySourceFreshness.FRESH)),
             List.of(field("state", "boolean", true)),
             List.of()
         );
-        var booleanType = resolve("HISTORY");
+        var booleanType = resolve(CapabilityPurpose.HISTORY);
         resolver.requireCompatible(
             booleanType,
             "vehicle-timeline",
@@ -227,16 +312,16 @@ class DashboardCapabilityResolutionTest {
     @Test
     void metadataWithoutValueRetainsCapabilityAndDoesNotInventHistorySamples() {
         given(
-            List.of(new Source(source, "recorded", "NO_DATA")),
+            List.of(new Source(source, "recorded", CapabilitySourceFreshness.NO_DATA)),
             List.of(field("state", "boolean", false)),
             List.of()
         );
-        var result = resolve("CURRENT");
+        var result = resolve(CapabilityPurpose.CURRENT);
         assertThat(result.choices())
             .singleElement()
             .satisfies(c -> {
-                assertThat(c.currentStatus()).isEqualTo("MISSING");
-                assertThat(c.historyStatus()).isEqualTo("UNKNOWN");
+                assertThat(c.currentStatus()).isEqualTo(CapabilityObservationState.MISSING);
+                assertThat(c.historyStatus()).isEqualTo(CapabilityHistoryState.UNKNOWN);
             });
         resolver.requireCompatible(
             result,
@@ -257,7 +342,7 @@ class DashboardCapabilityResolutionTest {
         var metric = result
             .choices()
             .stream()
-            .filter(c -> c.family().equals("REGISTERED_NUMERIC_METRIC"))
+            .filter(c -> c.family() == DashboardDataFamily.REGISTERED_NUMERIC_METRIC)
             .findFirst()
             .orElseThrow();
         assertThat(metric.views()).allSatisfy(v ->
@@ -267,10 +352,10 @@ class DashboardCapabilityResolutionTest {
             result
                 .choices()
                 .stream()
-                .filter(c -> c.family().equals("DOMAIN_EVIDENCE"))
+                .filter(c -> c.family() == DashboardDataFamily.DOMAIN_EVIDENCE)
                 .flatMap(c -> c.views().stream())
         ).allSatisfy(v -> {
-            assertThat(v.readiness()).isEqualTo("REQUIRES_CONFIGURATION");
+            assertThat(v.readiness()).isEqualTo(CapabilityReadiness.REQUIRES_CONFIGURATION);
             assertThat(v.requirements()).isNotEmpty();
         });
         assertThatThrownBy(() ->
@@ -316,11 +401,10 @@ class DashboardCapabilityResolutionTest {
             .isInstanceOf(DashboardFailure.class)
             .hasMessageContaining("Narrow");
         assertThatThrownBy(() ->
-            resolver.resolve(
-                actor,
-                "auth",
-                new DashboardCapabilityResolution.Request(List.of(device), "ANY", null)
+            new com.fasterxml.jackson.databind.ObjectMapper().readValue(
+                "{\"deviceIds\":[\"" + device + "\"],\"period\":\"ANY\"}",
+                DashboardCapabilityResolution.Request.class
             )
-        ).isInstanceOf(DashboardFailure.class);
+        ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
     }
 }

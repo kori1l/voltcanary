@@ -3,6 +3,8 @@ package com.voltcanary.aiagent.adapter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PriceSnapshot;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
@@ -19,25 +21,25 @@ public final class ExistingModelAvailability implements ModelRouting.Availabilit
         String modelConfigId,
         String profileId,
         String intentId,
-        String phase
+        ModelCallPhase phase
     ) {}
 
     private final AiModelResolver resolver;
     private final AuthenticatedUser user;
-    private final Map<String, Set<String>> modes;
+    private final Map<String, Set<ModelOutputMode>> modes;
     private final Set<Qualification> qualifications;
     private final Map<String, PriceSnapshot> prices;
 
     public ExistingModelAvailability(
         AiModelResolver resolver,
         AuthenticatedUser user,
-        Map<String, Set<String>> modes,
+        Map<String, Set<ModelOutputMode>> modes,
         Set<Qualification> qualifications,
         Map<String, PriceSnapshot> prices
     ) {
         this.resolver = resolver;
         this.user = user;
-        var copy = new java.util.HashMap<String, Set<String>>();
+        var copy = new java.util.HashMap<String, Set<ModelOutputMode>>();
         modes.forEach((key, value) -> copy.put(key, Set.copyOf(value)));
         this.modes = Map.copyOf(copy);
         this.qualifications = Set.copyOf(qualifications);
@@ -59,7 +61,10 @@ public final class ExistingModelAvailability implements ModelRouting.Availabilit
                 .resolve(user, UUID.fromString(providerId), UUID.fromString(modelConfigId))
                 .isPresent();
         } catch (ResponseStatusException unavailable) {
-            if (unavailable.getStatusCode().value() == 404) return false;
+            if (
+                unavailable.getStatusCode().value() ==
+                org.springframework.http.HttpStatus.NOT_FOUND.value()
+            ) return false;
             throw unavailable;
         } catch (IllegalArgumentException invalidId) {
             return false;
@@ -72,7 +77,7 @@ public final class ExistingModelAvailability implements ModelRouting.Availabilit
         String model,
         String profile,
         String intent,
-        String phase
+        ModelCallPhase phase
     ) {
         return qualifications.contains(
             new Qualification(qualificationId, model, profile, intent, phase)
@@ -80,7 +85,7 @@ public final class ExistingModelAvailability implements ModelRouting.Availabilit
     }
 
     @Override
-    public Set<String> outputModes(String modelConfigId) {
+    public Set<ModelOutputMode> outputModes(String modelConfigId) {
         return modes.getOrDefault(modelConfigId, Set.of());
     }
 

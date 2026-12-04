@@ -15,6 +15,9 @@ import com.voltcanary.aiagent.orchestration.collaboration.Consultations;
 import com.voltcanary.aiagent.orchestration.collaboration.PrivateKnowledge;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
@@ -268,12 +271,12 @@ class PrivateKnowledgeTest {
             "routing.policy",
             "fixture",
             "1",
-            "PINNED",
+            ModelRoutingMode.PINNED,
             null,
             List.of(),
             null,
             null,
-            "RESERVED_UPPER_BOUND",
+            UnknownPriceBehavior.RESERVED_UPPER_BOUND,
             100L,
             null,
             null
@@ -293,7 +296,7 @@ class PrivateKnowledgeTest {
             embedder
         );
         when(ledger.reserve(eq(turn), any())).thenReturn(
-            new AttemptLedger.Receipt(true, "STARTED", null)
+            new AttemptLedger.Receipt(true, ModelAttemptStatus.STARTED, null)
         );
         var vector = new float[] { 1, 0 };
         when(embedder.embed(List.of("temperature"))).thenReturn(List.of(vector));
@@ -423,12 +426,12 @@ class PrivateKnowledgeTest {
             "routing.policy",
             "fixture",
             "1",
-            "PINNED",
+            ModelRoutingMode.PINNED,
             null,
             List.of(),
             null,
             null,
-            "RESERVED_UPPER_BOUND",
+            UnknownPriceBehavior.RESERVED_UPPER_BOUND,
             100L,
             null,
             null
@@ -501,12 +504,12 @@ class PrivateKnowledgeTest {
             "routing.policy",
             "fixture",
             "1",
-            "PINNED",
+            ModelRoutingMode.PINNED,
             null,
             List.of(),
             null,
             null,
-            "RESERVED_UPPER_BOUND",
+            UnknownPriceBehavior.RESERVED_UPPER_BOUND,
             100L,
             null,
             null
@@ -515,8 +518,8 @@ class PrivateKnowledgeTest {
         var call = UUID.randomUUID();
         var calls = new java.util.concurrent.atomic.AtomicInteger();
         when(ledger.reserve(eq(turn), any())).thenReturn(
-            new AttemptLedger.Receipt(true, "STARTED", null),
-            new AttemptLedger.Receipt(false, "SUCCEEDED", "[[1.0]]")
+            new AttemptLedger.Receipt(true, ModelAttemptStatus.STARTED, null),
+            new AttemptLedger.Receipt(false, ModelAttemptStatus.SUCCEEDED, "[[1.0]]")
         );
         when(
             knowledge.searchHybrid(eq(scope), eq("temperature"), eq(generation), any(), eq(4))
@@ -553,7 +556,9 @@ class PrivateKnowledgeTest {
         assertThat(attempts.getAllValues())
             .extracting(AttemptLedger.Attempt::callId)
             .containsOnly(attempts.getValue().callId());
-        assertThat(attempts.getValue().purpose()).isEqualTo("KNOWLEDGE_QUERY_EMBEDDING");
+        assertThat(attempts.getValue().purpose()).isEqualTo(
+            com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose.KNOWLEDGE_QUERY_EMBEDDING
+        );
     }
 
     @Test

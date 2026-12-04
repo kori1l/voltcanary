@@ -35,6 +35,7 @@ import com.voltcanary.analytics.telemetry.TelemetryClient;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import com.voltcanary.common.events.telemetry.TelemetryValidatedEvent;
+import com.voltcanary.common.security.UserRole;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -183,7 +184,7 @@ class AnalyticsPipelineTest {
             );
 
         assertThatThrownBy(() ->
-            accessService.requireReadAccess(deviceId, userId.toString(), "USER", "corr-1")
+            accessService.requireReadAccess(deviceId, userId.toString(), UserRole.USER, "corr-1")
         ).isInstanceOfSatisfying(ResponseStatusException.class, exception ->
             assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN)
         );

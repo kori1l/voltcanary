@@ -2,8 +2,10 @@ package com.voltcanary.dashboard.query;
 
 import com.voltcanary.dashboard.application.DashboardAccess;
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardStatus;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +23,7 @@ public class QueryDefinitionReader {
 
     public Resolved read(DashboardActor actor, UUID id, DashboardWidgetQueries.Request request) {
         var dashboard = access.owned(actor, id);
-        if (!"ACTIVE".equals(dashboard.status())) {
+        if (dashboard.status() != DashboardStatus.ACTIVE) {
             throw new DashboardFailure("CONFLICT", "Archived dashboard is unavailable");
         }
         if (request.revision() != null && request.draftEtag() != null) {
@@ -34,7 +36,7 @@ public class QueryDefinitionReader {
             request.revision() == null ? dashboard.publishedRevision() : request.revision();
         DashboardDefinition definition;
         if (request.draftEtag() != null) {
-            access.capability(actor, id, "EDIT");
+            access.capability(actor, id, DashboardCapability.EDIT);
             var draft = storage.draft(id, actor.userId());
             if (!actor.userId().equals(draft.authorUserId())) {
                 throw new DashboardFailure("NOT_FOUND", "Draft not found");
@@ -45,7 +47,11 @@ public class QueryDefinitionReader {
             definition = draft.definition();
             revision = draft.baseRevision();
         } else {
-            if (revision != dashboard.publishedRevision()) access.capability(actor, id, "HISTORY");
+            if (revision != dashboard.publishedRevision()) access.capability(
+                actor,
+                id,
+                DashboardCapability.HISTORY
+            );
             definition = storage
                 .revision(id, revision)
                 .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Revision not found"))

@@ -1,3 +1,4 @@
+import { MaintenanceStatus } from "../maintenance/maintenanceContract";
 const enumValues: Record<string, readonly string[]> = {
   workflow: ["dashboard", "source-mapping"],
   scopeMode: ["ALL", "DYNAMIC"],
@@ -122,7 +123,7 @@ export function consoleQuery(
       ? ["all", "ACTIVE", "DISABLED", "OFFLINE", "DECOMMISSIONED"]
       : pathname === "/alerts"
         ? ["all", "active", "OPEN", "ACKNOWLEDGED", "RESOLVED"]
-        : ["all", "SCHEDULED", "ACTIVE", "FINISHED", "CANCELLED"];
+        : ["all", ...Object.values(MaintenanceStatus)];
   if (pathname === "/ai-agent")
     ["deviceId", "workflow", "sourceBinding"].forEach((key) => keys.add(key));
   if (pathname === "/vehicles")

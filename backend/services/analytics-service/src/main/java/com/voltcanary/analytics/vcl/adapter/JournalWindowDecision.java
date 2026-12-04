@@ -8,6 +8,7 @@ import com.voltcanary.analytics.vcl.VclScalarEvaluator;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
@@ -94,7 +95,11 @@ record JournalWindowDecision(
         long projections = compilation
             .graph()
             .stream()
-            .filter(node -> java.util.Set.of("filter", "lookup_asof").contains(node.method()))
+            .filter(node ->
+                java.util.Set.of(VclGraphMethod.FILTER, VclGraphMethod.LOOKUP_ASOF).contains(
+                    node.method()
+                )
+            )
             .count();
         if (compilation.graph().size() != 4 + projections) throw new VclException(
             "WINDOW_GRAPH_UNSUPPORTED",
@@ -105,7 +110,7 @@ record JournalWindowDecision(
             .stream()
             .filter(
                 node ->
-                    "compare".equals(node.method()) &&
+                    node.method() == VclGraphMethod.COMPARE &&
                     aggregate.id().equals(node.inputs().get("measures"))
             )
             .findFirst()
@@ -115,7 +120,7 @@ record JournalWindowDecision(
             .stream()
             .filter(
                 node ->
-                    "emit_alert".equals(node.method()) &&
+                    node.method() == VclGraphMethod.EMIT_ALERT &&
                     compare.id().equals(node.inputs().get("decisions"))
             )
             .findFirst()

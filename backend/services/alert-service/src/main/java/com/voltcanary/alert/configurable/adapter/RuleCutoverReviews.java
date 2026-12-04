@@ -1,6 +1,7 @@
 package com.voltcanary.alert.configurable.adapter;
 
 import com.voltcanary.alert.configurable.application.AutomationGrantReviews;
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclRuleCutoverIntent;
 import java.sql.Connection;
@@ -39,7 +40,8 @@ public class RuleCutoverReviews {
     public Review prepare(UUID actor, String authorization, VclRuleCutoverIntent intent) {
         var grant = grants.grant(actor, authorization, intent.grantId());
         require(
-            intent.ruleId().equals(grant.ruleId()) && "ACTIVE".equals(grant.status()),
+            intent.ruleId().equals(grant.ruleId()) &&
+                grant.status() == AutomationGrantStatus.ACTIVE,
             "AUTOMATION_GRANT_INACTIVE"
         );
         return jdbc.execute(
@@ -129,7 +131,8 @@ public class RuleCutoverReviews {
         require(observed.reviewDigest().equals(reviewDigest), "REVIEW_CONFLICT");
         var grant = grants.grant(actor, authorization, observed.intent().grantId());
         require(
-            grant.accountId().equals(observed.accountId()) && "ACTIVE".equals(grant.status()),
+            grant.accountId().equals(observed.accountId()) &&
+                grant.status() == AutomationGrantStatus.ACTIVE,
             "AUTOMATION_GRANT_INACTIVE"
         );
         return jdbc.execute(
@@ -178,7 +181,8 @@ public class RuleCutoverReviews {
         );
         var grant = grants.grant(actor, authorization, observed.intent().grantId());
         require(
-            grant.accountId().equals(observed.accountId()) && "ACTIVE".equals(grant.status()),
+            grant.accountId().equals(observed.accountId()) &&
+                grant.status() == AutomationGrantStatus.ACTIVE,
             "AUTOMATION_GRANT_INACTIVE"
         );
         return jdbc.execute(
@@ -228,7 +232,7 @@ public class RuleCutoverReviews {
             var query = connection.prepareStatement(
                 """
                 SELECT expires_at FROM cfg_automation_grant
-                WHERE id=? AND account_id=? AND actor_id=? AND rule_id=? AND epoch=? AND status='ACTIVE' FOR UPDATE
+                WHERE id=? AND account_id=? AND actor_id=? AND rule_id=? AND epoch=? AND status=? FOR UPDATE
                 """
             )
         ) {
@@ -237,6 +241,7 @@ public class RuleCutoverReviews {
             query.setObject(3, actor);
             query.setObject(4, intent.ruleId());
             query.setLong(5, epoch);
+            query.setString(6, AutomationGrantStatus.ACTIVE.name());
             try (var rows = query.executeQuery()) {
                 require(rows.next(), "AUTOMATION_GRANT_INACTIVE");
                 Instant expiry = rows.getObject(1, OffsetDateTime.class).toInstant();

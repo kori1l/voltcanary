@@ -1,47 +1,62 @@
+import {
+  ImportFormat,
+  ImportEmptyValue,
+  ImportDecimalSeparator,
+  ImportConversionMethod,
+  ImportRounding,
+  ImportInstantFormat,
+  DEFAULT_IMPORT_DECIMAL_SCALE,
+  importEmptyValueSchema,
+  importDecimalSeparatorSchema,
+} from "./nativeImportContract";
 import { t } from "../../i18n";
-
 import { useTranslation } from "react-i18next";
 import type { Field } from "./nativeDataApi";
 
-type EmptyValue = "REJECT" | "AS_NULL" | "PRESERVE_EMPTY";
 export type ImportColumnDraft = {
   field: Field;
   sourceColumn: string;
   included: boolean;
-  emptyValue: EmptyValue;
-  separator: "." | ",";
+  emptyValue: ImportEmptyValue;
+  separator: ImportDecimalSeparator;
 };
-export type ImportFormat = "CSV" | "JSONL";
 
 export function initialImportMapping(fields: Field[]): ImportColumnDraft[] {
   return fields.map((field) => ({
     field,
     sourceColumn: field.label,
     included: true,
-    separator: ".",
-    emptyValue: field.type === "TEXT" ? "PRESERVE_EMPTY" : "REJECT",
+    separator: ImportDecimalSeparator.DOT,
+    emptyValue: field.type === "TEXT" ? ImportEmptyValue.PRESERVE_EMPTY : ImportEmptyValue.REJECT,
   }));
 }
 
 function conversion({ field, separator }: ImportColumnDraft) {
   switch (field.type) {
     case "TEXT":
-      return { method: "identity" };
+      return { method: ImportConversionMethod.IDENTITY };
     case "INT64":
-      return { method: "parse_int64", trim: false };
+      return { method: ImportConversionMethod.PARSE_INT64, trim: false };
     case "DECIMAL":
       return {
-        method: "parse_decimal",
+        method: ImportConversionMethod.PARSE_DECIMAL,
         decimalSeparator: separator,
-        scale: field.scale ?? 0,
-        rounding: "REJECT",
+        scale: field.scale ?? DEFAULT_IMPORT_DECIMAL_SCALE,
+        rounding: ImportRounding.REJECT,
       };
     case "BOOLEAN":
-      return { method: "parse_boolean", trueTokens: ["true"], falseTokens: ["false"] };
+      return {
+        method: ImportConversionMethod.PARSE_BOOLEAN,
+        trueTokens: ["true"],
+        falseTokens: ["false"],
+      };
     case "DATE":
-      return { method: "parse_date", format: "YYYY-MM-DD" };
+      return { method: ImportConversionMethod.PARSE_DATE, format: "YYYY-MM-DD" };
     case "INSTANT":
-      return { method: "parse_instant", format: "RFC3339_OFFSET" };
+      return {
+        method: ImportConversionMethod.PARSE_INSTANT,
+        format: ImportInstantFormat.RFC3339_OFFSET,
+      };
     default:
       return null;
   }
@@ -52,12 +67,15 @@ export function importColumns(mapping: ImportColumnDraft[], format: ImportFormat
     .filter((column) => column.included)
     .map((column) => {
       const { field, sourceColumn, emptyValue } = column;
-      const method = format === "CSV" ? conversion(column) : { method: "identity" };
+      const method =
+        format === ImportFormat.CSV
+          ? conversion(column)
+          : { method: ImportConversionMethod.IDENTITY };
       if (!method)
         throw new Error(t("features.useJsonlOrAnExplicitMappingForValue", { value0: field.label }));
       return {
         sourceColumn,
-        sourceType: format === "CSV" ? "TEXT" : field.type,
+        sourceType: format === ImportFormat.CSV ? "TEXT" : field.type,
         sourceUnit:
           field.type === "DECIMAL" || field.type === "INT64" ? (field.unit ?? null) : null,
         targetFieldId: field.id,
@@ -84,7 +102,9 @@ export function NativeImportMapping({
   return (
     <fieldset className="form-stack" disabled={busy}>
       <legend>{t("features.columnMapping")}</legend>
-      {format === "CSV" ? <p>{t("features.putTheMappedColumnsInTheSameOrderAsThe")}</p> : null}
+      {format === ImportFormat.CSV ? (
+        <p>{t("features.putTheMappedColumnsInTheSameOrderAsThe")}</p>
+      ) : null}
       {mapping.map((column, index) => {
         const { field } = column;
         function update(change: Partial<ImportColumnDraft>) {
@@ -119,36 +139,44 @@ export function NativeImportMapping({
                   {t("features.emptyString")}{" "}
                   <select
                     value={column.emptyValue}
-                    onChange={(event) => update({ emptyValue: event.target.value as EmptyValue })}
+                    onChange={(event) =>
+                      update({ emptyValue: importEmptyValueSchema.parse(event.target.value) })
+                    }
                   >
-                    <option value="REJECT">{t("features.reject")}</option>
+                    <option value={ImportEmptyValue.REJECT}>{t("features.reject")}</option>
                     {field.type === "TEXT" ? (
-                      <option value="PRESERVE_EMPTY">{t("features.keepEmptyText")}</option>
+                      <option value={ImportEmptyValue.PRESERVE_EMPTY}>
+                        {t("features.keepEmptyText")}
+                      </option>
                     ) : null}
                     {field.nullable ? (
-                      <option value="AS_NULL">{t("features.setToNull")}</option>
+                      <option value={ImportEmptyValue.AS_NULL}>{t("features.setToNull")}</option>
                     ) : null}
                   </select>
                 </label>
-                {format === "CSV" && field.type === "DECIMAL" ? (
+                {format === ImportFormat.CSV && field.type === "DECIMAL" ? (
                   <label>
                     {t("features.decimalSeparator")}{" "}
                     <select
                       value={column.separator}
-                      onChange={(event) => update({ separator: event.target.value as "." | "," })}
+                      onChange={(event) =>
+                        update({
+                          separator: importDecimalSeparatorSchema.parse(event.target.value),
+                        })
+                      }
                     >
-                      <option value=".">{t("features.period")}</option>
-                      <option value=",">{t("features.comma")}</option>
+                      <option value={ImportDecimalSeparator.DOT}>{t("features.period")}</option>
+                      <option value={ImportDecimalSeparator.COMMA}>{t("features.comma")}</option>
                     </select>
                   </label>
                 ) : null}
-                {format === "CSV" && field.type === "BOOLEAN" ? (
+                {format === ImportFormat.CSV && field.type === "BOOLEAN" ? (
                   <small>{t("features.acceptedValuesAreTrueAndFalse")}</small>
                 ) : null}
-                {format === "CSV" && !conversion(column) ? (
+                {format === ImportFormat.CSV && !conversion(column) ? (
                   <p>{t("features.useJsonlOrAnExplicitMappingForThisColumnType")}</p>
                 ) : null}
-                {format === "CSV" && index > 0 ? (
+                {format === ImportFormat.CSV && index > 0 ? (
                   <button
                     className="ghost-button"
                     type="button"

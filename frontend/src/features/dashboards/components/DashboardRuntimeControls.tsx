@@ -1,3 +1,4 @@
+import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import { useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
 import { useConsoleQuery } from "../../../app/useConsoleQuery";
@@ -17,14 +18,18 @@ export function runtimeFromUrl(params: URLSearchParams, defaults: RuntimeContext
     : {};
   return {
     scope:
-      params.get("scopeMode") === "ALL"
-        ? { ...collaboration, mode: "ALL" }
+      params.get("scopeMode") === DashboardScopeMode.ALL
+        ? { ...collaboration, mode: DashboardScopeMode.ALL }
         : params.get("deviceId")
-          ? { ...collaboration, mode: "DYNAMIC", deviceIds: [params.get("deviceId")!] }
+          ? {
+              ...collaboration,
+              mode: DashboardScopeMode.DYNAMIC,
+              deviceIds: [params.get("deviceId")!],
+            }
           : params.get("locationId")
             ? {
                 ...collaboration,
-                mode: "DYNAMIC",
+                mode: DashboardScopeMode.DYNAMIC,
                 locationIds: [params.get("locationId")!],
                 includeSubtree: true,
               }
@@ -107,10 +112,10 @@ export function DashboardRuntimeControls({
             timezone,
           };
       const scope = deviceId
-        ? { mode: "DYNAMIC" as const, deviceIds: [deviceId] }
+        ? { mode: DashboardScopeMode.DYNAMIC, deviceIds: [deviceId] }
         : locationId
-          ? { mode: "DYNAMIC" as const, locationIds: [locationId], includeSubtree: true }
-          : { mode: "ALL" as const };
+          ? { mode: DashboardScopeMode.DYNAMIC, locationIds: [locationId], includeSubtree: true }
+          : { mode: DashboardScopeMode.ALL };
       setError(null);
       if (save) onDefaults?.({ scope, time });
       else

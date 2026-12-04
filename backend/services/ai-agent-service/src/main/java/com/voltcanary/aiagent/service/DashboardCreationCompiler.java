@@ -9,6 +9,7 @@ import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import java.util.ArrayList;
@@ -24,6 +25,16 @@ import org.springframework.web.client.RestClientException;
 
 @Component
 public class DashboardCreationCompiler {
+
+    private static final int SINGLE_RESOURCE_ACTION = 1;
+    private static final int UNIQUE_RESOURCE_MATCH = 1;
+    private static final int MAX_DASHBOARD_NAME_CHARACTERS = 80;
+    private static final int MAX_SELECTED_DEVICES = 20;
+    private static final int MAX_SELECTED_SOURCES = 20;
+    private static final int MAX_SELECTED_METRICS = 100;
+    private static final int MAX_LAYOUT_PANELS = 12;
+    private static final int MIN_PANEL_HEIGHT = 1;
+    private static final int MAX_PANEL_HEIGHT = 12;
 
     public record CreateDashboardIntent(
         String name,
@@ -96,7 +107,10 @@ public class DashboardCreationCompiler {
                   plan,
                   AssistantMessages.SELECT_A_TEMPLATE_AND_PERSONAL_DEVICES_FOR_A_SEPARATE.text()
               );
-        if (creates.size() != 1 || plan.actions().size() != 1) return question(
+        if (
+            creates.size() != SINGLE_RESOURCE_ACTION ||
+            plan.actions().size() != SINGLE_RESOURCE_ACTION
+        ) return question(
             plan,
             AssistantMessages.PREPARE_ONE_DASHBOARD_DEVICE_CREATION_IS_A_SEPARATE_CONFIRMED.text()
         );
@@ -208,7 +222,7 @@ public class DashboardCreationCompiler {
             if (
                 !(name instanceof String text) ||
                 text.isBlank() ||
-                text.length() > 80 ||
+                text.length() > MAX_DASHBOARD_NAME_CHARACTERS ||
                 !explicitName(plan.userMessage(), context, text)
             ) {
                 return question(
@@ -287,13 +301,17 @@ public class DashboardCreationCompiler {
         if (
             intent.name() == null ||
             intent.name().isBlank() ||
-            intent.name().length() > 80 ||
+            intent.name().length() > MAX_DASHBOARD_NAME_CHARACTERS ||
             !explicitName(plan.userMessage(), context, intent.name())
         ) return question(
             plan,
             AssistantMessages.WHAT_SHOULD_THE_DASHBOARD_BE_CALLED_SUPPLY_A_QUOTED.text()
         );
-        ResourceRef template = resolve(context.refs(), "template", intent.templateRef());
+        ResourceRef template = resolve(
+            context.refs(),
+            PlanningResourceKind.TEMPLATE,
+            intent.templateRef()
+        );
         if (
             template == null ||
             intent.templateVersion() != ((Number) template.summary().get("version")).intValue()
@@ -304,7 +322,7 @@ public class DashboardCreationCompiler {
         String templateRequest = latestTemplateRequest(plan.userMessage(), context);
         for (ResourceRef candidate : context.refs())
             if (
-                candidate.kind().equals("template") &&
+                candidate.kind() == PlanningResourceKind.TEMPLATE &&
                 !candidate.resourceId().equals(template.resourceId())
             ) {
                 if (mentionsTemplate(templateRequest, candidate)) {
@@ -314,9 +332,27 @@ public class DashboardCreationCompiler {
                     );
                 }
             }
-        List<ResourceRef> devices = resolveAll(context, "device", intent.deviceRefs(), 20, true);
-        List<ResourceRef> sources = resolveAll(context, "source", intent.sourceRefs(), 20, false);
-        List<ResourceRef> metrics = resolveAll(context, "metric", intent.metricRefs(), 100, false);
+        List<ResourceRef> devices = resolveAll(
+            context,
+            PlanningResourceKind.DEVICE,
+            intent.deviceRefs(),
+            MAX_SELECTED_DEVICES,
+            true
+        );
+        List<ResourceRef> sources = resolveAll(
+            context,
+            PlanningResourceKind.SOURCE,
+            intent.sourceRefs(),
+            MAX_SELECTED_SOURCES,
+            false
+        );
+        List<ResourceRef> metrics = resolveAll(
+            context,
+            PlanningResourceKind.METRIC,
+            intent.metricRefs(),
+            MAX_SELECTED_METRICS,
+            false
+        );
         if (devices == null || sources == null || metrics == null) return question(
             plan,
             AssistantMessages.SELECT_1_20_DISTINCT_PERSONAL_DEVICES_USING_CURRENT_CATALOG.text()
@@ -512,7 +548,9 @@ public class DashboardCreationCompiler {
 
     private boolean validPanelLayout(Object value, ResourceRef template) {
         if (
-            !(value instanceof List<?> panels) || panels.isEmpty() || panels.size() > 12
+            !(value instanceof List<?> panels) ||
+            panels.isEmpty() ||
+            panels.size() > MAX_LAYOUT_PANELS
         ) return false;
         Set<String> keys = new java.util.HashSet<>();
         var available = mapper.valueToTree(template.summary().get("panels"));
@@ -536,8 +574,8 @@ public class DashboardCreationCompiler {
             if (
                 height != null &&
                 (!(height instanceof Integer || height instanceof Long) ||
-                    ((Number) height).longValue() < 1 ||
-                    ((Number) height).longValue() > 12)
+                    ((Number) height).longValue() < MIN_PANEL_HEIGHT ||
+                    ((Number) height).longValue() > MAX_PANEL_HEIGHT)
             ) return false;
         }
         return true;
@@ -558,7 +596,7 @@ public class DashboardCreationCompiler {
                     context
                         .refs()
                         .stream()
-                        .filter(ref -> ref.kind().equals("template"))
+                        .filter(ref -> ref.kind() == PlanningResourceKind.TEMPLATE)
                         .anyMatch(ref -> mentionsTemplate(answer, ref))
                 ) return answer;
             }
@@ -583,7 +621,7 @@ public class DashboardCreationCompiler {
 
     private List<ResourceRef> resolveAll(
         Prepared context,
-        String kind,
+        PlanningResourceKind kind,
         Collection<String> values,
         int maximum,
         boolean required
@@ -604,19 +642,20 @@ public class DashboardCreationCompiler {
         return result;
     }
 
-    private ResourceRef resolve(List<ResourceRef> refs, String kind, String value) {
+    private ResourceRef resolve(List<ResourceRef> refs, PlanningResourceKind kind, String value) {
         if (value == null) return null;
         var matches = refs
             .stream()
             .filter(
                 ref ->
-                    ref.kind().equals(kind) &&
+                    ref.kind() == kind &&
                     (ref.ref().equals(value) ||
                         ref.resourceId().equals(value) ||
                         value.equalsIgnoreCase(String.valueOf(ref.summary().get("name"))))
             )
             .toList();
-        return matches.stream().map(ResourceRef::resourceId).distinct().count() == 1
+        return matches.stream().map(ResourceRef::resourceId).distinct().count() ==
+            UNIQUE_RESOURCE_MATCH
             ? matches.getFirst()
             : null;
     }
@@ -633,7 +672,9 @@ public class DashboardCreationCompiler {
     ) {
         var result = question(plan, message);
         if (
-            !(suggestedValue instanceof String value) || value.isBlank() || value.length() > 80
+            !(suggestedValue instanceof String value) ||
+            value.isBlank() ||
+            value.length() > MAX_DASHBOARD_NAME_CHARACTERS
         ) return result;
         var suggestion = new com.voltcanary.aiagent.model.PlanningQuestion(
             List.of(field),

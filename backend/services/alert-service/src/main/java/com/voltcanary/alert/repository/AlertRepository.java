@@ -1,8 +1,8 @@
 package com.voltcanary.alert.repository;
 
 import com.voltcanary.alert.domain.Alert;
-import com.voltcanary.alert.domain.AlertSeverity;
 import com.voltcanary.alert.domain.AlertStatus;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

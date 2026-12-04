@@ -8,8 +8,12 @@ import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.adapter.PrimaryPromptProjection;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.service.CurrentWidgetInventory;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
@@ -66,7 +70,7 @@ class PrimaryPromptProjectionTest {
                 100_000L,
                 90_000L,
                 1_000L,
-                "JSON_TEXT",
+                ModelOutputMode.JSON_TEXT,
                 null
             );
         var policy =
@@ -75,20 +79,20 @@ class PrimaryPromptProjectionTest {
                 "routing.policy",
                 "fixture",
                 "1",
-                "PINNED",
+                ModelRoutingMode.PINNED,
                 "pinned",
                 List.of(
                     new com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicyProfilesItem(
                         "primary",
                         List.of(),
-                        List.of("STEP"),
+                        List.of(ModelCallPhase.STEP),
                         List.of(candidate),
                         false
                     )
                 ),
                 limits,
                 limits,
-                "RESERVED_UPPER_BOUND",
+                UnknownPriceBehavior.RESERVED_UPPER_BOUND,
                 100L,
                 java.math.BigDecimal.ONE,
                 null
@@ -112,7 +116,14 @@ class PrimaryPromptProjectionTest {
         );
         var ledger = fixture.ledger();
         ledger.open(turn, policy);
-        var prepared = first.prepareContext(request.deepCopy(), ledger, turn, policy, call, "STEP");
+        var prepared = first.prepareContext(
+            request.deepCopy(),
+            ledger,
+            turn,
+            policy,
+            call,
+            ModelCallPhase.STEP
+        );
         assertEquals(
             "HYBRID",
             prepared.at("/loadResults/1/data/context/widgetCapabilityMatches/mode").asText()
@@ -134,7 +145,7 @@ class PrimaryPromptProjectionTest {
                 turn,
                 policy,
                 call,
-                "STEP"
+                ModelCallPhase.STEP
             )
         );
         assertEquals(2, network.get());
@@ -145,6 +156,28 @@ class PrimaryPromptProjectionTest {
                 Long.class
             )
         );
+        for (String persisted : fixture.jdbc.queryForList(
+            "select attempt_json from ai_model_budget_attempts",
+            String.class
+        )) {
+            assertEquals("EMBEDDING", mapper.readTree(persisted).path("phase").asText());
+            assertEquals(
+                "EMBEDDING",
+                mapper.readTree(persisted).at("/route/candidate/outputMode").asText()
+            );
+            var restored = mapper.readValue(
+                persisted,
+                com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Attempt.class
+            );
+            assertEquals(
+                com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase.EMBEDDING,
+                restored.phase()
+            );
+            assertEquals(
+                "EMBEDDING",
+                mapper.readTree(mapper.writeValueAsString(restored)).path("phase").asText()
+            );
+        }
         assertEquals(0, ledger.remainingCost(turn));
     }
 
@@ -207,7 +240,7 @@ class PrimaryPromptProjectionTest {
         ).thenReturn(
             new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Receipt(
                 true,
-                "STARTED",
+                com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus.STARTED,
                 null
             )
         );
@@ -217,18 +250,22 @@ class PrimaryPromptProjectionTest {
                 "routing.policy",
                 "fixture",
                 "1",
-                "PINNED",
+                ModelRoutingMode.PINNED,
                 null,
                 List.of(),
                 null,
                 null,
-                "RESERVED_UPPER_BOUND",
+                UnknownPriceBehavior.RESERVED_UPPER_BOUND,
                 100L,
                 null,
                 null
             );
         var unprepared = mapper.readTree(
-            transport.serialize(request, validator.projection("stepResponse"), "JSON_TEXT")
+            transport.serialize(
+                request,
+                validator.projection("stepResponse"),
+                ModelOutputMode.JSON_TEXT
+            )
         );
         assertFalse(
             mapper
@@ -243,11 +280,15 @@ class PrimaryPromptProjectionTest {
             turn,
             policy,
             java.util.UUID.randomUUID(),
-            "STEP"
+            ModelCallPhase.STEP
         );
         for (int i = 0; i < 2; i++) {
             var body = mapper.readTree(
-                transport.serialize(prepared, validator.projection("stepResponse"), "JSON_TEXT")
+                transport.serialize(
+                    prepared,
+                    validator.projection("stepResponse"),
+                    ModelOutputMode.JSON_TEXT
+                )
             );
             var input = mapper.readTree(body.path("input").asText());
             assertEquals(catalogue, input.at("/loadResults/1/data/context/dashboardWidgetTypes"));
@@ -262,7 +303,11 @@ class PrimaryPromptProjectionTest {
             org.mockito.ArgumentMatchers.any()
         );
         var assessment = mapper.readTree(
-            transport.serialize(prepared, validator.projection("assessmentResponse"), "JSON_TEXT")
+            transport.serialize(
+                prepared,
+                validator.projection("assessmentResponse"),
+                ModelOutputMode.JSON_TEXT
+            )
         );
         var assessmentInput = mapper.readTree(assessment.path("input").asText());
         assertFalse(
@@ -293,7 +338,7 @@ class PrimaryPromptProjectionTest {
             deniedTurn,
             policy,
             java.util.UUID.randomUUID(),
-            "STEP"
+            ModelCallPhase.STEP
         );
         assertEquals(
             "LEXICAL_ONLY",
@@ -632,7 +677,11 @@ class PrimaryPromptProjectionTest {
             Set.of(DashboardSkillContract.REFINE),
             Set.of()
         );
-        for (String mode : List.of("JSON_TEXT", "STRICT_JSON", "NATIVE_TOOLS")) {
+        for (ModelOutputMode mode : List.of(
+            ModelOutputMode.JSON_TEXT,
+            ModelOutputMode.STRICT_JSON,
+            ModelOutputMode.NATIVE_TOOLS
+        )) {
             var body = mapper.readTree(transport.serialize(request, schema, mode));
             var input = mapper.readTree(body.path("input").asText());
             assertEquals(before.path("context"), input.path("context"));
@@ -651,12 +700,12 @@ class PrimaryPromptProjectionTest {
                 assertTrue(body.path("instructions").asText().contains(required));
             }
             assertEquals(
-                mode.equals("JSON_TEXT"),
+                mode == ModelOutputMode.JSON_TEXT,
                 body.path("instructions").asText().contains("Response schema:")
             );
             assertEquals(requestedName, input.at("/changeRequest/requestedName").asText());
             var wire = switch (mode) {
-                case "JSON_TEXT" -> mapper.readTree(
+                case JSON_TEXT -> mapper.readTree(
                     body
                         .path("instructions")
                         .asText()
@@ -665,7 +714,7 @@ class PrimaryPromptProjectionTest {
                         .findFirst()
                         .orElseThrow()
                 );
-                case "STRICT_JSON" -> body.at("/text/format/schema");
+                case STRICT_JSON -> body.at("/text/format/schema");
                 default -> body.at("/tools/0/parameters");
             };
             var variants = wire.at(

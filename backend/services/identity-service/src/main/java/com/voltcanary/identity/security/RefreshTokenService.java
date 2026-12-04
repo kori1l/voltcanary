@@ -99,7 +99,7 @@ public class RefreshTokenService {
     }
 
     private String randomToken() {
-        byte[] bytes = new byte[32];
+        byte[] bytes = new byte[OpaqueTokenPolicy.RANDOM_BYTES];
         secureRandom.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }

@@ -16,11 +16,15 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @RequiredArgsConstructor
 public class ObservationGenerations {
 
+    private static final int SINGLE_GENERATION_ROW = 1;
+
     public record Generation(UUID id, long startCheckpoint, Instant startedAt) {
         public Generation {
             if (
                 id == null || startCheckpoint < 0 || startedAt == null
-            ) throw new ObservationCaptureUnavailable("OBSERVATION_GENERATION_INVALID");
+            ) throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_GENERATION_INVALID
+            );
         }
     }
 
@@ -51,12 +55,16 @@ public class ObservationGenerations {
                     !pin.accountId().equals(row.getObject("account_id", UUID.class)) ||
                     !pin.deviceId().equals(row.getObject("device_id", UUID.class)) ||
                     head != row.getLong("head_checkpoint")
-                ) throw new ObservationCaptureUnavailable("OBSERVATION_SCOPE_CHANGED");
+                ) throw new ObservationCaptureUnavailable(
+                    ObservationFailureCode.OBSERVATION_SCOPE_CHANGED
+                );
                 return read(row);
             },
             pin.bindingId()
         );
-        if (rows.isEmpty()) throw new ObservationCaptureUnavailable("OBSERVATION_SCHEMA_INVALID");
+        if (rows.isEmpty()) throw new ObservationCaptureUnavailable(
+            ObservationFailureCode.OBSERVATION_SCHEMA_INVALID
+        );
         if (rows.getFirst().isPresent()) return rows.getFirst().get();
         UUID id;
         do {
@@ -69,7 +77,9 @@ public class ObservationGenerations {
             Timestamp.from(now),
             pin.bindingId()
         );
-        if (changed != 1) throw new ObservationCaptureUnavailable("OBSERVATION_GENERATION_CHANGED");
+        if (changed != SINGLE_GENERATION_ROW) throw new ObservationCaptureUnavailable(
+            ObservationFailureCode.OBSERVATION_GENERATION_CHANGED
+        );
         return new Generation(id, head, now);
     }
 
@@ -79,7 +89,9 @@ public class ObservationGenerations {
         OffsetDateTime time = row.getObject("generation_started_at", OffsetDateTime.class);
         if (id == null && start == null && time == null) return Optional.empty();
         if (id == null || start == null || time == null || start > row.getLong("head_checkpoint")) {
-            throw new ObservationCaptureUnavailable("OBSERVATION_GENERATION_INVALID");
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_GENERATION_INVALID
+            );
         }
         return Optional.of(new Generation(id, start, time.toInstant()));
     }

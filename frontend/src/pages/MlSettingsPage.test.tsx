@@ -81,7 +81,7 @@ const testDevice = {
   type: "washer",
   manufacturer: "VoltCanary",
   model: "W1",
-  status: "ONLINE",
+  status: "ACTIVE",
   metadata: { metrics: ["activePowerW", "voltageV", "currentA"] },
 };
 const datasetSummary = {

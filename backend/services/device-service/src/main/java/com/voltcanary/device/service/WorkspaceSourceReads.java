@@ -1,5 +1,7 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.device.dto.DashboardScopeRequest;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
@@ -15,6 +17,8 @@ import org.springframework.web.server.ResponseStatusException;
 @org.springframework.stereotype.Service
 @RequiredArgsConstructor
 public class WorkspaceSourceReads {
+
+    private static final int MAX_SOURCE_OPTIONS = 100;
 
     public record Source(
         UUID id,
@@ -34,7 +38,7 @@ public class WorkspaceSourceReads {
         var scope = scopes.read(
             users.resolve(headers),
             new DashboardScopeRequest(
-                "FIXED",
+                DashboardScopeMode.FIXED,
                 Set.of(device),
                 Set.of(),
                 false,
@@ -42,7 +46,7 @@ public class WorkspaceSourceReads {
                 Set.of(),
                 workspace,
                 account,
-                "device.read"
+                ResourceAction.DEVICE_READ
             )
         );
         if (
@@ -57,7 +61,7 @@ public class WorkspaceSourceReads {
         return sources
             .findByDeviceId(device)
             .stream()
-            .limit(100)
+            .limit(MAX_SOURCE_OPTIONS)
             .map(s ->
                 new Source(
                     s.getId(),

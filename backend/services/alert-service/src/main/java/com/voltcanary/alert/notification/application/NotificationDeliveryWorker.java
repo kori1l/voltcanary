@@ -5,10 +5,12 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.domain.AlertStatus;
+import com.voltcanary.alert.domain.AlertTypeNames;
 import com.voltcanary.alert.notification.config.AlertNotificationProperties;
 import com.voltcanary.alert.notification.domain.NotificationAttempt;
 import com.voltcanary.alert.notification.domain.NotificationChannel;
 import com.voltcanary.alert.notification.domain.NotificationEventType;
+import com.voltcanary.alert.notification.domain.NotificationRetryLimits;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.notification.provider.NotificationDeliveryCommand;
 import com.voltcanary.alert.notification.provider.NotificationDeliveryResult;
@@ -38,6 +40,13 @@ public class NotificationDeliveryWorker {
 
     private final AlertRepository alertRepository;
     private final NotificationChannelRepository channelRepository;
+    private static final long DEFAULT_INITIAL_DELAY_MILLIS = 5000L;
+    private static final long DEFAULT_SCAN_INTERVAL_MILLIS = 5000L;
+    private static final double PERCENT_SCALE = 100.0d;
+    private static final String DELIVERY_METRIC_NAME = "alert.notifications.deliveries";
+    private static final String CHANNEL_TYPE_TAG = "channelType";
+    private static final String STATUS_TAG = "status";
+
     private final NotificationAttemptService attemptService;
     private final NotificationPreferenceService preferenceService;
     private final AlertNotificationProperties properties;
@@ -47,8 +56,12 @@ public class NotificationDeliveryWorker {
     private final String workerId = "alert-notification-" + UUID.randomUUID();
 
     @Scheduled(
-        initialDelayString = "${app.alert.notifications.initial-delay-ms:5000}",
-        fixedDelayString = "${app.alert.notifications.scan-interval-ms:5000}"
+        initialDelayString = "${app.alert.notifications.initial-delay-ms:" +
+            DEFAULT_INITIAL_DELAY_MILLIS +
+            "}",
+        fixedDelayString = "${app.alert.notifications.scan-interval-ms:" +
+            DEFAULT_SCAN_INTERVAL_MILLIS +
+            "}"
     )
     public void processScheduled() {
         if (!properties.isWorkerEnabled()) {
@@ -128,11 +141,11 @@ public class NotificationDeliveryWorker {
             attemptService.markDisabled(attempt, "Suppressed by notification preferences");
             meterRegistry
                 .counter(
-                    "alert.notifications.deliveries",
-                    "channelType",
+                    DELIVERY_METRIC_NAME,
+                    CHANNEL_TYPE_TAG,
                     safeChannelType(channel),
-                    "status",
-                    "suppressed"
+                    STATUS_TAG,
+                    NotificationDeliveryMetricOutcome.SUPPRESSED.tag()
                 )
                 .increment();
             return;
@@ -159,7 +172,7 @@ public class NotificationDeliveryWorker {
             channel.getId(),
             safeChannelType(channel),
             attempt.getIdempotencyKey(),
-            attempt.getDeliveryEventType().name(),
+            attempt.getDeliveryEventType(),
             readConfig(channel),
             channel.getCredentialsRef(),
             request
@@ -181,11 +194,11 @@ public class NotificationDeliveryWorker {
                 );
                 meterRegistry
                     .counter(
-                        "alert.notifications.deliveries",
-                        "channelType",
+                        DELIVERY_METRIC_NAME,
+                        CHANNEL_TYPE_TAG,
                         channelType,
-                        "status",
-                        "sent"
+                        STATUS_TAG,
+                        NotificationDeliveryMetricOutcome.SENT.tag()
                     )
                     .increment();
             }
@@ -193,11 +206,11 @@ public class NotificationDeliveryWorker {
                 attemptService.markDisabled(attempt, result.providerResponseSummary());
                 meterRegistry
                     .counter(
-                        "alert.notifications.deliveries",
-                        "channelType",
+                        DELIVERY_METRIC_NAME,
+                        CHANNEL_TYPE_TAG,
                         channelType,
-                        "status",
-                        "disabled"
+                        STATUS_TAG,
+                        NotificationDeliveryMetricOutcome.DISABLED.tag()
                     )
                     .increment();
             }
@@ -227,11 +240,11 @@ public class NotificationDeliveryWorker {
         );
         meterRegistry
             .counter(
-                "alert.notifications.deliveries",
-                "channelType",
+                DELIVERY_METRIC_NAME,
+                CHANNEL_TYPE_TAG,
                 safeChannelType(channel),
-                "status",
-                "failed"
+                STATUS_TAG,
+                NotificationDeliveryMetricOutcome.FAILED.tag()
             )
             .increment();
         log.warn(
@@ -257,7 +270,7 @@ public class NotificationDeliveryWorker {
     }
 
     boolean allowsRecipient(NotificationChannel channel, AlertNotificationRequest request) {
-        if (!"CONFIGURABLE_RULE".equals(request.alertType())) return true;
+        if (!AlertTypeNames.CONFIGURABLE_RULE.equals(request.alertType())) return true;
         return (
             request.ruleId() != null &&
             channel.getAccountId().equals(request.accountId()) &&
@@ -300,7 +313,7 @@ public class NotificationDeliveryWorker {
             return null;
         }
         if (
-            "CONFIGURABLE_RULE".equals(alert.getAlertType()) &&
+            AlertTypeNames.CONFIGURABLE_RULE.equals(alert.getAlertType()) &&
             (alert.getStatus() == AlertStatus.RESOLVED ||
                 channel.getUpdatedAt().isAfter(attempt.getCreatedAt()))
         ) {
@@ -309,7 +322,7 @@ public class NotificationDeliveryWorker {
         }
         return AlertNotificationRequest.fromDeliveryAttempt(
             alert,
-            attempt.getDeliveryEventType().name(),
+            attempt.getDeliveryEventType(),
             attempt.getIdempotencyKey()
         );
     }
@@ -350,33 +363,48 @@ public class NotificationDeliveryWorker {
         attemptService.markRetrying(attempt, errorCode, providerResponseSummary, nextAttemptAt);
         meterRegistry
             .counter(
-                "alert.notifications.deliveries",
-                "channelType",
+                DELIVERY_METRIC_NAME,
+                CHANNEL_TYPE_TAG,
                 attempt.getChannelType(),
-                "status",
-                "retrying"
+                STATUS_TAG,
+                NotificationDeliveryMetricOutcome.RETRYING.tag()
             )
             .increment();
     }
 
     private int effectiveMaxAttempts(NotificationAttempt attempt) {
-        return attempt.getMaxAttempts() <= 0
+        return attempt.getMaxAttempts() <= NotificationRetryLimits.UNCONFIGURED_MAX_ATTEMPTS
             ? properties.getMaxAttempts()
             : attempt.getMaxAttempts();
     }
 
     Duration retryDelay(int retryNumber) {
-        long initialMillis = Math.max(0L, properties.getRetryInterval().toMillis());
+        long initialMillis = Math.max(
+            NotificationRetryLimits.MIN_DELAY_MILLIS,
+            properties.getRetryInterval().toMillis()
+        );
         long maxMillis = Math.max(initialMillis, properties.getMaxRetryDelay().toMillis());
         double scaled =
-            initialMillis * Math.pow(properties.getRetryMultiplier(), Math.max(0, retryNumber - 1));
-        long capped = Math.min(maxMillis, Math.max(0L, Math.round(scaled)));
+            initialMillis *
+            Math.pow(
+                properties.getRetryMultiplier(),
+                Math.max(0, retryNumber - NotificationRetryLimits.FIRST_RETRY_NUMBER)
+            );
+        long capped = Math.min(
+            maxMillis,
+            Math.max(NotificationRetryLimits.MIN_DELAY_MILLIS, Math.round(scaled))
+        );
         double jitterPercent = properties.getRetryJitterPercent();
         if (capped == 0L || jitterPercent <= 0.0d) {
             return Duration.ofMillis(capped);
         }
-        double range = Math.min(100.0d, jitterPercent) / 100.0d;
+        double range = Math.min(PERCENT_SCALE, jitterPercent) / PERCENT_SCALE;
         double factor = ThreadLocalRandom.current().nextDouble(1.0d - range, 1.0d + range);
-        return Duration.ofMillis(Math.min(maxMillis, Math.max(0L, Math.round(capped * factor))));
+        return Duration.ofMillis(
+            Math.min(
+                maxMillis,
+                Math.max(NotificationRetryLimits.MIN_DELAY_MILLIS, Math.round(capped * factor))
+            )
+        );
     }
 }

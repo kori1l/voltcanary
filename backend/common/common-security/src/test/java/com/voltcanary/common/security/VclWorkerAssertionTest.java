@@ -25,7 +25,7 @@ class VclWorkerAssertionTest {
             UUID.randomUUID(),
             UUID.randomUUID(),
             UUID.randomUUID(),
-            "SOURCE_CAPTURE",
+            VclWorkerOperation.SOURCE_CAPTURE,
             "a".repeat(64)
         );
     }
@@ -54,7 +54,7 @@ class VclWorkerAssertionTest {
         assertThrows(IllegalArgumentException.class, () ->
             signer("device-service", NOW).verify(
                 signed,
-                "SOURCE_COVERAGE",
+                VclWorkerOperation.SOURCE_COVERAGE,
                 scope.target(),
                 scope.requestDigest()
             )

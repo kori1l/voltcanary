@@ -1,3 +1,4 @@
+import { UserStatus } from "../../auth/identityStates";
 import { Trans, useTranslation } from "react-i18next";
 import { PageNavigation } from "../../components/PageNavigation";
 import { useDebouncedValue } from "../../components/useDebouncedValue";
@@ -288,7 +289,7 @@ function AdminUserRow({
         <button
           type="button"
           className="ghost-button"
-          disabled={busy || status === user.status || user.status === "DELETED"}
+          disabled={busy || status === user.status || user.status === UserStatus.DELETED}
           onClick={() => void onApply(user, "status", status)}
         >
           {t("features.applyStatus")}

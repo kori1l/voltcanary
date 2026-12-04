@@ -11,13 +11,16 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PlanStore;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.vcl.VclCanonical;
 import java.time.Instant;
 import java.util.List;
@@ -31,6 +34,11 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class NativeTableWorkflow {
+
+    private static final int SINGLE_CAPTURE_SELECTION = 1;
+    private static final int CAPTURE_REFERENCE_COMPONENTS = 2;
+    private static final int PRESERVE_EMPTY_CAPTURE_COMPONENTS = -1;
+    private static final long MIN_PREPARED_REVISION = 1L;
 
     private final ObjectMapper mapper;
     private final ProtocolValidator validator;
@@ -54,9 +62,12 @@ public class NativeTableWorkflow {
                 item.path("ref").asText()
             );
         }
-        require(refs.size() == 1, "SOURCE_CAPTURE_EXPLICIT_SELECTION_REQUIRED");
-        var parts = refs.getFirst().split(":", -1);
-        require(parts.length == 2, "SOURCE_CAPTURE_SELECTION_INVALID");
+        require(
+            refs.size() == SINGLE_CAPTURE_SELECTION,
+            "SOURCE_CAPTURE_EXPLICIT_SELECTION_REQUIRED"
+        );
+        var parts = refs.getFirst().split(":", PRESERVE_EMPTY_CAPTURE_COMPONENTS);
+        require(parts.length == CAPTURE_REFERENCE_COMPONENTS, "SOURCE_CAPTURE_SELECTION_INVALID");
         return owner
             .sourceCapture(
                 session.authorization(),
@@ -149,7 +160,7 @@ public class NativeTableWorkflow {
             input.currentMessage().text(),
             AssistantMessages.SOURCE_MAPPING_PREPARED.text(),
             AssistantMessages.REVIEW_THE_CONVERSION_BEFORE_CONFIRMING.text(),
-            List.of("assistant-v2"),
+            List.of(AssistantProtocol.VERSION),
             List.of(action),
             Instant.now()
         );
@@ -247,7 +258,9 @@ public class NativeTableWorkflow {
             );
         var reserved = owner.reserve(session.authorization(), key, draft.fieldKeys());
         require(
-            Set.of("RESERVED", "PREPARED").contains(reserved.status()),
+            Set.of(NativeReviewStatus.RESERVED, NativeReviewStatus.PREPARED).contains(
+                reserved.status()
+            ),
             "NATIVE_RESERVATION_NOT_PREPARABLE"
         );
         var document = draft.document(reserved.datasetId(), reserved.fieldIds(), mapper);
@@ -258,9 +271,9 @@ public class NativeTableWorkflow {
                 prepared.receiptId().equals(reserved.receiptId()) &&
                 prepared.fieldIds().equals(reserved.fieldIds()) &&
                 prepared.expiresAt().equals(reserved.expiresAt()) &&
-                prepared.revision() >= 1 &&
+                prepared.revision() >= MIN_PREPARED_REVISION &&
                 prepared.digest() != null &&
-                "PREPARED".equals(prepared.status()) &&
+                prepared.status() == NativeReviewStatus.PREPARED &&
                 VclCanonical.semanticDigest(document).equals(prepared.semanticDigest()) &&
                 document.spec().equals(prepared.diff()),
             "NATIVE_PREPARATION_CHANGED"
@@ -301,7 +314,7 @@ public class NativeTableWorkflow {
             input.currentMessage().text(),
             AssistantMessages.NEW_TABLE_PREPARED.text(),
             AssistantMessages.REVIEW_THE_FIELDS_AND_CONFIRM_CREATION.text(),
-            List.of("assistant-v2", NativeCollectionDraft.PROFILE),
+            List.of(AssistantProtocol.VERSION, NativeCollectionDraft.PROFILE),
             List.of(action),
             Instant.now()
         );
@@ -323,7 +336,7 @@ public class NativeTableWorkflow {
         );
         var ref = new AuthorizedPlanningContext.ResourceRef(
             "native-review",
-            "native-review",
+            PlanningResourceKind.NATIVE_REVIEW,
             prepared.id().toString(),
             Map.of(
                 "reviewDigest",
@@ -363,7 +376,7 @@ public class NativeTableWorkflow {
                     review.reviewId(),
                     action.id(),
                     "/datasetId",
-                    "dataset"
+                    PlanningResourceKind.DATASET
                 )
             )
         );
@@ -381,7 +394,7 @@ public class NativeTableWorkflow {
             .state()
             .steps()
             .stream()
-            .filter(value -> value.status().equals("PREPARING"))
+            .filter(value -> value.status() == StepStatus.PREPARING)
             .findFirst()
             .orElseThrow()
             .stepId();

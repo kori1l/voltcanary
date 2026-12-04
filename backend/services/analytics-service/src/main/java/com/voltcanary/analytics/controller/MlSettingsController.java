@@ -4,6 +4,7 @@ import com.voltcanary.analytics.dto.MlSettingsRequest;
 import com.voltcanary.analytics.dto.MlSettingsResponse;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
 import com.voltcanary.analytics.service.MlPolicyService;
+import com.voltcanary.common.security.UserRole;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +41,7 @@ public class MlSettingsController {
     public MlSettingsResponse updateAccount(
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @Valid @RequestBody MlSettingsRequest body
     ) {
@@ -57,7 +58,7 @@ public class MlSettingsController {
         @PathVariable("deviceId") UUID deviceId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         access.requireReadAccess(deviceId, userId, role, correlationId);
@@ -69,7 +70,7 @@ public class MlSettingsController {
         @PathVariable("deviceId") UUID deviceId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @Valid @RequestBody MlSettingsRequest body
     ) {
@@ -89,7 +90,7 @@ public class MlSettingsController {
         @PathVariable("deviceId") UUID deviceId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         requireWrite(role);
@@ -97,13 +98,8 @@ public class MlSettingsController {
         service.clearDevice(resolveDeviceAccountId(accountId, deviceId, correlationId), deviceId);
     }
 
-    private void requireWrite(String role) {
-        if (
-            !("ADMIN".equals(role) || "OWNER".equals(role) || "USER".equals(role))
-        ) throw new ResponseStatusException(
-            HttpStatus.FORBIDDEN,
-            "ML settings write access denied"
-        );
+    private void requireWrite(UserRole role) {
+        MlWriteAccess.require(role, "ML settings write access denied");
     }
 
     private UUID uuid(String value) {

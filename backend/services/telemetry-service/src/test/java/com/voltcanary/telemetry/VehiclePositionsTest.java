@@ -3,6 +3,7 @@ package com.voltcanary.telemetry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.business.position.PositionFreshness;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.telemetry.producer.TelemetryDeadLetterPublisher;
 import com.voltcanary.telemetry.producer.TelemetryValidatedPublisher;
@@ -158,7 +159,7 @@ class VehiclePositionsTest {
             event(device, "other", at.plusSeconds(10), Map.of("latitude", 44.9, "longitude", 20.5))
         );
         var latest = reads.latest(device, "gps", at.plusSeconds(31));
-        assertThat(latest.freshness()).isEqualTo("STALE");
+        assertThat(latest.freshness()).isEqualTo(PositionFreshness.STALE);
         assertThat(latest.position().latitude()).isEqualTo(-44.8);
         assertThat(latest.position().speedKmh()).isZero();
         assertThat(reads.latest(device, "gps", at.minusSeconds(1)).position().latitude()).isEqualTo(
@@ -167,7 +168,9 @@ class VehiclePositionsTest {
         assertThat(
             reads.history(device, "gps", at.minusSeconds(5), at.plusSeconds(15)).points()
         ).hasSize(1);
-        assertThat(reads.latest(UUID.randomUUID(), "gps", at).freshness()).isEqualTo("NO_DATA");
+        assertThat(reads.latest(UUID.randomUUID(), "gps", at).freshness()).isEqualTo(
+            PositionFreshness.NO_DATA
+        );
     }
 
     @Test

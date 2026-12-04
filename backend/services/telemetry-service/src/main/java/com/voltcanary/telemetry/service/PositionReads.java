@@ -1,5 +1,7 @@
 package com.voltcanary.telemetry.service;
 
+import com.voltcanary.common.business.position.PositionFreshness;
+import com.voltcanary.telemetry.domain.PositionReadPolicy;
 import com.voltcanary.telemetry.dto.PositionEvidence;
 import com.voltcanary.telemetry.repository.PositionRepository;
 import java.time.Duration;
@@ -21,12 +23,14 @@ public class PositionReads {
 
     public PositionEvidence.Latest latest(UUID device, String source, Instant asOf) {
         var point = repository.latest(device, source, asOf);
-        String freshness =
+        PositionFreshness freshness =
             point == null
-                ? "NO_DATA"
-                : Duration.between(point.recordedAt(), asOf).compareTo(Duration.ofSeconds(30)) > 0
-                  ? "STALE"
-                  : "FRESH";
+                ? PositionFreshness.NO_DATA
+                : Duration.between(point.recordedAt(), asOf).compareTo(
+                        PositionReadPolicy.STALE_AFTER
+                    ) > 0
+                  ? PositionFreshness.STALE
+                  : PositionFreshness.FRESH;
         return new PositionEvidence.Latest(device, source, asOf, freshness, point);
     }
 
@@ -38,7 +42,7 @@ public class PositionReads {
         Instant asOf
     ) {
         Instant end = asOf.isAfter(to) ? to : asOf;
-        Instant start = end.minus(Duration.ofMinutes(15));
+        Instant start = end.minus(PositionReadPolicy.FLEET_TRACK_WINDOW);
         if (from.isAfter(start)) start = from;
         requireRange(start, end);
         var latest = new ArrayList<PositionEvidence.Latest>();
@@ -53,7 +57,12 @@ public class PositionReads {
     public PositionEvidence.History history(UUID device, String source, Instant from, Instant to) {
         requireRange(from, to);
         var descending = repository.history(device, source, from, to);
-        var points = new ArrayList<>(descending.subList(0, Math.min(1000, descending.size())));
+        var points = new ArrayList<>(
+            descending.subList(
+                0,
+                Math.min(PositionReadPolicy.MAX_HISTORY_POINTS, descending.size())
+            )
+        );
         Collections.reverse(points);
         return new PositionEvidence.History(
             device,
@@ -62,7 +71,7 @@ public class PositionReads {
             to,
             points,
             points.size(),
-            descending.size() > 1000
+            descending.size() > PositionReadPolicy.MAX_HISTORY_POINTS
         );
     }
 
@@ -84,11 +93,13 @@ public class PositionReads {
             from == null ||
             to == null ||
             !from.isBefore(to) ||
-            Duration.between(from, to).compareTo(Duration.ofHours(24)) > 0
+            Duration.between(from, to).compareTo(PositionReadPolicy.MAX_HISTORY_RANGE) > 0
         ) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
-                "Position range must be positive and at most 24 hours"
+                "Position range must be positive and at most " +
+                    PositionReadPolicy.MAX_HISTORY_RANGE.toHours() +
+                    " hours"
             );
         }
     }

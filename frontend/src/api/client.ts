@@ -1,7 +1,17 @@
+import { isOneOf } from "../shared/valueMembership";
+import { HttpStatus } from "./httpStatus";
 import { t } from "../i18n";
 import i18n from "../i18n";
 import { withSessionRefreshLock } from "./sessionRefreshLock";
 import { RequestDeadlineError, withRequestDeadline } from "./requestDeadline";
+
+const MAX_SAFE_ERROR_MESSAGE_LENGTH = 500;
+const MILLISECONDS_PER_SECOND = 1000;
+const SESSION_PREPARATION_REFRESH_WINDOW_MS = 300_000;
+const ASSISTANT_REQUEST_TIMEOUT_MS = 180_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const SESSION_REFRESH_TIMEOUT_MS = 15_000;
+const MAX_FIELD_ERROR_COUNT = 20;
 
 export interface ApiRequestOptions extends RequestInit {
   timeoutMs?: number;
@@ -76,7 +86,9 @@ export function sanitizeApiMessage(message: string) {
     )
   )
     return t("api.theRequestCouldNotBeCompletedReviewTheConfiguration");
-  return message.replace(/https?:\/\/[^\s)]+/gi, "[service address omitted]").slice(0, 500);
+  return message
+    .replace(/https?:\/\/[^\s)]+/gi, "[service address omitted]")
+    .slice(0, MAX_SAFE_ERROR_MESSAGE_LENGTH);
 }
 
 export function getAccessToken() {
@@ -138,12 +150,22 @@ export async function prepareAiSession() {
   } catch {
     return;
   }
-  if (typeof expiry !== "number" || expiry * 1000 > Date.now() + 300_000) return;
+  if (
+    typeof expiry !== "number" ||
+    expiry * MILLISECONDS_PER_SECOND > Date.now() + SESSION_PREPARATION_REFRESH_WINDOW_MS
+  )
+    return;
   const identity = sessionIdentityRevision();
   if (!getSessionId() || !(await refreshAccessToken()))
-    throw new ApiError(t("api.renewYourSessionBeforePreparingThisRequest"), 401);
+    throw new ApiError(
+      t("api.renewYourSessionBeforePreparingThisRequest"),
+      HttpStatus.UNAUTHORIZED,
+    );
   if (identity !== sessionIdentityRevision())
-    throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
+    throw new ApiError(
+      t("api.authenticationScopeChangedRetryInTheCurrentSession"),
+      HttpStatus.UNAUTHORIZED,
+    );
 }
 
 export async function apiRequest<TResponse>(
@@ -173,14 +195,19 @@ async function requestWithAuth<TResponse>(
   responseType: "json" | "text" | "response",
 ): Promise<TResponse> {
   // Assistant calls have their own server-owned turn budget; ordinary console reads are shorter.
-  const { timeoutMs = path.startsWith("/ai-agent/") ? 180_000 : 30_000, ...request } = options;
+  const {
+    timeoutMs = path.startsWith("/ai-agent/")
+      ? ASSISTANT_REQUEST_TIMEOUT_MS
+      : DEFAULT_REQUEST_TIMEOUT_MS,
+    ...request
+  } = options;
   try {
     return await withRequestDeadline(request.signal, timeoutMs, (signal) =>
       performRequestWithAuth<TResponse>(path, { ...request, signal }, allowRefresh, responseType),
     );
   } catch (failure) {
     if (failure instanceof RequestDeadlineError)
-      throw new ApiError(failure.message, 504, "REQUEST_TIMEOUT");
+      throw new ApiError(failure.message, HttpStatus.GATEWAY_TIMEOUT, "REQUEST_TIMEOUT");
     throw failure;
   }
 }
@@ -217,22 +244,31 @@ async function performRequestWithAuth<TResponse>(
   }
   if (options.signal?.aborted) throw new DOMException("Obsolete read", "AbortError");
   if (requestIdentity !== sessionIdentityRevision())
-    throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
+    throw new ApiError(
+      t("api.authenticationScopeChangedRetryInTheCurrentSession"),
+      HttpStatus.UNAUTHORIZED,
+    );
 
   if (
-    response.status === 401 &&
+    response.status === HttpStatus.UNAUTHORIZED &&
     allowRefresh &&
     !path.startsWith("/auth/browser/") &&
     !path.startsWith("/auth/login") &&
     !path.startsWith("/auth/refresh")
   ) {
     if (requestIdentity !== sessionIdentityRevision())
-      throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
+      throw new ApiError(
+        t("api.authenticationScopeChangedRetryInTheCurrentSession"),
+        HttpStatus.UNAUTHORIZED,
+      );
     if (token && getAccessToken() && token !== getAccessToken())
       return requestWithAuth<TResponse>(path, options, false, responseType);
     const refreshed = await refreshAccessToken();
     if (requestIdentity !== sessionIdentityRevision())
-      throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
+      throw new ApiError(
+        t("api.authenticationScopeChangedRetryInTheCurrentSession"),
+        HttpStatus.UNAUTHORIZED,
+      );
     if (refreshed) {
       return requestWithAuth<TResponse>(path, options, false, responseType);
     }
@@ -264,21 +300,31 @@ async function performRequestWithAuth<TResponse>(
         : undefined;
     const message = await errorMessage(response);
     if (requestIdentity !== sessionIdentityRevision())
-      throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
+      throw new ApiError(
+        t("api.authenticationScopeChangedRetryInTheCurrentSession"),
+        HttpStatus.UNAUTHORIZED,
+      );
     throw new ApiError(message, response.status, code, fields);
   }
 
   if (responseType === "response") return response as TResponse;
-  if (response.status === 204) return (responseType === "text" ? "" : undefined) as TResponse;
+  if (response.status === HttpStatus.NO_CONTENT)
+    return (responseType === "text" ? "" : undefined) as TResponse;
   if (responseType === "text") {
     const body = await response.text();
     if (requestIdentity !== sessionIdentityRevision())
-      throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
+      throw new ApiError(
+        t("api.authenticationScopeChangedRetryInTheCurrentSession"),
+        HttpStatus.UNAUTHORIZED,
+      );
     return body as TResponse;
   }
   const body = (await response.json()) as TResponse;
   if (requestIdentity !== sessionIdentityRevision())
-    throw new ApiError(t("api.authenticationScopeChangedRetryInTheCurrentSession"), 401);
+    throw new ApiError(
+      t("api.authenticationScopeChangedRetryInTheCurrentSession"),
+      HttpStatus.UNAUTHORIZED,
+    );
   return body;
 }
 
@@ -301,7 +347,7 @@ async function refreshAccessToken() {
     )
       return Boolean(getAccessToken());
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15_000);
+    const timeout = setTimeout(() => controller.abort(), SESSION_REFRESH_TIMEOUT_MS);
     try {
       let response: Response;
       try {
@@ -316,14 +362,17 @@ async function refreshAccessToken() {
           },
         );
       } catch {
-        throw new ApiError(t("api.sessionRefreshUnavailableRetryWhenTheConnectionRecovers"), 503);
+        throw new ApiError(
+          t("api.sessionRefreshUnavailableRetryWhenTheConnectionRecovers"),
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
       }
 
       if (epoch !== authEpoch || refreshIdentity !== sessionIdentityRevision())
         return Boolean(getAccessToken());
 
       if (!response.ok) {
-        if ([401, 403].includes(response.status)) {
+        if (isOneOf(response.status, [HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN])) {
           expireSession();
           return false;
         }
@@ -338,13 +387,19 @@ async function refreshAccessToken() {
         sessionId: string;
       } | null;
       if (!tokens || typeof tokens !== "object")
-        throw new ApiError(t("api.sessionRefreshReturnedAnInvalidResponse"), 503);
+        throw new ApiError(
+          t("api.sessionRefreshReturnedAnInvalidResponse"),
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
       if (
         typeof tokens.accessToken !== "string" ||
         !tokens.accessToken.trim() ||
         tokens.sessionId !== sessionId
       )
-        throw new ApiError(t("api.sessionRefreshReturnedAnInvalidResponse"), 503);
+        throw new ApiError(
+          t("api.sessionRefreshReturnedAnInvalidResponse"),
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
       if (epoch !== authEpoch || refreshIdentity !== sessionIdentityRevision())
         return Boolean(getAccessToken());
       writeAccessToken(tokens.accessToken);
@@ -356,7 +411,7 @@ async function refreshAccessToken() {
     if (failure instanceof ApiError) throw failure;
     throw new ApiError(
       t("api.sessionRefreshCoordinationUnavailableRetryWhenTheConnectionRecovers"),
-      503,
+      HttpStatus.SERVICE_UNAVAILABLE,
     );
   });
   const flight = { sessionId, epoch, promise };
@@ -396,7 +451,7 @@ async function errorMessage(response: Response) {
                   (entry): entry is [string, number] =>
                     typeof entry[1] === "number" && Number.isFinite(entry[1]),
                 )
-                .slice(0, 20),
+                .slice(0, MAX_FIELD_ERROR_COUNT),
             )
           : undefined,
     };

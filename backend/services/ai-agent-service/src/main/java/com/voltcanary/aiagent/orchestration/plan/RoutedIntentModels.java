@@ -3,6 +3,8 @@ package com.voltcanary.aiagent.orchestration.plan;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlannerResponse;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepResponse;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
@@ -13,6 +15,9 @@ import java.util.UUID;
 
 /** All A3 model phases enter A2's same durable turn + parent-plan ledger. No adapter retry loop. */
 public final class RoutedIntentModels implements OrchestrationPorts.Models {
+
+    private static final int MAX_CONTEXT_CONTINUATIONS = 3;
+    private static final int DISABLED_CONTEXT_CONTINUATIONS = 0;
 
     /** A4 owns bounded request assembly. A3 supplies actual persisted input and exact pending question. */
     public interface Requests {
@@ -40,7 +45,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         }
 
         default int maxContextContinuations() {
-            return 0;
+            return DISABLED_CONTEXT_CONTINUATIONS;
         }
 
         default JsonNode continueStep(
@@ -85,7 +90,11 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
 
     @FunctionalInterface
     public interface Policies {
-        Route route(IntentPlans.ModelInput input, OrchestrationPorts.Session session, String phase);
+        Route route(
+            IntentPlans.ModelInput input,
+            OrchestrationPorts.Session session,
+            ModelCallPhase phase
+        );
     }
 
     private final RoutedModelCalls calls;
@@ -139,7 +148,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         var request = requests.planner(input, session);
         return validator.read(
             "plannerResponse",
-            invoke(input, session, callId, "PLANNER", request),
+            invoke(input, session, callId, ModelCallPhase.PLANNER, request),
             PlannerResponse.class
         );
     }
@@ -151,7 +160,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         UUID callId
     ) {
         var request = requests.step(input, session, callId);
-        return stepCall(input, session, callId, request, "STEP");
+        return stepCall(input, session, callId, request, ModelCallPhase.STEP);
     }
 
     @Override
@@ -168,7 +177,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
             session,
             callId,
             requests.repair(input, session, callId, diagnostic, rejected),
-            "REPAIR"
+            ModelCallPhase.REPAIR
         );
     }
 
@@ -194,12 +203,13 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         ) throw IntentPlans.reject("ASSESSMENT_CONTEXT_LIMIT");
         var result = validator.read(
             "assessmentResponse",
-            invoke(input, session, callId, "VERIFY", copy),
+            invoke(input, session, callId, ModelCallPhase.VERIFY, copy),
             com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.AssessmentResponse.class
         );
         var current = store.read(session.owner(), input.state().planId());
         if (
-            current.revision() != input.token().revision() || current.status().equals("CANCELLED")
+            current.revision() != input.token().revision() ||
+            current.status() == PlanStatus.CANCELLED
         ) throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
         return result;
     }
@@ -209,10 +219,12 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         OrchestrationPorts.Session session,
         UUID callId,
         JsonNode request,
-        String phase
+        ModelCallPhase phase
     ) {
         int limit = requests.maxContextContinuations();
-        if (limit < 0 || limit > 3) throw IntentPlans.reject("CONTEXT_CONTINUATION_LIMIT_INVALID");
+        if (
+            limit < DISABLED_CONTEXT_CONTINUATIONS || limit > MAX_CONTEXT_CONTINUATIONS
+        ) throw IntentPlans.reject("CONTEXT_CONTINUATION_LIMIT_INVALID");
         var work = new ContextWork(callId, request);
         graphRunner.run(
             "call",
@@ -237,7 +249,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
                         if (
                             !(work.response instanceof
                                 com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepResponseNeedContext) ||
-                            limit == 0
+                            limit == DISABLED_CONTEXT_CONTINUATIONS
                         ) {
                             return AgentGraphRunner.END;
                         }
@@ -254,7 +266,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
                         var current = store.read(session.owner(), input.state().planId());
                         if (
                             current.revision() != input.token().revision() ||
-                            current.status().equals("CANCELLED")
+                            current.status() == PlanStatus.CANCELLED
                         ) {
                             throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
                         }
@@ -300,12 +312,13 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         IntentPlans.ModelInput input,
         OrchestrationPorts.Session session,
         UUID callId,
-        String phase,
+        ModelCallPhase phase,
         JsonNode request
     ) {
         var current = store.read(session.owner(), input.state().planId());
         if (
-            current.revision() != input.token().revision() || current.status().equals("CANCELLED")
+            current.revision() != input.token().revision() ||
+            current.status() == PlanStatus.CANCELLED
         ) throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
         if (
             !request
@@ -314,9 +327,10 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
                 .equals(input.currentMessage().messageId().toString()) ||
             !request.path("message").asText().equals(input.currentMessage().text())
         ) throw IntentPlans.reject("CURRENT_INPUT_MISSING_OR_CHANGED");
-        JsonNode dialogue = phase.equals("PLANNER")
-            ? request.path("dialogue")
-            : request.at("/context/dialogue");
+        JsonNode dialogue =
+            phase == ModelCallPhase.PLANNER
+                ? request.path("dialogue")
+                : request.at("/context/dialogue");
         if (input.token().answeredQuestion() != null) {
             var question = dialogue.path("pendingQuestion");
             var expected = input.token().answeredQuestion();
@@ -336,7 +350,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         if (
             !route.policy().path("policyId").asText().equals(input.state().policyId()) ||
             !route.policy().path("policyVersion").asText().equals(input.state().policyVersion()) ||
-            !route.selection().phase().equals(phase)
+            route.selection().phase() != phase
         ) throw IntentPlans.conflict("MODEL_POLICY_VERSION_CHANGED");
         if (submitted.path("kind").asText().equals("turn.submit")) {
             if (
@@ -383,10 +397,14 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
                 prepared -> requests.verifyForDispatch(input, session, prepared)
             );
         } catch (com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected rejected) {
-            if (!automaticCorrections || Set.of("REPAIR", "VERIFY").contains(phase)) throw rejected;
+            if (
+                !automaticCorrections ||
+                Set.of(ModelCallPhase.REPAIR, ModelCallPhase.VERIFY).contains(phase)
+            ) throw rejected;
             var latest = store.read(session.owner(), input.state().planId());
             if (
-                latest.revision() != input.token().revision() || latest.status().equals("CANCELLED")
+                latest.revision() != input.token().revision() ||
+                latest.status() == PlanStatus.CANCELLED
             ) throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
             requests.verifyForDispatch(input, session, request);
             UUID correctionId = UUID.nameUUIDFromBytes(

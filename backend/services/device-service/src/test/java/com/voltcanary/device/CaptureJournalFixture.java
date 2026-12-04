@@ -3,6 +3,9 @@ package com.voltcanary.device;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
+import com.voltcanary.vcl.VclJournalCoverage;
+import com.voltcanary.vcl.VclJournalState;
+import com.voltcanary.vcl.VclJournalTimeProvenance;
 import com.voltcanary.vcl.VclObservationProfile;
 import com.voltcanary.vcl.VclObservationReadiness;
 import java.net.InetSocketAddress;
@@ -23,7 +26,7 @@ final class CaptureJournalFixture {
     static final AtomicReference<Runnable> AFTER_READ = new AtomicReference<>();
     static volatile Consumer<ObjectNode> mutate;
     static volatile int status = 200;
-    static volatile String state = "READY";
+    static volatile VclJournalState state = VclJournalState.READY;
     static volatile java.util.function.Function<
         com.voltcanary.vcl.VclObservationRead,
         com.voltcanary.vcl.VclObservationPage
@@ -76,24 +79,25 @@ final class CaptureJournalFixture {
                     var pin = VclObservationReadiness.parsePin(
                         exchange.getRequestBody().readAllBytes()
                     );
-                    var readiness = state.equals("READY")
-                        ? new VclObservationReadiness(
-                              pin,
-                              VclObservationProfile.VERSION,
-                              state,
-                              UUID.randomUUID(),
-                              "0",
-                              "1",
-                              Instant.now().minusSeconds(1).truncatedTo(ChronoUnit.MICROS),
-                              true,
-                              false,
-                              false,
-                              "UNKNOWN",
-                              "UNKNOWN",
-                              "UNQUALIFIED",
-                              null
-                          )
-                        : VclObservationReadiness.absent(pin, state);
+                    var readiness =
+                        state == VclJournalState.READY
+                            ? new VclObservationReadiness(
+                                  pin,
+                                  VclObservationProfile.VERSION,
+                                  state,
+                                  UUID.randomUUID(),
+                                  "0",
+                                  "1",
+                                  Instant.now().minusSeconds(1).truncatedTo(ChronoUnit.MICROS),
+                                  true,
+                                  false,
+                                  false,
+                                  VclJournalCoverage.UNKNOWN,
+                                  VclJournalCoverage.UNKNOWN,
+                                  VclJournalTimeProvenance.UNQUALIFIED,
+                                  null
+                              )
+                            : VclObservationReadiness.absent(pin, state);
                     value = MAPPER.valueToTree(readiness);
                 }
                 var change = mutate;
@@ -121,7 +125,7 @@ final class CaptureJournalFixture {
     static void reset() {
         mutate = null;
         status = 200;
-        state = "READY";
+        state = VclJournalState.READY;
         page = null;
         AFTER_READ.set(null);
     }

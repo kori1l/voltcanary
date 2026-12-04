@@ -6,6 +6,8 @@ import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.telemetry.SourceRuntimeJson;
 import com.voltcanary.device.variable.domain.VariableBinding;
 import com.voltcanary.device.variable.domain.VariableDefinition;
+import com.voltcanary.device.variable.domain.VariablePolicy;
+import com.voltcanary.device.variable.domain.VariableRevisionState;
 import com.voltcanary.device.variable.port.VariableBindingAccess;
 import com.voltcanary.device.variable.port.VariableStore;
 import java.util.List;
@@ -74,7 +76,7 @@ public class VariableBindings {
         if (
             !java.util.Objects.equals(definition.defaultRevision(), edit.revision()) ||
             inheritedDefault.isEmpty() ||
-            !context.sourceType().equals(inheritedDefault.orElseThrow().sourceType()) ||
+            context.sourceType() != inheritedDefault.orElseThrow().sourceType() ||
             !edit.inputPaths().equals(inheritedDefault.orElseThrow().inputPaths())
         ) {
             throw new ResponseStatusException(
@@ -108,7 +110,9 @@ public class VariableBindings {
         var revision = variables.revision(definition.id(), edit.revision());
         if (
             edit.enabled() &&
-            (definition.archived() || !"PUBLISHED".equals(revision.state()) || !source.active())
+            (definition.archived() ||
+                revision.state() != VariableRevisionState.PUBLISHED ||
+                !source.active())
         ) {
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
@@ -121,7 +125,8 @@ public class VariableBindings {
             .filter(binding -> binding.variableId().equals(edit.variableId()))
             .findFirst()
             .orElse(null);
-        int currentVersion = previous == null ? 0 : previous.version();
+        int currentVersion =
+            previous == null ? VariablePolicy.UNBOUND_BINDING_VERSION : previous.version();
         if (edit.expectedVersion() != currentVersion) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Binding changed; reload");
         }
@@ -143,13 +148,14 @@ public class VariableBindings {
                 );
             }
             if (edit.enabled() && policy != null) {
-                String inputUnit = revision.contract().inputs().get(entry.getKey()).unit();
+                var inputUnit = revision.contract().inputs().get(entry.getKey()).unit();
                 boolean compatible = policy
                     .fields()
                     .stream()
                     .anyMatch(
                         field ->
-                            field.path().equals(entry.getValue()) && field.unit().equals(inputUnit)
+                            field.path().equals(entry.getValue()) &&
+                            field.unit().equals(inputUnit.symbol())
                     );
                 if (!compatible) throw new IllegalArgumentException(
                     "Input unit differs from retained field metadata"
@@ -159,7 +165,8 @@ public class VariableBindings {
         if (
             edit.enabled() &&
             (previous == null || !previous.enabled()) &&
-            rows.bindings(source.sourceId()).stream().filter(VariableBinding::enabled).count() >= 32
+            rows.bindings(source.sourceId()).stream().filter(VariableBinding::enabled).count() >=
+                VariablePolicy.MAX_ENABLED_SOURCE_BINDINGS
         ) {
             throw new IllegalArgumentException("At most 32 enabled variables per source");
         }

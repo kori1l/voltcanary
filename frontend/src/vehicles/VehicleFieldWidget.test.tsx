@@ -17,14 +17,14 @@ const point: PositionPoint = {
   fields: {
     "transport.doorsOpen": {
       value: false,
-      type: "BOOLEAN",
+      type: "boolean",
       label: russianFixture("VehicleFieldWidget.sample1"),
       unit: "",
       display: true,
     },
     "transport.nextStopId": {
       value: "Central",
-      type: "STRING",
+      type: "string",
       label: russianFixture("VehicleFieldWidget.sample2"),
       unit: "",
       display: true,
@@ -99,7 +99,11 @@ it("lists observed door states in time order without filling missing observation
     recordedAt: "2026-10-23T10:05:00Z",
     fields: {
       ...point.fields,
-      "transport.doorsOpen": { ...point.fields!["transport.doorsOpen"], value: true },
+      "transport.doorsOpen": {
+        ...point.fields!["transport.doorsOpen"],
+        type: "boolean" as const,
+        value: true,
+      },
     },
   };
   render(

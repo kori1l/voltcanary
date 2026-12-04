@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeImportLimits;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
@@ -19,6 +20,9 @@ import java.util.UUID;
 /** Exact replacement row set and deletion impact. Shadow names are reserved by the owner. */
 final class NativeStageRows {
 
+    private static final long FIRST_RECORD_VERSION = 1L;
+    private static final int MATCHED_STAGE_ROW_COUNT = 1;
+
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
     private NativeStageRows() {}
@@ -31,7 +35,7 @@ final class NativeStageRows {
         var retained = new HashSet<UUID>();
         plan.forEach(row -> retained.add(UUID.fromString(row.path("recordId").asText())));
         var manifest = JSON.objectNode()
-            .put("profile", "native-generation-replace-1")
+            .put("profile", NativeImportLimits.REPLACEMENT_PROFILE)
             .put("generation", UUID.randomUUID().toString())
             .put("physicalId", UUID.randomUUID().toString());
         var removed = manifest.putArray("removed");
@@ -40,12 +44,16 @@ final class NativeStageRows {
             var query = connection.prepareStatement(
                 "SELECT record_id,record_version FROM " +
                     NativeSqlLayout.identifier(new NativeSqlLayout(dataset).table()) +
-                    " ORDER BY record_id LIMIT 501"
+                    " ORDER BY record_id LIMIT " +
+                    NativeImportLimits.REPLACEMENT_SCAN_ROWS
             );
             var rows = query.executeQuery()
         ) {
             while (rows.next()) {
-                require(++count <= 500, "REPLACEMENT_TARGET_LIMIT");
+                require(
+                    ++count <= NativeImportLimits.MAX_REPLACEMENT_ROWS,
+                    "REPLACEMENT_TARGET_LIMIT"
+                );
                 UUID id = rows.getObject("record_id", UUID.class);
                 require(rows.getLong("record_version") < Long.MAX_VALUE, "ROW_VERSION_LIMIT");
                 if (!retained.contains(id)) removed
@@ -77,7 +85,9 @@ final class NativeStageRows {
     static long version(JsonNode row) {
         var expected = originalVersion(row);
         try {
-            return expected.isNull() ? 1 : Math.addExact(Long.parseLong(expected.asText()), 1);
+            return expected.isNull()
+                ? FIRST_RECORD_VERSION
+                : Math.addExact(Long.parseLong(expected.asText()), 1);
         } catch (ArithmeticException overflow) {
             throw new VclException("ROW_VERSION_LIMIT", "");
         }
@@ -190,16 +200,20 @@ final class NativeStageRows {
         int count = 0;
         int limit =
             plan.size() > 0 &&
-            plan.get(0).path("profile").asText().equals("native-schema-migration-1")
-                ? 10_000
-                : 500;
+            plan
+                .get(NativeSchemaMigrationLimits.PLAN_HEADER_INDEX)
+                .path("profile")
+                .asText()
+                .equals(NativeSchemaMigrationLimits.PLAN_PROFILE)
+                ? NativeSchemaMigrationLimits.MAX_ROWS
+                : NativeImportLimits.MAX_REPLACEMENT_ROWS;
         var layout = new NativeSqlLayout(stage);
         try (
             var query = connection.prepareStatement(
                 "SELECT * FROM " +
                     NativeSqlLayout.identifier(history ? layout.historyTable() : layout.table()) +
                     " LIMIT " +
-                    (limit + 1)
+                    (limit + NativeImportLimits.OVERFLOW_PROBE_ROWS)
             );
             var rows = query.executeQuery()
         ) {
@@ -356,12 +370,13 @@ final class NativeStageRows {
             var query = connection.prepareStatement(
                 "SELECT record_id,record_version FROM " +
                     NativeSqlLayout.identifier(new NativeSqlLayout(old).table()) +
-                    " LIMIT 501"
+                    " LIMIT " +
+                    NativeImportLimits.REPLACEMENT_SCAN_ROWS
             );
             var rows = query.executeQuery()
         ) {
             while (rows.next()) {
-                require(++count <= 500, "VALIDATION_STALE");
+                require(++count <= NativeImportLimits.MAX_REPLACEMENT_ROWS, "VALIDATION_STALE");
                 Long version = expected.remove(rows.getObject("record_id", UUID.class));
                 require(
                     version != null && version == rows.getLong("record_version"),
@@ -382,7 +397,7 @@ final class NativeStageRows {
                 i + 1,
                 parameters.get(i)
             );
-            require(statement.executeUpdate() == 1, "STAGE_INTEGRITY");
+            require(statement.executeUpdate() == MATCHED_STAGE_ROW_COUNT, "STAGE_INTEGRITY");
         }
     }
 

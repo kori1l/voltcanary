@@ -3,7 +3,13 @@ package com.voltcanary.alert.configurable.adapter;
 import com.voltcanary.alert.configurable.application.AutomationGrantReviews;
 import com.voltcanary.alert.configurable.application.EvidencePolicyReviews;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
+import com.voltcanary.alert.domain.AlertStatus;
+import com.voltcanary.alert.domain.AlertTypeNames;
 import com.voltcanary.alert.notification.application.NotificationPreferenceService;
+import com.voltcanary.alert.notification.domain.NotificationAlertStatus;
+import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
+import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.port.AlertNotificationPort;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.service.AlertMaintenanceSuppressionService;
@@ -168,10 +174,10 @@ public class RuleWindowAlertEffects {
                                     proposal.start(),
                                     proposal.end(),
                                     proposal.text("measureDigest"),
-                                    "CONFIGURABLE_RULE_MATCHED",
-                                    "CONFIGURABLE_RULE",
+                                    NotificationEventType.CONFIGURABLE_RULE_MATCHED,
+                                    AlertTypeNames.CONFIGURABLE_RULE,
                                     proposal.severity().name(),
-                                    "OPEN",
+                                    NotificationAlertStatus.OPEN,
                                     "Rule condition matched",
                                     "A rule condition matched.",
                                     now,
@@ -261,16 +267,19 @@ public class RuleWindowAlertEffects {
         try (
             var update = connection.prepareStatement(
                 """
-                UPDATE alerts SET status='RESOLVED',resolved_at=?
-                WHERE id=? AND account_id=? AND device_id=? AND rule_id=? AND status IN ('OPEN','ACKNOWLEDGED')
+                UPDATE alerts SET status=?,resolved_at=?
+                WHERE id=? AND account_id=? AND device_id=? AND rule_id=? AND status IN (?,?)
                 """
             )
         ) {
-            update.setTimestamp(1, Timestamp.from(now));
-            update.setObject(2, alert);
-            update.setObject(3, worker.account());
-            update.setObject(4, device);
-            update.setString(5, worker.rule().toString());
+            update.setString(1, AlertStatus.RESOLVED.name());
+            update.setTimestamp(2, Timestamp.from(now));
+            update.setObject(3, alert);
+            update.setObject(4, worker.account());
+            update.setObject(5, device);
+            update.setString(6, worker.rule().toString());
+            update.setString(7, AlertStatus.OPEN.name());
+            update.setString(8, AlertStatus.ACKNOWLEDGED.name());
             if (update.executeUpdate() == 0) return;
         }
         appendCorrectionEvent(
@@ -282,7 +291,7 @@ public class RuleWindowAlertEffects {
             proposal,
             now,
             "CONFIGURABLE_RULE_RETRACTED",
-            "RESOLVED",
+            AlertStatus.RESOLVED,
             proposal.aggregate()
                 ? "AGGREGATE_THRESHOLD_NO_LONGER_MET"
                 : proposal.count()
@@ -296,17 +305,21 @@ public class RuleWindowAlertEffects {
         try (
             var update = connection.prepareStatement(
                 """
-                UPDATE notification_attempts SET status='DISABLED',provider_response_summary=?,updated_at=?,
+                UPDATE notification_attempts SET status=?,provider_response_summary=?,updated_at=?,
                     locked_at=NULL,locked_by=NULL,retry_exhausted=FALSE
-                WHERE account_id=? AND alert_id=? AND delivery_event_type='CONFIGURABLE_RULE_MATCHED'
-                    AND status IN ('PENDING','RETRYING')
+                WHERE account_id=? AND alert_id=? AND delivery_event_type=?
+                    AND status IN (?,?)
                 """
             )
         ) {
-            update.setString(1, "Configurable rule alert was retracted");
-            update.setTimestamp(2, Timestamp.from(now));
-            update.setObject(3, worker.account());
-            update.setObject(4, alert);
+            update.setString(1, NotificationAttemptStatus.DISABLED.name());
+            update.setString(2, "Configurable rule alert was retracted");
+            update.setTimestamp(3, Timestamp.from(now));
+            update.setObject(4, worker.account());
+            update.setObject(5, alert);
+            update.setString(6, NotificationEventType.CONFIGURABLE_RULE_MATCHED.name());
+            update.setString(7, NotificationAttemptStatus.PENDING.name());
+            update.setString(8, NotificationAttemptStatus.RETRYING.name());
             update.executeUpdate();
         }
     }
@@ -323,17 +336,19 @@ public class RuleWindowAlertEffects {
         try (
             var update = connection.prepareStatement(
                 """
-                UPDATE alerts SET status='OPEN',resolved_at=NULL
-                WHERE id=? AND account_id=? AND device_id=? AND rule_id=? AND status='RESOLVED'
+                UPDATE alerts SET status=?,resolved_at=NULL
+                WHERE id=? AND account_id=? AND device_id=? AND rule_id=? AND status=?
                   AND EXISTS (SELECT 1 FROM alert_events e WHERE e.alert_id=alerts.id
                     AND e.event_type='CONFIGURABLE_RULE_RETRACTED' AND e.created_at=alerts.resolved_at)
                 """
             )
         ) {
-            update.setObject(1, alert);
-            update.setObject(2, worker.account());
-            update.setObject(3, device);
-            update.setString(4, worker.rule().toString());
+            update.setString(1, AlertStatus.OPEN.name());
+            update.setObject(2, alert);
+            update.setObject(3, worker.account());
+            update.setObject(4, device);
+            update.setString(5, worker.rule().toString());
+            update.setString(6, AlertStatus.RESOLVED.name());
             if (update.executeUpdate() == 0) return;
         }
         appendCorrectionEvent(
@@ -345,7 +360,7 @@ public class RuleWindowAlertEffects {
             proposal,
             now,
             "CONFIGURABLE_RULE_REOPENED",
-            "OPEN",
+            AlertStatus.OPEN,
             proposal.aggregate()
                 ? "AGGREGATE_THRESHOLD_CONFIRMED"
                 : proposal.count()
@@ -367,7 +382,7 @@ public class RuleWindowAlertEffects {
         WindowAlertProposal proposal,
         java.time.Instant now,
         String type,
-        String status,
+        AlertStatus status,
         String reason
     ) throws SQLException {
         UUID eventId = UUID.randomUUID();
@@ -378,7 +393,7 @@ public class RuleWindowAlertEffects {
             .putNull("actorId")
             .put("action", type)
             .put("timestamp", now.toString())
-            .put("status", status)
+            .put("status", status.name())
             .put("reason", reason);
         payload
             .putObject("context")
@@ -424,7 +439,7 @@ public class RuleWindowAlertEffects {
                 INSERT INTO alerts(id,account_id,device_id,rule_id,calculation_window_start,
                     calculation_window_end,calculation_input_hash,deduplication_key,alert_type,title,description,
                     severity,status,created_at)
-                VALUES (?,?,?,?,?,?,?,?, 'CONFIGURABLE_RULE','Rule condition matched','A finalized rule window matched.',?,'OPEN',?)
+                VALUES (?,?,?,?,?,?,?,?,?,'Rule condition matched','A finalized rule window matched.',?,?,?)
                 """
             )
         ) {
@@ -436,8 +451,10 @@ public class RuleWindowAlertEffects {
             insert.setTimestamp(6, Timestamp.from(proposal.end()));
             insert.setString(7, proposal.text("measureDigest"));
             insert.setString(8, dedup);
-            insert.setString(9, proposal.severity().name());
-            insert.setTimestamp(10, Timestamp.from(now));
+            insert.setString(9, AlertTypeNames.CONFIGURABLE_RULE);
+            insert.setString(10, proposal.severity().name());
+            insert.setString(11, AlertStatus.OPEN.name());
+            insert.setTimestamp(12, Timestamp.from(now));
             insert.executeUpdate();
         }
         return alert;
@@ -460,7 +477,7 @@ public class RuleWindowAlertEffects {
             .putNull("actorId")
             .put("action", type)
             .put("timestamp", now.toString())
-            .put("status", "OPEN")
+            .put("status", AlertStatus.OPEN.name())
             .putNull("reason");
         var details = payload
             .putObject("context")
@@ -561,7 +578,9 @@ public class RuleWindowAlertEffects {
                             );
                         }
                         long epoch = rows.getLong(1);
-                        String status = rows.getString(2);
+                        AutomationGrantStatus status = AutomationGrantStatus.valueOf(
+                            rows.getString(2)
+                        );
                         var expiry = rows.getObject(3, OffsetDateTime.class).toInstant();
                         String definition = rows.getString(4);
                         String digest = VclCanonical.sha256(
@@ -579,9 +598,12 @@ public class RuleWindowAlertEffects {
                                 definition
                         );
                         require(digest.equals(proposal.text("grantDigest")), "GRANT_CHANGED");
-                        boolean revoked = "REVOKED".equals(status) && epoch > proposal.grantEpoch();
+                        boolean revoked =
+                            status == AutomationGrantStatus.REVOKED &&
+                            epoch > proposal.grantEpoch();
                         boolean exactActive =
-                            "ACTIVE".equals(status) && epoch == proposal.grantEpoch();
+                            status == AutomationGrantStatus.ACTIVE &&
+                            epoch == proposal.grantEpoch();
                         var now = OwnerDatabaseClock.now(connection);
                         boolean closed =
                             revoked ||
@@ -732,7 +754,7 @@ public class RuleWindowAlertEffects {
                 SELECT g.expires_at,p.expires_at FROM cfg_automation_grant g JOIN cfg_evidence_policy p
                     ON p.account_id=g.account_id AND p.grant_id=g.id AND p.grant_epoch=g.epoch
                     AND p.grant_definition_digest=g.definition_digest
-                WHERE g.id=? AND g.account_id=? AND g.actor_id=? AND g.rule_id=? AND g.epoch=? AND g.status='ACTIVE'
+                WHERE g.id=? AND g.account_id=? AND g.actor_id=? AND g.rule_id=? AND g.epoch=? AND g.status=?
                     AND g.definition_digest=? AND p.id=? AND p.actor_id=g.actor_id AND p.rule_id=g.rule_id
                     AND p.definition_digest=? FOR UPDATE
                 """
@@ -743,9 +765,10 @@ public class RuleWindowAlertEffects {
             lock.setObject(3, scope.actor());
             lock.setObject(4, scope.rule());
             lock.setLong(5, Long.parseLong(grant.epoch()));
-            lock.setString(6, grant.definitionDigest());
-            lock.setObject(7, policy.id());
-            lock.setString(8, policy.definitionDigest());
+            lock.setString(6, AutomationGrantStatus.ACTIVE.name());
+            lock.setString(7, grant.definitionDigest());
+            lock.setObject(8, policy.id());
+            lock.setString(9, policy.definitionDigest());
             try (var rows = lock.executeQuery()) {
                 require(rows.next(), "AUTOMATION_GRANT_INACTIVE");
                 var now = OwnerDatabaseClock.now(connection);

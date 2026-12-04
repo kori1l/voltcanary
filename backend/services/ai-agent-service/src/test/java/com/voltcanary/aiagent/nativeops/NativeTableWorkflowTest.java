@@ -8,14 +8,20 @@ import static org.mockito.Mockito.*;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
 import com.voltcanary.aiagent.config.PrimaryAssistantProperties;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PlanStore;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclJournalState;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,7 +54,7 @@ class NativeTableWorkflowTest {
         UUID.randomUUID()
     );
     final OrchestrationPorts.Session session = new OrchestrationPorts.Session(
-        new AuthenticatedUser(scope.userId(), "fixture@example.test", "USER"),
+        new AuthenticatedUser(scope.userId(), "fixture@example.test", UserRole.USER),
         scope,
         AUTH
     );
@@ -124,7 +130,10 @@ class NativeTableWorkflowTest {
         when(owner.sourceCapture(AUTH, scope, binding, 1)).thenReturn(
             new com.voltcanary.vcl.VclSourceCaptureDescription(
                 source,
-                com.voltcanary.vcl.VclObservationReadiness.absent(pin, "AWAITING_INPUT")
+                com.voltcanary.vcl.VclObservationReadiness.absent(
+                    pin,
+                    VclJournalState.AWAITING_INPUT
+                )
             )
         );
         var payload = JSON.createObjectNode().put("fieldId", field.toString()).put("sample", "off");
@@ -145,7 +154,7 @@ class NativeTableWorkflowTest {
                 1,
                 DIGEST,
                 Instant.now().plusSeconds(60),
-                "READY",
+                ReviewedPlanStatus.READY,
                 null,
                 List.of()
             )
@@ -190,7 +199,9 @@ class NativeTableWorkflowTest {
             .singleElement()
             .satisfies(output -> {
                 assertThat(output.type()).isEqualTo("dataset-id");
-                assertThat(output.resourceKind()).isEqualTo("dataset");
+                assertThat(output.resourceKind()).isEqualTo(
+                    com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind.DATASET
+                );
             });
         var plans = ArgumentCaptor.forClass(AgentPlan.class);
         verify(reviews).saveBounded(
@@ -271,7 +282,7 @@ class NativeTableWorkflowTest {
                 1,
                 DIGEST,
                 call.getArgument(2),
-                "READY",
+                ReviewedPlanStatus.READY,
                 null,
                 List.of()
             )
@@ -288,7 +299,7 @@ class NativeTableWorkflowTest {
         return new NativeOwnerClient.Review(
             id("reviewId"),
             status.equals("RESERVED") ? 0 : 1,
-            status,
+            NativeReviewStatus.valueOf(status),
             Instant.parse("2030-01-01T00:15:00Z"),
             id("resourceId"),
             fields,
@@ -331,7 +342,7 @@ class NativeTableWorkflowTest {
             List.of(),
             List.of(),
             List.of(),
-            "PREPARING",
+            StepStatus.PREPARING,
             null,
             null,
             null
@@ -340,7 +351,7 @@ class NativeTableWorkflowTest {
             plan,
             conversation,
             1,
-            "PREPARING",
+            PlanStatus.ACTIVE,
             List.of(step),
             List.of(),
             List.of(),

@@ -14,7 +14,9 @@ import org.springframework.stereotype.Component;
 @Setter
 public class GatewayDownstreamProperties {
 
-    private Duration timeout = Duration.ofSeconds(2);
+    private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(2);
+
+    private Duration timeout = DEFAULT_TIMEOUT;
     private Map<String, String> services = new LinkedHashMap<>(
         Map.of(
             "identity-service",

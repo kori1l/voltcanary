@@ -20,9 +20,14 @@ import com.voltcanary.aiagent.domain.DashboardTurn;
 import com.voltcanary.aiagent.dto.DashboardTurnMetadata;
 import com.voltcanary.aiagent.dto.PlanRequest;
 import com.voltcanary.aiagent.dto.PlanResponse;
+import com.voltcanary.aiagent.dto.PlanResponseExecutionStatus;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.model.PlanningStatus;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.port.DashboardTasks;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
@@ -46,7 +51,7 @@ class DashboardTaskConversationTest {
     private final AuthenticatedUser user = new AuthenticatedUser(
         UUID.randomUUID(),
         "qa@example.invalid",
-        "USER"
+        UserRole.USER
     );
     private final AuthorizedPlanningContext.Scope scope = new AuthorizedPlanningContext.Scope(
         user.userId(),
@@ -129,7 +134,7 @@ class DashboardTaskConversationTest {
         assertThatThrownBy(() -> conversation.create(user, request, "auth")).isInstanceOf(
             ResponseStatusException.class
         );
-        assertThat(persisted.get().status()).isEqualTo("FAILED");
+        assertThat(persisted.get().status()).isEqualTo(DashboardTaskState.Status.FAILED);
         assertThat(persisted.get().lastAcceptedReviewId()).isNull();
         assertThat(persisted.get().pending().getFirst().request()).isEqualTo(request.message());
         assertThatThrownBy(() -> conversation.create(user, request, "auth")).isInstanceOfSatisfying(
@@ -336,7 +341,7 @@ class DashboardTaskConversationTest {
         );
         var recovered = conversation.recover(user, request.taskId(), request.branchId(), "auth");
         assertThat(recovered.lastReview()).isNull();
-        assertThat(recovered.task().status()).isEqualTo("FAILED");
+        assertThat(recovered.task().status()).isEqualTo(DashboardTaskState.Status.FAILED);
         verify(orchestrator, never()).getPlan(any(), any(), any());
     }
 
@@ -436,7 +441,7 @@ class DashboardTaskConversationTest {
             1,
             "digest",
             Instant.now().plusSeconds(3600),
-            "READY",
+            ReviewedPlanStatus.READY,
             null,
             List.of()
         );
@@ -744,7 +749,7 @@ class DashboardTaskConversationTest {
             1,
             "digest",
             Instant.now().plusSeconds(3600),
-            "NEEDS_INPUT",
+            ReviewedPlanStatus.NEEDS_INPUT,
             null,
             List.of()
         );
@@ -890,7 +895,7 @@ class DashboardTaskConversationTest {
             conversation.clarify(user, question.planId(), "GPS B", metadata, "auth")
         ).isInstanceOf(ResponseStatusException.class);
         assertThat(persisted.get().selection().sourceId()).isEqualTo(source);
-        assertThat(persisted.get().status()).isEqualTo("FAILED");
+        assertThat(persisted.get().status()).isEqualTo(DashboardTaskState.Status.FAILED);
     }
 
     @Test
@@ -957,7 +962,7 @@ class DashboardTaskConversationTest {
         assertThat(persisted.get().name().provenance()).isEqualTo(
             DashboardTaskState.Provenance.USER_EXPLICIT
         );
-        assertThat(persisted.get().status()).isEqualTo("FAILED");
+        assertThat(persisted.get().status()).isEqualTo(DashboardTaskState.Status.FAILED);
     }
 
     private void link(
@@ -985,7 +990,7 @@ class DashboardTaskConversationTest {
             1,
             "digest",
             Instant.now().plusSeconds(3600),
-            "READY",
+            ReviewedPlanStatus.READY,
             null,
             List.of()
         );
@@ -1016,9 +1021,9 @@ class DashboardTaskConversationTest {
             1,
             "digest",
             Instant.now().plusSeconds(3600),
-            status,
+            PlanningStatus.valueOf(status),
             List.of(),
-            "NEEDS_INPUT",
+            PlanResponseExecutionStatus.NEEDS_INPUT,
             null,
             null,
             List.of(),

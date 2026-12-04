@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
@@ -39,19 +40,19 @@ class DashboardCompositionCompilerCapabilityTest {
             List.of(
                 new AuthorizedPlanningContext.ResourceRef(
                     "dev",
-                    "device",
+                    PlanningResourceKind.DEVICE,
                     device,
                     Map.of("name", "Bus")
                 ),
                 new AuthorizedPlanningContext.ResourceRef(
                     "source",
-                    "source",
+                    PlanningResourceKind.SOURCE,
                     source,
                     Map.of("deviceId", device)
                 ),
                 new AuthorizedPlanningContext.ResourceRef(
                     "data1",
-                    "dashboard-data",
+                    PlanningResourceKind.DASHBOARD_DATA,
                     "exact-data-identity",
                     Map.of(
                         "deviceId",

@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
+import com.voltcanary.common.events.JsonIntegerRange;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -155,8 +156,8 @@ public final class VclParser {
         if (node.isIntegralNumber()) {
             VclException.require(
                 node.canConvertToLong() &&
-                    node.longValue() >= -9_007_199_254_740_991L &&
-                    node.longValue() <= 9_007_199_254_740_991L,
+                    node.longValue() >= -JsonIntegerRange.MAX_SAFE_INTEGER &&
+                    node.longValue() <= JsonIntegerRange.MAX_SAFE_INTEGER,
                 "UNSAFE_JSON_NUMBER",
                 path
             );

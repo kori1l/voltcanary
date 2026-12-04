@@ -1,3 +1,4 @@
+import { PositionFreshness } from "./positionApi";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { VehicleCurrentSpeed } from "./VehicleCurrentSpeed";
@@ -44,7 +45,7 @@ export function VehicleMap({
   const position = evidence?.latest.position,
     hasPosition = Boolean(position),
     hasMap = hasPosition || zoneEditing,
-    stale = evidence?.latest.freshness !== "FRESH";
+    stale = evidence?.latest.freshness !== PositionFreshness.FRESH;
   const current = useRef(evidence);
   current.current = evidence;
   const pick = useRef(onPickPosition);
@@ -212,7 +213,7 @@ export function VehicleMap({
       {position && showDetails ? (
         <div className="vehicle-position-summary" aria-live="polite">
           <span>
-            {evidence?.latest.freshness === "STALE"
+            {evidence?.latest.freshness === PositionFreshness.STALE
               ? t("vehicles.stalePosition")
               : t("vehicles.recordedPosition")}
           </span>

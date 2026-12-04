@@ -4,6 +4,8 @@ import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,8 +27,8 @@ final class DashboardReviewHistory {
 
     static boolean reviewed(PlanStore.Stored value) {
         return (
-            "READY".equals(value.status()) &&
-            value.plan().actions().size() == 1 &&
+            value.status() == ReviewedPlanStatus.READY &&
+            value.plan().actions().size() == DashboardReviewPolicy.ACTION_COUNT &&
             value.plan().actions().getFirst().tool() == AgentTool.CREATE_DASHBOARD &&
             value.plan().actions().getFirst().parameters().containsKey("definition")
         );
@@ -40,8 +42,8 @@ final class DashboardReviewHistory {
         return (
             reviewed(value) ||
             (parentKey != null &&
-                "SUPERSEDED".equals(value.status()) &&
-                value.plan().actions().size() == 1 &&
+                value.status() == ReviewedPlanStatus.SUPERSEDED &&
+                value.plan().actions().size() == DashboardReviewPolicy.ACTION_COUNT &&
                 value.plan().actions().getFirst().tool() == AgentTool.CREATE_DASHBOARD &&
                 value.plan().actions().getFirst().parameters().containsKey("definition"))
         );
@@ -63,7 +65,7 @@ final class DashboardReviewHistory {
         );
         var seen = new java.util.HashSet<UUID>();
         seen.add(current.plan().id());
-        for (int count = 0; count < 30; count++) {
+        for (int count = 0; count < DashboardReviewPolicy.MAX_HISTORY_DEPTH; count++) {
             var context = store.context(current.plan().id(), scope);
             Object linked = parentKey == null ? null : context.get(parentKey);
             if (linked == null && context.get("_clarification") instanceof Map<?, ?> state) linked =
@@ -79,7 +81,7 @@ final class DashboardReviewHistory {
             try {
                 current = store.find(id, scope);
             } catch (ResponseStatusException absent) {
-                if (absent.getStatusCode().value() == 404) break;
+                if (absent.getStatusCode() == HttpStatus.NOT_FOUND) break;
                 throw absent;
             }
             if (eligible.test(current)) result.add(current);
@@ -130,7 +132,7 @@ final class DashboardReviewHistory {
             authorization,
             "v2ParentReviewId",
             value ->
-                value.plan().actions().size() == 1 &&
+                value.plan().actions().size() == DashboardReviewPolicy.ACTION_COUNT &&
                 value.plan().actions().getFirst().parameters().containsKey("definition") &&
                 dashboardId.equals(drafts.savedId(value))
         );
@@ -152,15 +154,15 @@ final class DashboardReviewHistory {
             target = parent;
         } else {
             if (
-                parameters.size() != 1 ||
+                parameters.size() != DashboardReviewPolicy.RESTORE_PARAMETER_COUNT ||
                 !(raw instanceof Number steps) ||
                 steps.doubleValue() != steps.intValue() ||
-                steps.intValue() < 1 ||
-                steps.intValue() > 30
+                steps.intValue() < DashboardReviewPolicy.FIRST_RESTORE_STEP ||
+                steps.intValue() > DashboardReviewPolicy.MAX_HISTORY_DEPTH
             ) throw invalid();
             var older = ancestors(parent, parentKey, eligible);
             if (steps.intValue() > older.size()) throw invalid();
-            target = older.get(steps.intValue() - 1);
+            target = older.get(steps.intValue() - DashboardReviewPolicy.FIRST_RESTORE_STEP);
         }
         contexts.revalidate(target.refs(), authorization);
         var original = target.plan().actions().getFirst();

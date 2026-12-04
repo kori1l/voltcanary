@@ -2,10 +2,13 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclMutationOperation;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -17,6 +20,12 @@ import java.util.UUID;
 final class NativeRowDml {
 
     record Result(UUID recordId, long recordVersion, long dataVersion, boolean deleted) {}
+
+    private static final long INITIAL_RECORD_VERSION = 1;
+    private static final long RECORD_VERSION_STEP = 1;
+    private static final long DATA_VERSION_STEP = 1;
+    private static final int EXPECTED_CHANGED_ROWS = 1;
+    private static final int NO_CHANGED_ROWS = 0;
 
     private NativeRowDml() {}
 
@@ -44,12 +53,14 @@ final class NativeRowDml {
             values.put(UUID.fromString(pair.path("fieldId").asText()), pair.path("literal"));
         var layout = new NativeSqlLayout(dataset);
         String table = NativeSqlLayout.identifier(layout.table());
-        String operation = spec.path("operation").asText();
+        VclMutationOperation operation = VclMutationOperation.fromWire(
+            spec.path("operation").asText()
+        );
         String tuple = dataset.schema().keys().isEmpty()
             ? null
             : NativeRowCodec.keyTuple(dataset.schema(), values);
         String hash = tuple == null ? null : VclCanonical.sha256(tuple);
-        boolean insert = operation.equals("INSERT");
+        boolean insert = operation == VclMutationOperation.INSERT;
         // Let the existing unique index handle the successful PostgreSQL insert in one round trip.
         // The conflict path still reads and compares the full typed tuple.
         boolean indexArbitrates =
@@ -64,7 +75,7 @@ final class NativeRowDml {
         if (insert) {
             if (previous != null) rejectInsert(dataset, previous, tuple);
             recordId = reservedId;
-            version = 1;
+            version = INITIAL_RECORD_VERSION;
             var columns = new ArrayList<String>(
                 List.of("record_id", "record_version", "external_key")
             );
@@ -98,7 +109,7 @@ final class NativeRowDml {
                         connection,
                         sql + " ON CONFLICT (external_key) DO NOTHING",
                         parameters
-                    ) == 0
+                    ) == NO_CHANGED_ROWS
                 ) {
                     rejectInsert(dataset, find(connection, dataset, spec.path("key"), hash), tuple);
                 }
@@ -118,8 +129,8 @@ final class NativeRowDml {
             );
             if (expected == Long.MAX_VALUE) throw new VclException("ROW_VERSION_LIMIT", "");
             recordId = previous.recordId();
-            version = Math.addExact(expected, 1);
-            if (operation.equals("DELETE")) {
+            version = Math.addExact(expected, RECORD_VERSION_STEP);
+            if (operation == VclMutationOperation.DELETE) {
                 NativeReferenceGuards.deleting(connection, dataset, recordId);
                 execute(
                     connection,
@@ -154,17 +165,29 @@ final class NativeRowDml {
             }
         }
         if (dataset.schema().history()) {
-            history(connection, dataset, recordId, version, operation.equals("DELETE"), previous);
+            history(
+                connection,
+                dataset,
+                recordId,
+                version,
+                operation == VclMutationOperation.DELETE,
+                previous
+            );
             NativeHistoryCapture.mutation(
                 connection,
                 dataset,
                 recordId,
                 version,
-                operation.equals("DELETE")
+                operation == VclMutationOperation.DELETE
             );
         }
         if (advanceHead) advanceHead(connection, dataset);
-        return new Result(recordId, version, dataset.dataVersion() + 1, operation.equals("DELETE"));
+        return new Result(
+            recordId,
+            version,
+            dataset.dataVersion() + DATA_VERSION_STEP,
+            operation == VclMutationOperation.DELETE
+        );
     }
 
     private static void rejectInsert(NativeDataset dataset, NativeRow existing, String tuple) {
@@ -177,21 +200,26 @@ final class NativeRowDml {
 
     static void advanceHead(Connection connection, NativeDataset dataset) throws SQLException {
         NativeHistoryCapture.ensure(connection, dataset);
-        NativeHistoryCapture.seal(connection, dataset, dataset.dataVersion() + 1);
-        if (dataset.dataVersion() >= 9_007_199_254_740_991L) throw new VclException(
+        NativeHistoryCapture.seal(connection, dataset, dataset.dataVersion() + DATA_VERSION_STEP);
+        if (dataset.dataVersion() >= JsonIntegerRange.MAX_SAFE_INTEGER) throw new VclException(
             "DATA_VERSION_LIMIT",
             ""
         );
         try (
             var head = connection.prepareStatement(
-                "UPDATE cfg_dataset SET data_version=data_version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND account_id=? AND generation=? AND data_version=? AND status='READY'"
+                "UPDATE cfg_dataset SET data_version=data_version+?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND account_id=? AND generation=? AND data_version=? AND status=?"
             )
         ) {
-            head.setObject(1, dataset.schema().id());
-            head.setObject(2, dataset.accountId());
-            head.setObject(3, dataset.generation());
-            head.setLong(4, dataset.dataVersion());
-            if (head.executeUpdate() != 1) throw new VclException("TARGET_CONFLICT", "");
+            head.setLong(1, DATA_VERSION_STEP);
+            head.setObject(2, dataset.schema().id());
+            head.setObject(3, dataset.accountId());
+            head.setObject(4, dataset.generation());
+            head.setLong(5, dataset.dataVersion());
+            head.setString(6, NativeDatasetStatus.READY.name());
+            if (head.executeUpdate() != EXPECTED_CHANGED_ROWS) throw new VclException(
+                "TARGET_CONFLICT",
+                ""
+            );
         }
     }
 
@@ -299,7 +327,10 @@ final class NativeRowDml {
         String sql,
         List<Object> parameters
     ) throws SQLException {
-        if (update(connection, sql, parameters) != 1) throw new VclException("ROW_CONFLICT", "");
+        if (update(connection, sql, parameters) != EXPECTED_CHANGED_ROWS) throw new VclException(
+            "ROW_CONFLICT",
+            ""
+        );
     }
 
     private static int update(

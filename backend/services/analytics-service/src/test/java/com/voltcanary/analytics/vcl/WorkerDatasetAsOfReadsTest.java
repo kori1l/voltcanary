@@ -14,9 +14,12 @@ import com.voltcanary.analytics.vcl.adapter.NativeAsOfOwner;
 import com.voltcanary.analytics.vcl.adapter.WorkerDatasetAsOfReads;
 import com.voltcanary.analytics.vcl.adapter.WorkerSourceCaptureReads;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -59,7 +62,7 @@ class WorkerDatasetAsOfReadsTest {
         var node = compilation
             .graph()
             .stream()
-            .filter(value -> value.method().equals("lookup_asof"))
+            .filter(value -> value.method() == VclGraphMethod.LOOKUP_ASOF)
             .findFirst()
             .orElseThrow();
         var config = node.config();
@@ -130,26 +133,27 @@ class WorkerDatasetAsOfReadsTest {
             calls.incrementAndGet();
             assertNull(exchange.getRequestHeaders().getFirst("Authorization"));
             String path = exchange.getRequestURI().toString();
-            String operation = path.endsWith("query-asof-manifest")
-                ? "DATASET_ASOF_MANIFEST"
-                : "DATASET_ASOF";
+            VclWorkerOperation operation = path.endsWith("query-asof-manifest")
+                ? VclWorkerOperation.DATASET_ASOF_MANIFEST
+                : VclWorkerOperation.DATASET_ASOF;
             byte[] requestBody = exchange.getRequestBody().readAllBytes();
             var scope = verifier.verify(
                 exchange.getRequestHeaders().getFirst("X-VCL-Worker-Assertion"),
                 operation,
                 dataset,
-                VclWorkerAssertion.requestDigest("POST", path, requestBody)
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.POST, path, requestBody)
             );
             assertEquals(actor, scope.actor());
             assertEquals(active.epoch(), scope.epoch());
             if (revoke.get()) registry.revoke(account, active.epoch());
             var answerNode = (ObjectNode) (
-                operation.equals("DATASET_ASOF_MANIFEST") ? manifest : outcome
+                operation == VclWorkerOperation.DATASET_ASOF_MANIFEST ? manifest : outcome
             ).deepCopy();
             if (driftManifest.get()) {
-                var changed = operation.equals("DATASET_ASOF_MANIFEST")
-                    ? answerNode
-                    : (ObjectNode) answerNode.path("readManifest");
+                var changed =
+                    operation == VclWorkerOperation.DATASET_ASOF_MANIFEST
+                        ? answerNode
+                        : (ObjectNode) answerNode.path("readManifest");
                 changed.put("generation", UUID.randomUUID().toString());
             }
             byte[] answer = answerNode.toString().getBytes(StandardCharsets.UTF_8);

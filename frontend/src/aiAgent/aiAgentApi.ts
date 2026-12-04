@@ -1,3 +1,4 @@
+import type { PlanStatus } from "./assistantStates";
 import { t } from "../i18n";
 import { apiRequest, prepareAiSession } from "../api/client";
 
@@ -29,7 +30,7 @@ export interface AgentPlan {
   version?: number;
   payloadDigest?: string;
   expiresAt?: string;
-  planningStatus?: "READY" | "NEEDS_INPUT" | "FAILED";
+  planningStatus?: AgentPlanPlanningStatus;
   questions?: string[];
   clarification?: {
     missingFields: string[];
@@ -38,7 +39,7 @@ export interface AgentPlan {
     suggestedValues: Record<string, string | number | boolean>;
     requiresExplicitChoice?: boolean;
   } | null;
-  executionStatus?: string;
+  executionStatus?: ReviewedPlanStatus | PlanStatus;
   execution?: ExecutePlanResponse | null;
 }
 
@@ -50,15 +51,15 @@ export interface DashboardTaskSummary {
   originalRequest: string;
   name: string | null;
   lastAcceptedReviewId: string | null;
-  status: "NEW" | "PENDING" | "READY" | "NEEDS_INPUT" | "FAILED";
+  status: DashboardTaskSummaryStatus;
   failureCategory: string | null;
   expiresAt: string;
-  selectionStatus?: "UNVERIFIED" | "AVAILABLE" | "UNAVAILABLE";
+  selectionStatus?: DashboardTaskSummarySelectionStatus;
   pending: {
     changeId: string;
     turnId: string;
     request: string;
-    disposition: "PENDING" | "APPLIED" | "FAILED" | "SUPERSEDED";
+    disposition: DashboardTaskSummaryDisposition;
   }[];
 }
 export interface DashboardTurnMetadata {
@@ -87,14 +88,14 @@ export async function getDashboardTask(taskId: string, branchId?: string) {
 export interface ActionExecution {
   actionId: string;
   tool: string;
-  status: string;
+  status: ActionExecutionStatus;
   result: Record<string, unknown>;
   error: string | null;
 }
 
 export interface ExecutePlanResponse {
   planId: string;
-  status: string;
+  status: ReviewedPlanStatus;
   actions: ActionExecution[];
 }
 
@@ -352,3 +353,70 @@ export function setDefaultModelConfig(providerId: string, modelConfigId: string)
     { method: "POST" },
   );
 }
+
+export const AgentPlanPlanningStatus = {
+  READY: "READY",
+  NEEDS_INPUT: "NEEDS_INPUT",
+  FAILED: "FAILED",
+} as const;
+export type AgentPlanPlanningStatus =
+  (typeof AgentPlanPlanningStatus)[keyof typeof AgentPlanPlanningStatus];
+
+export const DashboardTaskSummaryStatus = {
+  NEW: "NEW",
+  PENDING: "PENDING",
+  READY: "READY",
+  NEEDS_INPUT: "NEEDS_INPUT",
+  FAILED: "FAILED",
+} as const;
+export type DashboardTaskSummaryStatus =
+  (typeof DashboardTaskSummaryStatus)[keyof typeof DashboardTaskSummaryStatus];
+
+export const DashboardTaskSummarySelectionStatus = {
+  UNVERIFIED: "UNVERIFIED",
+  AVAILABLE: "AVAILABLE",
+  UNAVAILABLE: "UNAVAILABLE",
+} as const;
+export type DashboardTaskSummarySelectionStatus =
+  (typeof DashboardTaskSummarySelectionStatus)[keyof typeof DashboardTaskSummarySelectionStatus];
+
+export const DashboardTaskSummaryDisposition = {
+  PENDING: "PENDING",
+  APPLIED: "APPLIED",
+  FAILED: "FAILED",
+  SUPERSEDED: "SUPERSEDED",
+} as const;
+export type DashboardTaskSummaryDisposition =
+  (typeof DashboardTaskSummaryDisposition)[keyof typeof DashboardTaskSummaryDisposition];
+
+export const ReviewedPlanStatus = {
+  READY: "READY",
+  NEEDS_INPUT: "NEEDS_INPUT",
+  RUNNING: "RUNNING",
+  SUCCESS: "SUCCESS",
+  PARTIAL_SUCCESS: "PARTIAL_SUCCESS",
+  FAILED: "FAILED",
+  UNKNOWN: "UNKNOWN",
+  EXPIRED: "EXPIRED",
+  SUPERSEDED: "SUPERSEDED",
+} as const;
+export type ReviewedPlanStatus = (typeof ReviewedPlanStatus)[keyof typeof ReviewedPlanStatus];
+
+export const ActionExecutionStatus = {
+  READY: "READY",
+  RUNNING: "RUNNING",
+  SUCCESS: "SUCCESS",
+  FAILED: "FAILED",
+  UNKNOWN: "UNKNOWN",
+} as const;
+export type ActionExecutionStatus =
+  (typeof ActionExecutionStatus)[keyof typeof ActionExecutionStatus];
+
+export const ConversationResourceStatus = {
+  NONE: "NONE",
+  AVAILABLE: "AVAILABLE",
+  UNAVAILABLE: "UNAVAILABLE",
+  EXPIRED: "EXPIRED",
+} as const;
+export type ConversationResourceStatus =
+  (typeof ConversationResourceStatus)[keyof typeof ConversationResourceStatus];

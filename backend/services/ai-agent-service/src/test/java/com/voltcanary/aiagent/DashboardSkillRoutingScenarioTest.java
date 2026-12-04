@@ -3,7 +3,9 @@ package com.voltcanary.aiagent;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
@@ -72,7 +74,9 @@ class DashboardSkillRoutingScenarioTest {
                 return new AssistantProtocol.PlannerResponse(
                     "assistant-v2",
                     "planner.response",
-                    n == 1 ? "PLAN" : "AMEND",
+                    n == 1
+                        ? com.voltcanary.aiagent.orchestration.contract.PlannerDecision.PLAN
+                        : com.voltcanary.aiagent.orchestration.contract.PlannerDecision.AMEND,
                     "Route only",
                     null,
                     n == 1 ? List.of() : List.of("d" + (n - 1)),
@@ -101,7 +105,7 @@ class DashboardSkillRoutingScenarioTest {
                     .state()
                     .steps()
                     .stream()
-                    .filter(s -> s.status().equals("PREPARING"))
+                    .filter(s -> s.status() == StepStatus.PREPARING)
                     .findFirst()
                     .orElseThrow();
                 assertEquals(
@@ -189,7 +193,7 @@ class DashboardSkillRoutingScenarioTest {
             "1",
             skills
         );
-        assertEquals("WAITING_CONFIRMATION", first.status(), () ->
+        assertEquals(PlanStatus.WAITING_CONFIRMATION, first.status(), () ->
             f.mapper.valueToTree(first).toString()
         );
         var second = runtime.submit(
@@ -208,8 +212,8 @@ class DashboardSkillRoutingScenarioTest {
             "1",
             skills
         );
-        assertEquals("WAITING_CONFIRMATION", second.status());
-        assertEquals("SUPERSEDED", second.step("d1").status());
+        assertEquals(PlanStatus.WAITING_CONFIRMATION, second.status());
+        assertEquals(StepStatus.SUPERSEDED, second.step("d1").status());
         var review = second.focus().reviewId();
         assertNotEquals(first.focus().reviewId(), review);
         var third = runtime.submit(
@@ -228,7 +232,7 @@ class DashboardSkillRoutingScenarioTest {
             "1",
             skills
         );
-        assertEquals("FAILED", third.status());
+        assertEquals(PlanStatus.FAILED, third.status());
         assertEquals(review, third.focus().reviewId());
         assertNotNull(f.reviews.find(UUID.fromString(review), f.session.owner()));
         assertEquals(3, plans.get());

@@ -18,6 +18,7 @@ import com.voltcanary.analytics.domain.MlDatasetLineage;
 import com.voltcanary.analytics.domain.MlDatasetSourceType;
 import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
+import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlTrainingSplitStrategy;
 import com.voltcanary.analytics.domain.MlValidationReport;
@@ -51,6 +52,8 @@ import com.voltcanary.analytics.service.MlLifecycleConflictException;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
 import com.voltcanary.analytics.telemetry.TelemetryMetricResponse;
+import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
+import com.voltcanary.common.events.device.MaintenanceOutcomeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -910,7 +913,7 @@ class MlDatasetServiceTest {
         when(labelRepository.countByDatasetVersionIdAndDeletedAtIsNull(versionId)).thenReturn(2L);
         when(trainingRunRepository.countByDatasetVersionId(versionId)).thenReturn(1L);
 
-        var impact = service.impact(accountId, versionId, "delete");
+        var impact = service.impact(accountId, versionId, MlLifecycleAction.DELETE);
 
         assertThat(impact.blocked()).isTrue();
         assertThat(impact.dependencies())
@@ -1016,8 +1019,8 @@ class MlDatasetServiceTest {
         outcome.setAccountId(UUID.randomUUID());
         outcome.setDeviceId(deviceId);
         outcome.setObservedAt(observedAt);
-        outcome.setOutcomeType(outcomeType);
-        outcome.setSource("TEST");
+        outcome.setOutcomeType(MaintenanceOutcomeType.valueOf(outcomeType));
+        outcome.setSource(MaintenanceOutcomeSource.SYSTEM);
         outcome.setConfidence(0.95);
         outcome.setVersion(1);
         outcome.setUpdatedAt(observedAt);

@@ -1,3 +1,5 @@
+import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
+import { DashboardMetadataStatus } from "../../../dashboards/dashboardsApi";
 import { Trans, useTranslation } from "react-i18next";
 import { useDashboardRefreshPreference } from "../model/useDashboardRefreshPreference";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +21,7 @@ import { DashboardCanvas } from "./DashboardCanvas";
 import { runtimeFromUrl } from "./DashboardRuntimeControls";
 import { dashboardScreens, screenDefinition } from "../model/dashboardScreens";
 import { DashboardScreenNavigation } from "./DashboardScreenNavigation";
+
 export function DashboardViewer({
   view,
   reload,
@@ -72,7 +75,9 @@ export function DashboardViewer({
   const evidence = useDashboardQuery(
     view.dashboard.id,
     { revision: view.revision, runtimeContext: context, widgetIds: activeVisible },
-    !!canvas && view.dashboard.status === "ACTIVE" && activeVisible.length > 0,
+    !!canvas &&
+      view.dashboard.status === DashboardMetadataStatus.ACTIVE &&
+      activeVisible.length > 0,
     active?.id,
   );
   useReadRefresh({
@@ -107,7 +112,7 @@ export function DashboardViewer({
       await transitionDashboard(
         view.dashboard.id,
         view.draftEtag,
-        view.dashboard.status === "ACTIVE",
+        view.dashboard.status === DashboardMetadataStatus.ACTIVE,
       );
       setConfirm(false);
       await reload();
@@ -134,7 +139,7 @@ export function DashboardViewer({
           <p>{t("features.authenticatedReadOnlyKiosk")}</p>
         ) : (
           <div className="dashboard-header-links">
-            {view.permissions.includes("edit") ? (
+            {view.permissions.includes(DashboardPermission.EDIT) ? (
               <Link
                 to={`/dashboards/${view.dashboard.id}/edit${active ? `?screenId=${active.id}` : ""}`}
               >
@@ -171,7 +176,7 @@ export function DashboardViewer({
       ) : null}
       {!definition ? (
         <p>{t("features.thisDashboardIsAPrivateDraftConfigureAndPreviewIt")}</p>
-      ) : view.dashboard.status === "ARCHIVED" ? (
+      ) : view.dashboard.status === DashboardMetadataStatus.ARCHIVED ? (
         <p>{t("features.archivedDashboardRestoreItToResumeAuthorizedEvidenceReads")}</p>
       ) : (
         <>
@@ -246,7 +251,7 @@ export function DashboardViewer({
       {confirm ? (
         <Dialog
           title={
-            view.dashboard.status === "ACTIVE"
+            view.dashboard.status === DashboardMetadataStatus.ACTIVE
               ? t("features.archiveDashboard")
               : t("features.restoreDashboard")
           }
@@ -254,14 +259,17 @@ export function DashboardViewer({
           onClose={() => setConfirm(false)}
         >
           <p>
-            {view.dashboard.status === "ACTIVE"
+            {view.dashboard.status === DashboardMetadataStatus.ACTIVE
               ? t("features.archivePreservesThisDashboardAndItsRevisionsClearsFavoritesAnd")
               : t("features.restoreRetainsThisIdSetThePersonalDefaultAgainExplicitly")}
           </p>
           <button className="primary-button" disabled={busy} onClick={() => void lifecycle()}>
             <Trans
               i18nKey="features.confirm2"
-              values={{ value0: view.dashboard.status === "ACTIVE" ? "archive" : "restore" }}
+              values={{
+                value0:
+                  view.dashboard.status === DashboardMetadataStatus.ACTIVE ? "archive" : "restore",
+              }}
             />
           </button>
         </Dialog>

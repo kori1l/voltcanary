@@ -1,6 +1,24 @@
+import { PositionFreshness } from "./positionApi";
 import type { LatestPosition, PositionPoint } from "./positionApi";
 
-export type MovementState = "MOVING" | "PARKED" | "STALE" | "NO_DATA" | "UNKNOWN";
+const MOVING_SPEED_THRESHOLD_KMH = 3;
+const DEGREES_PER_PI_RADIANS = 180;
+const MEAN_EARTH_DIAMETER_METRES = 12742000;
+const MILLISECONDS_PER_SECOND = 1000;
+const MAX_CONTINUOUS_SAMPLE_GAP_SECONDS = 60;
+const METRES_PER_SECOND_TO_KMH = 3.6;
+const MAX_PLAUSIBLE_SPEED_KMH = 300;
+const MILLISECONDS_PER_MINUTE = 60000;
+const METRES_PER_KILOMETRE = 1000;
+
+export const MovementState = {
+  MOVING: "MOVING",
+  PARKED: "PARKED",
+  STALE: "STALE",
+  NO_DATA: "NO_DATA",
+  UNKNOWN: "UNKNOWN",
+} as const;
+export type MovementState = (typeof MovementState)[keyof typeof MovementState];
 export interface VehicleZone {
   id: string;
   name: string;
@@ -19,26 +37,35 @@ export const defaultMonitoring: MonitoringSettings = {
   zones: [],
 };
 export function movementState(latest: LatestPosition | undefined): MovementState {
-  if (!latest?.position) return "NO_DATA";
-  if (latest.freshness !== "FRESH") return "STALE";
-  if (latest.position.speedKmh === null) return "UNKNOWN";
-  return latest.position.speedKmh > 3 ? "MOVING" : "PARKED";
+  if (!latest?.position) return MovementState.NO_DATA;
+  if (latest.freshness !== PositionFreshness.FRESH) return MovementState.STALE;
+  if (latest.position.speedKmh === null) return MovementState.UNKNOWN;
+  return latest.position.speedKmh > MOVING_SPEED_THRESHOLD_KMH
+    ? MovementState.MOVING
+    : MovementState.PARKED;
 }
 export function metres(
   a: Pick<PositionPoint, "latitude" | "longitude">,
   b: Pick<PositionPoint, "latitude" | "longitude">,
 ) {
-  const radians = Math.PI / 180,
+  const radians = Math.PI / DEGREES_PER_PI_RADIANS,
     dlat = (b.latitude - a.latitude) * radians,
     dlon = (b.longitude - a.longitude) * radians;
   const h =
     Math.sin(dlat / 2) ** 2 +
     Math.cos(a.latitude * radians) * Math.cos(b.latitude * radians) * Math.sin(dlon / 2) ** 2;
-  return 12742000 * Math.atan2(Math.sqrt(Math.min(1, h)), Math.sqrt(Math.max(0, 1 - h)));
+  return (
+    MEAN_EARTH_DIAMETER_METRES *
+    Math.atan2(Math.sqrt(Math.min(1, h)), Math.sqrt(Math.max(0, 1 - h)))
+  );
 }
 export function continuous(a: PositionPoint, b: PositionPoint) {
-  const seconds = (Date.parse(b.recordedAt) - Date.parse(a.recordedAt)) / 1000;
-  return seconds > 0 && seconds <= 60 && (metres(a, b) / seconds) * 3.6 <= 300;
+  const seconds = (Date.parse(b.recordedAt) - Date.parse(a.recordedAt)) / MILLISECONDS_PER_SECOND;
+  return (
+    seconds > 0 &&
+    seconds <= MAX_CONTINUOUS_SAMPLE_GAP_SECONDS &&
+    (metres(a, b) / seconds) * METRES_PER_SECOND_TO_KMH <= MAX_PLAUSIBLE_SPEED_KMH
+  );
 }
 export interface ObservedTrip {
   startIndex: number;
@@ -62,16 +89,17 @@ export function observedTrips(points: PositionPoint[], idleMinutes: number): Obs
     if (start < 0) return;
     const elapsed = Math.max(
       0,
-      (Date.parse(points[end].recordedAt) - Date.parse(points[start].recordedAt)) / 1000,
+      (Date.parse(points[end].recordedAt) - Date.parse(points[start].recordedAt)) /
+        MILLISECONDS_PER_SECOND,
     );
     trips.push({
       startIndex: start,
       endIndex: end,
-      distanceKm: distance / 1000,
+      distanceKm: distance / METRES_PER_KILOMETRE,
       elapsedSeconds: elapsed,
       movingSeconds: moving,
       maxSpeedKmh: max,
-      averageSpeedKmh: elapsed ? (distance / elapsed) * 3.6 : 0,
+      averageSpeedKmh: elapsed ? (distance / elapsed) * METRES_PER_SECOND_TO_KMH : 0,
       incomplete: incomplete || uncertain,
     });
     start = -1;
@@ -86,7 +114,9 @@ export function observedTrips(points: PositionPoint[], idleMinutes: number): Obs
       good = !!previous && continuous(previous, point);
     if (previous && !good) finish(i - 1, true);
     const isMoving =
-      point.speedKmh !== null ? point.speedKmh > 3 : good && metres(previous, point) > 1;
+      point.speedKmh !== null
+        ? point.speedKmh > MOVING_SPEED_THRESHOLD_KMH
+        : good && metres(previous, point) > 1;
     if (isMoving && start < 0) {
       start = good ? i - 1 : i;
       incomplete = !good;
@@ -95,14 +125,16 @@ export function observedTrips(points: PositionPoint[], idleMinutes: number): Obs
     if (good) {
       distance += metres(previous, point);
       if (isMoving)
-        moving += (Date.parse(point.recordedAt) - Date.parse(previous.recordedAt)) / 1000;
+        moving +=
+          (Date.parse(point.recordedAt) - Date.parse(previous.recordedAt)) /
+          MILLISECONDS_PER_SECOND;
     }
     if (point.speedKmh !== null) max = Math.max(max ?? 0, point.speedKmh);
     if (isMoving) idle = -1;
     else if (idle < 0) idle = i;
     else if (
       Date.parse(point.recordedAt) - Date.parse(points[idle].recordedAt) >=
-      idleMinutes * 60000
+      idleMinutes * MILLISECONDS_PER_MINUTE
     )
       finish(i, false);
   }

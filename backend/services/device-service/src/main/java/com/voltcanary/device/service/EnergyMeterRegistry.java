@@ -1,9 +1,9 @@
 package com.voltcanary.device.service;
 
 import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
-import com.voltcanary.device.domain.AccountStatus;
 import com.voltcanary.device.dto.EnergyMeterRequest;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.repository.EnergyMeterRepository;

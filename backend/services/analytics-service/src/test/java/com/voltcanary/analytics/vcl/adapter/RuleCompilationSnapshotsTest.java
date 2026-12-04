@@ -15,15 +15,21 @@ import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCaptureCoverageReason;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclJournalCoverage;
+import com.voltcanary.vcl.VclJournalTimeProvenance;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationProfile;
 import com.voltcanary.vcl.VclObservationRead;
+import com.voltcanary.vcl.VclObservationTruncationReason;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclSourceBindingProfile;
+import com.voltcanary.vcl.VclSourceCoverageStatus;
 import com.voltcanary.vcl.VclUnits;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -219,7 +225,7 @@ class RuleCompilationSnapshotsTest {
             compilation
                 .graph()
                 .stream()
-                .map(node -> node.method())
+                .map(node -> node.method().wireValue())
                 .toList()
         );
         assertEquals(1, compilation.dependencies().size());
@@ -700,7 +706,7 @@ class RuleCompilationSnapshotsTest {
         invalidNodes.add(otherSession);
         assertCompilationRejected(http, post, invalidGraph, "GRAPH_UNREACHABLE");
         for (var node : invalidNodes) {
-            if ("observed_within".equals(node.path("method").textValue())) {
+            if (VclGraphMethod.OBSERVED_WITHIN.matches(node.path("method"))) {
                 ((ObjectNode) node.path("inputs")).put("sessions", "other_session");
             }
         }
@@ -929,7 +935,7 @@ class RuleCompilationSnapshotsTest {
             "/document/spec/nodes"
         );
         for (var node : graph) {
-            if ("zone_session".equals(node.path("method").textValue())) {
+            if (VclGraphMethod.ZONE_SESSION.matches(node.path("method"))) {
                 ((ObjectNode) node).put("method", "expectation_event");
             }
         }
@@ -1104,13 +1110,16 @@ class RuleCompilationSnapshotsTest {
         var from = Instant.parse("2026-11-05T00:00:00Z");
         var until = from.plusSeconds(5);
         assertEquals(
-            "PROOF_OUTSIDE_CAPTURED_CUT",
+            VclCaptureCoverageReason.PROOF_OUTSIDE_CAPTURED_CUT,
             captured.coverage(BINDING, 1, proof, from, until).reason()
         );
         covered.put("requiredCheckpoint", "5");
-        assertEquals("COVERED", captured.coverage(BINDING, 1, proof, from, until).coverage());
         assertEquals(
-            "UNKNOWN",
+            VclSourceCoverageStatus.COVERED,
+            captured.coverage(BINDING, 1, proof, from, until).coverage()
+        );
+        assertEquals(
+            VclSourceCoverageStatus.UNKNOWN,
             captured.coverage(BINDING, 1, proof, from, until.plusSeconds(2)).coverage()
         );
         grant.put("status", "REVOKED").put("epoch", "2");
@@ -1258,7 +1267,7 @@ class RuleCompilationSnapshotsTest {
         var page = batch.readPage("0", 1);
         assertEquals("5", page.request().throughCheckpoint());
         assertEquals("1", page.nextCheckpoint());
-        assertEquals("UNKNOWN", page.upstreamCoverage());
+        assertEquals(VclJournalCoverage.UNKNOWN, page.upstreamCoverage());
         assertFalse(page.ruleExecutionReady());
         assertTrue(page.observations().getFirst().at("/fields/1/value").booleanValue());
         afterJournalRead = () -> grant.put("status", "REVOKED").put("epoch", "2");
@@ -1290,7 +1299,7 @@ class RuleCompilationSnapshotsTest {
                 .stream()
                 .allMatch(
                     page ->
-                        page.upstreamCoverage().equals("UNKNOWN") &&
+                        page.upstreamCoverage() == VclJournalCoverage.UNKNOWN &&
                         !page.ruleExecutionReady() &&
                         !page.negativeEvidenceReady()
                 )
@@ -1347,8 +1356,8 @@ class RuleCompilationSnapshotsTest {
         var window = new VclWindowPlan.Window(start, start.plusSeconds(5));
         var preview = batch.preview("subject", window, 100_000);
         assertEquals("4", preview.localValue().literal().path("value").textValue());
-        assertEquals("UNKNOWN", preview.upstreamCoverage());
-        assertEquals("UNQUALIFIED", preview.eventTimeProvenance());
+        assertEquals(VclJournalCoverage.UNKNOWN, preview.upstreamCoverage());
+        assertEquals(VclJournalTimeProvenance.UNQUALIFIED, preview.eventTimeProvenance());
         assertFalse(preview.finalized());
         assertEquals(
             "0",
@@ -1631,8 +1640,8 @@ class RuleCompilationSnapshotsTest {
                 missingProof,
                 null,
                 UUID.fromString(this.source.path("snapshotId").asText()),
-                "UNKNOWN",
-                "PROOF_UNAVAILABLE",
+                VclSourceCoverageStatus.UNKNOWN,
+                VclCaptureCoverageReason.PROOF_UNAVAILABLE,
                 null,
                 null
             )
@@ -1738,7 +1747,9 @@ class RuleCompilationSnapshotsTest {
                         request,
                         matches,
                         true,
-                        limit == request.limit() ? "PAGE_ROWS" : "PAGE_BYTES"
+                        limit == request.limit()
+                            ? VclObservationTruncationReason.PAGE_ROWS
+                            : VclObservationTruncationReason.PAGE_BYTES
                     );
                 }
                 matches.add(row);
@@ -1753,7 +1764,9 @@ class RuleCompilationSnapshotsTest {
         return VclObservationPage.of(
             request,
             rows,
-            count == request.limit() ? "PAGE_ROWS" : "PAGE_BYTES"
+            count == request.limit()
+                ? VclObservationTruncationReason.PAGE_ROWS
+                : VclObservationTruncationReason.PAGE_BYTES
         );
     }
 
@@ -2079,7 +2092,7 @@ class RuleCompilationSnapshotsTest {
                 .compilation()
                 .graph()
                 .stream()
-                .anyMatch(node -> node.method().equals("lookup_asof"))
+                .anyMatch(node -> node.method() == VclGraphMethod.LOOKUP_ASOF)
         );
         Map<UUID, JsonNode> event = Map.of(
             SUBJECT,

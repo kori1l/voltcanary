@@ -1,7 +1,7 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.domain.Account;
-import com.voltcanary.device.domain.AccountStatus;
 import com.voltcanary.device.dto.AccountResponse;
 import com.voltcanary.device.exception.AccountInactiveException;
 import com.voltcanary.device.repository.AccountRepository;
@@ -30,7 +30,7 @@ public class AccountService {
             .orElseGet(() -> createAccount(user));
         if (account.getStatus() != AccountStatus.ACTIVE) {
             throw new AccountInactiveException(
-                "Device account is " + account.getStatus().name().toLowerCase()
+                "Device account is " + account.getStatus().name().toLowerCase(java.util.Locale.ROOT)
             );
         }
         return account;
@@ -41,7 +41,7 @@ public class AccountService {
             account.getId(),
             account.getUserId(),
             account.getName(),
-            account.getStatus().name()
+            account.getStatus()
         );
     }
 
@@ -52,7 +52,9 @@ public class AccountService {
         // The lookup may reuse an entity read before a concurrent status change.
         entities.refresh(account);
         if (account.getStatus() != AccountStatus.ACTIVE) {
-            throw new AccountInactiveException("Device account is " + account.getStatus().name().toLowerCase());
+            throw new AccountInactiveException(
+                "Device account is " + account.getStatus().name().toLowerCase(java.util.Locale.ROOT)
+            );
         }
         return account;
     }

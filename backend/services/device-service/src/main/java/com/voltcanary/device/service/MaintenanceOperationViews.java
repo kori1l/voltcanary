@@ -1,5 +1,6 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.common.events.device.MaintenanceStatus;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.DeviceType;
 import com.voltcanary.device.domain.Location;
@@ -77,14 +78,7 @@ public class MaintenanceOperationViews {
             if (device == null) throw new NotFoundException("Maintenance device not found");
             var type = typeMap.get(device.getDeviceTypeId());
             var location = locationMap.get(device.getLocationId());
-            String status =
-                window.getCancelledAt() != null
-                    ? "CANCELLED"
-                    : now.isBefore(window.getStartAt())
-                      ? "SCHEDULED"
-                      : now.isBefore(window.getEndAt())
-                        ? "ACTIVE"
-                        : "FINISHED";
+            MaintenanceStatus status = MaintenanceValues.status(window, now);
             var row = new MaintenanceOperationDeviceResponse(
                 device.getId(),
                 device.getName(),

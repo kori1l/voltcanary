@@ -17,6 +17,9 @@ public class VariableRuleTelemetry {
 
     public record Sample(Instant timestamp, double value, int revision) {}
 
+    private static final int MAX_READ_PAGES = 10;
+    private static final int OBSERVATION_PAGE_ROWS = 2000;
+
     private final RestClient telemetry;
     private final String token;
 
@@ -71,7 +74,7 @@ public class VariableRuleTelemetry {
     ) {
         List<Sample> samples = new ArrayList<>();
         Instant cursor = null;
-        for (int page = 0; page < 10; page++) {
+        for (int page = 0; page < MAX_READ_PAGES; page++) {
             Instant next = cursor;
             JsonNode response = telemetry
                 .get()
@@ -81,7 +84,7 @@ public class VariableRuleTelemetry {
                         .queryParam("sourceId", selector.dataSourceId())
                         .queryParam("from", from)
                         .queryParam("to", to)
-                        .queryParam("limit", 2000);
+                        .queryParam("limit", OBSERVATION_PAGE_ROWS);
                     if (next != null) uri.queryParam("cursor", next);
                     return uri.build(device);
                 })

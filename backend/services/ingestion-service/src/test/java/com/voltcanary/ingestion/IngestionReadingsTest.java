@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.ingestion.kafka.TelemetryEventPublisher;
 import com.voltcanary.ingestion.source.InternalDataSourceResponse;
@@ -85,7 +86,7 @@ class IngestionReadingsTest {
                 source,
                 "API",
                 "REST",
-                "ACTIVE",
+                SourceStatus.ACTIVE,
                 token.substring(0, 16),
                 hash,
                 Map.of("bindingSchemaPin", pin)
@@ -209,7 +210,7 @@ class IngestionReadingsTest {
                 source,
                 "API",
                 "REST",
-                "ACTIVE",
+                SourceStatus.ACTIVE,
                 null,
                 null,
                 Map.of("telemetryPolicy", Map.of("fields", fields))
@@ -273,7 +274,7 @@ class IngestionReadingsTest {
                 source,
                 "API",
                 "REST",
-                "ACTIVE",
+                SourceStatus.ACTIVE,
                 null,
                 null,
                 Map.of("telemetryPolicy", Map.of("fields", java.util.List.of()))
@@ -560,7 +561,7 @@ class IngestionReadingsTest {
                 external,
                 "SENSOR",
                 "REST",
-                "ACTIVE",
+                SourceStatus.ACTIVE,
                 null,
                 null,
                 Map.of(
@@ -647,7 +648,7 @@ class IngestionReadingsTest {
                 external,
                 "SENSOR",
                 "REST",
-                "ACTIVE",
+                SourceStatus.ACTIVE,
                 null,
                 null,
                 Map.of("bindingSchemaPin", pin)
@@ -679,7 +680,7 @@ class IngestionReadingsTest {
                 sourceId,
                 "GENERIC_HTTP_PUSH",
                 "REST",
-                status,
+                SourceStatus.parse(status),
                 null,
                 null
             ),

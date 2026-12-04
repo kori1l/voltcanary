@@ -1,5 +1,7 @@
 package com.voltcanary.device.domain;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 public enum DataSourceType {
     SMART_PLUG,
     SENSOR,
@@ -11,5 +13,10 @@ public enum DataSourceType {
     SHELLY,
     TASMOTA,
     TUYA,
-    CUSTOM,
+    CUSTOM;
+
+    @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+    public static DataSourceType fromWire(String value) {
+        return valueOf(value);
+    }
 }

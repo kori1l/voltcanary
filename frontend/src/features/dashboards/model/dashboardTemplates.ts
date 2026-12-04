@@ -1,3 +1,4 @@
+import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import { t } from "../../../i18n";
 import { apiRequest } from "../../../api/client";
 import {
@@ -56,12 +57,12 @@ export function instantiateTemplate(
   const base = blankDashboard(name);
   const scope = binding.deviceIds.length
     ? {
-        mode: "FIXED" as const,
+        mode: DashboardScopeMode.FIXED,
         deviceIds: binding.deviceIds,
         ...(template.id === "refrigeration" ? { deviceTypes: ["FRIDGE"] } : {}),
       }
     : {
-        mode: "DYNAMIC" as const,
+        mode: DashboardScopeMode.DYNAMIC,
         locationIds: [binding.locationId],
         includeSubtree: false,
         ...(template.id === "refrigeration" ? { deviceTypes: ["FRIDGE"] } : {}),
@@ -116,9 +117,9 @@ export function instantiateTemplate(
           ),
         binding:
           missing || (panel.metric && !deviceId)
-            ? { mode: "UNBOUND" }
+            ? { mode: DashboardScopeMode.UNBOUND }
             : panel.slot === "primary"
-              ? { mode: "FIXED", deviceIds: [deviceId!] }
+              ? { mode: DashboardScopeMode.FIXED, deviceIds: [deviceId!] }
               : scope,
         query,
         presentation: {
@@ -142,7 +143,7 @@ export function instantiateTemplate(
     type: "context-note",
     typeVersion: 1,
     title: binding.demo ? "DEMO · Template context" : t("features.templateContext"),
-    binding: { mode: "ALL" },
+    binding: { mode: DashboardScopeMode.ALL },
     query: {},
     presentation: {},
     navigation: {},

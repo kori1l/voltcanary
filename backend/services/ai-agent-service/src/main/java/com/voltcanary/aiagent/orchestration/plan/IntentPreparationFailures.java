@@ -2,12 +2,20 @@ package com.voltcanary.aiagent.orchestration.plan;
 
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import java.util.List;
 import java.util.Map;
 
 /** Failure classification and durable-state projection; never retries provider or domain work. */
 final class IntentPreparationFailures {
+
+    private static final int MAX_FAILURE_STACK_FRAMES = 5;
+    private static final int MAX_FAILURE_CODE_CHARACTERS = 160;
+    private static final java.util.regex.Pattern FAILURE_CODE = java.util.regex.Pattern.compile(
+        "[A-Z0-9_:.]{1," + MAX_FAILURE_CODE_CHARACTERS + "}"
+    );
 
     record Result(IntentPlans.State state, String reply) {}
 
@@ -30,7 +38,7 @@ final class IntentPreparationFailures {
         if (
             failure instanceof IllegalArgumentException &&
             failure.getMessage() != null &&
-            failure.getMessage().matches("[A-Z0-9_:.]{1,160}")
+            FAILURE_CODE.matcher(failure.getMessage()).matches()
         ) code = failure.getMessage();
         try {
             traces.append(
@@ -46,7 +54,7 @@ final class IntentPreparationFailures {
                     "locations",
                     java.util.Arrays.stream(failure.getStackTrace())
                         .filter(frame -> frame.getClassName().startsWith("com.voltcanary."))
-                        .limit(5)
+                        .limit(MAX_FAILURE_STACK_FRAMES)
                         .map(
                             frame ->
                                 frame.getClassName() +
@@ -90,17 +98,17 @@ final class IntentPreparationFailures {
             state,
             IntentPlans.step(
                 state.step(selectedStep),
-                "FAILED",
+                StepStatus.FAILED,
                 state.step(selectedStep).reviewId(),
                 state.step(selectedStep).receiptId(),
                 diagnostic
             ),
-            "FAILED",
+            PlanStatus.FAILED,
             state.pendingQuestion()
         );
         else state = state.revise(
             state.revision(),
-            "FAILED",
+            PlanStatus.FAILED,
             state.steps(),
             state.goals(),
             state.facts(),

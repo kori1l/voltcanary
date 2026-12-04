@@ -11,7 +11,11 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PendingQu
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlannerResponse;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepResponse;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.TurnSubmit;
+import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
 import com.voltcanary.aiagent.trace.AssistantTrace;
@@ -26,6 +30,12 @@ import java.util.UUID;
 
 /** Domain node handlers. The injected library runner owns traversal; generation stays opt-in. */
 public final class IntentOrchestration {
+
+    private static final int UNAMBIGUOUS_DASHBOARD_NAME_COUNT = 1;
+    private static final int MAX_DASHBOARD_NAME_CHARACTERS = 80;
+    private static final long INITIAL_RESOURCE_CURSOR = 0L;
+    private static final int RESOURCE_CONTEXT_PAGE_SIZE = 100;
+    private static final int RESOURCE_OVERFLOW_PROBE_SIZE = 1;
 
     public record Runtime(
         ObjectMapper mapper,
@@ -150,7 +160,7 @@ public final class IntentOrchestration {
             seed,
             UUID.fromString(request.requestId()),
             request.expectedRevision(),
-            "TURN",
+            OrchestrationRequestKind.TURN,
             json(request),
             request.message(),
             false,
@@ -168,7 +178,9 @@ public final class IntentOrchestration {
                     !work.token.answeredQuestion().questionId().equals(request.replyToQuestionId()))
             ) throw conflict("QUESTION_CHANGED");
             if (
-                Set.of("CANCELLED", "EXPIRED", "SUCCEEDED").contains(work.state.status()) &&
+                Set.of(PlanStatus.CANCELLED, PlanStatus.EXPIRED, PlanStatus.SUCCEEDED).contains(
+                    work.state.status()
+                ) &&
                 !work.state.steps().isEmpty()
             ) throw conflict("TERMINAL_PLAN_REQUIRES_NEW_PLAN");
             run(work, request);
@@ -183,7 +195,7 @@ public final class IntentOrchestration {
         ensureCurrent(work);
         runtime.validator().validate("plannerResponse", runtime.mapper().valueToTree(decision));
         switch (decision.decision()) {
-            case "PLAN", "AMEND" -> {
+            case PLAN, AMEND -> {
                 var previousReviews = work.state.reviews();
                 work.state = graph.apply(
                     work.state,
@@ -207,7 +219,7 @@ public final class IntentOrchestration {
                     var ready = work.state
                         .steps()
                         .stream()
-                        .filter(step -> step.status().equals("READY"))
+                        .filter(step -> step.status() == StepStatus.READY)
                         .findFirst();
                     if (ready.isPresent()) {
                         work.selectedStep = ready.get().stepId();
@@ -216,12 +228,14 @@ public final class IntentOrchestration {
                 }
                 work.reply = decision.explanation();
             }
-            case "CONTINUE" -> {
+            case CONTINUE -> {
                 var step = work.state.step(decision.targetStepId());
                 if (
-                    !Set.of("READY", "WAITING_INPUT", "WAITING_CONFIRMATION").contains(
-                        step.status()
-                    )
+                    !Set.of(
+                        StepStatus.READY,
+                        StepStatus.WAITING_INPUT,
+                        StepStatus.WAITING_CONFIRMATION
+                    ).contains(step.status())
                 ) throw reject("STEP_NOT_CONTINUABLE");
                 if (prepare) {
                     work.selectedStep = step.stepId();
@@ -229,7 +243,7 @@ public final class IntentOrchestration {
                 }
                 work.reply = decision.explanation();
             }
-            case "ASK" -> {
+            case ASK -> {
                 if (!decision.proposedGoals().isEmpty()) {
                     var goals = new ArrayList<>(work.state.goals());
                     var sources = store.sourceMessages(
@@ -246,7 +260,7 @@ public final class IntentOrchestration {
                                 goal.goalId(),
                                 goal.sourceMessageId(),
                                 goal.text(),
-                                "PENDING",
+                                GoalDisposition.PENDING,
                                 null
                             )
                         );
@@ -266,7 +280,7 @@ public final class IntentOrchestration {
                 }
                 work.state = work.state.revise(
                     work.state.revision(),
-                    "WAITING_INPUT",
+                    PlanStatus.WAITING_INPUT,
                     work.state.steps(),
                     work.state.goals(),
                     work.state.facts(),
@@ -278,10 +292,10 @@ public final class IntentOrchestration {
                 );
                 work.reply = decision.question().text();
             }
-            case "UNSUPPORTED" -> {
+            case UNSUPPORTED -> {
                 work.state = work.state.revise(
                     work.state.revision(),
-                    "FAILED",
+                    PlanStatus.FAILED,
                     work.state.steps(),
                     work.state.goals(),
                     work.state.facts(),
@@ -325,8 +339,8 @@ public final class IntentOrchestration {
         var old = work.state.step(stepId);
         work.state = IntentPlans.replace(
             work.state,
-            IntentPlans.step(old, "PREPARING", old.reviewId(), old.receiptId(), null),
-            "ACTIVE",
+            IntentPlans.step(old, StepStatus.PREPARING, old.reviewId(), old.receiptId(), null),
+            PlanStatus.ACTIVE,
             work.state.pendingQuestion()
         ).contextRequests(List.of());
         work.resolved = Map.copyOf(resolved);
@@ -388,13 +402,15 @@ public final class IntentOrchestration {
                             request.selectedReviewId() != null ||
                             work.state.pendingQuestion() != null ||
                             step.isEmpty() ||
-                            !step.get().status().equals("READY") ||
+                            !(step.get().status() == StepStatus.READY) ||
                             work.state.reviews().containsKey(request.continueStepId()) ||
                             step
                                 .get()
                                 .dependsOn()
                                 .stream()
-                                .anyMatch(id -> !work.state.step(id).status().equals("SUCCEEDED"))
+                                .anyMatch(
+                                    id -> !(work.state.step(id).status() == StepStatus.SUCCEEDED)
+                                )
                         ) {
                             throw conflict("STEP_NOT_CONTINUABLE");
                         }
@@ -406,7 +422,7 @@ public final class IntentOrchestration {
                         request.replyToQuestionId() != null &&
                         answered != null &&
                         answered.stepId() != null &&
-                        work.state.step(answered.stepId()).status().equals("WAITING_INPUT")
+                        work.state.step(answered.stepId()).status() == StepStatus.WAITING_INPUT
                     ) {
                         work.selectedStep = answered.stepId();
                         work.allowReplan = true;
@@ -448,12 +464,14 @@ public final class IntentOrchestration {
                             .stream()
                             .filter(item -> "name".equals(item.field()))
                             .toList();
-                        if (names.size() > 1) throw reject("AMBIGUOUS_DASHBOARD_NAME");
+                        if (names.size() > UNAMBIGUOUS_DASHBOARD_NAME_COUNT) throw reject(
+                            "AMBIGUOUS_DASHBOARD_NAME"
+                        );
                         if (!names.isEmpty()) {
                             String name = names.getFirst().ref();
-                            if (name.isBlank() || name.length() > 80) throw reject(
-                                "REQUIREMENT_NAME_INVALID"
-                            );
+                            if (
+                                name.isBlank() || name.length() > MAX_DASHBOARD_NAME_CHARACTERS
+                            ) throw reject("REQUIREMENT_NAME_INVALID");
                             var resolved = new java.util.LinkedHashMap<>(work.resolved);
                             var supplied = runtime.mapper().getNodeFactory().textNode(name);
                             var bound = resolved.putIfAbsent("name", supplied);
@@ -661,22 +679,29 @@ public final class IntentOrchestration {
             try {
                 store.request(session.owner(), state.planId(), requestId);
             } catch (IntentPlans.Rejected missing) {
-                if (missing.status() == 404) throw incompatible;
+                if (
+                    missing.status() == org.springframework.http.HttpStatus.NOT_FOUND.value()
+                ) throw incompatible;
                 throw missing;
             }
         }
     }
 
     private void importResources(Work work) {
-        var events = store.resources(work.session.owner(), work.state.conversationId(), 0, 100);
+        var events = store.resources(
+            work.session.owner(),
+            work.state.conversationId(),
+            INITIAL_RESOURCE_CURSOR,
+            RESOURCE_CONTEXT_PAGE_SIZE
+        );
         if (
-            events.size() == 100 &&
+            events.size() == RESOURCE_CONTEXT_PAGE_SIZE &&
             !store
                 .resources(
                     work.session.owner(),
                     work.state.conversationId(),
                     events.getLast().sequence(),
-                    1
+                    RESOURCE_OVERFLOW_PROBE_SIZE
                 )
                 .isEmpty()
         ) throw reject("RESOURCE_CONTEXT_REQUIRES_NARROWING");
@@ -697,8 +722,10 @@ public final class IntentOrchestration {
             String device = null;
             String dashboard = null;
             for (var event : events) {
-                if ("device".equals(event.output().resourceKind())) device = event.factId();
-                if ("dashboard".equals(event.output().resourceKind())) dashboard = event.factId();
+                if (event.output().resourceKind() == PlanningResourceKind.DEVICE) device =
+                    event.factId();
+                if (event.output().resourceKind() == PlanningResourceKind.DASHBOARD) dashboard =
+                    event.factId();
             }
             if (device != null || dashboard != null) focus = new Focus(
                 device,
@@ -753,8 +780,8 @@ public final class IntentOrchestration {
         return new IntentPlans.State(
             id,
             conversation,
-            0,
-            "ACTIVE",
+            IntentPlans.INITIAL_REVISION,
+            PlanStatus.ACTIVE,
             List.of(),
             List.of(),
             List.of(),
@@ -787,7 +814,7 @@ public final class IntentOrchestration {
     private void ensureCurrent(Work work) {
         var state = store.read(work.session.owner(), work.state.planId());
         if (
-            state.revision() != work.token.revision() || state.status().equals("CANCELLED")
+            state.revision() != work.token.revision() || state.status() == PlanStatus.CANCELLED
         ) throw conflict("LATE_OR_CANCELLED_MODEL_RESULT");
     }
 
@@ -799,7 +826,10 @@ public final class IntentOrchestration {
 
     private void fail(Work work, RuntimeException failure) {
         if (work.finished) throw failure;
-        if (failure instanceof IntentPlans.Rejected rejected && rejected.status() == 409) {
+        if (
+            failure instanceof IntentPlans.Rejected rejected &&
+            rejected.status() == org.springframework.http.HttpStatus.CONFLICT.value()
+        ) {
             var current = store.read(work.session.owner(), work.state.planId());
             if (current.revision() == work.token.revision()) work.state = store.commit(
                 work.token,

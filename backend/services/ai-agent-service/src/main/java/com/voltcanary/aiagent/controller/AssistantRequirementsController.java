@@ -13,6 +13,7 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -84,11 +85,14 @@ public final class AssistantRequirementsController {
     ) {
         var owner = scope(authorization);
         if (!assistant.enabled()) throw new Requirements.Rejected(
-            503,
+            HttpStatus.SERVICE_UNAVAILABLE.value(),
             "ASSISTANT_GENERATION_DISABLED"
         );
         if (!body.has("expectedQuestionRevision") || !body.has("expectedRequirementsRevision")) {
-            throw new Requirements.Rejected(428, "REQUIREMENT_REVISIONS_REQUIRED");
+            throw new Requirements.Rejected(
+                HttpStatus.PRECONDITION_REQUIRED.value(),
+                "REQUIREMENT_REVISIONS_REQUIRED"
+            );
         }
         try {
             plans.submitRequirementAnswer(collaboration, answers, owner, planId, body);
@@ -110,7 +114,10 @@ public final class AssistantRequirementsController {
             .consultations()
             .tasks()
             .get(taskId);
-        if (task == null) throw new Requirements.Rejected(404, "CONSULTATION_UNAVAILABLE");
+        if (task == null) throw new Requirements.Rejected(
+            HttpStatus.NOT_FOUND.value(),
+            "CONSULTATION_UNAVAILABLE"
+        );
         return status(task);
     }
 
@@ -139,7 +146,7 @@ public final class AssistantRequirementsController {
     ) {
         var owner = scope(authorization);
         if (request.expectedTaskRevision() == null) throw new Requirements.Rejected(
-            428,
+            HttpStatus.PRECONDITION_REQUIRED.value(),
             "CONSULTATION_REVISION_REQUIRED"
         );
         return status(

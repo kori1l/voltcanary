@@ -1,5 +1,6 @@
 package com.voltcanary.device.dto;
 
+import com.voltcanary.common.events.device.MaintenanceStatus;
 import java.util.UUID;
 
 public record MaintenanceOperationDeviceResponse(
@@ -9,5 +10,5 @@ public record MaintenanceOperationDeviceResponse(
     UUID locationId,
     String locationName,
     UUID windowId,
-    String status
+    MaintenanceStatus status
 ) {}

@@ -2,9 +2,15 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.common.business.nativeops.NativeFieldReservationLimits;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeReviewLimits;
 import com.voltcanary.device.configurable.domain.NativeSchema;
+import com.voltcanary.device.configurable.domain.NativeSchemaDataMode;
 import com.voltcanary.device.configurable.domain.NativeSchemaMapping;
+import com.voltcanary.device.configurable.domain.NativeSchemaMigrationReview;
 import com.voltcanary.device.configurable.port.NativeMigrationDependencies;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -42,12 +48,15 @@ final class NativeSchemaMigrationReviews {
 
     JsonNode reserve(UUID account, UUID actor, UUID dataset, String key, List<String> fieldKeys) {
         require(
-            key != null && !key.isBlank() && key.length() <= 160 && key.indexOf('\0') < 0,
+            key != null &&
+                !key.isBlank() &&
+                key.length() <= NativeSchemaMigrationLimits.MAX_IDEMPOTENCY_KEY_CHARACTERS &&
+                key.indexOf('\0') < 0,
             "IDEMPOTENCY_KEY_INVALID"
         );
         require(
             fieldKeys != null &&
-                fieldKeys.size() <= 64 &&
+                fieldKeys.size() <= NativeFieldReservationLimits.MAX_FIELDS &&
                 new HashSet<>(fieldKeys).size() == fieldKeys.size() &&
                 fieldKeys
                     .stream()
@@ -83,22 +92,34 @@ final class NativeSchemaMigrationReviews {
                     }
                 }
             }
-            var current = NativeRowTransactions.head(connection, account, dataset, 0);
+            var current = NativeRowTransactions.head(
+                connection,
+                account,
+                dataset,
+                NativeRowTransactions.CURRENT_SCHEMA_REVISION
+            );
             require(
-                current.schema().revision() < 9_007_199_254_740_991L &&
-                    current.dataVersion() < 9_007_199_254_740_991L,
+                current.schema().revision() < JsonIntegerRange.MAX_SAFE_INTEGER &&
+                    current.dataVersion() < JsonIntegerRange.MAX_SAFE_INTEGER,
                 "DATA_VERSION_LIMIT"
             );
             try (
                 var query = connection.prepareStatement(
-                    "SELECT COUNT(*) FROM cfg_native_schema_migration WHERE account_id=? AND expires_at>? AND status IN ('RESERVED','PREPARED','APPLYING','UNKNOWN')"
+                    "SELECT COUNT(*) FROM cfg_native_schema_migration WHERE account_id=? AND expires_at>? AND status IN (?,?,?,?)"
                 )
             ) {
                 query.setObject(1, account);
                 query.setObject(2, clock.instant().atOffset(ZoneOffset.UTC));
+                query.setString(3, NativeReviewStatus.RESERVED.name());
+                query.setString(4, NativeReviewStatus.PREPARED.name());
+                query.setString(5, NativeReviewStatus.APPLYING.name());
+                query.setString(6, NativeReviewStatus.UNKNOWN.name());
                 try (var row = query.executeQuery()) {
                     row.next();
-                    require(row.getLong(1) < 100, "REVIEW_QUOTA");
+                    require(
+                        row.getLong(1) < NativeReviewLimits.MAX_ACTIVE_SCHEMA_MIGRATION_REVIEWS,
+                        "REVIEW_QUOTA"
+                    );
                 }
             }
             var fields = JSON.arrayNode();
@@ -112,7 +133,7 @@ final class NativeSchemaMigrationReviews {
                 INSERT INTO cfg_native_schema_migration(id,account_id,actor_id,dataset_id,reservation_key,reserved_fields_json,
                     new_generation,physical_id,receipt_id,status,revision,scope_digest,expected_schema_revision,
                     expected_generation,expected_data_version,expires_at)
-                VALUES(?,?,?,?,?,?,?,?,?,'RESERVED',1,?,?,?,?,?)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 id,
                 account,
@@ -123,11 +144,13 @@ final class NativeSchemaMigrationReviews {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                NativeReviewStatus.RESERVED.name(),
+                NativeReviewLimits.INITIAL_REVISION,
                 scope,
                 current.schema().revision(),
                 current.generation(),
                 current.dataVersion(),
-                clock.instant().plusSeconds(900).atOffset(ZoneOffset.UTC)
+                clock.instant().plus(NativeReviewLimits.TTL).atOffset(ZoneOffset.UTC)
             );
             return view(load(connection, account, actor, dataset, id));
         });
@@ -137,27 +160,26 @@ final class NativeSchemaMigrationReviews {
         require(
             request != null &&
                 request.isObject() &&
-                request.size() == 3 &&
+                request.size() == NativeSchemaMigrationLimits.PREPARATION_FIELD_COUNT &&
                 request.has("schema") &&
                 request.has("mappings") &&
                 request.has("dataMode") &&
-                request.path("dataMode").isTextual() &&
-                Set.of("PRESERVE", "RESET", "ARCHIVE").contains(request.path("dataMode").asText()),
+                request.path("dataMode").isTextual(),
             "REQUEST_FIELDS_INVALID"
         );
+        NativeSchemaDataMode dataMode = mode(request);
         String canonicalRequest = VclCanonical.encode(request);
         require(
-            canonicalRequest.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 1_048_576,
+            canonicalRequest.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <=
+                NativeSchemaMigrationLimits.MAX_REQUEST_BYTES,
             "MIGRATION_PLAN_LIMIT"
         );
         var savedHead = NativeRowUnitOfWork.run(source, account, actor, (connection, scope) ->
             load(connection, account, actor, dataset, review)
         );
-        if (!savedHead.path("status").asText().equals("RESERVED")) {
+        if (!(savedHead.status() == NativeReviewStatus.RESERVED)) {
             require(
-                VclCanonical.sha256(canonicalRequest).equals(
-                    savedHead.path("request_digest").asText()
-                ),
+                VclCanonical.sha256(canonicalRequest).equals(savedHead.requestDigest()),
                 "REVIEW_CONFLICT"
             );
             return view(savedHead);
@@ -166,15 +188,13 @@ final class NativeSchemaMigrationReviews {
             account,
             actor,
             dataset,
-            savedHead.path("expected_schema_revision").longValue()
+            savedHead.expectedSchemaRevision()
         );
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             var saved = load(connection, account, actor, dataset, review);
-            if (!saved.path("status").asText().equals("RESERVED")) {
+            if (!(saved.status() == NativeReviewStatus.RESERVED)) {
                 require(
-                    VclCanonical.sha256(canonicalRequest).equals(
-                        saved.path("request_digest").asText()
-                    ),
+                    VclCanonical.sha256(canonicalRequest).equals(saved.requestDigest()),
                     "REVIEW_CONFLICT"
                 );
                 return view(saved);
@@ -183,7 +203,7 @@ final class NativeSchemaMigrationReviews {
             var previous = head(connection, account, dataset, saved);
             NativeSchema next = null;
             NativeSchemaMigrationPlans.Validation validation;
-            if (request.path("dataMode").asText().equals("ARCHIVE")) {
+            if (dataMode == NativeSchemaDataMode.ARCHIVE) {
                 require(
                     request.path("schema").isNull() &&
                         request.path("mappings").isArray() &&
@@ -191,7 +211,7 @@ final class NativeSchemaMigrationReviews {
                     "REQUEST_FIELDS_INVALID"
                 );
                 var archive = JSON.arrayNode();
-                archive.addObject().put("profile", "native-schema-archive-1");
+                archive.addObject().put("profile", NativeSchemaMigrationLimits.ARCHIVE_PROFILE);
                 validation = new NativeSchemaMigrationPlans.Validation(
                     archive,
                     JSON.arrayNode(),
@@ -221,7 +241,7 @@ final class NativeSchemaMigrationReviews {
                                     connection,
                                     account,
                                     targetId,
-                                    0,
+                                    NativeRowTransactions.CURRENT_SCHEMA_REVISION,
                                     true
                                 ).isPresent(),
                             "REFERENCE_TARGET_UNAVAILABLE"
@@ -230,10 +250,7 @@ final class NativeSchemaMigrationReviews {
                 }
                 var ids = new HashSet<UUID>();
                 NativeMutationValidation.PARSER.readJson(
-                    saved
-                        .path("reserved_fields_json")
-                        .asText()
-                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                    saved.reservedFieldsJson().getBytes(java.nio.charset.StandardCharsets.UTF_8)
                 ).forEach(field -> ids.add(UUID.fromString(field.path("id").asText())));
                 var mapping = NativeSchemaMapping.compile(
                     previous.schema(),
@@ -244,11 +261,11 @@ final class NativeSchemaMigrationReviews {
                 );
                 var target = new NativeDataset(
                     account,
-                    UUID.fromString(saved.path("new_generation").asText()),
+                    saved.newGeneration(),
                     previous.dataVersion() + 1,
                     previous.recordIdFieldId(),
                     next,
-                    UUID.fromString(saved.path("physical_id").asText())
+                    saved.physicalId()
                 );
                 // Compile physical index restrictions before scanning any data or sealing a review.
                 new NativeSqlLayout(target);
@@ -259,7 +276,7 @@ final class NativeSchemaMigrationReviews {
                     scope,
                     review,
                     mapping,
-                    request.path("dataMode").asText().equals("RESET")
+                    dataMode == NativeSchemaDataMode.RESET
                 );
             }
             var impact =
@@ -273,7 +290,7 @@ final class NativeSchemaMigrationReviews {
             impact
                 .put("sourceRows", validation.totalRows())
                 .put("validRows", validation.validRows())
-                .put("dataMode", request.path("dataMode").asText());
+                .put("dataMode", dataMode.name());
             impact.set("errors", validation.errors());
             String plan = VclCanonical.encode(validation.plan());
             require(
@@ -282,26 +299,28 @@ final class NativeSchemaMigrationReviews {
                 "MIGRATION_PLAN_LIMIT"
             );
             String impactJson = VclCanonical.encode(impact);
-            String status =
+            NativeReviewStatus status =
                 validation.totalRows() == validation.validRows() &&
                 !impact.path("blocked").asBoolean()
-                    ? "PREPARED"
-                    : "FAILED";
+                    ? NativeReviewStatus.PREPARED
+                    : NativeReviewStatus.FAILED;
             JdbcNativeDatasetCatalog.execute(
                 connection,
                 """
-                UPDATE cfg_native_schema_migration SET status=?,revision=2,canonical_request=?,request_digest=?,canonical_plan=?,plan_digest=?,
-                    impact_json=?,impact_digest=?,outcome_code=? WHERE id=? AND status='RESERVED'
+                UPDATE cfg_native_schema_migration SET status=?,revision=?,canonical_request=?,request_digest=?,canonical_plan=?,plan_digest=?,
+                    impact_json=?,impact_digest=?,outcome_code=? WHERE id=? AND status=?
                 """,
-                status,
+                status.name(),
+                NativeSchemaMigrationLimits.PREPARED_REVIEW_REVISION,
                 canonicalRequest,
                 VclCanonical.sha256(canonicalRequest),
                 plan,
                 VclCanonical.sha256(plan),
                 impactJson,
                 VclCanonical.sha256(impactJson),
-                status.equals("PREPARED") ? null : "MIGRATION_REVIEW_REJECTED",
-                review
+                status == NativeReviewStatus.PREPARED ? null : "MIGRATION_REVIEW_REJECTED",
+                review,
+                NativeReviewStatus.RESERVED.name()
             );
             var prepared = load(connection, account, actor, dataset, review);
             JdbcNativeDatasetCatalog.execute(
@@ -320,7 +339,7 @@ final class NativeSchemaMigrationReviews {
         );
     }
 
-    static JsonNode load(
+    static NativeSchemaMigrationReview load(
         Connection connection,
         UUID account,
         UUID actor,
@@ -338,189 +357,163 @@ final class NativeSchemaMigrationReviews {
             query.setObject(4, dataset);
             try (var row = query.executeQuery()) {
                 require(row.next(), "REVIEW_UNAVAILABLE");
-                var saved = JSON.objectNode();
-                for (String name : List.of(
-                    "id",
-                    "account_id",
-                    "actor_id",
-                    "dataset_id",
-                    "reservation_key",
-                    "reserved_fields_json",
-                    "new_generation",
-                    "physical_id",
-                    "receipt_id",
-                    "status",
-                    "scope_digest",
-                    "expected_generation",
-                    "canonical_request",
-                    "canonical_plan",
-                    "request_digest",
-                    "plan_digest",
-                    "impact_json",
-                    "impact_digest",
-                    "review_digest",
-                    "outcome_code",
-                    "result_json"
-                )) {
-                    saved.put(name, row.getString(name));
-                }
-                for (String name : List.of(
-                    "revision",
-                    "expected_schema_revision",
-                    "expected_data_version"
-                ))
-                    saved.put(name, row.getLong(name));
-                saved.put(
-                    "expires_at",
-                    row.getObject("expires_at", OffsetDateTime.class).toInstant().toString()
+                return new NativeSchemaMigrationReview(
+                    row.getObject("id", UUID.class),
+                    row.getObject("account_id", UUID.class),
+                    row.getObject("actor_id", UUID.class),
+                    row.getObject("dataset_id", UUID.class),
+                    row.getString("reservation_key"),
+                    row.getString("reserved_fields_json"),
+                    row.getObject("new_generation", UUID.class),
+                    row.getObject("physical_id", UUID.class),
+                    row.getObject("receipt_id", UUID.class),
+                    NativeReviewStatus.valueOf(row.getString("status")),
+                    row.getString("scope_digest"),
+                    row.getObject("expected_generation", UUID.class),
+                    row.getString("canonical_request"),
+                    row.getString("canonical_plan"),
+                    row.getString("request_digest"),
+                    row.getString("plan_digest"),
+                    row.getString("impact_json"),
+                    row.getString("impact_digest"),
+                    row.getString("review_digest"),
+                    row.getString("outcome_code"),
+                    row.getString("result_json"),
+                    row.getLong("revision"),
+                    row.getLong("expected_schema_revision"),
+                    row.getLong("expected_data_version"),
+                    row.getObject("expires_at", OffsetDateTime.class).toInstant()
                 );
-                return saved;
             }
         }
     }
 
-    static JsonNode view(JsonNode saved) {
-        if (!saved.path("canonical_request").isNull()) verify(saved);
+    static JsonNode view(NativeSchemaMigrationReview saved) {
+        if (saved.canonicalRequest() != null) verify(saved);
         var result = JSON.objectNode();
-        for (var entry : java.util.Map.of(
-            "id",
-            "id",
-            "datasetId",
-            "dataset_id",
-            "status",
-            "status",
-            "reviewRevision",
-            "revision",
-            "reviewDigest",
-            "review_digest",
-            "expiresAt",
-            "expires_at",
-            "generation",
-            "new_generation",
-            "receiptId",
-            "receipt_id",
-            "outcomeCode",
-            "outcome_code"
-        ).entrySet()) {
-            result.set(entry.getKey(), saved.path(entry.getValue()));
-        }
-        result.set("idempotencyKey", saved.path("reservation_key"));
+        result.put("id", saved.id().toString());
+        result.put("datasetId", saved.datasetId().toString());
+        result.put("status", saved.status().name());
+        result.put("reviewRevision", saved.revision());
+        result.put("reviewDigest", saved.reviewDigest());
+        result.put("expiresAt", saved.expiresAt().toString());
+        result.put("generation", saved.newGeneration().toString());
+        result.put("receiptId", saved.receiptId().toString());
+        result.put("outcomeCode", saved.outcomeCode());
+        result.put("idempotencyKey", saved.reservationKey());
         result.set(
             "fields",
             NativeMutationValidation.PARSER.readJson(
-                saved
-                    .path("reserved_fields_json")
-                    .asText()
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                saved.reservedFieldsJson().getBytes(java.nio.charset.StandardCharsets.UTF_8)
             )
         );
-        if (!saved.path("impact_json").isNull()) result.set(
+        if (saved.impactJson() != null) result.set(
             "impact",
-            NativeImportPlans.payload(saved.path("impact_json").asText(), false)
+            NativeImportPlans.payload(saved.impactJson(), false)
         );
-        if (!saved.path("result_json").isNull()) {
+        if (saved.resultJson() != null) {
             var receipt = receipt(saved);
-            require(
-                VclCanonical.encode(receipt).equals(saved.path("result_json").asText()),
-                "MIGRATION_INTEGRITY"
-            );
+            require(VclCanonical.encode(receipt).equals(saved.resultJson()), "MIGRATION_INTEGRITY");
             result.set("receipt", receipt);
         }
         return result;
     }
 
-    static JsonNode receipt(JsonNode saved) {
-        var request = NativeImportPlans.payload(saved.path("canonical_request").asText(), false);
+    static JsonNode receipt(NativeSchemaMigrationReview saved) {
+        var request = NativeImportPlans.payload(saved.canonicalRequest(), false);
+        NativeSchemaDataMode dataMode = mode(request);
         var result = JSON.objectNode()
-            .put("receiptId", saved.path("receipt_id").asText())
-            .put("reviewId", saved.path("id").asText())
-            .put("datasetId", saved.path("dataset_id").asText())
-            .put("reviewDigest", saved.path("review_digest").asText());
-        if (request.path("dataMode").asText().equals("ARCHIVE")) {
+            .put("receiptId", saved.receiptId().toString())
+            .put("reviewId", saved.id().toString())
+            .put("datasetId", saved.datasetId().toString())
+            .put("reviewDigest", saved.reviewDigest());
+        if (dataMode == NativeSchemaDataMode.ARCHIVE) {
             result
                 .put("status", "ARCHIVED")
-                .put("schemaRevision", saved.path("expected_schema_revision").longValue())
-                .put("generation", saved.path("expected_generation").asText())
-                .put("dataVersion", saved.path("expected_data_version").longValue())
+                .put("schemaRevision", saved.expectedSchemaRevision())
+                .put("generation", saved.expectedGeneration().toString())
+                .put("dataVersion", saved.expectedDataVersion())
                 .put("retainedData", true);
         } else {
-            var plan = NativeImportPlans.decode(saved.path("canonical_plan").asText());
+            var plan = NativeImportPlans.decode(saved.canonicalPlan());
             result
-                .put("schemaRevision", saved.path("expected_schema_revision").longValue() + 1)
-                .put("schemaDigest", plan.get(0).path("targetSchemaDigest").asText())
-                .put("generation", saved.path("new_generation").asText())
-                .put("dataVersion", saved.path("expected_data_version").longValue() + 1)
-                .put("previousSchemaRevision", saved.path("expected_schema_revision").longValue())
-                .put("previousGeneration", saved.path("expected_generation").asText())
+                .put("schemaRevision", saved.expectedSchemaRevision() + 1)
+                .put(
+                    "schemaDigest",
+                    plan
+                        .get(NativeSchemaMigrationLimits.PLAN_HEADER_INDEX)
+                        .path("targetSchemaDigest")
+                        .asText()
+                )
+                .put("generation", saved.newGeneration().toString())
+                .put("dataVersion", saved.expectedDataVersion() + 1)
+                .put("previousSchemaRevision", saved.expectedSchemaRevision())
+                .put("previousGeneration", saved.expectedGeneration().toString())
                 .put("retainedPreviousGeneration", true)
-                .put("rows", plan.size() - 1)
-                .put("reset", request.path("dataMode").asText().equals("RESET"));
+                .put("rows", plan.size() - NativeSchemaMigrationLimits.PLAN_HEADER_ENTRIES)
+                .put("reset", dataMode == NativeSchemaDataMode.RESET);
         }
         return result;
     }
 
-    static String digest(JsonNode saved) {
-        var envelope = JSON.objectNode().put("profile", "native-schema-migration-review-1");
-        for (String field : List.of(
-            "id",
-            "account_id",
-            "actor_id",
-            "dataset_id",
-            "reservation_key",
-            "reserved_fields_json",
-            "new_generation",
-            "physical_id",
-            "receipt_id",
-            "scope_digest",
-            "expected_schema_revision",
-            "expected_generation",
-            "expected_data_version",
-            "request_digest",
-            "plan_digest",
-            "impact_digest",
-            "expires_at"
-        )) {
-            envelope.set(field, saved.path(field));
-        }
+    static String digest(NativeSchemaMigrationReview saved) {
+        var envelope = JSON.objectNode().put(
+            "profile",
+            NativeSchemaMigrationLimits.REVIEW_DIGEST_PROFILE
+        );
+        envelope.put("id", saved.id().toString());
+        envelope.put("account_id", saved.accountId().toString());
+        envelope.put("actor_id", saved.actorId().toString());
+        envelope.put("dataset_id", saved.datasetId().toString());
+        envelope.put("reservation_key", saved.reservationKey());
+        envelope.put("reserved_fields_json", saved.reservedFieldsJson());
+        envelope.put("new_generation", saved.newGeneration().toString());
+        envelope.put("physical_id", saved.physicalId().toString());
+        envelope.put("receipt_id", saved.receiptId().toString());
+        envelope.put("scope_digest", saved.scopeDigest());
+        envelope.put("expected_generation", saved.expectedGeneration().toString());
+        envelope.put("request_digest", saved.requestDigest());
+        envelope.put("plan_digest", saved.planDigest());
+        envelope.put("impact_digest", saved.impactDigest());
+        envelope.put("expected_schema_revision", saved.expectedSchemaRevision());
+        envelope.put("expected_data_version", saved.expectedDataVersion());
+        envelope.put("expires_at", saved.expiresAt().toString());
         return VclCanonical.sha256(VclCanonical.encode(envelope));
     }
 
-    static void verify(JsonNode saved) {
+    static void verify(NativeSchemaMigrationReview saved) {
         require(
-            VclCanonical.sha256(saved.path("canonical_request").asText()).equals(
-                saved.path("request_digest").asText()
-            ) &&
-                VclCanonical.sha256(saved.path("canonical_plan").asText()).equals(
-                    saved.path("plan_digest").asText()
-                ) &&
-                VclCanonical.sha256(saved.path("impact_json").asText()).equals(
-                    saved.path("impact_digest").asText()
-                ) &&
-                digest(saved).equals(saved.path("review_digest").asText()),
+            saved.canonicalRequest() != null &&
+                saved.canonicalPlan() != null &&
+                saved.impactJson() != null &&
+                VclCanonical.sha256(saved.canonicalRequest()).equals(saved.requestDigest()) &&
+                VclCanonical.sha256(saved.canonicalPlan()).equals(saved.planDigest()) &&
+                VclCanonical.sha256(saved.impactJson()).equals(saved.impactDigest()) &&
+                digest(saved).equals(saved.reviewDigest()),
             "MIGRATION_INTEGRITY"
         );
     }
 
-    static void usable(JsonNode saved, String scope, Instant now) {
-        require(now.isBefore(Instant.parse(saved.path("expires_at").asText())), "REVIEW_EXPIRED");
-        require(scope.equals(saved.path("scope_digest").asText()), "ACCESS_SCOPE_CHANGED");
+    static void usable(NativeSchemaMigrationReview saved, String scope, Instant now) {
+        require(now.isBefore(saved.expiresAt()), "REVIEW_EXPIRED");
+        require(scope.equals(saved.scopeDigest()), "ACCESS_SCOPE_CHANGED");
     }
 
     static NativeDataset head(
         Connection connection,
         UUID account,
         UUID dataset,
-        JsonNode saved
+        NativeSchemaMigrationReview saved
     ) throws SQLException {
         var current = NativeRowTransactions.head(
             connection,
             account,
             dataset,
-            saved.path("expected_schema_revision").longValue()
+            saved.expectedSchemaRevision()
         );
         require(
-            current.generation().toString().equals(saved.path("expected_generation").asText()) &&
-                current.dataVersion() == saved.path("expected_data_version").longValue(),
+            current.generation().equals(saved.expectedGeneration()) &&
+                current.dataVersion() == saved.expectedDataVersion(),
             "VALIDATION_STALE"
         );
         return current;
@@ -558,6 +551,16 @@ final class NativeSchemaMigrationReviews {
                 return false;
             }
         };
+    }
+
+    static NativeSchemaDataMode mode(JsonNode request) {
+        var value = request.path("dataMode");
+        require(value.isTextual(), "REQUEST_FIELDS_INVALID");
+        try {
+            return NativeSchemaDataMode.valueOf(value.textValue());
+        } catch (IllegalArgumentException invalid) {
+            throw new VclException("REQUEST_FIELDS_INVALID", "");
+        }
     }
 
     private static void require(boolean condition, String code) {

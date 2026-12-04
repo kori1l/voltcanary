@@ -1,13 +1,13 @@
 package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.domain.Alert;
-import com.voltcanary.alert.domain.AlertSeverity;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.dto.AlertListFilters;
 import com.voltcanary.alert.dto.AlertPageResponse;
 import com.voltcanary.alert.dto.AlertResponse;
 import com.voltcanary.alert.dto.AlertSummaryResponse;
 import com.voltcanary.alert.repository.AlertRepository;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;

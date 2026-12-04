@@ -42,7 +42,7 @@ public class CorrelationIdGlobalFilter implements GlobalFilter, Ordered {
 
     @Override
     public int getOrder() {
-        return Ordered.HIGHEST_PRECEDENCE;
+        return GatewayFilterOrder.CORRELATION;
     }
 
     private String getOrCreateCorrelationId(ServerWebExchange exchange) {

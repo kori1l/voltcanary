@@ -1,7 +1,10 @@
 package com.voltcanary.dashboard.adapter;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.events.identity.UserStatus;
 import com.voltcanary.common.security.JwtAccessTokenClaims;
 import com.voltcanary.common.security.JwtAccessTokenService;
 import com.voltcanary.dashboard.config.DashboardHttpProperties;
@@ -15,10 +18,19 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 @Component
 public class HttpDashboardOwnership implements DashboardOwnership {
+
+    private static final String BEARER_PREFIX = "Bearer ";
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record IdentitySnapshot(UUID id, UserStatus status) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record AccountSnapshot(UUID id, UUID userId, AccountStatus status) {}
 
     private final DashboardHttpProperties properties;
     private final JwtAccessTokenService jwt;
@@ -56,10 +68,12 @@ public class HttpDashboardOwnership implements DashboardOwnership {
     @Override
     public DashboardActor resolveReadOnly(String authorization) {
         UUID userId = authenticatedId(authorization);
-        JsonNode identity = read(properties.identityBaseUrl(), "/auth/me", authorization, false);
+        IdentitySnapshot identity = decode(
+            read(properties.identityBaseUrl(), "/auth/me", authorization, false),
+            IdentitySnapshot.class
+        );
         if (
-            !userId.toString().equals(identity.path("id").asText()) ||
-            !"ACTIVE".equals(identity.path("status").asText())
+            !userId.equals(identity.id()) || identity.status() != UserStatus.ACTIVE
         ) throw new DashboardFailure("ACTOR_INACTIVE", "Active user is required");
         if (evidenceReads == null) throw unavailable();
         return evidenceReads.activeActor(authorization, userId);
@@ -68,27 +82,23 @@ public class HttpDashboardOwnership implements DashboardOwnership {
     @Override
     public DashboardActor resolve(String authorization) {
         UUID userId = authenticatedId(authorization);
-        JsonNode identity = read(properties.identityBaseUrl(), "/auth/me", authorization, false);
-        if (
-            !userId.toString().equals(identity.path("id").asText()) ||
-            !"ACTIVE".equals(identity.path("status").asText())
-        ) {
+        IdentitySnapshot identity = decode(
+            read(properties.identityBaseUrl(), "/auth/me", authorization, false),
+            IdentitySnapshot.class
+        );
+        if (!userId.equals(identity.id()) || identity.status() != UserStatus.ACTIVE) {
             throw new DashboardFailure("ACTOR_INACTIVE", "Active user is required");
         }
-        JsonNode account = read(
-            properties.deviceBaseUrl(),
-            "/accounts/current",
-            authorization,
-            false
+        AccountSnapshot account = decode(
+            read(properties.deviceBaseUrl(), "/accounts/current", authorization, false),
+            AccountSnapshot.class
         );
-        if (
-            !userId.toString().equals(account.path("userId").asText()) ||
-            !"ACTIVE".equals(account.path("status").asText())
-        ) {
+        if (!userId.equals(account.userId()) || account.status() != AccountStatus.ACTIVE) {
             throw new DashboardFailure("ACTOR_INACTIVE", "Active device account is required");
         }
         try {
-            return new DashboardActor(userId, UUID.fromString(account.path("id").asText()));
+            if (account.id() == null) throw unavailable();
+            return new DashboardActor(userId, account.id());
         } catch (IllegalArgumentException exception) {
             throw unavailable();
         }
@@ -110,11 +120,13 @@ public class HttpDashboardOwnership implements DashboardOwnership {
     }
 
     private UUID authenticatedId(String authorization) {
-        if (authorization == null || !authorization.startsWith("Bearer ")) {
+        if (authorization == null || !authorization.startsWith(BEARER_PREFIX)) {
             throw new DashboardFailure("UNAUTHENTICATED", "Authentication is required");
         }
         try {
-            JwtAccessTokenClaims claims = jwt.validate(authorization.substring(7));
+            JwtAccessTokenClaims claims = jwt.validate(
+                authorization.substring(BEARER_PREFIX.length())
+            );
             return UUID.fromString(claims.subject());
         } catch (IllegalArgumentException exception) {
             throw new DashboardFailure("UNAUTHENTICATED", "Invalid access token");
@@ -132,16 +144,20 @@ public class HttpDashboardOwnership implements DashboardOwnership {
                 request,
                 HttpResponse.BodyHandlers.ofString()
             );
-            if (response.statusCode() == 401) {
+            if (response.statusCode() == HttpStatus.UNAUTHORIZED.value()) {
                 throw new DashboardFailure("UNAUTHENTICATED", "Authentication is required");
             }
-            if (resource && (response.statusCode() == 403 || response.statusCode() == 404)) {
+            if (
+                resource &&
+                (response.statusCode() == HttpStatus.FORBIDDEN.value() ||
+                    response.statusCode() == HttpStatus.NOT_FOUND.value())
+            ) {
                 return null;
             }
-            if (response.statusCode() == 403) {
+            if (response.statusCode() == HttpStatus.FORBIDDEN.value()) {
                 throw new DashboardFailure("ACTOR_INACTIVE", "Active ownership is required");
             }
-            if (response.statusCode() != 200) {
+            if (response.statusCode() != HttpStatus.OK.value()) {
                 throw unavailable();
             }
             JsonNode result = mapper.readTree(response.body());
@@ -153,6 +169,17 @@ public class HttpDashboardOwnership implements DashboardOwnership {
             Thread.currentThread().interrupt();
             throw unavailable();
         } catch (IOException exception) {
+            throw unavailable();
+        }
+    }
+
+    private <T> T decode(JsonNode value, Class<T> type) {
+        try {
+            return mapper.treeToValue(value, type);
+        } catch (
+            com.fasterxml.jackson.core.JsonProcessingException
+            | IllegalArgumentException invalid
+        ) {
             throw unavailable();
         }
     }

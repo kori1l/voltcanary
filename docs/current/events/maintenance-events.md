@@ -92,3 +92,10 @@ suppressAlerts = any(overlappingWindow.suppressAlerts)
 excludeFromAnalytics = any(overlappingWindow.excludeFromAnalytics)
 excludeFromMl = any(overlappingWindow.excludeFromMl)
 ```
+
+The event's `eventType` uses the shared `MaintenanceWindowEventType` enum with
+exactly the four names above, including the existing natural-finish and
+finish-now publication of `MAINTENANCE_WINDOW_FINISHED`. Unknown textual names
+and ordinal/coerced values fail enum decoding. The separate audit action
+`MAINTENANCE_WINDOW_FINISHED_NOW` is not an event-type value. Serialized event
+names, topic, key, version and metadata are unchanged.

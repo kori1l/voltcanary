@@ -7,6 +7,7 @@ import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.alert.config.AlertAuthorizationProperties;
 import com.voltcanary.alert.config.AlertInternalProperties;
 import com.voltcanary.alert.service.AlertAccessService;
+import com.voltcanary.common.security.UserRole;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -51,7 +52,7 @@ class AlertAccessServiceTest {
         );
 
         assertThat(
-            accessService.canReadDevice(deviceId, userId.toString(), "USER", "corr-1")
+            accessService.canReadDevice(deviceId, userId.toString(), UserRole.USER, "corr-1")
         ).isTrue();
     }
 
@@ -91,7 +92,7 @@ class AlertAccessServiceTest {
         AlertAccessService accessService = accessService("http://localhost:1");
 
         assertThatThrownBy(() ->
-            accessService.requireReadAccess(UUID.randomUUID(), null, "USER", "corr-1")
+            accessService.requireReadAccess(UUID.randomUUID(), null, UserRole.USER, "corr-1")
         )
             .isInstanceOf(ResponseStatusException.class)
             .hasMessageContaining("401 UNAUTHORIZED");

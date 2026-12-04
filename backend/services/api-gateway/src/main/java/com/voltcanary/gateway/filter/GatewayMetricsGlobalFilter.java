@@ -38,7 +38,7 @@ public class GatewayMetricsGlobalFilter implements GlobalFilter, Ordered {
 
     @Override
     public int getOrder() {
-        return Ordered.LOWEST_PRECEDENCE - 1;
+        return GatewayFilterOrder.METRICS;
     }
 
     private String routeId(ServerWebExchange exchange) {

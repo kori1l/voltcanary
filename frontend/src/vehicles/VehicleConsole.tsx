@@ -13,13 +13,14 @@ import {
   defaultMonitoring,
   movementState,
   type MonitoringSettings,
-  type MovementState,
+  MovementState,
 } from "./monitoringModel";
 import type { LatestPosition, PositionEvidence } from "./positionApi";
 import { FleetMap } from "./FleetMap";
 import { VehicleHistory } from "./VehicleHistory";
 import { VehicleZones } from "./VehicleZones";
 import "./vehicle.css";
+
 interface FleetDevice {
   device: Device;
   sources: DataSource[];
@@ -332,7 +333,14 @@ export function VehicleConsole() {
                 value={filter}
                 onChange={(event) => setFilter(event.target.value as MovementState | "ALL")}
               >
-                {["ALL", "MOVING", "PARKED", "STALE", "NO_DATA", "UNKNOWN"].map((state) => (
+                {[
+                  "ALL",
+                  MovementState.MOVING,
+                  MovementState.PARKED,
+                  MovementState.STALE,
+                  MovementState.NO_DATA,
+                  MovementState.UNKNOWN,
+                ].map((state) => (
                   <option key={state}>{state}</option>
                 ))}
               </select>

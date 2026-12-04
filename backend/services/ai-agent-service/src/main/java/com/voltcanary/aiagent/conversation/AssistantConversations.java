@@ -2,11 +2,14 @@ package com.voltcanary.aiagent.conversation;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.voltcanary.aiagent.domain.DashboardTaskState;
 import com.voltcanary.aiagent.dto.DashboardTurnMetadata;
 import com.voltcanary.aiagent.dto.PlanRequest;
 import com.voltcanary.aiagent.dto.PlanResponse;
+import com.voltcanary.aiagent.dto.PlanResponseExecutionStatus;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.PlanningFailure;
+import com.voltcanary.aiagent.model.PlanningStatus;
 import com.voltcanary.aiagent.port.AssistantTraces;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
@@ -51,7 +54,7 @@ public class AssistantConversations {
         store.reconcile(scope, id);
         var conversation = store.get(scope, id);
         PlanResponse plan = null;
-        String resource = "NONE";
+        ConversationResourceStatus resource = ConversationResourceStatus.NONE;
         if (conversation.lastPlanId() != null) {
             try {
                 plan = ConversationRedaction.value(
@@ -59,9 +62,12 @@ public class AssistantConversations {
                     PlanResponse.class,
                     mapper
                 );
-                resource = "EXPIRED".equals(plan.executionStatus()) ? "EXPIRED" : "AVAILABLE";
+                resource =
+                    plan.executionStatus() == PlanResponseExecutionStatus.EXPIRED
+                        ? ConversationResourceStatus.EXPIRED
+                        : ConversationResourceStatus.AVAILABLE;
             } catch (ResponseStatusException unavailable) {
-                resource = "UNAVAILABLE";
+                resource = ConversationResourceStatus.UNAVAILABLE;
             }
         }
         return new ConversationContracts.Detail(
@@ -135,7 +141,7 @@ public class AssistantConversations {
                     null,
                     null,
                     resolved.question(),
-                    "COMPLETED"
+                    ConversationCompletion.COMPLETED
                 );
                 turn.success(java.util.Map.of("planningStatus", "NEEDS_INPUT"));
                 return detail(user, id, authorization);
@@ -159,9 +165,10 @@ public class AssistantConversations {
                           authorization
                       );
             boolean failed =
-                (response.task() != null && "FAILED".equals(response.task().status())) ||
+                (response.task() != null &&
+                    response.task().status() == DashboardTaskState.Status.FAILED) ||
                 PlanningFailure.fromNotes(response.safetyNotes()).isPresent() ||
-                "FAILED".equals(response.planningStatus());
+                response.planningStatus() == PlanningStatus.FAILED;
             store.finish(
                 scope,
                 id,
@@ -169,7 +176,7 @@ public class AssistantConversations {
                 response.planId(),
                 response.task() == null ? null : response.task().taskId(),
                 response.explanation(),
-                failed ? "FAILED" : "COMPLETED"
+                failed ? ConversationCompletion.FAILED : ConversationCompletion.COMPLETED
             );
             if (failed) turn.failure(
                 "PREPARATION_FAILED",
@@ -189,15 +196,29 @@ public class AssistantConversations {
                 failure instanceof ResponseStatusException response
                     ? "HTTP_" + response.getStatusCode().value()
                     : "PLANNING_FAILED";
+            var httpStatus =
+                failure instanceof ResponseStatusException response
+                    ? response.getStatusCode()
+                    : null;
             String explanation =
-                "HTTP_404".equals(category) || "HTTP_403".equals(category)
+                httpStatus != null &&
+                (httpStatus.isSameCodeAs(HttpStatus.NOT_FOUND) ||
+                    httpStatus.isSameCodeAs(HttpStatus.FORBIDDEN))
                     ? AssistantMessages.THE_SELECTED_DEVICE_OR_ANOTHER_RESOURCE_IS_UNAVAILABLE_SELECT.text()
-                    : "HTTP_503".equals(category)
+                    : httpStatus != null && httpStatus.isSameCodeAs(HttpStatus.SERVICE_UNAVAILABLE)
                       ? AssistantMessages.THE_DATA_SERVICE_IS_TEMPORARILY_UNAVAILABLE_YOUR_REQUEST_HAS.text()
                       : AssistantMessages.UNABLE_TO_PREPARE_A_RESPONSE.text() +
                         category +
                         AssistantMessages.YOU_CAN_SEND_A_NEW_MESSAGE.text();
-            store.finish(scope, id, safe.requestId(), null, null, explanation, "FAILED");
+            store.finish(
+                scope,
+                id,
+                safe.requestId(),
+                null,
+                null,
+                explanation,
+                ConversationCompletion.FAILED
+            );
         }
         return detail(user, id, authorization);
     }

@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.domain.SourceMappingReceipt;
 import com.voltcanary.device.configurable.port.SourceMappingReceipts;
 import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
@@ -81,9 +82,10 @@ public class JdbcSourceMappingReceipts implements SourceMappingReceipts {
         if (
             jdbc
                 .queryForList(
-                    "SELECT id FROM accounts WHERE user_id=? AND status='ACTIVE' FOR UPDATE",
+                    "SELECT id FROM accounts WHERE user_id=? AND status=? FOR UPDATE",
                     UUID.class,
-                    actor
+                    actor,
+                    AccountStatus.ACTIVE.name()
                 )
                 .isEmpty()
         ) {

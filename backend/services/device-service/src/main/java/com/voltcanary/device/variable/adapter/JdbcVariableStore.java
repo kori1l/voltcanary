@@ -3,9 +3,13 @@ package com.voltcanary.device.variable.adapter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.VariableContract;
+import com.voltcanary.common.events.telemetry.VariableOrigin;
+import com.voltcanary.common.events.telemetry.VariableUnit;
 import com.voltcanary.device.exception.NotFoundException;
 import com.voltcanary.device.variable.domain.VariableDefinition;
+import com.voltcanary.device.variable.domain.VariablePolicy;
 import com.voltcanary.device.variable.domain.VariableRevision;
+import com.voltcanary.device.variable.domain.VariableRevisionState;
 import com.voltcanary.device.variable.port.VariableStore;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -62,15 +66,16 @@ public class JdbcVariableStore implements VariableStore {
             insert into device_variables
             (id,account_id,device_type,variable_key,label,origin,unit,version,archived,
              created_by,updated_by,created_at,updated_at)
-            values(?,?,?,?,?,?,?,1,false,?,?,?,?)
+            values(?,?,?,?,?,?,?,?,false,?,?,?,?)
             """,
             definition.id(),
             definition.accountId(),
             definition.deviceType(),
             definition.key(),
             definition.label(),
-            definition.origin(),
-            definition.unit(),
+            definition.origin().name(),
+            definition.unit().symbol(),
+            VariablePolicy.INITIAL_DEFINITION_VERSION,
             actor,
             actor,
             now,
@@ -97,7 +102,7 @@ public class JdbcVariableStore implements VariableStore {
             id,
             expectedVersion
         );
-        if (changed != 1) throw new ResponseStatusException(
+        if (changed != VariablePolicy.MATCHED_ROW_COUNT) throw new ResponseStatusException(
             HttpStatus.CONFLICT,
             "Variable changed; reload"
         );
@@ -111,7 +116,7 @@ public class JdbcVariableStore implements VariableStore {
             """,
             id,
             revision.revision(),
-            revision.state(),
+            revision.state().name(),
             json(revision.contract()),
             revision.digest(),
             actor,
@@ -142,13 +147,15 @@ public class JdbcVariableStore implements VariableStore {
 
     public void publish(UUID id, int revision, UUID actor) {
         int changed = jdbc.update(
-            "update device_variable_revisions set state='PUBLISHED',published_by=?,published_at=? where variable_id=? and revision=? and state='DRAFT'",
+            "update device_variable_revisions set state=?,published_by=?,published_at=? where variable_id=? and revision=? and state=?",
+            VariableRevisionState.PUBLISHED.name(),
             actor,
             Timestamp.from(Instant.now()),
             id,
-            revision
+            revision,
+            VariableRevisionState.DRAFT.name()
         );
-        if (changed != 1) throw new ResponseStatusException(
+        if (changed != VariablePolicy.MATCHED_ROW_COUNT) throw new ResponseStatusException(
             HttpStatus.CONFLICT,
             "Revision already published"
         );
@@ -165,8 +172,8 @@ public class JdbcVariableStore implements VariableStore {
             row.getString("device_type"),
             row.getString("variable_key"),
             row.getString("label"),
-            row.getString("origin"),
-            row.getString("unit"),
+            VariableOrigin.valueOf(row.getString("origin")),
+            VariableUnit.fromWire(row.getString("unit")),
             row.getInt("version"),
             row.getBoolean("archived"),
             row.getObject("default_revision", Integer.class)
@@ -177,7 +184,7 @@ public class JdbcVariableStore implements VariableStore {
         try {
             return new VariableRevision(
                 row.getInt("revision"),
-                row.getString("state"),
+                VariableRevisionState.valueOf(row.getString("state")),
                 row.getString("digest"),
                 mapper.readValue(row.getString("contract_json"), VariableContract.class)
             );

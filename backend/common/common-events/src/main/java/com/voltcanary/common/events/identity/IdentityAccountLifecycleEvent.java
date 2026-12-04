@@ -8,7 +8,7 @@ public record IdentityAccountLifecycleEvent(
     String eventVersion,
     UUID userId,
     String email,
-    String status,
+    AccountStatus status,
     Instant occurredAt,
     String correlationId,
     String producer,
@@ -19,7 +19,7 @@ public record IdentityAccountLifecycleEvent(
         String eventVersion,
         UUID userId,
         String email,
-        String status,
+        AccountStatus status,
         Instant occurredAt
     ) {
         this(eventId, eventVersion, userId, email, status, occurredAt, null, null, userId);

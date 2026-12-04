@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclGraphOutputKind;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
@@ -63,7 +65,7 @@ public final class VclIntervalUnionPlan {
             .filter(
                 input ->
                     input.id().equals(node.inputs().get("events")) &&
-                    "EVENT".equals(input.outputKind())
+                    input.outputKind() == VclGraphOutputKind.EVENT
             )
             .findFirst()
             .orElseThrow(() -> new VclException("INTERVAL_INPUT_REQUIRED", ""));
@@ -106,7 +108,7 @@ public final class VclIntervalUnionPlan {
             .filter(
                 candidate ->
                     candidate.id().equals(nodeId) &&
-                    "interval_union_window".equals(candidate.method())
+                    candidate.method() == VclGraphMethod.INTERVAL_UNION_WINDOW
             )
             .findFirst()
             .orElseThrow(() -> new VclException("INTERVAL_OPERATOR_REQUIRED", ""));

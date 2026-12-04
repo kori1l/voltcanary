@@ -3,6 +3,9 @@ package com.voltcanary.device.variable.application;
 import com.voltcanary.device.domain.DataSourceType;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
+import com.voltcanary.device.variable.domain.VariableDefaultStatus;
+import com.voltcanary.device.variable.domain.VariablePolicy;
+import com.voltcanary.device.variable.domain.VariableRevisionState;
 import com.voltcanary.device.variable.port.VariableDefaultStore;
 import com.voltcanary.device.variable.port.VariableStore;
 import java.util.List;
@@ -21,11 +24,11 @@ public class VariableDefaults {
     public record Edit(
         int expectedVersion,
         int revision,
-        String sourceType,
+        DataSourceType sourceType,
         Map<String, String> inputPaths
     ) {}
 
-    public record Outcome(UUID deviceId, String status, String diagnostic) {}
+    public record Outcome(UUID deviceId, VariableDefaultStatus status, String diagnostic) {}
 
     private final VariableStore variables;
     private final AccountService accounts;
@@ -40,10 +43,10 @@ public class VariableDefaults {
         if (definition.archived() || definition.version() != edit.expectedVersion()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Variable changed or archived");
         }
-        DataSourceType.valueOf(edit.sourceType());
+        java.util.Objects.requireNonNull(edit.sourceType(), "Source type is required");
         var revision = variables.revision(variable, edit.revision());
         if (
-            !"PUBLISHED".equals(revision.state()) ||
+            revision.state() != VariableRevisionState.PUBLISHED ||
             edit.inputPaths() == null ||
             !revision.contract().inputs().keySet().equals(edit.inputPaths().keySet())
         ) {
@@ -63,7 +66,7 @@ public class VariableDefaults {
         var configured = defaults.find(variable);
         if (configured.isEmpty() || definition.defaultRevision() == null) return List.of();
         var binding = configured.orElseThrow();
-        String role = binding.sourceType();
+        DataSourceType sourceType = binding.sourceType();
         Map<String, String> paths = binding.inputPaths();
         List<UUID> devices = defaults.pendingDevices(
             account,
@@ -74,10 +77,23 @@ public class VariableDefaults {
         var outcomes = devices
             .stream()
             .map(device ->
-                inherit(user, account, device, variable, definition.defaultRevision(), role, paths)
+                inherit(
+                    user,
+                    account,
+                    device,
+                    variable,
+                    definition.defaultRevision(),
+                    sourceType,
+                    paths
+                )
             )
             .toList();
-        defaults.advanceCursor(variable, devices.isEmpty() ? "" : devices.getLast().toString());
+        defaults.advanceCursor(
+            variable,
+            devices.isEmpty()
+                ? VariablePolicy.BEFORE_FIRST_DEVICE_CURSOR
+                : devices.getLast().toString()
+        );
         return outcomes;
     }
 
@@ -87,13 +103,13 @@ public class VariableDefaults {
         UUID device,
         UUID variable,
         int revision,
-        String role,
+        DataSourceType sourceType,
         Map<String, String> paths
     ) {
-        List<UUID> candidates = defaults.activeSources(device, role);
-        if (candidates.size() != 1) return new Outcome(
+        List<UUID> candidates = defaults.activeSources(device, sourceType);
+        if (candidates.size() != VariablePolicy.UNAMBIGUOUS_SOURCE_COUNT) return new Outcome(
             device,
-            "UNBOUND",
+            VariableDefaultStatus.UNBOUND,
             "Select exactly one source of the configured role"
         );
         // Validate before mutation; a policy mismatch is a visible unbound outcome.
@@ -102,12 +118,18 @@ public class VariableDefaults {
                 actor,
                 device,
                 candidates.getFirst(),
-                new VariableBindings.Edit(variable, revision, 0, paths, true)
+                new VariableBindings.Edit(
+                    variable,
+                    revision,
+                    VariablePolicy.UNBOUND_BINDING_VERSION,
+                    paths,
+                    true
+                )
             );
-            return new Outcome(device, "PROPAGATING", null);
+            return new Outcome(device, VariableDefaultStatus.PROPAGATING, null);
         } catch (IllegalArgumentException | ResponseStatusException failure) {
             // apply validates before writing; unexpected persistence failures are not swallowed.
-            return new Outcome(device, "UNBOUND", failure.getMessage());
+            return new Outcome(device, VariableDefaultStatus.UNBOUND, failure.getMessage());
         }
     }
 }

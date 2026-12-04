@@ -5,6 +5,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
 import java.util.Map;
@@ -109,7 +110,7 @@ class DeviceSetupExecutorTest {
         var result = new ActionExecutionBoundary().run(action, new java.util.HashMap<>(), () ->
             executor.execute(action, "Bearer owner", "stable-key")
         );
-        assertThat(result.status()).isEqualTo("UNKNOWN");
+        assertThat(result.status()).isEqualTo(ActionExecutionStatus.UNKNOWN);
         server.verify();
     }
 }

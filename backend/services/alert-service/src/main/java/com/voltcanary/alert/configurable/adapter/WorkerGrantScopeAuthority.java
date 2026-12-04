@@ -6,6 +6,8 @@ import com.voltcanary.alert.config.AlertAuthorizationProperties;
 import com.voltcanary.alert.config.VclWorkerIdentityProperties;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclDatasetDescriptions;
 import com.voltcanary.vcl.VclException;
@@ -21,6 +23,10 @@ import org.springframework.web.client.RestClient;
 public final class WorkerGrantScopeAuthority
     implements com.voltcanary.alert.configurable.port.WorkerGrantAuthority
 {
+
+    private static final java.time.Duration OWNER_REQUEST_TIMEOUT = java.time.Duration.ofSeconds(
+        20
+    );
 
     private final ConfigurableOwnerReads reads;
     private final VclWorkerAssertion signer;
@@ -40,7 +46,7 @@ public final class WorkerGrantScopeAuthority
 
     public JsonNode validate(VclWorkerAssertion.Scope worker, AutomationGrantScope scope) {
         if (signer == null) throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
-        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();
         var pins = JsonNodeFactory.instance.arrayNode();
         String ownerScope = null;
         try {
@@ -50,7 +56,13 @@ public final class WorkerGrantScopeAuthority
                     target.id() +
                     "/capture?schemaRevision=" +
                     target.schemaRevision();
-                var assertion = sign(worker, target.id(), "SOURCE_CAPTURE", "GET", path);
+                var assertion = sign(
+                    worker,
+                    target.id(),
+                    VclWorkerOperation.SOURCE_CAPTURE,
+                    VclWorkerRequestMethod.GET,
+                    path
+                );
                 var value = VclSourceCaptureDescription.parse(
                     reads.workerSourceCapture(
                         assertion,
@@ -103,7 +115,13 @@ public final class WorkerGrantScopeAuthority
                     target.id() +
                     "?schemaRevision=" +
                     target.schemaRevision();
-                var assertion = sign(worker, target.id(), "DATASET_DESCRIPTION", "GET", path);
+                var assertion = sign(
+                    worker,
+                    target.id(),
+                    VclWorkerOperation.DATASET_DESCRIPTION,
+                    VclWorkerRequestMethod.GET,
+                    path
+                );
                 var value = VclDatasetDescriptions.parse(
                     reads.workerDatasetDescription(
                         assertion,
@@ -143,7 +161,7 @@ public final class WorkerGrantScopeAuthority
             }
             return pins;
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         } catch (VclException failure) {
             throw failure;
         } catch (IllegalArgumentException | ClassCastException failure) {
@@ -154,8 +172,8 @@ public final class WorkerGrantScopeAuthority
     private String sign(
         VclWorkerAssertion.Scope worker,
         UUID target,
-        String operation,
-        String method,
+        VclWorkerOperation operation,
+        VclWorkerRequestMethod method,
         String path
     ) {
         return signer.sign(
@@ -169,7 +187,7 @@ public final class WorkerGrantScopeAuthority
                 operation,
                 VclWorkerAssertion.requestDigest(method, path, new byte[0])
             ),
-            20
+            VclWorkerAssertion.DEFAULT_LIFETIME_SECONDS
         );
     }
 
@@ -177,7 +195,7 @@ public final class WorkerGrantScopeAuthority
         if (signer == null) throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
         UUID binding = proposal.binding();
         long revision = proposal.schemaRevision();
-        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();
         try {
             var path =
                 "/internal/vcl/source-bindings/" + binding + "/capture?schemaRevision=" + revision;
@@ -208,10 +226,10 @@ public final class WorkerGrantScopeAuthority
                     worker.epoch(),
                     worker.grant(),
                     binding,
-                    "SOURCE_COVERAGE",
-                    VclWorkerAssertion.requestDigest("POST", proofPath, body)
+                    VclWorkerOperation.SOURCE_COVERAGE,
+                    VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.POST, proofPath, body)
                 ),
-                20
+                VclWorkerAssertion.DEFAULT_LIFETIME_SECONDS
             );
             var proof = com.voltcanary.vcl.VclSourceCoverage.parse(
                 reads.workerSourceCoverage(proofAssertion, binding, proofId, body, deadline)
@@ -260,7 +278,7 @@ public final class WorkerGrantScopeAuthority
             }
             return pin.deviceId();
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
     }
 
@@ -273,7 +291,13 @@ public final class WorkerGrantScopeAuthority
     ) {
         return VclSourceCaptureDescription.parse(
             reads.workerSourceCapture(
-                sign(worker, binding, "SOURCE_CAPTURE", "GET", path),
+                sign(
+                    worker,
+                    binding,
+                    VclWorkerOperation.SOURCE_CAPTURE,
+                    VclWorkerRequestMethod.GET,
+                    path
+                ),
                 binding,
                 revision,
                 deadline

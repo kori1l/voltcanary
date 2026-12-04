@@ -2,9 +2,12 @@ package com.voltcanary.device;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.dto.AccountResponse;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.dto.MaintenanceOperationResponse;
+import com.voltcanary.device.security.DeviceActorRole;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,63 +80,106 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
     @Test
     void sourceOwnerAdmissionRefreshesAnAccountReadBeforeConcurrentDisable() throws Exception {
         var user = new com.voltcanary.device.security.AuthenticatedUser(
-            UUID.randomUUID(), "owner-lock-race@example.invalid", "USER"
+            UUID.randomUUID(),
+            "owner-lock-race@example.invalid",
+            DeviceActorRole.USER
         );
         accounts.currentAccount(user);
         var loaded = new java.util.concurrent.CountDownLatch(1);
         var proceed = new java.util.concurrent.CountDownLatch(1);
         try (var pool = java.util.concurrent.Executors.newSingleThreadExecutor()) {
-            var admission = pool.submit(() -> new org.springframework.transaction.support.TransactionTemplate(transactions).execute(status -> {
-                accounts.currentAccount(user);
-                loaded.countDown();
-                try {
-                    if (!proceed.await(30, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("Admission test timed out");
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException(interrupted);
-                }
-                return accounts.lockActiveAccount(user);
-            }));
+            var admission = pool.submit(() ->
+                new org.springframework.transaction.support.TransactionTemplate(
+                    transactions
+                ).execute(status -> {
+                    accounts.currentAccount(user);
+                    loaded.countDown();
+                    try {
+                        if (
+                            !proceed.await(30, java.util.concurrent.TimeUnit.SECONDS)
+                        ) throw new IllegalStateException("Admission test timed out");
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
+                    }
+                    return accounts.lockActiveAccount(user);
+                })
+            );
             try {
                 assertThat(loaded.await(30, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-                accounts.syncUser(user.id(), user.email(), com.voltcanary.device.domain.AccountStatus.DISABLED);
+                accounts.syncUser(
+                    user.id(),
+                    user.email(),
+                    com.voltcanary.common.events.identity.AccountStatus.DISABLED
+                );
             } finally {
                 proceed.countDown();
             }
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> admission.get(30, java.util.concurrent.TimeUnit.SECONDS))
-                .hasCauseInstanceOf(com.voltcanary.device.exception.AccountInactiveException.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                admission.get(30, java.util.concurrent.TimeUnit.SECONDS)
+            ).hasCauseInstanceOf(com.voltcanary.device.exception.AccountInactiveException.class);
         }
     }
 
     @Test
     void ownerLifecyclePublishesNewSourceRevisionsAndColdRecoveryUsesSameAuthority() throws Exception {
         var user = new com.voltcanary.device.security.AuthenticatedUser(
-            UUID.randomUUID(), "source-lifecycle@example.invalid", "USER"
+            UUID.randomUUID(),
+            "source-lifecycle@example.invalid",
+            DeviceActorRole.USER
         );
         var headers = headersFor(user.id(), user.email());
-        var created = restTemplate.exchange("/devices", HttpMethod.POST,
+        var created = restTemplate.exchange(
+            "/devices",
+            HttpMethod.POST,
             new HttpEntity<>(java.util.Map.of("name", "Lifecycle", "type", "FRIDGE"), headers),
-            DeviceResponse.class);
+            DeviceResponse.class
+        );
         assertThat(created.getStatusCode().is2xxSuccessful()).isTrue();
         UUID device = created.getBody().id();
-        var source = sources.create(user, device, new com.voltcanary.device.dto.DataSourceRequest(
-            com.voltcanary.device.domain.DataSourceType.SMART_PLUG,
-            com.voltcanary.device.domain.DataSourceProtocol.REST, "lifecycle-" + UUID.randomUUID()
-        ));
+        var source = sources.create(
+            user,
+            device,
+            new com.voltcanary.device.dto.DataSourceRequest(
+                com.voltcanary.device.domain.DataSourceType.SMART_PLUG,
+                com.voltcanary.device.domain.DataSourceProtocol.REST,
+                "lifecycle-" + UUID.randomUUID()
+            )
+        );
         long version = assertRuntime(source.id(), "ACTIVE", 0);
 
-        accounts.syncUser(user.id(), user.email(), com.voltcanary.device.domain.AccountStatus.DISABLED);
+        accounts.syncUser(
+            user.id(),
+            user.email(),
+            com.voltcanary.common.events.identity.AccountStatus.DISABLED
+        );
         version = assertRuntime(source.id(), "DISABLED", version);
         int count = runtimeCount(source.id());
-        accounts.syncUser(user.id(), user.email(), com.voltcanary.device.domain.AccountStatus.DISABLED);
+        accounts.syncUser(
+            user.id(),
+            user.email(),
+            com.voltcanary.common.events.identity.AccountStatus.DISABLED
+        );
         assertThat(runtimeCount(source.id())).isEqualTo(count);
-        accounts.syncUser(user.id(), user.email(), com.voltcanary.device.domain.AccountStatus.ACTIVE);
+        accounts.syncUser(
+            user.id(),
+            user.email(),
+            com.voltcanary.common.events.identity.AccountStatus.ACTIVE
+        );
         version = assertRuntime(source.id(), "ACTIVE", version);
 
         devices.disable(user, device);
         version = assertRuntime(source.id(), "DISABLED", version);
-        accounts.syncUser(user.id(), user.email(), com.voltcanary.device.domain.AccountStatus.DISABLED);
-        accounts.syncUser(user.id(), user.email(), com.voltcanary.device.domain.AccountStatus.ACTIVE);
+        accounts.syncUser(
+            user.id(),
+            user.email(),
+            com.voltcanary.common.events.identity.AccountStatus.DISABLED
+        );
+        accounts.syncUser(
+            user.id(),
+            user.email(),
+            com.voltcanary.common.events.identity.AccountStatus.ACTIVE
+        );
         version = assertRuntime(source.id(), "DISABLED", version);
         devices.enable(user, device);
         version = assertRuntime(source.id(), "ACTIVE", version);
@@ -144,33 +190,62 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         devices.enable(user, device);
         version = assertRuntime(source.id(), "DISABLED", version);
 
-        accounts.syncUser(user.id(), user.email(), com.voltcanary.device.domain.AccountStatus.DELETED);
+        accounts.syncUser(
+            user.id(),
+            user.email(),
+            com.voltcanary.common.events.identity.AccountStatus.DELETED
+        );
         assertRuntime(source.id(), "REVOKED", version);
     }
 
     private int runtimeCount(UUID source) {
-        return jdbc.queryForObject("select count(*) from device_event_outbox where topic='source.runtime-config.v1' and message_key=?",
-            Integer.class, source.toString());
+        return jdbc.queryForObject(
+            "select count(*) from device_event_outbox where topic='source.runtime-config.v1' and message_key=?",
+            Integer.class,
+            source.toString()
+        );
     }
 
     @Test
     void reconciliationRepairsInactiveOwnersWithOldActivePublicationsWithoutRepeatedChurn() throws Exception {
         var user = new com.voltcanary.device.security.AuthenticatedUser(
-            UUID.randomUUID(), "legacy-runtime@example.invalid", "USER");
+            UUID.randomUUID(),
+            "legacy-runtime@example.invalid",
+            DeviceActorRole.USER
+        );
         var headers = headersFor(user.id(), user.email());
-        UUID device = restTemplate.exchange("/devices", HttpMethod.POST,
-            new HttpEntity<>(java.util.Map.of("name", "Legacy runtime", "type", "FRIDGE"), headers),
-            DeviceResponse.class).getBody().id();
-        var source = sources.create(user, device, new com.voltcanary.device.dto.DataSourceRequest(
-            com.voltcanary.device.domain.DataSourceType.SMART_PLUG,
-            com.voltcanary.device.domain.DataSourceProtocol.REST, "legacy-" + UUID.randomUUID()));
+        UUID device = restTemplate
+            .exchange(
+                "/devices",
+                HttpMethod.POST,
+                new HttpEntity<>(
+                    java.util.Map.of("name", "Legacy runtime", "type", "FRIDGE"),
+                    headers
+                ),
+                DeviceResponse.class
+            )
+            .getBody()
+            .id();
+        var source = sources.create(
+            user,
+            device,
+            new com.voltcanary.device.dto.DataSourceRequest(
+                com.voltcanary.device.domain.DataSourceType.SMART_PLUG,
+                com.voltcanary.device.domain.DataSourceProtocol.REST,
+                "legacy-" + UUID.randomUUID()
+            )
+        );
         long revision = assertRuntime(source.id(), "ACTIVE", 0);
         // Simulate owner rows written before lifecycle runtime publication was implemented.
         jdbc.update("UPDATE devices SET status='DISABLED' WHERE id=?", device);
         runtimeReconciliation.reconcile();
         revision = assertRuntime(source.id(), "DISABLED", revision);
         int count = runtimeCount(source.id());
-        accounts.syncUser(user.id(), user.email(), com.voltcanary.device.domain.AccountStatus.ACTIVE);
+        accounts.syncUser(
+            user.id(),
+            user.email(),
+            com.voltcanary.common.events.identity.AccountStatus.ACTIVE
+        );
         assertThat(runtimeCount(source.id())).isEqualTo(count);
         jdbc.update("UPDATE devices SET status='ACTIVE' WHERE id=?", device);
         // Restore the independently active source publication, then emulate an old account disable.
@@ -181,26 +256,41 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         runtimeReconciliation.reconcile();
         assertRuntime(source.id(), "DISABLED", revision);
         count = runtimeCount(source.id());
-        accounts.syncUser(user.id(), user.email(), com.voltcanary.device.domain.AccountStatus.DISABLED);
+        accounts.syncUser(
+            user.id(),
+            user.email(),
+            com.voltcanary.common.events.identity.AccountStatus.DISABLED
+        );
         assertThat(runtimeCount(source.id())).isEqualTo(count);
     }
 
     private long assertRuntime(UUID source, String status, long previousVersion) throws Exception {
         String payload = jdbc.queryForObject(
             "select payload_json from device_event_outbox where topic='source.runtime-config.v1' and message_key=? " +
-                "order by created_at desc limit 1", String.class, source.toString());
+                "order by created_at desc limit 1",
+            String.class,
+            source.toString()
+        );
         var event = new com.fasterxml.jackson.databind.ObjectMapper().readTree(payload);
         assertThat(event.path("status").asText()).isEqualTo(status);
         long revision = event.path("configVersion").asLong();
         assertThat(revision).isGreaterThan(previousVersion);
         var recovered = sources.findInternal(source);
-        assertThat(recovered.status()).isEqualTo(status);
+        assertThat(recovered.status()).isEqualTo(SourceStatus.valueOf(status));
         assertThat(recovered.configVersion()).isEqualTo(revision);
         var schema = jdbc.queryForObject(
             "select payload_json from device_event_outbox where topic='source.binding-schema.v1' and message_key like ? " +
-                "order by created_at desc limit 1", String.class, source + ":%");
-        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(schema).path("payload").path("sourceActive").asBoolean())
-            .isEqualTo("ACTIVE".equals(status));
+                "order by created_at desc limit 1",
+            String.class,
+            source + ":%"
+        );
+        assertThat(
+            new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(schema)
+                .path("payload")
+                .path("sourceActive")
+                .asBoolean()
+        ).isEqualTo("ACTIVE".equals(status));
         return revision;
     }
 
@@ -945,6 +1035,63 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         assertThat(all.getBody().accountId()).isEqualTo(account.id());
         assertThat(all.getBody().devices()).hasSize(250);
         assertThat(all.getBody().deviceTagsSupported()).isFalse();
+        UUID cadenceDeviceId = first;
+        var cadenceDevice = all
+            .getBody()
+            .devices()
+            .stream()
+            .filter(entry -> entry.id().equals(cadenceDeviceId))
+            .findFirst()
+            .orElseThrow();
+        assertThat(cadenceDevice.registrationStatus()).isEqualTo(
+            com.voltcanary.common.events.device.DeviceStatus.ACTIVE
+        );
+        assertThat(cadenceDevice.cadenceSeconds()).isEqualTo(10L);
+        assertThat(cadenceDevice.cadenceSource()).isEqualTo(
+            com.voltcanary.common.business.dashboard.DashboardCadenceSource.SOURCE_CONFIGURATION
+        );
+        assertThat(cadenceDevice.sourcePolicy()).isEqualTo(
+            com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy.PERIODIC
+        );
+        for (Object invalidMode : java.util.List.of(
+            0,
+            1,
+            true,
+            "0",
+            "UNKNOWN",
+            "all",
+            "RELATIVE"
+        )) {
+            var invalid = restTemplate.exchange(
+                "/internal/dashboard/scope",
+                HttpMethod.POST,
+                new HttpEntity<>(java.util.Map.of("mode", invalidMode), headers),
+                String.class
+            );
+            assertThat(invalid.getStatusCode())
+                .as("scope mode %s", invalidMode)
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+        var unbound = restTemplate.exchange(
+            "/internal/dashboard/scope",
+            HttpMethod.POST,
+            new HttpEntity<>(
+                java.util.Map.of("mode", "UNBOUND", "deviceIds", java.util.List.of(first)),
+                headers
+            ),
+            com.voltcanary.device.dto.DashboardScopeResponse.class
+        );
+        assertThat(unbound.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(unbound.getBody().evaluatedCount()).isZero();
+        assertThat(unbound.getBody().devices()).isEmpty();
+        assertThat(unbound.getBody().locations()).isEmpty();
+        var fixedWithoutIds = restTemplate.exchange(
+            "/internal/dashboard/scope",
+            HttpMethod.POST,
+            new HttpEntity<>(java.util.Map.of("mode", "FIXED"), headers),
+            String.class
+        );
+        assertThat(fixedWithoutIds.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         UUID selected = first;
         assertThat(
             all

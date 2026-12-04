@@ -101,7 +101,7 @@ export function useDeviceCreation({
   const [model, setModel] = useState("");
   const [metadataText, setMetadataText] = useState("{}");
   const [sourceId, setSourceId] = useState("");
-  const [sourceMode, setSourceMode] = useState<DeviceSourceMode>("API");
+  const [sourceMode, setSourceMode] = useState<DeviceSourceMode>(DeviceSourceMode.API);
   const [demoProfile, setDemoProfile] = useState("FRIDGE");
   const [demoPreset, setDemoPreset] = useState("NORMAL_OPERATION");
   const [startDemoImmediately, setStartDemoImmediately] = useState(false);
@@ -112,7 +112,9 @@ export function useDeviceCreation({
   const [setupError, setSetupError] = useState<string | null>(null);
   const [locationMode, setLocationMode] = useState("existing");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const presetResource = useDeviceSimulationPresets(isCreateOpen && sourceMode === "SIMULATOR");
+  const presetResource = useDeviceSimulationPresets(
+    isCreateOpen && sourceMode === DeviceSourceMode.SIMULATOR,
+  );
   const simulationPresets = (presetResource.data ?? []).filter((preset) =>
     preset.compatibleProfiles
       ? preset.compatibleProfiles.includes(demoProfile)
@@ -206,7 +208,7 @@ export function useDeviceCreation({
     setModel("");
     setMetadataText("{}");
     setSourceId("");
-    setSourceMode("API");
+    setSourceMode(DeviceSourceMode.API);
     setDemoProfile("FRIDGE");
     setDemoPreset("NORMAL_OPERATION");
     setStartDemoImmediately(false);
@@ -263,7 +265,7 @@ export function useDeviceCreation({
         });
       };
       if (
-        sourceMode === "SIMULATOR" &&
+        sourceMode === DeviceSourceMode.SIMULATOR &&
         !setupProgress.current.sourceToken &&
         !setupProgress.current.simulationConfig?.hasSourceToken
       ) {
@@ -307,11 +309,11 @@ export function useDeviceCreation({
         metadata,
       };
       const result =
-        sourceMode === "SIMULATOR"
+        sourceMode === DeviceSourceMode.SIMULATOR
           ? await createDemoDevice(
               deviceRequest,
               {
-                mode: "SIMULATOR",
+                mode: DeviceSourceMode.SIMULATOR,
                 externalId,
                 profile: demoProfile,
                 preset: demoPreset,

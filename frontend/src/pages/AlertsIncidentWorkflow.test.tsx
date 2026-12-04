@@ -37,7 +37,7 @@ const device = {
   type: "GENERIC_APPLIANCE",
   manufacturer: "VoltCanary",
   model: "verification",
-  status: "ONLINE",
+  status: "ACTIVE",
   metadata: { semanticDeviceType: "washer" },
 };
 

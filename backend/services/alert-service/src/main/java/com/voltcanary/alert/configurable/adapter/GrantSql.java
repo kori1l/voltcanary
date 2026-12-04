@@ -1,7 +1,9 @@
 package com.voltcanary.alert.configurable.adapter;
 
 import com.voltcanary.alert.configurable.domain.AutomationGrant;
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.domain.GrantReview;
+import com.voltcanary.alert.configurable.domain.GrantReviewStatus;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -18,6 +20,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class GrantSql {
 
+    private static final String TRANSACTION_LOCK_TIMEOUT_SQL = "SET LOCAL lock_timeout='2s'";
+    private static final String TRANSACTION_STATEMENT_TIMEOUT_SQL =
+        "SET LOCAL statement_timeout='10s'";
     private final DataSource source;
 
     <T> T transaction(UUID account, Work<T> work) {
@@ -25,8 +30,8 @@ public class GrantSql {
             connection.setAutoCommit(false);
             try {
                 if (connection.getMetaData().getDatabaseProductName().equals("PostgreSQL")) {
-                    execute(connection, "SET LOCAL lock_timeout='2s'");
-                    execute(connection, "SET LOCAL statement_timeout='10s'");
+                    execute(connection, TRANSACTION_LOCK_TIMEOUT_SQL);
+                    execute(connection, TRANSACTION_STATEMENT_TIMEOUT_SQL);
                 }
                 try (
                     var query = connection.prepareStatement(
@@ -40,8 +45,11 @@ public class GrantSql {
                 }
                 execute(
                     connection,
-                    "UPDATE cfg_grant_review SET status='EXPIRED' WHERE account_id=? AND status IN ('RESERVED','PREPARED') AND expires_at<=?",
+                    "UPDATE cfg_grant_review SET status=? WHERE account_id=? AND status IN (?,?) AND expires_at<=?",
+                    GrantReviewStatus.EXPIRED.name(),
                     account,
+                    GrantReviewStatus.RESERVED.name(),
+                    GrantReviewStatus.PREPARED.name(),
                     OffsetDateTime.ofInstant(now(connection), java.time.ZoneOffset.UTC)
                 );
                 T result = work.run(connection);
@@ -88,7 +96,7 @@ public class GrantSql {
             row.getObject("receipt_id", UUID.class),
             row.getString("reservation_key"),
             row.getLong("revision"),
-            row.getString("status"),
+            GrantReviewStatus.valueOf(row.getString("status")),
             row.getObject("expires_at", OffsetDateTime.class).toInstant(),
             row.getString("canonical_definition"),
             row.getString("canonical_pins"),
@@ -118,7 +126,7 @@ public class GrantSql {
                     row.getString("canonical_pins"),
                     row.getString("definition_digest"),
                     row.getLong("epoch"),
-                    row.getString("status"),
+                    AutomationGrantStatus.valueOf(row.getString("status")),
                     row.getObject("expires_at", OffsetDateTime.class).toInstant()
                 );
             }

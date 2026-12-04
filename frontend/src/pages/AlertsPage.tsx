@@ -1,3 +1,4 @@
+import { AlertResponseStatus } from "../alerts/alertsApi";
 import { Trans, useTranslation } from "react-i18next";
 import {
   AlertInbox,
@@ -117,7 +118,10 @@ export function AlertsPage() {
             item.id === (updated.alertId ?? updated.id ?? alertId)
               ? {
                   ...item,
-                  status: action === "ack" ? "ACKNOWLEDGED" : "RESOLVED",
+                  status:
+                    action === "ack"
+                      ? AlertResponseStatus.ACKNOWLEDGED
+                      : AlertResponseStatus.RESOLVED,
                   resolutionReason: action === "resolve" ? reason : item.resolutionReason,
                 }
               : item,
@@ -184,7 +188,9 @@ export function AlertsPage() {
   const ruleById = useMemo(() => new Map(rules.map((rule) => [rule.id, rule])), [rules]);
   const visibleAlerts = useMemo(() => {
     return alerts
-      .filter((alert) => (statusFilter === "active" ? alert.status !== "RESOLVED" : true))
+      .filter((alert) =>
+        statusFilter === "active" ? alert.status !== AlertResponseStatus.RESOLVED : true,
+      )
       .sort(
         (left, right) =>
           (sortOrder === "severity"

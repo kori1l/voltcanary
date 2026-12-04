@@ -139,7 +139,7 @@ public final class NativeSourceCaptureLoader implements ContextSources.Loader {
             .put("bindingId", binding.toString())
             .put("schemaRevision", revision)
             .put("snapshotId", description.source().snapshotId().toString())
-            .put("state", capture.state())
+            .put("state", capture.state().name())
             .put("journalReady", capture.journalReady())
             .put("negativeEvidenceReady", capture.negativeEvidenceReady())
             .put("ruleExecutionReady", capture.ruleExecutionReady());

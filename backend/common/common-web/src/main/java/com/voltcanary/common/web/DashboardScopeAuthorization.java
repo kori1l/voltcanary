@@ -2,6 +2,9 @@ package com.voltcanary.common.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.security.ResourceAuthorizationPolicy;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import java.io.IOException;
 import java.net.URI;
@@ -21,7 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 public final class DashboardScopeAuthorization {
 
     private final String internalToken;
-    private final String action;
+    private final ResourceAction action;
     private final String metricPattern;
     private final URI deviceBase;
     private final HttpClient client;
@@ -33,7 +36,7 @@ public final class DashboardScopeAuthorization {
         String deviceBase,
         Duration timeout,
         ObjectMapper mapper,
-        String action,
+        ResourceAction action,
         String metricPattern
     ) {
         this.internalToken = internalToken;
@@ -83,12 +86,17 @@ public final class DashboardScopeAuthorization {
         validate(request);
         var body = mapper
             .createObjectNode()
-            .put("mode", request.deviceIds().isEmpty() ? "UNBOUND" : "FIXED");
+            .put(
+                "mode",
+                request.deviceIds().isEmpty()
+                    ? DashboardScopeMode.UNBOUND.name()
+                    : DashboardScopeMode.FIXED.name()
+            );
         body.set("deviceIds", mapper.valueToTree(request.deviceIds()));
         if (request.workspaceId() != null) {
             body.put("workspaceId", request.workspaceId().toString())
                 .put("accountId", request.accountId().toString())
-                .put("action", action);
+                .put("action", action.wireValue());
         }
         HttpRequest http = HttpRequest.newBuilder(deviceBase.resolve("/internal/dashboard/scope"))
             .timeout(timeout)
@@ -99,13 +107,16 @@ public final class DashboardScopeAuthorization {
             .build();
         try {
             HttpResponse<String> response = client.send(http, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 401 || response.statusCode() == 403) {
+            if (
+                response.statusCode() == HttpStatus.UNAUTHORIZED.value() ||
+                response.statusCode() == HttpStatus.FORBIDDEN.value()
+            ) {
                 throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
                     "Current resource access is unavailable"
                 );
             }
-            if (response.statusCode() != 200) {
+            if (response.statusCode() != HttpStatus.OK.value()) {
                 throw unavailable();
             }
             JsonNode scope = mapper.readTree(response.body());
@@ -148,11 +159,11 @@ public final class DashboardScopeAuthorization {
             request == null ||
             request.userId() == null ||
             request.accountId() == null ||
-            request.deviceIds().size() > 500 ||
+            request.deviceIds().size() > ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION ||
             request.deviceIds().stream().distinct().count() != request.deviceIds().size() ||
-            request.detailDeviceIds().size() > 50 ||
+            request.detailDeviceIds().size() > DashboardReadPolicy.MAX_DETAIL_DEVICES ||
             !request.deviceIds().containsAll(request.detailDeviceIds()) ||
-            request.series().size() > 192 ||
+            request.series().size() > DashboardReadPolicy.MAX_SERIES ||
             request
                 .series()
                 .stream()
@@ -163,15 +174,15 @@ public final class DashboardScopeAuthorization {
                         !request.detailDeviceIds().contains(series.deviceId()) ||
                         !series.metric().matches(metricPattern)
                 ) ||
-            request.metrics().size() > 24 ||
+            request.metrics().size() > DashboardReadPolicy.MAX_METRICS ||
             request
                 .metrics()
                 .stream()
                 .anyMatch(metric -> !metric.matches(metricPattern)) ||
-            request.rows() < 1 ||
-            request.rows() > 50 ||
-            request.offset() < 0 ||
-            request.offset() > 1000000 ||
+            request.rows() < DashboardReadPolicy.MIN_ROWS ||
+            request.rows() > DashboardReadPolicy.MAX_ROWS ||
+            request.offset() < DashboardReadPolicy.MIN_OFFSET ||
+            request.offset() > DashboardReadPolicy.MAX_OFFSET ||
             request.time() == null ||
             request.time().asOf() == null ||
             !range(request.time().from(), request.time().to()) ||
@@ -190,7 +201,7 @@ public final class DashboardScopeAuthorization {
             from != null &&
             to != null &&
             from.isBefore(to) &&
-            Duration.between(from, to).compareTo(Duration.ofDays(31)) <= 0
+            Duration.between(from, to).compareTo(DashboardReadPolicy.MAX_TIME_RANGE) <= 0
         );
     }
 

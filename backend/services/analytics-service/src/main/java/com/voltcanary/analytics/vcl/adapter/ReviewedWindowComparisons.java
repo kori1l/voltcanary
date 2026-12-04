@@ -10,6 +10,7 @@ import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowPreview;
 import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowPreviewRequest;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import java.time.Duration;
 import java.util.Map;
@@ -99,7 +100,7 @@ final class ReviewedWindowComparisons {
     ) {
         var operator = windowOperator(snapshot.compile(compiler), node, subject);
         long budget = RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES;
-        if ("sustained".equals(operator.method())) {
+        if (operator.method() == VclGraphMethod.SUSTAINED) {
             var preview = snapshot.previewDirectSustained(
                 compiler,
                 node,
@@ -129,7 +130,7 @@ final class ReviewedWindowComparisons {
             );
         }
         var preview = switch (operator.method()) {
-            case "window_aggregate" -> snapshot
+            case WINDOW_AGGREGATE -> snapshot
                 .prepareJournalWindowBatch(
                     compiler,
                     node,
@@ -137,7 +138,7 @@ final class ReviewedWindowComparisons {
                     true
                 )
                 .preview(subject, window, budget);
-            case "interval_union_window" -> snapshot.previewDirectIntervalUnion(
+            case INTERVAL_UNION_WINDOW -> snapshot.previewDirectIntervalUnion(
                 compiler,
                 node,
                 VclWindowSessionKernel.identity(subject),
@@ -206,8 +207,8 @@ final class ReviewedWindowComparisons {
         var operator = windowOperator(lookup.compilation(), node, subject);
         long budget = RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES;
         var preview = switch (operator.method()) {
-            case "window_aggregate" -> lookup.previewWindowAggregate(node, subject, window, budget);
-            case "interval_union_window" -> lookup.previewIntervalUnion(
+            case WINDOW_AGGREGATE -> lookup.previewWindowAggregate(node, subject, window, budget);
+            case INTERVAL_UNION_WINDOW -> lookup.previewIntervalUnion(
                 node,
                 VclWindowSessionKernel.identity(subject),
                 window,

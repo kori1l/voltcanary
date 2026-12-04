@@ -4,7 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlanSummary;
+import com.voltcanary.aiagent.orchestration.contract.BindingKind;
+import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,6 +17,16 @@ import java.util.Map;
 
 /** Planner chooses scoped references; the server supplies resource identities and current source provenance. */
 public final class PrimaryPlannerProjection {
+
+    private static final int MIN_RESOURCE_REFERENCES = 1;
+    private static final int MAX_RESOURCE_REFERENCES = 20;
+    private static final int MAX_SCALAR_REFERENCES = 1;
+    private static final int SINGLE_ACTIVE_REVIEW = 1;
+    private static final int SINGLE_TARGET_FIELD = 1;
+    private static final int SINGLE_TARGET_CHOICE = 1;
+    private static final int SINGLE_TARGET_BINDING = 1;
+    private static final int SINGLE_SELECTED_DEVICE = 1;
+    private static final int EMPTY_PARAMETER_COUNT = 0;
 
     public static final String VERSION = "planner-references-v14";
     public static final String GUIDANCE =
@@ -33,6 +48,7 @@ public final class PrimaryPlannerProjection {
     private final ObjectMapper mapper;
     private final JsonNode request;
     private final JsonNode schema;
+    private final PlanSummary planSummary;
     private final Map<String, JsonNode> resources = new LinkedHashMap<>();
 
     public PrimaryPlannerProjection(
@@ -42,6 +58,20 @@ public final class PrimaryPlannerProjection {
     ) {
         this.mapper = mapper;
         this.request = request.deepCopy();
+        var summary = request.path("planSummary");
+        PlanSummary parsedSummary = summary.isObject()
+            ? mapper.convertValue(summary, PlanSummary.class)
+            : null;
+        this.planSummary = new PlanSummary(
+            parsedSummary == null ? null : parsedSummary.planId(),
+            parsedSummary == null ? null : parsedSummary.revision(),
+            parsedSummary == null || parsedSummary.steps() == null
+                ? List.of()
+                : parsedSummary.steps(),
+            parsedSummary == null || parsedSummary.goals() == null
+                ? List.of()
+                : parsedSummary.goals()
+        );
         int index = 0;
         for (var choice : request.path("resourceChoices"))
             resources.put("resource" + ++index, choice.deepCopy());
@@ -50,13 +80,13 @@ public final class PrimaryPlannerProjection {
         // Canonical literal is free JSON; planner resource identities must instead come from the scoped snapshot.
         for (int i = bindings.size() - 1; i >= 0; i--) {
             var branch = (ObjectNode) bindings.get(i);
-            switch (branch.at("/properties/kind/const").asText()) {
-                case "literal" -> bindings.remove(i);
-                case "fact_ref" -> branch.put(
+            switch (BindingKind.fromWire(branch.at("/properties/kind/const").asText())) {
+                case LITERAL -> bindings.remove(i);
+                case FACT_REF -> branch.put(
                     "description",
                     "Bind a fact already present in facts. Include only kind and the exact factId."
                 );
-                case "step_output" -> branch.put(
+                case STEP_OUTPUT -> branch.put(
                     "description",
                     "Bind a named output of a prerequisite step. Include only kind, stepId and outputKey. " +
                         "The server adds the producer to dependsOn from this binding. " +
@@ -83,12 +113,12 @@ public final class PrimaryPlannerProjection {
             );
             reference.putArray("required").add("kind").add("refs");
             var properties = reference.putObject("properties");
-            properties.putObject("kind").put("const", "resource_refs");
+            properties.putObject("kind").put("const", PlannerBindingKind.RESOURCE_REFS.wireValue());
             var refs = properties
                 .putObject("refs")
                 .put("type", "array")
-                .put("minItems", 1)
-                .put("maxItems", 20)
+                .put("minItems", MIN_RESOURCE_REFERENCES)
+                .put("maxItems", MAX_RESOURCE_REFERENCES)
                 .put("uniqueItems", true);
             var values = refs.putObject("items").put("type", "string").putArray("enum");
             resources.forEach((ref, choice) -> {
@@ -148,9 +178,11 @@ public final class PrimaryPlannerProjection {
             var decisions = (
                 (ObjectNode) projected.at("/$defs/plannerResponse/properties/decision")
             ).putArray("enum");
-            if (request.at("/planSummary/steps").isEmpty()) decisions.add("PLAN");
-            else decisions.add("AMEND").add("CONTINUE");
-            decisions.add("ASK").add("UNSUPPORTED");
+            if (request.at("/planSummary/steps").isEmpty()) decisions.add(
+                PlannerDecision.PLAN.name()
+            );
+            else decisions.add(PlannerDecision.AMEND.name()).add(PlannerDecision.CONTINUE.name());
+            decisions.add(PlannerDecision.ASK.name()).add(PlannerDecision.UNSUPPORTED.name());
         }
         this.schema = projected;
     }
@@ -162,13 +194,13 @@ public final class PrimaryPlannerProjection {
     public JsonNode request() {
         var result = request.<ObjectNode>deepCopy();
         var existingPrerequisites = mapper.createArrayNode();
-        for (var step : request.at("/planSummary/steps")) {
+        for (var step : planSummary.steps()) {
             if (
-                !java.util.Set.of("SUPERSEDED", "CANCELLED", "FAILED").contains(
-                    step.path("status").asText()
-                ) &&
-                step.path("stepId").isTextual()
-            ) existingPrerequisites.add(step.path("stepId").asText());
+                step.status() != StepStatus.SUPERSEDED &&
+                step.status() != StepStatus.CANCELLED &&
+                step.status() != StepStatus.FAILED &&
+                step.stepId() != null
+            ) existingPrerequisites.add(step.stepId());
         }
         if (!existingPrerequisites.isEmpty()) result.set(
             "existingPrerequisiteStepIds",
@@ -176,37 +208,30 @@ public final class PrimaryPlannerProjection {
         );
         String selectedDevice = selectedDeviceRef();
         if (selectedDevice != null) result.put("selectedDeviceRef", selectedDevice);
-        var plan = request.path("planSummary");
         var existingGoalIds = mapper.createArrayNode();
         var coverage = mapper.createArrayNode();
-        for (var goal : plan.path("goals")) {
-            if (goal.path("goalId").isTextual()) existingGoalIds.add(goal.path("goalId").asText());
-            if (!"PENDING".equals(goal.path("disposition").asText())) continue;
-            var id = goal.path("goalId");
-            var entry = coverage.addObject();
-            entry.set("goalId", id.deepCopy());
+        for (var goal : planSummary.goals()) {
+            if (goal.goalId() != null) existingGoalIds.add(goal.goalId());
+            if (goal.disposition() != GoalDisposition.PENDING) continue;
+            var entry = coverage.addObject().put("goalId", goal.goalId());
             var covering = entry.putArray("coveringStepIds");
-            for (var step : plan.path("steps")) {
+            for (var step : planSummary.steps()) {
                 if (
-                    java.util.Set.of("SUPERSEDED", "CANCELLED").contains(
-                        step.path("status").asText()
-                    )
+                    step.status() == StepStatus.SUPERSEDED || step.status() == StepStatus.CANCELLED
                 ) continue;
-                for (var stepGoal : step.path("goalIds")) {
-                    if (id.equals(stepGoal)) {
-                        covering.add(step.path("stepId").asText());
-                        break;
-                    }
-                }
+                if (step.goalIds() != null && step.goalIds().contains(goal.goalId())) covering.add(
+                    step.stepId()
+                );
             }
         }
         if (!existingGoalIds.isEmpty()) result.set("existingGoalIds", existingGoalIds);
         if (!coverage.isEmpty()) result.set("pendingGoalCoverage", coverage);
         var dependencies = new LinkedHashMap<String, List<String>>();
-        for (var step : plan.path("steps")) {
-            var parents = new java.util.ArrayList<String>();
-            step.path("dependsOn").forEach(dependency -> parents.add(dependency.asText()));
-            dependencies.put(step.path("stepId").asText(), parents);
+        for (var step : planSummary.steps()) {
+            dependencies.put(
+                step.stepId(),
+                step.dependsOn() == null ? List.of() : step.dependsOn()
+            );
         }
         var impacts = mapper.createObjectNode();
         for (var id : dependencies.keySet()) {
@@ -235,7 +260,7 @@ public final class PrimaryPlannerProjection {
                     request.at("/dialogue/focus/reviewId").equals(properties.path("reviewId"));
                 boolean explicitBase =
                     !request.at("/dialogue/focus/reviewId").isTextual() &&
-                    reviewChoices == 1 &&
+                    reviewChoices == SINGLE_ACTIVE_REVIEW &&
                     properties.path("explicitBase").asBoolean();
                 if (
                     choice.path("kind").asText().equals("dashboard-review") &&
@@ -284,7 +309,10 @@ public final class PrimaryPlannerProjection {
             var variants = projected.at("/$defs/binding/oneOf").<ArrayNode>deepCopy();
             for (int i = variants.size() - 1; i >= 0; i--) {
                 if (
-                    !variants.get(i).at("/properties/kind/const").asText().equals("resource_refs")
+                    !projectedKind(
+                        variants.get(i).at("/properties/kind/const"),
+                        PlannerBindingKind.RESOURCE_REFS
+                    )
                 ) continue;
                 var refs = (ObjectNode) variants.get(i).at("/properties/refs");
                 var values = refs.withObject("/items").putArray("enum");
@@ -292,7 +320,7 @@ public final class PrimaryPlannerProjection {
                     if (value(choice, field) != null) values.add(ref);
                 });
                 if (values.isEmpty()) variants.remove(i);
-                else if (!field.equals("deviceIds")) refs.put("maxItems", 1);
+                else if (!field.equals("deviceIds")) refs.put("maxItems", MAX_SCALAR_REFERENCES);
             }
             input.withObject("/properties").putObject("binding").set("oneOf", variants);
             inputs.add(input);
@@ -323,7 +351,7 @@ public final class PrimaryPlannerProjection {
             intents.forEach(ids::add);
             var inputs = properties.withObject("/inputs");
             if (fields.isEmpty()) {
-                inputs.put("maxItems", 0);
+                inputs.put("maxItems", EMPTY_PARAMETER_COUNT);
             } else {
                 var allowed = inputs.putObject("items").putArray("oneOf");
                 for (var input : definitions.at("/input/oneOf")) {
@@ -391,8 +419,9 @@ public final class PrimaryPlannerProjection {
                     ". Use resource_refs from the supplied choices, no literal UUIDs or sourceMessageId; planner questions are intent/target only."
             );
         }
+        PlannerDecision decision = PlannerDecision.fromWire(wire.path("decision").textValue());
         if (
-            wire.path("decision").asText().equals("ASK") &&
+            decision == PlannerDecision.ASK &&
             request().has("activeSubject") &&
             wire.at("/question/choices").isEmpty()
         ) {
@@ -403,7 +432,7 @@ public final class PrimaryPlannerProjection {
                         "Dispatch its requiredIntent for domain changes/questions; target ambiguity needs actual scoped choices, not a repeated domain-value question."
                 );
         }
-        if (wire.path("decision").asText().equals("ASK") && selectedDeviceIsOnlyTarget(wire)) {
+        if (decision == PlannerDecision.ASK && selectedDeviceIsOnlyTarget(wire)) {
             throw new ModelProposalRejected(
                 wire,
                 "SELECTED_DEVICE_REQUIRES_SKILL_DISPATCH: the only target offered is the already selected device. " +
@@ -420,7 +449,7 @@ public final class PrimaryPlannerProjection {
             dependencies.forEach(dependency -> declared.add(dependency.asText()));
             for (var input : step.path("inputs")) {
                 var binding = input.path("binding");
-                if ("step_output".equals(binding.path("kind").asText())) {
+                if (projectedKind(binding.path("kind"), PlannerBindingKind.STEP_OUTPUT)) {
                     String producer = binding.path("stepId").asText();
                     if (declared.add(producer)) dependencies.add(producer);
                 }
@@ -435,14 +464,17 @@ public final class PrimaryPlannerProjection {
     private boolean selectedDeviceIsOnlyTarget(JsonNode wire) {
         var question = wire.path("question");
         if (
-            question.path("missingFields").size() != 1 ||
+            question.path("missingFields").size() != SINGLE_TARGET_FIELD ||
             !"target".equals(question.at("/missingFields/0").asText())
         ) return false;
         var choices = question.path("choices");
         String device = selectedDeviceRef();
         if (device == null) return false;
         if (choices.isEmpty()) return true;
-        if (choices.size() != 1 || choices.at("/0/bindings").size() != 1) return false;
+        if (
+            choices.size() != SINGLE_TARGET_CHOICE ||
+            choices.at("/0/bindings").size() != SINGLE_TARGET_BINDING
+        ) return false;
         var binding = choices.at("/0/bindings/0");
         if (
             !binding.path("field").asText().equals("deviceId") &&
@@ -450,8 +482,8 @@ public final class PrimaryPlannerProjection {
         ) return false;
         var ref = binding.at("/binding/refs/0").asText();
         return (
-            "resource_refs".equals(binding.at("/binding/kind").asText()) &&
-            binding.at("/binding/refs").size() == 1 &&
+            projectedKind(binding.at("/binding/kind"), PlannerBindingKind.RESOURCE_REFS) &&
+            binding.at("/binding/refs").size() == MAX_SCALAR_REFERENCES &&
             device.equals(ref)
         );
     }
@@ -462,7 +494,7 @@ public final class PrimaryPlannerProjection {
             .stream()
             .filter(entry -> "device".equals(entry.getValue().path("kind").asText()))
             .toList();
-        return devices.size() == 1 &&
+        return devices.size() == SINGLE_SELECTED_DEVICE &&
             "UI_CONTEXT".equals(devices.getFirst().getValue().at("/properties/selection").asText())
             ? devices.getFirst().getKey()
             : null;
@@ -470,7 +502,7 @@ public final class PrimaryPlannerProjection {
 
     private void checkReferences(JsonNode inputs, JsonNode wire) {
         for (var input : inputs)
-            if (input.at("/binding/kind").asText().equals("resource_refs")) {
+            if (projectedKind(input.at("/binding/kind"), PlannerBindingKind.RESOURCE_REFS)) {
                 for (var ref : input.at("/binding/refs"))
                     if (
                         resources.containsKey(ref.asText()) &&
@@ -491,10 +523,12 @@ public final class PrimaryPlannerProjection {
 
     private void lowerInputs(JsonNode inputs, JsonNode wire) {
         for (var input : inputs) {
-            if (!input.path("binding").path("kind").asText().equals("resource_refs")) continue;
+            if (
+                !projectedKind(input.at("/binding/kind"), PlannerBindingKind.RESOURCE_REFS)
+            ) continue;
             String field = input.path("field").asText();
             var refs = input.at("/binding/refs");
-            if (!field.equals("deviceIds") && refs.size() != 1) reject(
+            if (!field.equals("deviceIds") && refs.size() != MAX_SCALAR_REFERENCES) reject(
                 wire,
                 "RESOURCE_FIELD_REQUIRES_ONE_REFERENCE"
             );
@@ -504,7 +538,7 @@ public final class PrimaryPlannerProjection {
                 if (value == null) reject(wire, "RESOURCE_REFERENCE_FIELD_MISMATCH");
                 values.add(value);
             }
-            var binding = mapper.createObjectNode().put("kind", "literal");
+            var binding = mapper.createObjectNode().put("kind", BindingKind.LITERAL.wireValue());
             binding.set("value", field.equals("deviceIds") ? values : values.get(0));
             ((ObjectNode) input).set("binding", binding);
         }
@@ -512,14 +546,16 @@ public final class PrimaryPlannerProjection {
 
     private void raiseInputs(JsonNode inputs) {
         for (var input : inputs) {
-            if (!input.at("/binding/kind").asText().equals("literal")) continue;
+            if (!projectedKind(input.at("/binding/kind"), PlannerBindingKind.LITERAL)) continue;
             String field = input.path("field").asText();
             var values = mapper.createArrayNode();
             if (input.at("/binding/value").isArray()) input
                 .at("/binding/value")
                 .forEach(values::add);
             else values.add(input.at("/binding/value"));
-            var binding = mapper.createObjectNode().put("kind", "resource_refs");
+            var binding = mapper
+                .createObjectNode()
+                .put("kind", PlannerBindingKind.RESOURCE_REFS.wireValue());
             var refs = binding.putArray("refs");
             for (var item : values)
                 resources.forEach((ref, resource) -> {
@@ -539,6 +575,13 @@ public final class PrimaryPlannerProjection {
             .path("properties")
             .get("sourceId");
         return null;
+    }
+
+    private boolean projectedKind(JsonNode value, PlannerBindingKind expected) {
+        return (
+            value.isTextual() &&
+            PlannerBindingKind.inspect(value.textValue()).orElse(null) == expected
+        );
     }
 
     private void reject(JsonNode proposal, String code) {

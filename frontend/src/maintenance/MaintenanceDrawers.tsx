@@ -1,3 +1,5 @@
+import { formatMaintenanceStatus } from "./calendarPresentation";
+import { MaintenanceOperationStatus } from "./maintenanceApi";
 import { Trans, useTranslation } from "react-i18next";
 import { MaintenanceOutcomeEditor } from "./MaintenanceOutcomeEditor";
 import { DeviceChoiceAdder } from "../devices/DeviceChoiceAdder";
@@ -5,10 +7,8 @@ import { MaintenanceFields, validMaintenanceInterval } from "./MaintenanceFields
 import { FormEvent, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Dialog, DialogClose } from "../components/Dialog";
-
 import { Device, Location } from "../devices/devicesApi";
 import { MaintenanceOperation } from "./maintenanceApi";
-
 import {
   toDateTimeLocalValue,
   formatShortDateTime,
@@ -16,6 +16,7 @@ import {
   locationLabel,
   rangesOverlap,
 } from "./calendarPresentation";
+
 export function MaintenanceOperationDetailsDrawer({
   operation,
   onClose,
@@ -34,7 +35,9 @@ export function MaintenanceOperationDetailsDrawer({
   isBusy: boolean;
 }) {
   const { t } = useTranslation();
-  const canChange = operation.status === "ACTIVE" || operation.status === "SCHEDULED";
+  const canChange =
+    operation.status === MaintenanceOperationStatus.ACTIVE ||
+    operation.status === MaintenanceOperationStatus.SCHEDULED;
   const [outcomeDirty, setOutcomeDirty] = useState(false);
   const [outcomeBusy, setOutcomeBusy] = useState(false);
   return (
@@ -54,7 +57,7 @@ export function MaintenanceOperationDetailsDrawer({
       <div className="maintenance-detail-stack">
         <div className="maintenance-detail-hero">
           <span className={`status-pill status-pill-${operation.status.toLowerCase()}`}>
-            {formatEnum(operation.status)}
+            {formatMaintenanceStatus(operation.status)}
           </span>
           <strong>
             {formatShortDateTime(operation.startAt)} - {formatShortDateTime(operation.endAt)}
@@ -103,7 +106,7 @@ export function MaintenanceOperationDetailsDrawer({
                 </small>
               </span>
               <i className={`status-pill status-pill-${device.status.toLowerCase()}`}>
-                {formatEnum(device.status)}
+                {formatMaintenanceStatus(device.status)}
               </i>
             </Link>
           ))}
@@ -120,7 +123,7 @@ export function MaintenanceOperationDetailsDrawer({
               {t("features.edit")}
             </button>
           ) : null}
-          {operation.status === "ACTIVE" ? (
+          {operation.status === MaintenanceOperationStatus.ACTIVE ? (
             <button className="ghost-button" type="button" onClick={onFinish} disabled={isBusy}>
               {t("devices.finishNow")}
             </button>
@@ -231,8 +234,8 @@ export function MaintenanceOperationDrawer({
     return operations.filter((candidate) => {
       if (
         candidate.id === operation?.id ||
-        candidate.status === "CANCELLED" ||
-        candidate.status === "FINISHED"
+        candidate.status === MaintenanceOperationStatus.CANCELLED ||
+        candidate.status === MaintenanceOperationStatus.FINISHED
       )
         return false;
       if (!candidate.devices.some((device) => selected.has(device.deviceId))) return false;

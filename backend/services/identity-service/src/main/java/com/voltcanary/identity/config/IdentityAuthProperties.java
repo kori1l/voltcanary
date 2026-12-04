@@ -12,6 +12,9 @@ import org.springframework.stereotype.Component;
 @org.springframework.validation.annotation.Validated
 public class IdentityAuthProperties {
 
+    private static final int MAX_EMAIL_ATTEMPTS = 1_000;
+    private static final int MAX_IP_ATTEMPTS = 10_000;
+
     private long passwordResetTokenTtlSeconds = 900;
     private long emailVerificationTokenTtlSeconds = 86_400;
     private String mailEncryptionKey = "";
@@ -30,13 +33,13 @@ public class IdentityAuthProperties {
         @Getter
         @Setter
         @jakarta.validation.constraints.Min(1)
-        @jakarta.validation.constraints.Max(1000)
+        @jakarta.validation.constraints.Max(MAX_EMAIL_ATTEMPTS)
         private int maxAttemptsPerEmail = 10;
 
         @Getter
         @Setter
         @jakarta.validation.constraints.Min(1)
-        @jakarta.validation.constraints.Max(10000)
+        @jakarta.validation.constraints.Max(MAX_IP_ATTEMPTS)
         private int maxAttemptsPerIp = 50;
 
         @Getter

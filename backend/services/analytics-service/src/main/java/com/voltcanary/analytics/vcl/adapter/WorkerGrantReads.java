@@ -3,6 +3,8 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclAutomationGrantDescription;
 import com.voltcanary.vcl.VclCanonical;
@@ -17,6 +19,10 @@ import org.springframework.web.client.RestClient;
 /** Renews the sealed execution grant through the alert owner without a user bearer. */
 @Component
 public final class WorkerGrantReads {
+
+    private static final java.time.Duration OWNER_REQUEST_TIMEOUT = java.time.Duration.ofSeconds(
+        20
+    );
 
     private final JdbcCompilationBundleStore bundles;
     private final JdbcRuleDeployments deployments;
@@ -75,19 +81,19 @@ public final class WorkerGrantReads {
                 epoch,
                 active.grant(),
                 active.grant(),
-                "GRANT_DESCRIPTION",
-                VclWorkerAssertion.requestDigest("GET", path, new byte[0])
+                VclWorkerOperation.GRANT_DESCRIPTION,
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.GET, path, new byte[0])
             ),
-            20
+            VclWorkerAssertion.DEFAULT_LIFETIME_SECONDS
         );
-        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();
         VclAutomationGrantDescription result;
         try {
             result = VclAutomationGrantDescription.parse(
                 reads.workerGrantDescription(assertion, active.grant(), grantEpoch, deadline)
             );
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
         if (
             !result.id().equals(active.grant()) ||

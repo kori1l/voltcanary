@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl;
 
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
@@ -73,7 +74,7 @@ public final class VclSustainedPlan {
             "ACCESS_SCOPE_CHANGED",
             ""
         );
-        var node = node(compilation, nodeId, "sustained");
+        var node = node(compilation, nodeId, VclGraphMethod.SUSTAINED);
         var input = VclJournalInputPlan.compile(compilation, node, owner);
         var source = input.source();
         UUID binding = UUID.fromString(source.config().path("bindingId").textValue());
@@ -310,11 +311,15 @@ public final class VclSustainedPlan {
         );
     }
 
-    private static VclCompilation.Node node(VclCompilation compilation, String id, String method) {
+    private static VclCompilation.Node node(
+        VclCompilation compilation,
+        String id,
+        VclGraphMethod method
+    ) {
         return compilation
             .graph()
             .stream()
-            .filter(node -> node.id().equals(id) && method.equals(node.method()))
+            .filter(node -> node.id().equals(id) && method == node.method())
             .findFirst()
             .orElseThrow(() -> new VclException("SUSTAINED_DIRECT_JOURNAL_REQUIRED", ""));
     }

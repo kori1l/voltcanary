@@ -6,6 +6,7 @@ import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.LookupSelect
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -62,7 +63,7 @@ final class RuleLookupPreparation {
         long deadline = RuleCompilationSnapshot.referenceReadDeadline();
         reauthorize.run();
         for (var declaration : document.spec().path("nodes")) {
-            if (!"lookup_asof".equals(declaration.path("method").textValue())) continue;
+            if (!VclGraphMethod.LOOKUP_ASOF.matches(declaration.path("method"))) continue;
             String nodeId = declaration.path("id").textValue();
             var selection = selections.get(nodeId);
             if (selection == null || datasets == null) throw new VclException(

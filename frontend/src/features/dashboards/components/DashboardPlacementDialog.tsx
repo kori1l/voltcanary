@@ -1,3 +1,4 @@
+import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { Dialog } from "../../../components/Dialog";
@@ -40,7 +41,7 @@ export function DashboardPlacementDialog({
     type,
     typeVersion: 1,
     title: t("features.newWidget"),
-    binding: { mode: "UNBOUND" },
+    binding: { mode: DashboardScopeMode.UNBOUND },
     query: {},
     presentation: {},
     navigation: {},

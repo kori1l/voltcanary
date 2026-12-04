@@ -1,5 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.security.ResourceAuthorizationPolicy;
 import com.voltcanary.device.configurable.port.NativeWorkspaceIdentity;
 import com.voltcanary.device.workspace.CurrentWorkspaceMembership;
 import com.voltcanary.device.workspace.WorkspaceResourceAccess;
@@ -24,10 +26,10 @@ public final class WorkspaceNativeIdentity implements NativeWorkspaceIdentity {
             !workspace.equals(result.workspaceId()) ||
             !actor.equals(result.userId()) ||
             result.role() == null ||
-            result.version() < 0 ||
+            result.version() < ResourceAuthorizationPolicy.MIN_MEMBERSHIP_REVISION ||
             result.teamIds() == null ||
             result.teamIds().contains(null) ||
-            result.teamIds().size() > 1000
+            result.teamIds().size() > ResourceAuthorizationPolicy.MAX_TEAM_IDS_PER_SNAPSHOT
         ) throw new VclException("WORKSPACE_AUTHORITY_UNAVAILABLE", "");
         return new Membership(
             workspace,
@@ -45,7 +47,7 @@ public final class WorkspaceNativeIdentity implements NativeWorkspaceIdentity {
 
     @Override
     public ResourceReads resources(UUID workspace, UUID account, UUID actor) {
-        var pinned = resources.resolvePinned(workspace, account, actor, "device.read");
+        var pinned = resources.resolvePinned(workspace, account, actor, ResourceAction.DEVICE_READ);
         var actual = pinned.membership();
         var member = new Membership(
             actual.workspaceId(),

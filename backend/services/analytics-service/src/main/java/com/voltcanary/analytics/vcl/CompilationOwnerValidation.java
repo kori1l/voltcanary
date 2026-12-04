@@ -2,6 +2,9 @@ package com.voltcanary.analytics.vcl;
 
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclExpressionOperation;
+import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclScalarMethod;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -64,7 +67,7 @@ public record CompilationOwnerValidation(
         String snapshotSetDigest,
         List<ResourcePin> resourceRevisions,
         String spatialKernelVersion,
-        Map<String, String> operatorVersions
+        Map<VclGraphMethod, String> operatorVersions
     ) {
         public ExecutionPins {
             Objects.requireNonNull(grantId);
@@ -96,7 +99,7 @@ public record CompilationOwnerValidation(
             operatorVersions = Map.copyOf(operatorVersions);
             if (
                 operatorVersions.isEmpty() ||
-                operatorVersions.size() > 12 ||
+                operatorVersions.size() > VclGraphMethod.values().length ||
                 operatorVersions
                     .values()
                     .stream()
@@ -196,11 +199,11 @@ public record CompilationOwnerValidation(
             found.equals(new HashSet<>(compilation.dependencies())),
             "OWNER_DEPENDENCIES_CHANGED"
         );
-        var methods = new HashSet<String>();
+        var methods = new HashSet<VclGraphMethod>();
         var bindings = new HashSet<UUID>();
         for (var node : compilation.graph()) {
             methods.add(node.method());
-            if (node.method().equals("emit_alert")) {
+            if (node.method() == VclGraphMethod.EMIT_ALERT) {
                 require(
                     resources.contains(
                         ResourceKind.EVIDENCE_POLICY +
@@ -211,10 +214,10 @@ public record CompilationOwnerValidation(
                 );
             }
             spatialPins(node.config(), resources);
-            if (node.method().equals("read_stream")) bindings.add(
+            if (node.method() == VclGraphMethod.READ_STREAM) bindings.add(
                 UUID.fromString(node.config().path("bindingId").asText())
             );
-            if (node.method().equals("lookup_asof")) {
+            if (node.method() == VclGraphMethod.LOOKUP_ASOF) {
                 var target = node.config().path("target");
                 var id = UUID.fromString(target.path("datasetId").asText());
                 long revision = target.path("schemaRevision").longValue();
@@ -245,10 +248,11 @@ public record CompilationOwnerValidation(
         java.util.Set<String> resources
     ) {
         if (
-            node.path("op").asText().equals("CALL") && node.path("method").asText().equals("inside")
+            VclExpressionOperation.CALL.matches(node.path("op")) &&
+            VclScalarMethod.INSIDE.matches(node.path("method"))
         ) {
             var reference = node.path("args").path(1);
-            if (reference.path("op").asText().equals("CONST")) {
+            if (VclExpressionOperation.CONST.matches(reference.path("op"))) {
                 require(
                     resources.contains(
                         ResourceKind.SPATIAL_FEATURE + ":" + reference.at("/literal/value").asText()

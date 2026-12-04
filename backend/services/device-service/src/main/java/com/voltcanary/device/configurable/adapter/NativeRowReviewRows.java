@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.device.configurable.domain.NativeRowReview;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
@@ -41,7 +42,7 @@ final class NativeRowReviewRows {
                     row.getObject("created_record_id", UUID.class),
                     row.getObject("receipt_id", UUID.class),
                     row.getString("reservation_key"),
-                    row.getString("status"),
+                    NativeReviewStatus.valueOf(row.getString("status")),
                     row.getLong("revision"),
                     row.getObject("expires_at", OffsetDateTime.class).toInstant(),
                     row.getString("canonical_document"),

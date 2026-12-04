@@ -1,12 +1,13 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.domain.SourceBindingDefinition;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.domain.DataSourceProtocol;
 import com.voltcanary.device.domain.DataSourceType;
-import com.voltcanary.device.domain.SourceStatus;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
@@ -270,7 +271,7 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
     private Account account(UUID actor) {
         return jdbc
             .query(
-                "SELECT id,updated_at FROM accounts WHERE user_id=? AND status='ACTIVE'",
+                "SELECT id,updated_at FROM accounts WHERE user_id=? AND status=?",
                 (row, index) -> {
                     UUID accountId = row.getObject("id", UUID.class);
                     return new Account(
@@ -285,7 +286,8 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
                         )
                     );
                 },
-                actor
+                actor,
+                AccountStatus.ACTIVE.name()
             )
             .stream()
             .findFirst()

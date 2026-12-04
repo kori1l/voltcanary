@@ -22,10 +22,10 @@ public final class VclSourceBindingProfile {
             .objectNode()
             .put("profile", VERSION)
             .put("normalizedObservationsReady", false)
-            .put("transitionCoverage", "UNKNOWN")
-            .put("deletionCoverage", "UNKNOWN")
+            .put("transitionCoverage", VclJournalCoverage.UNKNOWN.name())
+            .put("deletionCoverage", VclJournalCoverage.UNKNOWN.name())
             .put("negativeEvidenceReady", false)
-            .put("eventTimeProvenance", "UNQUALIFIED");
+            .put("eventTimeProvenance", VclJournalTimeProvenance.UNQUALIFIED.name());
         value.putNull("maximumGapUs");
         value.putNull("inputGeneration");
         return value;

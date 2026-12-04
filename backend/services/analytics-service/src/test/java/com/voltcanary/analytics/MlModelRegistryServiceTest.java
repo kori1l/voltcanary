@@ -12,6 +12,7 @@ import com.voltcanary.analytics.domain.MlDeploymentAuditEvent;
 import com.voltcanary.analytics.domain.MlDeploymentMode;
 import com.voltcanary.analytics.domain.MlDeploymentPolicy;
 import com.voltcanary.analytics.domain.MlDeploymentScope;
+import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlModelStatus;
 import com.voltcanary.analytics.domain.MlModelVersion;
@@ -222,7 +223,7 @@ class MlModelRegistryServiceTest {
             List.of(policy)
         );
 
-        var impact = service.modelImpact(accountId, model.getId(), "delete");
+        var impact = service.modelImpact(accountId, model.getId(), MlLifecycleAction.DELETE);
 
         assertThat(impact.blocked()).isTrue();
         assertThat(impact.dependencies()).anySatisfy(dependency -> {

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.common.test.LanguageFixtures;
@@ -25,7 +26,7 @@ class PreparedExchangeFactoryTest {
             .put("instructions", "instructions")
             .put("input", input)
             .toString();
-        var exchange = factory.prepare(body, "JSON_TEXT");
+        var exchange = factory.prepare(body, ModelOutputMode.JSON_TEXT);
         assertEquals(input, exchange.input());
         assertEquals(SkillRegistry.digest(body), exchange.digest());
     }
@@ -40,8 +41,10 @@ class PreparedExchangeFactoryTest {
         body.putObject("tool_choice").put("name", "different_tool");
         body.put("parallel_tool_calls", false);
         assertThrows(ModelRouting.Stop.class, () ->
-            factory.prepare(body.toString(), "NATIVE_TOOLS")
+            factory.prepare(body.toString(), ModelOutputMode.NATIVE_TOOLS)
         );
-        assertThrows(ModelRouting.Stop.class, () -> factory.prepare(body.toString(), "JSON_TEXT"));
+        assertThrows(ModelRouting.Stop.class, () ->
+            factory.prepare(body.toString(), ModelOutputMode.JSON_TEXT)
+        );
     }
 }

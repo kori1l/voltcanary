@@ -2,8 +2,15 @@ package com.voltcanary.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.identity.dto.RegisterResponse;
+import com.voltcanary.identity.workspace.WorkspaceAdministration;
+import com.voltcanary.identity.workspace.WorkspaceMemberStatus;
+import com.voltcanary.identity.workspace.WorkspaceMembership.MemberRequest;
+import com.voltcanary.identity.workspace.WorkspaceMembership.TeamRequest;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -11,6 +18,7 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -39,6 +47,82 @@ class IdentityPostgresIntegrationTest {
 
     @Autowired
     private TestRestTemplate restTemplate;
+
+    @Autowired
+    private WorkspaceAdministration workspaces;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private UUID registerWorkspaceActor() {
+        var response = restTemplate.postForEntity(
+            "/auth/register",
+            Map.of(
+                "email",
+                "workspace-" + UUID.randomUUID() + "@example.test",
+                "password",
+                "Password123!"
+            ),
+            RegisterResponse.class
+        );
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return response.getBody().userId();
+    }
+
+    @Test
+    void workspaceRolesAndRemovalRoundTripThroughTheRealOwnerRepository() {
+        UUID owner = registerWorkspaceActor();
+        UUID member = registerWorkspaceActor();
+        var workspace = workspaces.create(owner, "Maintenance operators");
+        workspaces.saveMember(
+            owner,
+            workspace.id(),
+            new MemberRequest(member, WorkspaceRole.MANAGER, true)
+        );
+        var team = workspaces.addTeam(
+            owner,
+            workspace.id(),
+            new TeamRequest("Inspectors", List.of(member), true)
+        );
+
+        assertThat(workspaces.snapshot(member, workspace.id()).role()).isEqualTo(
+            WorkspaceRole.MANAGER
+        );
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT role FROM workspace_members WHERE workspace_id=? AND user_id=?",
+                String.class,
+                workspace.id(),
+                member
+            )
+        ).isEqualTo("MANAGER");
+        assertThat(workspaces.teams(owner, workspace.id())).anySatisfy(value -> {
+            assertThat(value.id()).isEqualTo(team);
+            assertThat(value.userIds()).containsExactly(member);
+        });
+
+        workspaces.remove(owner, workspace.id(), member);
+
+        assertThat(workspaces.members(owner, workspace.id())).anySatisfy(value -> {
+            assertThat(value.userId()).isEqualTo(member);
+            assertThat(value.status()).isEqualTo(WorkspaceMemberStatus.REMOVED);
+        });
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT status FROM workspace_members WHERE workspace_id=? AND user_id=?",
+                String.class,
+                workspace.id(),
+                member
+            )
+        ).isEqualTo("REMOVED");
+        assertThat(workspaces.teams(owner, workspace.id())).anySatisfy(value -> {
+            assertThat(value.id()).isEqualTo(team);
+            assertThat(value.userIds()).isEmpty();
+        });
+        assertThat(workspaces.audit(owner, workspace.id())).anySatisfy(value ->
+            assertThat(value.get("action")).isEqualTo("MEMBER_REMOVED")
+        );
+    }
 
     @Test
     void registerPersistsUserInPostgres() {

@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class VariableBundles {
 
+    private static final String DIGEST_ALGORITHM = "SHA-256";
+
     private final VariableBindingAccess rows;
     private final VariableStore variables;
     private final VariableBundleStore store;
@@ -43,15 +45,16 @@ public class VariableBundles {
             .stream()
             .mapToInt(binding -> count(binding.contract().expression()))
             .sum();
-        if (bindings.size() > 32 || nodes > 4096) throw new IllegalArgumentException(
-            "Source calculation budget exceeded"
-        );
+        if (
+            bindings.size() > SourceProcessingConfigEvent.MAX_BINDINGS ||
+            nodes > SourceProcessingConfigEvent.MAX_EXPRESSION_NODES
+        ) throw new IllegalArgumentException("Source calculation budget exceeded");
         long generation = store.desiredGeneration(source.sourceId()) + 1;
         boolean enabled = source.active() && !bindings.isEmpty();
         String digest = digest(List.of(source.sourceId(), generation, enabled, bindings));
         SourceProcessingConfigEvent event = new SourceProcessingConfigEvent(
             UUID.randomUUID(),
-            "v1",
+            SourceProcessingConfigEvent.VERSION,
             source.accountId(),
             source.deviceId(),
             source.sourceId(),
@@ -114,7 +117,7 @@ public class VariableBundles {
     private String digest(Object value) {
         try {
             return HexFormat.of().formatHex(
-                MessageDigest.getInstance("SHA-256").digest(
+                MessageDigest.getInstance(DIGEST_ALGORITHM).digest(
                     json(value).getBytes(StandardCharsets.UTF_8)
                 )
             );

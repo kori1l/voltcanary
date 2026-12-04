@@ -7,6 +7,12 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
+import com.voltcanary.common.events.device.MaintenanceOutcomeType;
+import com.voltcanary.common.events.device.MaintenanceStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.dto.AccountResponse;
 import com.voltcanary.device.dto.DataSourceResponse;
@@ -78,6 +84,97 @@ class DeviceManagementTest extends SignedUserTest {
             LocationResponse.class
         );
         assertThat(unchanged.getBody().parentId()).isNull();
+    }
+
+    @Test
+    void maintenanceStateFiltersUseTheSameTypedVocabularyForWindowsAndOperations() {
+        UUID user = UUID.randomUUID();
+        var device = createDevice(
+            user,
+            createLocation(user, "State filter location").id(),
+            "State filter device"
+        );
+        Instant now = Instant.now();
+        var finishedWindowAge = java.time.Duration.ofHours(2);
+        var activeWindowAge = java.time.Duration.ofMinutes(1);
+        var scheduledWindowDelay = java.time.Duration.ofHours(1);
+        var cancelledWindowDelay = java.time.Duration.ofHours(2);
+        var finished = createAuditWindow(user, device.id(), now.minus(finishedWindowAge));
+        var active = createAuditWindow(user, device.id(), now.minus(activeWindowAge));
+        var scheduled = createAuditWindow(user, device.id(), now.plus(scheduledWindowDelay));
+        var cancelled = createAuditWindow(user, device.id(), now.plus(cancelledWindowDelay));
+        var headers = headersFor(user, "maintenance-filter@example.invalid");
+        var cancellation = restTemplate.exchange(
+            "/maintenance-operations/" + cancelled.operationId() + "/cancel",
+            HttpMethod.POST,
+            new HttpEntity<>(Map.of("reason", "Filter contract"), headers),
+            String.class
+        );
+        assertThat(cancellation.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var fixtures = Map.of(
+            MaintenanceStatus.SCHEDULED,
+            scheduled,
+            MaintenanceStatus.ACTIVE,
+            active,
+            MaintenanceStatus.FINISHED,
+            finished,
+            MaintenanceStatus.CANCELLED,
+            cancelled
+        );
+        for (var entry : fixtures.entrySet()) {
+            String filter = entry.getKey().name().toLowerCase(java.util.Locale.ROOT);
+            var windows = restTemplate.exchange(
+                "/devices/" + device.id() + "/maintenance-windows?status=" + filter,
+                HttpMethod.GET,
+                new HttpEntity<>(headers),
+                MaintenanceWindowResponse[].class
+            );
+            assertThat(windows.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(windows.getBody())
+                .extracting(MaintenanceWindowResponse::id)
+                .containsExactly(entry.getValue().id());
+            assertThat(windows.getBody()[0].status()).isEqualTo(entry.getKey());
+            var operations = restTemplate.exchange(
+                "/maintenance-operations?includeCancelled=true&status=" + filter,
+                HttpMethod.GET,
+                new HttpEntity<>(headers),
+                com.voltcanary.device.dto.MaintenanceOperationResponse[].class
+            );
+            assertThat(operations.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(operations.getBody())
+                .extracting(com.voltcanary.device.dto.MaintenanceOperationResponse::id)
+                .containsExactly(entry.getValue().operationId());
+            assertThat(operations.getBody()[0].status()).isEqualTo(entry.getKey());
+        }
+        for (String filter : java.util.List.of("all", "ALL", "")) {
+            var windows = restTemplate.exchange(
+                "/devices/" + device.id() + "/maintenance-windows?status=" + filter,
+                HttpMethod.GET,
+                new HttpEntity<>(headers),
+                MaintenanceWindowResponse[].class
+            );
+            assertThat(windows.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(windows.getBody()).hasSize(fixtures.size());
+        }
+        for (String path : java.util.List.of(
+            "/devices/" + device.id() + "/maintenance-windows",
+            "/maintenance-operations"
+        )) {
+            for (String invalid : java.util.List.of("0", "1", "true", "UNKNOWN")) {
+                assertThat(
+                    restTemplate
+                        .exchange(
+                            path + "?status=" + invalid,
+                            HttpMethod.GET,
+                            new HttpEntity<>(headers),
+                            String.class
+                        )
+                        .getStatusCode()
+                )
+                    .as("%s status=%s", path, invalid)
+                    .isEqualTo(HttpStatus.BAD_REQUEST);
+            }
+        }
     }
 
     @Test
@@ -452,7 +549,8 @@ class DeviceManagementTest extends SignedUserTest {
             org.mockito.ArgumentMatchers.argThat(
                 value ->
                     value.getId().equals(source.id()) &&
-                    value.getStatus() == com.voltcanary.device.domain.SourceStatus.REVOKED &&
+                    value.getStatus() ==
+                        com.voltcanary.common.business.source.SourceStatus.REVOKED &&
                     value.getIngestionTokenHash() == null
             )
         );
@@ -521,7 +619,7 @@ class DeviceManagementTest extends SignedUserTest {
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().userId()).isNotNull();
         assertThat(response.getBody().name()).contains("account@example.com");
-        assertThat(response.getBody().status()).isEqualTo("ACTIVE");
+        assertThat(response.getBody().status()).isEqualTo(AccountStatus.ACTIVE);
     }
 
     @Test
@@ -572,7 +670,7 @@ class DeviceManagementTest extends SignedUserTest {
         assertThat(currentWhileDisabled.getBody()).contains("account_inactive");
         assertThat(reactivated.getBody()).contains("\"status\":\"ACTIVE\"");
         assertThat(currentAfterReactivate.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(currentAfterReactivate.getBody().status()).isEqualTo("ACTIVE");
+        assertThat(currentAfterReactivate.getBody().status()).isEqualTo(AccountStatus.ACTIVE);
     }
 
     @Test
@@ -902,12 +1000,12 @@ class DeviceManagementTest extends SignedUserTest {
 
         assertThat(activeLookup.getBody()).contains("\"exists\":true");
         assertThat(disabled.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(disabled.getBody().status()).isEqualTo("DISABLED");
+        assertThat(disabled.getBody().status()).isEqualTo(DeviceStatus.DISABLED);
         assertThat(disabledLookup.getBody()).contains("\"exists\":false");
         assertThat(enabled.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(enabled.getBody().status()).isEqualTo("ACTIVE");
+        assertThat(enabled.getBody().status()).isEqualTo(DeviceStatus.ACTIVE);
         assertThat(decommissioned.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(decommissioned.getBody().status()).isEqualTo("DECOMMISSIONED");
+        assertThat(decommissioned.getBody().status()).isEqualTo(DeviceStatus.DECOMMISSIONED);
         assertThat(enableAfterDecommission.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
@@ -946,7 +1044,7 @@ class DeviceManagementTest extends SignedUserTest {
 
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(created.getBody()).isNotNull();
-        assertThat(created.getBody().status()).isEqualTo("SCHEDULED");
+        assertThat(created.getBody().status()).isEqualTo(MaintenanceStatus.SCHEDULED);
         assertThat(created.getBody().version()).isEqualTo(1);
 
         ResponseEntity<MaintenanceWindowResponse[]> list = restTemplate.exchange(
@@ -1033,7 +1131,7 @@ class DeviceManagementTest extends SignedUserTest {
             MaintenanceWindowResponse.class
         );
         assertThat(cancelled.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(cancelled.getBody().status()).isEqualTo("CANCELLED");
+        assertThat(cancelled.getBody().status()).isEqualTo(MaintenanceStatus.CANCELLED);
         assertThat(cancelled.getBody().version()).isEqualTo(3);
 
         ResponseEntity<MaintenanceWindowResponse[]> changes = restTemplate.exchange(
@@ -1125,7 +1223,7 @@ class DeviceManagementTest extends SignedUserTest {
 
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(created.getBody()).isNotNull();
-        assertThat(created.getBody().status()).isEqualTo("SCHEDULED");
+        assertThat(created.getBody().status()).isEqualTo(MaintenanceStatus.SCHEDULED);
         assertThat(created.getBody().devices()).hasSize(2);
         assertThat(created.getBody().devices())
             .extracting(device -> device.deviceId())
@@ -1198,7 +1296,7 @@ class DeviceManagementTest extends SignedUserTest {
             MaintenanceOperationResponse.class
         );
         assertThat(cancelled.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(cancelled.getBody().status()).isEqualTo("CANCELLED");
+        assertThat(cancelled.getBody().status()).isEqualTo(MaintenanceStatus.CANCELLED);
 
         ResponseEntity<MaintenanceOperationResponse> active = restTemplate.exchange(
             "/maintenance-operations",
@@ -1224,7 +1322,7 @@ class DeviceManagementTest extends SignedUserTest {
             ),
             MaintenanceOperationResponse.class
         );
-        assertThat(active.getBody().status()).isEqualTo("ACTIVE");
+        assertThat(active.getBody().status()).isEqualTo(MaintenanceStatus.ACTIVE);
 
         ResponseEntity<MaintenanceOperationResponse> finished = restTemplate.exchange(
             "/maintenance-operations/" + active.getBody().id() + "/finish-now",
@@ -1233,7 +1331,155 @@ class DeviceManagementTest extends SignedUserTest {
             MaintenanceOperationResponse.class
         );
         assertThat(finished.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(finished.getBody().status()).isEqualTo("FINISHED");
+        assertThat(finished.getBody().status()).isEqualTo(MaintenanceStatus.FINISHED);
+    }
+
+    @Test
+    void resourceGrantHttpRejectsMalformedDomainFieldsAndActionQueriesBeforeAuthorityReads() {
+        UUID user = UUID.randomUUID();
+        UUID workspace = UUID.randomUUID();
+        UUID account = UUID.randomUUID();
+        var headers = headersFor(user, "resource-wire@example.invalid");
+        Map<String, Object> valid = Map.of(
+            "accountId",
+            account.toString(),
+            "subjectId",
+            user.toString(),
+            "subjectKind",
+            "USER",
+            "scopeKind",
+            "DEVICE",
+            "action",
+            "telemetry.read",
+            "resourceId",
+            UUID.randomUUID().toString()
+        );
+        Map<String, String> foreign = Map.of(
+            "subjectKind",
+            "MEMBER",
+            "scopeKind",
+            "ALL",
+            "action",
+            "TELEMETRY_READ"
+        );
+        for (String field : foreign.keySet()) {
+            for (Object invalid : List.of(0, 1, true, "0", "UNSUPPORTED", foreign.get(field))) {
+                var grant = new java.util.HashMap<>(valid);
+                grant.put(field, invalid);
+                var rejected = restTemplate.exchange(
+                    "/workspaces/" + workspace + "/resource-grants",
+                    HttpMethod.POST,
+                    new HttpEntity<>(Map.of("grant", grant, "reviewed", true), headers),
+                    String.class
+                );
+                assertThat(rejected.getStatusCode())
+                    .as("grant %s=%s", field, invalid)
+                    .isEqualTo(HttpStatus.BAD_REQUEST);
+            }
+        }
+        var internalHeaders = new HttpHeaders();
+        internalHeaders.set("X-Internal-Service-Token", "dev-internal-token");
+        for (String invalid : List.of("0", "true", "ADMIN", "TELEMETRY_READ", "unknown.read")) {
+            var rejected = restTemplate.exchange(
+                "/internal/workspaces/" +
+                    workspace +
+                    "/resource-access?accountId=" +
+                    account +
+                    "&userId=" +
+                    user +
+                    "&action=" +
+                    invalid,
+                HttpMethod.GET,
+                new HttpEntity<>(internalHeaders),
+                String.class
+            );
+            assertThat(rejected.getStatusCode())
+                .as("resource action %s", invalid)
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    @Test
+    void outcomeWritesRejectUnknownAndNonTextualDomainValuesWithoutChangingTheRecord() {
+        UUID user = UUID.randomUUID();
+        var device = createDevice(
+            user,
+            createLocation(user, "Outcome contract location").id(),
+            "Outcome contract device"
+        );
+        var window = createAuditWindow(user, device.id(), Instant.now());
+        var headers = headersFor(user, "outcome-contract@example.invalid");
+        Map<String, Object> valid = Map.of(
+            "deviceId",
+            device.id().toString(),
+            "observedAt",
+            Instant.now().toString(),
+            "outcomeType",
+            "INSPECTION_NORMAL"
+        );
+        String createPath = "/maintenance-operations/" + window.operationId() + "/outcomes";
+        var created = restTemplate.exchange(
+            createPath,
+            HttpMethod.POST,
+            new HttpEntity<>(valid, headers),
+            MaintenanceOutcomeResponse.class
+        );
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var original = created.getBody();
+        assertThat(original).isNotNull();
+        assertThat(original.source()).isEqualTo(MaintenanceOutcomeSource.OPERATOR);
+        assertThat(original.severity()).isNull();
+        double expectedDefaultConfidence = 1.0;
+        assertThat(original.confidence()).isEqualTo(expectedDefaultConfidence);
+        String updatePath = "/maintenance-outcomes/" + original.id();
+        Map<String, String> foreignDomainValues = Map.of(
+            "outcomeType",
+            "NORMAL",
+            "severity",
+            "WARNING",
+            "source",
+            "USER"
+        );
+        for (String field : foreignDomainValues.keySet()) {
+            for (Object invalid : List.of(
+                0,
+                1,
+                true,
+                "0",
+                "UNSUPPORTED",
+                foreignDomainValues.get(field)
+            )) {
+                var body = new java.util.HashMap<>(valid);
+                body.put(field, invalid);
+                for (HttpMethod method : List.of(HttpMethod.POST, HttpMethod.PATCH)) {
+                    var rejected = restTemplate.exchange(
+                        method == HttpMethod.POST ? createPath : updatePath,
+                        method,
+                        new HttpEntity<>(body, headers),
+                        String.class
+                    );
+                    assertThat(rejected.getStatusCode())
+                        .as("%s %s=%s", method, field, invalid)
+                        .isEqualTo(HttpStatus.BAD_REQUEST);
+                }
+            }
+        }
+        var unchanged = restTemplate.exchange(
+            updatePath,
+            HttpMethod.GET,
+            new HttpEntity<>(headers),
+            MaintenanceOutcomeResponse.class
+        );
+        assertThat(unchanged.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(unchanged.getBody()).isEqualTo(original);
+        var listed = restTemplate.exchange(
+            createPath,
+            HttpMethod.GET,
+            new HttpEntity<>(headers),
+            MaintenanceOutcomeResponse[].class
+        );
+        assertThat(listed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(listed.getBody()).containsExactly(original);
     }
 
     @Test
@@ -1293,7 +1539,9 @@ class DeviceManagementTest extends SignedUserTest {
         assertThat(created.getBody()).isNotNull();
         assertThat(created.getBody().operationId()).isEqualTo(operationId);
         assertThat(created.getBody().deviceId()).isEqualTo(device.id());
-        assertThat(created.getBody().outcomeType().name()).isEqualTo("CONFIRMED_FAILURE");
+        assertThat(created.getBody().outcomeType()).isEqualTo(
+            MaintenanceOutcomeType.CONFIRMED_FAILURE
+        );
         assertThat(created.getBody().source().name()).isEqualTo("TECHNICIAN");
         assertThat(created.getBody().createdBy()).isEqualTo(userId);
         assertThat(created.getBody().updatedBy()).isEqualTo(userId);
@@ -1341,7 +1589,9 @@ class DeviceManagementTest extends SignedUserTest {
             MaintenanceOutcomeResponse.class
         );
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(updated.getBody().outcomeType().name()).isEqualTo("CORRECTIVE_MAINTENANCE");
+        assertThat(updated.getBody().outcomeType()).isEqualTo(
+            MaintenanceOutcomeType.CORRECTIVE_MAINTENANCE
+        );
         assertThat(updated.getBody().version()).isEqualTo(2);
 
         ResponseEntity<MaintenanceOutcomeResponse[]> changes = restTemplate.exchange(

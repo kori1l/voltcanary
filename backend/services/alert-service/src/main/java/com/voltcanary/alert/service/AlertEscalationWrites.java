@@ -5,13 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.config.AlertEscalationProperties;
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.domain.AlertEvent;
-import com.voltcanary.alert.domain.AlertSeverity;
 import com.voltcanary.alert.domain.AlertStatus;
+import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.port.AlertNotificationPort;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.repository.AlertEventRepository;
 import com.voltcanary.alert.repository.AlertRepository;
 import com.voltcanary.alert.scheduling.SchedulerLockService;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -86,7 +87,7 @@ public class AlertEscalationWrites {
                 AlertNotificationRequest.fromAlert(
                     alert,
                     alertEventId.get(),
-                    "ALERT_ESCALATED",
+                    NotificationEventType.ALERT_ESCALATED,
                     now
                 )
             );

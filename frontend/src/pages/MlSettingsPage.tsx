@@ -1,3 +1,4 @@
+import { MlModelFamily } from "../analytics/mlModuleApi";
 import { Trans, useTranslation } from "react-i18next";
 import { MlImportTab } from "../features/ml-settings/components/MlImportTab";
 import { useEffect, useState } from "react";
@@ -29,7 +30,6 @@ import { MlMonitoringTab } from "../features/ml-settings/components/MlMonitoring
 import { MlPoliciesTab } from "../features/ml-settings/components/MlPoliciesTab";
 import { SectionFeedback } from "../components/SectionFeedback";
 import { useActionConfirmation } from "../components/useActionConfirmation";
-
 import {
   WorkflowMode,
   upsertFeatureSnapshot,
@@ -58,6 +58,7 @@ import {
 import { useMlLifecycleCommands } from "../features/ml-settings/hooks/useMlLifecycleCommands";
 import { CommandFeedback } from "../components/CommandFeedback";
 import { useTaskEvidence } from "../aiAgent/taskEvidence";
+
 type MlTab = MlSection;
 export function MlSettingsPage() {
   useTranslation();
@@ -72,7 +73,10 @@ function MlSettingsScreen() {
   const query = useConsoleQuery();
   const confirmation = useActionConfirmation();
   const [activeTab, setActiveTab] = query.state<MlTab>("tab", "settings");
-  const [workflowMode, setWorkflowMode] = query.state<WorkflowMode>("family", "ANOMALY_DETECTION");
+  const [workflowMode, setWorkflowMode] = query.state<WorkflowMode>(
+    "family",
+    MlModelFamily.ANOMALY_DETECTION,
+  );
   const pipelineSelection: PipelineContext = {
     ...initialPipelineContext(),
     datasetVersionId: query.params.get("datasetVersionId") ?? "",
@@ -182,7 +186,7 @@ function MlSettingsScreen() {
     selectedPipelineSteps(pipelineContext, pipelineEvidence),
     [
       ...workspace.sections,
-      ...(workflowMode === "FAILURE_PREDICTION"
+      ...(workflowMode === MlModelFamily.FAILURE_PREDICTION
         ? [{ id: "labels", resource: workspace.labelResource }]
         : []),
     ],
@@ -249,7 +253,7 @@ function MlSettingsScreen() {
         (item) =>
           item.datasetVersionId === pipelineSelection.datasetVersionId &&
           item.modelFamily === workflowMode &&
-          (workflowMode !== "FAILURE_PREDICTION" ||
+          (workflowMode !== MlModelFamily.FAILURE_PREDICTION ||
             item.horizonDays === pipelineSelection.horizonDays),
       );
       if (snapshot) selectPipeline({ snapshotId: snapshot.id }, true);
@@ -314,7 +318,8 @@ function MlSettingsScreen() {
         evidence={pipelineEvidence}
         onChange={selectPipeline}
       />
-      {pipelineContext.family === "FAILURE_PREDICTION" && pipelineContext.datasetVersionId ? (
+      {pipelineContext.family === MlModelFamily.FAILURE_PREDICTION &&
+      pipelineContext.datasetVersionId ? (
         <SectionFeedback
           resource={workspace.labelResource}
           label={t("pages.selectedDatasetLabels")}
@@ -417,9 +422,9 @@ function MlSettingsScreen() {
                     datasetVersionId: body.datasetVersionId,
                     snapshotId: snapshot.id,
                     family:
-                      snapshot.modelFamily === "FAILURE_PREDICTION"
-                        ? "FAILURE_PREDICTION"
-                        : "ANOMALY_DETECTION",
+                      snapshot.modelFamily === MlModelFamily.FAILURE_PREDICTION
+                        ? MlModelFamily.FAILURE_PREDICTION
+                        : MlModelFamily.ANOMALY_DETECTION,
                     horizonDays: snapshot.horizonDays,
                     runId: "",
                     modelId: "",

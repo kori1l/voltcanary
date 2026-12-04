@@ -1,5 +1,6 @@
 package com.voltcanary.alert.notification.config;
 
+import com.voltcanary.alert.notification.domain.NotificationRetryLimits;
 import java.time.Duration;
 import lombok.Getter;
 import lombok.Setter;
@@ -7,6 +8,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "app.alert.notifications")
 public class AlertNotificationProperties {
+
+    private static final Duration DEFAULT_LEASE_DURATION = Duration.ofSeconds(30);
+    private static final int MIN_CLAIM_BATCH_ROWS = 1;
+    private static final int MIN_TIMEOUT_MILLIS = 1;
+    private static final double MIN_RETRY_MULTIPLIER = 1.0d;
+    private static final double MIN_JITTER_PERCENT = 0.0d;
+    private static final double MAX_JITTER_PERCENT = 100.0d;
 
     @Getter
     @Setter
@@ -31,7 +39,7 @@ public class AlertNotificationProperties {
     private double retryJitterPercent = 0.0d;
 
     @Getter
-    private Duration leaseDuration = Duration.ofSeconds(30);
+    private Duration leaseDuration = DEFAULT_LEASE_DURATION;
 
     @Getter
     private int claimBatchSize = 25;
@@ -49,7 +57,7 @@ public class AlertNotificationProperties {
     private final Telegram telegram = new Telegram();
 
     public void setMaxAttempts(int maxAttempts) {
-        this.maxAttempts = Math.max(1, maxAttempts);
+        this.maxAttempts = Math.max(NotificationRetryLimits.MIN_ATTEMPTS, maxAttempts);
     }
 
     public void setRetryInterval(Duration retryInterval) {
@@ -60,7 +68,7 @@ public class AlertNotificationProperties {
     }
 
     public void setRetryMultiplier(double retryMultiplier) {
-        this.retryMultiplier = Math.max(1.0d, retryMultiplier);
+        this.retryMultiplier = Math.max(MIN_RETRY_MULTIPLIER, retryMultiplier);
     }
 
     public Duration getMaxRetryDelay() {
@@ -73,26 +81,29 @@ public class AlertNotificationProperties {
     }
 
     public void setRetryJitterPercent(double retryJitterPercent) {
-        this.retryJitterPercent = Math.max(0.0d, Math.min(100.0d, retryJitterPercent));
+        this.retryJitterPercent = Math.max(
+            MIN_JITTER_PERCENT,
+            Math.min(MAX_JITTER_PERCENT, retryJitterPercent)
+        );
     }
 
     public void setLeaseDuration(Duration leaseDuration) {
         this.leaseDuration =
             leaseDuration == null || leaseDuration.isNegative() || leaseDuration.isZero()
-                ? Duration.ofSeconds(30)
+                ? DEFAULT_LEASE_DURATION
                 : leaseDuration;
     }
 
     public void setClaimBatchSize(int claimBatchSize) {
-        this.claimBatchSize = Math.max(1, claimBatchSize);
+        this.claimBatchSize = Math.max(MIN_CLAIM_BATCH_ROWS, claimBatchSize);
     }
 
     public void setConnectTimeoutMillis(int connectTimeoutMillis) {
-        this.connectTimeoutMillis = Math.max(1, connectTimeoutMillis);
+        this.connectTimeoutMillis = Math.max(MIN_TIMEOUT_MILLIS, connectTimeoutMillis);
     }
 
     public void setReadTimeoutMillis(int readTimeoutMillis) {
-        this.readTimeoutMillis = Math.max(1, readTimeoutMillis);
+        this.readTimeoutMillis = Math.max(MIN_TIMEOUT_MILLIS, readTimeoutMillis);
     }
 
     public static class Email {

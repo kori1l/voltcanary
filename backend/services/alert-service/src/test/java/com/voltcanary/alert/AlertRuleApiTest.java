@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.alert.dto.AlertRuleResponse;
 import com.voltcanary.alert.dto.AlertRuleTestResponse;
+import com.voltcanary.common.events.alert.AlertRuleConditionType;
+import com.voltcanary.common.events.alert.AlertRuleType;
+import com.voltcanary.common.events.alert.RuleEvaluationStatus;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -121,8 +124,8 @@ class AlertRuleApiTest extends SignedUserTest {
         AlertRuleResponse created = createResponse.getBody();
         assertThat(created).isNotNull();
         assertThat(created.accountId()).isEqualTo(ACCOUNT_ID);
-        assertThat(created.ruleType()).isEqualTo("POWER_SPIKE");
-        assertThat(created.conditionType()).isEqualTo("BASELINE_MULTIPLIER");
+        assertThat(created.ruleType()).isEqualTo(AlertRuleType.POWER_SPIKE);
+        assertThat(created.conditionType()).isEqualTo(AlertRuleConditionType.BASELINE_MULTIPLIER);
         assertThat(created.enabled()).isTrue();
 
         ResponseEntity<List<AlertRuleResponse>> listResponse = restTemplate.exchange(
@@ -160,8 +163,110 @@ class AlertRuleApiTest extends SignedUserTest {
         );
 
         assertThat(testResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(testResponse.getBody().evaluationStatus()).isEqualTo("VALID_NOT_EVALUATED");
+        assertThat(testResponse.getBody().evaluationStatus()).isEqualTo(
+            RuleEvaluationStatus.VALID_NOT_EVALUATED
+        );
         assertThat(testResponse.getBody().previewTitle()).isEqualTo("Power spike detected");
+    }
+
+    @Test
+    void closedRuleValuesRejectOrdinalsAndUnknownInputsOnCreateAndUpdate() {
+        var created = restTemplate.exchange(
+            "/alert-rules",
+            HttpMethod.POST,
+            entity(ACCOUNT_ID, ruleRequest("Enum contract")),
+            AlertRuleResponse.class
+        );
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        UUID id = created.getBody().id();
+        for (String field : List.of("ruleType", "scopeType", "conditionType", "severity")) {
+            for (Object invalid : List.of(0, 1, true, 1.5, "0", "UNSUPPORTED")) {
+                var body = new java.util.HashMap<>(ruleRequest("Rejected enum request"));
+                body.put(field, invalid);
+                assertThat(
+                    restTemplate
+                        .exchange(
+                            "/alert-rules",
+                            HttpMethod.POST,
+                            entity(ACCOUNT_ID, body),
+                            String.class
+                        )
+                        .getStatusCode()
+                )
+                    .as("create %s=%s", field, invalid)
+                    .isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(
+                    restTemplate
+                        .exchange(
+                            "/alert-rules/{id}",
+                            HttpMethod.PUT,
+                            entity(ACCOUNT_ID, body),
+                            String.class,
+                            id
+                        )
+                        .getStatusCode()
+                )
+                    .as("update %s=%s", field, invalid)
+                    .isEqualTo(HttpStatus.BAD_REQUEST);
+            }
+        }
+        var unchanged = restTemplate
+            .exchange(
+                "/alert-rules/{id}",
+                HttpMethod.GET,
+                entity(ACCOUNT_ID, null),
+                AlertRuleResponse.class,
+                id
+            )
+            .getBody();
+        assertThat(unchanged.name()).isEqualTo("Enum contract");
+        assertThat(unchanged.version()).isEqualTo(created.getBody().version());
+    }
+
+    @Test
+    void ruleFiltersKeepAllSeparateFromDomainValuesAndValidateActualHttpBinding() {
+        var body = new java.util.HashMap<>(ruleRequest("Filter vocabulary"));
+        body.put("metric", "enum_filter_metric");
+        var created = restTemplate
+            .exchange(
+                "/alert-rules",
+                HttpMethod.POST,
+                entity(ACCOUNT_ID, body),
+                AlertRuleResponse.class
+            )
+            .getBody();
+        for (String filter : List.of(
+            "",
+            "&ruleType=all&scopeType=ALL",
+            "&ruleType=power_spike&scopeType=fleet"
+        )) {
+            var response = restTemplate.exchange(
+                "/alert-rules?metric=enum_filter_metric" + filter,
+                HttpMethod.GET,
+                entity(ACCOUNT_ID, null),
+                AlertRuleResponse[].class
+            );
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody())
+                .extracting(AlertRuleResponse::id)
+                .containsExactly(created.id());
+        }
+        for (String field : List.of("ruleType", "scopeType")) {
+            for (String invalid : List.of("0", "1", "UNSUPPORTED")) {
+                assertThat(
+                    restTemplate
+                        .exchange(
+                            "/alert-rules?" + field + "=" + invalid,
+                            HttpMethod.GET,
+                            entity(ACCOUNT_ID, null),
+                            String.class
+                        )
+                        .getStatusCode()
+                )
+                    .as("filter %s=%s", field, invalid)
+                    .isEqualTo(HttpStatus.BAD_REQUEST);
+            }
+        }
     }
 
     @Test

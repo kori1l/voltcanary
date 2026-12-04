@@ -1,0 +1,117 @@
+{
+  "task": {
+    "schemaVersion": 1,
+    "taskId": "00000000-0000-0000-0000-000000000001",
+    "branchId": "00000000-0000-0000-0000-000000000001",
+    "userId": "00000000-0000-0000-0000-000000000002",
+    "accountId": "00000000-0000-0000-0000-000000000003",
+    "revision": 1,
+    "originalRequest": "Create a dashboard",
+    "name": {
+      "value": "Overview",
+      "provenance": "USER_EXPLICIT",
+      "turnId": "00000000-0000-0000-0000-000000000004",
+      "revision": 1
+    },
+    "selection": {
+      "deviceIds": [],
+      "sourceId": null,
+      "metric": null,
+      "from": null,
+      "to": null,
+      "sourcesByDevice": {},
+      "origin": null
+    },
+    "providerId": null,
+    "modelConfigId": null,
+    "lastAcceptedReviewId": null,
+    "activeTurnId": null,
+    "status": "NEEDS_INPUT",
+    "failureCategory": null,
+    "expiresAt": "2030-01-02T00:00:00Z",
+    "pending": [
+      {
+        "changeId": "00000000-0000-0000-0000-000000000005",
+        "turnId": "00000000-0000-0000-0000-000000000004",
+        "request": "Create a dashboard",
+        "disposition": "PENDING"
+      }
+    ]
+  },
+  "turn": {
+    "turnId": "00000000-0000-0000-0000-000000000004",
+    "requestId": "00000000-0000-0000-0000-000000000006",
+    "taskId": "00000000-0000-0000-0000-000000000001",
+    "branchId": "00000000-0000-0000-0000-000000000001",
+    "userId": "00000000-0000-0000-0000-000000000002",
+    "accountId": "00000000-0000-0000-0000-000000000003",
+    "payloadHash": "fixture-hash",
+    "baseReviewId": null,
+    "revision": 1,
+    "message": "Create a dashboard",
+    "status": "COMPLETED",
+    "failureCategory": null,
+    "reviewId": null,
+    "leaseUntil": "2030-01-01T00:15:00Z",
+    "outcome": {
+      "schemaVersion": 1,
+      "taskId": "00000000-0000-0000-0000-000000000001",
+      "branchId": "00000000-0000-0000-0000-000000000001",
+      "userId": "00000000-0000-0000-0000-000000000002",
+      "accountId": "00000000-0000-0000-0000-000000000003",
+      "revision": 1,
+      "originalRequest": "Create a dashboard",
+      "name": {
+        "value": "Overview",
+        "provenance": "USER_EXPLICIT",
+        "turnId": "00000000-0000-0000-0000-000000000004",
+        "revision": 1
+      },
+      "selection": {
+        "deviceIds": [],
+        "sourceId": null,
+        "metric": null,
+        "from": null,
+        "to": null,
+        "sourcesByDevice": {},
+        "origin": null
+      },
+      "providerId": null,
+      "modelConfigId": null,
+      "lastAcceptedReviewId": null,
+      "activeTurnId": null,
+      "status": "NEEDS_INPUT",
+      "failureCategory": null,
+      "expiresAt": "2030-01-02T00:00:00Z",
+      "pending": [
+        {
+          "changeId": "00000000-0000-0000-0000-000000000005",
+          "turnId": "00000000-0000-0000-0000-000000000004",
+          "request": "Create a dashboard",
+          "disposition": "PENDING"
+        }
+      ]
+    }
+  },
+  "summary": {
+    "taskId": "00000000-0000-0000-0000-000000000001",
+    "branchId": "00000000-0000-0000-0000-000000000001",
+    "revision": 1,
+    "originalRequest": "Create a dashboard",
+    "lastAcceptedReviewId": null,
+    "status": "NEEDS_INPUT",
+    "failureCategory": null,
+    "expiresAt": "2030-01-02T00:00:00Z",
+    "pending": [
+      {
+        "changeId": "00000000-0000-0000-0000-000000000005",
+        "turnId": "00000000-0000-0000-0000-000000000004",
+        "request": "Create a dashboard",
+        "disposition": "PENDING"
+      }
+    ],
+    "kind": "DASHBOARD",
+    "name": "Overview",
+    "selectionStatus": "UNVERIFIED"
+  }
+}

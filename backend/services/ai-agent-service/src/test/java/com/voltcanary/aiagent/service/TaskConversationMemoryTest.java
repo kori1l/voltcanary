@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.aiagent.model.PlanningQuestion;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
@@ -79,7 +80,7 @@ class TaskConversationMemoryTest {
         var user = new com.voltcanary.aiagent.security.AuthenticatedUser(
             java.util.UUID.randomUUID(),
             "memory@example.test",
-            "USER"
+            UserRole.USER
         );
         var fallback = new com.voltcanary.aiagent.model.AgentPlan(
             java.util.UUID.randomUUID(),

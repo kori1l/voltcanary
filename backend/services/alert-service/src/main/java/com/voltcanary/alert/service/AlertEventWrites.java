@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.domain.AlertEvent;
+import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.repository.AlertEventRepository;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -56,7 +57,7 @@ public class AlertEventWrites {
                     actorId,
                     eventType,
                     createdAt,
-                    alert.getStatus().name(),
+                    alert.getStatus(),
                     reason,
                     context
                 )
@@ -81,7 +82,7 @@ public class AlertEventWrites {
         UUID actorId,
         String action,
         Instant timestamp,
-        String status,
+        AlertStatus status,
         String reason,
         Map<String, Object> context
     ) {}

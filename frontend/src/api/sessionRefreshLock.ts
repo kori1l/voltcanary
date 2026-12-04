@@ -1,4 +1,9 @@
 import { t } from "../i18n";
+
+const COORDINATION_TIMEOUT_MS = 20_000;
+const COORDINATION_POLL_INTERVAL_MS = 15;
+const LEASE_HEARTBEAT_INTERVAL_MS = 5_000;
+
 const PREFIX = "voltcanary.refresh-lock.";
 const LEASE_MS = 60_000;
 type Ticket = { choosing: boolean; ticket: number; expires: number };
@@ -38,7 +43,7 @@ export async function withSessionRefreshLock<T>(operation: () => Promise<T>): Pr
   try {
     const ticket = Math.max(0, ...tickets().map(([, item]) => item.ticket)) + 1;
     write({ choosing: false, ticket, expires: Date.now() + LEASE_MS });
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + COORDINATION_TIMEOUT_MS;
     while (
       tickets().some(
         ([other, item]) =>
@@ -47,13 +52,13 @@ export async function withSessionRefreshLock<T>(operation: () => Promise<T>): Pr
       )
     ) {
       if (Date.now() >= deadline) throw new Error(t("api.sessionRenewalCoordinationTimedOut"));
-      await new Promise((resolve) => setTimeout(resolve, 15));
+      await new Promise((resolve) => setTimeout(resolve, COORDINATION_POLL_INTERVAL_MS));
     }
     const own = tickets().find(([id]) => id === key);
     if (!own) throw new Error(t("api.sessionRenewalCoordinationExpired"));
     heartbeat = setInterval(
       () => write({ choosing: false, ticket, expires: Date.now() + LEASE_MS }),
-      5_000,
+      LEASE_HEARTBEAT_INTERVAL_MS,
     );
     return await operation();
   } finally {

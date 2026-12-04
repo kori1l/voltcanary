@@ -5,11 +5,16 @@ import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.AgentActionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponse;
+import com.voltcanary.aiagent.dto.PlanResponseExecutionStatus;
 import com.voltcanary.aiagent.exception.ModelPlanningFailedException;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.PlanningFailure;
+import com.voltcanary.aiagent.model.PlanningStatus;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -22,6 +27,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AiAgentOrchestrator {
+
+    private static final int RECONCILABLE_ACTION_COUNT = 1;
 
     private final CreationTaskPlanning planning;
     private final PlanStore planStore;
@@ -87,7 +94,14 @@ public class AiAgentOrchestrator {
         AgentPlan plan = prepared.plan();
         var saved = planStore.save(
             plan,
-            clarifications.remember(prepared.context(), plan, context, 0, null, List.of())
+            clarifications.remember(
+                prepared.context(),
+                plan,
+                context,
+                PlanClarifications.INITIAL_ROUND,
+                null,
+                List.of()
+            )
         );
         recordReview(saved);
         auditLogger.record(
@@ -154,7 +168,11 @@ public class AiAgentOrchestrator {
             );
         }
         var current = planStore.find(parentId, prepared.context().scope());
-        if (!List.of("READY", "NEEDS_INPUT").contains(current.status())) {
+        if (
+            !List.of(ReviewedPlanStatus.READY, ReviewedPlanStatus.NEEDS_INPUT).contains(
+                current.status()
+            )
+        ) {
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
                 "Parent task changed; check its current status"
@@ -223,8 +241,8 @@ public class AiAgentOrchestrator {
         boolean claimed = planStore.claim(saved, scope, expectedVersion, digest);
         boolean recovering =
             !claimed &&
-            "UNKNOWN".equals(saved.status()) &&
-            plan.actions().size() == 1 &&
+            saved.status() == ReviewedPlanStatus.UNKNOWN &&
+            plan.actions().size() == RECONCILABLE_ACTION_COUNT &&
             reconciliation.supports(plan.actions().getFirst());
         boolean nativeInspectionOnly =
             recovering &&
@@ -302,7 +320,7 @@ public class AiAgentOrchestrator {
                     action.id(),
                     auditDetails
                 );
-                if (!"SUCCESS".equals(result.status())) {
+                if (result.status() != ActionExecutionStatus.SUCCESS) {
                     trace.failure(
                         "ACTION_" + result.status(),
                         Map.of("result", result.result() == null ? Map.of() : result.result())
@@ -314,16 +332,22 @@ public class AiAgentOrchestrator {
                 );
             }
         }
-        boolean unknown = results.stream().anyMatch(result -> "UNKNOWN".equals(result.status()));
-        boolean failed = results.stream().anyMatch(result -> "FAILED".equals(result.status()));
-        boolean succeeded = results.stream().anyMatch(result -> "SUCCESS".equals(result.status()));
-        String status = unknown
-            ? "UNKNOWN"
+        boolean unknown = results
+            .stream()
+            .anyMatch(result -> result.status() == ActionExecutionStatus.UNKNOWN);
+        boolean failed = results
+            .stream()
+            .anyMatch(result -> result.status() == ActionExecutionStatus.FAILED);
+        boolean succeeded = results
+            .stream()
+            .anyMatch(result -> result.status() == ActionExecutionStatus.SUCCESS);
+        ReviewedPlanStatus status = unknown
+            ? ReviewedPlanStatus.UNKNOWN
             : failed
               ? succeeded
-                  ? "PARTIAL_SUCCESS"
-                  : "FAILED"
-              : "SUCCESS";
+                  ? ReviewedPlanStatus.PARTIAL_SUCCESS
+                  : ReviewedPlanStatus.FAILED
+              : ReviewedPlanStatus.SUCCESS;
         auditLogger.record(
             user,
             "PLAN_EXECUTION_" + status,
@@ -387,12 +411,18 @@ public class AiAgentOrchestrator {
             saved.version(),
             saved.digest(),
             saved.expiresAt(),
-            failed ? "FAILED" : plan.actions().isEmpty() ? "NEEDS_INPUT" : "READY",
+            failed
+                ? PlanningStatus.FAILED
+                : plan.actions().isEmpty()
+                  ? PlanningStatus.NEEDS_INPUT
+                  : PlanningStatus.READY,
             !failed && plan.actions().isEmpty() ? List.of(plan.explanation()) : List.of(),
-            saved.status(),
+            PlanResponseExecutionStatus.from(saved.status()),
             saved.execution() != null
                 ? saved.execution()
-                : List.of("RUNNING", "UNKNOWN").contains(saved.status())
+                : List.of(ReviewedPlanStatus.RUNNING, ReviewedPlanStatus.UNKNOWN).contains(
+                        saved.status()
+                    )
                   ? new ExecutePlanResponse(
                         plan.id(),
                         saved.status(),

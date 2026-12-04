@@ -1,3 +1,6 @@
+import { isOneOf } from "../../../shared/valueMembership";
+import { MlDatasetStatus } from "../../../analytics/mlModuleApi";
+import { MlModelFamily } from "../../../analytics/mlModuleApi";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import {
@@ -11,7 +14,6 @@ import {
 import { Device } from "../../../devices/devicesApi";
 import { DatasetWorkbench } from "../../../features/ml-datasets/components/DatasetWorkbench";
 import { DatasetWorkbenchDefaults } from "../../../features/ml-datasets/model/datasetWorkbench.types";
-
 import {
   WorkflowMode,
   FeatureSnapshotConfig,
@@ -23,6 +25,7 @@ import {
   formatQualityValue,
 } from "../model/mlConsolePresentation";
 import { StatusFilterSelect } from "./MlLifecycleFilter";
+
 export function DatasetsTab(props: {
   accountId: string;
   refreshRecords?: () => Promise<unknown>;
@@ -58,7 +61,7 @@ export function DatasetsTab(props: {
   const [rollingWindowSize, setRollingWindowSize] = useState(6);
   const [missingGapSeconds, setMissingGapSeconds] = useState(21600);
   const [featureFamiliesText, setFeatureFamiliesText] = useState(
-    defaultFeatureFamilies("ANOMALY_DETECTION").join("\n"),
+    defaultFeatureFamilies(MlModelFamily.ANOMALY_DETECTION).join("\n"),
   );
   const selectedDatasetVersionId = props.detail?.dataset.datasetVersionId ?? "";
   const detailSnapshots = props.featureSnapshots.filter(
@@ -85,7 +88,7 @@ export function DatasetsTab(props: {
 
   function generateSnapshot() {
     if (!selectedDatasetVersionId) return;
-    if (modelFamily === "FAILURE_PREDICTION" && (!horizonDays || horizonDays < 1)) {
+    if (modelFamily === MlModelFamily.FAILURE_PREDICTION && (!horizonDays || horizonDays < 1)) {
       return;
     }
     void props.onGenerateFeatureSnapshot({
@@ -96,7 +99,7 @@ export function DatasetsTab(props: {
       missingGapSeconds,
       enabledFeatureFamilies: splitList(featureFamiliesText),
       modelFamily,
-      horizonDays: modelFamily === "FAILURE_PREDICTION" ? horizonDays : null,
+      horizonDays: modelFamily === MlModelFamily.FAILURE_PREDICTION ? horizonDays : null,
       featureTemplateId,
       featureTemplateVersion,
     });
@@ -262,7 +265,10 @@ export function DatasetsTab(props: {
                 >
                   {t("features.archiveDataset")}
                 </button>
-                {["DRAFT", "FAILED"].includes(props.detail.dataset.status) && (
+                {isOneOf(props.detail.dataset.status, [
+                  MlDatasetStatus.DRAFT,
+                  MlDatasetStatus.FAILED,
+                ]) && (
                   <button
                     className="ghost-button"
                     disabled={props.isLifecyclePending?.(
@@ -379,7 +385,7 @@ export function DatasetsTab(props: {
                       onChange={(event) => setMissingGapSeconds(Number(event.target.value))}
                     />
                   </label>
-                  {modelFamily === "FAILURE_PREDICTION" && (
+                  {modelFamily === MlModelFamily.FAILURE_PREDICTION && (
                     <label>
                       {t("features.snapshotHorizonDays")}{" "}
                       <input
@@ -393,7 +399,7 @@ export function DatasetsTab(props: {
                     </label>
                   )}
                 </div>
-                {modelFamily === "FAILURE_PREDICTION" && (
+                {modelFamily === MlModelFamily.FAILURE_PREDICTION && (
                   <div className="ml-readout">
                     <strong>{t("features.failureFeatureSnapshot")}</strong>
                     <span>
@@ -414,7 +420,8 @@ export function DatasetsTab(props: {
                     className="primary-button"
                     disabled={
                       props.isGeneratingSnapshot ||
-                      (modelFamily === "FAILURE_PREDICTION" && (!horizonDays || horizonDays < 1))
+                      (modelFamily === MlModelFamily.FAILURE_PREDICTION &&
+                        (!horizonDays || horizonDays < 1))
                     }
                     onClick={generateSnapshot}
                     type="button"
@@ -487,7 +494,7 @@ function FeatureSnapshotSummary({ snapshot }: { snapshot: MlFeatureSnapshotRespo
         </div>
         <div>
           <dt>{t("features.family")}</dt>
-          <dd>{snapshot.modelFamily ?? "ANOMALY_DETECTION"}</dd>
+          <dd>{snapshot.modelFamily ?? MlModelFamily.ANOMALY_DETECTION}</dd>
         </div>
         <div>
           <dt>{t("features.horizon")}</dt>

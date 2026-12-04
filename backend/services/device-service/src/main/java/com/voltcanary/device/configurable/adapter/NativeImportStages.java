@@ -2,9 +2,16 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
+import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
+import com.voltcanary.device.configurable.domain.NativeImportLimits;
+import com.voltcanary.device.configurable.domain.NativeImportReviewState;
+import com.voltcanary.device.configurable.domain.NativeIndexStatus;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclImportMode;
 import com.voltcanary.vcl.VclParser;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -35,24 +42,18 @@ final class NativeImportStages {
         var prepared = NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             var saved = JdbcNativeImports.job(connection, account, actor, datasetId, job);
             NativeImportIntegrity.verify(job, account, actor, saved);
-            require(saved.path("review_digest").asText().equals(digest), "REVIEW_CONFLICT");
-            require(saved.path("idempotency_key").asText().equals(key), "IDEMPOTENCY_KEY_REUSED");
-            if (saved.path("status").asText().equals("SUCCEEDED")) return null;
-            var document = PARSER.parse(saved.path("canonical_document").asText());
-            if (!document.spec().path("mode").asText().equals("STAGED_REPLACE")) return null;
-            require(saved.path("status").asText().equals("PREPARED"), "REVIEW_STATE_CONFLICT");
+            var importStatus = saved.status();
+            require(saved.reviewDigest().equals(digest), "REVIEW_CONFLICT");
+            require(saved.idempotencyKey().equals(key), "IDEMPOTENCY_KEY_REUSED");
+            if (importStatus == NativeImportReviewState.SUCCEEDED) return null;
+            var document = PARSER.parse(saved.canonicalDocument());
+            if (document.importMode() != VclImportMode.STAGED_REPLACE) return null;
+            require(importStatus == NativeImportReviewState.PREPARED, "REVIEW_STATE_CONFLICT");
+            require(clock.instant().isBefore(saved.expiresAt()), "REVIEW_EXPIRED");
+            require(scope.equals(saved.scopeDigest()), "ACCESS_SCOPE_CHANGED");
             require(
-                clock.instant().isBefore(Instant.parse(saved.path("expires_at").asText())),
-                "REVIEW_EXPIRED"
-            );
-            require(scope.equals(saved.path("scope_digest").asText()), "ACCESS_SCOPE_CHANGED");
-            require(
-                VclCanonical.sha256(saved.path("canonical_document").asText()).equals(
-                    saved.path("document_digest").asText()
-                ) &&
-                    VclCanonical.sha256(saved.path("canonical_plan").asText()).equals(
-                        saved.path("plan_digest").asText()
-                    ),
+                VclCanonical.sha256(saved.canonicalDocument()).equals(saved.documentDigest()) &&
+                    VclCanonical.sha256(saved.canonicalPlan()).equals(saved.planDigest()),
                 "IMPORT_INTEGRITY"
             );
             var old = NativeRowTransactions.head(
@@ -70,15 +71,15 @@ final class NativeImportStages {
                         document.spec().at("/targetPrecondition/dataVersion").longValue(),
                 "VALIDATION_STALE"
             );
-            var rows = NativeImportPlans.decode(saved.path("canonical_plan").asText());
-            var stage = stage(connection, old, job, rows.get(0));
+            var rows = NativeImportPlans.decode(saved.canonicalPlan());
+            var stage = stage(connection, old, job, rows.get(NativeImportLimits.PLAN_HEADER_INDEX));
             NativeImportPlans.recheck(connection, old, scope, rows);
-            String status = status(connection, stage, job);
-            if (status.equals("READY")) {
+            NativeGenerationStatus status = status(connection, stage, job);
+            if (status == NativeGenerationStatus.READY) {
                 NativeStageRows.verify(connection, stage, rows);
                 return null;
             }
-            require(status.equals("PROVISIONING"), "STAGE_STATE_CONFLICT");
+            require(status == NativeGenerationStatus.PROVISIONING, "STAGE_STATE_CONFLICT");
             return new Preparation(stage, rows);
         });
         if (prepared == null) return;
@@ -103,14 +104,12 @@ final class NativeImportStages {
         NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             var saved = JdbcNativeImports.job(connection, account, actor, datasetId, job);
             NativeImportIntegrity.verify(job, account, actor, saved);
-            if (saved.path("status").asText().equals("SUCCEEDED")) return null;
-            require(saved.path("status").asText().equals("PREPARED"), "REVIEW_STATE_CONFLICT");
-            require(
-                clock.instant().isBefore(Instant.parse(saved.path("expires_at").asText())),
-                "REVIEW_EXPIRED"
-            );
-            require(scope.equals(saved.path("scope_digest").asText()), "ACCESS_SCOPE_CHANGED");
-            var document = PARSER.parse(saved.path("canonical_document").asText());
+            var importStatus = saved.status();
+            if (importStatus == NativeImportReviewState.SUCCEEDED) return null;
+            require(importStatus == NativeImportReviewState.PREPARED, "REVIEW_STATE_CONFLICT");
+            require(clock.instant().isBefore(saved.expiresAt()), "REVIEW_EXPIRED");
+            require(scope.equals(saved.scopeDigest()), "ACCESS_SCOPE_CHANGED");
+            var document = PARSER.parse(saved.canonicalDocument());
             var old = NativeRowTransactions.head(
                 connection,
                 account,
@@ -126,15 +125,21 @@ final class NativeImportStages {
                         document.spec().at("/targetPrecondition/dataVersion").longValue(),
                 "VALIDATION_STALE"
             );
-            var stage = stage(connection, old, job, prepared.rows().get(0));
-            if (status(connection, stage, job).equals("READY")) NativeStageRows.verify(
+            var stage = stage(
+                connection,
+                old,
+                job,
+                prepared.rows().get(NativeImportLimits.PLAN_HEADER_INDEX)
+            );
+            var generationStatus = status(connection, stage, job);
+            if (generationStatus == NativeGenerationStatus.READY) NativeStageRows.verify(
                 connection,
                 stage,
                 prepared.rows()
             );
             else {
                 require(
-                    status(connection, stage, job).equals("PROVISIONING"),
+                    generationStatus == NativeGenerationStatus.PROVISIONING,
                     "STAGE_STATE_CONFLICT"
                 );
                 NativeImportPlans.recheck(connection, old, scope, prepared.rows());
@@ -142,7 +147,8 @@ final class NativeImportStages {
                 NativeStageRows.verify(connection, stage, prepared.rows());
                 JdbcNativeDatasetCatalog.execute(
                     connection,
-                    "UPDATE cfg_native_generation SET status='READY' WHERE dataset_id=? AND generation=? AND import_job_id=?",
+                    "UPDATE cfg_native_generation SET status=? WHERE dataset_id=? AND generation=? AND import_job_id=?",
+                    NativeGenerationStatus.READY.name(),
                     datasetId,
                     stage.generation(),
                     job
@@ -159,20 +165,23 @@ final class NativeImportStages {
         JsonNode rows
     ) throws SQLException {
         NativeHistoryCapture.ensure(connection, old);
-        var manifest = rows.get(0);
+        var manifest = rows.get(NativeImportLimits.PLAN_HEADER_INDEX);
         var stage = stage(connection, old, job, manifest);
-        require(status(connection, stage, job).equals("READY"), "STAGE_STATE_CONFLICT");
+        require(
+            status(connection, stage, job) == NativeGenerationStatus.READY,
+            "STAGE_STATE_CONFLICT"
+        );
         NativeStageRows.checkOriginal(connection, old, rows);
         NativeStageRows.verify(connection, stage, rows);
         NativeStageRows.checkReferences(connection, old, rows, manifest.path("removed"));
         NativeStageRows.tombstones(connection, old, manifest.path("removed"));
         NativeHistoryCapture.retire(connection, old);
-        require(old.dataVersion() < 9_007_199_254_740_991L, "DATA_VERSION_LIMIT");
+        require(old.dataVersion() < JsonIntegerRange.MAX_SAFE_INTEGER, "DATA_VERSION_LIMIT");
         try (
             var update = connection.prepareStatement(
                 """
                 UPDATE cfg_dataset SET generation=?,physical_id=?,data_version=data_version+1,updated_at=CURRENT_TIMESTAMP
-                WHERE id=? AND account_id=? AND generation=? AND physical_id=? AND data_version=? AND status='READY'
+                WHERE id=? AND account_id=? AND generation=? AND physical_id=? AND data_version=? AND status=?
                 """
             )
         ) {
@@ -183,25 +192,31 @@ final class NativeImportStages {
             update.setObject(5, old.generation());
             update.setObject(6, old.physicalId());
             update.setLong(7, old.dataVersion());
+            update.setString(8, NativeDatasetStatus.READY.name());
             require(update.executeUpdate() == 1, "VALIDATION_STALE");
         }
         JdbcNativeDatasetCatalog.execute(
             connection,
-            "UPDATE cfg_native_generation SET status='RETIRED',retired_at=CURRENT_TIMESTAMP WHERE dataset_id=? AND generation=? AND status='ACTIVE'",
+            "UPDATE cfg_native_generation SET status=?,retired_at=CURRENT_TIMESTAMP WHERE dataset_id=? AND generation=? AND status=?",
+            NativeGenerationStatus.RETIRED.name(),
             old.schema().id(),
-            old.generation()
+            old.generation(),
+            NativeGenerationStatus.ACTIVE.name()
         );
         JdbcNativeDatasetCatalog.execute(
             connection,
-            "UPDATE cfg_native_generation SET status='ACTIVE' WHERE dataset_id=? AND generation=? AND status='READY'",
+            "UPDATE cfg_native_generation SET status=? WHERE dataset_id=? AND generation=? AND status=?",
+            NativeGenerationStatus.ACTIVE.name(),
             old.schema().id(),
-            stage.generation()
+            stage.generation(),
+            NativeGenerationStatus.READY.name()
         );
         for (var index : new NativeSqlLayout(stage).indexes()) {
             JdbcNativeDatasetCatalog.execute(
                 connection,
-                "UPDATE cfg_index_manifest SET physical_name=?,status='READY' WHERE dataset_id=? AND schema_revision=? AND field_id=?",
+                "UPDATE cfg_index_manifest SET physical_name=?,status=? WHERE dataset_id=? AND schema_revision=? AND field_id=?",
                 index.name(),
+                NativeIndexStatus.READY.name(),
                 stage.schema().id(),
                 stage.schema().revision(),
                 index.fieldId()
@@ -226,7 +241,8 @@ final class NativeImportStages {
         String receipt = VclCanonical.encode(result);
         JdbcNativeDatasetCatalog.execute(
             connection,
-            "UPDATE cfg_import_job SET status='SUCCEEDED',result_json=? WHERE id=?",
+            "UPDATE cfg_import_job SET status=?,result_json=? WHERE id=?",
+            NativeImportReviewState.SUCCEEDED.name(),
             receipt,
             job
         );
@@ -248,7 +264,7 @@ final class NativeImportStages {
     ) throws SQLException {
         require(
             manifest != null &&
-                manifest.path("profile").asText().equals("native-generation-replace-1"),
+                manifest.path("profile").asText().equals(NativeImportLimits.REPLACEMENT_PROFILE),
             "STAGE_INTEGRITY"
         );
         var stage = new NativeDataset(
@@ -263,7 +279,7 @@ final class NativeImportStages {
         return stage;
     }
 
-    private static String status(
+    private static NativeGenerationStatus status(
         Connection connection,
         NativeDataset stage,
         UUID job
@@ -284,7 +300,7 @@ final class NativeImportStages {
             query.setObject(6, job);
             try (var rows = query.executeQuery()) {
                 require(rows.next(), "STAGE_INTEGRITY");
-                return rows.getString(1);
+                return NativeGenerationStatus.valueOf(rows.getString(1));
             }
         }
     }

@@ -1,7 +1,8 @@
 package com.voltcanary.device.business;
 
+import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.device.domain.Account;
-import com.voltcanary.device.domain.AccountStatus;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
@@ -21,7 +22,12 @@ public class BusinessResourceAuthorization {
     private final DeviceRepository devices;
     private final WorkspaceResourceAccess workspace;
 
-    public UUID account(AuthenticatedUser actor, UUID accountId, UUID workspaceId, String action) {
+    public UUID account(
+        AuthenticatedUser actor,
+        UUID accountId,
+        UUID workspaceId,
+        ResourceAction action
+    ) {
         Account own = accounts
             .findByUserId(actor.id())
             .filter(a -> a.getStatus() == AccountStatus.ACTIVE)
@@ -49,7 +55,7 @@ public class BusinessResourceAuthorization {
         AuthenticatedUser actor,
         UUID accountId,
         UUID workspaceId,
-        String action,
+        ResourceAction action,
         UUID deviceId
     ) {
         UUID account = account(actor, accountId, workspaceId, action);
@@ -72,7 +78,7 @@ public class BusinessResourceAuthorization {
         AuthenticatedUser actor,
         UUID accountId,
         UUID workspaceId,
-        String action,
+        ResourceAction action,
         Set<UUID> requested
     ) {
         UUID account = account(actor, accountId, workspaceId, action);

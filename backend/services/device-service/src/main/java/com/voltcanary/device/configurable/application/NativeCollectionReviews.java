@@ -1,12 +1,13 @@
 package com.voltcanary.device.configurable.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.domain.NativeCollectionReview;
 import com.voltcanary.device.configurable.domain.NativeSchema;
 import com.voltcanary.device.configurable.port.NativeCollectionReviewStore;
 import com.voltcanary.device.configurable.port.NativeDatasetCatalog;
 import com.voltcanary.device.configurable.port.NativeOwnerMetadata;
-import com.voltcanary.device.domain.AccountStatus;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.vcl.VclException;
@@ -22,10 +23,12 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class NativeCollectionReviews {
 
+    private static final long INITIAL_SCHEMA_REVISION = 1L;
+
     public record View(
         UUID reviewId,
         long revision,
-        String status,
+        NativeReviewStatus status,
         Instant expiresAt,
         UUID resourceId,
         Map<String, UUID> fieldIdsByKey,
@@ -63,7 +66,8 @@ public class NativeCollectionReviews {
             if (field.at("/target/kind").asText().equals("DATASET")) {
                 UUID target = UUID.fromString(field.at("/target/datasetId").asText());
                 if (
-                    !target.equals(schema.id()) && catalog.ready(account, target, 1).isEmpty()
+                    !target.equals(schema.id()) &&
+                    catalog.ready(account, target, INITIAL_SCHEMA_REVISION).isEmpty()
                 ) throw new VclException("REFERENCE_TARGET_UNAVAILABLE", "");
             }
         }
@@ -91,15 +95,19 @@ public class NativeCollectionReviews {
         UUID account = account(actor);
         var review = reviews.inspect(account, actor.id(), id);
         if (
-            !java.util.List.of("APPLYING", "UNKNOWN", "SUCCEEDED").contains(review.status())
+            !java.util.List.of(
+                NativeReviewStatus.APPLYING,
+                NativeReviewStatus.UNKNOWN,
+                NativeReviewStatus.SUCCEEDED
+            ).contains(review.status())
         ) throw new VclException("REVIEW_STATE_CONFLICT", "");
         return dispatch(account, actor.id(), review);
     }
 
     private View dispatch(UUID account, UUID actor, NativeCollectionReview review) {
-        if (review.status().equals("SUCCEEDED")) return view(review);
+        if (review.status() == NativeReviewStatus.SUCCEEDED) return view(review);
         try {
-            var existing = catalog.ready(account, review.resourceId(), 1);
+            var existing = catalog.ready(account, review.resourceId(), INITIAL_SCHEMA_REVISION);
             if (existing.isPresent()) return view(
                 reviews.complete(account, actor, review.id(), existing.get())
             );

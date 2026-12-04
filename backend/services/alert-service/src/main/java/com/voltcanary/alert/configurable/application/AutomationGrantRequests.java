@@ -1,6 +1,7 @@
 package com.voltcanary.alert.configurable.application;
 
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
+import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.util.Set;
@@ -94,7 +95,8 @@ public final class AutomationGrantRequests {
             !value.isTextual() ||
             key.isBlank() ||
             key.indexOf('\0') >= 0 ||
-            key.codePointCount(0, key.length()) > 160
+            key.codePointCount(0, key.length()) >
+                ReviewedGrantLimits.MAX_IDEMPOTENCY_KEY_CODE_POINTS
         ) {
             throw new VclException("IDEMPOTENCY_KEY_INVALID", "");
         }

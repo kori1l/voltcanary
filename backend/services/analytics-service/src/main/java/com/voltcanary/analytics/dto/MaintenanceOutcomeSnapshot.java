@@ -1,5 +1,8 @@
 package com.voltcanary.analytics.dto;
 
+import com.voltcanary.common.events.device.MaintenanceOutcomeSeverity;
+import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
+import com.voltcanary.common.events.device.MaintenanceOutcomeType;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -11,13 +14,13 @@ public record MaintenanceOutcomeSnapshot(
     UUID maintenanceWindowId,
     Instant observedAt,
     Instant resolvedAt,
-    String outcomeType,
+    MaintenanceOutcomeType outcomeType,
     String failureMode,
     String component,
-    String severity,
+    MaintenanceOutcomeSeverity severity,
     Integer downtimeMinutes,
     String technicianNotes,
-    String source,
+    MaintenanceOutcomeSource source,
     double confidence,
     UUID createdBy,
     UUID updatedBy,

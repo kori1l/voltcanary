@@ -11,6 +11,8 @@ import com.voltcanary.analytics.vcl.adapter.JdbcRuleDeployments;
 import com.voltcanary.analytics.vcl.adapter.WorkerGrantReads;
 import com.voltcanary.analytics.vcl.adapter.WorkerPolicyReads;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -196,9 +198,15 @@ class WorkerGrantReadsTest {
             boolean policyRead = path.startsWith("/internal/vcl/evidence-policies/");
             var scope = verifier.verify(
                 exchange.getRequestHeaders().getFirst("X-VCL-Worker-Assertion"),
-                policyRead ? "EVIDENCE_POLICY" : "GRANT_DESCRIPTION",
+                policyRead
+                    ? VclWorkerOperation.EVIDENCE_POLICY
+                    : VclWorkerOperation.GRANT_DESCRIPTION,
                 policyRead ? policy : grant,
-                VclWorkerAssertion.requestDigest(exchange.getRequestMethod(), path, new byte[0])
+                VclWorkerAssertion.requestDigest(
+                    VclWorkerRequestMethod.fromWire(exchange.getRequestMethod()),
+                    path,
+                    new byte[0]
+                )
             );
             assertEquals(actor, scope.actor());
             assertEquals(active.epoch(), scope.epoch());

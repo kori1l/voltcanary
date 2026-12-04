@@ -1,3 +1,5 @@
+import { isOneOf } from "../../../shared/valueMembership";
+import { MlHorizonLabelGenerationStatus } from "../../../analytics/mlModuleApi";
 import { useTranslation } from "react-i18next";
 import { t } from "../../../i18n";
 import { useEffect, useRef, useState } from "react";
@@ -14,6 +16,8 @@ import {
   saveScopedDraft,
   scopedDraftKey,
 } from "../../../components/scopedDrafts";
+
+const LABEL_GENERATION_POLL_INTERVAL_MS = 2500;
 
 export function useHorizonLabelGeneration({
   accountId,
@@ -57,7 +61,7 @@ export function useHorizonLabelGeneration({
     }
     const intervalId = window.setInterval(() => {
       void refreshGenerationStatus(false);
-    }, 2500);
+    }, LABEL_GENERATION_POLL_INTERVAL_MS);
     return () => window.clearInterval(intervalId);
   }, [generationJob?.jobId, generationJob?.status]);
 
@@ -73,7 +77,12 @@ export function useHorizonLabelGeneration({
       value.datasetVersionId === datasetVersionId &&
       value.horizonDays === horizonDays &&
       value.includePreventiveMaintenance === includePreventiveMaintenance &&
-      ["QUEUED", "RUNNING", "COMPLETED", "FAILED"].includes(String(value.status))
+      isOneOf(String(value.status), [
+        MlHorizonLabelGenerationStatus.QUEUED,
+        MlHorizonLabelGenerationStatus.RUNNING,
+        MlHorizonLabelGenerationStatus.COMPLETED,
+        MlHorizonLabelGenerationStatus.FAILED,
+      ])
         ? ({
             ...value,
             result: null,
@@ -159,7 +168,7 @@ export function useHorizonLabelGeneration({
     saveScopedDraft(scope, job, jobFields);
     if (epoch !== generation.current) return;
     setGenerationJob(job);
-    if (job.status === "COMPLETED" && job.result) {
+    if (job.status === MlHorizonLabelGenerationStatus.COMPLETED && job.result) {
       setGenerationStatusMessage(horizonJobStatusMessage(job));
       await onChanged(job.datasetVersionId);
       return;
@@ -182,7 +191,10 @@ function isGatewayTimeout(error: unknown) {
 }
 
 function isActiveHorizonJob(job: MlHorizonLabelGenerationResponse | null) {
-  return job?.status === "QUEUED" || job?.status === "RUNNING";
+  return (
+    job?.status === MlHorizonLabelGenerationStatus.QUEUED ||
+    job?.status === MlHorizonLabelGenerationStatus.RUNNING
+  );
 }
 
 function horizonJobStorageKey(
@@ -207,12 +219,12 @@ const jobFields = [
 ];
 
 function horizonJobStatusMessage(job: MlHorizonLabelGenerationResponse) {
-  if (job.status === "COMPLETED" && job.result) {
+  if (job.status === MlHorizonLabelGenerationStatus.COMPLETED && job.result) {
     return t("features.generatedValueLabelsReviewCoverageBeforeTraining", {
       value0: job.result.generatedLabels,
     });
   }
-  if (job.status === "FAILED") {
+  if (job.status === MlHorizonLabelGenerationStatus.FAILED) {
     return job.failureReason
       ? t("features.generationFailedValue", { value0: job.failureReason })
       : t("features.generationFailedundefined");

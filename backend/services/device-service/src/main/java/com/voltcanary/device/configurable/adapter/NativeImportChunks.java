@@ -3,9 +3,16 @@ package com.voltcanary.device.configurable.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeImportLimits;
+import com.voltcanary.device.configurable.domain.NativeImportProgress;
+import com.voltcanary.device.configurable.domain.NativeImportProgressState;
+import com.voltcanary.device.configurable.domain.NativeImportReviewState;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclImportMode;
+import com.voltcanary.vcl.VclMutationOperation;
 import com.voltcanary.vcl.VclParser;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -21,6 +28,7 @@ import javax.sql.DataSource;
 /** Durable bounded chunk transitions: each local data/receipt/outbox/progress commit is atomic. */
 final class NativeImportChunks {
 
+    private static final String CHUNK_EVENT_ID_PREFIX = "NATIVE_IMPORT_CHUNK/1:";
     private static final VclParser PARSER = new VclParser();
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
@@ -41,9 +49,9 @@ final class NativeImportChunks {
             query.setObject(1, job);
             try (var rows = query.executeQuery()) {
                 require(rows.next(), "IMPORT_UNAVAILABLE");
-                long batches = (rows.getInt(1) + 99L) / 100;
+                long batches = Math.ceilDiv((long) rows.getInt(1), NativeImportLimits.CHUNK_ROWS);
                 require(
-                    dataset.dataVersion() <= 9_007_199_254_740_991L - batches,
+                    dataset.dataVersion() <= JsonIntegerRange.MAX_SAFE_INTEGER - batches,
                     "DATA_VERSION_LIMIT"
                 );
             }
@@ -52,11 +60,15 @@ final class NativeImportChunks {
             connection,
             """
             INSERT INTO cfg_import_progress(job_id,account_id,actor_id,status,revision,next_row,chunk_size,generation,expected_data_version)
-            VALUES(?,?,?,'RUNNING',1,0,100,?,?)
+            VALUES(?,?,?,?,?,?,?,?,?)
             """,
             job,
             dataset.accountId(),
             actor,
+            NativeImportProgressState.RUNNING.name(),
+            NativeImportLimits.INITIAL_PROGRESS_REVISION,
+            NativeImportLimits.NO_COMMITTED_ROWS,
+            NativeImportLimits.CHUNK_ROWS,
             dataset.generation(),
             dataset.dataVersion()
         );
@@ -66,7 +78,7 @@ final class NativeImportChunks {
         return NativeImportPlans.payload(canonical, false);
     }
 
-    static JsonNode progress(Connection connection, UUID job) throws SQLException {
+    static NativeImportProgress progress(Connection connection, UUID job) throws SQLException {
         try (
             var query = connection.prepareStatement(
                 "SELECT * FROM cfg_import_progress WHERE job_id=?"
@@ -75,15 +87,16 @@ final class NativeImportChunks {
             query.setObject(1, job);
             try (var rows = query.executeQuery()) {
                 if (!rows.next()) return null;
-                return JSON.objectNode()
-                    .put("jobId", job.toString())
-                    .put("status", rows.getString("status"))
-                    .put("revision", rows.getLong("revision"))
-                    .put("committedRows", rows.getInt("next_row"))
-                    .put("chunkSize", rows.getInt("chunk_size"))
-                    .put("generation", rows.getObject("generation", UUID.class).toString())
-                    .put("dataVersion", rows.getLong("expected_data_version"))
-                    .put("outcomeCode", rows.getString("outcome_code"));
+                return new NativeImportProgress(
+                    job,
+                    NativeImportProgressState.fromStored(rows.getString("status")),
+                    rows.getLong("revision"),
+                    rows.getInt("next_row"),
+                    rows.getInt("chunk_size"),
+                    rows.getObject("generation", UUID.class),
+                    rows.getLong("expected_data_version"),
+                    rows.getString("outcome_code")
+                );
             }
         }
     }
@@ -96,7 +109,10 @@ final class NativeImportChunks {
         UUID job,
         long expectedRevision
     ) {
-        require(expectedRevision >= 1, "JOB_REVISION_INVALID");
+        require(
+            expectedRevision >= NativeImportLimits.INITIAL_PROGRESS_REVISION,
+            "JOB_REVISION_INVALID"
+        );
         try {
             NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
                 UUID datasetId = JdbcNativeImports.jobDataset(connection, account, actor, job);
@@ -104,20 +120,20 @@ final class NativeImportChunks {
                 NativeImportIntegrity.verify(job, account, actor, saved);
                 var progress = progress(connection, job);
                 require(progress != null, "JOB_UNAVAILABLE");
-                require(expectedRevision <= progress.path("revision").longValue(), "JOB_CONFLICT");
+                require(expectedRevision <= progress.revision(), "JOB_CONFLICT");
                 if (
-                    expectedRevision < progress.path("revision").longValue() ||
-                    !progress.path("status").asText().equals("RUNNING")
+                    expectedRevision < progress.revision() ||
+                    progress.status() != NativeImportProgressState.RUNNING
                 ) return null;
-                require(saved.path("status").asText().equals("PREPARED"), "REVIEW_STATE_CONFLICT");
                 require(
-                    clock.instant().isBefore(Instant.parse(saved.path("expires_at").asText())),
-                    "REVIEW_EXPIRED"
+                    saved.status() == NativeImportReviewState.PREPARED,
+                    "REVIEW_STATE_CONFLICT"
                 );
-                require(scope.equals(saved.path("scope_digest").asText()), "ACCESS_SCOPE_CHANGED");
-                var document = PARSER.parse(saved.path("canonical_document").asText());
+                require(clock.instant().isBefore(saved.expiresAt()), "REVIEW_EXPIRED");
+                require(scope.equals(saved.scopeDigest()), "ACCESS_SCOPE_CHANGED");
+                var document = PARSER.parse(saved.canonicalDocument());
                 require(
-                    document.spec().path("mode").asText().equals("CHUNKED_UPSERT"),
+                    document.importMode() == VclImportMode.CHUNKED_UPSERT,
                     "JOB_STATE_CONFLICT"
                 );
                 var current = NativeRowTransactions.head(
@@ -127,18 +143,18 @@ final class NativeImportChunks {
                     document.spec().at("/target/schemaRevision").longValue()
                 );
                 require(
-                    current.generation().toString().equals(progress.path("generation").asText()) &&
-                        current.dataVersion() == progress.path("dataVersion").longValue(),
+                    current.generation().equals(progress.generation()) &&
+                        current.dataVersion() == progress.dataVersion(),
                     "TARGET_CONFLICT"
                 );
-                var plan = NativeImportPlans.decode(saved.path("canonical_plan").asText());
+                var plan = NativeImportPlans.decode(saved.canonicalPlan());
                 var records = new ArrayList<JsonNode>();
                 plan.forEach(row -> {
                     if (row.has("document")) records.add(row);
                 });
-                int from = progress.path("committedRows").intValue();
+                int from = progress.committedRows();
                 require(from >= 0 && from <= records.size(), "IMPORT_INTEGRITY");
-                require(progress.path("chunkSize").intValue() == 100, "IMPORT_INTEGRITY");
+                require(progress.chunkSize() == NativeImportLimits.CHUNK_ROWS, "IMPORT_INTEGRITY");
                 var prior = previous(connection, current, job, document.spec(), records, from);
                 var references = NativeImportReferences.recheck(
                     connection,
@@ -147,17 +163,14 @@ final class NativeImportChunks {
                     current.dataVersion(),
                     prior
                 );
-                int through = Math.min(
-                    from + progress.path("chunkSize").intValue(),
-                    records.size()
-                );
+                int through = Math.min(from + progress.chunkSize(), records.size());
                 if (from == through) {
                     finish(
                         connection,
                         current,
                         job,
                         records.size(),
-                        progress.path("revision").longValue() + 1
+                        progress.revision() + NativeImportLimits.PROGRESS_REVISION_STEP
                     );
                     return null;
                 }
@@ -180,18 +193,21 @@ final class NativeImportChunks {
                     );
                     var spec = PARSER.parse(canonical).spec();
                     if (row.has("matchedRowVersion")) ((ObjectNode) spec)
-                        .put("operation", "UPDATE")
+                        .put("operation", VclMutationOperation.UPDATE.name())
                         .set("expectedRowVersion", row.path("matchedRowVersion"));
                     effective.add(spec);
                 }
-                int chunk = from / progress.path("chunkSize").intValue();
+                int chunk = from / progress.chunkSize();
                 var receipt = JSON.objectNode()
                     .put("jobId", job.toString())
                     .put("chunkIndex", chunk)
                     .put("fromRow", from)
                     .put("throughRow", through)
                     .put("generation", current.generation().toString())
-                    .put("dataVersion", current.dataVersion() + 1);
+                    .put(
+                        "dataVersion",
+                        current.dataVersion() + NativeImportLimits.BATCH_DATA_VERSION_STEP
+                    );
                 var outcomes = receipt.putArray("rows");
                 for (int i = from; i < through; i++) {
                     var changed = NativeRowDml.mutate(
@@ -219,7 +235,7 @@ final class NativeImportChunks {
                     bytes
                 );
                 UUID event = UUID.nameUUIDFromBytes(
-                    ("NATIVE_IMPORT_CHUNK/1:" + job + ":" + chunk).getBytes(
+                    (CHUNK_EVENT_ID_PREFIX + job + ":" + chunk).getBytes(
                         java.nio.charset.StandardCharsets.UTF_8
                     )
                 );
@@ -233,9 +249,10 @@ final class NativeImportChunks {
                 );
                 JdbcNativeDatasetCatalog.execute(
                     connection,
-                    "UPDATE cfg_import_progress SET next_row=?,expected_data_version=?,revision=revision+1,outcome_code=NULL,worker_retry_after=NULL,updated_at=CURRENT_TIMESTAMP WHERE job_id=? AND revision=?",
+                    "UPDATE cfg_import_progress SET next_row=?,expected_data_version=?,revision=revision+?,outcome_code=NULL,worker_retry_after=NULL,updated_at=CURRENT_TIMESTAMP WHERE job_id=? AND revision=?",
                     through,
-                    current.dataVersion() + 1,
+                    current.dataVersion() + NativeImportLimits.BATCH_DATA_VERSION_STEP,
+                    NativeImportLimits.PROGRESS_REVISION_STEP,
                     job,
                     expectedRevision
                 );
@@ -243,12 +260,18 @@ final class NativeImportChunks {
                     var head = new NativeDataset(
                         account,
                         current.generation(),
-                        current.dataVersion() + 1,
+                        current.dataVersion() + NativeImportLimits.BATCH_DATA_VERSION_STEP,
                         current.recordIdFieldId(),
                         current.schema(),
                         current.physicalId()
                     );
-                    finish(connection, head, job, records.size(), expectedRevision + 1);
+                    finish(
+                        connection,
+                        head,
+                        job,
+                        records.size(),
+                        expectedRevision + NativeImportLimits.PROGRESS_REVISION_STEP
+                    );
                 }
                 return null;
             });
@@ -375,13 +398,15 @@ final class NativeImportChunks {
         String bytes = VclCanonical.encode(receipt);
         JdbcNativeDatasetCatalog.execute(
             connection,
-            "UPDATE cfg_import_progress SET status='SUCCEEDED',revision=?,outcome_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE job_id=?",
+            "UPDATE cfg_import_progress SET status=?,revision=?,outcome_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE job_id=?",
+            NativeImportProgressState.SUCCEEDED.name(),
             revision,
             job
         );
         JdbcNativeDatasetCatalog.execute(
             connection,
-            "UPDATE cfg_import_job SET status='SUCCEEDED',result_json=? WHERE id=?",
+            "UPDATE cfg_import_job SET status=?,result_json=? WHERE id=?",
+            NativeImportReviewState.SUCCEEDED.name(),
             bytes,
             job
         );
@@ -409,15 +434,19 @@ final class NativeImportChunks {
             var progress = progress(connection, job);
             if (
                 progress == null ||
-                progress.path("revision").longValue() != revision ||
-                !progress.path("status").asText().equals("RUNNING")
+                progress.revision() != revision ||
+                progress.status() != NativeImportProgressState.RUNNING
             ) return null;
-            String status = progress.path("committedRows").intValue() == 0 ? "FAILED" : "PARTIAL";
+            NativeImportProgressState status =
+                progress.committedRows() == NativeImportLimits.NO_COMMITTED_ROWS
+                    ? NativeImportProgressState.FAILED
+                    : NativeImportProgressState.PARTIAL;
             JdbcNativeDatasetCatalog.execute(
                 connection,
-                "UPDATE cfg_import_progress SET status=?,outcome_code=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE job_id=?",
-                status,
+                "UPDATE cfg_import_progress SET status=?,outcome_code=?,revision=revision+?,updated_at=CURRENT_TIMESTAMP WHERE job_id=?",
+                status.name(),
                 code,
+                NativeImportLimits.PROGRESS_REVISION_STEP,
                 job
             );
             return null;

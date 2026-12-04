@@ -80,7 +80,7 @@ public final class UserIdentityFilter extends OncePerRequestFilter {
                 "x-user-email",
                 claims.email(),
                 "x-user-role",
-                claims.role()
+                claims.role().name()
             );
         }
 

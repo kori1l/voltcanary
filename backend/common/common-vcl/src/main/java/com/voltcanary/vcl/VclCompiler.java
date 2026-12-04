@@ -42,11 +42,15 @@ public final class VclCompiler {
             }
             case RULE -> new VclGraphCompiler(registry, units, session).compile(spec);
             case MUTATION -> {
-                session.mutation(spec);
+                session.mutation(spec, document.mutationOperation());
                 yield List.of();
             }
             case IMPORT -> {
-                new VclImportChecks(units, session).check(spec);
+                new VclImportChecks(units, session).check(
+                    spec,
+                    document.importMode(),
+                    document.importFormat()
+                );
                 yield List.of();
             }
             case CONNECTION -> {
@@ -228,14 +232,14 @@ public final class VclCompiler {
             expressions.predicate(spec.path("where"), scope, "/spec/where");
         }
 
-        void mutation(JsonNode spec) {
+        void mutation(JsonNode spec, VclMutationOperation operation) {
             var dataset = dataset(spec.path("target"), "/spec/target");
             var scope = datasetFields(dataset);
             precondition(dataset, spec.path("targetPrecondition"));
             var keys = unique(spec.path("key"), "fieldId", "/spec/key");
             unique(spec.path("values"), "fieldId", "/spec/values");
             var expected = strings(dataset.path("keyFieldIds"));
-            if (expected.isEmpty() && !spec.path("operation").asText().equals("INSERT")) {
+            if (expected.isEmpty() && operation != VclMutationOperation.INSERT) {
                 String recordId = dataset.at("/systemFields/recordIdFieldId").asText();
                 VclException.require(!recordId.isEmpty(), "SYSTEM_KEY_UNAVAILABLE", "/spec/key");
                 expected = List.of(recordId);
@@ -278,7 +282,7 @@ public final class VclCompiler {
                     "/spec/expectedRowVersion"
                 );
             }
-            if (spec.path("operation").asText().equals("INSERT")) {
+            if (operation == VclMutationOperation.INSERT) {
                 var supplied = new LinkedHashSet<>(keys);
                 supplied.addAll(unique(spec.path("values"), "fieldId", "/spec/values"));
                 fields(dataset.path("fields"), "/spec/target").forEach((id, type) ->

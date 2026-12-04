@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.port.NativeDatasetCatalog;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -24,9 +25,10 @@ public final class NativeDatasetMetadata implements VclMetadata {
         try (
             var connection = source.getConnection();
             var query = connection.prepareStatement(
-                "SELECT updated_at FROM accounts WHERE id=? AND user_id=? AND status='ACTIVE'"
+                "SELECT updated_at FROM accounts WHERE id=? AND user_id=? AND status=?"
             )
         ) {
+            query.setString(3, AccountStatus.ACTIVE.name());
             query.setObject(1, account);
             query.setObject(2, actor);
             try (var rows = query.executeQuery()) {

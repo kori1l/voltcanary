@@ -1,27 +1,25 @@
+import {
+  DashboardCapability,
+  DashboardRecipientKind,
+  dashboardRecipientKindSchema,
+} from "../../../dashboards/dashboardAccessContract";
+import { HttpStatus } from "../../../api/httpStatus";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "../../../api/client";
 import { listWorkspaces, type Workspace } from "../../workspaces/workspacesApi";
 import * as api from "../model/dashboardSharingApi";
-const capabilities = [
-  "VIEW",
-  "EDIT",
-  "PUBLISH",
-  "MANAGE_SHARING",
-  "ARCHIVE",
-  "COPY",
-  "HISTORY",
-  "EXPORT",
-];
+
+const capabilities = Object.values(DashboardCapability);
 export function DashboardSharingSettings({ id }: { id: string }) {
   const { t } = useTranslation();
   const [audience, setAudience] = useState<api.DashboardAudience | null>(null),
     [workspaces, setWorkspaces] = useState<Workspace[]>([]),
     [workspace, setWorkspace] = useState("");
   const [subject, setSubject] = useState(""),
-    [subjectKind, setSubjectKind] = useState<"USER" | "TEAM">("USER"),
-    [selected, setSelected] = useState<string[]>(["VIEW"]),
+    [subjectKind, setSubjectKind] = useState<DashboardRecipientKind>(DashboardRecipientKind.USER),
+    [selected, setSelected] = useState<DashboardCapability[]>([DashboardCapability.VIEW]),
     [reviewed, setReviewed] = useState(false);
   const [preview, setPreview] = useState<Awaited<
       ReturnType<typeof api.previewDashboardAudience>
@@ -43,7 +41,7 @@ export function DashboardSharingSettings({ id }: { id: string }) {
         }
       })
       .catch((e) => {
-        if (!c.signal.aborted && !(e instanceof ApiError && e.status === 404))
+        if (!c.signal.aborted && !(e instanceof ApiError && e.status === HttpStatus.NOT_FOUND))
           setError(e instanceof Error ? e.message : t("features.sharingUnavailable"));
       });
     void listWorkspaces(c.signal)
@@ -116,13 +114,17 @@ export function DashboardSharingSettings({ id }: { id: string }) {
               <select
                 value={subjectKind}
                 onChange={(e) => {
-                  setSubjectKind(e.target.value as "USER" | "TEAM");
+                  setSubjectKind(dashboardRecipientKindSchema.parse(e.target.value));
                   setPreview(null);
                   setReviewed(false);
                 }}
               >
-                <option>{t("features.user")}</option>
-                <option>{t("features.team")}</option>
+                <option value={DashboardRecipientKind.USER}>
+                  {t("dashboardSharing.recipient.USER")}
+                </option>
+                <option value={DashboardRecipientKind.TEAM}>
+                  {t("dashboardSharing.recipient.TEAM")}
+                </option>
               </select>
             </label>
             <label>
@@ -140,7 +142,7 @@ export function DashboardSharingSettings({ id }: { id: string }) {
               <label key={capability}>
                 <input
                   type="checkbox"
-                  disabled={capability === "VIEW"}
+                  disabled={capability === DashboardCapability.VIEW}
                   checked={selected.includes(capability)}
                   onChange={(e) => {
                     setSelected((prior) =>
@@ -151,10 +153,10 @@ export function DashboardSharingSettings({ id }: { id: string }) {
                     setReviewed(false);
                   }}
                 />
-                {capability.toLowerCase().replace(/_/g, " ")}
+                {t(`dashboardSharing.capability.${capability}`)}
               </label>
             ))}
-            {subjectKind === "USER" ? (
+            {subjectKind === DashboardRecipientKind.USER ? (
               <button
                 type="button"
                 disabled={!subject}
@@ -204,7 +206,10 @@ export function DashboardSharingSettings({ id }: { id: string }) {
             <ul>
               {audience.audience.map((a) => (
                 <li key={a.subjectKind + a.subjectId}>
-                  {a.subjectKind} {a.subjectId}: {a.capabilities.join(", ")}
+                  {t(`dashboardSharing.recipient.${a.subjectKind}`)} {a.subjectId}:{" "}
+                  {a.capabilities
+                    .map((capability) => t(`dashboardSharing.capability.${capability}`))
+                    .join(", ")}
                   <button
                     type="button"
                     disabled={!reviewed}
@@ -224,7 +229,7 @@ export function DashboardSharingSettings({ id }: { id: string }) {
             </ul>
             <button
               type="button"
-              disabled={!reviewed || subjectKind !== "USER" || !subject}
+              disabled={!reviewed || subjectKind !== DashboardRecipientKind.USER || !subject}
               onClick={() => void command(() => api.transferDashboardOwner(id, subject))}
             >
               {t("features.transferDashboardOwnership")}

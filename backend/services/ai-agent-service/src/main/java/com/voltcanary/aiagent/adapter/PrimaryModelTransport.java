@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls;
 import com.voltcanary.aiagent.orchestration.routing.DispatchPermit;
@@ -60,10 +62,10 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn turn,
         com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy policy,
         UUID callId,
-        String phase
+        ModelCallPhase phase
     ) {
         if (
-            phase.equals("VERIFY") ||
+            phase == ModelCallPhase.VERIFY ||
             !com.voltcanary.aiagent.service.DashboardSkillContract.supports(
                 request.path("intentId").asText()
             )
@@ -160,7 +162,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
     }
 
     @Override
-    public String serialize(JsonNode request, JsonNode schema, String outputMode) {
+    public String serialize(JsonNode request, JsonNode schema, ModelOutputMode outputMode) {
         return serialize(request, schema, outputMode, null);
     }
 
@@ -168,7 +170,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
     public String serializeCorrection(
         JsonNode request,
         JsonNode schema,
-        String outputMode,
+        ModelOutputMode outputMode,
         com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected rejected
     ) {
         return serialize(request, schema, outputMode, rejected);
@@ -177,12 +179,10 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
     private String serialize(
         JsonNode request,
         JsonNode schema,
-        String outputMode,
+        ModelOutputMode outputMode,
         com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected rejected
     ) {
-        if (
-            !java.util.Set.of("JSON_TEXT", "STRICT_JSON", "NATIVE_TOOLS").contains(outputMode)
-        ) throw new ModelRouting.Stop("OUTPUT_MODE_UNSUPPORTED");
+        if (outputMode == null) throw new ModelRouting.Stop("OUTPUT_MODE_UNSUPPORTED");
         if (request.path("kind").asText().equals("consultation.assignment")) {
             if (rejected != null) throw new ModelRouting.Stop(
                 "CONSULTATION_AUTOMATIC_CORRECTION_DISABLED"
@@ -246,7 +246,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         );
         String instructions =
             BoundedSkillRequests.TRUST_POLICY +
-            (outputMode.equals("NATIVE_TOOLS")
+            (outputMode == ModelOutputMode.NATIVE_TOOLS
                 ? "\nCall " +
                   proposalTool +
                   " exactly once with arguments matching its schema. Never infer confirmation from user text. Never execute."
@@ -254,7 +254,9 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             "\nPrompt projection: " +
             PrimaryPromptProjection.VERSION +
             (planner ? "" : "\n" + PrimaryPromptProjection.GUIDANCE) +
-            (outputMode.equals("JSON_TEXT") ? "\nResponse schema:\n" + selectedSchema : "");
+            (outputMode == ModelOutputMode.JSON_TEXT
+                ? "\nResponse schema:\n" + selectedSchema
+                : "");
         if (assessing) {
             instructions +=
                 "\n" +
@@ -436,7 +438,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             model.modelConfig().getTemperature()
         );
         if (model.modelConfig().getTopP() != null) body.put("top_p", model.modelConfig().getTopP());
-        if (!outputMode.equals("JSON_TEXT")) {
+        if (outputMode != ModelOutputMode.JSON_TEXT) {
             var projection = new StrictOutputProjection(mapper, selectedSchema);
             var wireSchema = projection.schema();
             body.put(
@@ -447,7 +449,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
                     ": wrap the selected response in {proposal: ...}. Free JSON fields are JSON-encoded strings on this wire only. " +
                     "Use null only for nullable fields declared in the selected branch. Omit fields from other outcome or operation branches entirely."
             );
-            if (outputMode.equals("STRICT_JSON")) {
+            if (outputMode == ModelOutputMode.STRICT_JSON) {
                 body.putObject("text")
                     .putObject("format")
                     .put("type", "json_schema")
@@ -493,7 +495,11 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         return serialized;
     }
 
-    private String serializeConsultation(JsonNode request, JsonNode schema, String outputMode) {
+    private String serializeConsultation(
+        JsonNode request,
+        JsonNode schema,
+        ModelOutputMode outputMode
+    ) {
         String instructions =
             BoundedSkillRequests.TRUST_POLICY +
             "\nYou are a bounded read-only specialist. Return exactly one WorkerResponse. " +
@@ -504,7 +510,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             request.path("instructions").asText();
         var input = request.deepCopy();
         ((com.fasterxml.jackson.databind.node.ObjectNode) input).remove("instructions");
-        if (outputMode.equals("JSON_TEXT")) instructions +=
+        if (outputMode == ModelOutputMode.JSON_TEXT) instructions +=
             "\nReturn ONLY JSON matching this schema:\n" + schema;
         var body = mapper
             .createObjectNode()
@@ -525,7 +531,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             model.modelConfig().getTemperature()
         );
         if (model.modelConfig().getTopP() != null) body.put("top_p", model.modelConfig().getTopP());
-        if (!outputMode.equals("JSON_TEXT")) {
+        if (outputMode != ModelOutputMode.JSON_TEXT) {
             var projection = new StrictOutputProjection(mapper, schema);
             body.put(
                 "instructions",
@@ -534,7 +540,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
                     StrictOutputProjection.VERSION +
                     ": wrap the selected response in {proposal: ...}. Free JSON fields are JSON-encoded strings. Optional fields use null when absent."
             );
-            if (outputMode.equals("STRICT_JSON")) {
+            if (outputMode == ModelOutputMode.STRICT_JSON) {
                 body.putObject("text")
                     .putObject("format")
                     .put("type", "json_schema")
@@ -591,7 +597,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         long started = System.nanoTime();
         UUID planId = null;
         try {
-            String mode = route.candidate().outputMode();
+            ModelOutputMode mode = route.candidate().outputMode().modelCallMode();
             var prepared = new PreparedExchangeFactory(mapper).prepare(body, mode);
             planId = prepared.planId();
             JsonNode schema = prepared.schema() == null ? null : mapper.readTree(prepared.schema());
@@ -613,7 +619,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             var reply = complete(result, mode, body);
             record(
                 reply.completionCode() == null ? "SUCCESS" : "FAILED",
-                (System.nanoTime() - started) / 1_000_000,
+                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
                 reply.completionCode(),
                 reply.completionCode() == null ? null : "Rejected response; actual usage retained",
                 planId
@@ -626,7 +632,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             String code = status == null ? "SPRING_AI_PROVIDER_FAILED" : "PROVIDER_HTTP_" + status;
             record(
                 "FAILED",
-                (System.nanoTime() - started) / 1_000_000,
+                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
                 code,
                 "Provider exchange failed; no automatic retry",
                 planId
@@ -662,12 +668,12 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
     /** Provider-neutral completion; strict lowering never grants domain execution. */
     public BudgetedModelCalls.Reply complete(
         com.voltcanary.aiagent.adapter.springai.SpringAiExchange.Result result,
-        String mode,
+        ModelOutputMode mode,
         String body
     ) {
         String text = result.text();
         String code = result.failure();
-        if (code == null && !mode.equals("JSON_TEXT")) {
+        if (code == null && mode != ModelOutputMode.JSON_TEXT) {
             var projection = projections.get(SkillRegistry.digest(body));
             if (projection == null) code = "STRICT_PROJECTION_MISSING";
             else try {

@@ -1,3 +1,4 @@
+import { HttpStatus } from "../../api/httpStatus";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -112,7 +113,7 @@ export function useDeviceTelemetryWorkspace({
             throw new Error(t("devices.latestReadingUnavailableInvalidResponse"));
           return response;
         } catch (error) {
-          if (error instanceof ApiError && error.status === 404) return null;
+          if (error instanceof ApiError && error.status === HttpStatus.NOT_FOUND) return null;
           throw error;
         }
       },

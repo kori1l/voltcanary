@@ -1,11 +1,17 @@
 package com.voltcanary.alert.configurable.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.domain.EvidencePolicyDefinition;
 import com.voltcanary.alert.configurable.domain.EvidencePolicyReview;
+import com.voltcanary.alert.configurable.domain.EvidencePolicyReviewStatus;
+import com.voltcanary.alert.configurable.domain.EvidencePolicyStatus;
+import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
 import com.voltcanary.alert.configurable.port.EvidencePolicyStore;
 import com.voltcanary.alert.configurable.port.RuleAccountAuthority;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.time.Instant;
@@ -30,7 +36,7 @@ public class EvidencePolicyReviews {
         String grantEpoch,
         String grantDefinitionDigest,
         long revision,
-        String status,
+        EvidencePolicyReviewStatus status,
         Instant expiresAt,
         String reviewDigest,
         JsonNode definition,
@@ -48,7 +54,7 @@ public class EvidencePolicyReviews {
         String grantDefinitionDigest,
         String profile,
         long revision,
-        String status,
+        EvidencePolicyStatus status,
         boolean usable,
         Instant expiresAt,
         String definitionDigest,
@@ -107,10 +113,18 @@ public class EvidencePolicyReviews {
             "IDEMPOTENCY_KEY_REUSED",
             ""
         );
-        if (review.status().equals("SUCCEEDED")) return view(review);
-        if (!List.of("PREPARED", "APPLYING", "UNKNOWN").contains(review.status())) {
+        if (review.status() == EvidencePolicyReviewStatus.SUCCEEDED) return view(review);
+        if (
+            !List.of(
+                EvidencePolicyReviewStatus.PREPARED,
+                EvidencePolicyReviewStatus.APPLYING,
+                EvidencePolicyReviewStatus.UNKNOWN
+            ).contains(review.status())
+        ) {
             throw new VclException(
-                review.status().equals("EXPIRED") ? "REVIEW_EXPIRED" : "REVIEW_STATE_CONFLICT",
+                review.status() == EvidencePolicyReviewStatus.EXPIRED
+                    ? "REVIEW_EXPIRED"
+                    : "REVIEW_STATE_CONFLICT",
                 ""
             );
         }
@@ -127,7 +141,7 @@ public class EvidencePolicyReviews {
             command.digest(),
             command.key()
         );
-        if (started.status().equals("SUCCEEDED")) return view(started);
+        if (started.status() == EvidencePolicyReviewStatus.SUCCEEDED) return view(started);
         try {
             return view(store.complete(account, actor, id));
         } catch (RuntimeException failure) {
@@ -138,7 +152,7 @@ public class EvidencePolicyReviews {
             try {
                 return view(store.unknown(account, actor, id, code));
             } catch (RuntimeException unavailable) {
-                return view(started, "UNKNOWN", code);
+                return view(started, EvidencePolicyReviewStatus.UNKNOWN, code);
             }
         }
     }
@@ -157,7 +171,7 @@ public class EvidencePolicyReviews {
         var policy = current.policy();
         boolean usable =
             current.usable() &&
-            grant.status().equals("ACTIVE") &&
+            grant.status() == AutomationGrantStatus.ACTIVE &&
             grant.epoch().equals(Long.toString(policy.grantEpoch())) &&
             grant.accountId().equals(account) &&
             grant.definitionDigest().equals(policy.grantDefinitionDigest());
@@ -170,8 +184,8 @@ public class EvidencePolicyReviews {
             Long.toString(policy.grantEpoch()),
             policy.grantDefinitionDigest(),
             EvidencePolicyDefinition.PROFILE,
-            1,
-            usable ? "ACTIVE" : "INACTIVE",
+            ReviewedGrantLimits.INITIAL_POLICY_REVISION,
+            usable ? EvidencePolicyStatus.ACTIVE : EvidencePolicyStatus.INACTIVE,
             usable,
             policy.expiresAt(),
             policy.definitionDigest(),
@@ -197,9 +211,9 @@ public class EvidencePolicyReviews {
             worker.epoch(),
             worker.grant(),
             worker.grant(),
-            "GRANT_DESCRIPTION",
+            VclWorkerOperation.GRANT_DESCRIPTION,
             VclWorkerAssertion.requestDigest(
-                "GET",
+                VclWorkerRequestMethod.GET,
                 "/internal/vcl/grants/" + worker.grant() + "?grantEpoch=" + original.grantEpoch(),
                 new byte[0]
             )
@@ -210,7 +224,7 @@ public class EvidencePolicyReviews {
         if (
             !original.equals(policy) ||
             !current.usable() ||
-            !grant.status().equals("ACTIVE") ||
+            grant.status() != AutomationGrantStatus.ACTIVE ||
             !grant.epoch().equals(Long.toString(policy.grantEpoch())) ||
             !grant.definitionDigest().equals(policy.grantDefinitionDigest()) ||
             !account.equals(accounts.account(worker.actor()))
@@ -226,8 +240,8 @@ public class EvidencePolicyReviews {
             Long.toString(policy.grantEpoch()),
             policy.grantDefinitionDigest(),
             EvidencePolicyDefinition.PROFILE,
-            1,
-            "ACTIVE",
+            ReviewedGrantLimits.INITIAL_POLICY_REVISION,
+            EvidencePolicyStatus.ACTIVE,
             true,
             policy.expiresAt(),
             policy.definitionDigest(),
@@ -241,7 +255,7 @@ public class EvidencePolicyReviews {
         long epoch
     ) {
         if (!grant.accountId().equals(account)) throw new VclException("GRANT_UNAVAILABLE", "");
-        if (!grant.status().equals("ACTIVE")) throw new VclException(
+        if (grant.status() != AutomationGrantStatus.ACTIVE) throw new VclException(
             "AUTOMATION_GRANT_INACTIVE",
             ""
         );
@@ -255,7 +269,7 @@ public class EvidencePolicyReviews {
         return view(value, value.status(), value.outcomeCode());
     }
 
-    private View view(EvidencePolicyReview value, String status, String code) {
+    private View view(EvidencePolicyReview value, EvidencePolicyReviewStatus status, String code) {
         return new View(
             value.id(),
             value.policyId(),
@@ -270,7 +284,13 @@ public class EvidencePolicyReviews {
             value.reviewDigest(),
             value.canonicalDefinition() == null ? null : json(value.canonicalDefinition()),
             code,
-            status.equals("SUCCEEDED") ? new Created(value.policyId(), value.ruleId(), "1") : null
+            status == EvidencePolicyReviewStatus.SUCCEEDED
+                ? new Created(
+                      value.policyId(),
+                      value.ruleId(),
+                      Long.toString(ReviewedGrantLimits.INITIAL_POLICY_REVISION)
+                  )
+                : null
         );
     }
 

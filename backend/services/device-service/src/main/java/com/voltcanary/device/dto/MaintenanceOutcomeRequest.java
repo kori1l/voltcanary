@@ -1,8 +1,9 @@
 package com.voltcanary.device.dto;
 
-import com.voltcanary.device.domain.MaintenanceOutcomeSeverity;
-import com.voltcanary.device.domain.MaintenanceOutcomeSource;
-import com.voltcanary.device.domain.MaintenanceOutcomeType;
+import com.voltcanary.common.events.device.MaintenanceOutcomeSeverity;
+import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
+import com.voltcanary.common.events.device.MaintenanceOutcomeType;
+import com.voltcanary.device.domain.MaintenanceOutcomePolicy;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
@@ -17,11 +18,13 @@ public record MaintenanceOutcomeRequest(
     @NotNull Instant observedAt,
     Instant resolvedAt,
     @NotNull MaintenanceOutcomeType outcomeType,
-    @Size(max = 255) String failureMode,
-    @Size(max = 255) String component,
+    @Size(max = MaintenanceOutcomePolicy.MAX_FAILURE_MODE_CHARACTERS) String failureMode,
+    @Size(max = MaintenanceOutcomePolicy.MAX_COMPONENT_CHARACTERS) String component,
     MaintenanceOutcomeSeverity severity,
-    @Min(0) Integer downtimeMinutes,
-    @Size(max = 5000) String technicianNotes,
+    @Min(MaintenanceOutcomePolicy.MIN_DOWNTIME_MINUTES) Integer downtimeMinutes,
+    @Size(max = MaintenanceOutcomePolicy.MAX_NOTES_CHARACTERS) String technicianNotes,
     MaintenanceOutcomeSource source,
-    @DecimalMin("0.0") @DecimalMax("1.0") Double confidence
+    @DecimalMin("" + MaintenanceOutcomePolicy.MIN_CONFIDENCE)
+    @DecimalMax("" + MaintenanceOutcomePolicy.MAX_CONFIDENCE)
+    Double confidence
 ) {}

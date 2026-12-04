@@ -22,6 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class NativeSharedHistoryController {
 
+    private static final int DEFAULT_HISTORY_PAGE_SIZE = 20;
+
     private final AuthenticatedUserResolver users;
     private final NativeHistoryWorkflows history;
 
@@ -54,7 +56,7 @@ public class NativeSharedHistoryController {
         @PathVariable UUID dataset,
         @RequestParam UUID grantId,
         @RequestParam(required = false) UUID afterGeneration,
-        @RequestParam(defaultValue = "20") int limit
+        @RequestParam(defaultValue = "" + DEFAULT_HISTORY_PAGE_SIZE) int limit
     ) {
         return history.generations(
             new NativeSharedAccess(

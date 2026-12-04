@@ -4,16 +4,19 @@ import { expect, it, vi } from "vitest";
 import { VariableRollout } from "./VariableRollout";
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), list: vi.fn(), resume: vi.fn() }));
-vi.mock("../../devices/devicesApi", () => ({
-  listDevices: vi.fn().mockResolvedValue([
-    { id: "one", name: "Fridge one" },
-    { id: "two", name: "Fridge two" },
-  ]),
-  listDataSources: vi
-    .fn()
-    .mockImplementation((device: string) =>
-      Promise.resolve([{ id: "source-" + device, externalId: "sensor-" + device }]),
-    ),
+vi.mock("../../devices/devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("../../devices/devicesApi")>("../../devices/devicesApi")),
+  ...{
+    listDevices: vi.fn().mockResolvedValue([
+      { id: "one", name: "Fridge one" },
+      { id: "two", name: "Fridge two" },
+    ]),
+    listDataSources: vi
+      .fn()
+      .mockImplementation((device: string) =>
+        Promise.resolve([{ id: "source-" + device, externalId: "sensor-" + device }]),
+      ),
+  },
 }));
 vi.mock("./variablesApi", () => ({
   createVariableRollout: mocks.create,

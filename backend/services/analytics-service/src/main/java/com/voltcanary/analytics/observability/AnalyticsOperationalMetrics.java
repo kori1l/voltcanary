@@ -1,5 +1,12 @@
 package com.voltcanary.analytics.observability;
 
+import com.voltcanary.analytics.domain.AnalyticsJobStatus;
+import com.voltcanary.analytics.domain.MlDatasetStatus;
+import com.voltcanary.analytics.domain.MlLabelType;
+import com.voltcanary.analytics.domain.MlModelStatus;
+import com.voltcanary.analytics.domain.MlTrainingRunStatus;
+import com.voltcanary.common.business.outbox.EventOutboxStatus;
+import com.voltcanary.common.web.EventOutboxPolicy;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -11,11 +18,17 @@ import org.springframework.stereotype.Component;
 @Component
 public class AnalyticsOperationalMetrics {
 
+    private static final Duration STALE_JOB_THRESHOLD = Duration.ofMinutes(15);
+    private static final Duration QUALITY_METRIC_WINDOW = Duration.ofDays(30);
     private final JdbcTemplate jdbcTemplate;
 
     public AnalyticsOperationalMetrics(JdbcTemplate jdbcTemplate, MeterRegistry meterRegistry) {
         this.jdbcTemplate = jdbcTemplate;
-        for (String status : new String[] { "PENDING", "PROCESSING", "FAILED" }) {
+        for (EventOutboxStatus status : java.util.EnumSet.of(
+            EventOutboxStatus.PENDING,
+            EventOutboxStatus.PROCESSING,
+            EventOutboxStatus.FAILED
+        )) {
             Gauge.builder("analytics.outbox.depth", this, ignored ->
                 count(
                     """
@@ -23,13 +36,17 @@ public class AnalyticsOperationalMetrics {
                     from analytics_event_outbox
                     where status = ?
                     """,
-                    status
+                    status.name()
                 )
             )
-                .tag("status", status)
+                .tag("status", status.name())
                 .register(meterRegistry);
         }
-        for (String status : new String[] { "PENDING", "RUNNING", "FAILED" }) {
+        for (AnalyticsJobStatus status : java.util.EnumSet.of(
+            AnalyticsJobStatus.PENDING,
+            AnalyticsJobStatus.RUNNING,
+            AnalyticsJobStatus.FAILED
+        )) {
             Gauge.builder("analytics.jobs.depth", this, ignored ->
                 count(
                     """
@@ -37,10 +54,10 @@ public class AnalyticsOperationalMetrics {
                     from analytics_jobs
                     where status = ?
                     """,
-                    status
+                    status.name()
                 )
             )
-                .tag("status", status)
+                .tag("status", status.name())
                 .register(meterRegistry);
         }
         Gauge.builder("analytics.outbox.oldest.pending.age.seconds", this, ignored ->
@@ -51,8 +68,11 @@ public class AnalyticsOperationalMetrics {
                 """
                 select coalesce(sum(attempts), 0)
                 from analytics_event_outbox
-                where status in ('PENDING', 'PROCESSING', 'FAILED')
-                """
+                where status in (?,?,?)
+                """,
+                EventOutboxStatus.PENDING.name(),
+                EventOutboxStatus.PROCESSING.name(),
+                EventOutboxStatus.FAILED.name()
             )
         ).register(meterRegistry);
         Gauge.builder("analytics.outbox.stuck.processing", this, ignored ->
@@ -60,10 +80,11 @@ public class AnalyticsOperationalMetrics {
                 """
                 select count(*)
                 from analytics_event_outbox
-                where status = 'PROCESSING'
+                where status = ?
                   and locked_at < ?
                 """,
-                Timestamp.from(Instant.now().minus(Duration.ofMinutes(2)))
+                EventOutboxStatus.PROCESSING.name(),
+                Timestamp.from(Instant.now().minus(EventOutboxPolicy.LEASE_TTL))
             )
         ).register(meterRegistry);
         Gauge.builder("analytics.jobs.stale.running", this, ignored ->
@@ -71,11 +92,12 @@ public class AnalyticsOperationalMetrics {
                 """
                 select count(*)
                 from analytics_jobs
-                where status = 'RUNNING'
+                where status = ?
                   and locked_at is not null
                   and locked_at < ?
                 """,
-                Timestamp.from(Instant.now().minus(Duration.ofMinutes(15)))
+                AnalyticsJobStatus.RUNNING.name(),
+                Timestamp.from(Instant.now().minus(STALE_JOB_THRESHOLD))
             )
         ).register(meterRegistry);
         Gauge.builder("analytics.scheduler.locks.active", this, ignored ->
@@ -88,7 +110,12 @@ public class AnalyticsOperationalMetrics {
                 Timestamp.from(Instant.now())
             )
         ).register(meterRegistry);
-        for (String status : new String[] { "READY", "FAILED", "VALIDATING", "ARCHIVED" }) {
+        for (MlDatasetStatus status : java.util.EnumSet.of(
+            MlDatasetStatus.READY,
+            MlDatasetStatus.FAILED,
+            MlDatasetStatus.VALIDATING,
+            MlDatasetStatus.ARCHIVED
+        )) {
             Gauge.builder("analytics.ml.dataset.versions", this, ignored ->
                 count(
                     """
@@ -96,10 +123,10 @@ public class AnalyticsOperationalMetrics {
                     from ml_dataset_versions
                     where status = ?
                     """,
-                    status
+                    status.name()
                 )
             )
-                .tag("status", status)
+                .tag("status", status.name())
                 .register(meterRegistry);
         }
         Gauge.builder("analytics.ml.dataset.validation.rejected.rows", this, ignored ->
@@ -235,10 +262,11 @@ public class AnalyticsOperationalMetrics {
                 """
                 select count(distinct feature_schema_hash)
                 from ml_model_versions
-                where status = 'ACTIVE'
+                where status = ?
                   and feature_schema_hash is not null
                   and feature_schema_hash <> ''
-                """
+                """,
+                MlModelStatus.ACTIVE.name()
             )
         ).register(meterRegistry);
         Gauge.builder("analytics.ml.quality.false_alerts.count", this, ignored ->
@@ -246,10 +274,11 @@ public class AnalyticsOperationalMetrics {
                 """
                 select count(*)
                 from ml_labels
-                where label = 'FALSE_POSITIVE'
+                where label = ?
                   and label_start_at >= ?
                 """,
-                Timestamp.from(Instant.now().minus(Duration.ofDays(30)))
+                MlLabelType.FALSE_POSITIVE.name(),
+                Timestamp.from(Instant.now().minus(QUALITY_METRIC_WINDOW))
             )
         ).register(meterRegistry);
         Gauge.builder("analytics.ml.quality.false_alerts.per_device_month", this, ignored ->
@@ -261,8 +290,11 @@ public class AnalyticsOperationalMetrics {
                 select avg(horizon_days)
                 from ml_labels
                 where horizon_days is not null
-                  and label in ('CONFIRMED_FAILURE', 'CORRECTIVE_MAINTENANCE', 'PREVENTIVE_MAINTENANCE')
-                """
+                  and label in (?,?,?)
+                """,
+                MlLabelType.CONFIRMED_FAILURE.name(),
+                MlLabelType.CORRECTIVE_MAINTENANCE.name(),
+                MlLabelType.PREVENTIVE_MAINTENANCE.name()
             )
         ).register(meterRegistry);
     }
@@ -282,11 +314,13 @@ public class AnalyticsOperationalMetrics {
                 """
                 select created_at
                 from analytics_event_outbox
-                where status = 'PENDING'
+                where status = ?
                 order by created_at asc
-                limit 1
+                limit ?
                 """,
-                Timestamp.class
+                Timestamp.class,
+                EventOutboxStatus.PENDING.name(),
+                EventOutboxPolicy.OLDEST_PENDING_ROW_COUNT
             );
             return timestamp == null
                 ? 0
@@ -305,7 +339,7 @@ public class AnalyticsOperationalMetrics {
     }
 
     private double falseAlertsPerDeviceMonth() {
-        Timestamp since = Timestamp.from(Instant.now().minus(Duration.ofDays(30)));
+        Timestamp since = Timestamp.from(Instant.now().minus(QUALITY_METRIC_WINDOW));
         double devices = count(
             """
             select count(distinct device_id)
@@ -323,9 +357,10 @@ public class AnalyticsOperationalMetrics {
                 """
                 select count(*)
                 from ml_labels
-                where label = 'FALSE_POSITIVE'
+                where label = ?
                   and label_start_at >= ?
                 """,
+                MlLabelType.FALSE_POSITIVE.name(),
                 since
             ) / devices
         );

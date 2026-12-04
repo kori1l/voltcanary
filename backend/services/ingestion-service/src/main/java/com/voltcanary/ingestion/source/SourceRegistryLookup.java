@@ -15,15 +15,24 @@ import org.springframework.web.server.ResponseStatusException;
 /** Authenticated cache-miss recovery; never forward the device's raw source token. */
 public class SourceRegistryLookup {
 
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(3);
+    private static final int MAX_RESPONSE_CHARACTERS = 65_536;
+    private static final long MIN_CONFIG_REVISION = 1L;
+
     private final ObjectMapper mapper;
     private final String baseUrl;
     private final String serviceToken;
     private final HttpClient client = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(2))
+        .connectTimeout(CONNECT_TIMEOUT)
         .build();
 
     public SourceRegistryLookup(ObjectMapper mapper, String baseUrl, String serviceToken) {
-        this.mapper = mapper;
+        this.mapper = mapper
+            .copy()
+            .enable(
+                com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS
+            );
         this.baseUrl = baseUrl.replaceAll("/$", "");
         this.serviceToken = serviceToken;
     }
@@ -46,7 +55,7 @@ public class SourceRegistryLookup {
                         URLEncoder.encode(value, StandardCharsets.UTF_8)
                 )
             )
-                .timeout(Duration.ofSeconds(3))
+                .timeout(REQUEST_TIMEOUT)
                 .header("X-Internal-Service-Token", serviceToken)
                 .GET()
                 .build();
@@ -54,15 +63,16 @@ public class SourceRegistryLookup {
                 request,
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
             );
-            if (response.statusCode() == 404) return Optional.empty();
+            if (response.statusCode() == HttpStatus.NOT_FOUND.value()) return Optional.empty();
             if (
-                response.statusCode() != 200 || response.body().length() > 65536
+                response.statusCode() != HttpStatus.OK.value() ||
+                response.body().length() > MAX_RESPONSE_CHARACTERS
             ) throw new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 "Source registry unavailable"
             );
             var source = mapper.readValue(response.body(), InternalDataSourceResponse.class);
-            if (source.configVersion() <= 0) {
+            if (source.configVersion() < MIN_CONFIG_REVISION) {
                 throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "Source registry configuration revision unavailable"

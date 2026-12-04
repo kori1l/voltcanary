@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.nativeops;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDatasetDescriptions;
 import com.voltcanary.vcl.VclDocument;
@@ -17,6 +18,10 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class NativeTableExecutor {
+
+    private static final int MATERIALIZATION_EXAMPLE_FIELD_COUNT = 2;
+    private static final long MIN_OWNER_REVIEW_REVISION = 1L;
+    private static final int INITIAL_SCHEMA_REVISION = 1;
 
     private static final Set<String> PARAMETERS = Set.of(
         "protocol",
@@ -37,22 +42,27 @@ public class NativeTableExecutor {
         var expected = expected(action);
         var before = owner.inspect(authorization, expected.reviewId());
         check(expected, before);
-        if (before.status().equals("SUCCEEDED")) return committed(expected, before, authorization);
+        if (before.status() == NativeReviewStatus.SUCCEEDED) return committed(
+            expected,
+            before,
+            authorization
+        );
         require(
-            before.status().equals("PREPARED") ||
-                before.status().equals("UNKNOWN") ||
-                before.status().equals("APPLYING"),
+            before.status() == NativeReviewStatus.PREPARED ||
+                before.status() == NativeReviewStatus.UNKNOWN ||
+                before.status() == NativeReviewStatus.APPLYING,
             "NATIVE_REVIEW_NOT_APPLICABLE"
         );
-        var result = before.status().equals("PREPARED")
-            ? owner.apply(
-                  authorization,
-                  before.id(),
-                  expected.revision(),
-                  expected.reviewDigest(),
-                  expected.key()
-              )
-            : owner.reconcile(authorization, before.id());
+        var result =
+            before.status() == NativeReviewStatus.PREPARED
+                ? owner.apply(
+                      authorization,
+                      before.id(),
+                      expected.revision(),
+                      expected.reviewDigest(),
+                      expected.key()
+                  )
+                : owner.reconcile(authorization, before.id());
         checkResult(expected, result);
         return committed(expected, result, authorization);
     }
@@ -102,7 +112,7 @@ public class NativeTableExecutor {
         var example = value.path("mappingExample");
         require(
             example.isObject() &&
-                example.size() == 2 &&
+                example.size() == MATERIALIZATION_EXAMPLE_FIELD_COUNT &&
                 com.voltcanary.vcl.VclSourceMappingReview.convert(
                     "TEXT",
                     mapping.conversion(),
@@ -125,9 +135,11 @@ public class NativeTableExecutor {
             var expected = expected(action);
             var current = owner.inspect(authorization, expected.reviewId());
             check(expected, current);
-            if (!current.status().equals("SUCCEEDED")) {
+            if (!(current.status() == NativeReviewStatus.SUCCEEDED)) {
                 if (
-                    !Set.of("APPLYING", "UNKNOWN").contains(current.status())
+                    !Set.of(NativeReviewStatus.APPLYING, NativeReviewStatus.UNKNOWN).contains(
+                        current.status()
+                    )
                 ) throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNRESOLVED");
                 current = owner.reconcile(authorization, current.id());
             }
@@ -172,7 +184,7 @@ public class NativeTableExecutor {
             values.path("protocol").asText().equals(NativeTableSkill.PROTOCOL) &&
                 values.path("ownerReviewRevision").isIntegralNumber() &&
                 values.path("ownerReviewRevision").canConvertToLong() &&
-                values.path("ownerReviewRevision").longValue() >= 1 &&
+                values.path("ownerReviewRevision").longValue() >= MIN_OWNER_REVIEW_REVISION &&
                 values.path("ownerReviewDigest").asText().matches("[0-9a-f]{64}") &&
                 values.path("ownerIdempotencyKey").asText().matches("ai-native-[0-9a-f]{64}"),
             "NATIVE_REVIEW_REQUIRED"
@@ -238,9 +250,9 @@ public class NativeTableExecutor {
         NativeOwnerClient.Review review,
         String authorization
     ) {
-        if (!review.status().equals("SUCCEEDED")) throw new NativeOwnerClient.Uncertain(
-            "NATIVE_OUTCOME_UNRESOLVED"
-        );
+        if (
+            !(review.status() == NativeReviewStatus.SUCCEEDED)
+        ) throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNRESOLVED");
         try {
             var response = owner.dataset(authorization, expected.datasetId());
             var actual = VclDatasetDescriptions.parse(
@@ -248,7 +260,7 @@ public class NativeTableExecutor {
             );
             require(
                 actual.id().equals(expected.datasetId()) &&
-                    actual.schemaRevision() == 1 &&
+                    actual.schemaRevision() == INITIAL_SCHEMA_REVISION &&
                     actual.liveQueryReady(),
                 "NATIVE_CREATED_RESOURCE_INVALID"
             );
@@ -265,7 +277,7 @@ public class NativeTableExecutor {
                 "receiptId",
                 expected.receiptId().toString(),
                 "schemaRevision",
-                1,
+                INITIAL_SCHEMA_REVISION,
                 "schemaDigest",
                 digest,
                 "route",

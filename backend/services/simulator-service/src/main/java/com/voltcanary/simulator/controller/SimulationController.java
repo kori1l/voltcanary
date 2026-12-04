@@ -33,6 +33,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SimulationController {
 
+    private static final int FIRST_PAGE_INDEX = 0;
+
+    private static final String DEFAULT_PROFILE = "FRIDGE";
+    private static final String DEFAULT_SOURCE_ID = "sim-fridge-001";
+    private static final String DEFAULT_PRESET = "NORMAL_OPERATION";
+
+    private static final int DEFAULT_RUN_PAGE_SIZE = 25;
+
     private final SimulationProfileService profileService;
     private final SimulationRunManager runManager;
 
@@ -61,9 +69,9 @@ public class SimulationController {
     @PostMapping("/devices/{deviceId}/config/reset-template")
     public Map<String, String> resetTemplate(
         @PathVariable("deviceId") UUID deviceId,
-        @RequestParam(value = "profile", defaultValue = "FRIDGE") SimulationProfile profile,
-        @RequestParam(value = "sourceId", defaultValue = "sim-fridge-001") String sourceId,
-        @RequestParam(value = "preset", defaultValue = "NORMAL_OPERATION") String preset
+        @RequestParam(value = "profile", defaultValue = DEFAULT_PROFILE) SimulationProfile profile,
+        @RequestParam(value = "sourceId", defaultValue = DEFAULT_SOURCE_ID) String sourceId,
+        @RequestParam(value = "preset", defaultValue = DEFAULT_PRESET) String preset
     ) {
         return Map.of("yamlConfig", profileService.template(profile, sourceId, preset));
     }
@@ -88,8 +96,8 @@ public class SimulationController {
     @GetMapping("/templates/{profile}")
     public Map<String, String> template(
         @PathVariable("profile") SimulationProfile profile,
-        @RequestParam(value = "sourceId", defaultValue = "sim-fridge-001") String sourceId,
-        @RequestParam(value = "preset", defaultValue = "NORMAL_OPERATION") String preset
+        @RequestParam(value = "sourceId", defaultValue = DEFAULT_SOURCE_ID) String sourceId,
+        @RequestParam(value = "preset", defaultValue = DEFAULT_PRESET) String preset
     ) {
         return Map.of("yamlConfig", profileService.template(profile, sourceId, preset));
     }
@@ -115,8 +123,8 @@ public class SimulationController {
     @GetMapping("/devices/{deviceId}/runs")
     public PageResponse<SimulationRunResponse> runs(
         @PathVariable("deviceId") UUID deviceId,
-        @RequestParam(value = "page", defaultValue = "0") int page,
-        @RequestParam(value = "size", defaultValue = "25") int size
+        @RequestParam(value = "page", defaultValue = "" + FIRST_PAGE_INDEX) int page,
+        @RequestParam(value = "size", defaultValue = "" + DEFAULT_RUN_PAGE_SIZE) int size
     ) {
         return runManager.runs(deviceId, page, size);
     }

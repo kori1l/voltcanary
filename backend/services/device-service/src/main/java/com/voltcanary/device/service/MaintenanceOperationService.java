@@ -1,10 +1,14 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.events.device.MaintenanceStatus;
+import com.voltcanary.common.events.device.MaintenanceWindowEventType;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
-import com.voltcanary.device.domain.DeviceStatus;
 import com.voltcanary.device.domain.MaintenanceOperation;
+import com.voltcanary.device.domain.MaintenancePolicy;
+import com.voltcanary.device.domain.MaintenanceStatusFilter;
 import com.voltcanary.device.domain.MaintenanceWindow;
 import com.voltcanary.device.dto.CancelMaintenanceWindowRequest;
 import com.voltcanary.device.dto.MaintenanceOperationRequest;
@@ -18,7 +22,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -46,14 +49,14 @@ public class MaintenanceOperationService {
         Instant to,
         List<UUID> deviceIds,
         UUID locationId,
-        String status,
+        MaintenanceStatusFilter status,
         boolean includeCancelled,
         Integer limit,
         Integer offset
     ) {
         Account account = accountService.currentAccount(user);
         MaintenanceValues.validateQueryRange(from, to);
-        String normalizedStatus = normalizeStatus(status);
+        MaintenanceStatus normalizedStatus = status == null ? null : status.selected();
         List<UUID> normalizedDeviceIds = MaintenanceValues.normalizeDeviceIds(deviceIds);
         var operations = queries.operations(
             MaintenanceOperationFilters.matching(
@@ -100,7 +103,7 @@ public class MaintenanceOperationService {
         operation.setUpdatedBy(user.id());
         operation.setCreatedAt(now);
         operation.setUpdatedAt(now);
-        operation.setVersion(1);
+        operation.setVersion(MaintenancePolicy.INITIAL_REVISION);
         MaintenanceOperation savedOperation = operationRepository.save(operation);
 
         for (Device device : devices) {
@@ -113,7 +116,11 @@ public class MaintenanceOperationService {
                 "MAINTENANCE_WINDOW",
                 savedWindow.getId()
             );
-            eventPublisher.publish("MAINTENANCE_WINDOW_CREATED", savedWindow, user.id());
+            eventPublisher.publish(
+                MaintenanceWindowEventType.MAINTENANCE_WINDOW_CREATED,
+                savedWindow,
+                user.id()
+            );
         }
         auditService.record(
             user,
@@ -173,7 +180,11 @@ public class MaintenanceOperationService {
                     "MAINTENANCE_WINDOW",
                     window.getId()
                 );
-                eventPublisher.publish("MAINTENANCE_WINDOW_CANCELLED", window, user.id());
+                eventPublisher.publish(
+                    MaintenanceWindowEventType.MAINTENANCE_WINDOW_CANCELLED,
+                    window,
+                    user.id()
+                );
             }
         }
 
@@ -190,7 +201,11 @@ public class MaintenanceOperationService {
                     "MAINTENANCE_WINDOW",
                     created.getId()
                 );
-                eventPublisher.publish("MAINTENANCE_WINDOW_CREATED", created, user.id());
+                eventPublisher.publish(
+                    MaintenanceWindowEventType.MAINTENANCE_WINDOW_CREATED,
+                    created,
+                    user.id()
+                );
             } else if (
                 existing.getCancelledAt() == null && !MaintenanceValues.isFinished(existing, now)
             ) {
@@ -204,7 +219,11 @@ public class MaintenanceOperationService {
                     "MAINTENANCE_WINDOW",
                     existing.getId()
                 );
-                eventPublisher.publish("MAINTENANCE_WINDOW_UPDATED", existing, user.id());
+                eventPublisher.publish(
+                    MaintenanceWindowEventType.MAINTENANCE_WINDOW_UPDATED,
+                    existing,
+                    user.id()
+                );
             }
         }
 
@@ -232,7 +251,7 @@ public class MaintenanceOperationService {
             operation.setCancellationReason(
                 MaintenanceValues.normalizeOptional(
                     request == null ? null : request.reason(),
-                    1000,
+                    MaintenancePolicy.MAX_CANCELLATION_REASON_CHARACTERS,
                     "reason"
                 )
             );
@@ -253,7 +272,11 @@ public class MaintenanceOperationService {
                         "MAINTENANCE_WINDOW",
                         window.getId()
                     );
-                    eventPublisher.publish("MAINTENANCE_WINDOW_CANCELLED", window, user.id());
+                    eventPublisher.publish(
+                        MaintenanceWindowEventType.MAINTENANCE_WINDOW_CANCELLED,
+                        window,
+                        user.id()
+                    );
                 }
             }
             auditService.record(
@@ -305,7 +328,11 @@ public class MaintenanceOperationService {
                     "MAINTENANCE_WINDOW",
                     window.getId()
                 );
-                eventPublisher.publish("MAINTENANCE_WINDOW_FINISHED", window, user.id());
+                eventPublisher.publish(
+                    MaintenanceWindowEventType.MAINTENANCE_WINDOW_FINISHED,
+                    window,
+                    user.id()
+                );
             }
         }
         auditService.record(
@@ -358,14 +385,24 @@ public class MaintenanceOperationService {
         window.setUpdatedBy(userId);
         window.setCreatedAt(now);
         window.setUpdatedAt(now);
-        window.setVersion(1);
+        window.setVersion(MaintenancePolicy.INITIAL_REVISION);
         return window;
     }
 
     private void applyRequest(MaintenanceOperation operation, MaintenanceOperationRequest request) {
-        operation.setTitle(MaintenanceValues.normalizeRequired(request.title(), 255, "title"));
+        operation.setTitle(
+            MaintenanceValues.normalizeRequired(
+                request.title(),
+                MaintenancePolicy.MAX_TITLE_CHARACTERS,
+                "title"
+            )
+        );
         operation.setDescription(
-            MaintenanceValues.normalizeOptional(request.description(), 5000, "description")
+            MaintenanceValues.normalizeOptional(
+                request.description(),
+                MaintenancePolicy.MAX_DESCRIPTION_CHARACTERS,
+                "description"
+            )
         );
         operation.setStartAt(request.startAt());
         operation.setEndAt(request.endAt());
@@ -396,18 +433,5 @@ public class MaintenanceOperationService {
         window.setUpdatedBy(userId);
         window.setUpdatedAt(Instant.now());
         window.setVersion(window.getVersion() + 1);
-    }
-
-    private String normalizeStatus(String status) {
-        if (status == null || status.isBlank() || "all".equalsIgnoreCase(status)) {
-            return null;
-        }
-        String normalized = status.trim().toUpperCase(Locale.ROOT);
-        return switch (normalized) {
-            case "SCHEDULED", "ACTIVE", "FINISHED", "CANCELLED" -> normalized;
-            default -> throw new IllegalArgumentException(
-                "Unknown maintenance operation status: " + status
-            );
-        };
     }
 }

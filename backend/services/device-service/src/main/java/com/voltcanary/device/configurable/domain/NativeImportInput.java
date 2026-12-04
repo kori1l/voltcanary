@@ -4,12 +4,19 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.vcl.VclBooleanTokens;
+import com.voltcanary.vcl.VclDurationUnit;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclImportConversionMethod;
+import com.voltcanary.vcl.VclImportDecimalSeparator;
+import com.voltcanary.vcl.VclImportDstPolicy;
+import com.voltcanary.vcl.VclImportEmptyValue;
+import com.voltcanary.vcl.VclImportFormat;
+import com.voltcanary.vcl.VclImportInstantFormat;
+import com.voltcanary.vcl.VclImportRounding;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclUnits;
 import java.math.BigDecimal;
 import java.math.MathContext;
-import java.math.RoundingMode;
 import java.nio.ByteBuffer;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
@@ -31,6 +38,11 @@ public final class NativeImportInput {
         JsonNode resolve(JsonNode literal, JsonNode conversion);
     }
 
+    private static final String BYTE_ORDER_MARK = "\uFEFF";
+    private static final int UNAMBIGUOUS_OFFSET_COUNT = 1;
+    private static final DateTimeFormatter LOCAL_TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern(
+        "uuuu-MM-dd HH:mm:ss"
+    ).withResolverStyle(ResolverStyle.STRICT);
     private static final VclParser PARSER = new VclParser();
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
@@ -60,8 +72,11 @@ public final class NativeImportInput {
         } catch (java.nio.charset.CharacterCodingException invalid) {
             throw new VclException("INVALID_UTF8", "");
         }
-        if (text.startsWith("\uFEFF")) text = text.substring(1);
-        return spec.at("/format/kind").asText().equals("CSV") ? csv(text, spec) : jsonl(text, spec);
+        if (text.startsWith(BYTE_ORDER_MARK)) text = text.substring(BYTE_ORDER_MARK.length());
+        return switch (VclImportFormat.parse(spec.at("/format/kind").asText())) {
+            case CSV -> csv(text, spec);
+            case JSONL -> jsonl(text, spec);
+        };
     }
 
     private static Prefix jsonl(String text, JsonNode spec) {
@@ -183,10 +198,10 @@ public final class NativeImportInput {
         JsonNode value = row.get(column.path("sourceColumn").asText());
         require(value != null, "REQUIRED_FIELD_MISSING");
         if (value.isTextual() && value.textValue().isEmpty()) {
-            switch (column.path("emptyValue").asText()) {
-                case "AS_NULL" -> value = JSON.nullNode();
-                case "REJECT" -> throw new VclException("TYPE_MISMATCH", "");
-                default -> {
+            switch (VclImportEmptyValue.parse(column.path("emptyValue").textValue(), "")) {
+                case AS_NULL -> value = JSON.nullNode();
+                case REJECT -> throw new VclException("TYPE_MISMATCH", "");
+                case PRESERVE_EMPTY -> {
                 }
             }
         }
@@ -219,20 +234,31 @@ public final class NativeImportInput {
         JsonNode conversion,
         ReferenceResolver references
     ) {
-        String method = conversion.path("method").asText();
-        if (method.equals("identity")) return literal;
-        if (method.equals("resolve_ref")) return references.resolve(literal, conversion);
+        VclImportConversionMethod method;
+        try {
+            method = VclImportConversionMethod.fromWire(conversion.path("method").textValue());
+        } catch (IllegalArgumentException failure) {
+            throw new VclException("IMPORT_CONVERSION_UNSUPPORTED", "");
+        }
+        if (method == VclImportConversionMethod.IDENTITY) return literal;
+        if (method == VclImportConversionMethod.RESOLVE_REF) return references.resolve(
+            literal,
+            conversion
+        );
         String text = literal.path("value").asText();
         var result = JSON.objectNode();
         try {
             switch (method) {
-                case "parse_int64" -> {
+                case PARSE_INT64 -> {
                     if (conversion.path("trim").asBoolean()) text = text.strip();
                     require(text.matches("-?(0|[1-9][0-9]*)"), "TYPE_MISMATCH");
                     result.put("type", "INT64").put("value", Long.toString(Long.parseLong(text)));
                 }
-                case "parse_decimal" -> {
-                    String separator = conversion.path("decimalSeparator").asText();
+                case PARSE_DECIMAL -> {
+                    String separator = VclImportDecimalSeparator.parse(
+                        conversion.path("decimalSeparator"),
+                        ""
+                    ).wireValue();
                     require(
                         text.matches(
                             "-?(0|[1-9][0-9]*)(" +
@@ -243,37 +269,36 @@ public final class NativeImportInput {
                     );
                     var number = new BigDecimal(text.replace(separator, ".")).setScale(
                         conversion.path("scale").intValue(),
-                        conversion.path("rounding").asText().equals("REJECT")
-                            ? RoundingMode.UNNECESSARY
-                            : RoundingMode.HALF_EVEN
+                        VclImportRounding.parse(
+                            conversion.path("rounding").textValue(),
+                            ""
+                        ).roundingMode()
                     );
                     result.put("type", "DECIMAL").put("value", number.toPlainString());
                 }
-                case "parse_boolean" -> result
+                case PARSE_BOOLEAN -> result
                     .put("type", "BOOLEAN")
                     .put("value", VclBooleanTokens.parse(conversion, "").evaluate(text, ""));
-                case "parse_date" -> result
+                case PARSE_DATE -> result
                     .put("type", "DATE")
                     .put("value", LocalDate.parse(text).toString());
-                case "parse_instant" -> result
+                case PARSE_INSTANT -> result
                     .put("type", "INSTANT")
                     .put("value", instant(text, conversion));
-                case "parse_duration" -> {
+                case PARSE_DURATION -> {
                     require(text.matches("-?(0|[1-9][0-9]*)(\\.[0-9]+)?"), "TYPE_MISMATCH");
-                    BigDecimal factor = switch (conversion.path("sourceUnit").asText()) {
-                        case "us" -> BigDecimal.ONE;
-                        case "ms" -> BigDecimal.valueOf(1000);
-                        case "s" -> BigDecimal.valueOf(1_000_000);
-                        case "min" -> BigDecimal.valueOf(60_000_000);
-                        case "h" -> BigDecimal.valueOf(3_600_000_000L);
-                        default -> throw new VclException("UNIT_MISMATCH", "");
-                    };
+                    BigDecimal factor = BigDecimal.valueOf(
+                        VclDurationUnit.parse(
+                            conversion.path("sourceUnit").textValue(),
+                            ""
+                        ).microseconds()
+                    );
                     BigDecimal micros = new BigDecimal(text).multiply(factor);
                     result
                         .put("type", "DURATION")
                         .put("value", Long.toString(micros.longValueExact()));
                 }
-                case "convert_unit" -> {
+                case CONVERT_UNIT -> {
                     BigDecimal number = VclUnits.standard().convert(
                         new BigDecimal(text),
                         conversion.path("sourceUnit").asText(),
@@ -288,7 +313,11 @@ public final class NativeImportInput {
                 default -> throw new VclException("IMPORT_CONVERSION_UNSUPPORTED", "");
             }
             if (
-                List.of("parse_int64", "parse_decimal").contains(method) && literal.has("unit")
+                List.of(
+                    VclImportConversionMethod.PARSE_INT64,
+                    VclImportConversionMethod.PARSE_DECIMAL
+                ).contains(method) &&
+                literal.has("unit")
             ) result.set("unit", literal.path("unit"));
             return PARSER.literal(result.toString());
         } catch (NumberFormatException | java.time.DateTimeException invalid) {
@@ -299,28 +328,24 @@ public final class NativeImportInput {
     }
 
     private static String instant(String text, JsonNode config) {
-        if (config.path("format").asText().equals("RFC3339_OFFSET")) return OffsetDateTime.parse(
-            text
-        )
-            .toInstant()
-            .toString();
-        var local = LocalDateTime.parse(
-            text,
-            DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withResolverStyle(
-                ResolverStyle.STRICT
-            )
-        );
+        if (
+            VclImportInstantFormat.parse(config.path("format"), "") ==
+            VclImportInstantFormat.RFC3339_OFFSET
+        ) return OffsetDateTime.parse(text).toInstant().toString();
+        var local = LocalDateTime.parse(text, LOCAL_TIMESTAMP_FORMAT);
         var offsets = ZoneId.of(config.path("timezone").asText()).getRules().getValidOffsets(local);
         require(!offsets.isEmpty(), "DST_GAP");
+        var policy = VclImportDstPolicy.parse(config.path("dstPolicy").textValue(), "");
         require(
-            offsets.size() == 1 || !config.path("dstPolicy").asText().equals("REJECT"),
+            offsets.size() == UNAMBIGUOUS_OFFSET_COUNT || policy != VclImportDstPolicy.REJECT,
             "DST_AMBIGUOUS"
         );
         return local
             .toInstant(
-                config.path("dstPolicy").asText().equals("LATER")
-                    ? offsets.getLast()
-                    : offsets.getFirst()
+                switch (policy) {
+                    case LATER -> offsets.getLast();
+                    case EARLIER, REJECT -> offsets.getFirst();
+                }
             )
             .toString();
     }

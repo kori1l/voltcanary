@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.domain.MlFeatureSnapshot;
+import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.dto.MlFeatureSnapshotResponse;
 import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
 import com.voltcanary.analytics.dto.MlLifecycleImpactResponse;
@@ -48,29 +49,34 @@ public class MlFeatureSnapshotLifecycleService {
     }
 
     @Transactional(readOnly = true)
-    public MlLifecycleImpactResponse impact(UUID accountId, UUID featureSnapshotId, String action) {
+    public MlLifecycleImpactResponse impact(
+        UUID accountId,
+        UUID featureSnapshotId,
+        MlLifecycleAction action
+    ) {
         MlFeatureSnapshot snapshot = findOwnedSnapshot(accountId, featureSnapshotId);
-        String normalizedAction = normalizedAction(action);
+        MlLifecycleAction effectiveAction = MlLifecycleAction.orDefault(action);
         Map<String, Long> dependencies = featureSnapshotDependencies(featureSnapshotId);
         boolean blocked =
-            "delete".equals(normalizedAction) &&
+            effectiveAction == MlLifecycleAction.DELETE &&
             dependencies
                 .values()
                 .stream()
                 .anyMatch(count -> count > 0);
-        List<Map<String, Object>> dependencySummary = "delete".equals(normalizedAction)
-            ? List.of(dependency("featureSnapshot", featureSnapshotId, dependencies))
-            : List.of(
-                  dependency(
-                      "featureSnapshot",
-                      featureSnapshotId,
-                      Map.of("status", snapshot.getLifecycleStatus())
-                  )
-              );
+        List<Map<String, Object>> dependencySummary =
+            effectiveAction == MlLifecycleAction.DELETE
+                ? List.of(dependency("featureSnapshot", featureSnapshotId, dependencies))
+                : List.of(
+                      dependency(
+                          "featureSnapshot",
+                          featureSnapshotId,
+                          Map.of("status", snapshot.getLifecycleStatus())
+                      )
+                  );
         String message = blocked
             ? "Feature snapshot is referenced and should be archived instead of deleted"
             : "Feature snapshot action is allowed when submitted with an audit reason";
-        return new MlLifecycleImpactResponse(normalizedAction, blocked, message, dependencySummary);
+        return new MlLifecycleImpactResponse(effectiveAction, blocked, message, dependencySummary);
     }
 
     @Transactional
@@ -163,12 +169,5 @@ public class MlFeatureSnapshotLifecycleService {
         value.put("id", id.toString());
         value.put("details", details);
         return value;
-    }
-
-    private String normalizedAction(String action) {
-        if (action == null || action.isBlank()) {
-            return "delete";
-        }
-        return action.trim().toLowerCase(java.util.Locale.ROOT);
     }
 }

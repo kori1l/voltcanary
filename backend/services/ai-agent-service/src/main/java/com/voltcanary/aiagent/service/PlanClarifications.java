@@ -1,6 +1,10 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.domain.DashboardTaskLimits;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import java.util.LinkedHashMap;
@@ -18,6 +22,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class PlanClarifications {
 
+    private static final Set<PlanningResourceKind> LABELED_RESOURCE_ID_KINDS = Set.of(
+        PlanningResourceKind.DEVICE,
+        PlanningResourceKind.LOCATION,
+        PlanningResourceKind.ALERT
+    );
+
     public record Continuation(
         PlanStore.Stored parent,
         String message,
@@ -26,6 +36,14 @@ public class PlanClarifications {
         List<String> answers
     ) {}
 
+    static final int INITIAL_ROUND = 0;
+    private static final int FIRST_REPLY_ROUND = 1;
+    private static final int MAX_REPLY_ROUNDS = 30;
+    private static final int MAX_ANSWER_CHARACTERS =
+        DashboardTaskLimits.MAX_CLARIFICATION_CHARACTERS;
+    private static final int UNAMBIGUOUS_SOURCE_COUNT = 1;
+    private static final int FULL_PANEL_COLUMNS = 12;
+    private static final int HALF_PANEL_COLUMNS = 6;
     private static final String STATE = "_clarification";
     private static final Set<String> INPUT_FIELDS = Set.of(
         "name",
@@ -66,17 +84,22 @@ public class PlanClarifications {
         var scope = contexts.scope(user, authorization);
         var saved = store.find(parentId, scope);
         if (
-            "EXPIRED".equals(saved.status()) || !saved.expiresAt().isAfter(java.time.Instant.now())
+            saved.status() == ReviewedPlanStatus.EXPIRED ||
+            !saved.expiresAt().isAfter(java.time.Instant.now())
         ) {
             throw new ResponseStatusException(HttpStatus.GONE, "Plan expired; prepare again");
         }
-        if (!List.of("NEEDS_INPUT", "READY").contains(saved.status())) {
+        if (
+            !List.of(ReviewedPlanStatus.NEEDS_INPUT, ReviewedPlanStatus.READY).contains(
+                saved.status()
+            )
+        ) {
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
                 "Only unexecuted plans can be clarified"
             );
         }
-        if (answer == null || answer.isBlank() || answer.length() > 2000) {
+        if (answer == null || answer.isBlank() || answer.length() > MAX_ANSWER_CHARACTERS) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "Clarification must contain 1–2000 characters"
@@ -84,10 +107,11 @@ public class PlanClarifications {
         }
         Map<String, Object> storedContext = store.context(parentId, scope);
         Map<?, ?> state = storedContext.get(STATE) instanceof Map<?, ?> value ? value : Map.of();
-        int round = state.get("round") instanceof Number value ? value.intValue() + 1 : 1;
-        if (round > 30) throw new ResponseStatusException(
+        int round =
+            state.get("round") instanceof Number value ? value.intValue() + 1 : FIRST_REPLY_ROUND;
+        if (round > MAX_REPLY_ROUNDS) throw new ResponseStatusException(
             HttpStatus.UNPROCESSABLE_CONTENT,
-            "Start a new request after thirty clarifications"
+            "Start a new request after %d clarifications".formatted(MAX_REPLY_ROUNDS)
         );
         String originalRequest =
             state.get("input") instanceof Map<?, ?> values &&
@@ -127,8 +151,10 @@ public class PlanClarifications {
                     )
             );
             question = question.replace(ref.ref(), label);
-            if (List.of("device", "location", "alert").contains(ref.kind())) question =
-                question.replace(ref.resourceId(), label);
+            if (LABELED_RESOURCE_ID_KINDS.contains(ref.kind())) question = question.replace(
+                ref.resourceId(),
+                label
+            );
         }
         if (question != null && !question.isBlank()) input.put("priorAssistantQuestion", question);
         if (
@@ -162,7 +188,7 @@ public class PlanClarifications {
                 sources = saved
                     .refs()
                     .stream()
-                    .filter(ref -> ref.kind().equals("dashboard-data"))
+                    .filter(ref -> ref.kind() == PlanningResourceKind.DASHBOARD_DATA)
                     .filter(ref -> answer.strip().equals(ref.summary().get(field)))
                     .map(ref -> ref.summary().get("sourceId"))
                     .filter(String.class::isInstance)
@@ -170,7 +196,7 @@ public class PlanClarifications {
                     .toList();
                 if (!sources.isEmpty()) break;
             }
-            if (sources.size() == 1) {
+            if (sources.size() == UNAMBIGUOUS_SOURCE_COUNT) {
                 Object chosen = sources.getFirst();
                 input.put("sourceId", chosen);
                 input.put("sourceSelectionReply", true);
@@ -179,7 +205,7 @@ public class PlanClarifications {
                     .stream()
                     .filter(
                         ref ->
-                            ref.kind().equals("dashboard-data") &&
+                            ref.kind() == PlanningResourceKind.DASHBOARD_DATA &&
                             chosen.equals(ref.summary().get("sourceId"))
                     )
                     .map(ref -> ref.summary().get("deviceId"))
@@ -314,7 +340,9 @@ public class PlanClarifications {
             var ids = saved
                 .refs()
                 .stream()
-                .filter(ref -> ref.kind().equals("device") && selected.contains(ref.ref()))
+                .filter(
+                    ref -> ref.kind() == PlanningResourceKind.DEVICE && selected.contains(ref.ref())
+                )
                 .map(AuthorizedPlanningContext.ResourceRef::resourceId)
                 .distinct()
                 .toList();
@@ -367,7 +395,14 @@ public class PlanClarifications {
                         widget.get("id").equals(position.get("widgetId"))
                     ) {
                         int width = ((Number) position.get("w")).intValue();
-                        hint.put("width", width >= 12 ? "FULL" : width >= 6 ? "HALF" : "THIRD");
+                        hint.put(
+                            "width",
+                            width >= FULL_PANEL_COLUMNS
+                                ? "FULL"
+                                : width >= HALF_PANEL_COLUMNS
+                                  ? "HALF"
+                                  : "THIRD"
+                        );
                         hint.put("height", position.get("h"));
                     }
                 result.add(hint);

@@ -2,6 +2,10 @@ package com.voltcanary.device.variable.adapter;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.device.domain.DataSourceType;
 import com.voltcanary.device.exception.NotFoundException;
 import com.voltcanary.device.variable.domain.VariableBinding;
 import java.util.List;
@@ -36,7 +40,7 @@ public class VariableBindingRows
                 s.enabled,s.status,d.status device_status from data_sources s
                 join devices d on d.id=s.device_id join accounts a on a.id=d.account_id
                 join device_types t on t.id=d.device_type_id
-                where a.id=? and a.status='ACTIVE' and d.id=? and s.id=?
+                where a.id=? and a.status=? and d.id=? and s.id=?
                 """,
                 (row, index) ->
                     new Source(
@@ -45,13 +49,15 @@ public class VariableBindingRows
                         row.getObject("id", UUID.class),
                         row.getString("source_id"),
                         row.getString("code"),
-                        row.getString("source_type"),
+                        DataSourceType.valueOf(row.getString("source_type")),
                         row.getString("mapping_json"),
                         row.getBoolean("enabled") &&
-                            "ACTIVE".equals(row.getString("status")) &&
-                            "ACTIVE".equals(row.getString("device_status"))
+                            SourceStatus.valueOf(row.getString("status")) == SourceStatus.ACTIVE &&
+                            DeviceStatus.valueOf(row.getString("device_status")) ==
+                                DeviceStatus.ACTIVE
                     ),
                 account,
+                AccountStatus.ACTIVE.name(),
                 device,
                 source
             )

@@ -9,6 +9,10 @@ import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
 import com.voltcanary.aiagent.orchestration.context.ContextLoading;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
@@ -61,7 +65,7 @@ class DashboardAssessmentTest {
                 1_000_000L,
                 900_000L,
                 1000L,
-                "JSON_TEXT",
+                ModelOutputMode.JSON_TEXT,
                 null
             );
             var policy = new AssistantProtocol.RoutingPolicy(
@@ -69,20 +73,20 @@ class DashboardAssessmentTest {
                 "routing.policy",
                 "policy",
                 "1",
-                "PINNED",
+                ModelRoutingMode.PINNED,
                 "pinned",
                 List.of(
                     new AssistantProtocol.RoutingPolicyProfilesItem(
                         "economical",
                         List.of("CREATE_DASHBOARD"),
-                        List.of("STEP", "VERIFY", "REPAIR"),
+                        List.of(ModelCallPhase.STEP, ModelCallPhase.VERIFY, ModelCallPhase.REPAIR),
                         List.of(candidate),
                         false
                     )
                 ),
                 limits,
                 limits,
-                "RESERVED_UPPER_BOUND",
+                UnknownPriceBehavior.RESERVED_UPPER_BOUND,
                 500L,
                 BigDecimal.ONE,
                 null
@@ -108,7 +112,7 @@ class DashboardAssessmentTest {
                 100_000
             );
             var adapter = new RoutedModelCalls.WireAdapter() {
-                public String serialize(JsonNode request, JsonNode schema, String mode) {
+                public String serialize(JsonNode request, JsonNode schema, ModelOutputMode mode) {
                     return request.toString();
                 }
 
@@ -128,7 +132,7 @@ class DashboardAssessmentTest {
                         );
                     }
                     if (n == 1 || (recover && n == 3)) return new BudgetedModelCalls.Reply(
-                        "JSON_TEXT",
+                        ModelOutputMode.JSON_TEXT,
                         f.mapper.writeValueAsString(
                             f.prepared(
                                 "CREATE_DASHBOARD",
@@ -145,7 +149,7 @@ class DashboardAssessmentTest {
                         request.path("loadResults").get(0).path("loaderId").asText()
                     );
                     if (verdict.equals("INVALID_JSON")) return new BudgetedModelCalls.Reply(
-                        "JSON_TEXT",
+                        ModelOutputMode.JSON_TEXT,
                         "broken",
                         null
                     );
@@ -178,7 +182,7 @@ class DashboardAssessmentTest {
                         )
                     );
                     return new BudgetedModelCalls.Reply(
-                        "JSON_TEXT",
+                        ModelOutputMode.JSON_TEXT,
                         f.mapper.writeValueAsString(response),
                         null
                     );
@@ -194,13 +198,13 @@ class DashboardAssessmentTest {
                     String model,
                     String profile,
                     String intent,
-                    String phase
+                    ModelCallPhase phase
                 ) {
                     return true;
                 }
 
-                public Set<String> outputModes(String model) {
-                    return Set.of("JSON_TEXT");
+                public Set<ModelOutputMode> outputModes(String model) {
+                    return Set.of(ModelOutputMode.JSON_TEXT);
                 }
 
                 public AssistantProtocol.PriceSnapshot price(String id) {
@@ -333,7 +337,11 @@ class DashboardAssessmentTest {
                 request.message(),
                 null,
                 List.of(),
-                new AssistantProtocol.RoutingPreference("PINNED", "policy", "pinned"),
+                new AssistantProtocol.RoutingPreference(
+                    ModelRoutingMode.PINNED,
+                    "policy",
+                    "pinned"
+                ),
                 null
             );
             var state = runtime.submit(

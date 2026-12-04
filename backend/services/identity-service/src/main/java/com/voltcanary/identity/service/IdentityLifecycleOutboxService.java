@@ -2,9 +2,12 @@ package com.voltcanary.identity.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.outbox.EventOutboxStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.events.identity.IdentityAccountLifecycleEvent;
+import com.voltcanary.common.events.identity.UserStatus;
+import com.voltcanary.common.web.EventOutboxPolicy;
 import com.voltcanary.identity.domain.User;
-import com.voltcanary.identity.domain.UserStatus;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
@@ -29,7 +32,7 @@ public class IdentityLifecycleOutboxService {
             "v1",
             user.getId(),
             user.getEmail(),
-            accountStatus(user.getStatus()),
+            IdentityAccountProjection.status(user.getStatus()),
             now,
             null,
             "identity-service",
@@ -39,26 +42,18 @@ public class IdentityLifecycleOutboxService {
             """
             insert into identity_event_outbox
                 (id, event_key, topic, message_key, payload_json, status, attempts, next_attempt_at, created_at)
-            values (?, ?, ?, ?, ?, 'PENDING', 0, ?, ?)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             eventId,
             TOPIC + ":" + eventId,
             TOPIC,
             user.getId().toString(),
             payload(event),
+            EventOutboxStatus.PENDING.name(),
+            EventOutboxPolicy.INITIAL_ATTEMPTS,
             Timestamp.from(now),
             Timestamp.from(now)
         );
-    }
-
-    private String accountStatus(UserStatus userStatus) {
-        if (userStatus == UserStatus.ACTIVE) {
-            return "ACTIVE";
-        }
-        if (userStatus == UserStatus.DELETED) {
-            return "DELETED";
-        }
-        return "DISABLED";
     }
 
     private String payload(IdentityAccountLifecycleEvent event) {

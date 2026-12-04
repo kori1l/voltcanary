@@ -2,6 +2,9 @@ package com.voltcanary.aiagent.orchestration.routing;
 
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Usage;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import java.util.UUID;
 
@@ -11,7 +14,7 @@ public interface AttemptLedger {
 
     record Attempt(
         UUID callId,
-        String phase,
+        ModelAttemptPhase phase,
         String stepId,
         String requestDigest,
         String policyId,
@@ -20,11 +23,11 @@ public interface AttemptLedger {
         String schemaVersion,
         String contextVersion,
         ModelRouting.Route route,
-        String purpose
+        ModelAttemptPurpose purpose
     ) {
         public Attempt(
             UUID callId,
-            String phase,
+            ModelAttemptPhase phase,
             String stepId,
             String requestDigest,
             String policyId,
@@ -45,17 +48,25 @@ public interface AttemptLedger {
                 schemaVersion,
                 contextVersion,
                 route,
-                phase.equals("REPAIR") ? "DOMAIN_RECOVERY" : "PRIMARY"
+                phase == ModelAttemptPhase.REPAIR
+                    ? ModelAttemptPurpose.DOMAIN_RECOVERY
+                    : ModelAttemptPurpose.PRIMARY
             );
         }
     }
 
-    record Receipt(boolean newlyReserved, String status, String responseJson) {}
+    record Receipt(boolean newlyReserved, ModelAttemptStatus status, String responseJson) {}
 
     void open(Turn turn, RoutingPolicy policy);
     long remainingCost(Turn turn);
     long remainingTimeMillis(Turn turn);
     Receipt reserve(Turn turn, Attempt attempt);
-    void finish(Turn turn, UUID callId, String status, Usage usage, String validatedResponseJson);
+    void finish(
+        Turn turn,
+        UUID callId,
+        ModelAttemptOutcome outcome,
+        Usage usage,
+        String validatedResponseJson
+    );
     void cancel(Turn turn);
 }

@@ -5,8 +5,15 @@ import { afterEach, expect, it, vi } from "vitest";
 import { VehicleMovementPanel } from "./VehicleMovementPanel";
 import { listDataSources } from "../devices/devicesApi";
 import { getPositionEvidence } from "./positionApi";
-vi.mock("../devices/devicesApi", () => ({ listDataSources: vi.fn() }));
-vi.mock("./positionApi", () => ({ getPositionEvidence: vi.fn() }));
+
+vi.mock("../devices/devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("../devices/devicesApi")>("../devices/devicesApi")),
+  ...{ listDataSources: vi.fn() },
+}));
+vi.mock("./positionApi", async () => ({
+  ...(await vi.importActual<typeof import("./positionApi")>("./positionApi")),
+  ...{ getPositionEvidence: vi.fn() },
+}));
 vi.mock("./VehicleMap", () => ({ VehicleMap: () => <p>Accepted GPS map</p> }));
 afterEach(() => {
   cleanup();

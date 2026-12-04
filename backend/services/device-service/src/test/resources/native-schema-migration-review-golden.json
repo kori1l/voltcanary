@@ -1,0 +1,50 @@
+{
+  "stored": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "account_id": "00000000-0000-0000-0000-000000000002",
+    "actor_id": "00000000-0000-0000-0000-000000000003",
+    "dataset_id": "00000000-0000-0000-0000-000000000004",
+    "reservation_key": "golden-review-key",
+    "reserved_fields_json": "[{\"id\":\"00000000-0000-0000-0000-000000000008\",\"key\":\"name\"}]",
+    "new_generation": "00000000-0000-0000-0000-000000000005",
+    "physical_id": "00000000-0000-0000-0000-000000000006",
+    "receipt_id": "00000000-0000-0000-0000-000000000007",
+    "status": "PREPARED",
+    "scope_digest": "golden-scope-digest",
+    "expected_generation": "00000000-0000-0000-0000-000000000009",
+    "canonical_request": "{\"dataMode\":\"PRESERVE\",\"mappings\":[],\"schema\":{}}",
+    "canonical_plan": "[]",
+    "request_digest": "ef47de45f30d1b4c8beefb641e78a172a2db0d647d98d325dec5a1cdec591eec",
+    "plan_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "impact_json": "{\"blocked\":false}",
+    "impact_digest": "d86df284a64828cfa71fea050c3f3aaa00ccdaf13e071e1263c024268ec43872",
+    "review_digest": "333540e94f158435c96c6e7a349b8cd184e35f089cef791a2244adfac6358d0b",
+    "outcome_code": null,
+    "result_json": null,
+    "revision": 2,
+    "expected_schema_revision": 1,
+    "expected_data_version": 7,
+    "expires_at": "2026-11-05T00:00:00Z"
+  },
+  "view": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "datasetId": "00000000-0000-0000-0000-000000000004",
+    "status": "PREPARED",
+    "reviewRevision": 2,
+    "reviewDigest": "333540e94f158435c96c6e7a349b8cd184e35f089cef791a2244adfac6358d0b",
+    "expiresAt": "2026-11-05T00:00:00Z",
+    "generation": "00000000-0000-0000-0000-000000000005",
+    "receiptId": "00000000-0000-0000-0000-000000000007",
+    "outcomeCode": null,
+    "idempotencyKey": "golden-review-key",
+    "fields": [
+      {
+        "id": "00000000-0000-0000-0000-000000000008",
+        "key": "name"
+      }
+    ],
+    "impact": {
+      "blocked": false
+    }
+  }
+}

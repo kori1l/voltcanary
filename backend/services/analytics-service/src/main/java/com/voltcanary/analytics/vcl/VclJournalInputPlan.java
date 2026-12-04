@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl;
 
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
@@ -63,7 +64,7 @@ public final class VclJournalInputPlan {
         var source = nodes.get(operator.inputs().get("events"));
         var filters = new ArrayList<VclScalarProgram>();
         var compiler = new VclScalarCompiler(PARSER, REGISTRY, UNITS);
-        while (source != null && "filter".equals(source.method())) {
+        while (source != null && source.method() == VclGraphMethod.FILTER) {
             var fields = new LinkedHashMap<UUID, VclType>();
             source.fields().forEach((id, type) -> fields.put(UUID.fromString(id), type));
             filters.addFirst(
@@ -71,9 +72,9 @@ public final class VclJournalInputPlan {
             );
             source = nodes.get(source.inputs().get("events"));
         }
-        if (source == null || !"read_stream".equals(source.method())) {
+        if (source == null || !(source.method() == VclGraphMethod.READ_STREAM)) {
             throw new VclException(
-                "sustained".equals(operator.method())
+                operator.method() == VclGraphMethod.SUSTAINED
                     ? "SUSTAINED_DIRECT_JOURNAL_REQUIRED"
                     : "SESSION_DIRECT_JOURNAL_REQUIRED",
                 ""

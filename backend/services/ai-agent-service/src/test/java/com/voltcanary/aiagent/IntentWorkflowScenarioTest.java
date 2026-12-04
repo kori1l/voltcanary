@@ -8,6 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.BindingKind;
+import com.voltcanary.aiagent.orchestration.contract.ControlAction;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.common.test.LanguageFixtures;
@@ -41,7 +45,7 @@ class IntentWorkflowScenarioTest {
                         .state()
                         .steps()
                         .stream()
-                        .filter(step -> step.status().equals("READY"))
+                        .filter(step -> step.status() == StepStatus.READY)
                         .findFirst()
                         .orElseThrow()
                         .stepId()
@@ -65,7 +69,7 @@ class IntentWorkflowScenarioTest {
                                     new AssistantProtocol.Input(
                                         "deviceId",
                                         new AssistantProtocol.BindingFactRef(
-                                            "fact_ref",
+                                            BindingKind.FACT_REF,
                                             device.fact().factId()
                                         )
                                     )
@@ -93,7 +97,7 @@ class IntentWorkflowScenarioTest {
                                 new AssistantProtocol.Input(
                                     "deviceId",
                                     new AssistantProtocol.BindingStepOutput(
-                                        "step_output",
+                                        BindingKind.STEP_OUTPUT,
                                         "device",
                                         "deviceId"
                                     )
@@ -109,7 +113,7 @@ class IntentWorkflowScenarioTest {
                                 new AssistantProtocol.Input(
                                     "deviceId",
                                     new AssistantProtocol.BindingStepOutput(
-                                        "step_output",
+                                        BindingKind.STEP_OUTPUT,
                                         "device",
                                         "deviceId"
                                     )
@@ -117,7 +121,7 @@ class IntentWorkflowScenarioTest {
                                 new AssistantProtocol.Input(
                                     "sourceId",
                                     new AssistantProtocol.BindingStepOutput(
-                                        "step_output",
+                                        BindingKind.STEP_OUTPUT,
                                         "feed",
                                         "sourceId"
                                     )
@@ -139,7 +143,7 @@ class IntentWorkflowScenarioTest {
                     .state()
                     .steps()
                     .stream()
-                    .filter(item -> item.status().equals("PREPARING"))
+                    .filter(item -> item.status() == StepStatus.PREPARING)
                     .findFirst()
                     .orElseThrow();
                 if (step.intentId().equals("CREATE_DEVICE")) {
@@ -166,7 +170,7 @@ class IntentWorkflowScenarioTest {
                                         new AssistantProtocol.Input(
                                             "name",
                                             new AssistantProtocol.BindingLiteral(
-                                                "literal",
+                                                BindingKind.LITERAL,
                                                 f.mapper.valueToTree("bus22")
                                             )
                                         )
@@ -210,7 +214,7 @@ class IntentWorkflowScenarioTest {
             null
         );
         var state = runtime.submit(f.session, f.conversation, null, first, "policy", "1", f.skills);
-        assertEquals("WAITING_INPUT", state.status());
+        assertEquals(PlanStatus.WAITING_INPUT, state.status());
         assertEquals(1, plannerCalls.get());
         assertEquals(1, stepCalls.get());
         assertEquals(0, f.mutations.size());
@@ -231,7 +235,7 @@ class IntentWorkflowScenarioTest {
             "answered-question identity must not break duplicate delivery"
         );
         assertEquals(1, plannerCalls.get(), "known step reply must not add a router call");
-        assertEquals("WAITING_CONFIRMATION", state.status());
+        assertEquals(PlanStatus.WAITING_CONFIRMATION, state.status());
         assertTrue(f.mutations.isEmpty(), "preparation must never execute domain mutations");
         var review = state.reviews().get("device");
         var wrong = new AssistantProtocol.ConfirmationRequest(
@@ -260,9 +264,9 @@ class IntentWorkflowScenarioTest {
         state = f.actions().confirm(f.session, plan, accepted);
         f.actions().confirm(f.session, plan, accepted);
         assertEquals(1, f.mutations.get(AgentTool.CREATE_DEVICE).get());
-        assertEquals("SUCCEEDED", state.step("device").status());
-        assertEquals("READY", state.step("feed").status());
-        assertEquals("BLOCKED", state.step("dashboard").status());
+        assertEquals(StepStatus.SUCCEEDED, state.step("device").status());
+        assertEquals(StepStatus.READY, state.step("feed").status());
+        assertEquals(StepStatus.BLOCKED, state.step("dashboard").status());
         String deviceId = state.facts().getFirst().fact().value().asText();
         assertTrue(
             f.jdbc.queryForObject(
@@ -283,8 +287,8 @@ class IntentWorkflowScenarioTest {
             )
         );
         state = f.confirm(state, "feed");
-        assertEquals("FAILED", state.step("feed").status());
-        assertEquals("SUCCEEDED", state.step("device").status());
+        assertEquals(StepStatus.FAILED, state.step("feed").status());
+        assertEquals(StepStatus.SUCCEEDED, state.step("device").status());
         state = f
             .actions()
             .control(
@@ -295,20 +299,20 @@ class IntentWorkflowScenarioTest {
                     "control.request",
                     UUID.randomUUID().toString(),
                     state.revision(),
-                    "RETRY",
+                    ControlAction.RETRY,
                     "feed"
                 )
             );
-        assertEquals("READY", state.step("feed").status());
+        assertEquals(StepStatus.READY, state.step("feed").status());
         assertEquals(1, f.mutations.get(AgentTool.CREATE_DEVICE).get());
         state = f.send(runtime, state, "Continue with the same device");
         state = f.confirm(state, "feed");
-        assertEquals("SUCCEEDED", state.step("feed").status());
+        assertEquals(StepStatus.SUCCEEDED, state.step("feed").status());
         assertEquals(2, f.mutations.get(AgentTool.CREATE_DATA_SOURCE).get());
         f.outcomes.put(AgentTool.CREATE_DASHBOARD, new ArrayList<>(List.of("UNKNOWN", "SUCCESS")));
         state = f.send(runtime, state, "Maintenant le tableau de bord");
         state = f.confirm(state, "dashboard");
-        assertEquals("UNKNOWN", state.step("dashboard").status());
+        assertEquals(StepStatus.UNKNOWN, state.step("dashboard").status());
         assertEquals(1, f.mutations.get(AgentTool.CREATE_DASHBOARD).get());
         f.restart();
         state = f
@@ -321,11 +325,11 @@ class IntentWorkflowScenarioTest {
                     "control.request",
                     UUID.randomUUID().toString(),
                     state.revision(),
-                    "RETRY",
+                    ControlAction.RETRY,
                     "dashboard"
                 )
             );
-        assertEquals("SUCCEEDED", state.status());
+        assertEquals(PlanStatus.SUCCEEDED, state.status());
         assertEquals(
             1,
             f.mutations.get(AgentTool.CREATE_DASHBOARD).get(),
@@ -358,7 +362,7 @@ class IntentWorkflowScenarioTest {
                 .value()
                 .asText()
         );
-        assertEquals("WAITING_CONFIRMATION", newPlan.status());
+        assertEquals(PlanStatus.WAITING_CONFIRMATION, newPlan.status());
         assertEquals(1, f.mutations.get(AgentTool.CREATE_DEVICE).get());
         f.deletedResources.add(deviceId);
         int beforeDeletedSelection = plannerCalls.get() + stepCalls.get();
@@ -370,7 +374,7 @@ class IntentWorkflowScenarioTest {
                 "IntentWorkflowScenarioTest.sample8"
             )
         );
-        assertEquals("FAILED", unavailable.status());
+        assertEquals(PlanStatus.FAILED, unavailable.status());
         assertEquals(
             beforeDeletedSelection,
             plannerCalls.get() + stepCalls.get(),

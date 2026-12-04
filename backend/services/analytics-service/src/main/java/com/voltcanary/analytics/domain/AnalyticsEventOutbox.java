@@ -1,7 +1,10 @@
 package com.voltcanary.analytics.domain;
 
+import com.voltcanary.common.business.outbox.EventOutboxStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -31,7 +34,8 @@ public class AnalyticsEventOutbox {
     private String payloadJson;
 
     @Column(name = "status", nullable = false)
-    private String status;
+    @Enumerated(EnumType.STRING)
+    private EventOutboxStatus status;
 
     @Column(name = "attempts", nullable = false)
     private int attempts;

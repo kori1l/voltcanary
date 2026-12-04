@@ -4,11 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.conversation.ConversationCompletion;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PlanStore;
 import com.voltcanary.common.test.LanguageFixtures;
@@ -100,7 +104,7 @@ class DurablePlanPostgresTest {
             null,
             null,
             "Recorded failure",
-            "FAILED"
+            ConversationCompletion.FAILED
         );
         var before = conversations.messages(user, id, 0, 100).items();
         var replica = new com.voltcanary.aiagent.conversation.ConversationStore(
@@ -167,15 +171,19 @@ class DurablePlanPostgresTest {
         var result = new ActionExecutionResponse(
             action.id(),
             action.tool().name(),
-            "SUCCESS",
+            ActionExecutionStatus.SUCCESS,
             Map.of("deviceId", UUID.randomUUID()),
             null
         );
         store.actionFinished(saved, scope, result);
-        var execution = new ExecutePlanResponse(plan.id(), "SUCCESS", List.of(result));
+        var execution = new ExecutePlanResponse(
+            plan.id(),
+            ReviewedPlanStatus.SUCCESS,
+            List.of(result)
+        );
         store.finish(saved, scope, execution);
         var recovered = replica.find(plan.id(), scope);
-        assertThat(recovered.status()).isEqualTo("SUCCESS");
+        assertThat(recovered.status()).isEqualTo(ReviewedPlanStatus.SUCCESS);
         assertThat(recovered.execution().actions().getFirst().result()).containsKey("deviceId");
         UUID conversation = conversations.create(scope, UUID.randomUUID()).id();
         var request = new com.voltcanary.aiagent.conversation.ConversationContracts.Submit(
@@ -198,7 +206,7 @@ class DurablePlanPostgresTest {
             plan.id(),
             null,
             "Review",
-            "COMPLETED"
+            ConversationCompletion.COMPLETED
         );
         assertThat(conversations.resources(scope, conversation))
             .singleElement()
@@ -281,7 +289,7 @@ class DurablePlanPostgresTest {
             first.plan().id()
         );
         var expired = store.find(first.plan().id(), scope);
-        assertThat(expired.status()).isEqualTo("EXPIRED");
+        assertThat(expired.status()).isEqualTo(ReviewedPlanStatus.EXPIRED);
         assertThatThrownBy(() -> store.claim(expired, scope, 1, expired.digest())).isInstanceOf(
             ResponseStatusException.class
         );
@@ -298,8 +306,10 @@ class DurablePlanPostgresTest {
         );
         store.maintain();
         var unknown = store.find(second.plan().id(), scope);
-        assertThat(unknown.status()).isEqualTo("UNKNOWN");
-        assertThat(store.actionResults(unknown.plan()).getFirst().status()).isEqualTo("UNKNOWN");
+        assertThat(unknown.status()).isEqualTo(ReviewedPlanStatus.UNKNOWN);
+        assertThat(store.actionResults(unknown.plan()).getFirst().status()).isEqualTo(
+            ActionExecutionStatus.UNKNOWN
+        );
         assertThat(store.claim(unknown, scope, 1, unknown.digest())).isFalse();
         assertThat(store.claimReconciliation(unknown, scope)).isTrue();
         assertThat(store.claimReconciliation(unknown, scope)).isFalse();
@@ -377,6 +387,34 @@ class DurablePlanPostgresTest {
         assertThatThrownBy(() -> store.claimNativeReceiptInspection(legacy, scope)).isInstanceOf(
             IllegalArgumentException.class
         );
+    }
+
+    @Test
+    void journalReadsTypedPendingStatesAndRejectsAnUnknownDatabaseState() {
+        var scope = new AuthorizedPlanningContext.Scope(UUID.randomUUID(), UUID.randomUUID());
+        var plan = plan(scope);
+        var saved = store.save(
+            plan,
+            new AuthorizedPlanningContext.Prepared(scope, Map.of(), List.of())
+        );
+        assertThat(saved.status()).isEqualTo(ReviewedPlanStatus.READY);
+        assertThat(store.actionResults(plan).getFirst().status()).isEqualTo(
+            ActionExecutionStatus.READY
+        );
+        assertThat(store.claim(saved, scope, saved.version(), saved.digest())).isTrue();
+        store.actionStarted(saved, scope, plan.actions().getFirst());
+        assertThat(store.find(plan.id(), scope).status()).isEqualTo(ReviewedPlanStatus.RUNNING);
+        assertThat(store.actionResults(plan).getFirst().status()).isEqualTo(
+            ActionExecutionStatus.RUNNING
+        );
+        jdbc.update("update ai_reviewed_plans set status='UNSUPPORTED' where id=?", plan.id());
+        try {
+            assertThatThrownBy(() -> store.find(plan.id(), scope)).isInstanceOf(
+                IllegalArgumentException.class
+            );
+        } finally {
+            jdbc.update("update ai_reviewed_plans set status='RUNNING' where id=?", plan.id());
+        }
     }
 
     private AgentPlan plan(AuthorizedPlanningContext.Scope scope) {

@@ -23,6 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class MlDatasetQueryService {
 
+    private static final int MAX_PAGE_SIZE = 100;
+
     private final MlDatasetRepository datasetRepository;
     private final MlDatasetVersionRepository datasetVersionRepository;
     private final MlValidationReportRepository validationReportRepository;
@@ -36,12 +38,12 @@ public class MlDatasetQueryService {
 
     @Transactional(readOnly = true)
     public List<MlDatasetSummaryDto> list(UUID accountId, String statusFilter) {
-        return list(accountId, statusFilter, 0, 100);
+        return list(accountId, statusFilter, 0, MAX_PAGE_SIZE);
     }
 
     @Transactional(readOnly = true)
     public List<MlDatasetSummaryDto> list(UUID accountId, String statusFilter, int page, int size) {
-        if (page < 0 || size < 1 || size > 100) {
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "page must be non-negative and size must be between 1 and 100"

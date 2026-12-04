@@ -1,3 +1,4 @@
+import { SimulationRunStatus } from "../../simulation/simulationApi";
 import { t } from "../../i18n";
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useState } from "react";
@@ -26,6 +27,9 @@ import { readSimulationSettings, SimulationSettings, updateSimulationYaml } from
 import { useActionConfirmation } from "../../components/useActionConfirmation";
 import { useSectionResource } from "../../components/useSectionResource";
 import { useSimulationDraft } from "./useSimulationDraft";
+
+const SIMULATION_POLL_INTERVAL_MS = 5000;
+const SIMULATION_SETTINGS_DEBOUNCE_MS = 350;
 
 interface SimulationRuntime {
   status: SimulationRun;
@@ -115,8 +119,11 @@ export function useDeviceSimulationWorkspace({
   }, [deviceId, activeTab, config.load, historyPage]);
 
   useEffect(() => {
-    if (!deviceId || simulationStatus?.status !== "RUNNING") return;
-    const interval = window.setInterval(() => void refreshSimulationRuntime(), 5000);
+    if (!deviceId || simulationStatus?.status !== SimulationRunStatus.RUNNING) return;
+    const interval = window.setInterval(
+      () => void refreshSimulationRuntime(),
+      SIMULATION_POLL_INTERVAL_MS,
+    );
     return () => window.clearInterval(interval);
   }, [deviceId, simulationStatus?.status, runtime.load, historyPage]);
 
@@ -132,7 +139,7 @@ export function useDeviceSimulationWorkspace({
             message: validationMessage(result),
           },
         });
-    }, 350);
+    }, SIMULATION_SETTINGS_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
   }, [deviceId, simulationConfig?.id, yaml, validation.load]);
 
@@ -246,7 +253,7 @@ export function useDeviceSimulationWorkspace({
     if (!deviceId || !simulationConfig) return;
     const unchanged = draft.unchanged();
     await draft.run(t("devices.simulationAction"), async (current) => {
-      if (simulationStatus?.status !== "RUNNING") {
+      if (simulationStatus?.status !== SimulationRunStatus.RUNNING) {
         const confirmed = await confirmation.confirm({
           title: t("devices.startSimulator"),
           object: simulationConfig.name,

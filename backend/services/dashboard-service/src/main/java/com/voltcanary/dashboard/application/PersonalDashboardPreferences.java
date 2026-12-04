@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardPreferenceLimits;
 import com.voltcanary.dashboard.domain.DashboardRecords.Preferences;
+import com.voltcanary.dashboard.domain.DashboardStatus;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import java.time.Instant;
 import java.util.List;
@@ -69,7 +71,7 @@ public class PersonalDashboardPreferences {
         access.match(ifMatch, get(actor).etag());
         if (
             favorites == null ||
-            favorites.size() > 10 ||
+            favorites.size() > DashboardPreferenceLimits.MAX_FAVORITES ||
             favorites.stream().distinct().count() != favorites.size() ||
             favorites.stream().anyMatch(id -> !selectable(actor, id)) ||
             (defaultId != null && !selectable(actor, defaultId))
@@ -129,7 +131,8 @@ public class PersonalDashboardPreferences {
             .findOwned(actor, id)
             .filter(
                 dashboard ->
-                    "ACTIVE".equals(dashboard.status()) && dashboard.publishedRevision() > 0
+                    dashboard.status() == DashboardStatus.ACTIVE &&
+                    dashboard.publishedRevision() > 0
             )
             .isPresent();
     }

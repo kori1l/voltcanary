@@ -3,6 +3,8 @@ package com.voltcanary.telemetry.variable;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
+import com.voltcanary.telemetry.variable.domain.VariableEvaluationStatus;
+import com.voltcanary.telemetry.variable.domain.VariableSeriesPolicy;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -36,7 +38,7 @@ public class VariableDashboardSeries {
         ) throw new IllegalArgumentException("Variable metric identity mismatch");
         var grouped = new LinkedHashMap<String, ObjectNode>();
         long seconds = Math.max(
-            1,
+            VariableSeriesPolicy.MIN_RANGE_SECONDS,
             Duration.between(request.time().from(), request.time().to()).getSeconds()
         );
         var bins = jdbc.queryForList(
@@ -48,9 +50,9 @@ public class VariableDashboardSeries {
                 ON m.device_id=l.device_id AND m.source_id=l.external_source_id
                 AND m.recorded_at=l.recorded_at AND m.metric_name=l.metric_token
               WHERE l.device_id=? AND l.data_source_id=? AND l.variable_id=? AND l.account_id=?
-                AND l.status='OK' AND m.recorded_at>=? AND m.recorded_at<?
+                AND l.status=? AND m.recorded_at>=? AND m.recorded_at<?
             ), bins AS (
-              SELECT *,least(199,floor(extract(epoch FROM recorded_at-?)/?*200)) bucket
+              SELECT *,least(?,floor(extract(epoch FROM recorded_at-?)/?*?)) bucket
               FROM raw
             )
             SELECT bucket,revision,bundle_generation,unit,count(*) sample_count,min(metric_value) minimum,max(metric_value) maximum,
@@ -59,19 +61,24 @@ public class VariableDashboardSeries {
               (array_agg(metric_value ORDER BY recorded_at DESC))[1] last_value,
               (array_agg(recorded_at ORDER BY metric_value,recorded_at))[1] minimum_at,
               (array_agg(recorded_at ORDER BY metric_value DESC,recorded_at))[1] maximum_at,
-              count(*) FILTER(WHERE extract(epoch FROM recorded_at-previous_at)>900) gap_count
-            FROM bins GROUP BY bucket,revision,bundle_generation,unit ORDER BY bucket,revision,bundle_generation LIMIT 201
+              count(*) FILTER(WHERE extract(epoch FROM recorded_at-previous_at)>?) gap_count
+            FROM bins GROUP BY bucket,revision,bundle_generation,unit ORDER BY bucket,revision,bundle_generation LIMIT ?
             """,
             selection.deviceId(),
             selection.dataSourceId(),
             selection.variableId(),
             request.accountId(),
+            VariableEvaluationStatus.OK.name(),
             Timestamp.from(request.time().from()),
             Timestamp.from(request.time().to()),
+            VariableSeriesPolicy.LAST_DISPLAY_BUCKET,
             Timestamp.from(request.time().from()),
-            seconds
+            seconds,
+            VariableSeriesPolicy.DISPLAY_BUCKETS,
+            VariableSeriesPolicy.DISPLAY_GAP.toSeconds(),
+            VariableSeriesPolicy.DISPLAY_SCAN_ROWS
         );
-        if (bins.size() > 200) throw new IllegalArgumentException(
+        if (bins.size() > VariableSeriesPolicy.DISPLAY_BUCKETS) throw new IllegalArgumentException(
             "Variable graph exceeds revision/bucket budget; narrow the range"
         );
         for (var bin : bins) {
@@ -88,8 +95,8 @@ public class VariableDashboardSeries {
                     .put("generation", generation)
                     .put("label", descriptor.label() + " · v" + revision)
                     .put("mode", "MIN_MAX_ENVELOPE")
-                    .put("displayBucketLimit", 200)
-                    .put("gapPolicy", "UNFILLED_GAPS_OVER_900_SECONDS");
+                    .put("displayBucketLimit", VariableSeriesPolicy.DISPLAY_BUCKETS)
+                    .put("gapPolicy", VariableSeriesPolicy.DISPLAY_GAP_POLICY);
                 result.putArray("buckets");
                 return result;
             });
@@ -147,7 +154,7 @@ public class VariableDashboardSeries {
         return mapper
             .createObjectNode()
             .put("key", descriptor.metricToken())
-            .put("unit", descriptor.unit())
+            .put("unit", descriptor.unit().symbol())
             .put("label", descriptor.label())
             .put("variableId", descriptor.variableId().toString())
             .put("dataSourceId", descriptor.dataSourceId().toString());

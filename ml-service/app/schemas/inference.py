@@ -4,6 +4,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.inference_states import PredictionStatus, RiskLevel
+
 
 class BaselineSummary(BaseModel):
     mean: float | None = None
@@ -66,7 +68,7 @@ class ModelPreference(BaseModel):
 class PredictionSignal(BaseModel):
     metric: str
     score: float
-    severity: str
+    severity: RiskLevel
     explanation: str
 
 
@@ -114,13 +116,13 @@ class InferenceResponse(BaseModel):
     model_version: str = Field(alias="modelVersion")
     model_type: str = Field(alias="modelType")
     model_status: str = Field(alias="modelStatus")
-    prediction_status: str = Field(alias="predictionStatus")
+    prediction_status: PredictionStatus = Field(alias="predictionStatus")
     anomaly_score: float = Field(alias="anomalyScore")
     degradation_score: float = Field(alias="degradationScore")
     failure_risk_score: float | None = Field(default=None, alias="failureRiskScore")
     failure_horizon_days: int | None = Field(default=None, alias="failureHorizonDays")
     failure_risk_band: str | None = Field(default=None, alias="failureRiskBand")
-    risk_level: str = Field(alias="riskLevel")
+    risk_level: RiskLevel = Field(alias="riskLevel")
     confidence: float
     risk_drivers: list[dict[str, Any]] = Field(default_factory=list, alias="riskDrivers")
     label_coverage: float | None = Field(default=None, alias="labelCoverage")

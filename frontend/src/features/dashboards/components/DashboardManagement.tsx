@@ -1,3 +1,4 @@
+import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -24,7 +25,7 @@ export function DashboardManagement({
   name: string;
   published: boolean;
   disabled?: boolean;
-  permissions?: string[];
+  permissions?: DashboardPermission[];
   onDeleted?: () => void;
 }) {
   const { t } = useTranslation();
@@ -116,10 +117,10 @@ export function DashboardManagement({
   }
   return (
     <div className="dashboard-management">
-      {permissions?.includes("delete") ? (
+      {permissions?.includes(DashboardPermission.DELETE) ? (
         <DashboardDeletion id={id} name={name} disabled={disabled || busy} onDeleted={onDeleted} />
       ) : null}
-      {published && (!permissions || permissions.includes("export")) ? (
+      {published && (!permissions || permissions.includes(DashboardPermission.EXPORT)) ? (
         <button
           type="button"
           className="ghost-button"
@@ -152,7 +153,7 @@ export function DashboardManagement({
           </div>
         </section>
       ) : null}
-      {!permissions || permissions.includes("copy") ? (
+      {!permissions || permissions.includes(DashboardPermission.COPY) ? (
         <section className="dashboard-settings-section">
           <h3>{t("features.copy")}</h3>
           <button

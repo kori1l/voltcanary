@@ -2,6 +2,10 @@ package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.config.AlertAuthorizationProperties;
 import com.voltcanary.alert.config.AlertInternalProperties;
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.security.UserRole;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -28,7 +32,12 @@ public class AlertAccessService {
         this.restClient = restClientBuilder.baseUrl(properties.getDeviceServiceBaseUrl()).build();
     }
 
-    public boolean canReadDevice(UUID deviceId, String userId, String role, String correlationId) {
+    public boolean canReadDevice(
+        UUID deviceId,
+        String userId,
+        UserRole role,
+        String correlationId
+    ) {
         if (!properties.isEnabled()) {
             return true;
         }
@@ -129,7 +138,12 @@ public class AlertAccessService {
         }
     }
 
-    public void requireReadAccess(UUID deviceId, String userId, String role, String correlationId) {
+    public void requireReadAccess(
+        UUID deviceId,
+        String userId,
+        UserRole role,
+        String correlationId
+    ) {
         if (!properties.isEnabled()) {
             return;
         }
@@ -153,7 +167,7 @@ public class AlertAccessService {
         }
     }
 
-    public void requirePrivileged(String userId, String role) {
+    public void requirePrivileged(String userId, UserRole role) {
         requireAuthenticated(userId);
         if (!isPrivileged(role)) {
             throw new ResponseStatusException(
@@ -176,16 +190,19 @@ public class AlertAccessService {
                 .uri("/internal/accounts/users/{id}/lifecycle", userId)
                 .header("X-Internal-Service-Token", internalServiceToken)
                 .retrieve()
-                .body(com.fasterxml.jackson.databind.JsonNode.class);
+                .body(AccountSnapshot.class);
             if (
                 response == null ||
-                !"ACTIVE".equals(response.path("status").asText()) ||
-                !userId.equals(response.path("userId").asText())
+                response.status() != AccountStatus.ACTIVE ||
+                !UUID.fromString(userId).equals(response.userId())
             ) throw new ResponseStatusException(
                 HttpStatus.FORBIDDEN,
                 "Active owned account required"
             );
-            return UUID.fromString(response.path("accountId").asText());
+            if (response.accountId() == null) throw new IllegalArgumentException(
+                "Account snapshot has no account ID"
+            );
+            return response.accountId();
         } catch (ResponseStatusException denied) {
             throw denied;
         } catch (Exception unavailable) {
@@ -202,7 +219,7 @@ public class AlertAccessService {
         UUID account,
         UUID user,
         UUID device,
-        String action
+        ResourceAction action
     ) {
         var client = new com.voltcanary.alert.client.WorkspaceGrantClient(
             restClient,
@@ -220,9 +237,11 @@ public class AlertAccessService {
         }
     }
 
-    private boolean isPrivileged(String role) {
-        return "ADMIN".equals(role) || "SUPPORT".equals(role);
+    private boolean isPrivileged(UserRole role) {
+        return role == UserRole.ADMIN || role == UserRole.SUPPORT;
     }
+
+    private record AccountSnapshot(UUID userId, UUID accountId, AccountStatus status) {}
 
     private record DeviceAccessResponse(boolean allowed) {}
 
@@ -233,6 +252,6 @@ public class AlertAccessService {
         UUID accountId,
         UUID locationId,
         String type,
-        String status
+        DeviceStatus status
     ) {}
 }

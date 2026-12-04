@@ -1,3 +1,4 @@
+import { MlWorkbenchStatus } from "../../../analytics/mlModuleApi";
 import { Trans, useTranslation } from "react-i18next";
 import { type PointerEvent, useState } from "react";
 import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
@@ -250,7 +251,7 @@ export function TelemetryWindowChart({
                   >
                     <title>{`${formatDateTime(bucket.bucketStart)} - ${formatDateTime(bucket.bucketEnd)} / ${formatNumber(bucket.sampleCount)} samples / ${formatPercent(bucket.coverageRatio)} / ${statusLabel(bucket.status)}`}</title>
                   </rect>
-                  {(bucket.status === "NO_DATA" || bucket.coverageRatio < 0.65) && (
+                  {(bucket.status === MlWorkbenchStatus.NO_DATA || bucket.coverageRatio < 0.65) && (
                     <line
                       className="workbench-gap-marker"
                       x1={(x + x2) / 2}

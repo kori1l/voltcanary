@@ -13,6 +13,7 @@ import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,7 +26,11 @@ class DashboardOperationNameCheckpointTest {
 
     @Test
     void aGroundedOperationNameIsCheckpointedBeforeUnrelatedPreparationFails() {
-        var user = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.invalid", "USER");
+        var user = new AuthenticatedUser(
+            UUID.randomUUID(),
+            "fixture@example.invalid",
+            UserRole.USER
+        );
         var planner = mock(ActionPlanner.class);
         var contexts = mock(AuthorizedPlanningContext.class);
         var catalogue = mock(DashboardPlanningContext.class);

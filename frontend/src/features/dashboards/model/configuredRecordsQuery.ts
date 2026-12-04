@@ -1,3 +1,5 @@
+import { QueryReadMode, NATIVE_QUERY_PAGE_ROWS } from "../../native-data/nativeQueryContract";
+import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 import { target, type Dataset } from "../../native-data/nativeDataApi";
 
@@ -7,7 +9,7 @@ export function configuredRecordsBinding(
 ): Pick<DashboardWidget, "binding" | "query" | "payload"> {
   const columns = dataset.definition.fields.filter((field) => selected.includes(field.id));
   return {
-    binding: { mode: "DYNAMIC" },
+    binding: { mode: DashboardScopeMode.DYNAMIC },
     query: {
       language: "VCL/1",
       kind: "QUERY",
@@ -16,9 +18,9 @@ export function configuredRecordsBinding(
         select: columns.map((field) => field.id),
         where: { op: "CONST", literal: { type: "BOOLEAN", value: true } },
         order: [{ fieldId: dataset.definition.systemFields.recordIdFieldId, direction: "ASC" }],
-        limit: 25,
+        limit: NATIVE_QUERY_PAGE_ROWS,
         cursor: null,
-        read: { mode: "LIVE" },
+        read: { mode: QueryReadMode.LIVE },
       },
     },
     payload: { columnLabels: Object.fromEntries(columns.map((field) => [field.id, field.label])) },

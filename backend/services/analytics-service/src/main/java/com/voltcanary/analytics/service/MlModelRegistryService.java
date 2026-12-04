@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.domain.MlDeploymentScope;
+import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyDto;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyRequest;
 import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
@@ -37,7 +38,7 @@ public class MlModelRegistryService {
     public MlLifecycleImpactResponse modelImpact(
         UUID accountId,
         UUID modelVersionId,
-        String action
+        MlLifecycleAction action
     ) {
         return modelLifecycleService.modelImpact(accountId, modelVersionId, action);
     }
@@ -96,7 +97,11 @@ public class MlModelRegistryService {
         return deploymentPolicyService.deletePolicy(accountId, actorId, policyId, request);
     }
 
-    public MlLifecycleImpactResponse policyImpact(UUID accountId, UUID policyId, String action) {
+    public MlLifecycleImpactResponse policyImpact(
+        UUID accountId,
+        UUID policyId,
+        MlLifecycleAction action
+    ) {
         return deploymentPolicyService.policyImpact(accountId, policyId, action);
     }
 

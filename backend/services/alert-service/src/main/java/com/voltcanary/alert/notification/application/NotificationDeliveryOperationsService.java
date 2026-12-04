@@ -7,6 +7,8 @@ import com.voltcanary.alert.notification.domain.NotificationAttempt;
 import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
 import com.voltcanary.alert.notification.domain.NotificationChannel;
 import com.voltcanary.alert.notification.domain.NotificationEventType;
+import com.voltcanary.alert.notification.domain.NotificationRetryLimits;
+import com.voltcanary.alert.notification.domain.NotificationTextLimits;
 import com.voltcanary.alert.notification.dto.NotificationAttemptResponse;
 import com.voltcanary.alert.notification.dto.NotificationChannelDiagnosticsResponse;
 import com.voltcanary.alert.notification.dto.NotificationTestDeliveryRequest;
@@ -137,9 +139,11 @@ public class NotificationDeliveryOperationsService {
                 ? null
                 : Duration.between(oldestWaiting, Instant.now()).toSeconds(),
             lastTest == null ? null : lastTest.getId(),
-            lastTest == null ? null : lastTest.getStatus().name(),
+            lastTest == null ? null : lastTest.getStatus(),
             lastTest == null ? 0 : lastTest.getRetryCount(),
-            lastTest == null ? 0 : Math.max(1, lastTest.getMaxAttempts()),
+            lastTest == null
+                ? 0
+                : Math.max(NotificationRetryLimits.MIN_ATTEMPTS, lastTest.getMaxAttempts()),
             lastTest == null ? null : lastTest.getNextAttemptAt(),
             lastTest != null && lastTest.isRetryExhausted()
         );
@@ -191,6 +195,8 @@ public class NotificationDeliveryOperationsService {
             return null;
         }
         String redacted = SECRET_VALUE_PATTERN.matcher(summary.trim()).replaceAll("$1$2[redacted]");
-        return redacted.length() > 500 ? redacted.substring(0, 500) : redacted;
+        return redacted.length() > NotificationTextLimits.DIAGNOSTIC_SUMMARY_CHARACTERS
+            ? redacted.substring(0, NotificationTextLimits.DIAGNOSTIC_SUMMARY_CHARACTERS)
+            : redacted;
     }
 }

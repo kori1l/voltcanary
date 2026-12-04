@@ -1,9 +1,11 @@
 package com.voltcanary.alert.notification.port;
 
 import com.voltcanary.alert.domain.Alert;
+import com.voltcanary.alert.notification.domain.NotificationAlertStatus;
+import com.voltcanary.alert.notification.domain.NotificationEventType;
+import com.voltcanary.alert.notification.domain.NotificationTextLimits;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -20,10 +22,10 @@ public record AlertNotificationRequest(
     Instant calculationWindowStart,
     Instant calculationWindowEnd,
     String calculationInputHash,
-    String eventType,
+    NotificationEventType eventType,
     String alertType,
     String severity,
-    String status,
+    NotificationAlertStatus status,
     String title,
     String description,
     Instant occurredAt,
@@ -32,11 +34,14 @@ public record AlertNotificationRequest(
     public static AlertNotificationRequest fromAlert(
         Alert alert,
         UUID alertEventId,
-        String eventType,
+        NotificationEventType eventType,
         Instant occurredAt
     ) {
         Objects.requireNonNull(alert, "alert is required");
-        String normalizedEventType = normalizeEventType(eventType);
+        NotificationEventType normalizedEventType = Objects.requireNonNull(
+            eventType,
+            "eventType is required"
+        );
         String eventKey = alertEventId == null ? alert.getId().toString() : alertEventId.toString();
         return new AlertNotificationRequest(
             alert.getId(),
@@ -53,7 +58,7 @@ public record AlertNotificationRequest(
             normalizedEventType,
             alert.getAlertType(),
             alert.getSeverity().name(),
-            alert.getStatus().name(),
+            NotificationAlertStatus.from(alert.getStatus()),
             alert.getTitle(),
             alert.getDescription(),
             occurredAt == null ? alert.getCreatedAt() : occurredAt,
@@ -63,7 +68,7 @@ public record AlertNotificationRequest(
 
     public static AlertNotificationRequest fromDeliveryAttempt(
         Alert alert,
-        String deliveryEventType,
+        NotificationEventType deliveryEventType,
         String idempotencyKey
     ) {
         AlertNotificationRequest request = fromAlert(
@@ -119,10 +124,10 @@ public record AlertNotificationRequest(
             null,
             null,
             null,
-            "NOTIFICATION_TEST",
+            NotificationEventType.NOTIFICATION_TEST,
             sampleString(sample, "alertType", "NOTIFICATION_TEST"),
             sampleString(sample, "severity", "INFO"),
-            "TEST",
+            NotificationAlertStatus.TEST,
             title,
             sampleString(sample, "description", "Operator-triggered notification delivery test."),
             occurredAt == null ? Instant.now() : occurredAt,
@@ -130,13 +135,6 @@ public record AlertNotificationRequest(
                 ? "notification-test:" + channelId
                 : idempotencyKey
         );
-    }
-
-    private static String normalizeEventType(String eventType) {
-        if (eventType == null || eventType.isBlank()) {
-            throw new IllegalArgumentException("eventType is required");
-        }
-        return eventType.trim().toUpperCase(Locale.ROOT);
     }
 
     private static UUID deterministicDeviceId(UUID channelId) {
@@ -161,6 +159,8 @@ public record AlertNotificationRequest(
         if (text.isEmpty()) {
             return defaultValue;
         }
-        return text.length() > 255 ? text.substring(0, 255) : text;
+        return text.length() > NotificationTextLimits.SAMPLE_TEXT_CHARACTERS
+            ? text.substring(0, NotificationTextLimits.SAMPLE_TEXT_CHARACTERS)
+            : text;
     }
 }

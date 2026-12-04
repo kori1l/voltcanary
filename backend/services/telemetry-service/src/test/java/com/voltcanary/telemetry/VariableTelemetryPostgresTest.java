@@ -9,8 +9,11 @@ import com.voltcanary.common.events.telemetry.ProcessingContext;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.common.events.telemetry.VariableContract;
 import com.voltcanary.common.events.telemetry.VariableExpression;
+import com.voltcanary.common.events.telemetry.VariableOrigin;
+import com.voltcanary.common.events.telemetry.VariableUnit;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.telemetry.variable.VariableDashboardSeries;
+import com.voltcanary.telemetry.variable.domain.VariableSeriesReducer;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -177,7 +180,7 @@ class VariableTelemetryPostgresTest extends VariableTelemetryTest {
                 7,
                 cursor,
                 0,
-                "AVG"
+                VariableSeriesReducer.AVG
             );
             total += page.points().size();
             cursor = page.nextCursor();
@@ -206,10 +209,10 @@ class VariableTelemetryPostgresTest extends VariableTelemetryTest {
             1,
             "rawTemperature",
             "Raw temperature",
-            "OBSERVED",
-            "C",
+            VariableOrigin.OBSERVED,
+            VariableUnit.CELSIUS,
             "v1",
-            Map.of("x", new VariableContract.Input("C", null, null)),
+            Map.of("x", new VariableContract.Input(VariableUnit.CELSIUS, null, null)),
             VariableExpression.input("x"),
             null,
             null

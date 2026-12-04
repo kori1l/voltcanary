@@ -1,8 +1,9 @@
 package com.voltcanary.identity.service;
 
+import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.events.identity.UserStatus;
 import com.voltcanary.identity.config.IdentityDownstreamProperties;
 import com.voltcanary.identity.domain.User;
-import com.voltcanary.identity.domain.UserStatus;
 import com.voltcanary.identity.repository.UserRepository;
 import com.voltcanary.identity.scheduling.SchedulerLockService;
 import java.time.Duration;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Component;
 public class IdentityLifecycleReconciliationJob {
 
     private static final String LOCK_NAME = "identity-device-lifecycle-reconciliation";
+    private static final int MIN_BATCH_SIZE = 1;
     private static final Duration LOCK_TTL = Duration.ofMinutes(10);
 
     private final IdentityDownstreamProperties properties;
@@ -46,7 +48,10 @@ public class IdentityLifecycleReconciliationJob {
     }
 
     private void reconcileBatch() {
-        int batchSize = Math.max(1, properties.getDeviceLifecycleReconciliationBatchSize());
+        int batchSize = Math.max(
+            MIN_BATCH_SIZE,
+            properties.getDeviceLifecycleReconciliationBatchSize()
+        );
         List<User> users = userRepository.reconciliationBatch(
             afterUser,
             PageRequest.of(0, batchSize)
@@ -54,13 +59,13 @@ public class IdentityLifecycleReconciliationJob {
         int repaired = 0;
         for (User user : users) {
             try {
-                String expected = accountStatus(user.getStatus());
-                Optional<String> actual = deviceAccountLifecycleClient.findAccountStatus(
+                AccountStatus expected = IdentityAccountProjection.status(user.getStatus());
+                Optional<AccountStatus> actual = deviceAccountLifecycleClient.findAccountStatus(
                     user.getId()
                 );
                 boolean missingInactiveProjection =
                     actual.isEmpty() && user.getStatus() != UserStatus.ACTIVE;
-                boolean mismatchedProjection = actual.isPresent() && !expected.equals(actual.get());
+                boolean mismatchedProjection = actual.isPresent() && expected != actual.get();
                 if (missingInactiveProjection || mismatchedProjection) {
                     identityLifecycleOutboxService.enqueueAccountLifecycle(user);
                     repaired++;
@@ -68,7 +73,7 @@ public class IdentityLifecycleReconciliationJob {
                         "identityLifecycleDriftRepaired userId={} expectedStatus={} actualStatus={}",
                         user.getId(),
                         expected,
-                        actual.orElse("MISSING")
+                        actual.map(Enum::name).orElse("MISSING")
                     );
                 }
             } catch (RuntimeException unavailable) {
@@ -85,15 +90,5 @@ public class IdentityLifecycleReconciliationJob {
             users.size(),
             repaired
         );
-    }
-
-    private String accountStatus(UserStatus userStatus) {
-        if (userStatus == UserStatus.ACTIVE) {
-            return "ACTIVE";
-        }
-        if (userStatus == UserStatus.DELETED) {
-            return "DELETED";
-        }
-        return "DISABLED";
     }
 }

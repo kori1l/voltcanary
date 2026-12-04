@@ -15,11 +15,14 @@ public record MeasurementsAcceptedEvent(
     Instant recordedAt,
     Instant receivedAt,
     ProcessingContext processingContext,
-    String eligibility,
+    MeasurementEligibility eligibility,
     List<Measurement> measurements,
     Instant occurredAt,
     String producer
 ) {
+    public static final String VERSION = "v1";
+    public static final int MAX_MEASUREMENTS = 32;
+
     public MeasurementsAcceptedEvent {
         measurements = List.copyOf(measurements);
     }
@@ -28,7 +31,7 @@ public record MeasurementsAcceptedEvent(
         UUID variableId,
         int revision,
         String key,
-        String origin,
+        VariableOrigin origin,
         double value,
         String unit,
         String quality,

@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class NativeHistoryController {
 
+    private static final int DEFAULT_HISTORY_PAGE_SIZE = 20;
+
     private final AuthenticatedUserResolver users;
     private final NativeHistoryWorkflows history;
 
@@ -49,7 +51,7 @@ public class NativeHistoryController {
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID dataset,
         @RequestParam(required = false) UUID afterGeneration,
-        @RequestParam(defaultValue = "20") int limit
+        @RequestParam(defaultValue = "" + DEFAULT_HISTORY_PAGE_SIZE) int limit
     ) {
         return history.generations(users.resolve(headers), dataset, afterGeneration, limit);
     }

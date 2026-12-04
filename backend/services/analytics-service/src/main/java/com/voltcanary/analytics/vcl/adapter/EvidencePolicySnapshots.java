@@ -74,7 +74,7 @@ public class EvidencePolicySnapshots {
             grant.requirePolicy(value);
             return value;
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
     }
 }

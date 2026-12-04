@@ -11,9 +11,16 @@ import com.voltcanary.analytics.vcl.adapter.JdbcRuleDeployments;
 import com.voltcanary.analytics.vcl.adapter.WorkerGrantReads;
 import com.voltcanary.analytics.vcl.adapter.WorkerSourceCaptureReads;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCaptureCoverageReason;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclJournalCoverage;
+import com.voltcanary.vcl.VclJournalState;
+import com.voltcanary.vcl.VclJournalTimeProvenance;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationProfile;
 import com.voltcanary.vcl.VclObservationRead;
@@ -22,6 +29,7 @@ import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
 import com.voltcanary.vcl.VclSourceCoverage;
+import com.voltcanary.vcl.VclSourceCoverageStatus;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -61,7 +69,7 @@ class WorkerSourceCaptureReadsTest {
             compiled.path("graph").spliterator(),
             false
         )
-            .filter(node -> "read_stream".equals(node.path("method").asText()))
+            .filter(node -> VclGraphMethod.READ_STREAM.matches(node.path("method")))
             .findFirst()
             .orElseThrow();
         var binding = UUID.fromString(stream.path("config").path("bindingId").asText());
@@ -70,7 +78,7 @@ class WorkerSourceCaptureReadsTest {
             compiled.path("graph").spliterator(),
             false
         )
-            .filter(node -> "lookup_asof".equals(node.path("method").asText()))
+            .filter(node -> VclGraphMethod.LOOKUP_ASOF.matches(node.path("method")))
             .findFirst()
             .orElseThrow();
         var dataset = UUID.fromString(
@@ -121,7 +129,7 @@ class WorkerSourceCaptureReadsTest {
         var readiness = new VclObservationReadiness(
             pin,
             VclObservationProfile.VERSION,
-            "READY",
+            VclJournalState.READY,
             bundle.inputGeneration(binding),
             "0",
             "1",
@@ -129,9 +137,9 @@ class WorkerSourceCaptureReadsTest {
             true,
             false,
             false,
-            "UNKNOWN",
-            "UNKNOWN",
-            "UNQUALIFIED",
+            VclJournalCoverage.UNKNOWN,
+            VclJournalCoverage.UNKNOWN,
+            VclJournalTimeProvenance.UNQUALIFIED,
             null
         );
         var body = new ObjectMapper()
@@ -202,30 +210,34 @@ class WorkerSourceCaptureReadsTest {
             assertNull(exchange.getRequestHeaders().getFirst("Authorization"));
             var assertion = exchange.getRequestHeaders().getFirst("X-VCL-Worker-Assertion");
             byte[] requestBody = exchange.getRequestBody().readAllBytes();
-            String operation = path.startsWith("/internal/vcl/datasets/")
-                ? "DATASET_DESCRIPTION"
+            VclWorkerOperation operation = path.startsWith("/internal/vcl/datasets/")
+                ? VclWorkerOperation.DATASET_DESCRIPTION
                 : path.endsWith("/observations")
-                  ? "SOURCE_OBSERVATIONS"
+                  ? VclWorkerOperation.SOURCE_OBSERVATIONS
                   : path.contains("/coverage/")
-                    ? "SOURCE_COVERAGE"
-                    : "SOURCE_CAPTURE";
+                    ? VclWorkerOperation.SOURCE_COVERAGE
+                    : VclWorkerOperation.SOURCE_CAPTURE;
             var scope = verifier.verify(
                 assertion,
                 operation,
-                operation.equals("DATASET_DESCRIPTION") ? dataset : binding,
-                VclWorkerAssertion.requestDigest(exchange.getRequestMethod(), path, requestBody)
+                operation == VclWorkerOperation.DATASET_DESCRIPTION ? dataset : binding,
+                VclWorkerAssertion.requestDigest(
+                    VclWorkerRequestMethod.fromWire(exchange.getRequestMethod()),
+                    path,
+                    requestBody
+                )
             );
             assertEquals(active.actor(), scope.actor());
             assertEquals(active.epoch(), scope.epoch());
             assertEquals(active.grant(), scope.grant());
-            if (revokeDuringRead.get() && operation.equals("SOURCE_OBSERVATIONS")) registry.revoke(
-                account,
-                active.epoch()
-            );
-            byte[] response = operation.equals("DATASET_DESCRIPTION")
-                ? datasetBody
-                : captureBody.get();
-            if (operation.equals("SOURCE_OBSERVATIONS")) {
+            if (
+                revokeDuringRead.get() && operation == VclWorkerOperation.SOURCE_OBSERVATIONS
+            ) registry.revoke(account, active.epoch());
+            byte[] response =
+                operation == VclWorkerOperation.DATASET_DESCRIPTION
+                    ? datasetBody
+                    : captureBody.get();
+            if (operation == VclWorkerOperation.SOURCE_OBSERVATIONS) {
                 var request = VclObservationRead.parse(requestBody);
                 var row = new ObjectMapper()
                     .createObjectNode()
@@ -249,15 +261,15 @@ class WorkerSourceCaptureReadsTest {
                     .putNull("reason")
                     .put("value", true);
                 response = VclObservationPage.of(request, java.util.List.of(row), null).bytes();
-            } else if (operation.equals("SOURCE_COVERAGE")) {
+            } else if (operation == VclWorkerOperation.SOURCE_COVERAGE) {
                 var proof = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
                 response = new ObjectMapper().writeValueAsBytes(
                     new VclSourceCoverage(
                         proof,
                         null,
                         snapshot,
-                        "UNKNOWN",
-                        "PROOF_UNAVAILABLE",
+                        VclSourceCoverageStatus.UNKNOWN,
+                        VclCaptureCoverageReason.PROOF_UNAVAILABLE,
                         null,
                         null
                     )
@@ -312,7 +324,7 @@ class WorkerSourceCaptureReadsTest {
             );
             var proof = UUID.randomUUID();
             assertEquals(
-                "UNKNOWN",
+                VclSourceCoverageStatus.UNKNOWN,
                 worker.coverage(account, active.epoch(), binding, revision, proof, pin).coverage()
             );
             assertEquals(

@@ -137,5 +137,8 @@
   "VehicleFieldWidget.sample1": "Двери",
   "VehicleFieldWidget.sample2": "Остановка",
   "VehicleFieldWidget.sample3": "Двери",
-  "VehicleFieldWidget.sample4": "Последнее наблюдение:"
+  "VehicleFieldWidget.sample4": "Последнее наблюдение:",
+  "WidgetPresentationSettings.valueCardLabel": "Вид карточки значения",
+  "WidgetPresentationSettings.valueCardGroup": "Карточка значения",
+  "WidgetPresentationSettings.compactChoice": "Компактно — значение и краткое состояние"
 }

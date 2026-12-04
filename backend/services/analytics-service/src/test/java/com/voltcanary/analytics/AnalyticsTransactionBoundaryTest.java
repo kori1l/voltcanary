@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.analytics.domain.AnalyticsJobStatus;
 import com.voltcanary.analytics.service.AnalyticsJobService;
 import com.voltcanary.analytics.service.AnalyticsJobState;
 import com.voltcanary.analytics.service.AnalyticsResultStore;
@@ -58,7 +59,7 @@ class AnalyticsTransactionBoundaryTest {
             throw new IllegalStateException("metadata unavailable password=private-value");
         });
         var job = jobs.enqueueRecalculation(device);
-        assertThat(job.status()).isEqualTo("FAILED");
+        assertThat(job.status()).isEqualTo(AnalyticsJobStatus.FAILED);
         assertThat(job.errorMessage()).doesNotContain("private-value", "password=");
         assertThat(
             jdbc.queryForObject(

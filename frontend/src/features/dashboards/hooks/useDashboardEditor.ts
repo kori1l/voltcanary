@@ -1,3 +1,5 @@
+import { isOneOf } from "../../../shared/valueMembership";
+import { HttpStatus } from "../../../api/httpStatus";
 import { useTranslation } from "react-i18next";
 import { EditorStatus, editorStatusLabels } from "../model/dashboardUiStates";
 import { useEffect, useRef, useState } from "react";
@@ -13,6 +15,9 @@ import {
 } from "../../../dashboards/dashboardsApi";
 import { useWorkflowDraft } from "../../../components/workflowDraftContext";
 import { clearRecovery, readRecovery, writeRecovery } from "../model/dashboardRecovery";
+
+const MAX_UNDO_HISTORY = 20;
+const AUTOSAVE_DELAY_MS = 2000;
 
 export function useDashboardEditor(metadata: DashboardMetadata, initial: DashboardDraft) {
   const [definition, setDefinition] = useState(initial.definition);
@@ -61,7 +66,10 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
     if (JSON.stringify(next) === JSON.stringify(current.current)) return;
     const before = current.current;
     current.current = next;
-    setHistory((previous) => ({ past: [...previous.past, before].slice(-20), future: [] }));
+    setHistory((previous) => ({
+      past: [...previous.past, before].slice(-MAX_UNDO_HISTORY),
+      future: [],
+    }));
     setDefinition(next);
     setState(JSON.stringify(next) === saved.current ? EditorStatus.Saved : EditorStatus.Unsaved);
     writeRecovery(metadata, canonical.current.baseRevision, next);
@@ -71,7 +79,7 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
     if (!prior) return;
     setHistory({
       past: history.past.slice(0, -1),
-      future: [definition, ...history.future].slice(0, 20),
+      future: [definition, ...history.future].slice(0, MAX_UNDO_HISTORY),
     });
     setDefinition(prior);
     if (JSON.stringify(prior) === saved.current)
@@ -82,7 +90,10 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
   function redo() {
     const next = history.future[0];
     if (!next) return;
-    setHistory({ past: [...history.past, definition].slice(-20), future: history.future.slice(1) });
+    setHistory({
+      past: [...history.past, definition].slice(-MAX_UNDO_HISTORY),
+      future: history.future.slice(1),
+    });
     setDefinition(next);
     if (JSON.stringify(next) === saved.current)
       clearRecovery(metadata, canonical.current.baseRevision);
@@ -110,8 +121,15 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
       } catch (error) {
         if (valid()) {
           failed(EditorStatus.SaveFailed, error);
-          if (error instanceof ApiError && error.status === 409) setConflict(true);
-          if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+          if (error instanceof ApiError && error.status === HttpStatus.CONFLICT) setConflict(true);
+          if (
+            error instanceof ApiError &&
+            isOneOf(error.status, [
+              HttpStatus.UNAUTHORIZED,
+              HttpStatus.FORBIDDEN,
+              HttpStatus.NOT_FOUND,
+            ])
+          ) {
             clearRecovery(metadata, canonical.current.baseRevision);
             setRecovery(null);
             setDenied(true);
@@ -127,7 +145,7 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
   }
   useEffect(() => {
     if (!dirty || conflict || denied || recovery || publishing.current) return;
-    const timer = window.setTimeout(() => void save(), 2000);
+    const timer = window.setTimeout(() => void save(), AUTOSAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [definition, draft.etag, conflict, denied, recovery, dirty]);
   useEffect(() => {
@@ -166,8 +184,15 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
     } catch (error) {
       if (valid()) {
         failed(EditorStatus.PublishFailed, error);
-        if (error instanceof ApiError && error.status === 409) setConflict(true);
-        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        if (error instanceof ApiError && error.status === HttpStatus.CONFLICT) setConflict(true);
+        if (
+          error instanceof ApiError &&
+          isOneOf(error.status, [
+            HttpStatus.UNAUTHORIZED,
+            HttpStatus.FORBIDDEN,
+            HttpStatus.NOT_FOUND,
+          ])
+        ) {
           clearRecovery(metadata, canonical.current.baseRevision);
           setDenied(true);
         }

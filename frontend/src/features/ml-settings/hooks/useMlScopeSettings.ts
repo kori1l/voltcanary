@@ -1,3 +1,5 @@
+import { PredictionMode } from "../../../analytics/mlSettingsApi";
+import { MaintenanceMlBehavior } from "../../../analytics/mlSettingsApi";
 import { useTranslation } from "react-i18next";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { getLatestPrediction, PredictionResponse } from "../../../analytics/analyticsApi";
@@ -21,9 +23,9 @@ import {
 
 const initial: MlSettingsValues = {
   mlEnabled: true,
-  predictionMode: "MODEL_OR_BASELINE_HEURISTIC",
+  predictionMode: PredictionMode.MODEL_OR_BASELINE_HEURISTIC,
   confidenceWarningThreshold: 0.6,
-  maintenanceBehavior: "REDUCE_CONFIDENCE",
+  maintenanceBehavior: MaintenanceMlBehavior.REDUCE_CONFIDENCE,
   explanationsVisible: true,
 };
 
@@ -150,7 +152,7 @@ export function useMlScopeSettings() {
       setError(t("features.confidenceThresholdMustBeBetween0And1"));
       return;
     }
-    if (!values.mlEnabled && values.predictionMode !== "RULE_BASED_ONLY") {
+    if (!values.mlEnabled && values.predictionMode !== PredictionMode.RULE_BASED_ONLY) {
       setError(t("features.disabledMlRequiresRuleBasedOnlyMode"));
       return;
     }

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.abuse.IngestionRateLimiter;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.IngestionContext;
@@ -90,7 +91,7 @@ class IngestionSharedRateLimitTest {
             "plug-001",
             "SIMULATOR",
             "REST",
-            "ACTIVE"
+            SourceStatus.ACTIVE
         );
     }
 }

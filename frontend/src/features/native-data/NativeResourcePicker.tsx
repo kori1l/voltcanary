@@ -1,8 +1,10 @@
+import { DeviceStatus } from "../../devices/devicesApi";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { listDevices, listLocations } from "../../devices/devicesApi";
 
-export type BrowsableResource = "DEVICE" | "LOCATION";
+export const BrowsableResource = { DEVICE: "DEVICE", LOCATION: "LOCATION" } as const;
+export type BrowsableResource = (typeof BrowsableResource)[keyof typeof BrowsableResource];
 const pageSize = 25;
 
 export function NativeResourcePicker({
@@ -28,9 +30,9 @@ export function NativeResourcePicker({
     const controller = new AbortController();
     const params = { ...request, limit: pageSize };
     const load =
-      kind === "DEVICE"
+      kind === BrowsableResource.DEVICE
         ? listDevices(params, controller.signal).then((devices) => ({
-            items: devices.filter((device) => device.status !== "DECOMMISSIONED"),
+            items: devices.filter((device) => device.status !== DeviceStatus.DECOMMISSIONED),
             hasNext: devices.length === pageSize,
           }))
         : listLocations(params, controller.signal).then((locations) => ({
@@ -53,7 +55,7 @@ export function NativeResourcePicker({
     setRequest({ search: value, offset });
   }
 
-  const resource = kind === "DEVICE" ? "devices" : "locations";
+  const resource = kind === BrowsableResource.DEVICE ? "devices" : "locations";
   if (!request)
     return (
       <button type="button" className="ghost-button" onClick={() => load(search, 0)}>

@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class PositionController {
 
+    private static final int DEFAULT_POSITION_LIMIT = 1_000;
+
     private final PositionReads reads;
     private final TelemetryAccessService access;
     private final PositionSourceAccess sources;
@@ -57,7 +59,7 @@ public class PositionController {
         @RequestParam("from") Instant from,
         @RequestParam("to") Instant to,
         @RequestParam(value = "cursor", required = false) Instant cursor,
-        @RequestParam(value = "limit", defaultValue = "1000") int limit,
+        @RequestParam(value = "limit", defaultValue = "" + DEFAULT_POSITION_LIMIT) int limit,
         @RequestHeader(value = "X-User-Id", required = false) String user,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlation
     ) {

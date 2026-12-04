@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.port;
 
+import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
 import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.device.configurable.domain.NativeSharedAccess;
@@ -12,7 +13,7 @@ public interface NativeHistoryRows {
         UUID generation,
         long schemaRevision,
         String schemaDigest,
-        String status,
+        NativeGenerationStatus status,
         long firstDataVersion,
         long lastDataVersion
     ) {}

@@ -1,11 +1,18 @@
 package com.voltcanary.device.configurable.port;
 
+import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.vcl.VclCanonical;
 import java.util.Set;
 import java.util.UUID;
 
 public interface NativeWorkspaceIdentity {
-    record Membership(UUID workspace, UUID actor, String role, long version, Set<UUID> teams) {
+    record Membership(
+        UUID workspace,
+        UUID actor,
+        WorkspaceRole role,
+        long version,
+        Set<UUID> teams
+    ) {
         public Membership {
             teams = Set.copyOf(teams);
         }

@@ -1,7 +1,14 @@
 package com.voltcanary.alert.domain;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 public enum AlertStatus {
     OPEN,
     ACKNOWLEDGED,
-    RESOLVED,
+    RESOLVED;
+
+    @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+    public static AlertStatus fromWire(String value) {
+        return valueOf(value);
+    }
 }

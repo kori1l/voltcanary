@@ -8,13 +8,18 @@ import com.voltcanary.common.events.telemetry.ProcessingContext;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.common.events.telemetry.VariableContract;
 import com.voltcanary.common.events.telemetry.VariableExpression;
+import com.voltcanary.common.events.telemetry.VariableOperation;
+import com.voltcanary.common.events.telemetry.VariableOrigin;
+import com.voltcanary.common.events.telemetry.VariableUnit;
 import com.voltcanary.telemetry.adapter.VariableSourceAccess;
 import com.voltcanary.telemetry.variable.ConfiguredTelemetryHandler;
 import com.voltcanary.telemetry.variable.PendingVariableEvents;
 import com.voltcanary.telemetry.variable.ProcessingBundles;
 import com.voltcanary.telemetry.variable.ProcessingReconciliation;
 import com.voltcanary.telemetry.variable.VariableSeriesQueries;
+import com.voltcanary.telemetry.variable.domain.VariableEvaluationStatus;
 import com.voltcanary.telemetry.variable.domain.VariableEvaluator;
+import com.voltcanary.telemetry.variable.domain.VariableSeriesReducer;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -130,7 +135,7 @@ class VariableTelemetryTest {
             100,
             null,
             60,
-            "AVG"
+            VariableSeriesReducer.AVG
         );
         assertThat(series.points()).hasSize(2);
         assertThat(series.points())
@@ -157,12 +162,12 @@ class VariableTelemetryTest {
             1,
             contract.key(),
             contract.label(),
-            "DERIVED",
-            "C",
+            VariableOrigin.DERIVED,
+            VariableUnit.CELSIUS,
             "v1",
             contract.inputs(),
             new VariableExpression(
-                "DIVIDE",
+                VariableOperation.DIVIDE,
                 null,
                 null,
                 VariableExpression.input("x"),
@@ -318,12 +323,12 @@ class VariableTelemetryTest {
             1,
             "badTemperature",
             "Bad temperature",
-            "DERIVED",
-            "C",
+            VariableOrigin.DERIVED,
+            VariableUnit.CELSIUS,
             "v1",
             valid.contract().inputs(),
             new VariableExpression(
-                "DIVIDE",
+                VariableOperation.DIVIDE,
                 null,
                 null,
                 VariableExpression.input("x"),
@@ -415,7 +420,7 @@ class VariableTelemetryTest {
                     10,
                     null,
                     60,
-                    "AVG"
+                    VariableSeriesReducer.AVG
                 )
                 .points()
         ).hasSize(1);
@@ -429,7 +434,7 @@ class VariableTelemetryTest {
         assertThat(result.value()).isEqualTo(22.7);
         assertThat(result.steps()).extracting(VariableEvaluator.Step::value).contains(23.5, 22.7);
         assertThat(new VariableEvaluator().evaluate(contract, Map.of()).status()).isEqualTo(
-            "MISSING_INPUT"
+            VariableEvaluationStatus.MISSING_INPUT
         );
         bundles.apply(snapshot);
         var conflict = new SourceProcessingConfigEvent(
@@ -458,11 +463,11 @@ class VariableTelemetryTest {
         double offset
     ) {
         var ast = new VariableExpression(
-            "SUBTRACT",
+            VariableOperation.SUBTRACT,
             null,
             null,
             new VariableExpression(
-                "MULTIPLY",
+                VariableOperation.MULTIPLY,
                 null,
                 null,
                 VariableExpression.input("x"),
@@ -475,10 +480,10 @@ class VariableTelemetryTest {
             revision,
             "chamberTemperature",
             "Chamber temperature",
-            "DERIVED",
-            "C",
+            VariableOrigin.DERIVED,
+            VariableUnit.CELSIUS,
             "v1",
-            Map.of("x", new VariableContract.Input("C", null, null)),
+            Map.of("x", new VariableContract.Input(VariableUnit.CELSIUS, null, null)),
             ast,
             -50.0,
             150.0

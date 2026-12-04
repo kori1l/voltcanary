@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.conversation.ConversationRedaction;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.port.CapabilityEmbeddings;
 import java.util.ArrayList;
@@ -19,6 +20,33 @@ import lombok.RequiredArgsConstructor;
 /** Advisory search over owner contracts. Complete catalogue and validation remain authoritative. */
 @RequiredArgsConstructor
 public final class WidgetCatalogueSearch {
+
+    private static final int MAX_QUERY_CHARACTERS = 4096;
+    private static final int MAX_INDEX_CACHE_ENTRIES = 2;
+    private static final int MAX_MATCHES = 8;
+    private static final int MAX_CATALOGUE_WIDGETS = 64;
+    private static final int MAX_INDEX_DOCUMENTS = 512;
+    private static final int MAX_DOCUMENT_CHARACTERS = 2048;
+    private static final int MAX_EMBEDDING_DIMENSIONS = 8192;
+    private static final int MIN_EMBEDDING_DIMENSIONS = 1;
+    private static final int UNKNOWN_EMBEDDING_DIMENSIONS = 0;
+    private static final int QUERY_VECTOR_COUNT = 1;
+    private static final double LEXICAL_SCORE_WEIGHT = 0.45;
+    private static final double SEMANTIC_SCORE_WEIGHT = 0.55;
+    private static final double MIN_MATCH_SCORE = 0;
+
+    private enum SearchMode {
+        LEXICAL_ONLY,
+        HYBRID,
+    }
+
+    private enum Diagnostic {
+        CATALOGUE_EMPTY_OR_OVERSIZED,
+        EMBEDDINGS_DISABLED,
+        EMPTY_QUERY,
+        EMBEDDINGS_AVAILABLE,
+        EMBEDDINGS_UNAVAILABLE_OR_INVALID,
+    }
 
     public static final String VERSION = "widget-catalogue-v1";
 
@@ -43,7 +71,7 @@ public final class WidgetCatalogueSearch {
     public ObjectNode search(
         JsonNode catalogue,
         String message,
-        java.util.function.BiFunction<String, List<String>, List<float[]>> dispatch
+        java.util.function.BiFunction<ModelAttemptPurpose, List<String>, List<float[]>> dispatch
     ) {
         var result = mapper.createObjectNode().put("version", VERSION).put("advisoryOnly", true);
         String digest = SkillRegistry.digest(identity() + ":" + catalogue);
@@ -51,16 +79,17 @@ public final class WidgetCatalogueSearch {
         var matches = result.putArray("matches");
         List<Document> documents = documents(catalogue);
         if (documents.isEmpty()) return result
-            .put("mode", "LEXICAL_ONLY")
-            .put("diagnostic", "CATALOGUE_EMPTY_OR_OVERSIZED")
+            .put("mode", SearchMode.LEXICAL_ONLY.name())
+            .put("diagnostic", Diagnostic.CATALOGUE_EMPTY_OR_OVERSIZED.name())
             .put("embeddingCalls", 0);
         String query = ConversationRedaction.text(message == null ? "" : message);
-        query = query.substring(0, Math.min(4096, query.length()));
+        query = query.substring(0, Math.min(MAX_QUERY_CHARACTERS, query.length()));
         var terms = terms(query);
         List<float[]> vectors = null;
         float[] queryVector = null;
         int calls = 0;
-        String diagnostic = embeddings == null ? "EMBEDDINGS_DISABLED" : "EMPTY_QUERY";
+        Diagnostic diagnostic =
+            embeddings == null ? Diagnostic.EMBEDDINGS_DISABLED : Diagnostic.EMPTY_QUERY;
         if (embeddings != null && !terms.isEmpty()) {
             try {
                 Index index;
@@ -69,28 +98,37 @@ public final class WidgetCatalogueSearch {
                     if (index == null) {
                         calls++;
                         var proposed = dispatch.apply(
-                            "CATALOGUE_INDEX",
+                            ModelAttemptPurpose.CATALOGUE_INDEX,
                             documents.stream().map(Document::text).toList()
                         );
-                        int dimensions = validate(proposed, documents.size(), 0);
+                        int dimensions = validate(
+                            proposed,
+                            documents.size(),
+                            UNKNOWN_EMBEDDING_DIMENSIONS
+                        );
                         // Copy arrays so mutable provider buffers cannot change an accepted index.
                         index = new Index(
                             proposed.stream().map(float[]::clone).toList(),
                             dimensions
                         );
-                        if (indexes.size() >= 2) indexes.remove(indexes.keySet().iterator().next());
+                        if (indexes.size() >= MAX_INDEX_CACHE_ENTRIES) indexes.remove(
+                            indexes.keySet().iterator().next()
+                        );
                         indexes.put(digest, index);
                     }
                 }
                 calls++;
-                var queryVectors = dispatch.apply("CATALOGUE_QUERY", List.of(query));
-                validate(queryVectors, 1, index.dimensions());
+                var queryVectors = dispatch.apply(
+                    ModelAttemptPurpose.CATALOGUE_QUERY,
+                    List.of(query)
+                );
+                validate(queryVectors, QUERY_VECTOR_COUNT, index.dimensions());
                 queryVector = queryVectors.getFirst();
                 vectors = index.vectors();
-                diagnostic = "EMBEDDINGS_AVAILABLE";
+                diagnostic = Diagnostic.EMBEDDINGS_AVAILABLE;
             } catch (RuntimeException unavailable) {
                 // Never include provider response bodies, endpoint, credentials or user query in diagnostics.
-                diagnostic = "EMBEDDINGS_UNAVAILABLE_OR_INVALID";
+                diagnostic = Diagnostic.EMBEDDINGS_UNAVAILABLE_OR_INVALID;
             }
         }
         var ranked = new ArrayList<Ranked>();
@@ -102,8 +140,11 @@ public final class WidgetCatalogueSearch {
                 : (double) terms.stream().filter(words::contains).count() / terms.size();
             double semantic =
                 vectors == null ? 0 : Math.max(0, cosine(queryVector, vectors.get(i)));
-            double score = vectors == null ? lexical : 0.45 * lexical + 0.55 * semantic;
-            if (score > 0) ranked.add(new Ranked(document, score));
+            double score =
+                vectors == null
+                    ? lexical
+                    : LEXICAL_SCORE_WEIGHT * lexical + SEMANTIC_SCORE_WEIGHT * semantic;
+            if (score > MIN_MATCH_SCORE) ranked.add(new Ranked(document, score));
         }
         ranked
             .stream()
@@ -113,7 +154,7 @@ public final class WidgetCatalogueSearch {
                     .thenComparing(item -> item.document().type())
                     .thenComparing(item -> item.document().setting())
             )
-            .limit(8)
+            .limit(MAX_MATCHES)
             .forEach(item -> {
                 var match = matches
                     .addObject()
@@ -125,8 +166,8 @@ public final class WidgetCatalogueSearch {
                 );
             });
         return result
-            .put("mode", vectors == null ? "LEXICAL_ONLY" : "HYBRID")
-            .put("diagnostic", diagnostic)
+            .put("mode", (vectors == null ? SearchMode.LEXICAL_ONLY : SearchMode.HYBRID).name())
+            .put("diagnostic", diagnostic.name())
             .put("embeddingCalls", calls);
     }
 
@@ -135,11 +176,11 @@ public final class WidgetCatalogueSearch {
     }
 
     private static List<Document> documents(JsonNode catalogue) {
-        if (!catalogue.isArray() || catalogue.size() > 64) return List.of();
+        if (!catalogue.isArray() || catalogue.size() > MAX_CATALOGUE_WIDGETS) return List.of();
         var documents = new ArrayList<Document>();
         for (var widget : catalogue) {
             String type = widget.path("type").asText();
-            String purpose =
+            String documentText =
                 type +
                 " " +
                 widget.path("title").asText() +
@@ -150,7 +191,7 @@ public final class WidgetCatalogueSearch {
                     type,
                     "",
                     bounded(
-                        purpose +
+                        documentText +
                             " " +
                             widget.path("visualizations") +
                             " " +
@@ -184,13 +225,13 @@ public final class WidgetCatalogueSearch {
                     )
                 );
             }
-            if (documents.size() > 512) return List.of();
+            if (documents.size() > MAX_INDEX_DOCUMENTS) return List.of();
         }
         return List.copyOf(documents);
     }
 
     private static String bounded(String text) {
-        return text.substring(0, Math.min(2048, text.length()));
+        return text.substring(0, Math.min(MAX_DOCUMENT_CHARACTERS, text.length()));
     }
 
     private static Set<String> terms(String text) {
@@ -212,9 +253,11 @@ public final class WidgetCatalogueSearch {
         int dimensions = expected;
         for (float[] vector : vectors) {
             if (
-                vector == null || vector.length == 0 || vector.length > 8192
+                vector == null ||
+                vector.length < MIN_EMBEDDING_DIMENSIONS ||
+                vector.length > MAX_EMBEDDING_DIMENSIONS
             ) throw new IllegalArgumentException("Embedding dimensions");
-            if (dimensions == 0) dimensions = vector.length;
+            if (dimensions == UNKNOWN_EMBEDDING_DIMENSIONS) dimensions = vector.length;
             if (vector.length != dimensions) throw new IllegalArgumentException(
                 "Embedding dimensions"
             );

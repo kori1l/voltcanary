@@ -2,6 +2,8 @@ package com.voltcanary.device.event;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.outbox.EventOutboxStatus;
+import com.voltcanary.common.web.EventOutboxPolicy;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
@@ -38,8 +40,8 @@ public class DeviceOutboxService {
             topic,
             messageKey,
             writeJson(payload),
-            "PENDING",
-            0,
+            EventOutboxStatus.PENDING.name(),
+            EventOutboxPolicy.INITIAL_ATTEMPTS,
             Timestamp.from(now),
             Timestamp.from(now)
         );

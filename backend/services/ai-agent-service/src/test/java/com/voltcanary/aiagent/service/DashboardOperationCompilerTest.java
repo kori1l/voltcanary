@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.domain.DashboardOperation;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -370,7 +372,7 @@ class DashboardOperationCompilerTest {
             refs.add(
                 new AuthorizedPlanningContext.ResourceRef(
                     "position" + index,
-                    "dashboard-data",
+                    PlanningResourceKind.DASHBOARD_DATA,
                     "choice" + index,
                     choice
                 )
@@ -522,12 +524,17 @@ class DashboardOperationCompilerTest {
         var original = context(true);
         var refs = new ArrayList<>(original.refs());
         refs.add(
-            new AuthorizedPlanningContext.ResourceRef("second", "device", "second-id", Map.of())
+            new AuthorizedPlanningContext.ResourceRef(
+                "second",
+                PlanningResourceKind.DEVICE,
+                "second-id",
+                Map.of()
+            )
         );
         refs.add(
             new AuthorizedPlanningContext.ResourceRef(
                 "second-source",
-                "source",
+                PlanningResourceKind.SOURCE,
                 "second-source-id",
                 Map.of()
             )
@@ -535,7 +542,7 @@ class DashboardOperationCompilerTest {
         refs.add(
             new AuthorizedPlanningContext.ResourceRef(
                 "second-speed",
-                "dashboard-data",
+                PlanningResourceKind.DASHBOARD_DATA,
                 "second-choice",
                 Map.of(
                     "deviceId",
@@ -808,17 +815,27 @@ class DashboardOperationCompilerTest {
             refs.add(
                 new AuthorizedPlanningContext.ResourceRef(
                     "widget-" + type,
-                    "widget-descriptor",
+                    PlanningResourceKind.WIDGET_DESCRIPTOR,
                     type,
                     Map.of("settings", settings)
                 )
             );
         }
         refs.add(
-            new AuthorizedPlanningContext.ResourceRef("device", "device", "device-id", Map.of())
+            new AuthorizedPlanningContext.ResourceRef(
+                "device",
+                PlanningResourceKind.DEVICE,
+                "device-id",
+                Map.of()
+            )
         );
         refs.add(
-            new AuthorizedPlanningContext.ResourceRef("source", "source", "source-id", Map.of())
+            new AuthorizedPlanningContext.ResourceRef(
+                "source",
+                PlanningResourceKind.SOURCE,
+                "source-id",
+                Map.of()
+            )
         );
         for (String field : List.of("speedKmh", "doors", "nextStop", "position")) {
             var choice = new LinkedHashMap<String, Object>(
@@ -860,7 +877,7 @@ class DashboardOperationCompilerTest {
             refs.add(
                 new AuthorizedPlanningContext.ResourceRef(
                     "data_" + field,
-                    "dashboard-data",
+                    PlanningResourceKind.DASHBOARD_DATA,
                     "choice_" + field,
                     choice
                 )

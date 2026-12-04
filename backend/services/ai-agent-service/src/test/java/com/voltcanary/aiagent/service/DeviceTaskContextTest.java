@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
@@ -90,7 +91,7 @@ class DeviceTaskContextTest {
             List.of(
                 new AuthorizedPlanningContext.ResourceRef(
                     "vehicle",
-                    "type",
+                    PlanningResourceKind.TYPE,
                     "VEHICLE",
                     Map.of("displayName", "Vehicle")
                 )

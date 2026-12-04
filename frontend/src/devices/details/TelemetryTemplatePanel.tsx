@@ -1,3 +1,9 @@
+import {
+  MAX_TELEMETRY_FIELDS,
+  TelemetryFieldType,
+  telemetryFieldTypeSchema,
+} from "../../telemetry/telemetryFieldContract";
+import { telemetryFieldTypeLabel } from "../../telemetry/telemetryFieldPresentation";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { getDevice, type DataSource } from "../devicesApi";
@@ -10,21 +16,24 @@ import {
 } from "../telemetryTemplatesApi";
 import { getTelemetryFields } from "../../telemetry/telemetryFieldsApi";
 
+const MAX_TEMPLATE_NAME_LENGTH = 80;
+const FIRST_FIELD_ORDINAL = 1;
+
 const hslFields: [string, string, FieldRule["type"], string][] = [
-  ["latitude", "Latitude", "number", "deg"],
-  ["longitude", "Longitude", "number", "deg"],
-  ["speedKmh", "Speed", "number", "km/h"],
-  ["headingDeg", "Heading", "number", "deg"],
-  ["transport.routeId", "Route ID", "string", ""],
-  ["transport.routeShortName", "Route", "string", ""],
-  ["transport.direction", "Direction", "number", ""],
-  ["transport.destination", "Destination", "string", ""],
-  ["transport.nextStopId", "Next stop", "string", ""],
-  ["transport.scheduleDeviationSeconds", "Schedule offset", "number", "s"],
-  ["transport.doorsOpen", "Doors open", "boolean", ""],
-  ["transport.accelerationMs2", "Acceleration", "number", "m/s²"],
-  ["transport.scheduledStart", "Scheduled start", "string", ""],
-  ["transport.locationSource", "Location source", "string", ""],
+  ["latitude", "Latitude", TelemetryFieldType.NUMBER, "deg"],
+  ["longitude", "Longitude", TelemetryFieldType.NUMBER, "deg"],
+  ["speedKmh", "Speed", TelemetryFieldType.NUMBER, "km/h"],
+  ["headingDeg", "Heading", TelemetryFieldType.NUMBER, "deg"],
+  ["transport.routeId", "Route ID", TelemetryFieldType.STRING, ""],
+  ["transport.routeShortName", "Route", TelemetryFieldType.STRING, ""],
+  ["transport.direction", "Direction", TelemetryFieldType.NUMBER, ""],
+  ["transport.destination", "Destination", TelemetryFieldType.STRING, ""],
+  ["transport.nextStopId", "Next stop", TelemetryFieldType.STRING, ""],
+  ["transport.scheduleDeviationSeconds", "Schedule offset", TelemetryFieldType.NUMBER, "s"],
+  ["transport.doorsOpen", "Doors open", TelemetryFieldType.BOOLEAN, ""],
+  ["transport.accelerationMs2", "Acceleration", TelemetryFieldType.NUMBER, "m/s²"],
+  ["transport.scheduledStart", "Scheduled start", TelemetryFieldType.STRING, ""],
+  ["transport.locationSource", "Location source", TelemetryFieldType.STRING, ""],
 ];
 export function hslFieldRules(): FieldRule[] {
   return hslFields.map(([path, label, type, unit]) => ({
@@ -216,7 +225,7 @@ export function TelemetryTemplatePanel({
         {t("devices.templateName")}{" "}
         <input
           value={draft.name ?? ""}
-          maxLength={80}
+          maxLength={MAX_TEMPLATE_NAME_LENGTH}
           onChange={(event) => setDraft({ ...draft, name: event.target.value })}
         />
       </label>
@@ -239,41 +248,53 @@ export function TelemetryTemplatePanel({
               <tr key={index}>
                 <td>
                   <input
-                    aria-label={t("devices.fieldPathValue", { value0: index + 1 })}
+                    aria-label={t("devices.fieldPathValue", {
+                      value0: index + FIRST_FIELD_ORDINAL,
+                    })}
                     value={field.path}
                     onChange={(event) => change(index, { path: event.target.value })}
                   />
                 </td>
                 <td>
                   <input
-                    aria-label={t("devices.metricKeyValue", { value0: index + 1 })}
+                    aria-label={t("devices.metricKeyValue", {
+                      value0: index + FIRST_FIELD_ORDINAL,
+                    })}
                     value={field.key}
                     onChange={(event) => change(index, { key: event.target.value })}
                   />
                 </td>
                 <td>
                   <input
-                    aria-label={t("devices.fieldLabelValue", { value0: index + 1 })}
+                    aria-label={t("devices.fieldLabelValue", {
+                      value0: index + FIRST_FIELD_ORDINAL,
+                    })}
                     value={field.label}
                     onChange={(event) => change(index, { label: event.target.value })}
                   />
                 </td>
                 <td>
                   <select
-                    aria-label={t("devices.fieldTypeValue", { value0: index + 1 })}
+                    aria-label={t("devices.fieldTypeValue", {
+                      value0: index + FIRST_FIELD_ORDINAL,
+                    })}
                     value={field.type}
                     onChange={(event) =>
-                      change(index, { type: event.target.value as FieldRule["type"] })
+                      change(index, { type: telemetryFieldTypeSchema.parse(event.target.value) })
                     }
                   >
-                    <option>{t("devices.number")}</option>
-                    <option>{t("devices.string")}</option>
-                    <option>{t("devices.boolean")}</option>
+                    {Object.values(TelemetryFieldType).map((type) => (
+                      <option key={type} value={type}>
+                        {telemetryFieldTypeLabel(type)}
+                      </option>
+                    ))}
                   </select>
                 </td>
                 <td>
                   <input
-                    aria-label={t("devices.fieldUnitValue", { value0: index + 1 })}
+                    aria-label={t("devices.fieldUnitValue", {
+                      value0: index + FIRST_FIELD_ORDINAL,
+                    })}
                     value={field.unit}
                     onChange={(event) => change(index, { unit: event.target.value })}
                   />
@@ -281,7 +302,9 @@ export function TelemetryTemplatePanel({
                 <td>
                   <input
                     type="checkbox"
-                    aria-label={t("devices.storeValue", { value0: field.label || index + 1 })}
+                    aria-label={t("devices.storeValue", {
+                      value0: field.label || index + FIRST_FIELD_ORDINAL,
+                    })}
                     checked={field.store}
                     onChange={(event) => change(index, { store: event.target.checked })}
                   />
@@ -289,7 +312,9 @@ export function TelemetryTemplatePanel({
                 <td>
                   <input
                     type="checkbox"
-                    aria-label={t("devices.displayValue", { value0: field.label || index + 1 })}
+                    aria-label={t("devices.displayValue", {
+                      value0: field.label || index + FIRST_FIELD_ORDINAL,
+                    })}
                     checked={field.display}
                     disabled={!field.store}
                     onChange={(event) => change(index, { display: event.target.checked })}
@@ -298,7 +323,9 @@ export function TelemetryTemplatePanel({
                 <td>
                   <button
                     className="icon-button"
-                    aria-label={t("devices.removeFieldValue", { value0: index + 1 })}
+                    aria-label={t("devices.removeFieldValue", {
+                      value0: index + FIRST_FIELD_ORDINAL,
+                    })}
                     onClick={() =>
                       setDraft({
                         ...draft,
@@ -318,7 +345,7 @@ export function TelemetryTemplatePanel({
       <div className="action-row">
         <button
           className="ghost-button"
-          disabled={fields.length >= 32 || busy}
+          disabled={fields.length >= MAX_TELEMETRY_FIELDS || busy}
           onClick={() =>
             setDraft({
               ...draft,
@@ -329,7 +356,7 @@ export function TelemetryTemplatePanel({
                     path: "",
                     key: "",
                     label: "",
-                    type: "number",
+                    type: TelemetryFieldType.NUMBER,
                     unit: "",
                     store: true,
                     display: true,

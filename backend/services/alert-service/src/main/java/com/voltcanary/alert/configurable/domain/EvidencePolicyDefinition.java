@@ -7,14 +7,15 @@ import java.util.Set;
 
 /** Reviewed metadata only: private references do not authorize evidence values, sharing or delivery. */
 public record EvidencePolicyDefinition(int retentionDays, int maxObservationReferences) {
+    public static final String MODE = "PRIVATE_REFERENCES";
     public static final String PROFILE = com.voltcanary.vcl.VclEvidencePolicyDescription.PROFILE;
 
     public EvidencePolicyDefinition {
         if (
             retentionDays < 1 ||
-            retentionDays > 30 ||
+            retentionDays > ReviewedGrantLimits.MAX_RETENTION_DAYS ||
             maxObservationReferences < 1 ||
-            maxObservationReferences > 100
+            maxObservationReferences > ReviewedGrantLimits.MAX_OBSERVATION_REFERENCES
         ) {
             throw new VclException("EVIDENCE_POLICY_LIMIT_INVALID", "/definition");
         }
@@ -26,7 +27,7 @@ public record EvidencePolicyDefinition(int retentionDays, int maxObservationRefe
             Set.of("mode", "retentionDays", "maxObservationReferences")
         );
         if (
-            !"PRIVATE_REFERENCES".equals(value.path("mode").textValue()) ||
+            !MODE.equals(value.path("mode").textValue()) ||
             !integer(value.path("retentionDays")) ||
             !integer(value.path("maxObservationReferences"))
         ) throw new VclException("EVIDENCE_POLICY_LIMIT_INVALID", "/definition");
@@ -39,7 +40,7 @@ public record EvidencePolicyDefinition(int retentionDays, int maxObservationRefe
     public JsonNode json() {
         return JsonNodeFactory.instance
             .objectNode()
-            .put("mode", "PRIVATE_REFERENCES")
+            .put("mode", MODE)
             .put("retentionDays", retentionDays)
             .put("maxObservationReferences", maxObservationReferences);
     }

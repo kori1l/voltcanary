@@ -1,5 +1,13 @@
 package com.voltcanary.common.events.telemetry;
 
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.BOOLEAN_UNIT;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.DIMENSIONLESS_UNIT;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.FIELD_KEY;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.FIELD_PATH;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_FIELDS;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_LABEL_LENGTH;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_UNIT_LENGTH;
+
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -8,9 +16,20 @@ import java.util.Set;
 
 /** Declarative paths are relative to canonical metrics, never executable expressions. */
 public record TelemetryFieldPolicy(List<Field> fields) {
+    public static final String CONFIGURATION_KEY = "telemetryPolicy";
+    private static final String TRANSPORT_KEY = "transport";
+    private static final String TRANSPORT_PATH_PREFIX = TRANSPORT_KEY + ".";
+    private static final int TRANSPORT_PATH_SEGMENTS = 2;
+    private static final String VARIABLE_KEY_PREFIX = "var_";
+    private static final String PROCESSING_CONTEXT_KEY = "processingContext";
+    private static final Set<TelemetryFieldType> DIMENSIONLESS_TYPES = Set.of(
+        TelemetryFieldType.POINT,
+        TelemetryFieldType.SPATIAL_REF,
+        TelemetryFieldType.INSTANT
+    );
     private static final Set<String> CANONICAL = Set.of(
-        "latitude",
-        "longitude",
+        GpsMetrics.LATITUDE_KEY,
+        GpsMetrics.LONGITUDE_KEY,
         "speedKmh",
         "headingDeg",
         "ignition",
@@ -32,15 +51,15 @@ public record TelemetryFieldPolicy(List<Field> fields) {
         String path,
         String key,
         String label,
-        String type,
+        TelemetryFieldType type,
         String unit,
         boolean store,
         boolean display
     ) {}
 
     public TelemetryFieldPolicy {
-        if (fields == null || fields.size() > 32) throw new IllegalArgumentException(
-            "Use at most 32 fields"
+        if (fields == null || fields.size() > MAX_FIELDS) throw new IllegalArgumentException(
+            "Use at most " + MAX_FIELDS + " fields"
         );
         fields = List.copyOf(fields);
         Set<String> keys = new HashSet<>();
@@ -49,40 +68,32 @@ public record TelemetryFieldPolicy(List<Field> fields) {
             if (
                 field == null ||
                 field.key() == null ||
-                !field.key().matches("[A-Za-z][A-Za-z0-9_.]{0,63}") ||
+                !FIELD_KEY.matcher(field.key()).matches() ||
                 !keys.add(field.key()) ||
                 !paths.add(field.path()) ||
                 field.path() == null ||
-                !field.path().matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*){0,3}") ||
-                !ConfiguredFields.text(field.label(), 80) ||
+                !FIELD_PATH.matcher(field.path()).matches() ||
+                !ConfiguredFields.text(field.label(), MAX_LABEL_LENGTH) ||
                 field.label().isBlank() ||
-                !ConfiguredFields.text(field.unit(), 24) ||
+                !ConfiguredFields.text(field.unit(), MAX_UNIT_LENGTH) ||
                 field.type() == null ||
-                !Set.of(
-                    "number",
-                    "decimal",
-                    "string",
-                    "boolean",
-                    "point",
-                    "spatial_ref",
-                    "instant"
-                ).contains(field.type()) ||
                 field.key().equals(ConfiguredFields.KEY) ||
-                field.key().equals("transport") ||
-                field.key().startsWith("var_") ||
-                field.key().equals("processingContext")
+                field.key().equals(TRANSPORT_KEY) ||
+                field.key().startsWith(VARIABLE_KEY_PREFIX) ||
+                field.key().equals(PROCESSING_CONTEXT_KEY)
             ) {
                 throw new IllegalArgumentException("Invalid field path, key, label or type");
             }
             if (
-                (field.type().equals("number") || field.type().equals("decimal")) &&
-                field.unit().equals("boolean")
+                (field.type() == TelemetryFieldType.NUMBER ||
+                    field.type() == TelemetryFieldType.DECIMAL) &&
+                field.unit().equals(BOOLEAN_UNIT)
             ) {
                 throw new IllegalArgumentException("Boolean is a reserved state-series unit");
             }
             if (
-                Set.of("point", "spatial_ref", "instant").contains(field.type()) &&
-                !"1".equals(field.unit())
+                DIMENSIONLESS_TYPES.contains(field.type()) &&
+                !DIMENSIONLESS_UNIT.equals(field.unit())
             ) {
                 throw new IllegalArgumentException(
                     "Spatial and instant fields require the dimensionless unit marker"
@@ -90,7 +101,7 @@ public record TelemetryFieldPolicy(List<Field> fields) {
             }
             if (
                 CANONICAL.contains(field.key()) &&
-                (!field.path().equals(field.key()) || !field.type().equals("number"))
+                (!field.path().equals(field.key()) || field.type() != TelemetryFieldType.NUMBER)
             ) {
                 throw new IllegalArgumentException(
                     "Canonical metric keys require their canonical path and numeric type"
@@ -99,10 +110,10 @@ public record TelemetryFieldPolicy(List<Field> fields) {
         }
         boolean latitude = fields
             .stream()
-            .anyMatch(field -> field.store() && field.key().equals("latitude"));
+            .anyMatch(field -> field.store() && field.key().equals(GpsMetrics.LATITUDE_KEY));
         boolean longitude = fields
             .stream()
-            .anyMatch(field -> field.store() && field.key().equals("longitude"));
+            .anyMatch(field -> field.store() && field.key().equals(GpsMetrics.LONGITUDE_KEY));
         if (latitude != longitude) throw new IllegalArgumentException(
             "Store latitude and longitude together"
         );
@@ -127,22 +138,22 @@ public record TelemetryFieldPolicy(List<Field> fields) {
             if (value == null) continue;
             value = convert.apply(field, value);
             value = switch (field.type()) {
-                case "decimal" -> ConfiguredFields.canonicalDecimal(value);
-                case "point" -> ConfiguredFields.canonicalPoint(value);
-                case "spatial_ref" -> ConfiguredFields.canonicalSpatialRef(value);
-                case "instant" -> ConfiguredFields.canonicalInstant(value);
-                default -> value;
+                case DECIMAL -> ConfiguredFields.canonicalDecimal(value);
+                case POINT -> ConfiguredFields.canonicalPoint(value);
+                case SPATIAL_REF -> ConfiguredFields.canonicalSpatialRef(value);
+                case INSTANT -> ConfiguredFields.canonicalInstant(value);
+                case NUMBER, BOOLEAN, STRING -> value;
             };
             Map<String, Object> descriptor = Map.of(
-                "value",
+                ConfiguredFields.VALUE,
                 value,
-                "type",
-                field.type(),
-                "label",
+                ConfiguredFields.TYPE,
+                field.type().wireValue(),
+                ConfiguredFields.LABEL,
                 field.label(),
-                "unit",
+                ConfiguredFields.UNIT,
                 field.unit(),
-                "display",
+                ConfiguredFields.DISPLAY,
                 field.display()
             );
             if (
@@ -155,18 +166,18 @@ public record TelemetryFieldPolicy(List<Field> fields) {
             configured.put(field.key(), descriptor);
             if (CANONICAL.contains(field.key())) result.put(field.key(), value);
             if (
-                field.path().startsWith("transport.") &&
-                field.path().split("\\.").length == 2 &&
-                !Set.of("point", "spatial_ref", "instant").contains(field.type())
+                field.path().startsWith(TRANSPORT_PATH_PREFIX) &&
+                field.path().split("\\.").length == TRANSPORT_PATH_SEGMENTS &&
+                !DIMENSIONLESS_TYPES.contains(field.type())
             ) {
-                transport.put(field.path().substring(10), value);
+                transport.put(field.path().substring(TRANSPORT_PATH_PREFIX.length()), value);
             }
         }
         if (
-            result.containsKey("latitude") &&
-            result.containsKey("longitude") &&
+            result.containsKey(GpsMetrics.LATITUDE_KEY) &&
+            result.containsKey(GpsMetrics.LONGITUDE_KEY) &&
             !transport.isEmpty()
-        ) result.put("transport", transport);
+        ) result.put(TRANSPORT_KEY, transport);
         if (!configured.isEmpty()) result.put(ConfiguredFields.KEY, configured);
         return result;
     }

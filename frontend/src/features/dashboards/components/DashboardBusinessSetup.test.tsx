@@ -8,6 +8,7 @@ import * as business from "../model/dashboardBusinessApi";
 import * as sharing from "../model/dashboardSharingApi";
 import { listDataSources } from "../../../devices/devicesApi";
 import { listWorkspaces } from "../../workspaces/workspacesApi";
+
 vi.mock("../model/dashboardBusinessApi", () => ({
   listEnergyTariffs: vi.fn(),
   saveEnergyTariff: vi.fn(),
@@ -26,7 +27,12 @@ vi.mock("../model/dashboardSharingApi", () => ({
 vi.mock("../../workspaces/workspacesApi", () => ({
   listWorkspaces: vi.fn().mockResolvedValue([{ id: "workspace", name: "Workshop" }]),
 }));
-vi.mock("../../../devices/devicesApi", () => ({ listDataSources: vi.fn().mockResolvedValue([]) }));
+vi.mock("../../../devices/devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("../../../devices/devicesApi")>(
+    "../../../devices/devicesApi",
+  )),
+  ...{ listDataSources: vi.fn().mockResolvedValue([]) },
+}));
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(listDataSources).mockResolvedValue([]);
@@ -194,7 +200,7 @@ it("saves dashboard capabilities separately and clears user preview when changin
   expect(sharing.saveDashboardAudience).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("Recipient kind"), { target: { value: "TEAM" } });
   expect(screen.queryByText(/Has some authorized evidence/)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByLabelText("edit"));
+  fireEvent.click(screen.getByLabelText("Edit"));
   fireEvent.click(
     screen.getByLabelText("I reviewed the workspace, recipient and explicit capabilities"),
   );

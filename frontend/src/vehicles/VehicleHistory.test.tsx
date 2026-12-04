@@ -2,8 +2,12 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { vi, it, expect } from "vitest";
 import { VehicleHistory } from "./VehicleHistory";
 import { defaultMonitoring } from "./monitoringModel";
+
 const load = vi.hoisted(() => vi.fn());
-vi.mock("./monitoringApi", () => ({ recordedPositions: load }));
+vi.mock("./monitoringApi", async () => ({
+  ...(await vi.importActual<typeof import("./monitoringApi")>("./monitoringApi")),
+  ...{ recordedPositions: load },
+}));
 vi.mock("./VehicleMap", () => ({
   VehicleMap: ({
     evidence,

@@ -1,12 +1,18 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.device.configurable.domain.NativeAccessAction;
+import com.voltcanary.device.configurable.domain.NativeAccessGrantStatus;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeRowReview;
 import com.voltcanary.device.configurable.domain.NativeSharedAccess;
+import com.voltcanary.device.workspace.ResourceSubjectKind;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclMutationOperation;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
@@ -18,13 +24,7 @@ final class NativeSharedMutationChecks {
 
     static void writer(NativeReadScope access) {
         if (access.policy() == null) return;
-        require(
-            access
-                .policy()
-                .actions()
-                .stream()
-                .anyMatch(action -> java.util.Set.of("INSERT", "UPDATE", "DELETE").contains(action))
-        );
+        require(access.policy().actions().stream().anyMatch(NativeAccessAction::mutating));
     }
 
     static void review(NativeReadScope access, NativeRowReview review) {
@@ -37,14 +37,16 @@ final class NativeSharedMutationChecks {
         if (access == null || access.policy() == null) return;
         access.target(dataset.schema().id());
         access.policy().validate(dataset);
-        String operation = document.spec().path("operation").asText();
-        require(access.policy().actions().contains(operation));
+        VclMutationOperation operation = document.mutationOperation();
+        require(access.policy().actions().contains(NativeAccessAction.forMutation(operation)));
         for (var pair : document.spec().path("key")) {
             UUID id = UUID.fromString(pair.path("fieldId").asText());
             require(
                 id.equals(dataset.recordIdFieldId()) || access.policy().readFields().contains(id)
             );
-            if (operation.equals("INSERT")) require(access.policy().writeFields().contains(id));
+            if (operation == VclMutationOperation.INSERT) require(
+                access.policy().writeFields().contains(id)
+            );
             if (id.equals(dataset.recordIdFieldId()) && !access.policy().allRows()) {
                 require(
                     access.policy().permits(UUID.fromString(pair.at("/literal/value").asText()))
@@ -68,7 +70,7 @@ final class NativeSharedMutationChecks {
         VclDocument document
     ) throws SQLException {
         if (access == null || access.policy() == null || access.policy().allRows()) return;
-        require(!document.spec().path("operation").asText().equals("INSERT"));
+        require(document.mutationOperation() != VclMutationOperation.INSERT);
         var values = new LinkedHashMap<UUID, JsonNode>();
         document
             .spec()
@@ -102,7 +104,7 @@ final class NativeSharedMutationChecks {
         JsonNode target,
         UUID id,
         UUID created,
-        String operation
+        VclMutationOperation operation
     ) throws SQLException {
         if (access == null || access.policy() == null) return;
         if (target.path("kind").asText().equals("DATASET")) {
@@ -110,7 +112,7 @@ final class NativeSharedMutationChecks {
             if (destination.equals(dataset.schema().id())) {
                 require(
                     access.policy().permits(id) ||
-                        (operation.equals("INSERT") &&
+                        (operation == VclMutationOperation.INSERT &&
                             access.policy().allRows() &&
                             id.equals(created))
                 );
@@ -119,21 +121,25 @@ final class NativeSharedMutationChecks {
             var grants = new java.util.ArrayList<UUID>();
             try (
                 var query = connection.prepareStatement(
-                    "SELECT id,subject_kind,subject_id FROM cfg_native_access_grant WHERE account_id=? AND workspace_id=? AND dataset_id=? AND status='ACTIVE' ORDER BY id LIMIT 1001"
+                    "SELECT id,subject_kind,subject_id FROM cfg_native_access_grant WHERE account_id=? AND workspace_id=? AND dataset_id=? AND status=? ORDER BY id LIMIT ?"
                 )
             ) {
                 query.setObject(1, dataset.accountId());
                 query.setObject(2, access.shared().workspace());
                 query.setObject(3, destination);
+                query.setString(4, NativeAccessGrantStatus.ACTIVE.name());
+                query.setInt(5, NativeSharingLimits.GRANT_OVERFLOW_ROWS);
                 int count = 0;
                 try (var row = query.executeQuery()) {
                     while (row.next()) {
-                        require(++count <= 1000);
+                        require(++count <= NativeSharingLimits.MAX_ACTIVE_GRANTS);
                         UUID subject = row.getObject(3, UUID.class);
                         if (
-                            (row.getString(2).equals("USER") &&
+                            (ResourceSubjectKind.fromWire(row.getString(2)) ==
+                                ResourceSubjectKind.USER &&
                                 subject.equals(access.shared().actor())) ||
-                            (row.getString(2).equals("TEAM") &&
+                            (ResourceSubjectKind.fromWire(row.getString(2)) ==
+                                ResourceSubjectKind.TEAM &&
                                 access.membership().teams().contains(subject))
                         ) grants.add(row.getObject(1, UUID.class));
                     }
@@ -164,11 +170,13 @@ final class NativeSharedMutationChecks {
         require(target.path("resourceKind").asText().equals("SOURCE"));
         try (
             var query = connection.prepareStatement(
-                "SELECT s.device_id FROM data_sources s JOIN devices d ON d.id=s.device_id WHERE d.account_id=? AND s.id=? AND s.status<>'REVOKED' AND d.status<>'DECOMMISSIONED'"
+                "SELECT s.device_id FROM data_sources s JOIN devices d ON d.id=s.device_id WHERE d.account_id=? AND s.id=? AND s.status<>? AND d.status<>?"
             )
         ) {
             query.setObject(1, dataset.accountId());
             query.setObject(2, id);
+            query.setString(3, SourceStatus.REVOKED.name());
+            query.setString(4, DeviceStatus.DECOMMISSIONED.name());
             try (var row = query.executeQuery()) {
                 require(
                     row.next() &&

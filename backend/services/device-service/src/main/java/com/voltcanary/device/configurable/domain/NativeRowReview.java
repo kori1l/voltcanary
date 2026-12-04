@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.domain;
 
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -13,7 +14,7 @@ public record NativeRowReview(
     UUID createdRecordId,
     UUID receiptId,
     String reservationKey,
-    String status,
+    NativeReviewStatus status,
     long revision,
     Instant expiresAt,
     String canonicalDocument,
@@ -35,7 +36,7 @@ public record NativeRowReview(
             createdRecordId,
             receiptId,
             reservationKey,
-            "SUCCEEDED",
+            NativeReviewStatus.SUCCEEDED,
             revision,
             expiresAt,
             canonicalDocument,

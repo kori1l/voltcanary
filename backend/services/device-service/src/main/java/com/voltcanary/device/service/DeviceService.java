@@ -3,10 +3,10 @@ package com.voltcanary.device.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
-import com.voltcanary.device.domain.DeviceStatus;
 import com.voltcanary.device.domain.DeviceType;
 import com.voltcanary.device.dto.DeviceImportResponse;
 import com.voltcanary.device.dto.DeviceRequest;
@@ -142,7 +142,7 @@ public class DeviceService {
                 .append(',')
                 .append(RegistryCsv.cell(device.model()))
                 .append(',')
-                .append(RegistryCsv.cell(device.status()))
+                .append(RegistryCsv.cell(device.status().name()))
                 .append('\n');
         }
         return csv.toString();
@@ -265,7 +265,7 @@ public class DeviceService {
             deviceType.getCode(),
             device.getManufacturer(),
             device.getModel(),
-            device.getStatus().name(),
+            device.getStatus(),
             fromJson(device.getMetadataJson())
         );
     }
@@ -284,7 +284,8 @@ public class DeviceService {
 
     private DeviceResponse transition(AuthenticatedUser user, UUID id, DeviceStatus targetStatus) {
         Account account = accountService.lockActiveAccount(user);
-        Device device = deviceRepository.lockOwned(id, account.getId())
+        Device device = deviceRepository
+            .lockOwned(id, account.getId())
             .orElseThrow(() -> new NotFoundException("Device not found"));
         if (
             device.getStatus() == DeviceStatus.DECOMMISSIONED &&
@@ -326,7 +327,8 @@ public class DeviceService {
     @Transactional
     public Device lockSourceOwner(AuthenticatedUser user, UUID id) {
         Account account = accountService.lockActiveAccount(user);
-        return deviceRepository.lockOwned(id, account.getId())
+        return deviceRepository
+            .lockOwned(id, account.getId())
             .orElseThrow(() -> new NotFoundException("Device not found"));
     }
 

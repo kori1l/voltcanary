@@ -5,9 +5,12 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeImportInput;
+import com.voltcanary.device.configurable.domain.NativeImportLimits;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclImportMode;
+import com.voltcanary.vcl.VclMutationOperation;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashSet;
@@ -17,16 +20,19 @@ import java.util.UUID;
 /** Seals exact row IDs, versions and typed mutations before confirmation. */
 final class NativeImportPlans {
 
-    static final int MAX_PLAN_BYTES = 16 * 1_048_576;
+    private static final int MAX_PLAN_NESTING_DEPTH = 64;
+    private static final int MAX_PLAN_NUMBER_LENGTH = 64;
+
+    static final int MAX_PLAN_BYTES = NativeImportLimits.MAX_PLAN_BYTES;
     private static final com.fasterxml.jackson.databind.ObjectMapper PLAN_JSON =
         new com.fasterxml.jackson.databind.ObjectMapper(
             com.fasterxml.jackson.core.JsonFactory.builder()
                 .enable(com.fasterxml.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .streamReadConstraints(
                     com.fasterxml.jackson.core.StreamReadConstraints.builder()
-                        .maxNestingDepth(64)
-                        .maxStringLength(1_048_576)
-                        .maxNumberLength(64)
+                        .maxNestingDepth(MAX_PLAN_NESTING_DEPTH)
+                        .maxStringLength(NativeImportLimits.MAX_PLAN_STRING_LENGTH)
+                        .maxNumberLength(MAX_PLAN_NUMBER_LENGTH)
                         .build()
                 )
                 .build()
@@ -134,7 +140,7 @@ final class NativeImportPlans {
                                 "KEY_IDENTITY_COLLISION"
                             );
                             require(
-                                !spec.path("mode").asText().equals("ATOMIC_INSERT"),
+                                document.importMode() != VclImportMode.ATOMIC_INSERT,
                                 "DUPLICATE_KEY"
                             );
                             record = previous.recordId();
@@ -151,7 +157,13 @@ final class NativeImportPlans {
                     .putObject("spec")
                     .put("mutationId", UUID.randomUUID().toString())
                     .put("reviewId", job.toString())
-                    .put("operation", version == null ? "INSERT" : "UPDATE")
+                    .put(
+                        "operation",
+                        (version == null
+                            ? VclMutationOperation.INSERT
+                            : VclMutationOperation.UPDATE
+                        ).name()
+                    )
                     .put("idempotencyKey", job + ":" + ordinal);
                 if (version == null) mutation.putNull("expectedRowVersion");
                 else mutation.put("expectedRowVersion", version);
@@ -171,7 +183,9 @@ final class NativeImportPlans {
                 // a real matched row/version; validate its typed keys as INSERT and seal
                 // the owner-resolved version separately for the internal batch transition.
                 boolean keyOnlyMatch = version != null && fields.isEmpty();
-                if (keyOnlyMatch) mutation.put("operation", "INSERT").putNull("expectedRowVersion");
+                if (keyOnlyMatch) mutation
+                    .put("operation", VclMutationOperation.INSERT.name())
+                    .putNull("expectedRowVersion");
                 String canonical = NativeMutationValidation.compile(
                     connection,
                     dataset,
@@ -185,13 +199,13 @@ final class NativeImportPlans {
                     .put("document", canonical);
                 if (keyOnlyMatch) planned.put("matchedRowVersion", version);
                 if (createdAt != null) planned.put("createdAt", createdAt);
-                if (spec.path("mode").asText().equals("STAGED_REPLACE")) NativeStageRows.version(
+                if (document.importMode() == VclImportMode.STAGED_REPLACE) NativeStageRows.version(
                     planned
                 );
                 rows.add(planned);
                 valid++;
             } catch (VclException failure) {
-                if (errors.size() < 100) errors
+                if (errors.size() < NativeImportLimits.MAX_DISPLAYED_ERRORS) errors
                     .addObject()
                     .put("recordOrdinal", ordinal)
                     .put("code", failure.code())
@@ -206,7 +220,7 @@ final class NativeImportPlans {
                 .put("reason", "ROW_LIMIT_REACHED");
             return new Validation(incomplete, errors, input.size(), valid, false);
         }
-        if (spec.path("mode").asText().equals("STAGED_REPLACE") && input.size() == valid) {
+        if (document.importMode() == VclImportMode.STAGED_REPLACE && input.size() == valid) {
             rows.insert(0, NativeStageRows.manifest(connection, dataset, rows));
         }
         var pins = references.manifest();

@@ -2,10 +2,12 @@ package com.voltcanary.device.configurable.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.device.configurable.domain.NativeRowOutcome;
 import com.voltcanary.device.configurable.domain.NativeRowReview;
 import com.voltcanary.device.configurable.port.NativeRowMutations;
 import com.voltcanary.device.configurable.port.NativeRowReviews;
-import com.voltcanary.device.domain.AccountStatus;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.vcl.VclException;
@@ -20,10 +22,13 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class NativeRowWorkflows {
 
+    private static final int RESERVATION_TARGET_FIELD_COUNT = 2;
+    private static final long MIN_TARGET_SCHEMA_REVISION = 1L;
+
     public record View(
         UUID reviewId,
         long revision,
-        String status,
+        NativeReviewStatus status,
         Instant expiresAt,
         UUID resourceId,
         UUID mutationId,
@@ -51,11 +56,11 @@ public class NativeRowWorkflows {
         var target = json.path("target");
         if (
             !target.isObject() ||
-            target.size() != 2 ||
+            target.size() != RESERVATION_TARGET_FIELD_COUNT ||
             !target.path("datasetId").isTextual() ||
             !target.path("datasetId").asText().matches("[0-9a-fA-F-]{36}") ||
             !target.path("schemaRevision").isIntegralNumber() ||
-            target.path("schemaRevision").asLong() < 1
+            target.path("schemaRevision").asLong() < MIN_TARGET_SCHEMA_REVISION
         ) throw new VclException("TARGET_INVALID", "");
         UUID id;
         try {
@@ -100,22 +105,30 @@ public class NativeRowWorkflows {
             request.reviewDigest(),
             request.idempotencyKey()
         );
-        if (review.status().equals("SUCCEEDED") || review.status().equals("FAILED")) return view(
-            review
-        );
+        if (
+            review.status() == NativeReviewStatus.SUCCEEDED ||
+            review.status() == NativeReviewStatus.FAILED
+        ) return view(review);
         try {
             return view(mutations.apply(account, actor.id(), id));
         } catch (VclException failure) {
             if (failure.code().equals("ACCOUNT_ACCESS_REVOKED")) throw failure;
-            String status = failure.code().equals("ROW_COMMIT_UNCERTAIN") ? "UNKNOWN" : "FAILED";
-            return view(reviews.outcome(account, actor.id(), id, status, failure.code()));
+            NativeRowOutcome outcome = failure.code().equals("ROW_COMMIT_UNCERTAIN")
+                ? NativeRowOutcome.UNKNOWN
+                : NativeRowOutcome.FAILED;
+            return view(reviews.outcome(account, actor.id(), id, outcome, failure.code()));
         }
     }
 
     public View reconcile(AuthenticatedUser actor, UUID id) {
         var review = reviews.inspect(account(actor), actor.id(), id);
         if (
-            !Set.of("APPLYING", "UNKNOWN", "SUCCEEDED", "FAILED").contains(review.status())
+            !Set.of(
+                NativeReviewStatus.APPLYING,
+                NativeReviewStatus.UNKNOWN,
+                NativeReviewStatus.SUCCEEDED,
+                NativeReviewStatus.FAILED
+            ).contains(review.status())
         ) throw new VclException("REVIEW_STATE_CONFLICT", "");
         return view(review); // Read-only reconciliation: no unconfirmed redispatch.
     }

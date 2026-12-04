@@ -1,36 +1,111 @@
 import { t } from "../i18n";
 import { apiRequest } from "../api/client";
 
-export type MlDatasetStatus = "DRAFT" | "VALIDATING" | "READY" | "FAILED" | "ARCHIVED" | "DELETED";
-export type MlDatasetSourceType = "INTERNAL_TELEMETRY" | "EXTERNAL_IMPORT" | "MIXED";
-export type MlTrainingSplitStrategy = "TIME_BASED" | "DEVICE_BASED" | "RANDOM";
-export type MlTrainingRunStatus =
-  "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELED" | "ARCHIVED" | "DELETED";
-export type MlModelStatus =
-  "CANDIDATE" | "APPROVED" | "ACTIVE" | "REJECTED" | "ARCHIVED" | "DELETED";
-export type MlDeploymentMode = "SHADOW" | "CANARY" | "ACTIVE" | "DISABLED";
-export type MlDeploymentScope = "SYSTEM" | "ACCOUNT" | "DEVICE_TYPE" | "DEVICE";
-export type MlModelFamily =
-  "ANOMALY_DETECTION" | "DEGRADATION_SCORING" | "FAILURE_PREDICTION" | "FORECASTING";
-export type MlMetricSelectionMode = "COMMON" | "ALL_AVAILABLE";
-export type MlWorkbenchStatus = "READY" | "READY_WITH_WARNINGS" | "BLOCKED" | "NO_DATA";
-export type MlWorkbenchGateStatus = "PASS" | "WARN" | "BLOCK";
+export const MlDatasetStatus = {
+  DRAFT: "DRAFT",
+  VALIDATING: "VALIDATING",
+  READY: "READY",
+  FAILED: "FAILED",
+  ARCHIVED: "ARCHIVED",
+  DELETED: "DELETED",
+} as const;
+export type MlDatasetStatus = (typeof MlDatasetStatus)[keyof typeof MlDatasetStatus];
+export const MlDatasetSourceType = {
+  INTERNAL_TELEMETRY: "INTERNAL_TELEMETRY",
+  EXTERNAL_IMPORT: "EXTERNAL_IMPORT",
+  MIXED: "MIXED",
+} as const;
+export type MlDatasetSourceType = (typeof MlDatasetSourceType)[keyof typeof MlDatasetSourceType];
+export const MlTrainingSplitStrategy = {
+  TIME_BASED: "TIME_BASED",
+  DEVICE_BASED: "DEVICE_BASED",
+  RANDOM: "RANDOM",
+} as const;
+export type MlTrainingSplitStrategy =
+  (typeof MlTrainingSplitStrategy)[keyof typeof MlTrainingSplitStrategy];
+export const MlTrainingRunStatus = {
+  QUEUED: "QUEUED",
+  RUNNING: "RUNNING",
+  SUCCEEDED: "SUCCEEDED",
+  FAILED: "FAILED",
+  CANCELED: "CANCELED",
+  ARCHIVED: "ARCHIVED",
+  DELETED: "DELETED",
+} as const;
+export type MlTrainingRunStatus = (typeof MlTrainingRunStatus)[keyof typeof MlTrainingRunStatus];
+export const MlModelStatus = {
+  CANDIDATE: "CANDIDATE",
+  APPROVED: "APPROVED",
+  ACTIVE: "ACTIVE",
+  REJECTED: "REJECTED",
+  ARCHIVED: "ARCHIVED",
+  DELETED: "DELETED",
+} as const;
+export type MlModelStatus = (typeof MlModelStatus)[keyof typeof MlModelStatus];
+export const MlDeploymentMode = {
+  SHADOW: "SHADOW",
+  CANARY: "CANARY",
+  ACTIVE: "ACTIVE",
+  DISABLED: "DISABLED",
+} as const;
+export type MlDeploymentMode = (typeof MlDeploymentMode)[keyof typeof MlDeploymentMode];
+export const MlDeploymentScope = {
+  SYSTEM: "SYSTEM",
+  ACCOUNT: "ACCOUNT",
+  DEVICE_TYPE: "DEVICE_TYPE",
+  DEVICE: "DEVICE",
+} as const;
+export type MlDeploymentScope = (typeof MlDeploymentScope)[keyof typeof MlDeploymentScope];
+export const MlModelFamily = {
+  ANOMALY_DETECTION: "ANOMALY_DETECTION",
+  DEGRADATION_SCORING: "DEGRADATION_SCORING",
+  FAILURE_PREDICTION: "FAILURE_PREDICTION",
+  FORECASTING: "FORECASTING",
+} as const;
+export type MlModelFamily = (typeof MlModelFamily)[keyof typeof MlModelFamily];
+export const MlMetricSelectionMode = { COMMON: "COMMON", ALL_AVAILABLE: "ALL_AVAILABLE" } as const;
+export type MlMetricSelectionMode =
+  (typeof MlMetricSelectionMode)[keyof typeof MlMetricSelectionMode];
+export const MlWorkbenchStatus = {
+  READY: "READY",
+  READY_WITH_WARNINGS: "READY_WITH_WARNINGS",
+  BLOCKED: "BLOCKED",
+  NO_DATA: "NO_DATA",
+} as const;
+export type MlWorkbenchStatus = (typeof MlWorkbenchStatus)[keyof typeof MlWorkbenchStatus];
+export const MlWorkbenchGateStatus = { PASS: "PASS", WARN: "WARN", BLOCK: "BLOCK" } as const;
+export type MlWorkbenchGateStatus =
+  (typeof MlWorkbenchGateStatus)[keyof typeof MlWorkbenchGateStatus];
+export const MlCandidateWindowKind = {
+  BEST_COVERAGE: "BEST_COVERAGE",
+  RECENT_STABLE: "RECENT_STABLE",
+  FAILURE_RICH: "FAILURE_RICH",
+  USER_SELECTED: "USER_SELECTED",
+} as const;
 export type MlCandidateWindowKind =
-  "BEST_COVERAGE" | "RECENT_STABLE" | "FAILURE_RICH" | "USER_SELECTED";
-export type MlLabelType =
-  | "NORMAL"
-  | "ANOMALY"
-  | "DEGRADATION"
-  | "MAINTENANCE"
-  | "CONFIRMED_FAILURE"
-  | "CORRECTIVE_MAINTENANCE"
-  | "PREVENTIVE_MAINTENANCE"
-  | "INSPECTION_NORMAL"
-  | "FALSE_POSITIVE"
-  | "SENSOR_FAULT"
-  | "UNRESOLVED_ANOMALY"
-  | "UNKNOWN";
-export type MlLabelSource = "MANUAL" | "ALERT_OUTCOME" | "MAINTENANCE_OUTCOME" | "IMPORTED";
+  (typeof MlCandidateWindowKind)[keyof typeof MlCandidateWindowKind];
+export const MlLabelType = {
+  NORMAL: "NORMAL",
+  ANOMALY: "ANOMALY",
+  DEGRADATION: "DEGRADATION",
+  MAINTENANCE: "MAINTENANCE",
+  CONFIRMED_FAILURE: "CONFIRMED_FAILURE",
+  CORRECTIVE_MAINTENANCE: "CORRECTIVE_MAINTENANCE",
+  PREVENTIVE_MAINTENANCE: "PREVENTIVE_MAINTENANCE",
+  INSPECTION_NORMAL: "INSPECTION_NORMAL",
+  FALSE_POSITIVE: "FALSE_POSITIVE",
+  SENSOR_FAULT: "SENSOR_FAULT",
+  UNRESOLVED_ANOMALY: "UNRESOLVED_ANOMALY",
+  UNKNOWN: "UNKNOWN",
+} as const;
+export type MlLabelType = (typeof MlLabelType)[keyof typeof MlLabelType];
+export const MlLabelSource = {
+  MANUAL: "MANUAL",
+  ALERT_OUTCOME: "ALERT_OUTCOME",
+  MAINTENANCE_OUTCOME: "MAINTENANCE_OUTCOME",
+  IMPORTED: "IMPORTED",
+} as const;
+export type MlLabelSource = (typeof MlLabelSource)[keyof typeof MlLabelSource];
 
 export interface MlDatasetSummary {
   accountId?: string | null;
@@ -257,7 +332,14 @@ export interface MlFeatureSnapshotResponse {
   createdAt: string;
 }
 
-export type MlHorizonLabelGenerationStatus = "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED";
+export const MlHorizonLabelGenerationStatus = {
+  QUEUED: "QUEUED",
+  RUNNING: "RUNNING",
+  COMPLETED: "COMPLETED",
+  FAILED: "FAILED",
+} as const;
+export type MlHorizonLabelGenerationStatus =
+  (typeof MlHorizonLabelGenerationStatus)[keyof typeof MlHorizonLabelGenerationStatus];
 
 export interface MlHorizonLabelGenerationResult {
   lineageHash: string;

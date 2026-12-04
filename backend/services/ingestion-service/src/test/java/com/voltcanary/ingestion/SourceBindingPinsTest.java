@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.source.ResolvedSource;
 import com.voltcanary.ingestion.source.SourceBindingPins;
 import java.util.HashMap;
@@ -74,7 +75,7 @@ class SourceBindingPinsTest {
             "source",
             "SENSOR",
             "REST",
-            "ACTIVE",
+            SourceStatus.ACTIVE,
             mapping
         );
     }

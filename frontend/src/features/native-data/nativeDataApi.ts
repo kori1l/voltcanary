@@ -1,3 +1,43 @@
+import { parseNativeReview, NativeReviewStatus, type Review } from "./nativeReviewContract";
+export type { Review } from "./nativeReviewContract";
+import {
+  nativeSharingGrantsSchema,
+  nativeSharingReviewSchema,
+  nativeSharingRevocationSchema,
+  nativeSharedTablesSchema,
+  nativeSharedDescriptionSchema,
+  parseSharingResponse,
+  parseSharingPreparation,
+  type SharingDefinition,
+  type SharingReview,
+  type SharingGrant,
+  type SharedTable,
+  type SharedDescription,
+} from "./nativeSharingContract";
+export type {
+  SharingPolicy,
+  SharingDefinition,
+  SharingReview,
+  SharingGrant,
+  SharedTable,
+  SharedDescription,
+} from "./nativeSharingContract";
+import {
+  nativeImportCapabilitiesSchema,
+  nativeImportReviewSchema,
+  IMPORT_REVIEW_REVISION,
+  type ImportReview,
+} from "./nativeImportContract";
+export type { ImportReview, SavedImportMapping } from "./nativeImportContract";
+import {
+  QueryReadMode,
+  NATIVE_QUERY_PAGE_ROWS,
+  nativeQueryPageSchema,
+  nativeTemporalResultSchema,
+  nativeTemporalSplitSchema,
+} from "./nativeQueryContract";
+export type { Page, TemporalMatch, TemporalSegment } from "./nativeQueryContract";
+import { HttpStatus } from "../../api/httpStatus";
 import { apiRequest, ApiError } from "../../api/client";
 
 export type ReferenceTarget =
@@ -49,16 +89,6 @@ export type Dataset = {
 export type Summary = Pick<Dataset, "id" | "schemaRevision"> & { label: string };
 export type Row = { recordId: string; recordVersion: string; values: Record<string, Literal> };
 export type TemporalSnapshot = { snapshotId: string; expiresAt: string; rowCount: number };
-export type TemporalMatch = { status: string; reason: string | null; row: Row | null };
-export type TemporalSegment = TemporalMatch & { start: string; end: string };
-export type TemporalResult = { readManifest: { dataVersion: number } };
-export type Page = {
-  rows: Row[];
-  nextCursor: string | null;
-  completeness: string;
-  truncationReason: string | null;
-  readManifest: { dataVersion: number };
-};
 export type HistoryGeneration = {
   generation: string;
   schemaRevision: number;
@@ -72,42 +102,6 @@ export type HistoricalSchema = {
   firstDataVersion: number;
   lastDataVersion: number;
   maxQueryCuts: number;
-};
-export type SavedImportMapping = {
-  format: { kind: "CSV" | "JSONL"; encoding: string; delimiter?: string; header?: string[] };
-  columns: {
-    sourceColumn: string;
-    sourceType: string;
-    sourceUnit: string | null;
-    targetFieldId: string;
-    emptyValue: "REJECT" | "AS_NULL" | "PRESERVE_EMPTY";
-    conversions: ({ method: string } & Record<string, unknown>)[];
-  }[];
-};
-export type ImportReview = {
-  id: string;
-  status: string;
-  reviewDigest: string;
-  expiresAt: string;
-  totalRows: number | null;
-  processedRows: number;
-  unprocessedRows: number | null;
-  validRows: number;
-  invalidRows: number;
-  validationComplete: boolean;
-  displayedErrorsTruncated: boolean;
-  errors: { recordOrdinal: number; code: string }[];
-  typedDiff: {
-    idempotencyKey: string;
-    inserts: number;
-    updates: number;
-    deletes: number;
-    mapping?: SavedImportMapping;
-    mappingRevision?: number;
-    target?: { datasetId: string; schemaRevision: number };
-  };
-  progress: { committedRows: number } | null;
-  outcomeCode: string | null;
 };
 export type ImportChunk = {
   chunkIndex: number;
@@ -132,66 +126,7 @@ export type MigrationReview = {
   receipt?: { status?: string; schemaRevision: number };
   outcomeCode: string | null;
 };
-export type SharingPolicy = {
-  readFieldIds: string[];
-  writeFieldIds: string[];
-  rows: { mode: "ALL" | "IDS"; recordIds: string[] };
-  actions: string[];
-};
-export type SharingDefinition = {
-  workspaceId: string;
-  subject: { kind: "USER" | "TEAM"; id: string };
-  policy: SharingPolicy;
-};
-export type SharingReview = {
-  reviewId: string;
-  grantId: string;
-  status: string;
-  reviewRevision: number;
-  reviewDigest: string;
-  idempotencyKey: string;
-  expiresAt: string;
-  definition: SharingDefinition;
-};
-export type SharingGrant = {
-  grantId: string;
-  workspaceId: string;
-  subjectKind: string;
-  subjectId: string;
-  revision: number;
-  policy: SharingPolicy;
-};
-export type SharedTable = { accountId: string; datasetId: string; grantId: string; label: string };
 export type SharedTableContext = { workspace: string; table: SharedTable };
-export type SharedDescription = {
-  schemaRevision: number;
-  fields: Field[];
-  recordIdFieldId: string;
-  policy: SharingPolicy;
-  label: string;
-  generation: string;
-  dataVersion: number;
-  keysVisible: boolean;
-  keyFieldIds?: string[];
-  readyIndexedFields?: string[];
-  queryCapabilities?: QueryCapabilities;
-};
-export type Review = {
-  reviewId: string;
-  resourceId: string;
-  mutationId?: string;
-  createdRecordId?: string;
-  fieldIdsByKey?: Record<string, string>;
-  revision: number;
-  reviewDigest: string | null;
-  semanticDigest: string | null;
-  status: string;
-  expiresAt: string;
-  receiptId: string;
-  outcomeCode: string | null;
-  typedDiff: Record<string, unknown> | null;
-  result?: unknown;
-};
 export type Language = {
   registry: { registryDigest: string; $defs: Record<string, unknown> };
   nativeQuery: { profile: string };
@@ -199,40 +134,79 @@ export type Language = {
 };
 const post = <T>(path: string, body: unknown) =>
   apiRequest<T>(path, { method: "POST", body: JSON.stringify(body) });
+const postReview = (path: string, body: unknown) =>
+  post<unknown>(path, body).then(parseNativeReview);
+const requestReview = (path: string, options?: Parameters<typeof apiRequest>[1]) =>
+  apiRequest<unknown>(path, options).then(parseNativeReview);
 export const nativeDataApi = {
   list: (signal?: AbortSignal) => apiRequest<Summary[]>("/data/datasets", { signal }),
   grants: (id: string, signal?: AbortSignal) =>
-    apiRequest<SharingGrant[]>(`${datasetPath(id)}/sharing`, { signal }),
+    apiRequest<unknown>(`${datasetPath(id)}/sharing`, { signal }).then((value) =>
+      parseSharingResponse(nativeSharingGrantsSchema, value),
+    ),
   prepareSharing: (id: string, definition: SharingDefinition, idempotencyKey: string) =>
-    post<SharingReview>(sharingPath(id), { definition, idempotencyKey }),
+    post<unknown>(sharingPath(id), parseSharingPreparation({ definition, idempotencyKey })).then(
+      (value) => parseSharingResponse(nativeSharingReviewSchema, value),
+    ),
   inspectSharing: (id: string, review: string, signal?: AbortSignal) =>
-    apiRequest<SharingReview>(sharingPath(id, review), { signal }),
+    apiRequest<unknown>(sharingPath(id, review), { signal }).then((value) =>
+      parseSharingResponse(
+        nativeSharingReviewSchema.refine(
+          (result) =>
+            result.reviewId === review && (!result.receipt || result.receipt.datasetId === id),
+        ),
+        value,
+      ),
+    ),
   applySharing: (id: string, review: SharingReview) =>
-    post<SharingReview>(`${sharingPath(id, review.reviewId)}/apply`, {
+    post<unknown>(`${sharingPath(id, review.reviewId)}/apply`, {
       reviewRevision: review.reviewRevision,
       reviewDigest: review.reviewDigest,
       idempotencyKey: review.idempotencyKey,
-    }),
+    }).then((value) =>
+      parseSharingResponse(
+        nativeSharingReviewSchema.refine(
+          (result) =>
+            result.reviewId === review.reviewId &&
+            result.grantId === review.grantId &&
+            result.reviewDigest === review.reviewDigest &&
+            result.receipt?.datasetId === id,
+        ),
+        value,
+      ),
+    ),
   revokeSharing: (id: string, grant: SharingGrant, key: string) =>
     post<unknown>(`${datasetPath(id)}/sharing/${encodeURIComponent(grant.grantId)}/revoke`, {
       expectedRevision: grant.revision,
       idempotencyKey: key,
-    }),
+    }).then((value) =>
+      parseSharingResponse(
+        nativeSharingRevocationSchema.refine((result) => result.grantId === grant.grantId),
+        value,
+      ),
+    ),
   archived: (signal?: AbortSignal) => apiRequest<Summary[]>("/data/datasets/archived", { signal }),
   sharedTables: (workspace: string, after: string | null, signal?: AbortSignal) =>
-    apiRequest<{ items: SharedTable[]; nextAfterGrant: string | null }>(
+    apiRequest<unknown>(
       `${workspacePath(workspace)}/datasets${after ? "?afterGrant=" + encodeURIComponent(after) : ""}`,
       { signal },
-    ),
+    ).then((value) => parseSharingResponse(nativeSharedTablesSchema, value)),
   describeShared: (workspace: string, table: SharedTable, signal?: AbortSignal) =>
-    apiRequest<SharedDescription>(sharedPath(workspace, table), { signal }),
+    apiRequest<unknown>(sharedPath(workspace, table), { signal }).then((value) =>
+      parseSharingResponse(
+        nativeSharedDescriptionSchema.refine(
+          (result) => result.datasetId === table.datasetId && result.grantId === table.grantId,
+        ),
+        value,
+      ),
+    ),
   reserveSharedRow: (
     workspace: string,
     table: SharedTable,
     schemaRevision: number,
     idempotencyKey: string,
   ) =>
-    post<Review>(sharedPath(workspace, table, "/mutation-reservations"), {
+    postReview(sharedPath(workspace, table, "/mutation-reservations"), {
       schemaRevision,
       idempotencyKey,
     }),
@@ -241,13 +215,13 @@ export const nativeDataApi = {
     table: SharedTable,
     reservationId: string,
     document: Document,
-  ) => post<Review>(sharedPath(workspace, table, "/mutation-reviews"), { reservationId, document }),
+  ) => postReview(sharedPath(workspace, table, "/mutation-reviews"), { reservationId, document }),
   inspectSharedRow: (workspace: string, table: SharedTable, review: string, signal?: AbortSignal) =>
-    apiRequest<Review>(sharedPath(workspace, table, "/reviews/" + encodeURIComponent(review)), {
+    requestReview(sharedPath(workspace, table, "/reviews/" + encodeURIComponent(review)), {
       signal,
     }),
   applySharedRow: (workspace: string, table: SharedTable, review: Review, idempotencyKey: string) =>
-    post<Review>(
+    postReview(
       sharedPath(workspace, table, "/reviews/" + encodeURIComponent(review.reviewId) + "/apply"),
       {
         reviewRevision: review.revision,
@@ -271,16 +245,16 @@ export const nativeDataApi = {
         select: description.fields.map((field) => field.id),
         where: queryPredicate(filter),
         order: [{ fieldId: description.recordIdFieldId, direction: "ASC" }],
-        limit: 25,
+        limit: NATIVE_QUERY_PAGE_ROWS,
         cursor,
-        read: { mode: "LIVE" },
+        read: { mode: QueryReadMode.LIVE },
       },
     };
-    return apiRequest<Page>(sharedPath(workspace, table, "/query"), {
+    return apiRequest<unknown>(sharedPath(workspace, table, "/query"), {
       method: "POST",
       body: JSON.stringify({ document }),
       signal,
-    });
+    }).then(nativeQueryPageSchema.parse);
   },
   language: (signal?: AbortSignal) => apiRequest<Language>("/data/language", { signal }),
   describe: (id: string, signal?: AbortSignal) =>
@@ -290,38 +264,38 @@ export const nativeDataApi = {
       signal,
     }),
   reserveCollection: (fieldKeys: string[], key: string) =>
-    post<Review>("/data/review-reservations", {
+    postReview("/data/review-reservations", {
       kind: "COLLECTION",
       fieldKeys,
       idempotencyKey: key,
     }),
   reserveRow: (dataset: Dataset, key: string) =>
-    post<Review>("/data/review-reservations", {
+    postReview("/data/review-reservations", {
       kind: "MUTATION",
       target: target(dataset),
       idempotencyKey: key,
     }),
   prepareCollection: (reservationId: string, document: Document) =>
-    post<Review>("/data/dataset-reviews", { reservationId, document }),
+    postReview("/data/dataset-reviews", { reservationId, document }),
   prepareRow: (id: string, reservationId: string, document: Document) =>
-    post<Review>(`/data/datasets/${encodeURIComponent(id)}/mutation-reviews`, {
+    postReview(`/data/datasets/${encodeURIComponent(id)}/mutation-reviews`, {
       reservationId,
       document,
     }),
   inspect: (id: string, signal?: AbortSignal) =>
-    apiRequest<Review>(`/data/reviews/${encodeURIComponent(id)}`, { signal }),
-  reconcile: (id: string) => post<Review>(`/data/reviews/${encodeURIComponent(id)}/reconcile`, {}),
+    requestReview(`/data/reviews/${encodeURIComponent(id)}`, { signal }),
+  reconcile: (id: string) => postReview(`/data/reviews/${encodeURIComponent(id)}/reconcile`, {}),
   apply: async (review: Review, key: string) => {
     try {
-      return await post<Review>(`/data/reviews/${encodeURIComponent(review.reviewId)}/apply`, {
+      return await postReview(`/data/reviews/${encodeURIComponent(review.reviewId)}/apply`, {
         reviewRevision: review.revision,
         reviewDigest: review.reviewDigest,
         idempotencyKey: key,
       });
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
+      if (error instanceof ApiError && error.status === HttpStatus.CONFLICT) {
         const current = await nativeDataApi.inspect(review.reviewId);
-        if (current.status === "FAILED") return current;
+        if (current.status === NativeReviewStatus.FAILED) return current;
       }
       throw error;
     }
@@ -351,12 +325,12 @@ export const nativeDataApi = {
     eventTime: string,
     shared?: SharedTableContext,
   ) =>
-    post<TemporalMatch & TemporalResult>(tableRoute(dataset.id, "/query-asof", shared), {
+    post<unknown>(tableRoute(dataset.id, "/query-asof", shared), {
       document: queryDocument(dataset, null, snapshotId),
       intervalFieldId,
       keys,
       eventTime,
-    }),
+    }).then(nativeTemporalResultSchema.parse),
   splitTemporal: (
     dataset: Dataset,
     snapshotId: string,
@@ -366,25 +340,17 @@ export const nativeDataApi = {
     end: string,
     shared?: SharedTableContext,
   ) =>
-    post<TemporalResult & { segments: TemporalSegment[] }>(
-      tableRoute(dataset.id, "/query-asof-split", shared),
-      {
-        document: queryDocument(dataset, null, snapshotId),
-        intervalFieldId,
-        keys,
-        start,
-        end,
-      },
-    ),
+    post<unknown>(tableRoute(dataset.id, "/query-asof-split", shared), {
+      document: queryDocument(dataset, null, snapshotId),
+      intervalFieldId,
+      keys,
+      start,
+      end,
+    }).then(nativeTemporalSplitSchema.parse),
   importCapabilities: (signal?: AbortSignal) =>
-    apiRequest<{
-      modes: string[];
-      formats: string[];
-      maxSourceBytes: number;
-      maxAtomicRows: number;
-      maxReplacementRows: number;
-      maxChunkedRows: number;
-    }>("/data/import-capabilities", { signal }),
+    apiRequest<unknown>("/data/import-capabilities", { signal }).then(
+      nativeImportCapabilitiesSchema.parse,
+    ),
   uploadImport: (file: File, key: string) =>
     apiRequest<{ id: string; sha256: string }>("/data/import-artifacts", {
       method: "POST",
@@ -392,17 +358,21 @@ export const nativeDataApi = {
       headers: { "Content-Type": "application/octet-stream", "Idempotency-Key": key },
     }),
   prepareImport: (id: string, key: string, document: Document) =>
-    post<ImportReview>(importPath(id), { idempotencyKey: key, document }),
+    post<unknown>(importPath(id), { idempotencyKey: key, document }).then(
+      nativeImportReviewSchema.parse,
+    ),
   inspectImport: (id: string, review: string, signal?: AbortSignal) =>
-    apiRequest<ImportReview>(importPath(id, review), { signal }),
+    apiRequest<unknown>(importPath(id, review), { signal }).then(nativeImportReviewSchema.parse),
   applyImport: (id: string, review: ImportReview) =>
-    post<ImportReview>(`${importPath(id, review.id)}/apply`, {
-      reviewRevision: 1,
+    post<unknown>(`${importPath(id, review.id)}/apply`, {
+      reviewRevision: IMPORT_REVIEW_REVISION,
       reviewDigest: review.reviewDigest,
       idempotencyKey: review.typedDiff.idempotencyKey,
-    }),
+    }).then(nativeImportReviewSchema.parse),
   cancelImport: (job: string) =>
-    post<ImportReview>(`/data/jobs/${encodeURIComponent(job)}/cancel`, {}),
+    post<unknown>(`/data/jobs/${encodeURIComponent(job)}/cancel`, {}).then(
+      nativeImportReviewSchema.parse,
+    ),
   importChunks: (job: string, afterChunk: number) =>
     apiRequest<{ chunks: ImportChunk[]; nextAfter: number; hasMore: boolean }>(
       `/data/jobs/${encodeURIComponent(job)}/chunks?afterChunk=${afterChunk}`,
@@ -458,16 +428,16 @@ export const nativeDataApi = {
         select: schema.definition.fields.map((field) => field.id),
         where: { op: "CONST", literal: { type: "BOOLEAN", value: true } },
         order: [{ fieldId: schema.recordIdFieldId, direction: "ASC" }],
-        limit: 25,
+        limit: NATIVE_QUERY_PAGE_ROWS,
         cursor,
-        read: { mode: "LIVE" },
+        read: { mode: QueryReadMode.LIVE },
       },
     };
-    return apiRequest<Page>(tableRoute(id, "/history/query", shared), {
+    return apiRequest<unknown>(tableRoute(id, "/history/query", shared), {
       method: "POST",
       body: JSON.stringify({ generation, throughDataVersion, document }),
       signal,
-    });
+    }).then(nativeQueryPageSchema.parse);
   },
 };
 const datasetPath = (id: string) => `/data/datasets/${encodeURIComponent(id)}`;
@@ -492,11 +462,11 @@ function postQuery(
   signal?: AbortSignal,
   filter?: RowFilter | null,
 ) {
-  return apiRequest<Page>(`${datasetPath(dataset.id)}/query`, {
+  return apiRequest<unknown>(`${datasetPath(dataset.id)}/query`, {
     method: "POST",
     body: JSON.stringify({ document: queryDocument(dataset, cursor, undefined, filter) }),
     signal,
-  });
+  }).then(nativeQueryPageSchema.parse);
 }
 function queryDocument(
   dataset: Dataset,
@@ -512,9 +482,11 @@ function queryDocument(
       select: dataset.definition.fields.map((field) => field.id),
       where: queryPredicate(filter),
       order: [{ fieldId: dataset.definition.systemFields.recordIdFieldId, direction: "ASC" }],
-      limit: 25,
+      limit: NATIVE_QUERY_PAGE_ROWS,
       cursor,
-      read: snapshotId ? { mode: "SNAPSHOT", snapshotId } : { mode: "LIVE" },
+      read: snapshotId
+        ? { mode: QueryReadMode.SNAPSHOT, snapshotId }
+        : { mode: QueryReadMode.LIVE },
     },
   };
 }

@@ -1,11 +1,14 @@
 package com.voltcanary.device.controller;
 
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.device.config.VclWorkerIdentityProperties;
 import com.voltcanary.device.configurable.application.DatasetDescriptions;
 import com.voltcanary.device.configurable.application.SourceCaptureDescriptions;
 import com.voltcanary.device.configurable.application.SourceObservationReads;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclObservationPage;
@@ -28,7 +31,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public final class VclWorkerSourceController {
 
-    public static final String HEADER = "X-VCL-Worker-Assertion";
     private final SourceCaptureDescriptions captures;
     private final SourceObservationReads observations;
     private final DatasetDescriptions datasets;
@@ -48,15 +50,15 @@ public final class VclWorkerSourceController {
 
     @GetMapping("/internal/vcl/datasets/{id}")
     public VclDatasetDescription dataset(
-        @RequestHeader(value = HEADER, required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestParam long schemaRevision
     ) {
         var scope = scope(
             assertion,
-            "DATASET_DESCRIPTION",
+            VclWorkerOperation.DATASET_DESCRIPTION,
             id,
-            "GET",
+            VclWorkerRequestMethod.GET,
             "/internal/vcl/datasets/" + id + "?schemaRevision=" + schemaRevision,
             new byte[0]
         );
@@ -65,13 +67,20 @@ public final class VclWorkerSourceController {
 
     @GetMapping("/internal/vcl/source-bindings/{id}/capture")
     public VclSourceCaptureDescription capture(
-        @RequestHeader(value = HEADER, required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestParam long schemaRevision
     ) {
         var path =
             "/internal/vcl/source-bindings/" + id + "/capture?schemaRevision=" + schemaRevision;
-        var scope = scope(assertion, "SOURCE_CAPTURE", id, "GET", path, new byte[0]);
+        var scope = scope(
+            assertion,
+            VclWorkerOperation.SOURCE_CAPTURE,
+            id,
+            VclWorkerRequestMethod.GET,
+            path,
+            new byte[0]
+        );
         var result = captures.describe(actor(scope), id, schemaRevision);
         if (
             !scope.account().equals(result.source().accountId()) ||
@@ -84,15 +93,15 @@ public final class VclWorkerSourceController {
 
     @PostMapping("/internal/vcl/source-bindings/{id}/observations")
     public VclObservationPage observations(
-        @RequestHeader(value = HEADER, required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestBody byte[] body
     ) {
         var scope = scope(
             assertion,
-            "SOURCE_OBSERVATIONS",
+            VclWorkerOperation.SOURCE_OBSERVATIONS,
             id,
-            "POST",
+            VclWorkerRequestMethod.POST,
             "/internal/vcl/source-bindings/" + id + "/observations",
             body
         );
@@ -106,16 +115,16 @@ public final class VclWorkerSourceController {
 
     @PostMapping("/internal/vcl/source-bindings/{id}/coverage/{proof}")
     public VclSourceCoverage coverage(
-        @RequestHeader(value = HEADER, required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @PathVariable UUID proof,
         @RequestBody byte[] body
     ) {
         var scope = scope(
             assertion,
-            "SOURCE_COVERAGE",
+            VclWorkerOperation.SOURCE_COVERAGE,
             id,
-            "POST",
+            VclWorkerRequestMethod.POST,
             "/internal/vcl/source-bindings/" + id + "/coverage/" + proof,
             body
         );
@@ -129,15 +138,15 @@ public final class VclWorkerSourceController {
 
     @PostMapping("/internal/vcl/source-bindings/{id}/coverage-search")
     public com.fasterxml.jackson.databind.JsonNode findCoverage(
-        @RequestHeader(value = HEADER, required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestBody byte[] body
     ) {
         var scope = scope(
             assertion,
-            "SOURCE_COVERAGE_SEARCH",
+            VclWorkerOperation.SOURCE_COVERAGE_SEARCH,
             id,
-            "POST",
+            VclWorkerRequestMethod.POST,
             "/internal/vcl/source-bindings/" + id + "/coverage-search",
             body
         );
@@ -155,9 +164,9 @@ public final class VclWorkerSourceController {
 
     private VclWorkerAssertion.Scope scope(
         String assertion,
-        String operation,
+        VclWorkerOperation operation,
         UUID id,
-        String method,
+        VclWorkerRequestMethod method,
         String path,
         byte[] body
     ) {
@@ -175,7 +184,7 @@ public final class VclWorkerSourceController {
     }
 
     private static AuthenticatedUser actor(VclWorkerAssertion.Scope scope) {
-        return new AuthenticatedUser(scope.actor(), "", "VCL_WORKER");
+        return new AuthenticatedUser(scope.actor(), "", DeviceActorRole.VCL_WORKER);
     }
 
     private static ResponseStatusException denied() {

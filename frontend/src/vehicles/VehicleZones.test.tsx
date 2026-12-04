@@ -2,13 +2,17 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { vi, it, expect, beforeEach } from "vitest";
 import { VehicleZones } from "./VehicleZones";
 import { defaultMonitoring } from "./monitoringModel";
+
 const api = vi.hoisted(() => ({
   readMonitoringSnapshot: vi.fn(),
   prepareMonitoring: vi.fn(),
   confirmMonitoring: vi.fn(),
   inspectMonitoring: vi.fn(),
 }));
-vi.mock("./monitoringApi", () => api);
+vi.mock("./monitoringApi", async () => ({
+  ...(await vi.importActual<typeof import("./monitoringApi")>("./monitoringApi")),
+  ...api,
+}));
 vi.mock("./VehicleMap", () => ({
   VehicleMap: ({
     onPickPosition,

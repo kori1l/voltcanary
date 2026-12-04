@@ -1,5 +1,6 @@
 package com.voltcanary.alert.notification.application;
 
+import com.voltcanary.alert.domain.AlertTypeNames;
 import com.voltcanary.alert.notification.config.AlertNotificationProperties;
 import com.voltcanary.alert.notification.port.AlertNotificationPort;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
@@ -37,7 +38,7 @@ public class NotificationDeliveryService implements AlertNotificationPort {
             .stream()
             .filter(
                 channel ->
-                    !"CONFIGURABLE_RULE".equals(request.alertType()) ||
+                    !AlertTypeNames.CONFIGURABLE_RULE.equals(request.alertType()) ||
                     worker.allowsRecipient(channel, request)
             )
             .forEach(channel -> attemptService.createPendingAttempt(request, channel));

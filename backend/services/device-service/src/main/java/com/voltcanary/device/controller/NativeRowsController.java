@@ -26,6 +26,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class NativeRowsController {
 
+    private static final int MAX_ASOF_KEYS = 8;
+    private static final int ASOF_KEY_FIELD_COUNT = 2;
+
     private final AuthenticatedUserResolver users;
     private final NativeRowWorkflows rows;
     private final NativeRowQueries queries;
@@ -102,10 +105,9 @@ public class NativeRowsController {
         com.fasterxml.jackson.databind.JsonNode envelope
     ) {
         var keyIds = envelope.path("keyFieldIds");
-        if (!keyIds.isArray() || keyIds.isEmpty() || keyIds.size() > 8) throw new VclException(
-            "ASOF_FIELDS_INVALID",
-            ""
-        );
+        if (
+            !keyIds.isArray() || keyIds.isEmpty() || keyIds.size() > MAX_ASOF_KEYS
+        ) throw new VclException("ASOF_FIELDS_INVALID", "");
         var fields = new java.util.ArrayList<UUID>();
         keyIds.forEach(field -> fields.add(asOfField(field)));
         return new NativeRowQueries.AsOfProjection(
@@ -162,15 +164,14 @@ public class NativeRowsController {
         com.fasterxml.jackson.databind.JsonNode envelope
     ) {
         var keyList = envelope.path("keys");
-        if (!keyList.isArray() || keyList.isEmpty() || keyList.size() > 8) throw new VclException(
-            "ASOF_FIELDS_INVALID",
-            ""
-        );
+        if (
+            !keyList.isArray() || keyList.isEmpty() || keyList.size() > MAX_ASOF_KEYS
+        ) throw new VclException("ASOF_FIELDS_INVALID", "");
         var keys = new LinkedHashMap<UUID, com.fasterxml.jackson.databind.JsonNode>();
         for (var key : keyList) {
             if (
                 !key.isObject() ||
-                key.size() != 2 ||
+                key.size() != ASOF_KEY_FIELD_COUNT ||
                 !key.has("literal") ||
                 keys.putIfAbsent(asOfField(key.path("fieldId")), key.path("literal")) != null
             ) {

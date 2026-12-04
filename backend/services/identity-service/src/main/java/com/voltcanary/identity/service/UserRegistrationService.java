@@ -1,8 +1,8 @@
 package com.voltcanary.identity.service;
 
+import com.voltcanary.common.events.identity.UserStatus;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.identity.domain.User;
-import com.voltcanary.identity.domain.UserRole;
-import com.voltcanary.identity.domain.UserStatus;
 import com.voltcanary.identity.dto.RegisterRequest;
 import com.voltcanary.identity.dto.RegisterResponse;
 import com.voltcanary.identity.exception.DuplicateEmailException;
@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class UserRegistrationService {
+
+    private static final String UNIQUE_VIOLATION_SQL_STATE = "23505";
 
     private static final UserRole DEFAULT_ROLE = UserRole.USER;
     private final UserRepository userRepository;
@@ -58,7 +60,10 @@ public class UserRegistrationService {
 
     private boolean isUniqueConflict(DataIntegrityViolationException conflict) {
         for (Throwable cause = conflict; cause != null; cause = cause.getCause()) {
-            if (cause instanceof java.sql.SQLException sql && "23505".equals(sql.getSQLState())) {
+            if (
+                cause instanceof java.sql.SQLException sql &&
+                UNIQUE_VIOLATION_SQL_STATE.equals(sql.getSQLState())
+            ) {
                 return true;
             }
         }

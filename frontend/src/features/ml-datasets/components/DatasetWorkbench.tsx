@@ -1,3 +1,5 @@
+import { MlModelFamily } from "../../../analytics/mlModuleApi";
+import { MlMetricSelectionMode } from "../../../analytics/mlModuleApi";
 import { t } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -103,7 +105,8 @@ export function DatasetWorkbench({
         : {
             ...current,
             modelFamily: workflowMode,
-            horizonDays: workflowMode === "FAILURE_PREDICTION" ? current.horizonDays : 30,
+            horizonDays:
+              workflowMode === MlModelFamily.FAILURE_PREDICTION ? current.horizonDays : 30,
           },
     );
     setPreviewState((current) =>
@@ -179,7 +182,7 @@ export function DatasetWorkbench({
       return;
     }
     if (
-      draft.modelFamily === "FAILURE_PREDICTION" &&
+      draft.modelFamily === MlModelFamily.FAILURE_PREDICTION &&
       (!draft.horizonDays || draft.horizonDays < 1)
     ) {
       setLocalError(t("features.failurePredictionRequiresAPositiveHorizon"));
@@ -249,13 +252,15 @@ export function DatasetWorkbench({
             previewId: preview.previewId,
             previewHash: preview.previewHash,
             modelFamily: draft.modelFamily,
-            horizonDays: draft.modelFamily === "FAILURE_PREDICTION" ? draft.horizonDays : null,
+            horizonDays:
+              draft.modelFamily === MlModelFamily.FAILURE_PREDICTION ? draft.horizonDays : null,
             metricSelectionMode: draft.metricSelectionMode,
           }),
         onCommitted: (response) => {
           onCreatedFromWorkbench({
             modelFamily: draft.modelFamily,
-            horizonDays: draft.modelFamily === "FAILURE_PREDICTION" ? draft.horizonDays : null,
+            horizonDays:
+              draft.modelFamily === MlModelFamily.FAILURE_PREDICTION ? draft.horizonDays : null,
             datasetName: draft.name.trim(),
           });
           clearDraft();
@@ -366,7 +371,8 @@ export function DatasetWorkbench({
                 const modelFamily = event.target.value as DatasetWorkbenchDraft["modelFamily"];
                 patchDraft({
                   modelFamily,
-                  horizonDays: modelFamily === "FAILURE_PREDICTION" ? draft.horizonDays : 30,
+                  horizonDays:
+                    modelFamily === MlModelFamily.FAILURE_PREDICTION ? draft.horizonDays : 30,
                 });
                 onWorkflowModeChange(modelFamily);
               }}
@@ -375,7 +381,7 @@ export function DatasetWorkbench({
               <option value="FAILURE_PREDICTION">{t("design.failurePrediction")}</option>
             </select>
           </label>
-          {draft.modelFamily === "FAILURE_PREDICTION" && (
+          {draft.modelFamily === MlModelFamily.FAILURE_PREDICTION && (
             <label>
               {t("features.failureHorizon")}{" "}
               <input
@@ -543,9 +549,13 @@ function mergeDraft(stored: Partial<DatasetWorkbenchDraft> | null): DatasetWorkb
     ...defaultDatasetWorkbenchDraft,
     ...(stored ?? {}),
     modelFamily:
-      stored?.modelFamily === "FAILURE_PREDICTION" ? "FAILURE_PREDICTION" : "ANOMALY_DETECTION",
+      stored?.modelFamily === MlModelFamily.FAILURE_PREDICTION
+        ? MlModelFamily.FAILURE_PREDICTION
+        : MlModelFamily.ANOMALY_DETECTION,
     metricSelectionMode:
-      stored?.metricSelectionMode === "ALL_AVAILABLE" ? "ALL_AVAILABLE" : "COMMON",
+      stored?.metricSelectionMode === MlMetricSelectionMode.ALL_AVAILABLE
+        ? MlMetricSelectionMode.ALL_AVAILABLE
+        : MlMetricSelectionMode.COMMON,
     selectedCandidateId: stored?.selectedCandidateId ?? null,
   };
 }
@@ -571,7 +581,7 @@ function canAutoPreview(draft: DatasetWorkbenchDraft) {
     return false;
   }
   return (
-    draft.modelFamily !== "FAILURE_PREDICTION" ||
+    draft.modelFamily !== MlModelFamily.FAILURE_PREDICTION ||
     Boolean(draft.horizonDays && draft.horizonDays > 0)
   );
 }

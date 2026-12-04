@@ -3,12 +3,15 @@ package com.voltcanary.aiagent.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.springai.DashboardProposalTools;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import java.util.UUID;
 
 /** Decodes the exact reserved wire body without constructing an SDK client. */
 final class PreparedExchangeFactory {
+
+    private static final int EXPECTED_PROPOSAL_TOOLS = 1;
 
     record Exchange(
         String digest,
@@ -31,7 +34,7 @@ final class PreparedExchangeFactory {
 
     Exchange prepare(
         String body,
-        String mode
+        ModelOutputMode mode
     ) throws com.fasterxml.jackson.core.JsonProcessingException {
         var envelope = mapper.readTree(body);
         var instructions = envelope.path("instructions");
@@ -45,18 +48,18 @@ final class PreparedExchangeFactory {
         JsonNode schema = null;
         String tool = null;
         switch (mode) {
-            case "JSON_TEXT" -> {
+            case JSON_TEXT -> {
                 if (envelope.has("tools") || envelope.has("text")) throw invalid();
             }
-            case "STRICT_JSON" -> {
+            case STRICT_JSON -> {
                 if (envelope.has("tools")) throw invalid();
                 schema = envelope.at("/text/format/schema");
             }
-            case "NATIVE_TOOLS" -> {
+            case NATIVE_TOOLS -> {
                 if (
                     envelope.has("text") ||
                     !envelope.path("tools").isArray() ||
-                    envelope.path("tools").size() != 1 ||
+                    envelope.path("tools").size() != EXPECTED_PROPOSAL_TOOLS ||
                     !envelope.path("parallel_tool_calls").isBoolean() ||
                     envelope.path("parallel_tool_calls").booleanValue()
                 ) {

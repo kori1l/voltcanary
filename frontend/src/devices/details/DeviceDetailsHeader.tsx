@@ -1,3 +1,4 @@
+import { DeviceStatus } from "../devicesApi";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { DeviceDeletionAction } from "./DeviceDeletionAction";
@@ -35,11 +36,15 @@ export function DeviceDetailsHeader({
         ? t("devices.noSampleConfirmed")
         : t("devices.notConfirmed");
   const statusActions: { action: "enable" | "disable" | "decommission"; label: string }[] = [];
-  if (device?.status === "DISABLED")
+  if (device?.status === DeviceStatus.DISABLED)
     statusActions.push({ action: "enable", label: t("devices.enable") });
-  if (device && device.status !== "DISABLED" && device.status !== "DECOMMISSIONED")
+  if (
+    device &&
+    device.status !== DeviceStatus.DISABLED &&
+    device.status !== DeviceStatus.DECOMMISSIONED
+  )
     statusActions.push({ action: "disable", label: t("devices.disable") });
-  if (device && device.status !== "DECOMMISSIONED")
+  if (device && device.status !== DeviceStatus.DECOMMISSIONED)
     statusActions.push({ action: "decommission", label: t("devices.decommission") });
   const calculationPending = Boolean(
     analyticsJob && ["PENDING", "RUNNING"].includes(analyticsJob.status),

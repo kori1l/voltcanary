@@ -2,12 +2,14 @@ package com.voltcanary.telemetry.variable;
 
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
 import com.voltcanary.common.events.telemetry.ConfiguredFields;
+import com.voltcanary.common.events.telemetry.MeasurementEligibility;
 import com.voltcanary.common.events.telemetry.MeasurementsAcceptedEvent;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.telemetry.domain.QualityFlag;
 import com.voltcanary.telemetry.domain.TelemetryMeasurement;
 import com.voltcanary.telemetry.producer.TelemetryOutboxService;
 import com.voltcanary.telemetry.repository.TelemetryMeasurementRepository;
+import com.voltcanary.telemetry.variable.domain.VariableEvaluationStatus;
 import com.voltcanary.telemetry.variable.domain.VariableEvaluator;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -92,7 +94,7 @@ public class VariableTelemetry {
                     ).getBytes(java.nio.charset.StandardCharsets.UTF_8)
                 );
                 persistLineage(event, bundle, binding, result, token, lineage, inputs);
-                if (!"OK".equals(result.status())) continue;
+                if (result.status() != VariableEvaluationStatus.OK) continue;
                 rows.add(
                     new TelemetryMeasurement(
                         event.deviceId(),
@@ -100,7 +102,7 @@ public class VariableTelemetry {
                         event.timestamp(),
                         token,
                         result.value(),
-                        result.unit(),
+                        result.unit().symbol(),
                         QualityFlag.OK,
                         event.receivedAt(),
                         Instant.now()
@@ -113,7 +115,7 @@ public class VariableTelemetry {
                         binding.contract().key(),
                         binding.contract().origin(),
                         result.value(),
-                        result.unit(),
+                        result.unit().symbol(),
                         "OK",
                         lineage
                     )
@@ -133,7 +135,7 @@ public class VariableTelemetry {
             );
             var outgoing = new MeasurementsAcceptedEvent(
                 eventId,
-                "v1",
+                MeasurementsAcceptedEvent.VERSION,
                 event.eventId(),
                 event.accountId(),
                 event.deviceId(),
@@ -142,7 +144,9 @@ public class VariableTelemetry {
                 event.timestamp(),
                 event.receivedAt(),
                 event.processingContext(),
-                event.processingContext().historicalImport() ? "BACKFILL" : "LIVE",
+                event.processingContext().historicalImport()
+                    ? MeasurementEligibility.BACKFILL
+                    : MeasurementEligibility.LIVE,
                 accepted,
                 Instant.now(),
                 "telemetry-service"
@@ -185,12 +189,15 @@ public class VariableTelemetry {
             bundle.generation(),
             bundle.digest(),
             token,
-            binding.contract().unit(),
+            binding.contract().unit().symbol(),
             Timestamp.from(event.timestamp()),
             Timestamp.from(event.receivedAt()),
             bundles.json(inputs),
-            result.status(),
-            event.processingContext().historicalImport() ? "BACKFILL" : "LIVE"
+            result.status().name(),
+            (event.processingContext().historicalImport()
+                ? MeasurementEligibility.BACKFILL
+                : MeasurementEligibility.LIVE
+            ).name()
         );
     }
 }

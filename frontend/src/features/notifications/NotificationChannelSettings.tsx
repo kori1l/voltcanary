@@ -21,14 +21,18 @@ import { CommandFeedback } from "../../components/CommandFeedback";
 import { useEntityCommands } from "../../components/useEntityCommands";
 import { markWorkflowDraftSaved } from "../../components/workflowDraftContext";
 
-const channelTypes: NotificationChannelType[] = ["WEBHOOK", "EMAIL", "TELEGRAM"];
+const channelTypes: NotificationChannelType[] = [
+  NotificationChannelType.WEBHOOK,
+  NotificationChannelType.EMAIL,
+  NotificationChannelType.TELEGRAM,
+];
 const parseModes = ["", "Markdown", "MarkdownV2", "HTML"] as const;
 
 const initialDraft: NotificationChannelDraft = {
   get name() {
     return t("features.opsWebhook");
   },
-  channelType: "WEBHOOK",
+  channelType: NotificationChannelType.WEBHOOK,
   enabled: true,
   credentialsRef: "",
   webhookUrl: "",
@@ -247,7 +251,7 @@ export function NotificationChannelSettings() {
           />
           <span>{t("devices.enabled")}</span>
         </label>
-        {draft.channelType === "WEBHOOK" ? (
+        {draft.channelType === NotificationChannelType.WEBHOOK ? (
           <label>
             {t("features.webhookUrl")}{" "}
             <input
@@ -258,7 +262,7 @@ export function NotificationChannelSettings() {
             />
           </label>
         ) : null}
-        {draft.channelType === "EMAIL" ? (
+        {draft.channelType === NotificationChannelType.EMAIL ? (
           <>
             <label>
               {t("features.recipients")}{" "}
@@ -308,7 +312,7 @@ export function NotificationChannelSettings() {
             </details>
           </>
         ) : null}
-        {draft.channelType === "TELEGRAM" ? (
+        {draft.channelType === NotificationChannelType.TELEGRAM ? (
           <>
             <label>
               {t("features.telegramChatId")}{" "}

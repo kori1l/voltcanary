@@ -2,11 +2,15 @@ package com.voltcanary.device.configurable.domain;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
 import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
+import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclSourceBindingProfile;
+import com.voltcanary.vcl.VclSourceFieldType;
+import com.voltcanary.vcl.VclSourceMappingGap;
 import com.voltcanary.vcl.VclUnits;
 import java.util.List;
 import java.util.Map;
@@ -21,9 +25,12 @@ public final class SourceBindingDefinition {
 
     public static List<TelemetryFieldPolicy.Field> fields(DataSource source) {
         var mapping = object(source.getMappingJson());
-        if (!mapping.has("telemetryPolicy")) return List.of();
+        if (!mapping.has(TelemetryFieldPolicy.CONFIGURATION_KEY)) return List.of();
         try {
-            return MAPPER.treeToValue(mapping.path("telemetryPolicy"), TelemetryFieldPolicy.class)
+            return MAPPER.treeToValue(
+                mapping.path(TelemetryFieldPolicy.CONFIGURATION_KEY),
+                TelemetryFieldPolicy.class
+            )
                 .fields()
                 .stream()
                 .filter(TelemetryFieldPolicy.Field::store)
@@ -86,16 +93,9 @@ public final class SourceBindingDefinition {
         for (var field : fields(source)) {
             UUID id = ids.get(field.key());
             if (id == null) throw new VclException("BINDING_FIELD_IDENTITY_UNAVAILABLE", "");
-            String type = switch (field.type()) {
-                case "boolean" -> "BOOLEAN";
-                case "string" -> "TEXT";
-                case "point" -> "POINT";
-                case "spatial_ref" -> "REF";
-                case "instant" -> "INSTANT";
-                default -> "DECIMAL";
-            };
+            VclSourceFieldType type = VclSourceFieldType.project(field.type());
             boolean unitSupported = true;
-            if (type.equals("DECIMAL")) {
+            if (type == VclSourceFieldType.DECIMAL) {
                 try {
                     VclUnits.standard().require(field.unit(), "");
                 } catch (VclException failure) {
@@ -107,18 +107,19 @@ public final class SourceBindingDefinition {
                 .put("fieldId", id.toString())
                 .put("sourceKey", field.key())
                 .put("path", field.path())
-                .put("sourceType", field.type())
+                .put("sourceType", field.type().wireValue())
                 .put("sourceUnit", field.unit());
             // Legacy numbers have no pinned exact decimal conversion; retain that gap explicitly.
-            if (!unitSupported || field.type().equals("number")) {
+            if (!unitSupported || field.type() == TelemetryFieldType.NUMBER) {
                 unsupported
                     .addObject()
                     .put("fieldId", id.toString())
                     .put(
                         "reason",
-                        unitSupported
-                            ? "EXACT_NUMERIC_CONVERSION_REQUIRED"
-                            : "UNIT_MAPPING_REQUIRED"
+                        (unitSupported
+                            ? VclSourceMappingGap.EXACT_NUMERIC_CONVERSION_REQUIRED
+                            : VclSourceMappingGap.UNIT_MAPPING_REQUIRED
+                        ).name()
                     );
                 mapping.put("vclReady", false);
                 continue;
@@ -128,11 +129,14 @@ public final class SourceBindingDefinition {
                 .addObject()
                 .put("id", id.toString())
                 .put("label", field.label())
-                .put("type", type)
+                .put("type", type.name())
                 .put("nullable", true);
-            if (type.equals("TEXT")) typed.put("maxLength", 512);
-            if (type.equals("DECIMAL")) typed.put("unit", field.unit());
-            if (type.equals("REF")) typed
+            if (type == VclSourceFieldType.TEXT) typed.put(
+                "maxLength",
+                TelemetryFieldConstraints.MAX_TEXT_LENGTH
+            );
+            if (type == VclSourceFieldType.DECIMAL) typed.put("unit", field.unit());
+            if (type == VclSourceFieldType.REF) typed
                 .putObject("target")
                 .put("kind", "RESOURCE")
                 .put("resourceKind", "SPATIAL_FEATURE");

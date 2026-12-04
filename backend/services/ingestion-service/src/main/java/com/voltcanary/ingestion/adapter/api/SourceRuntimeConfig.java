@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.adapter.api;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -12,7 +13,7 @@ public record SourceRuntimeConfig(
     AdapterType adapterType,
     ProtocolType protocol,
     TransportType transport,
-    String status,
+    SourceStatus status,
     String mappingSchemaVersion,
     String adapterConfigSchemaVersion,
     Map<String, Object> mapping,
@@ -23,7 +24,7 @@ public record SourceRuntimeConfig(
 ) {
     public SourceRuntimeConfig {
         sourceId = requireText(sourceId, "sourceId");
-        status = requireText(status, "status");
+        Objects.requireNonNull(status, "status must not be null");
         mappingSchemaVersion = optionalText(mappingSchemaVersion);
         adapterConfigSchemaVersion = optionalText(adapterConfigSchemaVersion);
         homeRegion = optionalText(homeRegion);
@@ -37,7 +38,7 @@ public record SourceRuntimeConfig(
     }
 
     public boolean active() {
-        return "ACTIVE".equalsIgnoreCase(status);
+        return status == SourceStatus.ACTIVE;
     }
 
     private static String requireText(String value, String name) {

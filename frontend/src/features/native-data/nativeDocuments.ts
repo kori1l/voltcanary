@@ -1,3 +1,4 @@
+import { RowMutationOperation, parseRowMutationOperation } from "./nativeRowMutationContract";
 import { t } from "../../i18n";
 import {
   target,
@@ -10,6 +11,15 @@ import {
   type Review,
   type Row,
 } from "./nativeDataApi";
+
+const NATIVE_LANGUAGE_VERSION = "VCL/1";
+const INITIAL_COLLECTION_SCHEMA_REVISION = 1;
+const DIMENSIONLESS_UNIT = "1";
+const nativeFieldDefaults = {
+  maxTextCharacters: 120,
+  decimalPrecision: 18,
+  decimalScale: 3,
+} as const;
 
 export type FieldDraft = {
   key: string;
@@ -95,19 +105,24 @@ export const newField = (key: string): FieldDraft => ({
   label: "",
   type: "TEXT",
   nullable: false,
-  unit: "1",
+  unit: DIMENSIONLESS_UNIT,
   indexed: false,
   businessKey: false,
 });
-export function collectionDocument(draft: CollectionDraft, reserved: Review): Document {
+export function collectionDocument(
+  draft: CollectionDraft,
+  reserved: Pick<Review, "resourceId" | "fieldIdsByKey">,
+): Document {
   const fields = draft.fields.map((field) => ({
     id: reserved.fieldIdsByKey![field.key],
     label: field.label,
     type: field.type,
     nullable: field.businessKey ? false : field.nullable,
-    ...(field.type === "TEXT" ? { maxLength: 120 } : {}),
+    ...(field.type === "TEXT" ? { maxLength: nativeFieldDefaults.maxTextCharacters } : {}),
     ...(field.type === "ENUM" ? { values: enumChoices(field.choices) } : {}),
-    ...(field.type === "DECIMAL" ? { precision: 18, scale: 3 } : {}),
+    ...(field.type === "DECIMAL"
+      ? { precision: nativeFieldDefaults.decimalPrecision, scale: nativeFieldDefaults.decimalScale }
+      : {}),
     ...(["INT64", "DECIMAL"].includes(field.type) ? { unit: field.unit } : {}),
     ...(field.type === "REF" && field.reference
       ? {
@@ -119,11 +134,11 @@ export function collectionDocument(draft: CollectionDraft, reserved: Review): Do
       : {}),
   }));
   return {
-    language: "VCL/1",
+    language: NATIVE_LANGUAGE_VERSION,
     kind: "COLLECTION",
     spec: {
       id: reserved.resourceId,
-      revision: 1,
+      revision: INITIAL_COLLECTION_SCHEMA_REVISION,
       label: draft.label,
       fields,
       keyFieldIds: draft.fields
@@ -152,17 +167,20 @@ export function literal(field: Field, cell: CellDraft): Literal {
   return {
     type: field.type,
     value: field.type === "BOOLEAN" ? cell.value === "true" : cell.value,
-    ...(["INT64", "DECIMAL"].includes(field.type) ? { unit: field.unit ?? "1" } : {}),
+    ...(["INT64", "DECIMAL"].includes(field.type)
+      ? { unit: field.unit ?? DIMENSIONLESS_UNIT }
+      : {}),
   };
 }
 export function mutationDocument(
   dataset: Dataset,
   reserved: Review,
   key: string,
-  operation: string,
+  operation: RowMutationOperation,
   cells: Record<string, CellDraft>,
   row?: Row,
 ): Document {
+  operation = parseRowMutationOperation(operation);
   const keys = dataset.definition.keyFieldIds;
   const keyPairs = keys.map((id) => ({
     fieldId: id,
@@ -179,13 +197,13 @@ export function mutationDocument(
       literal: { type: "REF", value: row.recordId },
     });
   const values =
-    operation === "DELETE"
+    operation === RowMutationOperation.DELETE
       ? []
       : dataset.definition.fields
           .filter((field) => !keys.includes(field.id) && cells[field.id]?.mode !== "UNCHANGED")
           .map((field) => ({ fieldId: field.id, literal: literal(field, cells[field.id]) }));
   return {
-    language: "VCL/1",
+    language: NATIVE_LANGUAGE_VERSION,
     kind: "MUTATION",
     spec: {
       target: target(dataset),
@@ -205,8 +223,8 @@ export function mutationDocument(
   };
 }
 export function displayLiteral(value?: Literal): string {
-  if (!value) return "Unavailable";
-  if (value.type === "NULL") return "Empty";
+  if (!value) return t("nativeValues.unavailable");
+  if (value.type === "NULL") return t("nativeValues.empty");
   if (typeof value.value === "object") return JSON.stringify(value.value);
-  return `${String(value.value)}${value.type === "DURATION" ? " µs" : value.unit && value.unit !== "1" ? ` ${value.unit}` : ""}`;
+  return `${String(value.value)}${value.type === "DURATION" ? " µs" : value.unit && value.unit !== DIMENSIONLESS_UNIT ? ` ${value.unit}` : ""}`;
 }

@@ -1,8 +1,8 @@
 package com.voltcanary.common.web;
 
+import com.voltcanary.common.business.outbox.EventOutboxStatus;
 import java.lang.management.ManagementFactory;
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -13,10 +13,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Fenced outbox claiming, publication and retry mechanics shared by owner-specific publishers. */
 public final class JdbcOutboxPublisher {
 
-    private static final int BATCH_SIZE = 100;
-    private static final int MAX_ATTEMPTS = 5;
-    private static final Duration LEASE_TTL = Duration.ofMinutes(2);
-    private static final Duration RETRY_DELAY = Duration.ofSeconds(10);
+    private static final String SQL_TEMPLATE_TABLE = "device_event_outbox";
+    private static final java.util.regex.Pattern TABLE_NAME = java.util.regex.Pattern.compile(
+        "[a-z][a-z0-9_]{0," + (EventOutboxPolicy.MAX_TABLE_NAME_CHARACTERS - 1) + "}"
+    );
 
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
@@ -28,7 +28,7 @@ public final class JdbcOutboxPublisher {
 
     private final Sender sender;
     private final String table;
-    private final java.util.function.BiConsumer<String, String> metric;
+    private final java.util.function.BiConsumer<String, OutboxPublishOutcome> metric;
     private final java.util.function.BiConsumer<OutboxMessage, Exception> failureLog;
 
     private final String publisherId =
@@ -39,10 +39,10 @@ public final class JdbcOutboxPublisher {
         TransactionTemplate transactionTemplate,
         String table,
         Sender sender,
-        java.util.function.BiConsumer<String, String> metric,
+        java.util.function.BiConsumer<String, OutboxPublishOutcome> metric,
         java.util.function.BiConsumer<OutboxMessage, Exception> failureLog
     ) {
-        if (!table.matches("[a-z][a-z0-9_]{0,62}")) throw new IllegalArgumentException(
+        if (!TABLE_NAME.matcher(table).matches()) throw new IllegalArgumentException(
             "Invalid outbox table"
         );
         this.jdbcTemplate = jdbcTemplate;
@@ -73,7 +73,7 @@ public final class JdbcOutboxPublisher {
     private List<OutboxMessage> claimPending() {
         return transactionTemplate.execute(status -> {
             Instant now = Instant.now();
-            Instant staleBefore = now.minus(LEASE_TTL);
+            Instant staleBefore = now.minus(EventOutboxPolicy.LEASE_TTL);
             List<UUID> ids = claimIds(now, staleBefore);
             if (ids.isEmpty()) {
                 return List.of();
@@ -89,21 +89,23 @@ public final class JdbcOutboxPublisher {
             select id
             from device_event_outbox
             where (
-                status = 'PENDING'
+                status = ?
                 and (next_attempt_at is null or next_attempt_at <= ?)
             ) or (
-                status = 'PROCESSING'
+                status = ?
                 and locked_at < ?
             )
             order by created_at asc
             limit ?
-            """.replace("device_event_outbox", table) + " for update skip locked";
+            """.replace(SQL_TEMPLATE_TABLE, table) + " for update skip locked";
         return jdbcTemplate.query(
             sql,
             (rs, rowNum) -> rs.getObject("id", UUID.class),
+            EventOutboxStatus.PENDING.name(),
             Timestamp.from(now),
+            EventOutboxStatus.PROCESSING.name(),
             Timestamp.from(staleBefore),
-            BATCH_SIZE
+            EventOutboxPolicy.CLAIM_BATCH_SIZE
         );
     }
 
@@ -111,16 +113,16 @@ public final class JdbcOutboxPublisher {
         jdbcTemplate.update(
             """
             update device_event_outbox
-            set status = 'PROCESSING',
+            set status = ?,
                 locked_at = ?,
                 locked_by = ?,
                 attempts = attempts + 1,
                 last_error = null
             where id in (%s)
             """
-                .replace("device_event_outbox", table)
+                .replace(SQL_TEMPLATE_TABLE, table)
                 .formatted(placeholders(ids.size())),
-            parameters(ids, Timestamp.from(now), publisherId)
+            parameters(ids, EventOutboxStatus.PROCESSING.name(), Timestamp.from(now), publisherId)
         );
     }
 
@@ -132,7 +134,7 @@ public final class JdbcOutboxPublisher {
             where id in (%s)
             order by created_at asc
             """
-                .replace("device_event_outbox", table)
+                .replace(SQL_TEMPLATE_TABLE, table)
                 .formatted(placeholders(ids.size())),
             (rs, rowNum) ->
                 new OutboxMessage(
@@ -153,13 +155,14 @@ public final class JdbcOutboxPublisher {
                     jdbcTemplate.update(
                         """
                         update device_event_outbox set locked_at = ?
-                        where id = ? and status = 'PROCESSING' and locked_by = ? and attempts = ?
-                        """.replace("device_event_outbox", table),
+                        where id = ? and status = ? and locked_by = ? and attempts = ?
+                        """.replace(SQL_TEMPLATE_TABLE, table),
                         Timestamp.from(Instant.now()),
                         event.id(),
+                        EventOutboxStatus.PROCESSING.name(),
                         publisherId,
                         event.attempts()
-                    ) == 1
+                    ) == EventOutboxPolicy.CLAIMED_ROW_COUNT
             )
         );
     }
@@ -169,26 +172,31 @@ public final class JdbcOutboxPublisher {
             jdbcTemplate.update(
                 """
                 update device_event_outbox
-                set status = 'PUBLISHED', published_at = ?, locked_at = null, locked_by = null, last_error = null
-                where id = ? and status = 'PROCESSING' and locked_by = ? and attempts = ?
-                """.replace("device_event_outbox", table),
+                set status = ?, published_at = ?, locked_at = null, locked_by = null, last_error = null
+                where id = ? and status = ? and locked_by = ? and attempts = ?
+                """.replace(SQL_TEMPLATE_TABLE, table),
+                EventOutboxStatus.PUBLISHED.name(),
                 Timestamp.from(Instant.now()),
                 event.id(),
+                EventOutboxStatus.PROCESSING.name(),
                 publisherId,
                 event.attempts()
             )
         );
-        if (Integer.valueOf(1).equals(updated)) {
-            metric.accept(event.topic(), "published");
+        if (Integer.valueOf(EventOutboxPolicy.CLAIMED_ROW_COUNT).equals(updated)) {
+            metric.accept(event.topic(), OutboxPublishOutcome.PUBLISHED);
         }
     }
 
     private void markFailed(OutboxMessage event, Exception exception) {
-        String nextStatus = event.attempts() >= MAX_ATTEMPTS ? "FAILED" : "PENDING";
+        EventOutboxStatus nextStatus =
+            event.attempts() >= EventOutboxPolicy.MAX_ATTEMPTS
+                ? EventOutboxStatus.FAILED
+                : EventOutboxStatus.PENDING;
         Instant nextAttemptAt =
-            event.attempts() >= MAX_ATTEMPTS
+            event.attempts() >= EventOutboxPolicy.MAX_ATTEMPTS
                 ? null
-                : Instant.now().plus(RETRY_DELAY.multipliedBy(event.attempts()));
+                : Instant.now().plus(EventOutboxPolicy.RETRY_DELAY.multipliedBy(event.attempts()));
         Integer updated = transactionTemplate.execute(status ->
             jdbcTemplate.update(
                 """
@@ -198,17 +206,21 @@ public final class JdbcOutboxPublisher {
                     locked_at = null,
                     locked_by = null,
                     last_error = ?
-                where id = ? and status = 'PROCESSING' and locked_by = ? and attempts = ?
-                """.replace("device_event_outbox", table),
-                nextStatus,
+                where id = ? and status = ? and locked_by = ? and attempts = ?
+                """.replace(SQL_TEMPLATE_TABLE, table),
+                nextStatus.name(),
                 nextAttemptAt == null ? null : Timestamp.from(nextAttemptAt),
                 message(exception),
                 event.id(),
+                EventOutboxStatus.PROCESSING.name(),
                 publisherId,
                 event.attempts()
             )
         );
-        if (Integer.valueOf(1).equals(updated)) metric.accept(event.topic(), "failed");
+        if (Integer.valueOf(EventOutboxPolicy.CLAIMED_ROW_COUNT).equals(updated)) metric.accept(
+            event.topic(),
+            OutboxPublishOutcome.FAILED
+        );
     }
 
     private String placeholders(int size) {
@@ -229,7 +241,9 @@ public final class JdbcOutboxPublisher {
         if (message == null || message.isBlank()) {
             return exception.getClass().getSimpleName();
         }
-        return message.length() > 1000 ? message.substring(0, 1000) : message;
+        return message.length() > EventOutboxPolicy.MAX_ERROR_CHARACTERS
+            ? message.substring(0, EventOutboxPolicy.MAX_ERROR_CHARACTERS)
+            : message;
     }
 
     public record OutboxMessage(

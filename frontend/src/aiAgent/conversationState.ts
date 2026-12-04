@@ -1,3 +1,10 @@
+import type {
+  ConversationRequestStatus,
+  ConversationMessageKind,
+  ConversationMessageRole,
+} from "./conversationProtocol";
+import type { ConversationResourceStatus } from "./aiAgentApi";
+import { ReviewedPlanStatus } from "./aiAgentApi";
 import { t } from "../i18n";
 import { getAgentPlan, type AgentPlan, type DashboardTaskSummary } from "./aiAgentApi";
 import {
@@ -8,15 +15,20 @@ import {
 import { lastDashboardTask } from "./assistantTaskRecovery";
 import { readConversationDraft } from "./conversationDrafts";
 
+const FIRST_REVIEW_INDEX = 0;
+const EMPTY_REVIEW_COUNT = 0;
+const REVIEW_INDEX_STEP = 1;
+const INITIAL_CONVERSATION_REVISION = 0;
+
 export interface ConversationTurn {
   id: string;
-  role: "user" | "assistant";
+  role: ConversationMessageRole;
   text: string;
   planId?: string;
   turnId?: string;
   automatic?: boolean;
   redacted?: boolean;
-  kind?: string;
+  kind?: ConversationMessageKind;
   outcome?: string;
 }
 export interface Conversation {
@@ -29,8 +41,8 @@ export interface Conversation {
   revision: number;
   saved: boolean;
   allowAutoReply?: boolean;
-  pendingStatus?: string | null;
-  resourceStatus?: string;
+  pendingStatus?: ConversationRequestStatus | null;
+  resourceStatus?: ConversationResourceStatus;
   task?: DashboardTaskSummary;
   retainedPreview?: AgentPlan;
   autoAnsweredFields?: string[];
@@ -51,11 +63,13 @@ export function reviewSelection(plan: AgentPlan, previous?: Conversation) {
   const inherited =
     plan.previousReviewIds ??
     (previous?.reviewIds ?? []).slice(
-      0,
-      (previous?.reviewIndex ?? (previous?.reviewIds?.length ?? 0) - 1) + 1,
+      FIRST_REVIEW_INDEX,
+      (previous?.reviewIndex ??
+        (previous?.reviewIds?.length ?? EMPTY_REVIEW_COUNT) - REVIEW_INDEX_STEP) +
+        REVIEW_INDEX_STEP,
     );
   const reviewIds = [...new Set([...inherited, ...(dashboardReview(plan) ? [plan.planId] : [])])];
-  return { reviewIds, reviewIndex: reviewIds.length - 1 };
+  return { reviewIds, reviewIndex: reviewIds.length - REVIEW_INDEX_STEP };
 }
 export const fresh = (): Conversation => ({
   id: crypto.randomUUID(),
@@ -64,7 +78,7 @@ export const fresh = (): Conversation => ({
   plan: null,
   draft: readConversationDraft("new"),
   context: {},
-  revision: 0,
+  revision: INITIAL_CONVERSATION_REVISION,
   saved: false,
   allowAutoReply: false,
 });
@@ -86,7 +100,7 @@ export async function hydrate(
     pointer?.selectedReviewId &&
     pointer.taskId === plan.task.taskId &&
     pointer.branchId === plan.task.branchId &&
-    plan.executionStatus === "READY"
+    plan.executionStatus === ReviewedPlanStatus.READY
   ) {
     try {
       const selected = await getAgentPlan(pointer.selectedReviewId);
@@ -94,10 +108,10 @@ export async function hydrate(
         dashboardReview(selected) &&
         selected.task?.taskId === pointer.taskId &&
         selected.task.branchId === pointer.branchId &&
-        selected.executionStatus === "READY"
+        selected.executionStatus === ReviewedPlanStatus.READY
       ) {
         plan = selected;
-        reviews.reviewIndex = reviews.reviewIds?.indexOf(selected.planId) ?? 0;
+        reviews.reviewIndex = reviews.reviewIds?.indexOf(selected.planId) ?? FIRST_REVIEW_INDEX;
       }
     } catch {
       /* The latest server review remains available if an old snapshot expired. */

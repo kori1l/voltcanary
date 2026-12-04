@@ -1,5 +1,6 @@
 package com.voltcanary.identity.workspace;
 
+import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Member;
 import com.voltcanary.identity.workspace.WorkspaceMembership.MemberRequest;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Snapshot;
@@ -19,6 +20,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class WorkspaceAdministration {
 
+    private static final java.util.Set<WorkspaceRole> ASSIGNABLE_ROLES = java.util.Set.of(
+        WorkspaceRole.MEMBER,
+        WorkspaceRole.MANAGER
+    );
+
     private final WorkspaceRepository repository;
 
     public List<Workspace> list(UUID actor) {
@@ -34,10 +40,13 @@ public class WorkspaceAdministration {
     public Workspace create(UUID actor, String name) {
         require(repository.activeUser(actor), HttpStatus.FORBIDDEN);
         validName(name);
-        require(repository.list(actor).size() < 20, HttpStatus.UNPROCESSABLE_CONTENT);
+        require(
+            repository.list(actor).size() < WorkspaceLimits.MAX_WORKSPACES_PER_USER,
+            HttpStatus.UNPROCESSABLE_CONTENT
+        );
         UUID id = UUID.randomUUID();
         repository.create(id, name, actor);
-        repository.changed(id, actor, "CREATED", actor);
+        repository.changed(id, actor, WorkspaceAuditAction.CREATED, actor);
         return repository.get(id, false);
     }
 
@@ -68,12 +77,13 @@ public class WorkspaceAdministration {
             request != null &&
                 request.reviewed() &&
                 request.userId() != null &&
-                List.of("MEMBER", "MANAGER").contains(request.role()),
+                request.role() != null &&
+                ASSIGNABLE_ROLES.contains(request.role()),
             HttpStatus.UNPROCESSABLE_CONTENT
         );
         require(repository.activeUser(request.userId()), HttpStatus.UNPROCESSABLE_CONTENT);
         require(
-            repository.members(workspace).size() < 200 ||
+            repository.members(workspace).size() < WorkspaceLimits.MAX_WORKSPACE_MEMBERS ||
                 repository.member(workspace, request.userId()).isPresent(),
             HttpStatus.UNPROCESSABLE_CONTENT
         );
@@ -82,11 +92,21 @@ public class WorkspaceAdministration {
             HttpStatus.CONFLICT
         );
         require(
-            "OWNER".equals(admin.role()) || "MEMBER".equals(request.role()),
+            admin.role() == WorkspaceRole.OWNER || request.role() == WorkspaceRole.MEMBER,
             HttpStatus.FORBIDDEN
         );
-        repository.saveMember(workspace, request.userId(), request.role(), "ACTIVE");
-        repository.changed(workspace, actor, "MEMBER_REVIEWED", request.userId());
+        repository.saveMember(
+            workspace,
+            request.userId(),
+            request.role(),
+            WorkspaceMemberStatus.ACTIVE
+        );
+        repository.changed(
+            workspace,
+            actor,
+            WorkspaceAuditAction.MEMBER_REVIEWED,
+            request.userId()
+        );
     }
 
     @Transactional
@@ -97,11 +117,11 @@ public class WorkspaceAdministration {
             .member(workspace, user)
             .orElseThrow(() -> denied(HttpStatus.NOT_FOUND));
         require(
-            "OWNER".equals(admin.role()) || "MEMBER".equals(target.role()),
+            admin.role() == WorkspaceRole.OWNER || target.role() == WorkspaceRole.MEMBER,
             HttpStatus.FORBIDDEN
         );
-        repository.saveMember(workspace, user, target.role(), "REMOVED");
-        repository.changed(workspace, actor, "MEMBER_REMOVED", user);
+        repository.saveMember(workspace, user, target.role(), WorkspaceMemberStatus.REMOVED);
+        repository.changed(workspace, actor, WorkspaceAuditAction.MEMBER_REMOVED, user);
     }
 
     public List<Team> teams(UUID actor, UUID workspace) {
@@ -116,29 +136,32 @@ public class WorkspaceAdministration {
             request != null &&
                 request.reviewed() &&
                 request.userIds() != null &&
-                request.userIds().size() <= 200 &&
+                request.userIds().size() <= WorkspaceLimits.MAX_TEAM_MEMBERS &&
                 request.userIds().stream().distinct().count() == request.userIds().size(),
             HttpStatus.UNPROCESSABLE_CONTENT
         );
         validName(request.name());
-        require(repository.teams(workspace).size() < 100, HttpStatus.UNPROCESSABLE_CONTENT);
+        require(
+            repository.teams(workspace).size() < WorkspaceLimits.MAX_TEAMS,
+            HttpStatus.UNPROCESSABLE_CONTENT
+        );
         request.userIds().forEach(user -> snapshot(user, workspace));
         UUID id = repository.addTeam(workspace, request.name(), request.userIds());
-        repository.changed(workspace, actor, "TEAM_CREATED", id);
+        repository.changed(workspace, actor, WorkspaceAuditAction.TEAM_CREATED, id);
         return id;
     }
 
     @Transactional
     public void transfer(UUID actor, UUID workspace, UUID user, boolean reviewed) {
         Snapshot admin = manager(actor, workspace, true);
-        require(reviewed && "OWNER".equals(admin.role()), HttpStatus.FORBIDDEN);
+        require(reviewed && admin.role() == WorkspaceRole.OWNER, HttpStatus.FORBIDDEN);
         snapshot(user, workspace);
         UUID old = repository.get(workspace, false).ownerUserId();
         require(!old.equals(user), HttpStatus.CONFLICT);
-        repository.saveMember(workspace, old, "MEMBER", "REMOVED");
-        repository.saveMember(workspace, user, "OWNER", "ACTIVE");
+        repository.saveMember(workspace, old, WorkspaceRole.MEMBER, WorkspaceMemberStatus.REMOVED);
+        repository.saveMember(workspace, user, WorkspaceRole.OWNER, WorkspaceMemberStatus.ACTIVE);
         repository.transfer(workspace, user);
-        repository.changed(workspace, actor, "OWNER_TRANSFERRED", user);
+        repository.changed(workspace, actor, WorkspaceAuditAction.OWNER_TRANSFERRED, user);
     }
 
     public List<Map<String, Object>> audit(UUID actor, UUID workspace) {
@@ -149,13 +172,13 @@ public class WorkspaceAdministration {
     private Snapshot manager(UUID actor, UUID workspace, boolean lock) {
         if (lock) require(repository.get(workspace, true) != null, HttpStatus.NOT_FOUND);
         Snapshot snapshot = snapshot(actor, workspace);
-        require(List.of("OWNER", "MANAGER").contains(snapshot.role()), HttpStatus.FORBIDDEN);
+        require(snapshot.role().canManage(), HttpStatus.FORBIDDEN);
         return snapshot;
     }
 
     private void validName(String name) {
         require(
-            name != null && !name.isBlank() && name.length() <= 80,
+            name != null && !name.isBlank() && name.length() <= WorkspaceLimits.MAX_NAME_LENGTH,
             HttpStatus.UNPROCESSABLE_CONTENT
         );
     }

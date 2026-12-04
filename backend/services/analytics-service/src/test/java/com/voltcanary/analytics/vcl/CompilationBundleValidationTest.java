@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
 import java.util.ArrayList;
 import java.util.List;
@@ -501,7 +502,7 @@ class CompilationBundleValidationTest {
                         pins.snapshotSetDigest(),
                         pins.resourceRevisions(),
                         pins.spatialKernelVersion(),
-                        Map.of("read_stream", "fixture-v1")
+                        Map.of(VclGraphMethod.READ_STREAM, "fixture-v1")
                     )
                 )
             )

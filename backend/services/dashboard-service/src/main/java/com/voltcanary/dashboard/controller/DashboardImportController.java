@@ -2,6 +2,7 @@ package com.voltcanary.dashboard.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.dashboard.application.DashboardCatalog;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
@@ -38,7 +39,7 @@ public class DashboardImportController {
                 "Invalid template widget"
             );
             ObjectNode widget = (ObjectNode) node;
-            widget.putObject("binding").put("mode", "UNBOUND");
+            widget.putObject("binding").put("mode", DashboardScopeMode.UNBOUND.name());
             widget.putObject("query");
             widget.putObject("payload");
             widget.putObject("navigation");

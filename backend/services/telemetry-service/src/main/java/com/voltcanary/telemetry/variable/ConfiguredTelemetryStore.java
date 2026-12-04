@@ -2,6 +2,9 @@ package com.voltcanary.telemetry.variable;
 
 import com.voltcanary.common.web.JdbcDeviceFence;
 import com.voltcanary.telemetry.config.VariableProcessingProperties;
+import com.voltcanary.telemetry.variable.domain.PendingVariableEventStatus;
+import com.voltcanary.telemetry.variable.domain.VariableParkingReason;
+import com.voltcanary.telemetry.variable.domain.VariablePendingPolicy;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
@@ -43,16 +46,18 @@ public class ConfiguredTelemetryStore {
 
     public void processed(UUID event) {
         jdbc.update(
-            "update variable_pending_events set status='PROCESSED',updated_at=? where event_id=?",
+            "update variable_pending_events set status=?,updated_at=? where event_id=?",
+            PendingVariableEventStatus.PROCESSED.name(),
             Timestamp.from(Instant.now()),
             event
         );
     }
 
-    public void park(UUID event, String payload, String reason) {
+    public void park(UUID event, String payload, VariableParkingReason reason) {
         jdbc.queryForObject(
-            "select id from variable_pending_capacity_guard where id=1 for update",
-            Integer.class
+            "select id from variable_pending_capacity_guard where id=? for update",
+            Integer.class,
+            VariablePendingPolicy.CAPACITY_GUARD_ID
         );
         if (
             jdbc.queryForObject(
@@ -65,8 +70,9 @@ public class ConfiguredTelemetryStore {
         }
         if (
             jdbc.queryForObject(
-                "select count(*) from variable_pending_events where status='PENDING'",
-                Integer.class
+                "select count(*) from variable_pending_events where status=?",
+                Integer.class,
+                PendingVariableEventStatus.PENDING.name()
             ) >= properties.getPendingEventCapacity()
         ) {
             throw new IllegalStateException(
@@ -77,11 +83,13 @@ public class ConfiguredTelemetryStore {
         jdbc.update(
             """
             insert into variable_pending_events(event_id,payload_json,attempts,status,diagnostic,created_at,updated_at)
-            values(?,?,0,'PENDING',?,?,?)
+            values(?,?,?,?,?,?,?)
             """,
             event,
             payload,
-            reason,
+            VariablePendingPolicy.INITIAL_ATTEMPTS,
+            PendingVariableEventStatus.PENDING.name(),
+            reason.name(),
             now,
             now
         );

@@ -1,9 +1,11 @@
 package com.voltcanary.dashboard.application;
 
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardRecords.Draft;
+import com.voltcanary.dashboard.domain.DashboardStatus;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import java.time.Instant;
 import java.util.UUID;
@@ -37,11 +39,11 @@ public class DashboardLifecycle {
     @Transactional
     public Dashboard transition(DashboardActor actor, UUID id, String ifMatch, boolean archive) {
         storage.lockActor(actor);
-        Dashboard current = access.capability(actor, id, "ARCHIVE");
+        Dashboard current = access.capability(actor, id, DashboardCapability.ARCHIVE);
         Draft draft = storage.draft(id, actor.userId());
         access.match(ifMatch, draft.etag());
-        String nextStatus = archive ? "ARCHIVED" : "ACTIVE";
-        if (nextStatus.equals(current.status())) {
+        DashboardStatus nextStatus = archive ? DashboardStatus.ARCHIVED : DashboardStatus.ACTIVE;
+        if (nextStatus == current.status()) {
             return current;
         }
         if (!archive) {

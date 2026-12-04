@@ -28,6 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class NativeSharedRowsController {
 
+    private static final int DEFAULT_SHARED_ROW_PAGE_SIZE = 25;
+
     private static final String TABLE = "/accounts/{account}/datasets/{dataset}";
     private final AuthenticatedUserResolver users;
     private final NativeSharedRows shared;
@@ -39,7 +41,7 @@ public class NativeSharedRowsController {
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID workspace,
         @RequestParam(required = false) UUID afterGrant,
-        @RequestParam(defaultValue = "25") int limit
+        @RequestParam(defaultValue = "" + DEFAULT_SHARED_ROW_PAGE_SIZE) int limit
     ) {
         return shared.discover(workspace, users.resolve(headers).id(), afterGrant, limit);
     }

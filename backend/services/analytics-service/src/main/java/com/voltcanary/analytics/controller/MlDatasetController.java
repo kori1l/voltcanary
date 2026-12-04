@@ -1,6 +1,8 @@
 package com.voltcanary.analytics.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.analytics.domain.MlLifecycleAction;
+import com.voltcanary.analytics.domain.MlLifecycleFilter;
 import com.voltcanary.analytics.dto.MlCsvSchemaMapping;
 import com.voltcanary.analytics.dto.MlDatasetDetailDto;
 import com.voltcanary.analytics.dto.MlDatasetSummaryDto;
@@ -20,6 +22,7 @@ import com.voltcanary.analytics.service.MlDatasetService;
 import com.voltcanary.analytics.service.MlExternalDatasetImportService;
 import com.voltcanary.analytics.service.MlFeaturePipelineService;
 import com.voltcanary.analytics.service.MlHorizonLabelGenerationService;
+import com.voltcanary.common.security.UserRole;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.List;
@@ -44,6 +47,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class MlDatasetController {
 
+    private static final int FIRST_PAGE_INDEX = 0;
+
+    private static final int DEFAULT_DATASET_PAGE_SIZE = 100;
+
     private final MlDatasetService service;
     private final MlExternalDatasetImportService importService;
     private final MlFeaturePipelineService featurePipelineService;
@@ -56,9 +63,12 @@ public class MlDatasetController {
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestParam(value = "statusFilter", defaultValue = "default") String statusFilter,
-        @RequestParam(value = "page", defaultValue = "0") int page,
-        @RequestParam(value = "size", defaultValue = "100") int size
+        @RequestParam(
+            value = "statusFilter",
+            defaultValue = MlLifecycleFilter.DEFAULT_QUERY_VALUE
+        ) String statusFilter,
+        @RequestParam(value = "page", defaultValue = "" + FIRST_PAGE_INDEX) int page,
+        @RequestParam(value = "size", defaultValue = "" + DEFAULT_DATASET_PAGE_SIZE) int size
     ) {
         UUID resolvedAccountId =
             accountId != null ? accountId : accessService.accountIdForUser(userId, correlationId);
@@ -82,7 +92,7 @@ public class MlDatasetController {
         @PathVariable("datasetVersionId") UUID datasetVersionId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) MlLifecycleActionRequest request
     ) {
@@ -98,7 +108,10 @@ public class MlDatasetController {
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestParam(value = "action", defaultValue = "delete") String action
+        @RequestParam(
+            value = "action",
+            defaultValue = MlLifecycleAction.DEFAULT_QUERY_VALUE
+        ) MlLifecycleAction action
     ) {
         UUID resolvedAccountId =
             accountId != null ? accountId : accessService.accountIdForUser(userId, correlationId);
@@ -110,7 +123,7 @@ public class MlDatasetController {
         @PathVariable("datasetVersionId") UUID datasetVersionId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) MlLifecycleActionRequest request
     ) {
@@ -124,7 +137,7 @@ public class MlDatasetController {
     public MlInternalDatasetResponse createInternalTelemetryDataset(
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @Valid @RequestBody MlInternalDatasetRequest request
     ) {
@@ -141,7 +154,7 @@ public class MlDatasetController {
     public MlDatasetWorkbenchPreviewResponse previewInternalTelemetryDataset(
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @Valid @RequestBody MlDatasetWorkbenchPreviewRequest request
     ) {
@@ -157,7 +170,7 @@ public class MlDatasetController {
     public MlExternalImportResponse importExternalCsv(
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestParam("file") MultipartFile file,
         @RequestParam("mappingJson") String mappingJson,
@@ -181,7 +194,7 @@ public class MlDatasetController {
     public MlExternalImportResponse importExternalJsonl(
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestParam("file") MultipartFile file,
         @RequestParam("mappingJson") String mappingJson,
@@ -205,7 +218,7 @@ public class MlDatasetController {
     public MlFeatureSnapshotResponse generateFeatureSnapshot(
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @Valid @RequestBody MlFeatureSnapshotRequest request
     ) {
@@ -233,7 +246,7 @@ public class MlDatasetController {
         @PathVariable("featureSnapshotId") UUID featureSnapshotId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) MlLifecycleActionRequest request
     ) {
@@ -254,7 +267,10 @@ public class MlDatasetController {
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestParam(value = "action", defaultValue = "delete") String action
+        @RequestParam(
+            value = "action",
+            defaultValue = MlLifecycleAction.DEFAULT_QUERY_VALUE
+        ) MlLifecycleAction action
     ) {
         UUID resolvedAccountId =
             accountId != null ? accountId : accessService.accountIdForUser(userId, correlationId);
@@ -266,7 +282,7 @@ public class MlDatasetController {
         @PathVariable("featureSnapshotId") UUID featureSnapshotId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) MlLifecycleActionRequest request
     ) {
@@ -285,7 +301,7 @@ public class MlDatasetController {
     public ResponseEntity<MlHorizonLabelGenerationResponse> generateHorizonLabels(
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @Valid @RequestBody MlHorizonLabelGenerationRequest request
     ) {
@@ -309,13 +325,8 @@ public class MlDatasetController {
         return horizonLabelGenerationService.status(resolvedAccountId, jobId);
     }
 
-    private void requireWrite(String role) {
-        if (!("ADMIN".equals(role) || "OWNER".equals(role) || "USER".equals(role))) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "ML dataset write access denied"
-            );
-        }
+    private void requireWrite(UserRole role) {
+        MlWriteAccess.require(role, "ML dataset write access denied");
     }
 
     private UUID parseUserId(String userId) {

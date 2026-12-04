@@ -1,3 +1,4 @@
+import { positionFreshnessLabel } from "./positionFreshnessPresentation";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useState, useId } from "react";
@@ -29,7 +30,7 @@ export function DashboardFleetMap({
   const names = new Map(devices.map((device) => [device.id, device.name]));
   const items = positions.map((latest) => ({
     deviceId: latest.deviceId,
-    name: names.get(latest.deviceId) ?? "Vehicle",
+    name: names.get(latest.deviceId) ?? t("vehicles.vehicle"),
     latest,
   }));
   const showSpeed =
@@ -95,11 +96,7 @@ export function DashboardFleetMap({
                     <td>
                       <span className={`fleet-table-status ${item.latest.freshness.toLowerCase()}`}>
                         <span aria-hidden="true" />
-                        {item.latest.freshness === "FRESH"
-                          ? t("vehicles.fresh")
-                          : item.latest.freshness === "STALE"
-                            ? t("features.stale")
-                            : t("devices.noData")}
+                        {positionFreshnessLabel(item.latest.freshness)}
                       </span>
                     </td>
                     {showSpeed ? (

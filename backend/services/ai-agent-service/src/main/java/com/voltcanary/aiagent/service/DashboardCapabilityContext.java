@@ -1,7 +1,9 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
+import com.voltcanary.common.business.dashboard.DashboardDataFamily;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,6 +18,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** Bounded translation of dashboard-owned choices into task-local references. */
 final class DashboardCapabilityContext {
+
+    private static final int MAX_CONTEXT_CHOICES = 60;
+    private static final int FIRST_REFERENCE_ORDINAL = 1;
+    private static final int REFERENCE_NAMESPACE_RADIX = 36;
+    private static final int MAX_FIELD_HINT_CHARACTERS = 12;
+    private static final int SINGLE_SOURCE_DEVICE = 1;
+    private static final int UNIQUE_SOURCE_MATCH = 1;
 
     private final RestClient dashboards;
 
@@ -41,13 +50,18 @@ final class DashboardCapabilityContext {
                 .retrieve()
                 .body(new ParameterizedTypeReference<Map<String, Object>>() {});
         } catch (RestClientResponseException failure) {
-            if (failure.getStatusCode().value() == 404 || failure.getStatusCode().value() == 403) {
+            if (
+                failure.getStatusCode().isSameCodeAs(HttpStatus.NOT_FOUND) ||
+                failure.getStatusCode().isSameCodeAs(HttpStatus.FORBIDDEN)
+            ) {
                 throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
                     "Selected dashboard data is unavailable"
                 );
             }
-            if (failure.getStatusCode().value() == 422) throw new ResponseStatusException(
+            if (
+                failure.getStatusCode().isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)
+            ) throw new ResponseStatusException(
                 HttpStatus.UNPROCESSABLE_CONTENT,
                 "Narrow the dashboard data selection"
             );
@@ -65,10 +79,12 @@ final class DashboardCapabilityContext {
             result == null ||
             !(result.get("snapshotId") instanceof String snapshot) ||
             !(result.get("choices") instanceof List<?> choices) ||
-            choices.size() > 60
+            choices.size() > MAX_CONTEXT_CHOICES
         ) throw new ResponseStatusException(
             HttpStatus.UNPROCESSABLE_CONTENT,
-            "Narrow the dashboard data selection; capability catalogue unavailable or exceeds 60 choices"
+            "Narrow the dashboard data selection; capability catalogue unavailable or exceeds " +
+                MAX_CONTEXT_CHOICES +
+                " choices"
         );
         var selectedSources = sourceSelections(input, choices, deviceRefs, refs);
         var ambiguous = new java.util.HashSet<String>();
@@ -92,7 +108,10 @@ final class DashboardCapabilityContext {
                     !selectedSources.containsKey(String.valueOf(choice.get("deviceId")))
             );
         if (!unresolved && !selectedSources.isEmpty()) for (var ref : refs)
-            if (ref.kind().equals("source") && selectedSources.containsValue(ref.resourceId())) {
+            if (
+                ref.kind() == PlanningResourceKind.SOURCE &&
+                selectedSources.containsValue(ref.resourceId())
+            ) {
                 context.put("selectedDashboardSourceRef", ref.ref());
                 break;
             }
@@ -105,10 +124,15 @@ final class DashboardCapabilityContext {
             ) {
                 sourceLabels.computeIfAbsent(
                     sourceId,
-                    ignored -> AssistantMessages.SOURCE.text() + (sourceLabels.size() + 1)
+                    ignored ->
+                        AssistantMessages.SOURCE.text() +
+                        (sourceLabels.size() + FIRST_REFERENCE_ORDINAL)
                 );
             }
-        String namespace = Long.toUnsignedString(UUID.randomUUID().getLeastSignificantBits(), 36);
+        String namespace = Long.toUnsignedString(
+            UUID.randomUUID().getLeastSignificantBits(),
+            REFERENCE_NAMESPACE_RADIX
+        );
         for (Object item : choices) {
             if (
                 !(item instanceof Map<?, ?> choice) ||
@@ -121,6 +145,7 @@ final class DashboardCapabilityContext {
                     "Invalid dashboard data capability response"
                 );
             }
+            DashboardDataFamily family = readFamily(choice);
             String selectedSource = selectedSources.get(device);
             if (
                 selectedSource != null &&
@@ -128,7 +153,7 @@ final class DashboardCapabilityContext {
                 !selectedSource.equals(choice.get("sourceId"))
             ) continue;
             if (
-                selectedSource != null && "REGISTERED_NUMERIC_METRIC".equals(choice.get("family"))
+                selectedSource != null && family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC
             ) continue;
             var stable = new LinkedHashMap<String, Object>();
             choice.forEach((key, value) -> {
@@ -141,14 +166,24 @@ final class DashboardCapabilityContext {
                     "sourceChoiceLabel",
                     sourceLabels.computeIfAbsent(
                         sourceId,
-                        ignored -> AssistantMessages.SOURCE.text() + (sourceLabels.size() + 1)
+                        ignored ->
+                            AssistantMessages.SOURCE.text() +
+                            (sourceLabels.size() + FIRST_REFERENCE_ORDINAL)
                     )
                 );
             }
             boolean requiresSourceChoice = selectedSource == null && ambiguous.contains(id);
             stable.put("requiresSourceChoice", requiresSourceChoice);
-            String ref = "d" + (summaries.size() + 1) + "_" + fieldHint(choice) + "_" + namespace;
-            refs.add(new ResourceRef(ref, "dashboard-data", id, Map.copyOf(stable)));
+            String ref =
+                "d" +
+                (summaries.size() + FIRST_REFERENCE_ORDINAL) +
+                "_" +
+                fieldHint(choice, family) +
+                "_" +
+                namespace;
+            refs.add(
+                new ResourceRef(ref, PlanningResourceKind.DASHBOARD_DATA, id, Map.copyOf(stable))
+            );
             var summary = new LinkedHashMap<String, Object>();
             summary.put("dataRef", ref);
             summary.put("deviceRef", deviceRefs.get(device));
@@ -193,7 +228,9 @@ final class DashboardCapabilityContext {
                     .toList()
             );
             if (choice.get("sourceId") instanceof String source) refs.stream()
-                .filter(r -> r.kind().equals("source") && r.resourceId().equals(source))
+                .filter(
+                    r -> r.kind() == PlanningResourceKind.SOURCE && r.resourceId().equals(source)
+                )
                 .findFirst()
                 .ifPresent(r -> summary.put("sourceRef", r.ref()));
             summaries.add(Map.copyOf(summary));
@@ -219,7 +256,24 @@ final class DashboardCapabilityContext {
         }
     }
 
-    private String fieldHint(Map<?, ?> choice) {
+    static DashboardDataFamily readFamily(Map<?, ?> choice) {
+        if (choice.get("family") instanceof String value) {
+            try {
+                return DashboardDataFamily.valueOf(value);
+            } catch (IllegalArgumentException invalid) {
+                throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Invalid dashboard data family response"
+                );
+            }
+        }
+        throw new ResponseStatusException(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Dashboard data family response is missing"
+        );
+    }
+
+    private String fieldHint(Map<?, ?> choice, DashboardDataFamily family) {
         Object key = choice.get("key");
         String hint =
             key instanceof String text
@@ -228,9 +282,13 @@ final class DashboardCapabilityContext {
                   ? "position"
                   : "data";
         hint = hint.replaceAll("[^A-Za-z0-9_]", "_");
-        String kind = "REGISTERED_NUMERIC_METRIC".equals(choice.get("family")) ? "metric" : "field";
+        String kind = family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC ? "metric" : "field";
         return (
-            (hint.isEmpty() ? "data" : hint.substring(0, Math.min(12, hint.length()))) + "_" + kind
+            (hint.isEmpty()
+                ? "data"
+                : hint.substring(0, Math.min(MAX_FIELD_HINT_CHARACTERS, hint.length()))) +
+            "_" +
+            kind
         );
     }
 
@@ -257,7 +315,7 @@ final class DashboardCapabilityContext {
             }
         );
         if (preferences.isEmpty() && input.get("sourceId") instanceof String source) {
-            if (devices.size() != 1) throw new ResponseStatusException(
+            if (devices.size() != SINGLE_SOURCE_DEVICE) throw new ResponseStatusException(
                 HttpStatus.UNPROCESSABLE_CONTENT,
                 "Specify sourceSelections separately for each selected device"
             );
@@ -271,7 +329,7 @@ final class DashboardCapabilityContext {
                     .stream()
                     .anyMatch(
                         ref ->
-                            ref.kind().equals("source") &&
+                            ref.kind() == PlanningResourceKind.SOURCE &&
                             source.equals(ref.resourceId()) &&
                             device.equals(ref.summary().get("deviceId"))
                     )
@@ -292,7 +350,7 @@ final class DashboardCapabilityContext {
                 .map(item -> String.valueOf(((Map<?, ?>) item).get("sourceId")))
                 .distinct()
                 .toList();
-            if (matches.size() != 1) throw new ResponseStatusException(
+            if (matches.size() != UNIQUE_SOURCE_MATCH) throw new ResponseStatusException(
                 HttpStatus.NOT_FOUND,
                 "Selected dashboard source is unavailable or ambiguous"
             );

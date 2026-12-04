@@ -28,6 +28,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class TelemetryController {
 
+    private static final int MAX_ENVELOPE_BUCKETS = 250;
+
+    private static final int DEFAULT_EXPORT_PAGE_SIZE = 500;
+    private static final int DEFAULT_ENVELOPE_BUCKETS = 200;
+
     private final TelemetryQueryService telemetryQueryService;
     private final TelemetryAccessService telemetryAccessService;
     private final TelemetryValidationProperties validationProperties;
@@ -69,7 +74,11 @@ public class TelemetryController {
         @RequestParam("to") Instant to,
         @RequestParam(value = "cursor", required = false) Instant cursor,
         @RequestParam(value = "cursorSourceId", required = false) String cursorSourceId,
-        @RequestParam(value = "limit", required = false, defaultValue = "500") int limit,
+        @RequestParam(
+            value = "limit",
+            required = false,
+            defaultValue = "" + DEFAULT_EXPORT_PAGE_SIZE
+        ) int limit,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-User-Role", required = false) String role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
@@ -107,7 +116,7 @@ public class TelemetryController {
         @RequestParam("metric") String metric,
         @RequestParam("from") Instant from,
         @RequestParam("to") Instant to,
-        @RequestParam(value = "buckets", defaultValue = "200") int buckets,
+        @RequestParam(value = "buckets", defaultValue = "" + DEFAULT_ENVELOPE_BUCKETS) int buckets,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-User-Role", required = false) String role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
@@ -124,7 +133,7 @@ public class TelemetryController {
             internalServiceToken
         );
         requireAcceptedRange(from, to);
-        if (buckets < 1 || buckets > 250) throw new ResponseStatusException(
+        if (buckets < 1 || buckets > MAX_ENVELOPE_BUCKETS) throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "buckets must be between 1 and 250"
         );

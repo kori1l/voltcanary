@@ -1,6 +1,10 @@
 package com.voltcanary.identity.dto;
 
-import com.voltcanary.identity.domain.UserRole;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.voltcanary.common.security.UserRole;
+import com.voltcanary.identity.security.UserRoleJsonDeserializer;
 import jakarta.validation.constraints.NotNull;
 
-public record AdminUpdateUserRoleRequest(@NotNull UserRole role) {}
+public record AdminUpdateUserRoleRequest(
+    @NotNull @JsonDeserialize(using = UserRoleJsonDeserializer.class) UserRole role
+) {}

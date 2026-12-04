@@ -1,18 +1,23 @@
+import {
+  MaintenanceOutcomeType,
+  MaintenanceOutcomeSeverity,
+  MaintenanceOutcomeSource,
+  maintenanceOutcomeStateSchema,
+} from "./maintenanceContract";
+export {
+  MaintenanceOutcomeType,
+  MaintenanceOutcomeSeverity,
+  MaintenanceOutcomeSource,
+} from "./maintenanceContract";
+import {
+  MaintenanceStatus,
+  type MaintenanceStatusFilter,
+  maintenanceStateSchema,
+} from "./maintenanceContract";
 import { apiRequest } from "../api/client";
 
-export type MaintenanceOperationStatus = "SCHEDULED" | "ACTIVE" | "FINISHED" | "CANCELLED";
-export type MaintenanceOutcomeType =
-  | "CONFIRMED_FAILURE"
-  | "CORRECTIVE_MAINTENANCE"
-  | "PREVENTIVE_MAINTENANCE"
-  | "INSPECTION_NORMAL"
-  | "FALSE_POSITIVE"
-  | "SENSOR_FAULT"
-  | "UNRESOLVED_ANOMALY"
-  | "UNKNOWN";
-export type MaintenanceOutcomeSeverity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-export type MaintenanceOutcomeSource = "OPERATOR" | "TECHNICIAN" | "IMPORTED" | "SYSTEM";
-
+export const MaintenanceOperationStatus = MaintenanceStatus;
+export type MaintenanceOperationStatus = MaintenanceStatus;
 export interface MaintenanceOperationDevice {
   deviceId: string;
   deviceName: string;
@@ -98,7 +103,7 @@ export interface MaintenanceOperationListParams {
   to?: string;
   deviceIds?: string[];
   locationId?: string;
-  status?: string;
+  status?: MaintenanceStatusFilter;
   includeCancelled?: boolean;
   limit?: number;
   offset?: number;
@@ -123,17 +128,21 @@ export function listMaintenanceOperations(
   params: MaintenanceOperationListParams = {},
   signal?: AbortSignal,
 ) {
-  return apiRequest<MaintenanceOperation[]>(`/maintenance-operations${query(params)}`, { signal });
+  return apiRequest<MaintenanceOperation[]>(`/maintenance-operations${query(params)}`, {
+    signal,
+  }).then((operations) => operations.map(parseMaintenanceOperation));
 }
 export function getMaintenanceOperation(id: string, signal?: AbortSignal) {
-  return apiRequest<MaintenanceOperation>(`/maintenance-operations/${id}`, { signal });
+  return apiRequest<MaintenanceOperation>(`/maintenance-operations/${id}`, { signal }).then(
+    parseMaintenanceOperation,
+  );
 }
 
 export function createMaintenanceOperation(request: MaintenanceOperationRequest) {
   return apiRequest<MaintenanceOperation>("/maintenance-operations", {
     method: "POST",
     body: JSON.stringify(request),
-  });
+  }).then(parseMaintenanceOperation);
 }
 
 export function updateMaintenanceOperation(
@@ -143,29 +152,46 @@ export function updateMaintenanceOperation(
   return apiRequest<MaintenanceOperation>(`/maintenance-operations/${operationId}`, {
     method: "PATCH",
     body: JSON.stringify(request),
-  });
+  }).then(parseMaintenanceOperation);
 }
 
 export function cancelMaintenanceOperation(operationId: string, reason: string) {
   return apiRequest<MaintenanceOperation>(`/maintenance-operations/${operationId}/cancel`, {
     method: "POST",
     body: JSON.stringify({ reason }),
-  });
+  }).then(parseMaintenanceOperation);
 }
 
 export function finishMaintenanceOperationNow(operationId: string) {
   return apiRequest<MaintenanceOperation>(`/maintenance-operations/${operationId}/finish-now`, {
     method: "POST",
-  });
+  }).then(parseMaintenanceOperation);
 }
 
 export function createMaintenanceOutcome(operationId: string, request: MaintenanceOutcomeRequest) {
   return apiRequest<MaintenanceOutcome>(`/maintenance-operations/${operationId}/outcomes`, {
     method: "POST",
     body: JSON.stringify(request),
-  });
+  }).then(parseMaintenanceOutcome);
 }
 
 export function listMaintenanceOutcomes(operationId: string) {
-  return apiRequest<MaintenanceOutcome[]>(`/maintenance-operations/${operationId}/outcomes`);
+  return apiRequest<MaintenanceOutcome[]>(`/maintenance-operations/${operationId}/outcomes`).then(
+    (outcomes) => outcomes.map(parseMaintenanceOutcome),
+  );
+}
+
+function parseMaintenanceOperation(operation: MaintenanceOperation): MaintenanceOperation {
+  return {
+    ...operation,
+    ...maintenanceStateSchema.parse(operation),
+    devices: operation.devices.map((device) => ({
+      ...device,
+      ...maintenanceStateSchema.parse(device),
+    })),
+  };
+}
+
+function parseMaintenanceOutcome(outcome: MaintenanceOutcome): MaintenanceOutcome {
+  return { ...outcome, ...maintenanceOutcomeStateSchema.parse(outcome) };
 }

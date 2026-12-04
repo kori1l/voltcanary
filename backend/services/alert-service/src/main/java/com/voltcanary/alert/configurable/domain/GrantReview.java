@@ -14,7 +14,7 @@ public record GrantReview(
     UUID receiptId,
     String reservationKey,
     long revision,
-    String status,
+    GrantReviewStatus status,
     Instant expiresAt,
     String canonicalDefinition,
     String canonicalPins,

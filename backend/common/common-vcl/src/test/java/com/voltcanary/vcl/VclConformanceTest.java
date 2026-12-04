@@ -31,6 +31,52 @@ class VclConformanceTest {
     );
     private final VclMetadata metadata = new Fixtures();
 
+    @Test
+    void mutationOperationIsRetainedAcrossSnapshotCompilerAndCanonicalWire() {
+        var expectedDigests = Map.of(
+            "INSERT",
+            "e7f1cf17abac3b080f96a45773ccce7e37fc3b74c29e6dc1d4a9c80105766c27",
+            "UPDATE",
+            "79829e7970e0e3c3d33b077188b4e48f4b7328e85b1a96a24fb8be6b8146bbe5",
+            "DELETE",
+            "09355758a1fe447f9e6b104a805b6fb93cc7e3371646ae30b86a80e31205fdf5"
+        );
+        for (String operation : java.util.List.of("INSERT", "UPDATE", "DELETE")) {
+            var value = (ObjectNode) examples.at("/documents/9").deepCopy();
+            var spec = (ObjectNode) value.path("spec");
+            spec.put("operation", operation);
+            if (operation.equals("INSERT")) spec.putNull("expectedRowVersion");
+            if (operation.equals("DELETE")) spec.putArray("values");
+            var document = parser.parse(value.toString());
+            assertEquals(operation, document.mutationOperation().name());
+            ((ObjectNode) document.spec()).put("operation", "NOT_A_MUTATION");
+            assertEquals(operation, document.mutationOperation().name());
+            assertEquals(
+                expectedDigests.get(operation),
+                compiler.compile(document, metadata).documentDigest()
+            );
+        }
+        assertThrows(IllegalStateException.class, () ->
+            parser.parse(examples.at("/documents/0").toString()).mutationOperation()
+        );
+        for (String operation : java.util.List.of(
+            "\"UPSERT\"",
+            "\"READ\"",
+            "\"insert\"",
+            "0",
+            "true",
+            "null"
+        )) {
+            var value = (ObjectNode) examples.at("/documents/9").deepCopy();
+            try {
+                ((ObjectNode) value.path("spec")).set("operation", mapper.readTree(operation));
+            } catch (java.io.IOException invalidFixture) {
+                throw new AssertionError(invalidFixture);
+            }
+            assertThrows(VclException.class, () -> parser.parse(value.toString()));
+        }
+    }
+
     @TestFactory
     Stream<DynamicTest> positiveDocuments() {
         return java.util.stream.IntStream.range(0, examples.path("documents").size()).mapToObj(i ->
@@ -84,12 +130,12 @@ class VclConformanceTest {
         var registry = new VclRegistry(parser);
         assertEquals(21, registry.scalars().size());
         assertEquals(12, registry.operators().size());
-        assertEquals(3, registry.scalars().get("inside").arity());
+        assertEquals(3, registry.scalars().get(VclScalarMethod.INSIDE).arity());
         assertEquals(
             Set.of("sessions", "witnesses"),
-            registry.operators().get("absent_within").ports()
+            registry.operators().get(VclGraphMethod.ABSENT_WITHIN).ports()
         );
-        assertFalse(registry.scalars().containsKey("execute_sql"));
+        assertThrows(IllegalArgumentException.class, () -> VclScalarMethod.fromWire("execute_sql"));
         assertEquals(12, registry.capabilities().path("operators").size());
     }
 
@@ -154,7 +200,7 @@ class VclConformanceTest {
         var visit = result
             .graph()
             .stream()
-            .filter(n -> n.method().equals("zone_session"))
+            .filter(n -> n.method() == VclGraphMethod.ZONE_SESSION)
             .findFirst()
             .orElseThrow();
         assertEquals(Map.of("events", "eligible"), visit.inputs());

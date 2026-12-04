@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,19 +18,19 @@ class DashboardDataReferencesTest {
             List.of(
                 new AuthorizedPlanningContext.ResourceRef(
                     "device-ref",
-                    "device",
+                    PlanningResourceKind.DEVICE,
                     "device",
                     Map.of("name", "Owned")
                 ),
                 new AuthorizedPlanningContext.ResourceRef(
                     "source-ref",
-                    "source",
+                    PlanningResourceKind.SOURCE,
                     "source",
                     Map.of("deviceId", "device")
                 ),
                 new AuthorizedPlanningContext.ResourceRef(
                     "data-ref",
-                    "dashboard-data",
+                    PlanningResourceKind.DASHBOARD_DATA,
                     "identity",
                     Map.of(
                         "deviceId",
@@ -111,7 +112,7 @@ class DashboardDataReferencesTest {
     void registeredMetricKeepsItsActualUnitAndSourceAmbiguityCannotBeBypassed() {
         var metric = new AuthorizedPlanningContext.ResourceRef(
             "metric-choice",
-            "dashboard-data",
+            PlanningResourceKind.DASHBOARD_DATA,
             "metric",
             Map.of(
                 "deviceId",
@@ -154,7 +155,7 @@ class DashboardDataReferencesTest {
         refs.add(
             new AuthorizedPlanningContext.ResourceRef(
                 "ambiguous",
-                "dashboard-data",
+                PlanningResourceKind.DASHBOARD_DATA,
                 "ambiguous",
                 ambiguous
             )
@@ -163,7 +164,12 @@ class DashboardDataReferencesTest {
         second.put("sourceId", "second");
         second.put("externalSourceId", "source-B");
         refs.add(
-            new AuthorizedPlanningContext.ResourceRef("second", "dashboard-data", "second", second)
+            new AuthorizedPlanningContext.ResourceRef(
+                "second",
+                PlanningResourceKind.DASHBOARD_DATA,
+                "second",
+                second
+            )
         );
         var unresolved = new AuthorizedPlanningContext.Prepared(
             context.scope(),

@@ -16,6 +16,12 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class RecoveryMailCipher {
 
+    private static final int AES_KEY_BYTES = 32;
+    private static final int GCM_IV_BYTES = 12;
+    private static final int GCM_TAG_BITS = 128;
+    private static final String KEY_ALGORITHM = "AES";
+    private static final String ENCRYPTION_TRANSFORMATION = "AES/GCM/NoPadding";
+
     private final String configuredKey;
     private final ObjectMapper mapper;
     private final SecureRandom random = new SecureRandom();
@@ -35,8 +41,8 @@ public class RecoveryMailCipher {
                 configuredKey == null || configuredKey.isBlank()
             ) throw new IllegalArgumentException();
             byte[] material = Base64.getDecoder().decode(configuredKey);
-            if (material.length != 32) throw new IllegalArgumentException();
-            return new SecretKeySpec(material, "AES");
+            if (material.length != AES_KEY_BYTES) throw new IllegalArgumentException();
+            return new SecretKeySpec(material, KEY_ALGORITHM);
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE,
@@ -48,10 +54,10 @@ public class RecoveryMailCipher {
     public String encrypt(RecoveryMail.Message message) {
         var key = key();
         try {
-            byte[] iv = new byte[12];
+            byte[] iv = new byte[GCM_IV_BYTES];
             random.nextBytes(iv);
-            var cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, iv));
+            var cipher = Cipher.getInstance(ENCRYPTION_TRANSFORMATION);
+            cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
             byte[] payload = cipher.doFinal(mapper.writeValueAsBytes(message));
             return Base64.getEncoder().encodeToString(
                 ByteBuffer.allocate(iv.length + payload.length)
@@ -68,12 +74,12 @@ public class RecoveryMailCipher {
         var key = key();
         try {
             var buffer = ByteBuffer.wrap(Base64.getDecoder().decode(payload));
-            byte[] iv = new byte[12];
+            byte[] iv = new byte[GCM_IV_BYTES];
             buffer.get(iv);
             byte[] encrypted = new byte[buffer.remaining()];
             buffer.get(encrypted);
-            var cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
+            var cipher = Cipher.getInstance(ENCRYPTION_TRANSFORMATION);
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
             return mapper.readValue(cipher.doFinal(encrypted), RecoveryMail.Message.class);
         } catch (Exception failure) {
             throw new IllegalStateException("Could not decrypt recovery delivery", failure);

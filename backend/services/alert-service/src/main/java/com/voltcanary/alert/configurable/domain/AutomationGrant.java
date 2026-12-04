@@ -14,11 +14,11 @@ public record AutomationGrant(
     String canonicalPins,
     String definitionDigest,
     long epoch,
-    String status,
+    AutomationGrantStatus status,
     Instant expiresAt
 ) {
     public AutomationGrant effectiveAt(Instant now) {
-        if (!status.equals("ACTIVE") || now.isBefore(expiresAt)) return this;
+        if (status != AutomationGrantStatus.ACTIVE || now.isBefore(expiresAt)) return this;
         return new AutomationGrant(
             id,
             accountId,
@@ -29,7 +29,7 @@ public record AutomationGrant(
             canonicalPins,
             definitionDigest,
             epoch,
-            "EXPIRED",
+            AutomationGrantStatus.EXPIRED,
             expiresAt
         );
     }

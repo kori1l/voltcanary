@@ -75,7 +75,7 @@ it("keeps dashboard journey details collapsed so the map retains room", () => {
         fields: {
           speedKmh: {
             value: 0,
-            type: "NUMBER",
+            type: "number",
             label: "Recorded speed",
             unit: "km/h",
             display: true,

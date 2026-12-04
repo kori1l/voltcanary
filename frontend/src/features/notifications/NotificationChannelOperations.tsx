@@ -1,3 +1,4 @@
+import { NotificationAttemptResponseStatus } from "../../alerts/alertsApi";
 import { t } from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
@@ -141,7 +142,8 @@ export function NotificationChannelOperations({
           {attempt?.retryExhausted || diagnostics?.lastTestRetryExhausted ? (
             <span>{t("features.retriesExhausted")}</span>
           ) : null}
-          {attempt?.nextAttemptAt && attempt.status === "RETRYING" ? (
+          {attempt?.nextAttemptAt &&
+          attempt.status === NotificationAttemptResponseStatus.RETRYING ? (
             <span>
               <Trans
                 i18nKey="features.nextRetry2"

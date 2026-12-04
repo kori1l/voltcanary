@@ -16,7 +16,14 @@ import com.voltcanary.aiagent.orchestration.context.ContextLoading;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.context.ConversationHistoryLoader;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.BindingKind;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.RoutedIntentModels;
@@ -198,7 +205,7 @@ class SkillContextScenarioTest {
         var serialized = transport.serialize(
             wireRequest,
             primaryRegistry.responseProjection("CREATE_DASHBOARD", allTools, Set.of()),
-            "JSON_TEXT"
+            ModelOutputMode.JSON_TEXT
         );
         assertFalse(serialized.contains("never-serialize-credentials"));
         assertEquals(12000, f.mapper.readTree(serialized).path("max_output_tokens").asInt());
@@ -210,7 +217,7 @@ class SkillContextScenarioTest {
         var correctedWire = transport.serializeCorrection(
             wireRequest,
             primaryRegistry.responseProjection("CREATE_DASHBOARD", allTools, Set.of()),
-            "JSON_TEXT",
+            ModelOutputMode.JSON_TEXT,
             new com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected(
                 invalidRename,
                 "registered operation schema"
@@ -285,7 +292,7 @@ class SkillContextScenarioTest {
         var sent = new ArrayList<JsonNode>();
         var network = new AtomicInteger();
         var adapter = new RoutedModelCalls.WireAdapter() {
-            public String serialize(JsonNode request, JsonNode schema, String mode) {
+            public String serialize(JsonNode request, JsonNode schema, ModelOutputMode mode) {
                 return request.toString();
             }
 
@@ -340,7 +347,7 @@ class SkillContextScenarioTest {
                     );
                 }
                 return new BudgetedModelCalls.Reply(
-                    "JSON_TEXT",
+                    ModelOutputMode.JSON_TEXT,
                     f.mapper.writeValueAsString(response),
                     null
                 );
@@ -353,7 +360,13 @@ class SkillContextScenarioTest {
             (input, session, phase) ->
                 new RoutedIntentModels.Route(
                     f.mapper.valueToTree(policy),
-                    new RoutedModelCalls.Selection("economical", "STEP", null, 100L, 64L),
+                    new RoutedModelCalls.Selection(
+                        "economical",
+                        ModelCallPhase.STEP,
+                        null,
+                        100L,
+                        64L
+                    ),
                     f.skills.authorized(),
                     Set.of(),
                     availability(),
@@ -402,7 +415,7 @@ class SkillContextScenarioTest {
             "SkillContextScenarioTest.sample5"
         );
         var state = f.send(runtime, null, original);
-        assertEquals("WAITING_INPUT", state.status());
+        assertEquals(PlanStatus.WAITING_INPUT, state.status());
         var exactQuestion = state.pendingQuestion();
         addHistory(f, 30);
         f.restart();
@@ -414,7 +427,11 @@ class SkillContextScenarioTest {
                 "SkillContextScenarioTest.sample6"
             )
         );
-        assertEquals("WAITING_INPUT", state.status(), f.mapper.valueToTree(state).toString());
+        assertEquals(
+            PlanStatus.WAITING_INPUT,
+            state.status(),
+            f.mapper.valueToTree(state).toString()
+        );
         assertEquals(1, plannerCalls.get(), "short reply uses the saved question directly");
         assertEquals(3, network.get());
         JsonNode reply = sent.get(1);
@@ -721,7 +738,7 @@ class SkillContextScenarioTest {
                 "SkillContextScenarioTest.sample11"
             )
         );
-        assertEquals("FAILED", state.status());
+        assertEquals(PlanStatus.FAILED, state.status());
         assertEquals("BUDGET", state.step("device").diagnostic().category());
         assertEquals(
             6,
@@ -741,14 +758,14 @@ class SkillContextScenarioTest {
         var invalidJson = new java.util.concurrent.atomic.AtomicBoolean();
         var rejectCorrection = new java.util.concurrent.atomic.AtomicBoolean();
         var correctionAdapter = new RoutedModelCalls.WireAdapter() {
-            public String serialize(JsonNode request, JsonNode schema, String mode) {
+            public String serialize(JsonNode request, JsonNode schema, ModelOutputMode mode) {
                 return request.toString();
             }
 
             public String serializeCorrection(
                 JsonNode request,
                 JsonNode schema,
-                String mode,
+                ModelOutputMode mode,
                 com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected rejected
             ) {
                 assertTrue(rejected.diagnostic().contains("stepResponse"));
@@ -765,25 +782,25 @@ class SkillContextScenarioTest {
             ) throws Exception {
                 int call = correctedCalls.incrementAndGet();
                 if (call == 1) return new BudgetedModelCalls.Reply(
-                    "JSON_TEXT",
+                    ModelOutputMode.JSON_TEXT,
                     f.mapper.writeValueAsString(
                         f.prepared("CREATE_DEVICE", f.mapper.createObjectNode().put("name", 7))
                     ),
                     null
                 );
                 if (invalidJson.get() && call % 2 == 1) return new BudgetedModelCalls.Reply(
-                    "JSON_TEXT",
+                    ModelOutputMode.JSON_TEXT,
                     "not a JSON proposal",
                     null
                 );
                 if (call % 2 == 1 || rejectCorrection.get()) return new BudgetedModelCalls.Reply(
-                    "JSON_TEXT",
+                    ModelOutputMode.JSON_TEXT,
                     "{\"unexpected\":\"untrusted-content\"}",
                     null
                 );
                 assertTrue(body.contains("untrustedCorrection"));
                 return new BudgetedModelCalls.Reply(
-                    "JSON_TEXT",
+                    ModelOutputMode.JSON_TEXT,
                     f.mapper.writeValueAsString(
                         question(
                             f,
@@ -808,7 +825,13 @@ class SkillContextScenarioTest {
             (value, session, phase) ->
                 new RoutedIntentModels.Route(
                     f.mapper.valueToTree(policy),
-                    new RoutedModelCalls.Selection("economical", "STEP", null, 100L, 64L),
+                    new RoutedModelCalls.Selection(
+                        "economical",
+                        ModelCallPhase.STEP,
+                        null,
+                        100L,
+                        64L
+                    ),
                     f.skills.authorized(),
                     Set.of(),
                     availability(),
@@ -856,7 +879,7 @@ class SkillContextScenarioTest {
                 "SkillContextScenarioTest.sample14"
             )
         );
-        assertEquals("WAITING_INPUT", corrected.status());
+        assertEquals(PlanStatus.WAITING_INPUT, corrected.status());
         assertEquals(2, correctedCalls.get());
         assertEquals(
             2,
@@ -875,7 +898,7 @@ class SkillContextScenarioTest {
                 "SkillContextScenarioTest.sample15"
             )
         );
-        assertEquals("WAITING_INPUT", corrected.status());
+        assertEquals(PlanStatus.WAITING_INPUT, corrected.status());
         assertEquals(
             4,
             correctedCalls.get(),
@@ -891,7 +914,7 @@ class SkillContextScenarioTest {
                 "SkillContextScenarioTest.sample16"
             )
         );
-        assertEquals("FAILED", corrected.status());
+        assertEquals(PlanStatus.FAILED, corrected.status());
         assertEquals(
             6,
             correctedCalls.get(),
@@ -903,7 +926,13 @@ class SkillContextScenarioTest {
             (value, session, phase) ->
                 new RoutedIntentModels.Route(
                     f.mapper.valueToTree(policy),
-                    new RoutedModelCalls.Selection("economical", "STEP", null, 100L, 64L),
+                    new RoutedModelCalls.Selection(
+                        "economical",
+                        ModelCallPhase.STEP,
+                        null,
+                        100L,
+                        64L
+                    ),
                     f.skills.authorized(),
                     Set.of(),
                     availability(),
@@ -956,7 +985,7 @@ class SkillContextScenarioTest {
                 "SkillContextScenarioTest.sample17"
             )
         );
-        assertEquals("FAILED", firstPassFailed.status());
+        assertEquals(PlanStatus.FAILED, firstPassFailed.status());
         assertEquals(
             7,
             correctedCalls.get(),
@@ -985,7 +1014,7 @@ class SkillContextScenarioTest {
                         return new AssistantProtocol.PlannerResponse(
                             "assistant-v2",
                             "planner.response",
-                            "ASK",
+                            PlannerDecision.ASK,
                             LanguageFixtures.text(
                                 "ai-agent-service-ru-fixtures",
                                 "SkillContextScenarioTest.sample18"
@@ -1057,7 +1086,7 @@ class SkillContextScenarioTest {
             )
         );
         pair = f.confirm(pair, "b");
-        assertEquals("SUCCEEDED", pair.status());
+        assertEquals(PlanStatus.SUCCEEDED, pair.status());
         var ambiguous = f.send(
             twoDevices,
             null,
@@ -1152,7 +1181,7 @@ class SkillContextScenarioTest {
                             new AssistantProtocol.Input(
                                 field,
                                 new AssistantProtocol.BindingLiteral(
-                                    "literal",
+                                    BindingKind.LITERAL,
                                     f.mapper.valueToTree(value)
                                 )
                             )
@@ -1203,7 +1232,7 @@ class SkillContextScenarioTest {
             1_000_000L,
             900_000L,
             1000L,
-            "JSON_TEXT",
+            ModelOutputMode.JSON_TEXT,
             null
         );
         return new AssistantProtocol.RoutingPolicy(
@@ -1211,20 +1240,20 @@ class SkillContextScenarioTest {
             "routing.policy",
             "policy",
             "1",
-            "AUTO",
+            ModelRoutingMode.AUTO,
             null,
             List.of(
                 new AssistantProtocol.RoutingPolicyProfilesItem(
                     "economical",
                     List.of("CREATE_DEVICE"),
-                    List.of("STEP"),
+                    List.of(ModelCallPhase.STEP),
                     List.of(candidate),
                     false
                 )
             ),
             limit,
             parent,
-            "RESERVED_UPPER_BOUND",
+            UnknownPriceBehavior.RESERVED_UPPER_BOUND,
             500L,
             BigDecimal.ONE,
             null
@@ -1242,13 +1271,13 @@ class SkillContextScenarioTest {
                 String model,
                 String profile,
                 String intent,
-                String phase
+                ModelCallPhase phase
             ) {
                 return true;
             }
 
-            public Set<String> outputModes(String model) {
-                return Set.of("JSON_TEXT");
+            public Set<ModelOutputMode> outputModes(String model) {
+                return Set.of(ModelOutputMode.JSON_TEXT);
             }
 
             public AssistantProtocol.PriceSnapshot price(String id) {

@@ -4,7 +4,10 @@ import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
+import com.voltcanary.common.web.OwnerReadFailureCode;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
@@ -21,7 +24,26 @@ import org.springframework.web.client.RestClient;
 @Slf4j
 final class WorkerWindowAlertDelivery {
 
+    private static final java.time.Duration OWNER_REQUEST_TIMEOUT = java.time.Duration.ofSeconds(
+        20
+    );
+
     private static final int PAGE_SIZE = 16;
+
+    private enum Request {
+        EFFECT(VclWorkerOperation.WINDOW_ALERT_EFFECT, ""),
+        RECEIPT(VclWorkerOperation.WINDOW_ALERT_RECEIPT, "/receipt"),
+        SETTLEMENT(VclWorkerOperation.WINDOW_ALERT_SETTLEMENT, "/settlement");
+
+        private final VclWorkerOperation operation;
+        private final String suffix;
+
+        Request(VclWorkerOperation operation, String suffix) {
+            this.operation = operation;
+            this.suffix = suffix;
+        }
+    }
+
     private final JdbcKeyedStateStore store;
     private final JdbcRuleDeployments deployments;
     private final ConfigurableOwnerReads alerts;
@@ -191,7 +213,7 @@ final class WorkerWindowAlertDelivery {
                 response = reconcile(key, deployment, id, body);
             } else {
                 try {
-                    response = request(key, deployment, id, body, "");
+                    response = request(key, deployment, id, body, Request.EFFECT);
                 } catch (ConfigurableOwnerReads.Failure uncertain) {
                     response = reconcile(key, deployment, id, body);
                 }
@@ -219,7 +241,7 @@ final class WorkerWindowAlertDelivery {
                 VclCanonical.sha256(VclCanonical.encode(receipt))
             );
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
     }
 
@@ -245,10 +267,12 @@ final class WorkerWindowAlertDelivery {
         byte[] body
     ) {
         try {
-            return request(key, deployment, id, body, "/receipt");
+            return request(key, deployment, id, body, Request.RECEIPT);
         } catch (ConfigurableOwnerReads.Failure missing) {
-            if (!"ALERT_EFFECT_RECEIPT_UNAVAILABLE".equals(missing.code())) throw missing;
-            return request(key, deployment, id, body, "/settlement");
+            if (
+                missing.code() != OwnerReadFailureCode.ALERT_EFFECT_RECEIPT_UNAVAILABLE
+            ) throw missing;
+            return request(key, deployment, id, body, Request.SETTLEMENT);
         }
     }
 
@@ -257,14 +281,9 @@ final class WorkerWindowAlertDelivery {
         JdbcRuleDeployments.Deployment deployment,
         UUID id,
         byte[] body,
-        String suffix
+        Request request
     ) {
-        var path = "/internal/vcl/window-alert-proposals/" + id + suffix;
-        String operation = switch (suffix) {
-            case "/receipt" -> "WINDOW_ALERT_RECEIPT";
-            case "/settlement" -> "WINDOW_ALERT_SETTLEMENT";
-            default -> "WINDOW_ALERT_EFFECT";
-        };
+        var path = "/internal/vcl/window-alert-proposals/" + id + request.suffix;
         var assertion = signer.sign(
             new VclWorkerAssertion.Scope(
                 deployment.actor(),
@@ -273,16 +292,16 @@ final class WorkerWindowAlertDelivery {
                 key.deploymentEpoch(),
                 deployment.grant(),
                 id,
-                operation,
-                VclWorkerAssertion.requestDigest("POST", path, body)
+                request.operation,
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.POST, path, body)
             ),
-            20
+            VclWorkerAssertion.DEFAULT_LIFETIME_SECONDS
         );
-        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-        return switch (suffix) {
-            case "/receipt" -> alerts.workerWindowAlertReceipt(assertion, id, body, deadline);
-            case "/settlement" -> alerts.workerWindowAlertSettlement(assertion, id, body, deadline);
-            default -> alerts.workerWindowAlertEffect(assertion, id, body, deadline);
+        long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();
+        return switch (request) {
+            case RECEIPT -> alerts.workerWindowAlertReceipt(assertion, id, body, deadline);
+            case SETTLEMENT -> alerts.workerWindowAlertSettlement(assertion, id, body, deadline);
+            case EFFECT -> alerts.workerWindowAlertEffect(assertion, id, body, deadline);
         };
     }
 

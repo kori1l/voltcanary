@@ -2,6 +2,7 @@ package com.voltcanary.device.business;
 
 import com.voltcanary.common.business.OperatingSchedule;
 import com.voltcanary.common.business.OperationalFact;
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.security.AuthenticatedUser;
 import java.time.Duration;
@@ -37,9 +38,9 @@ public class OperationalFacts {
             !from.isBefore(to) ||
             Duration.between(from, to).compareTo(Duration.ofDays(31)) > 0
         ) throw invalid();
-        access.device(actor, account, workspace, "operational.read", device);
+        access.device(actor, account, workspace, ResourceAction.OPERATIONAL_READ, device);
         var facts = repository.facts(
-            access.account(actor, account, workspace, "operational.read"),
+            access.account(actor, account, workspace, ResourceAction.OPERATIONAL_READ),
             device,
             from,
             to
@@ -54,9 +55,9 @@ public class OperationalFacts {
         UUID workspace,
         UUID device
     ) {
-        access.device(actor, account, workspace, "operational.read", device);
+        access.device(actor, account, workspace, ResourceAction.OPERATIONAL_READ, device);
         return repository.schedules(
-            access.account(actor, account, workspace, "operational.read"),
+            access.account(actor, account, workspace, ResourceAction.OPERATIONAL_READ),
             device
         );
     }
@@ -108,8 +109,14 @@ public class OperationalFacts {
             (request.evidence() != null &&
                 !request.evidence().equals("/devices/" + request.deviceId()))
         ) throw invalid();
-        access.device(actor, account, workspace, "operational.write", request.deviceId());
-        account = access.account(actor, account, workspace, "operational.write");
+        access.device(
+            actor,
+            account,
+            workspace,
+            ResourceAction.OPERATIONAL_WRITE,
+            request.deviceId()
+        );
+        account = access.account(actor, account, workspace, ResourceAction.OPERATIONAL_WRITE);
         repository.lock(account);
         if (!repository.sourceOwned(request.deviceId(), request.sourceId())) throw invalid();
         OperationalFact previous = repository.bySource(
@@ -224,8 +231,14 @@ public class OperationalFacts {
                     .count() != 1
             ) throw invalid();
         }
-        access.device(actor, account, workspace, "operational.write", request.deviceId());
-        account = access.account(actor, account, workspace, "operational.write");
+        access.device(
+            actor,
+            account,
+            workspace,
+            ResourceAction.OPERATIONAL_WRITE,
+            request.deviceId()
+        );
+        account = access.account(actor, account, workspace, ResourceAction.OPERATIONAL_WRITE);
         repository.lock(account);
         var history = repository.schedules(account, request.deviceId());
         if (history.size() >= 100) throw invalid();

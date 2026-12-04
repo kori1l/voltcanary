@@ -3,6 +3,7 @@ package com.voltcanary.analytics.variable;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.analytics.dto.RuleEvaluationRequest;
 import com.voltcanary.analytics.dto.RuleEvaluationResponse;
+import com.voltcanary.common.events.alert.RuleEvaluationStatus;
 import com.voltcanary.common.events.telemetry.VariableRuleSelector;
 import java.time.Duration;
 import java.time.Instant;
@@ -13,6 +14,10 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class VariableRuleDryRun {
+
+    private static final Duration DEFAULT_RANGE = Duration.ofHours(24);
+    private static final Duration MAX_RANGE = Duration.ofDays(31);
+    private static final int MAX_EVIDENCE_SAMPLES = 20;
 
     private final VariableRuleTelemetry telemetry;
     private final ObjectMapper mapper;
@@ -36,8 +41,8 @@ public class VariableRuleDryRun {
             throw new IllegalArgumentException("Invalid variable threshold test");
         }
         Instant to = request.to() == null ? Instant.now() : request.to();
-        Instant from = request.from() == null ? to.minus(Duration.ofHours(24)) : request.from();
-        if (!from.isBefore(to) || Duration.between(from, to).compareTo(Duration.ofDays(31)) > 0) {
+        Instant from = request.from() == null ? to.minus(DEFAULT_RANGE) : request.from();
+        if (!from.isBefore(to) || Duration.between(from, to).compareTo(MAX_RANGE) > 0) {
             throw new IllegalArgumentException("Invalid variable test period");
         }
         var samples = telemetry.samples(request.deviceId(), selector, from, to);
@@ -49,7 +54,7 @@ public class VariableRuleDryRun {
                 request.severity(),
                 "Variable threshold",
                 "No eligible measurements in the selected period.",
-                "INSUFFICIENT_DATA",
+                RuleEvaluationStatus.INSUFFICIENT_DATA,
                 List.of()
             );
         }
@@ -65,7 +70,7 @@ public class VariableRuleDryRun {
             .toList();
         var evidence = matched
             .stream()
-            .limit(20)
+            .limit(MAX_EVIDENCE_SAMPLES)
             .map(sample ->
                 new RuleEvaluationResponse.Evidence(
                     sample.timestamp(),
@@ -83,7 +88,7 @@ public class VariableRuleDryRun {
             request.severity(),
             "Variable threshold",
             "Evaluated full-resolution stored observations; dry run sends no notifications.",
-            "EVALUATED",
+            RuleEvaluationStatus.EVALUATED,
             evidence
         );
     }

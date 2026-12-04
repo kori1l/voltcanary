@@ -5,8 +5,11 @@ import { ConfigurableRuleWorkbench } from "./ConfigurableRuleWorkbench";
 import { compileConfigurableRule } from "./configurableRuleApi";
 
 vi.mock("../../auth/authApi", () => ({ me: vi.fn().mockResolvedValue({ id: "actor" }) }));
-vi.mock("../../devices/devicesApi", () => ({
-  getCurrentDeviceAccount: vi.fn().mockResolvedValue({ id: "account" }),
+vi.mock("../../devices/devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("../../devices/devicesApi")>("../../devices/devicesApi")),
+  ...{
+    getCurrentDeviceAccount: vi.fn().mockResolvedValue({ id: "account" }),
+  },
 }));
 vi.mock("./configurableRuleApi", () => ({
   compileConfigurableRule: vi.fn().mockRejectedValue(new Error("Fixture status")),

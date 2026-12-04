@@ -1,5 +1,7 @@
 package com.voltcanary.device.controller;
 
+import com.voltcanary.device.dto.DeviceMetadataResponse;
+import com.voltcanary.device.dto.AccountLifecycleSyncResponse;
 import com.voltcanary.device.config.InternalServiceAuth;
 import com.voltcanary.device.dto.AccountLifecycleRequest;
 import com.voltcanary.device.dto.AccountLifecycleStatusResponse;
@@ -57,7 +59,7 @@ public class InternalController {
     }
 
     @GetMapping("/devices/{deviceId}/metadata")
-    public Map<String, String> deviceMetadata(
+    public DeviceMetadataResponse deviceMetadata(
         @RequestHeader(value = InternalServiceAuth.HEADER, required = false) String internalToken,
         @PathVariable("deviceId") UUID deviceId
     ) {
@@ -65,7 +67,7 @@ public class InternalController {
     }
 
     @PostMapping("/accounts/users/{userId}/lifecycle")
-    public Map<String, String> syncAccountLifecycle(
+    public AccountLifecycleSyncResponse syncAccountLifecycle(
         @RequestHeader(value = InternalServiceAuth.HEADER, required = false) String internalToken,
         @PathVariable("userId") UUID userId,
         @Valid @RequestBody AccountLifecycleRequest request

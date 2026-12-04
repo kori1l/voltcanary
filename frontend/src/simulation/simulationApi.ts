@@ -1,6 +1,23 @@
 import { apiRequest } from "../api/client";
 import type { PageResponse } from "../api/page";
 
+export const SimulationRunStatus = {
+  STARTING: "STARTING",
+  RUNNING: "RUNNING",
+  STOPPING: "STOPPING",
+  STOPPED: "STOPPED",
+  FAILED: "FAILED",
+} as const;
+export type SimulationRunStatus = (typeof SimulationRunStatus)[keyof typeof SimulationRunStatus];
+export const SimulationConfigStatus = {
+  DRAFT: "DRAFT",
+  ACTIVE: "ACTIVE",
+  INVALID: "INVALID",
+  DISABLED: "DISABLED",
+} as const;
+export type SimulationConfigStatus =
+  (typeof SimulationConfigStatus)[keyof typeof SimulationConfigStatus];
+
 export interface SimulationConfig {
   id: string;
   deviceId: string;
@@ -10,14 +27,14 @@ export interface SimulationConfig {
   protocol: string;
   yamlConfig: string;
   yamlVersion: number;
-  status: string;
+  status: SimulationConfigStatus;
   updatedAt: string;
   hasSourceToken: boolean;
 }
 
 export interface SimulationRun {
   runId: string | null;
-  status: string;
+  status: SimulationRunStatus;
   profile: string;
   protocol: string;
   generatedPoints: number;

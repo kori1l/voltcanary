@@ -1,5 +1,7 @@
 package com.voltcanary.device.variable.domain;
 
+import com.voltcanary.common.events.telemetry.VariableOrigin;
+import com.voltcanary.common.events.telemetry.VariableUnit;
 import java.util.UUID;
 
 public record VariableDefinition(
@@ -8,8 +10,8 @@ public record VariableDefinition(
     String deviceType,
     String key,
     String label,
-    String origin,
-    String unit,
+    VariableOrigin origin,
+    VariableUnit unit,
     int version,
     boolean archived,
     Integer defaultRevision

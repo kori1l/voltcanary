@@ -8,9 +8,14 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +54,7 @@ class AuthorizedPlanningContextTest {
     void widgetDescriptorsRenewThroughTheirOwningCatalogueAndRejectChangedSettings() {
         var ref = new AuthorizedPlanningContext.ResourceRef(
             "widget-value",
-            "widget-descriptor",
+            PlanningResourceKind.WIDGET_DESCRIPTOR,
             "value",
             Map.of("settings", List.of())
         );
@@ -85,7 +90,7 @@ class AuthorizedPlanningContextTest {
     void metadataReferencesRevalidateTheirRealOwningDeviceAndSourceInsteadOfAnInventedResourceRoute() {
         var ref = new AuthorizedPlanningContext.ResourceRef(
             "data-ref",
-            "dashboard-data",
+            PlanningResourceKind.DASHBOARD_DATA,
             "choice-id",
             Map.of("deviceId", "owned", "sourceId", "source")
         );
@@ -100,10 +105,15 @@ class AuthorizedPlanningContextTest {
             List.of(
                 ref,
                 ref,
-                new AuthorizedPlanningContext.ResourceRef("device", "device", "owned", Map.of()),
+                new AuthorizedPlanningContext.ResourceRef(
+                    "device",
+                    PlanningResourceKind.DEVICE,
+                    "owned",
+                    Map.of()
+                ),
                 new AuthorizedPlanningContext.ResourceRef(
                     "source",
-                    "source",
+                    PlanningResourceKind.SOURCE,
                     "source",
                     Map.of("deviceId", "owned")
                 )
@@ -130,7 +140,7 @@ class AuthorizedPlanningContextTest {
     private final AuthenticatedUser actor = new AuthenticatedUser(
         UUID.randomUUID(),
         "test@example.invalid",
-        "USER"
+        UserRole.USER
     );
 
     @Test
@@ -312,12 +322,12 @@ class AuthorizedPlanningContextTest {
             .andRespond(withStatus(HttpStatus.NOT_FOUND));
         var execution = new com.voltcanary.aiagent.dto.ExecutePlanResponse(
             UUID.randomUUID(),
-            "SUCCESS",
+            ReviewedPlanStatus.SUCCESS,
             List.of(
                 new com.voltcanary.aiagent.dto.ActionExecutionResponse(
                     UUID.randomUUID(),
                     "CREATE_DEVICE",
-                    "SUCCESS",
+                    ActionExecutionStatus.SUCCESS,
                     Map.of("deviceId", id.toString()),
                     null
                 )

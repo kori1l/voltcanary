@@ -49,7 +49,7 @@ const page: Page = {
   nextCursor: null,
   completeness: "COMPLETE",
   truncationReason: null,
-  readManifest: { dataVersion: 4 },
+  readManifest: { dataVersion: 4, consistency: "LIVE" },
 };
 const review: Review = {
   reviewId: "review",
@@ -375,7 +375,7 @@ it("renders the saved import mapping from the owner review after reload", async 
   expect(screen.getByText("volts → Amount")).toBeVisible();
   expect(screen.getByText(/Semicolon delimiter/)).toBeVisible();
   expect(screen.getByText(/Empty values: Set to null/)).toBeVisible();
-  fireEvent.click(screen.getByText("parse_decimal"));
+  fireEvent.click(screen.getByText("Parse decimal"));
   expect(screen.getByText(/"rounding": "REJECT"/)).toBeVisible();
 });
 
@@ -447,7 +447,16 @@ it("recovers an uncertain import from its saved review and refreshes persisted r
   vi.mocked(nativeDataApi.inspectImport).mockResolvedValue({
     ...importReview,
     status: "PARTIAL",
-    progress: { committedRows: 2 },
+    progress: {
+      jobId: "import",
+      status: "PARTIAL",
+      revision: 1,
+      committedRows: 2,
+      chunkSize: 100,
+      generation: "generation",
+      dataVersion: 4,
+      outcomeCode: "TARGET_STALE",
+    },
     outcomeCode: "TARGET_STALE",
   });
   vi.mocked(nativeDataApi.importChunks)

@@ -13,6 +13,8 @@ import java.util.UUID;
 
 public final class ConversationContracts {
 
+    public static final int MAX_MESSAGE_CHARACTERS = 2000;
+
     private ConversationContracts() {}
 
     public record Create(@NotNull UUID conversationId) {}
@@ -33,8 +35,8 @@ public final class ConversationContracts {
         UUID id,
         long sequence,
         UUID requestId,
-        String role,
-        String kind,
+        ConversationMessageRole role,
+        ConversationMessageKind kind,
         String text,
         boolean redacted,
         boolean automatic,
@@ -43,7 +45,13 @@ public final class ConversationContracts {
         UUID turnId,
         String outcome,
         Instant createdAt
-    ) {}
+    ) {
+        public Message {
+            if (kind == null || role == null || kind.role() != role) {
+                throw new IllegalArgumentException("Message kind and role disagree");
+            }
+        }
+    }
 
     public record Page<T>(List<T> items, String nextCursor) {}
 
@@ -52,8 +60,8 @@ public final class ConversationContracts {
     public record Detail(
         Conversation conversation,
         PlanResponse plan,
-        String resourceStatus,
-        String pendingStatus,
+        ConversationResourceStatus resourceStatus,
+        ConversationRequestStatus pendingStatus,
         @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
         )
@@ -66,8 +74,8 @@ public final class ConversationContracts {
         public Detail(
             Conversation conversation,
             PlanResponse plan,
-            String resourceStatus,
-            String pendingStatus,
+            ConversationResourceStatus resourceStatus,
+            ConversationRequestStatus pendingStatus,
             com.fasterxml.jackson.databind.JsonNode orchestration
         ) {
             this(conversation, plan, resourceStatus, pendingStatus, orchestration, null);
@@ -76,8 +84,8 @@ public final class ConversationContracts {
         public Detail(
             Conversation conversation,
             PlanResponse plan,
-            String resourceStatus,
-            String pendingStatus
+            ConversationResourceStatus resourceStatus,
+            ConversationRequestStatus pendingStatus
         ) {
             this(conversation, plan, resourceStatus, pendingStatus, null);
         }
@@ -86,14 +94,14 @@ public final class ConversationContracts {
     public record Submit(
         @NotNull UUID requestId,
         @PositiveOrZero long expectedRevision,
-        @NotBlank @Size(max = 2000) String text,
+        @NotBlank @Size(max = MAX_MESSAGE_CHARACTERS) String text,
         Map<String, Object> context,
         UUID parentPlanId,
         UUID providerId,
         UUID modelConfigId,
         DashboardTurnMetadata metadata,
         boolean automatic,
-        @Size(max = 2000) String displayText,
+        @Size(max = MAX_MESSAGE_CHARACTERS) String displayText,
         @Size(min = 1, max = 200) String continueStepId
     ) {
         public Submit(

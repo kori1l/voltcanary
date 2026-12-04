@@ -5,6 +5,7 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import java.math.BigInteger;
@@ -72,7 +73,7 @@ public final class VclTimingPlan {
         require(idleTimeoutUs > 0, "DURATION_NOT_POSITIVE");
         // Absence is not allowed its own second grace period.
         for (var node : compilation.graph()) {
-            if (node.method().equals("absent_within")) {
+            if (node.method() == VclGraphMethod.ABSENT_WITHIN) {
                 require(
                     duration(node.config().path("allowedLatenessUs").asText()) == allowedLatenessUs,
                     "LATENESS_MISMATCH"

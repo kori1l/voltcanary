@@ -3,7 +3,10 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PlanningContextRead;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import java.util.Map;
 import java.util.UUID;
@@ -28,15 +31,15 @@ public final class DashboardDraftTarget {
     }
 
     Map<String, Object> load(PlanStore.Stored base, String authorization) {
-        if (base == null || base.plan().actions().size() != 1) throw IntentPlans.reject(
-            "EXECUTED_DASHBOARD_BASE_REQUIRED"
-        );
+        if (
+            base == null || base.plan().actions().size() != DashboardReviewPolicy.ACTION_COUNT
+        ) throw IntentPlans.reject("EXECUTED_DASHBOARD_BASE_REQUIRED");
         var action = base.plan().actions().getFirst();
         String id = null;
         if (action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT) id = String.valueOf(
             action.parameters().get("dashboardId")
         );
-        if (base.status().equals("SUCCESS")) {
+        if (base.status() == ReviewedPlanStatus.SUCCESS) {
             id = savedId(base);
         }
         if (id == null) throw IntentPlans.reject("EXECUTED_DASHBOARD_BASE_REQUIRED");
@@ -52,7 +55,7 @@ public final class DashboardDraftTarget {
             !draft.path("definition").isObject() ||
             !draft.path("etag").isTextual()
         ) throw IntentPlans.reject("DASHBOARD_DRAFT_INVALID");
-        if (base.status().equals("SUCCESS")) {
+        if (base.status() == ReviewedPlanStatus.SUCCESS) {
             if (
                 !mapper
                     .valueToTree(action.parameters().get("definition"))
@@ -76,7 +79,10 @@ public final class DashboardDraftTarget {
     }
 
     String savedId(PlanStore.Stored review) {
-        if (!review.status().equals("SUCCESS") || review.plan().actions().size() != 1) return null;
+        if (
+            review.status() != ReviewedPlanStatus.SUCCESS ||
+            review.plan().actions().size() != DashboardReviewPolicy.ACTION_COUNT
+        ) return null;
         var action = review.plan().actions().getFirst();
         if (
             action.tool() != AgentTool.CREATE_DASHBOARD &&
@@ -87,7 +93,8 @@ public final class DashboardDraftTarget {
             .stream()
             .filter(
                 receipt ->
-                    receipt.actionId().equals(action.id()) && receipt.status().equals("SUCCESS")
+                    receipt.actionId().equals(action.id()) &&
+                    receipt.status() == ActionExecutionStatus.SUCCESS
             )
             .map(receipt -> receipt.result().get("dashboardId"))
             .filter(id -> id instanceof String || id instanceof UUID)

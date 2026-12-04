@@ -105,16 +105,16 @@ final class MlHorizonLabelPolicy {
         boolean includePreventiveMaintenance
     ) {
         return switch (outcome.getOutcomeType()) {
-            case "CONFIRMED_FAILURE" -> MlLabelType.CONFIRMED_FAILURE;
-            case "CORRECTIVE_MAINTENANCE" -> MlLabelType.CORRECTIVE_MAINTENANCE;
-            case "PREVENTIVE_MAINTENANCE" -> includePreventiveMaintenance
+            case CONFIRMED_FAILURE -> MlLabelType.CONFIRMED_FAILURE;
+            case CORRECTIVE_MAINTENANCE -> MlLabelType.CORRECTIVE_MAINTENANCE;
+            case PREVENTIVE_MAINTENANCE -> includePreventiveMaintenance
                 ? MlLabelType.PREVENTIVE_MAINTENANCE
                 : null;
-            case "INSPECTION_NORMAL" -> MlLabelType.INSPECTION_NORMAL;
-            case "FALSE_POSITIVE" -> MlLabelType.FALSE_POSITIVE;
-            case "SENSOR_FAULT" -> MlLabelType.SENSOR_FAULT;
-            case "UNRESOLVED_ANOMALY" -> MlLabelType.UNRESOLVED_ANOMALY;
-            default -> null;
+            case INSPECTION_NORMAL -> MlLabelType.INSPECTION_NORMAL;
+            case FALSE_POSITIVE -> MlLabelType.FALSE_POSITIVE;
+            case SENSOR_FAULT -> MlLabelType.SENSOR_FAULT;
+            case UNRESOLVED_ANOMALY -> MlLabelType.UNRESOLVED_ANOMALY;
+            case UNKNOWN -> null;
         };
     }
 

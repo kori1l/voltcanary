@@ -1,6 +1,7 @@
 package com.voltcanary.telemetry.config;
 
 import jakarta.validation.constraints.Min;
+import com.voltcanary.telemetry.variable.domain.VariablePendingPolicy;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -16,8 +17,8 @@ public class VariableProcessingProperties {
 
     private boolean enabled;
 
-    @Min(1)
-    private int pendingEventCapacity = 10_000;
+    @Min(VariablePendingPolicy.MIN_CAPACITY)
+    private int pendingEventCapacity = VariablePendingPolicy.DEFAULT_CAPACITY;
 
     private String deviceServiceBaseUrl = "http://localhost:8082";
     private String internalServiceToken = "dev-internal-token";

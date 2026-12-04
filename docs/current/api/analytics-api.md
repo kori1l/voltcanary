@@ -140,7 +140,7 @@ across batch boundaries without being skipped.
 
 All endpoints are authenticated. `X-Account-Id` is resolved from the
 authenticated user when the gateway does not supply it. Account-scoped ML writes
-are allowed for authenticated `USER`, `ADMIN`, or legacy `OWNER` roles after
+are allowed for authenticated platform `USER` or `ADMIN` roles after
 the normal device/account ownership checks. Public errors are sanitized and
 never contain ML-service URLs or stack traces.
 

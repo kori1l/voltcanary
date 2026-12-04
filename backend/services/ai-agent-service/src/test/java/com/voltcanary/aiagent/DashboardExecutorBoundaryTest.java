@@ -6,6 +6,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.model.*;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.service.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -51,7 +52,7 @@ class DashboardExecutorBoundaryTest {
                     executor.execute(action, "Bearer current", "stable-update-key")
                 )
                 .status()
-        ).isEqualTo("UNKNOWN");
+        ).isEqualTo(ActionExecutionStatus.UNKNOWN);
         server.verify();
         server.reset();
         server
@@ -68,7 +69,7 @@ class DashboardExecutorBoundaryTest {
         var result = boundary.run(action, new HashMap<>(), () ->
             executor.reconcile(action, "Bearer current", "stable-update-key")
         );
-        assertThat(result.status()).isEqualTo("SUCCESS");
+        assertThat(result.status()).isEqualTo(ActionExecutionStatus.SUCCESS);
         assertThat(result.result())
             .containsEntry("dashboardId", id)
             .containsEntry("setupStatus", "PRIVATE_DRAFT_UPDATED");
@@ -106,7 +107,7 @@ class DashboardExecutorBoundaryTest {
                     executor.execute(action, "Bearer current", "key")
                 )
                 .status()
-        ).isEqualTo("FAILED");
+        ).isEqualTo(ActionExecutionStatus.FAILED);
         server.verify();
     }
 
@@ -229,7 +230,7 @@ class DashboardExecutorBoundaryTest {
             boundary
                 .run(action, new HashMap<>(), () -> executor.execute(action, "Bearer current", key))
                 .status()
-        ).isEqualTo("UNKNOWN");
+        ).isEqualTo(ActionExecutionStatus.UNKNOWN);
         server.verify();
         server.reset();
         server
@@ -245,7 +246,7 @@ class DashboardExecutorBoundaryTest {
         var result = boundary.run(action, new HashMap<>(), () ->
             executor.reconcile(action, "Bearer current", key)
         );
-        assertThat(result.status()).isEqualTo("SUCCESS");
+        assertThat(result.status()).isEqualTo(ActionExecutionStatus.SUCCESS);
         assertThat(result.result())
             .containsEntry("dashboardId", "original-draft")
             .containsEntry("setupStatus", "PRIVATE_DRAFT");
@@ -273,7 +274,7 @@ class DashboardExecutorBoundaryTest {
                     executor.reconcile(action, "Bearer current", "key")
                 )
                 .status()
-        ).isEqualTo("FAILED");
+        ).isEqualTo(ActionExecutionStatus.FAILED);
         server.verify();
     }
 
@@ -290,7 +291,7 @@ class DashboardExecutorBoundaryTest {
                     executor.reconcile(action, "Bearer current", "key")
                 )
                 .status()
-        ).isEqualTo("FAILED");
+        ).isEqualTo(ActionExecutionStatus.FAILED);
         assertThat(DashboardCreationExecutor.domainKey("key")).hasSizeLessThan(128);
         assertThat(DashboardCreationExecutor.domainKey("key")).isNotEqualTo(
             DashboardCreationExecutor.domainKey("other-account-key")

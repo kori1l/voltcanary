@@ -1,3 +1,4 @@
+import { DashboardDataFamily } from "../dashboards/dashboardCapabilityContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { getTelemetryFields, type TelemetryField } from "../telemetry/telemetryFieldsApi";
@@ -43,7 +44,7 @@ export function VehicleFieldSelection({
             setChoices(
               result.choices.filter(
                 (choice) =>
-                  choice.family === "RECORDED_VEHICLE_FIELD" &&
+                  choice.family === DashboardDataFamily.RECORDED_VEHICLE_FIELD &&
                   choice.externalSourceId === sourceId &&
                   choice.key !== null,
               ),

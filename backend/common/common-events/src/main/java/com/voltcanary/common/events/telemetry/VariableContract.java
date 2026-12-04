@@ -9,8 +9,8 @@ public record VariableContract(
     int revision,
     String key,
     String label,
-    String origin,
-    String unit,
+    VariableOrigin origin,
+    VariableUnit unit,
     String languageVersion,
     Map<String, Input> inputs,
     VariableExpression expression,
@@ -21,5 +21,5 @@ public record VariableContract(
         inputs = inputs == null ? Map.of() : Map.copyOf(inputs);
     }
 
-    public record Input(String unit, Double minimum, Double maximum) {}
+    public record Input(VariableUnit unit, Double minimum, Double maximum) {}
 }

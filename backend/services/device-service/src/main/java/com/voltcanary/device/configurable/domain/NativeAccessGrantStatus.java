@@ -1,0 +1,18 @@
+package com.voltcanary.device.configurable.domain;
+
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.voltcanary.vcl.VclException;
+
+public enum NativeAccessGrantStatus {
+    ACTIVE,
+    REVOKED;
+
+    @JsonCreator
+    public static NativeAccessGrantStatus fromWire(String value) {
+        try {
+            return valueOf(value);
+        } catch (IllegalArgumentException | NullPointerException invalid) {
+            throw new VclException("NATIVE_GRANT_INTEGRITY", "");
+        }
+    }
+}

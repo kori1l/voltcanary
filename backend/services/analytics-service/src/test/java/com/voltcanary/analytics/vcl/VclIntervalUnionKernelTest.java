@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.vcl.VclCompilation;
+import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclGraphOutputKind;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
@@ -136,10 +138,10 @@ class VclIntervalUnionKernelTest {
         );
         var node = new VclCompilation.Node(
             "measure",
-            "window_aggregate",
+            VclGraphMethod.WINDOW_AGGREGATE,
             Map.of(),
             config,
-            "MEASURE",
+            VclGraphOutputKind.MEASURE,
             Map.of(),
             null
         );

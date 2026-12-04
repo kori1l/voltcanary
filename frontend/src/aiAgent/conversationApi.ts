@@ -1,3 +1,12 @@
+import {
+  ConversationRequestStatusSchema,
+  ConversationResourceStatusSchema,
+  SavedMessageVocabularySchema,
+  type ConversationRequestStatus,
+  type ConversationMessageRole,
+  type ConversationMessageKind,
+} from "./conversationProtocol";
+import type { ConversationResourceStatus } from "./aiAgentApi";
 import { z } from "zod";
 import {
   AssistantConsultationSchema,
@@ -25,8 +34,8 @@ export interface SavedMessage {
   id: string;
   sequence: number;
   requestId: string;
-  role: "user" | "assistant";
-  kind: string;
+  role: ConversationMessageRole;
+  kind: ConversationMessageKind;
   text: string;
   redacted: boolean;
   planId?: string;
@@ -71,8 +80,8 @@ export async function answerRequirement(
 export interface ConversationDetail {
   conversation: SavedConversation;
   plan: AgentPlan | null;
-  resourceStatus: string;
-  pendingStatus: string | null;
+  resourceStatus: ConversationResourceStatus;
+  pendingStatus: ConversationRequestStatus | null;
   orchestration?: OrchestrationProgress;
   acceptedReview?: AgentPlan;
 }
@@ -120,13 +129,24 @@ export const createConversation = (conversationId: string) =>
   });
 export const selectConversation = (id: string) =>
   apiRequest<SavedConversation>(path(id), { method: "PATCH" });
+function parseHistoryValue<T>(schema: z.ZodType<T>, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new Error(t("aiAgent.unableToLoadConversationHistory"));
+  return parsed.data;
+}
+
 function validateConversation(detail: ConversationDetail): ConversationDetail {
   return {
     ...detail,
+    pendingStatus: parseHistoryValue(
+      ConversationRequestStatusSchema.nullable(),
+      detail.pendingStatus,
+    ),
+    resourceStatus: parseHistoryValue(ConversationResourceStatusSchema, detail.resourceStatus),
     orchestration:
       detail.orchestration == null
         ? undefined
-        : OrchestrationProgressSchema.parse(detail.orchestration),
+        : parseHistoryValue(OrchestrationProgressSchema, detail.orchestration),
   };
 }
 export const getConversation = (id: string) =>
@@ -155,14 +175,21 @@ export async function controlOrchestration(
     }),
   });
 }
+const BEFORE_FIRST_MESSAGE_SEQUENCE = "0";
+
 export async function conversationMessages(id: string) {
   const items: SavedMessage[] = [];
-  let after = "0";
+  let after = BEFORE_FIRST_MESSAGE_SEQUENCE;
   do {
     const page = await apiRequest<ConversationPage<SavedMessage>>(
       `${path(id)}/messages?after=${after}`,
     );
-    items.push(...page.items);
+    items.push(
+      ...page.items.map((message) => ({
+        ...message,
+        ...parseHistoryValue(SavedMessageVocabularySchema, message),
+      })),
+    );
     if (!page.nextCursor) break;
     if (Number(page.nextCursor) <= Number(after))
       throw new Error(t("aiAgent.unableToReadMessageOrder"));

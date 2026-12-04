@@ -1,5 +1,6 @@
 package com.voltcanary.device.controller;
 
+import com.voltcanary.device.domain.MaintenanceStatusFilter;
 import com.voltcanary.device.dto.CancelMaintenanceWindowRequest;
 import com.voltcanary.device.dto.MaintenanceWindowRequest;
 import com.voltcanary.device.dto.MaintenanceWindowResponse;
@@ -35,7 +36,7 @@ public class MaintenanceWindowController {
         @PathVariable("deviceId") UUID deviceId,
         @RequestParam(value = "from", required = false) Instant from,
         @RequestParam(value = "to", required = false) Instant to,
-        @RequestParam(value = "status", required = false) String status,
+        @RequestParam(value = "status", required = false) MaintenanceStatusFilter status,
         @RequestParam(value = "limit", required = false) Integer limit,
         @RequestParam(value = "offset", required = false) Integer offset
     ) {

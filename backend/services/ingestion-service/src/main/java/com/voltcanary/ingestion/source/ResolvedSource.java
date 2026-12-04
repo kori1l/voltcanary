@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.source;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import java.util.UUID;
 
 public record ResolvedSource(
@@ -9,7 +10,7 @@ public record ResolvedSource(
     String externalId,
     String sourceType,
     String protocol,
-    String status,
+    SourceStatus status,
     java.util.Map<String, Object> mapping
 ) {
     public ResolvedSource(
@@ -19,7 +20,7 @@ public record ResolvedSource(
         String externalId,
         String sourceType,
         String protocol,
-        String status
+        SourceStatus status
     ) {
         this(
             accountId,

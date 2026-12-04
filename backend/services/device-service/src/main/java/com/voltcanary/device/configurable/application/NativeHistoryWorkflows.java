@@ -1,6 +1,7 @@
 package com.voltcanary.device.configurable.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
 import com.voltcanary.device.configurable.domain.NativeSharedAccess;
 import com.voltcanary.device.configurable.port.NativeHistoryLeases;
@@ -168,7 +169,7 @@ public class NativeHistoryWorkflows {
             through.isIntegralNumber() &&
                 through.canConvertToLong() &&
                 through.longValue() >= 1 &&
-                through.longValue() <= 9_007_199_254_740_991L
+                through.longValue() <= JsonIntegerRange.MAX_SAFE_INTEGER
         );
         var document = PARSER.parse(request.path("document").toString());
         require(

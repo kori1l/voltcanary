@@ -2,6 +2,7 @@ package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.config.AnalyticsAuthorizationProperties;
 import com.voltcanary.analytics.config.AnalyticsInternalProperties;
+import com.voltcanary.common.security.UserRole;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -28,7 +29,12 @@ public class AnalyticsAccessService {
         this.restClient = restClientBuilder.baseUrl(properties.getDeviceServiceBaseUrl()).build();
     }
 
-    public void requireReadAccess(UUID deviceId, String userId, String role, String correlationId) {
+    public void requireReadAccess(
+        UUID deviceId,
+        String userId,
+        UserRole role,
+        String correlationId
+    ) {
         if (!properties.isEnabled()) {
             return;
         }

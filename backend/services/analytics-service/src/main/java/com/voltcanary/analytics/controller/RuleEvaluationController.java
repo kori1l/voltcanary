@@ -4,6 +4,7 @@ import com.voltcanary.analytics.dto.RuleEvaluationRequest;
 import com.voltcanary.analytics.dto.RuleEvaluationResponse;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
 import com.voltcanary.analytics.service.RuleEvaluationService;
+import com.voltcanary.common.security.UserRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,7 +24,7 @@ public class RuleEvaluationController {
     @PostMapping("/test")
     public RuleEvaluationResponse test(
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) RuleEvaluationRequest request
     ) {

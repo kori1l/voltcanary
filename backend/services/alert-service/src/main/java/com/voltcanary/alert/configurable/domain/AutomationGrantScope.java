@@ -37,7 +37,9 @@ public record AutomationGrantScope(
             expiry = Instant.parse(value.path("expiresAt").asText());
             int year = expiry.atOffset(java.time.ZoneOffset.UTC).getYear();
             if (
-                year < 1 || year > 9999 || expiry.getNano() % 1000 != 0
+                year < ReviewedGrantLimits.MIN_EXPIRY_YEAR ||
+                year > ReviewedGrantLimits.MAX_EXPIRY_YEAR ||
+                expiry.getNano() % ReviewedGrantLimits.NANOS_PER_MICROSECOND != 0
             ) throw new IllegalArgumentException();
         } catch (RuntimeException failure) {
             throw new VclException("GRANT_EXPIRY_INVALID", "/definition/expiresAt");
@@ -72,7 +74,9 @@ public record AutomationGrantScope(
 
     private static List<Resource> resources(JsonNode values, boolean required) {
         if (
-            !values.isArray() || values.size() > 16 || (required && values.isEmpty())
+            !values.isArray() ||
+            values.size() > ReviewedGrantLimits.MAX_SCOPE_RESOURCES ||
+            (required && values.isEmpty())
         ) throw new VclException("GRANT_SCOPE_INVALID", "/definition");
         var result = new ArrayList<Resource>();
         var ids = new HashSet<UUID>();
@@ -86,7 +90,7 @@ public record AutomationGrantScope(
                 value.path("schemaRevision").asLong() < 1 ||
                 !value.path("fieldIds").isArray() ||
                 value.path("fieldIds").isEmpty() ||
-                value.path("fieldIds").size() > 64
+                value.path("fieldIds").size() > ReviewedGrantLimits.MAX_RESOURCE_FIELDS
             ) throw new VclException("GRANT_SCOPE_INVALID", "/definition");
             var fieldIds = new HashSet<UUID>();
             for (var field : value.path("fieldIds"))

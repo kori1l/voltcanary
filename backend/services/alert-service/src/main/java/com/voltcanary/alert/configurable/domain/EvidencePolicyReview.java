@@ -15,7 +15,7 @@ public record EvidencePolicyReview(
     UUID receiptId,
     String reservationKey,
     long revision,
-    String status,
+    EvidencePolicyReviewStatus status,
     Instant expiresAt,
     String canonicalDefinition,
     String reviewDigest,

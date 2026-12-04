@@ -9,6 +9,9 @@ import com.voltcanary.device.configurable.port.NativeRowQueries.AsOf;
 import com.voltcanary.device.configurable.port.NativeRowQueries.AsOfProjection;
 import com.voltcanary.device.configurable.port.NativeRowQueries.AsOfSegment;
 import com.voltcanary.device.configurable.port.NativeRowQueries.AsOfSplit;
+import com.voltcanary.vcl.VclAsOfProfile;
+import com.voltcanary.vcl.VclAsOfReason;
+import com.voltcanary.vcl.VclAsOfStatus;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
@@ -29,6 +32,13 @@ import java.util.UUID;
 /** Exact-one event-time resolution over an authorized, immutable query result. */
 final class NativeSnapshotAsOf {
 
+    private static final int EXACT_ONE_PROBE_ROWS = 2;
+    private static final int QUERY_TIMEOUT_SECONDS = 2;
+    private static final int MAX_SPLIT_ROW_BYTES = 900_000;
+    private static final int SNAPSHOT_OVERFLOW_PROBE_ROWS = 1;
+    private static final int UNKNOWN_INTERVAL_PRIORITY = 0;
+    private static final int KNOWN_INTERVAL_PRIORITY = 1;
+    private static final String PROJECTION_DIGEST_PREFIX = "NATIVE_ASOF_PROJECTION/1\n";
     private static final VclParser PARSER = new VclParser();
     private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
         new com.fasterxml.jackson.databind.ObjectMapper();
@@ -48,7 +58,7 @@ final class NativeSnapshotAsOf {
         selection.forEach(field -> selected.add(UUID.fromString(field.textValue())));
         if (
             keys.isEmpty() ||
-            keys.size() > 8 ||
+            keys.size() > VclAsOfProfile.MAX_KEY_FIELDS ||
             keys.size() != projection.keyFieldIds().size() ||
             !selected.containsAll(keys) ||
             !selected.contains(intervalField) ||
@@ -63,7 +73,7 @@ final class NativeSnapshotAsOf {
             }
         }
         return VclCanonical.sha256(
-            "NATIVE_ASOF_PROJECTION/1\n" +
+            PROJECTION_DIGEST_PREFIX +
                 intervalField +
                 "\n" +
                 String.join("\n", keys.stream().map(UUID::toString).sorted().toList())
@@ -117,30 +127,43 @@ final class NativeSnapshotAsOf {
                 SELECT ordinal, starts_at FROM cfg_native_snapshot_interval
                 WHERE snapshot_id=? AND key_digest=? AND
                     (starts_at IS NULL OR (starts_at<=? AND (ends_at IS NULL OR ends_at>?)))
-                ORDER BY CASE WHEN starts_at IS NULL THEN 0 ELSE 1 END, ordinal LIMIT 2
+                ORDER BY CASE WHEN starts_at IS NULL THEN ? ELSE ? END, ordinal LIMIT ?
                 """
             )
         ) {
-            query.setQueryTimeout(2);
+            query.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
             query.setObject(1, manifest.snapshotId());
             query.setString(2, checkedKeyDigest(dataset, keys));
             query.setObject(3, eventTime.atOffset(ZoneOffset.UTC));
             query.setObject(4, eventTime.atOffset(ZoneOffset.UTC));
+            query.setInt(5, UNKNOWN_INTERVAL_PRIORITY);
+            query.setInt(6, KNOWN_INTERVAL_PRIORITY);
+            query.setInt(7, EXACT_ONE_PROBE_ROWS);
             try (var matches = query.executeQuery()) {
-                if (!matches.next()) return new AsOf("UNKNOWN", "ASOF_MISSING", null, manifest);
+                if (!matches.next()) return new AsOf(
+                    VclAsOfStatus.UNKNOWN,
+                    VclAsOfReason.ASOF_MISSING,
+                    null,
+                    manifest
+                );
                 if (matches.getObject(2) == null) return new AsOf(
-                    "UNKNOWN",
-                    "ASOF_INTERVAL_UNKNOWN",
+                    VclAsOfStatus.UNKNOWN,
+                    VclAsOfReason.ASOF_INTERVAL_UNKNOWN,
                     null,
                     manifest
                 );
                 int ordinal = matches.getInt(1);
-                if (matches.next()) return new AsOf("UNKNOWN", "ASOF_AMBIGUOUS", null, manifest);
+                if (matches.next()) return new AsOf(
+                    VclAsOfStatus.UNKNOWN,
+                    VclAsOfReason.ASOF_AMBIGUOUS,
+                    null,
+                    manifest
+                );
                 if (ordinal < 0 || ordinal >= rows.size()) throw new VclException(
                     "SNAPSHOT_INTEGRITY",
                     ""
                 );
-                return new AsOf("KNOWN", null, rows.get(ordinal), manifest);
+                return new AsOf(VclAsOfStatus.KNOWN, null, rows.get(ordinal), manifest);
             }
         }
     }
@@ -176,12 +199,12 @@ final class NativeSnapshotAsOf {
                 """
             )
         ) {
-            query.setQueryTimeout(2);
+            query.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
             query.setObject(1, manifest.snapshotId());
             query.setString(2, checkedKeyDigest(dataset, keys));
             query.setObject(3, end.atOffset(ZoneOffset.UTC));
             query.setObject(4, start.atOffset(ZoneOffset.UTC));
-            query.setInt(5, NativeQuerySnapshots.MAX_ROWS + 1);
+            query.setInt(5, NativeQuerySnapshots.MAX_ROWS + SNAPSHOT_OVERFLOW_PROBE_ROWS);
             try (var matches = query.executeQuery()) {
                 int count = 0;
                 while (matches.next()) {
@@ -213,21 +236,21 @@ final class NativeSnapshotAsOf {
             }
         }
         var segments = new ArrayList<AsOfSegment>();
-        int remainingRowBytes = 900_000;
+        int remainingRowBytes = MAX_SPLIT_ROW_BYTES;
         Instant previous = boundaries.pollFirst();
         for (Instant boundary : boundaries) {
             Instant at = previous;
             var matching = intervals
                 .stream()
                 .filter(interval -> interval.contains(at))
-                .limit(2)
+                .limit(EXACT_ONE_PROBE_ROWS)
                 .toList();
-            String reason = unknown
-                ? "ASOF_INTERVAL_UNKNOWN"
+            VclAsOfReason reason = unknown
+                ? VclAsOfReason.ASOF_INTERVAL_UNKNOWN
                 : matching.isEmpty()
-                  ? "ASOF_MISSING"
-                  : matching.size() > 1
-                    ? "ASOF_AMBIGUOUS"
+                  ? VclAsOfReason.ASOF_MISSING
+                  : matching.size() >= EXACT_ONE_PROBE_ROWS
+                    ? VclAsOfReason.ASOF_AMBIGUOUS
                     : null;
             NativeRow row = reason == null ? matching.getFirst().row() : null;
             if (row != null) {
@@ -237,7 +260,13 @@ final class NativeSnapshotAsOf {
                 if (remainingRowBytes < 0) throw new VclException("SNAPSHOT_BUDGET_EXCEEDED", "");
             }
             segments.add(
-                new AsOfSegment(at, boundary, reason == null ? "KNOWN" : "UNKNOWN", reason, row)
+                new AsOfSegment(
+                    at,
+                    boundary,
+                    reason == null ? VclAsOfStatus.KNOWN : VclAsOfStatus.UNKNOWN,
+                    reason,
+                    row
+                )
             );
             previous = boundary;
         }
@@ -247,7 +276,7 @@ final class NativeSnapshotAsOf {
     private static void requireTime(Instant instant) {
         if (
             instant == null ||
-            instant.getNano() % 1000 != 0 ||
+            instant.getNano() % VclAsOfProfile.NANOS_PER_MICROSECOND != 0 ||
             instant.isBefore(MIN_TIME) ||
             instant.isAfter(MAX_TIME)
         ) {

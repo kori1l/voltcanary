@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.domain;
 
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -16,7 +17,7 @@ public record NativeCollectionReview(
     Map<String, UUID> fieldIdsByKey,
     String reservationKey,
     String reservationDigest,
-    String status,
+    NativeReviewStatus status,
     long revision,
     Instant expiresAt,
     String canonicalDocument,

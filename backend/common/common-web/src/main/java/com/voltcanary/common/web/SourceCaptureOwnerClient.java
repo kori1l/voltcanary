@@ -1,11 +1,45 @@
 package com.voltcanary.common.web;
 
-import static com.voltcanary.common.web.ConfigurableOwnerReads.MAX_BYTES;
-
+import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.web.ConfigurableOwnerReads.Failure;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 
 final class SourceCaptureOwnerClient extends OwnerRevisionClient {
+
+    private static final OwnerResponsePolicy WORKER_SOURCE_CAPTURE_RESPONSE =
+        new OwnerResponsePolicy(
+            OwnerReadFailureCode.SOURCE_CAPTURE_OWNER_UNAVAILABLE,
+            Map.of(
+                HttpStatus.UNAUTHORIZED,
+                OwnerReadFailureCode.OWNER_ACCESS_REVOKED,
+                HttpStatus.FORBIDDEN,
+                OwnerReadFailureCode.OWNER_ACCESS_REVOKED,
+                HttpStatus.NOT_FOUND,
+                OwnerReadFailureCode.SOURCE_BINDING_UNAVAILABLE,
+                HttpStatus.CONFLICT,
+                OwnerReadFailureCode.METADATA_SNAPSHOT_CHANGED
+            )
+        );
+
+    private static final OwnerResponsePolicy WORKER_SOURCE_POST_RESPONSE = new OwnerResponsePolicy(
+        OwnerReadFailureCode.SOURCE_CAPTURE_OWNER_UNAVAILABLE,
+        Map.of(
+            HttpStatus.UNAUTHORIZED,
+            OwnerReadFailureCode.OWNER_ACCESS_REVOKED,
+            HttpStatus.FORBIDDEN,
+            OwnerReadFailureCode.OWNER_ACCESS_REVOKED,
+            HttpStatus.NOT_FOUND,
+            OwnerReadFailureCode.SOURCE_BINDING_UNAVAILABLE,
+            HttpStatus.CONFLICT,
+            OwnerReadFailureCode.METADATA_SNAPSHOT_CHANGED,
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            OwnerReadFailureCode.SOURCE_CAPTURE_UNAVAILABLE
+        )
+    );
 
     SourceCaptureOwnerClient(BoundedOwnerTransport transport) {
         super(transport);
@@ -18,7 +52,7 @@ final class SourceCaptureOwnerClient extends OwnerRevisionClient {
             id,
             revision,
             deadline,
-            "SOURCE_BINDING"
+            OwnerRevisionKind.SOURCE_BINDING
         );
     }
 
@@ -29,7 +63,7 @@ final class SourceCaptureOwnerClient extends OwnerRevisionClient {
             id,
             revision,
             deadline,
-            "SOURCE_CAPTURE"
+            OwnerRevisionKind.SOURCE_CAPTURE
         );
     }
 
@@ -37,33 +71,30 @@ final class SourceCaptureOwnerClient extends OwnerRevisionClient {
         if (
             assertion == null ||
             assertion.isBlank() ||
-            assertion.length() > 4096 ||
+            assertion.length() > VclWorkerAssertion.MAX_SERIALIZED_CHARACTERS ||
             id == null ||
-            revision < 1
+            revision < MIN_REVISION
         ) {
-            throw new Failure("OWNER_AUTHENTICATION_REQUIRED");
+            throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
         }
-        if (System.nanoTime() - deadline >= 0) throw new Failure("OWNER_SNAPSHOT_EXPIRED");
+        if (System.nanoTime() - deadline >= 0) throw new Failure(
+            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
+        );
         try {
             return transport.exchange(
-                org.springframework.http.HttpMethod.GET,
+                HttpMethod.GET,
                 "/internal/vcl/source-bindings/{id}/capture?schemaRevision={revision}",
                 new Object[] { id, revision },
-                "X-VCL-Worker-Assertion",
+                VclWorkerAssertion.HEADER,
                 assertion,
                 null,
                 deadline,
-                status -> {
-                    if (status == 401 || status == 403) throw new Failure("OWNER_ACCESS_REVOKED");
-                    if (status == 404) throw new Failure("SOURCE_BINDING_UNAVAILABLE");
-                    if (status == 409) throw new Failure("METADATA_SNAPSHOT_CHANGED");
-                    if (status != 200) throw new Failure("SOURCE_CAPTURE_OWNER_UNAVAILABLE");
-                }
+                WORKER_SOURCE_CAPTURE_RESPONSE
             );
         } catch (Failure failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            throw new Failure("SOURCE_CAPTURE_OWNER_UNAVAILABLE");
+            throw new Failure(OwnerReadFailureCode.SOURCE_CAPTURE_OWNER_UNAVAILABLE);
         }
     }
 
@@ -84,7 +115,7 @@ final class SourceCaptureOwnerClient extends OwnerRevisionClient {
         byte[] body,
         long deadline
     ) {
-        if (proof == null) throw new Failure("OWNER_TARGET_INVALID");
+        if (proof == null) throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
         return workerSourcePost(
             assertion,
             id,
@@ -119,34 +150,30 @@ final class SourceCaptureOwnerClient extends OwnerRevisionClient {
         if (
             assertion == null ||
             assertion.isBlank() ||
-            assertion.length() > 4096 ||
+            assertion.length() > VclWorkerAssertion.MAX_SERIALIZED_CHARACTERS ||
             id == null ||
             body == null ||
             body.length == 0 ||
-            body.length > 8192
-        ) throw new Failure("OWNER_AUTHENTICATION_REQUIRED");
-        if (System.nanoTime() - deadline >= 0) throw new Failure("OWNER_SNAPSHOT_EXPIRED");
+            body.length > MAX_CONTROL_REQUEST_BYTES
+        ) throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
+        if (System.nanoTime() - deadline >= 0) throw new Failure(
+            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
+        );
         try {
             return transport.exchange(
-                org.springframework.http.HttpMethod.POST,
+                HttpMethod.POST,
                 path,
                 new Object[] { id },
-                "X-VCL-Worker-Assertion",
+                VclWorkerAssertion.HEADER,
                 assertion,
                 body,
                 deadline,
-                status -> {
-                    if (status == 401 || status == 403) throw new Failure("OWNER_ACCESS_REVOKED");
-                    if (status == 404) throw new Failure("SOURCE_BINDING_UNAVAILABLE");
-                    if (status == 409) throw new Failure("METADATA_SNAPSHOT_CHANGED");
-                    if (status == 422) throw new Failure("SOURCE_CAPTURE_UNAVAILABLE");
-                    if (status != 200) throw new Failure("SOURCE_CAPTURE_OWNER_UNAVAILABLE");
-                }
+                WORKER_SOURCE_POST_RESPONSE
             );
         } catch (Failure failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            throw new Failure("SOURCE_CAPTURE_OWNER_UNAVAILABLE");
+            throw new Failure(OwnerReadFailureCode.SOURCE_CAPTURE_OWNER_UNAVAILABLE);
         }
     }
 
@@ -167,7 +194,7 @@ final class SourceCaptureOwnerClient extends OwnerRevisionClient {
         byte[] body,
         long deadline
     ) {
-        if (proof == null) throw new Failure("OWNER_TARGET_INVALID");
+        if (proof == null) throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
         return sourceObservationRead(
             authorization,
             id,
@@ -186,34 +213,33 @@ final class SourceCaptureOwnerClient extends OwnerRevisionClient {
     ) {
         if (
             authorization == null ||
-            !authorization.startsWith("Bearer ") ||
-            authorization.substring(7).isBlank()
-        ) throw new Failure("OWNER_AUTHENTICATION_REQUIRED");
-        if (id == null || body == null || body.length == 0 || body.length > 8192) throw new Failure(
-            "OWNER_TARGET_INVALID"
+            !authorization.startsWith(BEARER_PREFIX) ||
+            authorization.substring(BEARER_PREFIX.length()).isBlank()
+        ) throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
+        if (
+            id == null ||
+            body == null ||
+            body.length == 0 ||
+            body.length > MAX_CONTROL_REQUEST_BYTES
+        ) throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
+        if (System.nanoTime() - deadline >= 0) throw new Failure(
+            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
         );
-        if (System.nanoTime() - deadline >= 0) throw new Failure("OWNER_SNAPSHOT_EXPIRED");
         try {
             return transport.exchange(
-                org.springframework.http.HttpMethod.POST,
+                HttpMethod.POST,
                 path,
                 new Object[] { id },
-                "Authorization",
+                HttpHeaders.AUTHORIZATION,
                 authorization,
                 body,
                 deadline,
-                status -> {
-                    if (status == 401 || status == 403) throw new Failure("OWNER_ACCESS_REVOKED");
-                    if (status == 404) throw new Failure("SOURCE_BINDING_UNAVAILABLE");
-                    if (status == 409) throw new Failure("METADATA_SNAPSHOT_CHANGED");
-                    if (status == 422) throw new Failure("SOURCE_CAPTURE_UNAVAILABLE");
-                    if (status != 200) throw new Failure("SOURCE_CAPTURE_OWNER_UNAVAILABLE");
-                }
+                WORKER_SOURCE_POST_RESPONSE
             );
         } catch (Failure failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            throw new Failure("SOURCE_CAPTURE_OWNER_UNAVAILABLE");
+            throw new Failure(OwnerReadFailureCode.SOURCE_CAPTURE_OWNER_UNAVAILABLE);
         }
     }
 }

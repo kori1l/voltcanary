@@ -1,6 +1,5 @@
 package com.voltcanary.alert.controller;
 
-import com.voltcanary.alert.domain.AlertSeverity;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.dto.AlertActionResponse;
 import com.voltcanary.alert.dto.AlertListFilters;
@@ -11,6 +10,8 @@ import com.voltcanary.alert.dto.ResolveAlertRequest;
 import com.voltcanary.alert.notification.application.NotificationAttemptService;
 import com.voltcanary.alert.notification.dto.NotificationAttemptResponse;
 import com.voltcanary.alert.service.AlertService;
+import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.security.UserRole;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import java.time.Instant;
@@ -50,7 +51,7 @@ public class AlertController {
     @GetMapping
     public List<AlertResponse> listAlerts(
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestParam(value = "deviceId", required = false) UUID deviceId,
         @RequestParam(value = "status", required = false) AlertStatus status,
@@ -72,7 +73,7 @@ public class AlertController {
     @GetMapping("/summary")
     public AlertSummaryResponse alertSummary(
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestParam(value = "deviceId", required = false) UUID deviceId,
         @RequestParam(value = "status", required = false) AlertStatus status,
@@ -93,7 +94,7 @@ public class AlertController {
     @GetMapping("/page")
     public AlertPageResponse pageAlerts(
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestParam(value = "deviceId", required = false) UUID deviceId,
         @RequestParam(value = "status", required = false) AlertStatus status,
@@ -118,7 +119,7 @@ public class AlertController {
     @GetMapping("/support/search")
     public AlertPageResponse supportSearchAlerts(
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestParam(value = "accountId", required = false) UUID accountId,
         @RequestParam(value = "deviceId", required = false) UUID deviceId,
         @RequestParam(value = "status", required = false) AlertStatus status,
@@ -143,7 +144,7 @@ public class AlertController {
     @GetMapping("/{id:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}")
     public AlertResponse getAlert(
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @PathVariable("id") UUID id
     ) {
@@ -155,7 +156,7 @@ public class AlertController {
     )
     public List<NotificationAttemptResponse> notificationAttempts(
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @PathVariable("id") UUID id
     ) {
@@ -167,7 +168,7 @@ public class AlertController {
     )
     public AlertActionResponse acknowledge(
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @PathVariable("id") UUID id
     ) {
@@ -180,7 +181,7 @@ public class AlertController {
     )
     public AlertActionResponse resolve(
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @PathVariable("id") UUID id,
         @RequestBody(required = false) ResolveAlertRequest request

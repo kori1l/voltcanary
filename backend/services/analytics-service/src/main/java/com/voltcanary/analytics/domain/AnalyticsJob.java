@@ -22,10 +22,12 @@ public class AnalyticsJob {
     private UUID deviceId;
 
     @Column(name = "job_type", nullable = false)
-    private String jobType;
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    private AnalyticsJobType jobType;
 
     @Column(name = "status", nullable = false)
-    private String status;
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    private AnalyticsJobStatus status;
 
     @Column(name = "active_key")
     private String activeKey;

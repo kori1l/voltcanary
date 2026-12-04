@@ -1,10 +1,14 @@
 package com.voltcanary.device.dto;
 
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import java.util.Set;
 import java.util.UUID;
 
 public record DashboardScopeRequest(
-    String mode,
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
+        using = com.voltcanary.common.web.DashboardScopeModeJsonDeserializer.class
+    )
+    DashboardScopeMode mode,
     Set<UUID> deviceIds,
     Set<UUID> locationIds,
     boolean includeSubtree,
@@ -12,10 +16,16 @@ public record DashboardScopeRequest(
     Set<String> locationTags,
     UUID workspaceId,
     UUID accountId,
-    String action
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
+        using = com.voltcanary.common.web.ResourceActionJsonDeserializer.class
+    )
+    @com.fasterxml.jackson.databind.annotation.JsonSerialize(
+        using = com.voltcanary.common.web.ResourceActionJsonSerializer.class
+    )
+    com.voltcanary.common.security.ResourceAction action
 ) {
     public DashboardScopeRequest(
-        String mode,
+        DashboardScopeMode mode,
         Set<UUID> deviceIds,
         Set<UUID> locationIds,
         boolean includeSubtree,
@@ -36,7 +46,7 @@ public record DashboardScopeRequest(
     }
 
     public DashboardScopeRequest {
-        mode = mode == null ? "ALL" : mode;
+        mode = mode == null ? DashboardScopeMode.ALL : mode;
         deviceIds = deviceIds == null ? Set.of() : Set.copyOf(deviceIds);
         locationIds = locationIds == null ? Set.of() : Set.copyOf(locationIds);
         deviceTypes = deviceTypes == null ? Set.of() : Set.copyOf(deviceTypes);

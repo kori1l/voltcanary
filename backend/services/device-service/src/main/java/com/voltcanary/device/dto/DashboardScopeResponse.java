@@ -1,6 +1,9 @@
 package com.voltcanary.device.dto;
 
 import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
+import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
+import com.voltcanary.common.events.device.DeviceStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -49,10 +52,19 @@ public record DashboardScopeResponse(
         String name,
         String type,
         UUID locationId,
-        String registrationStatus,
+        DeviceStatus registrationStatus,
         Long cadenceSeconds,
-        String cadenceSource,
-        String sourcePolicy,
+        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
+            using = com.voltcanary.common.web.DashboardCadenceSourceJsonDeserializer.class
+        )
+        @com.fasterxml.jackson.databind.annotation.JsonSerialize(
+            using = com.voltcanary.common.web.DashboardCadenceSourceJsonSerializer.class
+        )
+        DashboardCadenceSource cadenceSource,
+        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
+            using = com.voltcanary.common.web.DashboardFreshnessPolicyJsonDeserializer.class
+        )
+        DashboardFreshnessPolicy sourcePolicy,
         Instant updatedAt,
         List<EnergyMeterDefinition> energyMeters
     ) {
@@ -61,10 +73,10 @@ public record DashboardScopeResponse(
             String name,
             String type,
             UUID locationId,
-            String registrationStatus,
+            DeviceStatus registrationStatus,
             Long cadenceSeconds,
-            String cadenceSource,
-            String sourcePolicy,
+            DashboardCadenceSource cadenceSource,
+            DashboardFreshnessPolicy sourcePolicy,
             Instant updatedAt
         ) {
             this(

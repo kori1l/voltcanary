@@ -1,11 +1,71 @@
 package com.voltcanary.common.web;
 
-import static com.voltcanary.common.web.ConfigurableOwnerReads.MAX_BYTES;
-
+import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.web.ConfigurableOwnerReads.Failure;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 
 final class RuleAuthorityOwnerClient extends OwnerRevisionClient {
+
+    private static final long EVIDENCE_POLICY_REVISION = 1;
+
+    private enum WindowAlertRoute {
+        EFFECT(""),
+        RECEIPT("/receipt"),
+        SETTLEMENT("/settlement");
+
+        private final String suffix;
+
+        WindowAlertRoute(String suffix) {
+            this.suffix = suffix;
+        }
+    }
+
+    private static final OwnerResponsePolicy WORKER_GRANT_DESCRIPTION_RESPONSE =
+        new OwnerResponsePolicy(
+            OwnerReadFailureCode.GRANT_OWNER_UNAVAILABLE,
+            Map.of(
+                HttpStatus.UNAUTHORIZED,
+                OwnerReadFailureCode.OWNER_ACCESS_REVOKED,
+                HttpStatus.FORBIDDEN,
+                OwnerReadFailureCode.OWNER_ACCESS_REVOKED,
+                HttpStatus.NOT_FOUND,
+                OwnerReadFailureCode.AUTOMATION_GRANT_UNAVAILABLE,
+                HttpStatus.CONFLICT,
+                OwnerReadFailureCode.AUTOMATION_GRANT_INACTIVE
+            )
+        );
+
+    private static final OwnerResponsePolicy WORKER_EVIDENCE_POLICY_RESPONSE =
+        new OwnerResponsePolicy(
+            OwnerReadFailureCode.POLICY_OWNER_UNAVAILABLE,
+            Map.of(
+                HttpStatus.UNAUTHORIZED,
+                OwnerReadFailureCode.OWNER_ACCESS_REVOKED,
+                HttpStatus.FORBIDDEN,
+                OwnerReadFailureCode.OWNER_ACCESS_REVOKED,
+                HttpStatus.NOT_FOUND,
+                OwnerReadFailureCode.EVIDENCE_POLICY_UNAVAILABLE,
+                HttpStatus.CONFLICT,
+                OwnerReadFailureCode.EVIDENCE_POLICY_INACTIVE
+            )
+        );
+
+    private static final OwnerResponsePolicy WORKER_WINDOW_ALERT_RESPONSE = new OwnerResponsePolicy(
+        OwnerReadFailureCode.ALERT_EFFECT_OWNER_UNAVAILABLE,
+        Map.of(
+            HttpStatus.UNAUTHORIZED,
+            OwnerReadFailureCode.OWNER_ACCESS_REVOKED,
+            HttpStatus.FORBIDDEN,
+            OwnerReadFailureCode.OWNER_ACCESS_REVOKED,
+            HttpStatus.CONFLICT,
+            OwnerReadFailureCode.ALERT_EFFECT_REFUSED,
+            HttpStatus.NOT_FOUND,
+            OwnerReadFailureCode.ALERT_EFFECT_RECEIPT_UNAVAILABLE
+        )
+    );
 
     RuleAuthorityOwnerClient(BoundedOwnerTransport transport) {
         super(transport);
@@ -15,70 +75,69 @@ final class RuleAuthorityOwnerClient extends OwnerRevisionClient {
         if (
             assertion == null ||
             assertion.isBlank() ||
-            assertion.length() > 4096 ||
+            assertion.length() > VclWorkerAssertion.MAX_SERIALIZED_CHARACTERS ||
             id == null ||
-            epoch < 1
+            epoch < MIN_GRANT_EPOCH
         ) {
-            throw new Failure("OWNER_AUTHENTICATION_REQUIRED");
+            throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
         }
-        if (System.nanoTime() - deadline >= 0) throw new Failure("OWNER_SNAPSHOT_EXPIRED");
+        if (System.nanoTime() - deadline >= 0) throw new Failure(
+            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
+        );
         try {
             return transport.exchange(
-                org.springframework.http.HttpMethod.GET,
+                HttpMethod.GET,
                 "/internal/vcl/grants/{id}?grantEpoch={epoch}",
                 new Object[] { id, epoch },
-                "X-VCL-Worker-Assertion",
+                VclWorkerAssertion.HEADER,
                 assertion,
                 null,
                 deadline,
-                status -> {
-                    if (status == 401 || status == 403) throw new Failure("OWNER_ACCESS_REVOKED");
-                    if (status == 404) throw new Failure("AUTOMATION_GRANT_UNAVAILABLE");
-                    if (status == 409) throw new Failure("AUTOMATION_GRANT_INACTIVE");
-                    if (status != 200) throw new Failure("GRANT_OWNER_UNAVAILABLE");
-                }
+                WORKER_GRANT_DESCRIPTION_RESPONSE
             );
         } catch (Failure failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            throw new Failure("GRANT_OWNER_UNAVAILABLE");
+            throw new Failure(OwnerReadFailureCode.GRANT_OWNER_UNAVAILABLE);
         }
     }
 
     public byte[] workerEvidencePolicy(String assertion, UUID id, long deadline) {
-        if (assertion == null || assertion.isBlank() || assertion.length() > 4096 || id == null) {
-            throw new Failure("OWNER_AUTHENTICATION_REQUIRED");
+        if (
+            assertion == null ||
+            assertion.isBlank() ||
+            assertion.length() > VclWorkerAssertion.MAX_SERIALIZED_CHARACTERS ||
+            id == null
+        ) {
+            throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
         }
-        if (System.nanoTime() - deadline >= 0) throw new Failure("OWNER_SNAPSHOT_EXPIRED");
+        if (System.nanoTime() - deadline >= 0) throw new Failure(
+            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
+        );
         try {
             return transport.exchange(
-                org.springframework.http.HttpMethod.GET,
-                "/internal/vcl/evidence-policies/{id}?revision=1",
-                new Object[] { id },
-                "X-VCL-Worker-Assertion",
+                HttpMethod.GET,
+                "/internal/vcl/evidence-policies/{id}?revision={revision}",
+                new Object[] { id, EVIDENCE_POLICY_REVISION },
+                VclWorkerAssertion.HEADER,
                 assertion,
                 null,
                 deadline,
-                status -> {
-                    if (status == 401 || status == 403) throw new Failure("OWNER_ACCESS_REVOKED");
-                    if (status == 404) throw new Failure("EVIDENCE_POLICY_UNAVAILABLE");
-                    if (status == 409) throw new Failure("EVIDENCE_POLICY_INACTIVE");
-                    if (status != 200) throw new Failure("POLICY_OWNER_UNAVAILABLE");
-                }
+                WORKER_EVIDENCE_POLICY_RESPONSE
             );
         } catch (Failure failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            throw new Failure("POLICY_OWNER_UNAVAILABLE");
+            throw new Failure(OwnerReadFailureCode.POLICY_OWNER_UNAVAILABLE);
         }
     }
 
     public byte[] workerWindowAlertEffect(String assertion, UUID id, byte[] body, long deadline) {
-        return workerWindowAlert(assertion, id, body, deadline, "");
+        return workerWindowAlert(assertion, id, body, deadline, WindowAlertRoute.EFFECT);
     }
 
     public byte[] workerWindowAlertReceipt(String assertion, UUID id, byte[] body, long deadline) {
-        return workerWindowAlert(assertion, id, body, deadline, "/receipt");
+        return workerWindowAlert(assertion, id, body, deadline, WindowAlertRoute.RECEIPT);
     }
 
     public byte[] workerWindowAlertSettlement(
@@ -87,7 +146,7 @@ final class RuleAuthorityOwnerClient extends OwnerRevisionClient {
         byte[] body,
         long deadline
     ) {
-        return workerWindowAlert(assertion, id, body, deadline, "/settlement");
+        return workerWindowAlert(assertion, id, body, deadline, WindowAlertRoute.SETTLEMENT);
     }
 
     private byte[] workerWindowAlert(
@@ -95,38 +154,35 @@ final class RuleAuthorityOwnerClient extends OwnerRevisionClient {
         UUID id,
         byte[] body,
         long deadline,
-        String suffix
+        WindowAlertRoute route
     ) {
         if (
             assertion == null ||
             assertion.isBlank() ||
-            assertion.length() > 4096 ||
+            assertion.length() > VclWorkerAssertion.MAX_SERIALIZED_CHARACTERS ||
             id == null ||
             body == null ||
             body.length == 0 ||
-            body.length > 8192
-        ) throw new Failure("OWNER_AUTHENTICATION_REQUIRED");
-        if (System.nanoTime() - deadline >= 0) throw new Failure("OWNER_SNAPSHOT_EXPIRED");
+            body.length > MAX_CONTROL_REQUEST_BYTES
+        ) throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
+        if (System.nanoTime() - deadline >= 0) throw new Failure(
+            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
+        );
         try {
             return transport.exchange(
-                org.springframework.http.HttpMethod.POST,
-                "/internal/vcl/window-alert-proposals/{id}" + suffix,
+                HttpMethod.POST,
+                "/internal/vcl/window-alert-proposals/{id}" + route.suffix,
                 new Object[] { id },
-                "X-VCL-Worker-Assertion",
+                VclWorkerAssertion.HEADER,
                 assertion,
                 body,
                 deadline,
-                status -> {
-                    if (status == 401 || status == 403) throw new Failure("OWNER_ACCESS_REVOKED");
-                    if (status == 409) throw new Failure("ALERT_EFFECT_REFUSED");
-                    if (status == 404) throw new Failure("ALERT_EFFECT_RECEIPT_UNAVAILABLE");
-                    if (status != 200) throw new Failure("ALERT_EFFECT_OWNER_UNAVAILABLE");
-                }
+                WORKER_WINDOW_ALERT_RESPONSE
             );
         } catch (Failure failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            throw new Failure("ALERT_EFFECT_OWNER_UNAVAILABLE");
+            throw new Failure(OwnerReadFailureCode.ALERT_EFFECT_OWNER_UNAVAILABLE);
         }
     }
 
@@ -135,9 +191,9 @@ final class RuleAuthorityOwnerClient extends OwnerRevisionClient {
             authorization,
             "/alert-rules/configurable/grants/{id}",
             id,
-            1,
+            UNVERSIONED_READ_REVISION,
             deadline,
-            "AUTOMATION_GRANT"
+            OwnerRevisionKind.AUTOMATION_GRANT
         );
     }
 
@@ -146,9 +202,9 @@ final class RuleAuthorityOwnerClient extends OwnerRevisionClient {
             authorization,
             "/alert-rules/configurable/evidence-policies/{id}",
             id,
-            1,
+            UNVERSIONED_READ_REVISION,
             deadline,
-            "EVIDENCE_POLICY"
+            OwnerRevisionKind.EVIDENCE_POLICY
         );
     }
 
@@ -157,9 +213,9 @@ final class RuleAuthorityOwnerClient extends OwnerRevisionClient {
             authorization,
             "/alert-rules/configurable/cutover-reviews/{id}/confirmed",
             id,
-            1,
+            UNVERSIONED_READ_REVISION,
             deadline,
-            "RULE_CUTOVER_REVIEW"
+            OwnerRevisionKind.RULE_CUTOVER_REVIEW
         );
     }
 
@@ -168,9 +224,9 @@ final class RuleAuthorityOwnerClient extends OwnerRevisionClient {
             authorization,
             "/alert-rules/configurable/pause-reviews/{id}/confirmed",
             id,
-            1,
+            UNVERSIONED_READ_REVISION,
             deadline,
-            "RULE_PAUSE_REVIEW"
+            OwnerRevisionKind.RULE_PAUSE_REVIEW
         );
     }
 }

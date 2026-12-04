@@ -1,6 +1,9 @@
 package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.domain.AlertRule;
+import com.voltcanary.alert.domain.AlertRulePolicy;
+import com.voltcanary.alert.domain.AlertRuleScopeFilter;
+import com.voltcanary.alert.domain.AlertRuleTypeFilter;
 import com.voltcanary.alert.dto.AlertRuleResponse;
 import com.voltcanary.alert.dto.AlertRuleSnapshotResponse;
 import com.voltcanary.alert.dto.AlertRuleTestRequest;
@@ -8,6 +11,7 @@ import com.voltcanary.alert.dto.AlertRuleTestResponse;
 import com.voltcanary.alert.dto.CreateAlertRuleRequest;
 import com.voltcanary.alert.dto.UpdateAlertRuleRequest;
 import com.voltcanary.alert.repository.AlertRuleRepository;
+import com.voltcanary.common.events.alert.RuleEvaluationStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -38,11 +42,20 @@ public class AlertRuleService {
         String userId,
         String accountId,
         Boolean enabled,
-        String ruleType,
-        String scopeType,
+        AlertRuleTypeFilter ruleType,
+        AlertRuleScopeFilter scopeType,
         String metric
     ) {
-        return list(userId, accountId, enabled, ruleType, scopeType, metric, 0, 100);
+        return list(
+            userId,
+            accountId,
+            enabled,
+            ruleType,
+            scopeType,
+            metric,
+            AlertRulePolicy.FIRST_PAGE,
+            AlertRulePolicy.MAX_PAGE_SIZE
+        );
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -50,13 +63,17 @@ public class AlertRuleService {
         String userId,
         String accountId,
         Boolean enabled,
-        String ruleType,
-        String scopeType,
+        AlertRuleTypeFilter ruleType,
+        AlertRuleScopeFilter scopeType,
         String metric,
         int page,
         int size
     ) {
-        if (page < 0 || size < 1 || size > 100) {
+        if (
+            page < AlertRulePolicy.FIRST_PAGE ||
+            size < AlertRulePolicy.MIN_PAGE_SIZE ||
+            size > AlertRulePolicy.MAX_PAGE_SIZE
+        ) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "page must be non-negative and size must be between 1 and 100"
@@ -66,8 +83,8 @@ public class AlertRuleService {
         Specification<AlertRule> spec = Specification.allOf(
             equalsIfPresent("accountId", scope),
             equalsIfPresent("enabled", enabled),
-            equalsIfPresent("ruleType", definition.normalizeOptional(ruleType)),
-            equalsIfPresent("scopeType", definition.normalizeOptional(scopeType)),
+            equalsIfPresent("ruleType", ruleType == null ? null : ruleType.selected()),
+            equalsIfPresent("scopeType", scopeType == null ? null : scopeType.selected()),
             equalsIfPresent("metric", definition.normalizeMetric(metric))
         );
         var found = repository.findAll(
@@ -93,7 +110,7 @@ public class AlertRuleService {
         AlertRule rule = new AlertRule();
         rule.setId(UUID.randomUUID());
         rule.setAccountId(scope);
-        rule.setVersion(1);
+        rule.setVersion(AlertRulePolicy.INITIAL_VERSION);
         rule.setCreatedBy(parseUuid(userId));
         rule.setUpdatedBy(parseUuid(userId));
         rule.setCreatedAt(now);
@@ -172,7 +189,7 @@ public class AlertRuleService {
         AlertRule draft = new AlertRule();
         draft.setId(UUID.randomUUID());
         draft.setAccountId(accountScope(userId, accountId));
-        draft.setVersion(1);
+        draft.setVersion(AlertRulePolicy.INITIAL_VERSION);
         draft.setCreatedAt(Instant.now());
         draft.setUpdatedAt(Instant.now());
         definition.applyCreate(draft, request.rule());
@@ -196,7 +213,7 @@ public class AlertRuleService {
             title,
             "Rule is valid. Telemetry-backed rule preview will be evaluated by analytics" +
                 " integration in the next backend step.",
-            "VALID_NOT_EVALUATED",
+            RuleEvaluationStatus.VALID_NOT_EVALUATED,
             List.of()
         );
     }
@@ -264,15 +281,14 @@ public class AlertRuleService {
         AlertAccessService.DeviceRuleContext device
     ) {
         return switch (rule.getScopeType()) {
-            case "FLEET" -> true;
-            case "DEVICE" -> deviceId.equals(rule.getScopeId());
-            case "LOCATION" -> device != null &&
+            case FLEET -> true;
+            case DEVICE -> deviceId.equals(rule.getScopeId());
+            case LOCATION -> device != null &&
                 device.locationId() != null &&
                 device.locationId().equals(rule.getScopeId());
-            case "DEVICE_TYPE" -> device != null &&
+            case DEVICE_TYPE -> device != null &&
                 device.type() != null &&
                 device.type().equalsIgnoreCase(rule.getDeviceType());
-            default -> false;
         };
     }
 

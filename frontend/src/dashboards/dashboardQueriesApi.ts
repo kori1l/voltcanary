@@ -1,3 +1,12 @@
+import { capabilityValueTypeSchema, type CapabilityValueType } from "./dashboardCapabilityContract";
+import { widgetDataKindSchema, type WidgetDataKind } from "./dashboardCapabilityContract";
+import {
+  widgetSettingTypeSchema,
+  widgetSettingSectionSchema,
+  type WidgetSettingType,
+  type WidgetSettingSection,
+} from "./widgetSettingContract";
+import { dashboardScopeModeSchema, type DashboardScopeMode } from "./dashboardScopeContract";
 import { t } from "../i18n";
 import { apiRequest, apiResponseRequest, ApiError, sessionIdentityRevision } from "../api/client";
 import type { DashboardDefinition } from "./dashboardsApi";
@@ -30,7 +39,7 @@ export type WidgetType =
 export interface DashboardScope {
   workspaceId?: string;
   accountId?: string;
-  mode?: "ALL" | "DYNAMIC" | "FIXED" | "UNBOUND";
+  mode?: DashboardScopeMode;
   deviceIds?: string[];
   locationIds?: string[];
   includeSubtree?: boolean;
@@ -98,26 +107,28 @@ export interface DashboardQueryBatch {
 }
 export interface WidgetPresentationSetting {
   key: string;
-  type: "BOOLEAN" | "AUTO_BOOLEAN" | "TEXT" | "SELECT" | "FIELD_SET";
-  section: "GENERAL" | "APPEARANCE";
+  type: WidgetSettingType;
+  section: WidgetSettingSection;
   group: string;
   label: string;
+  groupKey?: string | null;
+  labelKey?: string | null;
   defaultValue: boolean | string | null;
-  choices: { value: string; label: string }[];
+  choices: { value: string; label: string; labelKey?: string | null }[];
   maxLength: number | null;
 }
 export interface WidgetCapabilities {
   version: number;
-  dataKind: string;
-  valueTypes: string[];
+  dataKind: WidgetDataKind;
+  valueTypes: CapabilityValueType[];
   binding: {
-    modes: string[];
+    modes: DashboardScopeMode[];
     maxDevices: number;
     sourceRequired: boolean;
     metricRequired: boolean;
   };
   visualizations: string[];
-  visualizationValueTypes?: Record<string, string[]>;
+  visualizationValueTypes?: Record<string, CapabilityValueType[]>;
   settings: WidgetPresentationSetting[];
 }
 export interface WidgetManifest {
@@ -263,5 +274,45 @@ export function validateDashboardQuery(
   });
 }
 export function listWidgetTypes(signal?: AbortSignal) {
-  return apiRequest<WidgetManifest[]>("/dashboard-widget-types", { signal });
+  return apiRequest<WidgetManifest[]>("/dashboard-widget-types", { signal }).then((items) =>
+    items.map((item) =>
+      item.capabilities
+        ? {
+            ...item,
+            capabilities: {
+              ...item.capabilities,
+              dataKind: widgetDataKindSchema.parse(item.capabilities.dataKind),
+              valueTypes: item.capabilities.valueTypes.map((value) =>
+                capabilityValueTypeSchema.parse(value),
+              ),
+              visualizationValueTypes:
+                item.capabilities.visualizationValueTypes == null
+                  ? undefined
+                  : Object.fromEntries(
+                      Object.entries(item.capabilities.visualizationValueTypes).map(
+                        ([view, values]) => [
+                          view,
+                          values.map((value) => capabilityValueTypeSchema.parse(value)),
+                        ],
+                      ),
+                    ),
+              settings: item.capabilities.settings.map((setting) => ({
+                ...setting,
+                type: widgetSettingTypeSchema.parse(setting.type),
+                section: widgetSettingSectionSchema.parse(setting.section),
+              })),
+              binding: {
+                ...item.capabilities.binding,
+                modes: item.capabilities.binding.modes.map((mode) =>
+                  dashboardScopeModeSchema.parse(mode),
+                ),
+              },
+            },
+          }
+        : item,
+    ),
+  );
 }
+
+export const IncidentMode = { ACTIVE: "ACTIVE", CREATED: "CREATED" } as const;
+export type IncidentMode = (typeof IncidentMode)[keyof typeof IncidentMode];

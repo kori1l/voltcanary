@@ -1,3 +1,5 @@
+import { RowMutationOperation } from "./nativeRowMutationContract";
+import { BrowsableResource } from "./NativeResourcePicker";
 import { Trans, useTranslation } from "react-i18next";
 import { useState, type FormEvent } from "react";
 import type { Dataset, Row } from "./nativeDataApi";
@@ -21,7 +23,7 @@ export function RowForm({
 }: {
   dataset: Dataset;
   row?: Row;
-  operation: "INSERT" | "UPDATE" | "DELETE";
+  operation: RowMutationOperation;
   busy: boolean;
   browseOwnedReferences?: boolean;
   onPrepare: (cells: Record<string, CellDraft>) => void;
@@ -39,9 +41,9 @@ export function RowForm({
       ]),
     ),
   );
-  const deleting = operation === "DELETE";
+  const deleting = operation === RowMutationOperation.DELETE;
   const changed =
-    operation !== "UPDATE" ||
+    operation !== RowMutationOperation.UPDATE ||
     dataset.definition.fields.some(
       (field) =>
         !dataset.definition.keyFieldIds.includes(field.id) && cells[field.id].mode !== "UNCHANGED",
@@ -183,7 +185,8 @@ export function RowForm({
               {browse && resource === "SPATIAL_FEATURE" ? (
                 <NativeCircleBrowser onSelect={(circle) => update({ value: circle.id })} />
               ) : null}
-              {browse && (resource === "DEVICE" || resource === "LOCATION") ? (
+              {browse &&
+              (resource === BrowsableResource.DEVICE || resource === BrowsableResource.LOCATION) ? (
                 <NativeResourcePicker
                   kind={resource}
                   field={field.label}

@@ -1,6 +1,8 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
@@ -9,14 +11,17 @@ import java.util.UUID;
 
 final class NativeRowTransactions {
 
+    static final long CURRENT_SCHEMA_REVISION = 0L;
+
     private NativeRowTransactions() {}
 
     static String actor(Connection connection, UUID account, UUID actor) throws SQLException {
         try (
             var query = connection.prepareStatement(
-                "SELECT updated_at FROM accounts WHERE id=? AND user_id=? AND status='ACTIVE' FOR UPDATE"
+                "SELECT updated_at FROM accounts WHERE id=? AND user_id=? AND status=? FOR UPDATE"
             )
         ) {
+            query.setString(3, AccountStatus.ACTIVE.name());
             query.setObject(1, account);
             query.setObject(2, actor);
             try (var rows = query.executeQuery()) {
@@ -55,11 +60,12 @@ final class NativeRowTransactions {
     ) throws SQLException {
         try (
             var lock = connection.prepareStatement(
-                "SELECT id FROM cfg_dataset WHERE id=? AND account_id=? AND status='READY' FOR UPDATE"
+                "SELECT id FROM cfg_dataset WHERE id=? AND account_id=? AND status=? FOR UPDATE"
             )
         ) {
             lock.setObject(1, datasetId);
             lock.setObject(2, account);
+            lock.setString(3, NativeDatasetStatus.READY.name());
             try (var rows = lock.executeQuery()) {
                 if (!rows.next()) throw new VclException("DATASET_UNAVAILABLE", "");
             }

@@ -1,3 +1,5 @@
+import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
+import { DashboardMetadataStatus } from "../../../dashboards/dashboardsApi";
 import { useTranslation } from "react-i18next";
 import { DashboardSharingSettings } from "./DashboardSharingSettings";
 import { useState } from "react";
@@ -7,6 +9,7 @@ import { ReadRefreshControl } from "../../../components/ReadRefresh";
 import type { DashboardView, RuntimeContext } from "../../../dashboards/dashboardsApi";
 import { DashboardManagement } from "./DashboardManagement";
 import { DashboardRuntimeControls } from "./DashboardRuntimeControls";
+
 type Props = {
   view: DashboardView;
   context: RuntimeContext;
@@ -35,7 +38,7 @@ export function DashboardViewerSettings({
 }: Props) {
   const { t } = useTranslation();
   const [section, setSection] = useState(t("features.dataAndTime"));
-  const active = !!view.definition && view.dashboard.status === "ACTIVE";
+  const active = !!view.definition && view.dashboard.status === DashboardMetadataStatus.ACTIVE;
   return (
     <Dialog title={t("features.dashboardSettings")} side onClose={onClose}>
       <div className="dashboard-view-settings">
@@ -99,27 +102,34 @@ export function DashboardViewerSettings({
             <DashboardManagement
               id={view.dashboard.id}
               name={view.dashboard.name}
-              published={view.dashboard.publishedRevision > 0 && view.dashboard.status === "ACTIVE"}
+              published={
+                view.dashboard.publishedRevision > 0 &&
+                view.dashboard.status === DashboardMetadataStatus.ACTIVE
+              }
               disabled={busy}
               permissions={view.permissions}
             />
-            {view.permissions.includes("manage_sharing") ? (
+            {view.permissions.includes(DashboardPermission.MANAGE_SHARING) ? (
               <DashboardSharingSettings id={view.dashboard.id} />
             ) : null}
-            {view.permissions.some((permission) => ["archive", "restore"].includes(permission)) ? (
+            {view.permissions.some(
+              (permission) =>
+                permission === DashboardPermission.ARCHIVE ||
+                permission === DashboardPermission.RESTORE,
+            ) ? (
               <section className="dashboard-settings-section">
                 <h3>
-                  {view.dashboard.status === "ACTIVE"
+                  {view.dashboard.status === DashboardMetadataStatus.ACTIVE
                     ? t("features.archive")
                     : t("features.restore")}
                 </h3>
                 <p className="muted-text">
-                  {view.dashboard.status === "ACTIVE"
+                  {view.dashboard.status === DashboardMetadataStatus.ACTIVE
                     ? t("features.preservesTheDashboardAndRevisionsYouCanRestoreItLater2")
                     : t("features.restoresAccessToThisDashboard")}
                 </p>
                 <button className="ghost-button" disabled={busy} onClick={onLifecycle}>
-                  {view.dashboard.status === "ACTIVE"
+                  {view.dashboard.status === DashboardMetadataStatus.ACTIVE
                     ? t("features.archiveDashboard")
                     : t("features.restoreDashboard")}
                 </button>

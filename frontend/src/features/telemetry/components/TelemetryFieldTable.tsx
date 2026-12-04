@@ -1,7 +1,12 @@
+import {
+  telemetryFieldTypeLabel,
+  telemetryFieldValueLabel,
+} from "../../../telemetry/telemetryFieldPresentation";
 import i18n from "../../../i18n";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { getTelemetryFields, type TelemetryField } from "../../../telemetry/telemetryFieldsApi";
+const FIELD_POLL_DELAY_MS = 5000;
 export function TelemetryFieldTable({ deviceId }: { deviceId: string }) {
   const { t } = useTranslation();
   const [fields, setFields] = useState<TelemetryField[]>([]),
@@ -23,7 +28,7 @@ export function TelemetryFieldTable({ deviceId }: { deviceId: string }) {
         if (active && !controller.signal.aborted) setError(String(failure));
       } finally {
         // Start the next interval after completion: never overlap reads or accept an older response last.
-        if (active) timer = setTimeout(() => void read(), 5000);
+        if (active) timer = setTimeout(() => void read(), FIELD_POLL_DELAY_MS);
       }
     }
     void read();
@@ -56,14 +61,9 @@ export function TelemetryFieldTable({ deviceId }: { deviceId: string }) {
                   <small> {field.key}</small>
                 </td>
                 <td>
-                  {typeof field.value === "boolean"
-                    ? field.value
-                      ? t("features.true")
-                      : t("features.false")
-                    : String(field.value)}{" "}
-                  {field.unit}
+                  {telemetryFieldValueLabel(field)} {field.unit}
                 </td>
-                <td>{field.type}</td>
+                <td>{telemetryFieldTypeLabel(field.type)}</td>
                 <td>{field.sourceId}</td>
                 <td>{new Date(field.recordedAt).toLocaleTimeString(i18n.resolvedLanguage)}</td>
               </tr>

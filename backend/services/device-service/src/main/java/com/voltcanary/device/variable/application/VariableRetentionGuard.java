@@ -2,6 +2,7 @@ package com.voltcanary.device.variable.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
+import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import com.voltcanary.device.variable.port.VariableRetentionReads;
 import java.util.List;
 import java.util.Map;
@@ -64,8 +65,13 @@ public class VariableRetentionGuard {
     }
 
     public TelemetryFieldPolicy policy(Map<String, Object> mapping) {
-        if (mapping == null || !mapping.containsKey("telemetryPolicy")) return null;
-        return mapper.convertValue(mapping.get("telemetryPolicy"), TelemetryFieldPolicy.class);
+        if (
+            mapping == null || !mapping.containsKey(TelemetryFieldPolicy.CONFIGURATION_KEY)
+        ) return null;
+        return mapper.convertValue(
+            mapping.get(TelemetryFieldPolicy.CONFIGURATION_KEY),
+            TelemetryFieldPolicy.class
+        );
     }
 
     public boolean retained(TelemetryFieldPolicy policy, String path) {
@@ -94,7 +100,10 @@ public class VariableRetentionGuard {
             .fields()
             .stream()
             .anyMatch(
-                field -> field.path().equals(path) && field.store() && "number".equals(field.type())
+                field ->
+                    field.path().equals(path) &&
+                    field.store() &&
+                    field.type() == TelemetryFieldType.NUMBER
             );
     }
 }

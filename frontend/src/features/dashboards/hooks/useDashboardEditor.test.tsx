@@ -11,11 +11,17 @@ import {
 import { blankDashboard } from "../model/dashboardLayout";
 import { readRecovery } from "../model/dashboardRecovery";
 import { useDashboardEditor } from "./useDashboardEditor";
-vi.mock("../../../dashboards/dashboardsApi", () => ({
-  getDashboardDraft: vi.fn(),
-  publishDashboard: vi.fn(),
-  saveDashboardDraft: vi.fn(),
-  commandKey: () => "command-key",
+
+vi.mock("../../../dashboards/dashboardsApi", async () => ({
+  ...(await vi.importActual<typeof import("../../../dashboards/dashboardsApi")>(
+    "../../../dashboards/dashboardsApi",
+  )),
+  ...{
+    getDashboardDraft: vi.fn(),
+    publishDashboard: vi.fn(),
+    saveDashboardDraft: vi.fn(),
+    commandKey: () => "command-key",
+  },
 }));
 const metadata: DashboardMetadata = {
   id: "dashboard",

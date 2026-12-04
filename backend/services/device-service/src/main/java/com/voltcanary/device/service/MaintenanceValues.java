@@ -1,6 +1,8 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.common.events.device.MaintenanceStatus;
 import com.voltcanary.device.domain.MaintenanceOperation;
+import com.voltcanary.device.domain.MaintenancePolicy;
 import com.voltcanary.device.domain.MaintenanceWindow;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -10,35 +12,24 @@ import java.util.UUID;
 
 final class MaintenanceValues {
 
-    private static final int DEFAULT_LIMIT = 100;
-    private static final int MAX_LIMIT = 200;
-
     private MaintenanceValues() {}
 
-    static String status(MaintenanceOperation operation, Instant now) {
-        if (operation.getCancelledAt() != null) {
-            return "CANCELLED";
-        }
-        if (now.isBefore(operation.getStartAt())) {
-            return "SCHEDULED";
-        }
-        if (now.isBefore(operation.getEndAt())) {
-            return "ACTIVE";
-        }
-        return "FINISHED";
+    static MaintenanceStatus status(MaintenanceOperation operation, Instant now) {
+        return MaintenanceStatus.at(
+            operation.getStartAt(),
+            operation.getEndAt(),
+            operation.getCancelledAt(),
+            now
+        );
     }
 
-    static String status(MaintenanceWindow window, Instant now) {
-        if (window.getCancelledAt() != null) {
-            return "CANCELLED";
-        }
-        if (now.isBefore(window.getStartAt())) {
-            return "SCHEDULED";
-        }
-        if (now.isBefore(window.getEndAt())) {
-            return "ACTIVE";
-        }
-        return "FINISHED";
+    static MaintenanceStatus status(MaintenanceWindow window, Instant now) {
+        return MaintenanceStatus.at(
+            window.getStartAt(),
+            window.getEndAt(),
+            window.getCancelledAt(),
+            now
+        );
     }
 
     static boolean isFinished(MaintenanceOperation operation, Instant now) {
@@ -87,19 +78,21 @@ final class MaintenanceValues {
 
     static int normalizedLimit(Integer limit) {
         if (limit == null) {
-            return DEFAULT_LIMIT;
+            return MaintenancePolicy.DEFAULT_LIST_ROWS;
         }
-        if (limit < 1 || limit > MAX_LIMIT) {
-            throw new IllegalArgumentException("limit must be between 1 and " + MAX_LIMIT);
+        if (limit < MaintenancePolicy.MIN_LIST_ROWS || limit > MaintenancePolicy.MAX_LIST_ROWS) {
+            throw new IllegalArgumentException(
+                "limit must be between 1 and " + MaintenancePolicy.MAX_LIST_ROWS
+            );
         }
         return limit;
     }
 
     static int normalizedOffset(Integer offset) {
         if (offset == null) {
-            return 0;
+            return MaintenancePolicy.FIRST_OFFSET;
         }
-        if (offset < 0) {
+        if (offset < MaintenancePolicy.FIRST_OFFSET) {
             throw new IllegalArgumentException("offset must be greater than or equal to 0");
         }
         return offset;

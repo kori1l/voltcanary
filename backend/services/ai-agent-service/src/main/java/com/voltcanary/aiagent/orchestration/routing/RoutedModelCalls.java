@@ -2,7 +2,12 @@ package com.voltcanary.aiagent.orchestration.routing;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
@@ -15,6 +20,8 @@ import java.util.function.Consumer;
 /** A2 application seam; A3/A4 provide durable turns and real bounded context, A5 provides production skills. */
 public final class RoutedModelCalls {
 
+    private static final int INDEPENDENT_CONSULTATION_CANDIDATES = 1;
+
     public interface WireAdapter extends BudgetedModelCalls.SingleExchange {
         default JsonNode prepareContext(
             JsonNode request,
@@ -22,7 +29,7 @@ public final class RoutedModelCalls {
             AttemptLedger.Turn turn,
             RoutingPolicy policy,
             UUID callId,
-            String phase
+            ModelCallPhase phase
         ) {
             return request;
         }
@@ -31,12 +38,12 @@ public final class RoutedModelCalls {
          * SDK adapters may lower this losslessly to provider messages; reserve their framing allowance as well.
          * No I/O, semantic rewriting, truncation, fallback or retry is allowed here.
          */
-        String serialize(JsonNode request, JsonNode responseSchema, String outputMode);
+        String serialize(JsonNode request, JsonNode responseSchema, ModelOutputMode outputMode);
 
         default String serializeCorrection(
             JsonNode request,
             JsonNode responseSchema,
-            String outputMode,
+            ModelOutputMode outputMode,
             ModelProposalRejected rejected
         ) {
             throw new ModelRouting.Stop("FORMAT_CORRECTION_UNAVAILABLE");
@@ -45,7 +52,7 @@ public final class RoutedModelCalls {
 
     public record Selection(
         String profileId,
-        String phase,
+        ModelCallPhase phase,
         String previousModel,
         long outputIncludingReasoning,
         long framingAllowance
@@ -184,7 +191,9 @@ public final class RoutedModelCalls {
         String skillVersion;
         Consumer<JsonNode> check;
         if (planner) {
-            if (!selection.phase().equals("PLANNER")) throw new ModelRouting.Stop("PHASE_MISMATCH");
+            if (selection.phase() != ModelCallPhase.PLANNER) throw new ModelRouting.Stop(
+                "PHASE_MISMATCH"
+            );
             validator.validate("plannerRequest", request);
             if (
                 !mapper
@@ -198,7 +207,9 @@ public final class RoutedModelCalls {
             check = response -> registry.validatePlanner(response, authorizedIntents, capabilities);
         } else {
             if (
-                !Set.of("STEP", "REPAIR", "VERIFY").contains(selection.phase())
+                !Set.of(ModelCallPhase.STEP, ModelCallPhase.REPAIR, ModelCallPhase.VERIFY).contains(
+                    selection.phase()
+                )
             ) throw new ModelRouting.Stop("PHASE_MISMATCH");
             var manifest = registry.validateStepRequest(request, authorizedIntents, capabilities);
             if (
@@ -206,7 +217,7 @@ public final class RoutedModelCalls {
             ) throw new ModelRouting.Stop("PROFILE_MISMATCH");
             intent = manifest.intentId();
             skillVersion = manifest.skillVersion();
-            boolean verifying = selection.phase().equals("VERIFY");
+            boolean verifying = selection.phase() == ModelCallPhase.VERIFY;
             responseDefinition = verifying ? "assessmentResponse" : "stepResponse";
             responseSchema = verifying
                 ? validator.projection(responseDefinition)
@@ -260,27 +271,27 @@ public final class RoutedModelCalls {
         String body = bodies.get(route.candidate().modelConfigId());
         var attempt = new AttemptLedger.Attempt(
             callId,
-            selection.phase(),
+            ModelAttemptPhase.fromModelCall(selection.phase()),
             planner ? null : request.path("stepId").asText(),
             SkillRegistry.digest(body),
             policy.policyId(),
             policy.policyVersion(),
             skillVersion,
-            "assistant-v2",
+            AssistantProtocol.VERSION,
             planner ? "dialogue-v1" : request.at("/context/projectionVersion").asText(),
             route,
-            selection.phase().equals("VERIFY")
-                ? "OUTCOME_ASSESSMENT"
+            selection.phase() == ModelCallPhase.VERIFY
+                ? ModelAttemptPurpose.OUTCOME_ASSESSMENT
                 : correction != null
-                  ? "FORMAT_CORRECTION"
-                  : selection.phase().equals("REPAIR")
+                  ? ModelAttemptPurpose.FORMAT_CORRECTION
+                  : selection.phase() == ModelCallPhase.REPAIR
                     ? "OUTCOME".equals(request.at("/repair/category").asText())
-                        ? "OUTCOME_RECOVERY"
-                        : "DOMAIN_RECOVERY"
+                        ? ModelAttemptPurpose.OUTCOME_RECOVERY
+                        : ModelAttemptPurpose.DOMAIN_RECOVERY
                     : !request.at("/context/contextRequests").isEmpty() &&
                         request.at("/context/contextRequests").isArray()
-                      ? "CONTEXT_ACQUISITION"
-                      : "PRIMARY"
+                      ? ModelAttemptPurpose.CONTEXT_ACQUISITION
+                      : ModelAttemptPurpose.PRIMARY
         );
         return calls.call(
             turn,
@@ -312,7 +323,7 @@ public final class RoutedModelCalls {
                 loaded.path("data")
             );
         if (
-            candidates.size() != 1 ||
+            candidates.size() != INDEPENDENT_CONSULTATION_CANDIDATES ||
             !response.path("candidateDigest").equals(candidates.getFirst().path("candidateDigest"))
         ) throw new ModelRouting.Stop("ASSESSMENT_CANDIDATE_CHANGED");
         String violation =
@@ -340,7 +351,7 @@ public final class RoutedModelCalls {
         WireAdapter adapter
     ) {
         if (
-            !"CONSULT".equals(selection.phase()) ||
+            selection.phase() != ModelCallPhase.CONSULT ||
             !turn.planId().equals(requirements.planId()) ||
             task.assignment() == null ||
             !turn.turnId().equals(task.assignment().originatingTurnId())
@@ -382,7 +393,7 @@ public final class RoutedModelCalls {
             policy,
             selection.profileId(),
             role.id(),
-            "CONSULT",
+            ModelCallPhase.CONSULT,
             candidate -> {
                 String body = adapter.serialize(
                     request.deepCopy(),
@@ -404,7 +415,7 @@ public final class RoutedModelCalls {
         String body = bodies.get(route.candidate().modelConfigId());
         var attempt = new AttemptLedger.Attempt(
             task.assignment().attemptId(),
-            "CONSULT",
+            ModelAttemptPhase.CONSULT,
             task.id().toString(),
             SkillRegistry.digest(body),
             policy.policyId(),
@@ -413,7 +424,7 @@ public final class RoutedModelCalls {
             "ASSISTANT-COLLAB/1",
             task.assignment().reads().digest(),
             route,
-            "CONSULTATION"
+            ModelAttemptPurpose.CONSULTATION
         );
         return calls.call(
             turn,

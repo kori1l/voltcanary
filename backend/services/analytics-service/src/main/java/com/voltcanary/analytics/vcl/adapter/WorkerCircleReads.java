@@ -4,6 +4,8 @@ import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
 import com.voltcanary.analytics.vcl.SpatialFeatureSnapshot;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclCircleRevision;
 import com.voltcanary.vcl.VclException;
@@ -18,6 +20,10 @@ import org.springframework.web.client.RestClient;
 /** Reads only circle revisions explicitly pinned by an executable sealed RULE bundle. */
 @Component
 final class WorkerCircleReads {
+
+    private static final java.time.Duration OWNER_REQUEST_TIMEOUT = java.time.Duration.ofSeconds(
+        20
+    );
 
     private final JdbcCompilationBundleStore bundles;
     private final JdbcRuleDeployments deployments;
@@ -113,10 +119,10 @@ final class WorkerCircleReads {
                 deployment.epoch(),
                 deployment.grant(),
                 zone,
-                "SPATIAL_CIRCLE",
-                VclWorkerAssertion.requestDigest("GET", path, new byte[0])
+                VclWorkerOperation.SPATIAL_CIRCLE,
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.GET, path, new byte[0])
             ),
-            20
+            VclWorkerAssertion.DEFAULT_LIFETIME_SECONDS
         );
         try {
             var response = VclCircleRevision.parse(
@@ -124,7 +130,7 @@ final class WorkerCircleReads {
                     assertion,
                     zone,
                     selected,
-                    System.nanoTime() + Duration.ofSeconds(20).toNanos(),
+                    System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos(),
                     requireCurrent
                 )
             );
@@ -151,7 +157,7 @@ final class WorkerCircleReads {
                 )
             );
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
     }
 

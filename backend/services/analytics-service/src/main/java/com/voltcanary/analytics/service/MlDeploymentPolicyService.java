@@ -3,6 +3,7 @@ package com.voltcanary.analytics.service;
 import com.voltcanary.analytics.domain.MlDeploymentMode;
 import com.voltcanary.analytics.domain.MlDeploymentPolicy;
 import com.voltcanary.analytics.domain.MlDeploymentScope;
+import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.domain.MlModelStatus;
 import com.voltcanary.analytics.domain.MlModelVersion;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyDto;
@@ -29,6 +30,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 @Slf4j
 public class MlDeploymentPolicyService {
+
+    private static final int MAX_CANARY_PERCENT = 100;
 
     private final MlRegistryFence fence;
     private final jakarta.persistence.EntityManager entityManager;
@@ -128,11 +131,16 @@ public class MlDeploymentPolicyService {
     }
 
     @Transactional(readOnly = true)
-    public MlLifecycleImpactResponse policyImpact(UUID accountId, UUID policyId, String action) {
+    public MlLifecycleImpactResponse policyImpact(
+        UUID accountId,
+        UUID policyId,
+        MlLifecycleAction action
+    ) {
         MlDeploymentPolicy policy = findOwnedPolicy(accountId, policyId);
-        String normalizedAction = normalizedAction(action);
+        MlLifecycleAction effectiveAction = MlLifecycleAction.orDefault(action);
         boolean blocked =
-            "delete".equals(normalizedAction) && policy.getMode() != MlDeploymentMode.DISABLED;
+            effectiveAction == MlLifecycleAction.DELETE &&
+            policy.getMode() != MlDeploymentMode.DISABLED;
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("scope", policy.getScope().name());
         details.put("mode", policy.getMode().name());
@@ -146,7 +154,7 @@ public class MlDeploymentPolicyService {
             ? "Deployment policy must be disabled before deletion"
             : "Deployment policy action is allowed when submitted with an audit reason";
         return new MlLifecycleImpactResponse(
-            normalizedAction,
+            effectiveAction,
             blocked,
             message,
             List.of(dependency("deploymentPolicy", policy.getId(), details))
@@ -396,7 +404,7 @@ public class MlDeploymentPolicyService {
             request.mode() == MlDeploymentMode.CANARY &&
             (request.canaryPercent() == null ||
                 request.canaryPercent() < 0 ||
-                request.canaryPercent() > 100)
+                request.canaryPercent() > MAX_CANARY_PERCENT)
         ) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
@@ -432,12 +440,5 @@ public class MlDeploymentPolicyService {
         value.put("id", id == null ? "" : id.toString());
         value.put("details", details);
         return value;
-    }
-
-    private String normalizedAction(String action) {
-        if (action == null || action.isBlank()) {
-            return "delete";
-        }
-        return action.trim().toLowerCase(Locale.ROOT);
     }
 }

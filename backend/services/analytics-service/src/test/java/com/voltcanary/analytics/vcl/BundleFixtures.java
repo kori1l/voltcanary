@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
@@ -93,11 +94,11 @@ final class BundleFixtures {
                 )
             )
             .toList();
-        var versions = new LinkedHashMap<String, String>();
+        var versions = new LinkedHashMap<VclGraphMethod, String>();
         var generations = new LinkedHashMap<UUID, UUID>();
         for (var node : compilation.graph()) {
             versions.put(node.method(), "fixture-operator-v1");
-            if (node.method().equals("read_stream")) {
+            if (node.method() == VclGraphMethod.READ_STREAM) {
                 generations.put(
                     UUID.fromString(node.config().path("bindingId").asText()),
                     UUID.fromString("10000000-0000-4000-8000-000000000001")

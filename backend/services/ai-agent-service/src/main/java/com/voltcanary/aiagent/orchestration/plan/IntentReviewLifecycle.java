@@ -3,10 +3,16 @@ package com.voltcanary.aiagent.orchestration.plan;
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.reject;
 
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Diagnostic;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Focus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Goal;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Manifest;
+import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -15,6 +21,8 @@ import java.util.Set;
 
 /** Keeps immutable reviewed execution separate from mutable planning and server-owned success. */
 public final class IntentReviewLifecycle {
+
+    private static final int MAX_OUTPUT_POINTER_CHARACTERS = 500;
 
     private final OrchestrationPorts.Receipts receipts;
     private final ConfirmedInputs inputs;
@@ -34,7 +42,7 @@ public final class IntentReviewLifecycle {
         var actual = receipts.inspect(prepared.review(), session);
         if (
             !actual.review().equals(prepared.review()) ||
-            !actual.status().equals("READY") ||
+            actual.status() != ReviewedPlanStatus.READY ||
             actual.review().actions().isEmpty()
         ) throw reject("REVIEW_NOT_READY");
         var keys = new HashSet<String>();
@@ -45,7 +53,7 @@ public final class IntentReviewLifecycle {
                 !keys.add(output.key()) ||
                 output.pointer() == null ||
                 !output.pointer().startsWith("/") ||
-                output.pointer().length() > 500
+                output.pointer().length() > MAX_OUTPUT_POINTER_CHARACTERS
             ) throw reject("OUTPUT_RECEIPT_BINDING_INVALID");
             if (
                 skill
@@ -62,12 +70,12 @@ public final class IntentReviewLifecycle {
         outputs.put(stepId, prepared.outputs());
         var step = IntentPlans.step(
             state.step(stepId),
-            "WAITING_CONFIRMATION",
+            StepStatus.WAITING_CONFIRMATION,
             prepared.review().reviewId().toString(),
             null,
             null
         );
-        var next = IntentPlans.replace(state, step, "WAITING_CONFIRMATION", null);
+        var next = IntentPlans.replace(state, step, PlanStatus.WAITING_CONFIRMATION, null);
         return next.revise(
             next.revision(),
             next.status(),
@@ -105,19 +113,28 @@ public final class IntentReviewLifecycle {
                 .allMatch(
                     id ->
                         receipt.actions().containsKey(id) &&
-                        receipt.actions().get(id).status().equals("SUCCESS")
+                        receipt.actions().get(id).status() == ActionExecutionStatus.SUCCESS
                 );
         boolean uncertain =
-            Set.of("RUNNING", "UNKNOWN").contains(receipt.status()) ||
+            Set.of(ReviewedPlanStatus.RUNNING, ReviewedPlanStatus.UNKNOWN).contains(
+                receipt.status()
+            ) ||
             review
                 .actions()
                 .stream()
                 .anyMatch(
                     id ->
                         !receipt.actions().containsKey(id) ||
-                        Set.of("UNKNOWN", "RUNNING").contains(receipt.actions().get(id).status())
+                        Set.of(
+                            ActionExecutionStatus.UNKNOWN,
+                            ActionExecutionStatus.RUNNING
+                        ).contains(receipt.actions().get(id).status())
                 );
-        String status = complete ? "SUCCEEDED" : uncertain ? "UNKNOWN" : "FAILED";
+        StepStatus status = complete
+            ? StepStatus.SUCCEEDED
+            : uncertain
+              ? StepStatus.UNKNOWN
+              : StepStatus.FAILED;
         var facts = new ArrayList<>(state.facts());
         String source = state
             .goals()
@@ -130,15 +147,15 @@ public final class IntentReviewLifecycle {
         String dashboard = state.focus().dashboardRef();
         for (var output : state.outputs().getOrDefault(stepId, List.of())) {
             var action = receipt.actions().get(output.actionId());
-            if (action == null || !action.status().equals("SUCCESS")) continue;
+            if (action == null || action.status() != ActionExecutionStatus.SUCCESS) continue;
             String factId = state.planId() + ":" + stepId + ":" + output.key();
             if (facts.stream().noneMatch(item -> item.fact().factId().equals(factId))) {
                 // Current resource access failure is distinct from a failed mutation receipt.
                 // Leave the receipt for later explicit reconciliation; never execute again here.
                 var confirmed = inputs.fact(output, factId, source, session);
                 facts.add(confirmed);
-                if ("device".equals(output.resourceKind())) device = factId;
-                if ("dashboard".equals(output.resourceKind())) dashboard = factId;
+                if (output.resourceKind() == PlanningResourceKind.DEVICE) device = factId;
+                if (output.resourceKind() == PlanningResourceKind.DASHBOARD) dashboard = factId;
             }
         }
         var old = state.step(stepId);
@@ -157,21 +174,26 @@ public final class IntentReviewLifecycle {
                       true
                   )
         );
-        var next = IntentPlans.replace(state, step, "ACTIVE", null);
+        var next = IntentPlans.replace(state, step, PlanStatus.ACTIVE, null);
         var refreshed = IntentPlanGraph.refresh(next.steps());
         boolean allSucceeded = refreshed
             .stream()
-            .filter(item -> !Set.of("SUPERSEDED", "CANCELLED").contains(item.status()))
-            .allMatch(item -> item.status().equals("SUCCEEDED"));
-        String planStatus = state.status().equals("CANCELLED")
-            ? "CANCELLED"
-            : allSucceeded
-              ? "SUCCEEDED"
-              : refreshed
-                      .stream()
-                      .anyMatch(item -> Set.of("FAILED", "UNKNOWN").contains(item.status()))
-                ? "FAILED"
-                : "ACTIVE";
+            .filter(
+                item -> !Set.of(StepStatus.SUPERSEDED, StepStatus.CANCELLED).contains(item.status())
+            )
+            .allMatch(item -> item.status() == StepStatus.SUCCEEDED);
+        PlanStatus planStatus =
+            state.status() == PlanStatus.CANCELLED
+                ? PlanStatus.CANCELLED
+                : allSucceeded
+                  ? PlanStatus.SUCCEEDED
+                  : refreshed
+                          .stream()
+                          .anyMatch(item ->
+                              Set.of(StepStatus.FAILED, StepStatus.UNKNOWN).contains(item.status())
+                          )
+                    ? PlanStatus.FAILED
+                    : PlanStatus.ACTIVE;
         var goals = next
             .goals()
             .stream()
@@ -180,14 +202,20 @@ public final class IntentReviewLifecycle {
                     .stream()
                     .filter(
                         item ->
-                            !item.status().equals("SUPERSEDED") &&
+                            !(item.status() == StepStatus.SUPERSEDED) &&
                             item.goalIds().contains(goal.goalId())
                     )
                     .toList();
-                return goal.disposition().equals("PENDING") &&
+                return goal.disposition() == GoalDisposition.PENDING &&
                     !owners.isEmpty() &&
-                    owners.stream().allMatch(item -> item.status().equals("SUCCEEDED"))
-                    ? new Goal(goal.goalId(), goal.sourceMessageId(), goal.text(), "VERIFIED", null)
+                    owners.stream().allMatch(item -> item.status() == StepStatus.SUCCEEDED)
+                    ? new Goal(
+                          goal.goalId(),
+                          goal.sourceMessageId(),
+                          goal.text(),
+                          GoalDisposition.VERIFIED,
+                          null
+                      )
                     : goal;
             })
             .toList();
@@ -217,16 +245,16 @@ public final class IntentReviewLifecycle {
         OrchestrationPorts.Session session
     ) {
         var step = state.step(stepId);
-        if (!Set.of("EXECUTING", "UNKNOWN").contains(step.status())) throw reject(
+        if (!Set.of(StepStatus.EXECUTING, StepStatus.UNKNOWN).contains(step.status())) throw reject(
             "RECONCILIATION_NOT_REQUIRED"
         );
         var before = receipts.inspect(state.reviews().get(stepId), session);
         // READY after an interrupted execution claim means no durable execution receipt: do not dispatch it.
-        if (before.status().equals("READY")) return IntentPlans.replace(
+        if (before.status() == ReviewedPlanStatus.READY) return IntentPlans.replace(
             state,
             IntentPlans.step(
                 step,
-                "UNKNOWN",
+                StepStatus.UNKNOWN,
                 step.reviewId(),
                 step.receiptId(),
                 new Diagnostic(
@@ -237,10 +265,10 @@ public final class IntentReviewLifecycle {
                     false
                 )
             ),
-            "FAILED",
+            PlanStatus.FAILED,
             null
         );
-        if (before.status().equals("UNKNOWN")) receipts.reconcile(
+        if (before.status() == ReviewedPlanStatus.UNKNOWN) receipts.reconcile(
             state.reviews().get(stepId),
             session
         );

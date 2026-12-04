@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.EnergyTariff;
 import com.voltcanary.common.business.OperatingSchedule;
 import com.voltcanary.common.business.OperationalFact;
+import com.voltcanary.dashboard.contract.ComparisonIntervalBasis;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.OperationalWindows;
@@ -79,7 +80,7 @@ public class DashboardBusinessReads {
                 true,
                 null,
                 null,
-                "NONE"
+                ComparisonIntervalBasis.NONE
             ),
             request.metrics(),
             request.detailDeviceIds(),

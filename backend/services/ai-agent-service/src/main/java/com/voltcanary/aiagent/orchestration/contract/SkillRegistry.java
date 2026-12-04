@@ -75,7 +75,9 @@ public final class SkillRegistry {
             )) {
                 if (!pkg.schemas().containsKey(id)) reject("UNKNOWN_SCHEMA");
             }
-            if (!manifest.protocolVersions().contains("assistant-v2")) reject("PROTOCOL_VERSION");
+            if (!manifest.protocolVersions().contains(AssistantProtocol.VERSION)) reject(
+                "PROTOCOL_VERSION"
+            );
             for (String loader : manifest.loaderIds()) {
                 if (
                     !pkg.loaderSchemas().containsKey(loader) ||
@@ -199,21 +201,25 @@ public final class SkillRegistry {
         Set<String> authorizedIntents,
         Set<String> capabilities
     ) {
-        validator.validate("plannerResponse", response);
-        for (var step : response.path("steps")) {
-            var entry = entry(step.path("intentId").asText(), authorizedIntents, capabilities);
-            for (var input : step.path("inputs")) {
-                String field = input.path("field").asText();
+        var proposal = validator.read(
+            "plannerResponse",
+            response,
+            AssistantProtocol.PlannerResponse.class
+        );
+        for (var step : proposal.steps()) {
+            var entry = entry(step.intentId(), authorizedIntents, capabilities);
+            for (var input : step.inputs()) {
+                String field = input.field();
                 if (!entry.plannerFields().contains(field)) reject("PLANNER_PARAMETER_NOT_ALLOWED");
                 if (
-                    input.at("/binding/kind").asText().equals("literal")
+                    input.binding() instanceof AssistantProtocol.BindingLiteral literal
                 ) validator.validateRegistered(
                     entry
                         .schemas()
                         .get(entry.manifest().inputSchemaId())
                         .path("properties")
                         .path(field),
-                    input.at("/binding/value")
+                    literal.value()
                 );
             }
         }

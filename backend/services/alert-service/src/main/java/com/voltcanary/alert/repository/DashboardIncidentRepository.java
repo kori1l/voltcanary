@@ -3,6 +3,8 @@ package com.voltcanary.alert.repository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.alert.domain.AlertStatus;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -53,8 +55,8 @@ public class DashboardIncidentRepository {
             ") AND (account_id=? OR account_id IS NULL)";
         jdbc.query(
             """
-            SELECT device_id,count(*) FILTER(WHERE status IN ('OPEN','ACKNOWLEDGED') AND created_at<=?) active_now,
-            count(*) FILTER(WHERE status IN ('OPEN','ACKNOWLEDGED') AND severity='CRITICAL' AND created_at<=?) critical_now,
+            SELECT device_id,count(*) FILTER(WHERE status IN (?,?) AND created_at<=?) active_now,
+            count(*) FILTER(WHERE status IN (?,?) AND severity=? AND created_at<=?) critical_now,
             count(*) FILTER(WHERE created_at>=? AND created_at<?) created_in_interval
             """ +
                 base +
@@ -84,9 +86,13 @@ public class DashboardIncidentRepository {
         boolean interval = "CREATED".equals(request.incidentMode());
         String predicate = interval
             ? " AND created_at>=? AND created_at<?"
-            : " AND status IN ('OPEN','ACKNOWLEDGED') AND created_at<=?";
+            : " AND status IN (?,?) AND created_at<=?";
         List<Object> rowArgs = new ArrayList<>(allowed);
         rowArgs.add(request.accountId());
+        if (!interval) {
+            rowArgs.add(AlertStatus.OPEN.name());
+            rowArgs.add(AlertStatus.ACKNOWLEDGED.name());
+        }
         rowArgs.add(Timestamp.from(interval ? request.time().from() : request.time().asOf()));
         if (interval) rowArgs.add(Timestamp.from(request.time().to()));
         rowArgs.add(request.rows());
@@ -102,8 +108,8 @@ public class DashboardIncidentRepository {
                     .put("id", row.getString("id"))
                     .put("deviceId", row.getString("device_id"))
                     .put("title", row.getString("title"))
-                    .put("status", row.getString("status"))
-                    .put("severity", row.getString("severity"));
+                    .put("status", AlertStatus.valueOf(row.getString("status")).name())
+                    .put("severity", AlertSeverity.valueOf(row.getString("severity")).name());
                 time(incident, row, "created_at", "createdAt");
                 time(incident, row, "resolved_at", "resolvedAt");
                 incident.putArray("actions");
@@ -124,7 +130,12 @@ public class DashboardIncidentRepository {
     private List<Object> countArgs(DashboardOwnerReadRequest request, List<UUID> allowed) {
         List<Object> args = new ArrayList<>(
             List.of(
+                AlertStatus.OPEN.name(),
+                AlertStatus.ACKNOWLEDGED.name(),
                 Timestamp.from(request.time().asOf()),
+                AlertStatus.OPEN.name(),
+                AlertStatus.ACKNOWLEDGED.name(),
+                AlertSeverity.CRITICAL.name(),
                 Timestamp.from(request.time().asOf()),
                 Timestamp.from(request.time().from()),
                 Timestamp.from(request.time().to())

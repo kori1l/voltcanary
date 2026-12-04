@@ -6,9 +6,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
 import com.voltcanary.common.test.LanguageFixtures;
@@ -169,7 +174,7 @@ class PrimaryResponsibilityTest {
             com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, amended)
         );
         assertEquals(
-            "READY",
+            ReviewedPlanStatus.READY,
             f.reviews.find(state.reviews().get("d1").reviewId(), f.session.owner()).status()
         );
         assertTrue(f.mutations.isEmpty());
@@ -221,7 +226,11 @@ class PrimaryResponsibilityTest {
             .putObject("data")
             .putObject("definition")
             .put("name", "Actual candidate");
-        for (String mode : List.of("JSON_TEXT", "STRICT_JSON", "NATIVE_TOOLS")) {
+        for (ModelOutputMode mode : List.of(
+            ModelOutputMode.JSON_TEXT,
+            ModelOutputMode.STRICT_JSON,
+            ModelOutputMode.NATIVE_TOOLS
+        )) {
             var body = mapper.readTree(
                 transport.serialize(request, validator.projection("assessmentResponse"), mode)
             );
@@ -382,7 +391,11 @@ class PrimaryResponsibilityTest {
                 )
             );
         var before = request.deepCopy();
-        for (String mode : List.of("JSON_TEXT", "STRICT_JSON", "NATIVE_TOOLS")) {
+        for (ModelOutputMode mode : List.of(
+            ModelOutputMode.JSON_TEXT,
+            ModelOutputMode.STRICT_JSON,
+            ModelOutputMode.NATIVE_TOOLS
+        )) {
             var body = mapper.readTree(
                 transport.serialize(
                     request,
@@ -400,7 +413,7 @@ class PrimaryResponsibilityTest {
             assertFalse(input.at("/loadResults/0/data").has("operationSchema"));
             assertFalse(input.path("contract").has("commandSchema"));
             assertEquals(
-                mode.equals("JSON_TEXT"),
+                mode == ModelOutputMode.JSON_TEXT,
                 body.path("instructions").asText().contains(dynamic.toString())
             );
             assertEquals(before, request);
@@ -461,7 +474,7 @@ class PrimaryResponsibilityTest {
         var dropsOriginalGoal = new AssistantProtocol.PlannerResponse(
             "assistant-v2",
             "planner.response",
-            "AMEND",
+            PlannerDecision.AMEND,
             "Replace pending dashboard",
             null,
             List.of("dashboard"),
@@ -496,7 +509,7 @@ class PrimaryResponsibilityTest {
             var decision = new AssistantProtocol.PlannerResponse(
                 "assistant-v2",
                 "planner.response",
-                "AMEND",
+                PlannerDecision.AMEND,
                 "Replace pending dashboard",
                 null,
                 List.of("dashboard"),
@@ -542,8 +555,8 @@ class PrimaryResponsibilityTest {
                 );
                 assertEquals(oldReview, revised.focus().reviewId());
                 assertNull(revised.focus().stepId());
-                assertEquals("SUPERSEDED", revised.step("dashboard").status());
-                assertEquals("READY", revised.step("replacement").status());
+                assertEquals(StepStatus.SUPERSEDED, revised.step("dashboard").status());
+                assertEquals(StepStatus.READY, revised.step("replacement").status());
                 assertTrue(revised.reviews().isEmpty());
                 assertFalse(state.reviews().isEmpty());
             }

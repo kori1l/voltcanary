@@ -8,8 +8,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.llm.*;
 import com.voltcanary.aiagent.model.*;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.*;
@@ -27,19 +29,19 @@ class DashboardIntentFixtureTest {
         var refs = List.of(
             new AuthorizedPlanningContext.ResourceRef(
                 "equipment",
-                "device",
+                PlanningResourceKind.DEVICE,
                 device,
                 Map.<String, Object>of("name", "Fridge")
             ),
             new AuthorizedPlanningContext.ResourceRef(
                 "old-template",
-                "template",
+                PlanningResourceKind.TEMPLATE,
                 "my-devices",
                 Map.<String, Object>of("name", "My devices", "version", 1)
             ),
             new AuthorizedPlanningContext.ResourceRef(
                 "new-template",
-                "template",
+                PlanningResourceKind.TEMPLATE,
                 "refrigeration",
                 Map.<String, Object>of("name", "Refrigeration", "version", 1)
             )
@@ -137,14 +139,18 @@ class DashboardIntentFixtureTest {
             getClass().getResourceAsStream("/evaluation/dashboard-intent-ru-v1.json")
         );
         assertThat(fixture.path("cases").size()).isEqualTo(40);
-        var actor = new AuthenticatedUser(UUID.randomUUID(), "fixture@example.invalid", "USER");
+        var actor = new AuthenticatedUser(
+            UUID.randomUUID(),
+            "fixture@example.invalid",
+            UserRole.USER
+        );
         String device = UUID.randomUUID().toString(),
             source = UUID.randomUUID().toString();
         List<AuthorizedPlanningContext.ResourceRef> refs = new ArrayList<>();
         refs.add(
             new AuthorizedPlanningContext.ResourceRef(
                 "device-ref",
-                "device",
+                PlanningResourceKind.DEVICE,
                 device,
                 Map.of("name", "Fixture fridge", "type", "FRIDGE")
             )
@@ -167,7 +173,7 @@ class DashboardIntentFixtureTest {
             refs.add(
                 new AuthorizedPlanningContext.ResourceRef(
                     "template-" + id,
-                    "template",
+                    PlanningResourceKind.TEMPLATE,
                     id,
                     Map.of("name", name, "version", 1)
                 )

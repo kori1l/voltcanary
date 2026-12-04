@@ -9,6 +9,9 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.BindingLi
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Focus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Input;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepState;
+import com.voltcanary.aiagent.orchestration.contract.BindingKind;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
@@ -17,6 +20,10 @@ import java.util.UUID;
 
 /** Applies requirement edits without I/O; review invalidation is committed with the returned plan. */
 public final class RequirementPlanEdits {
+
+    private static final int SINGLE_NAME_SLOT_COUNT = 1;
+    private static final int MAX_DASHBOARD_NAME_CHARACTERS = 80;
+    private static final int MAX_DEVICE_NAME_CHARACTERS = 255;
 
     private RequirementPlanEdits() {}
 
@@ -32,7 +39,7 @@ public final class RequirementPlanEdits {
         CollaborationStore.State before,
         CollaborationStore.State next,
         Set<String> stepIds,
-        String kind
+        OrchestrationRequestKind kind
     ) {
         var requirements = next.requirements();
         var pending = PlanQuestions.fromRequirements(token, requirements);
@@ -52,11 +59,11 @@ public final class RequirementPlanEdits {
             var step = current.step(id);
             if (
                 !Set.of(
-                    "BLOCKED",
-                    "READY",
-                    "WAITING_DATA",
-                    "WAITING_INPUT",
-                    "WAITING_CONFIRMATION"
+                    StepStatus.BLOCKED,
+                    StepStatus.READY,
+                    StepStatus.WAITING_DATA,
+                    StepStatus.WAITING_INPUT,
+                    StepStatus.WAITING_CONFIRMATION
                 ).contains(step.status())
             ) {
                 throw conflict("REQUIREMENT_STEP_NOT_EDITABLE");
@@ -83,20 +90,20 @@ public final class RequirementPlanEdits {
             .stream()
             .map(step -> {
                 if (
-                    kind.equals("REQUIREMENTS_ANSWER") &&
+                    kind == OrchestrationRequestKind.REQUIREMENTS_ANSWER &&
                     current.pendingQuestion() != null &&
                     step.stepId().equals(current.pendingQuestion().stepId())
                 ) {
                     return bindAnsweredName(step, previous, requirements);
                 }
                 return stepIds.contains(step.stepId())
-                    ? IntentPlans.step(step, "WAITING_INPUT", null, step.receiptId(), null)
+                    ? IntentPlans.step(step, StepStatus.WAITING_INPUT, null, step.receiptId(), null)
                     : step;
             })
             .toList();
         var state = current.revise(
             current.revision(),
-            pending == null ? "ACTIVE" : "WAITING_INPUT",
+            pending == null ? PlanStatus.ACTIVE : PlanStatus.WAITING_INPUT,
             steps,
             current.goals(),
             current.facts(),
@@ -116,8 +123,8 @@ public final class RequirementPlanEdits {
     ) {
         if (
             previous == null ||
-            previous.slots().size() != 1 ||
-            !"WAITING_INPUT".equals(step.status()) ||
+            previous.slots().size() != SINGLE_NAME_SLOT_COUNT ||
+            !(step.status() == StepStatus.WAITING_INPUT) ||
             step.reviewId() != null ||
             step.receiptId() != null
         ) {
@@ -133,7 +140,9 @@ public final class RequirementPlanEdits {
             !"text-v1".equals(slot.schemaId())
         ) throw conflict("REQUIREMENT_STEP_CHANGED");
         var name = slot.value().path("value");
-        int limit = "CREATE_DASHBOARD".equals(step.intentId()) ? 80 : 255;
+        int limit = "CREATE_DASHBOARD".equals(step.intentId())
+            ? MAX_DASHBOARD_NAME_CHARACTERS
+            : MAX_DEVICE_NAME_CHARACTERS;
         if (!name.isTextual() || name.textValue().isBlank() || name.textValue().length() > limit) {
             throw Requirements.invalid("REQUIREMENT_NAME_INVALID");
         }
@@ -144,7 +153,7 @@ public final class RequirementPlanEdits {
                 .filter(input -> !"name".equals(input.field()))
                 .toList()
         );
-        inputs.add(new Input("name", new BindingLiteral("literal", name)));
+        inputs.add(new Input("name", new BindingLiteral(BindingKind.LITERAL, name)));
         return new StepState(
             step.stepId(),
             step.intentId(),
@@ -154,7 +163,7 @@ public final class RequirementPlanEdits {
             step.dependsOn(),
             List.copyOf(inputs),
             step.goalIds(),
-            "READY",
+            StepStatus.READY,
             null,
             null,
             null

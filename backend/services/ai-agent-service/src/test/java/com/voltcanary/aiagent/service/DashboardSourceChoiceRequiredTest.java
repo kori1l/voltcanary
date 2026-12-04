@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.PlanningQuestion;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
@@ -59,7 +60,7 @@ class DashboardSourceChoiceRequiredTest {
             List.of(
                 new AuthorizedPlanningContext.ResourceRef(
                     "one",
-                    "dashboard-data",
+                    PlanningResourceKind.DASHBOARD_DATA,
                     "one",
                     Map.of(
                         "requiresSourceChoice",
@@ -75,7 +76,7 @@ class DashboardSourceChoiceRequiredTest {
                 ),
                 new AuthorizedPlanningContext.ResourceRef(
                     "two",
-                    "dashboard-data",
+                    PlanningResourceKind.DASHBOARD_DATA,
                     "two",
                     Map.of(
                         "requiresSourceChoice",

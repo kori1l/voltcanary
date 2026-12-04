@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -198,7 +199,7 @@ public final class DashboardSkillGuide {
             var result = mapper.createObjectNode().put("request", input);
             var response = result
                 .putObject("response")
-                .put("version", "assistant-v2")
+                .put("version", AssistantProtocol.VERSION)
                 .put("kind", "step.response")
                 .put("outcome", "PREPARED")
                 .put(

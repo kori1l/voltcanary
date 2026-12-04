@@ -22,7 +22,13 @@ import com.voltcanary.telemetry.service.DeviceHistoryDeletion;
 import com.voltcanary.telemetry.service.TelemetryEventProcessor;
 import com.voltcanary.telemetry.variable.ConfiguredTelemetryHandler;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclJournalCoverage;
+import com.voltcanary.vcl.VclJournalState;
+import com.voltcanary.vcl.VclObservationTruncationReason;
 import com.voltcanary.vcl.VclSourceBindingProfile;
+import com.voltcanary.vcl.VclSourceCoverageReason;
+import com.voltcanary.vcl.VclSourceCoverageStatus;
+import com.voltcanary.vcl.VclSourceEventTimeBasis;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -140,7 +146,7 @@ abstract class ObservationCaptureContract {
         assertEquals("1", incomplete.contiguousThrough());
         assertEquals("3", incomplete.highestObserved());
         assertTrue(incomplete.gapPresent());
-        assertEquals("UNKNOWN", incomplete.upstreamCoverage());
+        assertEquals(VclJournalCoverage.UNKNOWN, incomplete.upstreamCoverage());
         assertEquals(ObservationCapture.Outcome.REPLAY, capture.capture(third));
         assertEquals(
             "SOURCE_POSITION_CONFLICT",
@@ -161,7 +167,7 @@ abstract class ObservationCaptureContract {
         var completed = rebuilt.read(pin, epoch);
         assertEquals("3", completed.contiguousThrough());
         assertFalse(completed.gapPresent());
-        assertEquals("UNKNOWN", completed.upstreamCoverage());
+        assertEquals(VclJournalCoverage.UNKNOWN, completed.upstreamCoverage());
         assertEquals("0", progress.read(pin, UUID.randomUUID()).contiguousThrough());
     }
 
@@ -221,7 +227,7 @@ abstract class ObservationCaptureContract {
             "SOURCE_GAP",
             http.postForEntity(path, entity, JsonNode.class).getBody().path("reason").textValue()
         );
-        assertEquals("SOURCE_GAP", coverage.read(pin, proofId).reason());
+        assertEquals(VclSourceCoverageReason.SOURCE_GAP, coverage.read(pin, proofId).reason());
         var pendingConflict =
             new com.voltcanary.telemetry.observation.SourceCoverageAttestations.Proof(
                 proofId,
@@ -244,14 +250,20 @@ abstract class ObservationCaptureContract {
                 proof.from(),
                 proof.until()
             );
-        assertEquals("GENERATION_CHANGED", coverage.attest(pin, wrongGeneration).reason());
-        assertEquals("PROOF_UNAVAILABLE", coverage.read(pin, wrongGeneration.proofId()).reason());
+        assertEquals(
+            VclSourceCoverageReason.GENERATION_CHANGED,
+            coverage.attest(pin, wrongGeneration).reason()
+        );
+        assertEquals(
+            VclSourceCoverageReason.PROOF_UNAVAILABLE,
+            coverage.read(pin, wrongGeneration.proofId()).reason()
+        );
         capture.capture(positioned(fixture, epoch, "2"));
         var recovered = new com.voltcanary.telemetry.observation.SourceCoverageAttestations(
             jdbc,
             new com.voltcanary.telemetry.observation.SourcePositionProgress(jdbc, readiness)
         );
-        assertEquals("COVERED", recovered.read(pin, proofId).coverage());
+        assertEquals(VclSourceCoverageStatus.COVERED, recovered.read(pin, proofId).coverage());
         var sealed = http.postForEntity(path, entity, JsonNode.class);
         assertEquals(
             org.springframework.http.HttpStatus.OK,
@@ -298,8 +310,11 @@ abstract class ObservationCaptureContract {
                 late.sourcePosition()
             )
         );
-        assertEquals("CONTRADICTORY_OBSERVATION", coverage.read(pin, proofId).reason());
-        assertEquals("UNKNOWN", progress.read(pin, epoch).upstreamCoverage());
+        assertEquals(
+            VclSourceCoverageReason.CONTRADICTORY_OBSERVATION,
+            coverage.read(pin, proofId).reason()
+        );
+        assertEquals(VclJournalCoverage.UNKNOWN, progress.read(pin, epoch).upstreamCoverage());
     }
 
     @Test
@@ -322,7 +337,7 @@ abstract class ObservationCaptureContract {
         var generation = progress.read(pin, epoch).inputGeneration();
         var from = first.timestamp().minusSeconds(1);
         var until = first.timestamp().plusSeconds(1);
-        var basis = com.voltcanary.vcl.VclSourceCoverage.SOURCE_EVENT_TIME;
+        var basis = VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1;
         var older = new com.voltcanary.telemetry.observation.SourceCoverageAttestations.Proof(
             UUID.randomUUID(),
             generation,
@@ -331,7 +346,7 @@ abstract class ObservationCaptureContract {
             until.plusMillis(200),
             basis
         );
-        assertEquals("COVERED", coverage.attest(pin, older).coverage());
+        assertEquals(VclSourceCoverageStatus.COVERED, coverage.attest(pin, older).coverage());
         var second = positioned(fixture, epoch, "2");
         var at = until.plusMillis(400);
         capture.capture(
@@ -360,7 +375,7 @@ abstract class ObservationCaptureContract {
             until,
             basis
         );
-        assertEquals("COVERED", coverage.attest(pin, newer).coverage());
+        assertEquals(VclSourceCoverageStatus.COVERED, coverage.attest(pin, newer).coverage());
         assertEquals(
             older.proofId(),
             coverage.findQualified(
@@ -796,14 +811,14 @@ abstract class ObservationCaptureContract {
     @Test
     void actualInternalOwnerReadReportsPersistedStateWithoutMintingGenerations() throws Exception {
         var fixture = fixture();
-        assertEquals("SCHEMA_PENDING", ownerRead(fixture).state());
+        assertEquals(VclJournalState.SCHEMA_PENDING, ownerRead(fixture).state());
         assertTrue(generations.find(fixture.schema().pin().bindingId()).isEmpty());
         schemas.apply(fixture.schema());
-        assertEquals("AWAITING_INPUT", ownerRead(fixture).state());
+        assertEquals(VclJournalState.AWAITING_INPUT, ownerRead(fixture).state());
         assertTrue(generations.find(fixture.schema().pin().bindingId()).isEmpty());
         capture.capture(event(fixture, UUID.randomUUID(), true, "ready"));
         var result = ownerRead(fixture);
-        assertEquals("READY", result.state());
+        assertEquals(VclJournalState.READY, result.state());
         assertTrue(result.journalReady());
         assertFalse(result.ruleExecutionReady());
         assertFalse(result.negativeEvidenceReady());
@@ -814,7 +829,7 @@ abstract class ObservationCaptureContract {
         assertEquals("0", result.generationStartCheckpoint());
         assertEquals("1", result.headCheckpoint());
         deletion.close(fixture.schema().pin().deviceId(), false);
-        assertEquals("DISABLED", ownerRead(fixture).state());
+        assertEquals(VclJournalState.DISABLED, ownerRead(fixture).state());
     }
 
     @Test
@@ -870,7 +885,7 @@ abstract class ObservationCaptureContract {
         var pending = event(future, UUID.randomUUID(), false, "future schema");
         assertEquals(ObservationCapture.Outcome.PENDING, capture.capture(pending));
         var held = ownerRead(fixture);
-        assertEquals("INPUT_PENDING", held.state());
+        assertEquals(VclJournalState.INPUT_PENDING, held.state());
         assertFalse(held.journalReady());
         assertEquals(before.inputGeneration(), held.inputGeneration());
         assertEquals(before.headCheckpoint(), held.headCheckpoint());
@@ -1184,7 +1199,7 @@ abstract class ObservationCaptureContract {
         );
         assertEquals(request, com.voltcanary.vcl.VclObservationPage.parse(page.bytes()).request());
         assertFalse(remaining.ruleExecutionReady());
-        assertEquals("UNKNOWN", remaining.upstreamCoverage());
+        assertEquals(VclJournalCoverage.UNKNOWN, remaining.upstreamCoverage());
     }
 
     @Test
@@ -1355,7 +1370,7 @@ abstract class ObservationCaptureContract {
         );
         var page = observationReads.read(journalRequest(fixture, "0", "120", 128));
         assertTrue(page.hasMore());
-        assertEquals("PAGE_BYTES", page.truncationReason());
+        assertEquals(VclObservationTruncationReason.PAGE_BYTES, page.truncationReason());
         assertTrue(page.observations().size() < 120);
         assertTrue(page.bytes().length <= com.voltcanary.vcl.VclObservationPage.MAX_BYTES);
         int firstCount = page.observations().size();

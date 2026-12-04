@@ -6,7 +6,8 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 /** A typed proposal contract, never a mutation capability. The durable executor owns confirmation. */
 public final class ReviewedProposalTool implements ToolCallback {
 
-    public static final String NAME = "assistant_proposal";
+    public static final String NAME =
+        com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PROPOSAL_TOOL_NAME;
     private final ToolDefinition definition;
 
     public ReviewedProposalTool(String schema) {

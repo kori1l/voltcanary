@@ -1,9 +1,9 @@
 package com.voltcanary.alert.deduplication;
 
 import com.voltcanary.alert.domain.Alert;
-import com.voltcanary.alert.domain.AlertSeverity;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.repository.AlertRepository;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;

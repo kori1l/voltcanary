@@ -1,6 +1,8 @@
 package com.voltcanary.dashboard.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.port.DashboardOwnership;
@@ -117,7 +119,11 @@ public class DashboardSharingController {
         @RequestHeader("Authorization") String authorization,
         @PathVariable("id") UUID id
     ) {
-        var dashboard = sharing.require(ownership.resolveReadOnly(authorization), id, "EXPORT");
+        var dashboard = sharing.require(
+            ownership.resolveReadOnly(authorization),
+            id,
+            DashboardCapability.EXPORT
+        );
         var definition = storage
             .revision(id, dashboard.publishedRevision())
             .orElseThrow()
@@ -126,7 +132,7 @@ public class DashboardSharingController {
         tree.putObject("defaultContext");
         for (var node : tree.path("widgets")) {
             var widget = (com.fasterxml.jackson.databind.node.ObjectNode) node;
-            widget.putObject("binding").put("mode", "UNBOUND");
+            widget.putObject("binding").put("mode", DashboardScopeMode.UNBOUND.name());
             widget.putObject("query");
             widget.putObject("payload");
             widget.putObject("navigation");

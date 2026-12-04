@@ -110,7 +110,7 @@ final class RuleSourceStartCheckpoints {
             );
             if (evidence.eventTimeBasis() != null) pin.put(
                 "eventTimeBasis",
-                evidence.eventTimeBasis()
+                evidence.eventTimeBasis().name()
             );
             if (!evidence.parts().isEmpty()) {
                 var parts = pin.putArray("coverageParts");

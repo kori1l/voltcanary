@@ -9,6 +9,8 @@ public record ProcessingContext(
     String inputSchemaVersion,
     boolean historicalImport
 ) {
+    public static final String INPUT_SCHEMA_VERSION = "v1";
+
     public ProcessingContext(
         UUID dataSourceId,
         long generation,

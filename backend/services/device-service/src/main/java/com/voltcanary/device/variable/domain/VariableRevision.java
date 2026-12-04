@@ -4,7 +4,7 @@ import com.voltcanary.common.events.telemetry.VariableContract;
 
 public record VariableRevision(
     int revision,
-    String state,
+    VariableRevisionState state,
     String digest,
     VariableContract contract
 ) {}

@@ -10,6 +10,7 @@ import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.ActionPlanner;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
@@ -59,7 +60,7 @@ class RulesPlanningTest {
     private final AuthenticatedUser user = new AuthenticatedUser(
         UUID.randomUUID(),
         "rules@example.test",
-        "USER"
+        UserRole.USER
     );
 
     @Test

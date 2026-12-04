@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.dto.MlFeatureSnapshotRequest;
 import com.voltcanary.analytics.dto.MlFeatureSnapshotResponse;
 import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
@@ -52,7 +53,11 @@ public class MlFeaturePipelineService {
         return lifecycleService.archive(accountId, actorId, featureSnapshotId, request);
     }
 
-    public MlLifecycleImpactResponse impact(UUID accountId, UUID featureSnapshotId, String action) {
+    public MlLifecycleImpactResponse impact(
+        UUID accountId,
+        UUID featureSnapshotId,
+        MlLifecycleAction action
+    ) {
         return lifecycleService.impact(accountId, featureSnapshotId, action);
     }
 

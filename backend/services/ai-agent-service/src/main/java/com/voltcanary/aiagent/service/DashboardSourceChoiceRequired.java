@@ -4,6 +4,7 @@ import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.model.PlanningQuestion;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -23,7 +24,7 @@ final class DashboardSourceChoiceRequired extends RuntimeException {
         context
             .refs()
             .stream()
-            .filter(ref -> ref.kind().equals("dashboard-data"))
+            .filter(ref -> ref.kind() == PlanningResourceKind.DASHBOARD_DATA)
             .map(AuthorizedPlanningContext.ResourceRef::summary)
             .filter(
                 candidate ->
@@ -104,7 +105,7 @@ final class DashboardSourceChoiceRequired extends RuntimeException {
             .stream()
             .filter(
                 ref ->
-                    ref.kind().equals("dashboard-data") &&
+                    ref.kind() == PlanningResourceKind.DASHBOARD_DATA &&
                     Boolean.TRUE.equals(ref.summary().get("requiresSourceChoice"))
             )
             .map(AuthorizedPlanningContext.ResourceRef::summary)

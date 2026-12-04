@@ -6,6 +6,7 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -401,7 +402,7 @@ public final class RuleCompilationSnapshots {
                 compilation
                     .graph()
                     .stream()
-                    .anyMatch(node -> "lookup_asof".equals(node.method()))
+                    .anyMatch(node -> node.method() == VclGraphMethod.LOOKUP_ASOF)
             ) {
                 throw new VclException("ASOF_SNAPSHOT_REQUIRED", "");
             }
@@ -578,8 +579,8 @@ public final class RuleCompilationSnapshots {
         var policyIds = new java.util.LinkedHashSet<UUID>();
         for (var node : spec.path("nodes")) {
             var config = node.path("config");
-            switch (node.path("method").asText()) {
-                case "read_stream" -> {
+            switch (VclGraphMethod.parse(node.path("method"), "")) {
+                case READ_STREAM -> {
                     UUID id = UUID.fromString(config.path("bindingId").asText());
                     var target = new SourceBindingSnapshots.Target(
                         id,
@@ -591,7 +592,7 @@ public final class RuleCompilationSnapshots {
                         ""
                     );
                 }
-                case "lookup_asof" -> {
+                case LOOKUP_ASOF -> {
                     var reference = config.path("target");
                     UUID id = UUID.fromString(reference.path("datasetId").asText());
                     var target = new NativeDatasetSnapshots.Target(
@@ -604,7 +605,7 @@ public final class RuleCompilationSnapshots {
                         ""
                     );
                 }
-                case "emit_alert" -> policyIds.add(
+                case EMIT_ALERT -> policyIds.add(
                     UUID.fromString(config.path("evidencePolicyId").asText())
                 );
                 default -> {

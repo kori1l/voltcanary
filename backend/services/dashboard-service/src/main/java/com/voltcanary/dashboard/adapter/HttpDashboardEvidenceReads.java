@@ -2,6 +2,9 @@ package com.voltcanary.dashboard.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.security.ResourceAuthorizationPolicy;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.contract.QueryTypes.Scope;
 import com.voltcanary.dashboard.domain.DashboardActor;
@@ -36,7 +39,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
             properties.deviceBaseUrl(),
             "/internal/dashboard/scope",
             authorization,
-            mapper.createObjectNode().put("mode", "UNBOUND")
+            mapper.createObjectNode().put("mode", DashboardScopeMode.UNBOUND.name())
         );
         if (
             !userId.toString().equals(response.path("userId").asText()) ||
@@ -56,7 +59,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
 
     @Override
     public ScopeSnapshot scope(String authorization, DashboardActor actor, Scope scope) {
-        return scopeForAction(authorization, actor, scope, "device.read");
+        return scopeForAction(authorization, actor, scope, ResourceAction.DEVICE_READ);
     }
 
     @Override
@@ -64,10 +67,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
         String authorization,
         DashboardActor actor,
         Scope scope,
-        String action
+        ResourceAction action
     ) {
         var body = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.valueToTree(scope);
-        if (scope.workspaceId() != null) body.put("action", action);
+        if (scope.workspaceId() != null) body.put("action", action.wireValue());
         JsonNode response = read(
             properties.deviceBaseUrl(),
             "/internal/dashboard/scope",
@@ -86,7 +89,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
                 snapshot.accountId()
             ) ||
             snapshot.devices() == null ||
-            snapshot.devices().size() > 500 ||
+            snapshot.devices().size() > ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION ||
             snapshot.devices().size() != snapshot.evaluatedCount() ||
             snapshot.requestedCount() < snapshot.evaluatedCount()
         ) {

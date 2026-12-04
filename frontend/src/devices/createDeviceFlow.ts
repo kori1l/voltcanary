@@ -1,3 +1,4 @@
+import { HttpStatus } from "../api/httpStatus";
 import { t } from "../i18n";
 import {
   createDataSource,
@@ -16,7 +17,8 @@ import {
 } from "../simulation/simulationApi";
 import { ApiError } from "../api/client";
 
-export type DeviceSourceMode = "API" | "MQTT" | "SIMULATOR";
+export const DeviceSourceMode = { API: "API", MQTT: "MQTT", SIMULATOR: "SIMULATOR" } as const;
+export type DeviceSourceMode = (typeof DeviceSourceMode)[keyof typeof DeviceSourceMode];
 
 export interface DeviceSetupResult {
   device: Device;
@@ -62,7 +64,11 @@ export async function deviceSetupStep<T>(
   try {
     return await action();
   } catch (error) {
-    if (!(error instanceof ApiError) || error.status === 0 || error.status >= 500) {
+    if (
+      !(error instanceof ApiError) ||
+      error.status === 0 ||
+      error.status >= HttpStatus.INTERNAL_SERVER_ERROR
+    ) {
       progress.unknownStage = stage;
       progress.checkpoint?.();
       throw new UnknownDeviceSetupResult(stage);
@@ -104,8 +110,8 @@ export async function createDeviceWithSource(
     progress.dataSource ??
     (await deviceSetupStep("source", progress, () =>
       configureSource(device.id, {
-        sourceType: source.mode === "MQTT" ? "MQTT" : "SMART_PLUG",
-        protocol: source.mode === "MQTT" ? "MQTT" : "REST",
+        sourceType: source.mode === DeviceSourceMode.MQTT ? "MQTT" : "SMART_PLUG",
+        protocol: source.mode === DeviceSourceMode.MQTT ? "MQTT" : "REST",
         externalId: source.externalId,
       }),
     ));
@@ -193,5 +199,5 @@ export function defaultSourceId(mode: DeviceSourceMode, name: string) {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "") || "device";
   const suffix = Math.random().toString(36).slice(2, 8);
-  return `${mode === "SIMULATOR" ? "sim" : mode.toLowerCase()}-${slug}-${suffix}`;
+  return `${mode === DeviceSourceMode.SIMULATOR ? "sim" : mode.toLowerCase()}-${slug}-${suffix}`;
 }

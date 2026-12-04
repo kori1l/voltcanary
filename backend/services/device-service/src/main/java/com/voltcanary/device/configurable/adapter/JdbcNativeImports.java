@@ -3,13 +3,21 @@ package com.voltcanary.device.configurable.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import com.voltcanary.device.configurable.domain.NativeImport;
+import com.voltcanary.device.configurable.domain.NativeImportLimits;
+import com.voltcanary.device.configurable.domain.NativeImportProgressState;
+import com.voltcanary.device.configurable.domain.NativeImportReviewState;
+import com.voltcanary.device.configurable.domain.NativeImportSaved;
+import com.voltcanary.device.configurable.domain.NativeImportStatus;
 import com.voltcanary.device.configurable.port.NativeImports;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclImportMode;
 import com.voltcanary.vcl.VclMetadata;
+import com.voltcanary.vcl.VclMutationOperation;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclUnits;
@@ -43,7 +51,10 @@ public final class JdbcNativeImports implements NativeImports {
 
     @Override
     public Artifact upload(UUID account, UUID actor, String key, byte[] bytes) {
-        require(bytes != null && bytes.length <= 1_048_576, "LIMIT_EXCEEDED");
+        require(
+            bytes != null && bytes.length <= NativeImportLimits.MAX_SOURCE_BYTES,
+            "LIMIT_EXCEEDED"
+        );
         key(key);
         byte[] content = bytes.clone();
         String hash = sha(content);
@@ -78,12 +89,12 @@ public final class JdbcNativeImports implements NativeImports {
                 )
             ) {
                 query.setObject(1, account);
-                requireQuota(query);
+                requireQuota(query, NativeImportLimits.MAX_ACTIVE_ARTIFACTS);
             }
             UUID id = UUID.randomUUID();
             Instant expiry = clock
                 .instant()
-                .plus(Duration.ofMinutes(30))
+                .plus(NativeImportLimits.ARTIFACT_TTL)
                 .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
             JdbcNativeDatasetCatalog.execute(
                 connection,
@@ -210,23 +221,27 @@ public final class JdbcNativeImports implements NativeImports {
                 validation.total(),
                 validation.valid(),
                 VclCanonical.encode(validation.errors()),
-                validation.approvable() ? "PREPARED" : "REJECTED",
+                (validation.approvable()
+                    ? NativeImportReviewState.PREPARED
+                    : NativeImportReviewState.REJECTED
+                ).name(),
                 time(expires)
             );
-            if (spec.path("mode").asText().equals("STAGED_REPLACE") && validation.approvable()) {
+            if (document.importMode() == VclImportMode.STAGED_REPLACE && validation.approvable()) {
                 var stage = validation.rows().get(0);
                 JdbcNativeDatasetCatalog.execute(
                     connection,
                     """
                     INSERT INTO cfg_native_generation(dataset_id,generation,physical_id,account_id,schema_revision,import_job_id,status)
-                    VALUES(?,?,?,?,?,?,'PROVISIONING')
+                    VALUES(?,?,?,?,?,?,?)
                     """,
                     datasetId,
                     UUID.fromString(stage.path("generation").asText()),
                     UUID.fromString(stage.path("physicalId").asText()),
                     account,
                     dataset.schema().revision(),
-                    id
+                    id,
+                    NativeGenerationStatus.PROVISIONING.name()
                 );
             }
             return view(connection, account, actor, datasetId, id);
@@ -254,8 +269,8 @@ public final class JdbcNativeImports implements NativeImports {
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             var saved = job(connection, account, actor, datasetId, id);
             NativeImportIntegrity.verify(id, account, actor, saved);
-            require(saved.path("review_digest").asText().equals(digest), "REVIEW_CONFLICT");
-            require(saved.path("idempotency_key").asText().equals(key), "IDEMPOTENCY_KEY_REUSED");
+            require(saved.reviewDigest().equals(digest), "REVIEW_CONFLICT");
+            require(saved.idempotencyKey().equals(key), "IDEMPOTENCY_KEY_REUSED");
             if (NativeImportChunks.progress(connection, id) != null) return view(
                 connection,
                 account,
@@ -263,7 +278,7 @@ public final class JdbcNativeImports implements NativeImports {
                 datasetId,
                 id
             );
-            if (saved.path("status").asText().equals("SUCCEEDED")) return view(
+            if (saved.status() == NativeImportReviewState.SUCCEEDED) return view(
                 connection,
                 account,
                 actor,
@@ -275,11 +290,11 @@ public final class JdbcNativeImports implements NativeImports {
                 clock.instant(),
                 scope
             );
-            String canonical = saved.path("canonical_document").asText(),
-                plan = saved.path("canonical_plan").asText();
+            String canonical = saved.canonicalDocument(),
+                plan = saved.canonicalPlan();
             require(
-                VclCanonical.sha256(canonical).equals(saved.path("document_digest").asText()) &&
-                    VclCanonical.sha256(plan).equals(saved.path("plan_digest").asText()),
+                VclCanonical.sha256(canonical).equals(saved.documentDigest()) &&
+                    VclCanonical.sha256(plan).equals(saved.planDigest()),
                 "IMPORT_INTEGRITY"
             );
             var document = PARSER.parse(canonical);
@@ -296,12 +311,12 @@ public final class JdbcNativeImports implements NativeImports {
             );
             var rows = NativeImportPlans.decode(plan);
             require(!NativeImportPlans.incomplete(rows), "REVIEW_STATE_CONFLICT");
-            if (spec.path("mode").asText().equals("CHUNKED_UPSERT")) {
+            if (document.importMode() == VclImportMode.CHUNKED_UPSERT) {
                 NativeImportChunks.start(connection, dataset, actor, id);
                 return view(connection, account, actor, datasetId, id);
             }
             NativeImportPlans.recheck(connection, dataset, scope, rows);
-            if (spec.path("mode").asText().equals("STAGED_REPLACE")) {
+            if (document.importMode() == VclImportMode.STAGED_REPLACE) {
                 NativeImportStages.cutover(connection, dataset, id, rows);
                 return view(connection, account, actor, datasetId, id);
             }
@@ -317,7 +332,7 @@ public final class JdbcNativeImports implements NativeImports {
                 var rowSpec = mutation.spec();
                 if (row.has("matchedRowVersion")) {
                     ((com.fasterxml.jackson.databind.node.ObjectNode) rowSpec)
-                        .put("operation", "UPDATE")
+                        .put("operation", VclMutationOperation.UPDATE.name())
                         .set("expectedRowVersion", row.path("matchedRowVersion"));
                 }
                 var changed = NativeRowDml.mutate(
@@ -339,7 +354,8 @@ public final class JdbcNativeImports implements NativeImports {
             String receipt = VclCanonical.encode(result);
             JdbcNativeDatasetCatalog.execute(
                 connection,
-                "UPDATE cfg_import_job SET status='SUCCEEDED',result_json=? WHERE id=?",
+                "UPDATE cfg_import_job SET status=?,result_json=? WHERE id=?",
+                NativeImportReviewState.SUCCEEDED.name(),
                 receipt,
                 id
             );
@@ -374,7 +390,7 @@ public final class JdbcNativeImports implements NativeImports {
             UUID dataset = jobDataset(connection, account, actor, id);
             var saved = job(connection, account, actor, dataset, id);
             NativeImportIntegrity.verify(id, account, actor, saved);
-            if (saved.path("status").asText().equals("SUCCEEDED")) return view(
+            if (saved.status() == NativeImportReviewState.SUCCEEDED) return view(
                 connection,
                 account,
                 actor,
@@ -383,13 +399,21 @@ public final class JdbcNativeImports implements NativeImports {
             );
             JdbcNativeDatasetCatalog.execute(
                 connection,
-                "UPDATE cfg_import_progress SET status='CANCELLED',revision=revision+1,outcome_code='CANCELLED_BY_ACTOR',updated_at=CURRENT_TIMESTAMP WHERE job_id=? AND status IN ('RUNNING','PARTIAL','FAILED')",
-                id
+                "UPDATE cfg_import_progress SET status=?,revision=revision+?,outcome_code=?,updated_at=CURRENT_TIMESTAMP WHERE job_id=? AND status IN (?,?,?)",
+                NativeImportProgressState.CANCELLED.name(),
+                NativeImportLimits.PROGRESS_REVISION_STEP,
+                NativeImportLimits.CANCELLED_BY_ACTOR,
+                id,
+                NativeImportProgressState.RUNNING.name(),
+                NativeImportProgressState.PARTIAL.name(),
+                NativeImportProgressState.FAILED.name()
             );
             JdbcNativeDatasetCatalog.execute(
                 connection,
-                "UPDATE cfg_import_job SET status='CANCELLED' WHERE id=? AND status='PREPARED'",
-                id
+                "UPDATE cfg_import_job SET status=? WHERE id=? AND status=?",
+                NativeImportReviewState.CANCELLED.name(),
+                id,
+                NativeImportReviewState.PREPARED.name()
             );
             return view(connection, account, actor, dataset, id);
         });
@@ -425,7 +449,10 @@ public final class JdbcNativeImports implements NativeImports {
         int limit
     ) {
         require(
-            afterChunk >= -1 && afterChunk <= 10_000 && limit >= 1 && limit <= 20,
+            afterChunk >= NativeImportLimits.BEFORE_FIRST_CHUNK &&
+                afterChunk <= NativeImportLimits.MAX_CHUNKED_ROWS &&
+                limit >= 1 &&
+                limit <= NativeImportLimits.MAX_CHUNK_PAGE_SIZE,
             "QUERY_LIMIT"
         );
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
@@ -537,7 +564,7 @@ public final class JdbcNativeImports implements NativeImports {
         };
     }
 
-    static JsonNode job(
+    static NativeImportSaved job(
         Connection connection,
         UUID account,
         UUID actor,
@@ -555,28 +582,21 @@ public final class JdbcNativeImports implements NativeImports {
             query.setObject(4, dataset);
             try (var rows = query.executeQuery()) {
                 require(rows.next(), "IMPORT_UNAVAILABLE");
-                var saved = JsonNodeFactory.instance.objectNode();
-                for (String field : Set.of(
-                    "idempotency_key",
-                    "scope_digest",
-                    "document_digest",
-                    "canonical_document",
-                    "review_digest",
-                    "canonical_plan",
-                    "plan_digest",
-                    "status",
-                    "errors_json",
-                    "result_json"
-                ))
-                    saved.put(field, rows.getString(field));
-                saved.put(
-                    "expires_at",
-                    rows.getObject("expires_at", OffsetDateTime.class).toInstant().toString()
+                return new NativeImportSaved(
+                    rows.getString("idempotency_key"),
+                    rows.getString("scope_digest"),
+                    rows.getString("document_digest"),
+                    rows.getString("canonical_document"),
+                    rows.getString("review_digest"),
+                    rows.getString("canonical_plan"),
+                    rows.getString("plan_digest"),
+                    NativeImportReviewState.fromStored(rows.getString("status")),
+                    rows.getString("errors_json"),
+                    rows.getString("result_json"),
+                    rows.getObject("expires_at", OffsetDateTime.class).toInstant(),
+                    rows.getInt("total_rows"),
+                    rows.getInt("valid_rows")
                 );
-                saved
-                    .put("total_rows", rows.getInt("total_rows"))
-                    .put("valid_rows", rows.getInt("valid_rows"));
-                return saved;
             }
         }
     }
@@ -590,19 +610,15 @@ public final class JdbcNativeImports implements NativeImports {
     ) throws SQLException {
         var saved = job(connection, account, actor, dataset, id);
         NativeImportIntegrity.verify(id, account, actor, saved);
-        int total = saved.path("total_rows").intValue(),
-            valid = saved.path("valid_rows").intValue();
+        int total = saved.totalRows(),
+            valid = saved.validRows();
         require(
-            VclCanonical.sha256(saved.path("canonical_document").asText()).equals(
-                saved.path("document_digest").asText()
-            ) &&
-                VclCanonical.sha256(saved.path("canonical_plan").asText()).equals(
-                    saved.path("plan_digest").asText()
-                ),
+            VclCanonical.sha256(saved.canonicalDocument()).equals(saved.documentDigest()) &&
+                VclCanonical.sha256(saved.canonicalPlan()).equals(saved.planDigest()),
             "IMPORT_INTEGRITY"
         );
-        var document = PARSER.parse(saved.path("canonical_document").asText());
-        var plan = NativeImportPlans.decode(saved.path("canonical_plan").asText());
+        var document = PARSER.parse(saved.canonicalDocument());
+        var plan = NativeImportPlans.decode(saved.canonicalPlan());
         boolean complete = !NativeImportPlans.incomplete(plan);
         int inserts = 0,
             updates = 0;
@@ -610,10 +626,11 @@ public final class JdbcNativeImports implements NativeImports {
             if (!row.has("document")) continue;
             if (
                 !row.has("matchedRowVersion") &&
-                NativeImportPlans.payload(row.path("document").asText(), false)
-                    .at("/spec/operation")
-                    .asText()
-                    .equals("INSERT")
+                VclMutationOperation.fromWire(
+                    NativeImportPlans.payload(row.path("document").asText(), false)
+                        .at("/spec/operation")
+                        .asText()
+                ) == VclMutationOperation.INSERT
             ) inserts++;
             else updates++;
         }
@@ -645,11 +662,11 @@ public final class JdbcNativeImports implements NativeImports {
             }
         }
         if (
-            document.spec().path("mode").asText().equals("STAGED_REPLACE") &&
+            document.importMode() == VclImportMode.STAGED_REPLACE &&
             !plan.isEmpty() &&
             plan.get(0).has("removed")
         ) {
-            diff.put("profile", "native-generation-replace-1").put(
+            diff.put("profile", NativeImportLimits.REPLACEMENT_PROFILE).put(
                 "deletes",
                 plan.get(0).path("removed").size()
             );
@@ -657,36 +674,35 @@ public final class JdbcNativeImports implements NativeImports {
             diff.set("generation", plan.get(0).path("generation"));
         }
         var progress = NativeImportChunks.progress(connection, id);
-        diff.put("idempotencyKey", saved.path("idempotency_key").asText());
-        String status =
-            progress == null ? saved.path("status").asText() : progress.path("status").asText();
-        require(complete || ("REJECTED".equals(status) && progress == null), "IMPORT_INTEGRITY");
+        diff.put("idempotencyKey", saved.idempotencyKey());
+        NativeImportStatus status =
+            progress == null ? saved.status().toStatus() : progress.status().toStatus();
+        require(
+            complete || (saved.status() == NativeImportReviewState.REJECTED && progress == null),
+            "IMPORT_INTEGRITY"
+        );
         return new NativeImport(
             id,
             dataset,
             status,
-            Instant.parse(saved.path("expires_at").asText()),
-            saved.path("review_digest").asText(),
+            saved.expiresAt(),
+            saved.reviewDigest(),
             complete ? total : null,
             total,
             complete ? 0 : null,
             valid,
             total - valid,
             complete,
-            total - valid > 100,
-            PARSER.readJson(
-                saved.path("errors_json").asText().getBytes(java.nio.charset.StandardCharsets.UTF_8)
-            ),
-            saved.path("result_json").isNull()
-                ? null
-                : NativeImportChunks.result(saved.path("result_json").asText()),
+            total - valid > NativeImportLimits.MAX_DISPLAYED_ERRORS,
+            PARSER.readJson(saved.errorsJson().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+            saved.resultJson() == null ? null : NativeImportChunks.result(saved.resultJson()),
             diff,
             progress,
             !complete
                 ? plan.path(0).path("reason").asText()
-                : progress == null || progress.path("outcomeCode").isNull()
+                : progress == null || progress.outcomeCode() == null
                   ? null
-                  : progress.path("outcomeCode").asText()
+                  : progress.outcomeCode()
         );
     }
 
@@ -710,23 +726,29 @@ public final class JdbcNativeImports implements NativeImports {
                 SELECT COUNT(*) FROM (
                     SELECT 1 FROM cfg_import_job j
                     LEFT JOIN cfg_import_progress p ON p.job_id=j.id
-                    WHERE j.account_id=? AND (p.status='RUNNING'
-                        OR (p.job_id IS NULL AND j.status='PREPARED' AND j.expires_at>?))
-                    LIMIT 100
+                    WHERE j.account_id=? AND (p.status=?
+                        OR (p.job_id IS NULL AND j.status=? AND j.expires_at>?))
+                    LIMIT ?
                 ) active_jobs
                 """
             )
         ) {
             query.setObject(1, account);
-            query.setObject(2, time(now));
-            requireQuota(query);
+            query.setString(2, NativeImportProgressState.RUNNING.name());
+            query.setString(3, NativeImportReviewState.PREPARED.name());
+            query.setObject(4, time(now));
+            query.setInt(5, NativeImportLimits.MAX_ACTIVE_IMPORTS);
+            requireQuota(query, NativeImportLimits.MAX_ACTIVE_IMPORTS);
         }
     }
 
-    private static void requireQuota(java.sql.PreparedStatement query) throws SQLException {
+    private static void requireQuota(
+        java.sql.PreparedStatement query,
+        int limit
+    ) throws SQLException {
         try (var rows = query.executeQuery()) {
             rows.next();
-            require(rows.getLong(1) < 100, "IMPORT_QUOTA");
+            require(rows.getLong(1) < limit, "IMPORT_QUOTA");
         }
     }
 

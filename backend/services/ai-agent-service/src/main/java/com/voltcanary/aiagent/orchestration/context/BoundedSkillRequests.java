@@ -4,8 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.RequestSizePrecision;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
@@ -20,6 +24,8 @@ import java.util.UUID;
 
 /** Explicit state links and chronology select context; interpreting natural language belongs to the model. */
 public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
+
+    private static final int SIZE_FIXED_POINT_ITERATIONS = 8;
 
     public static final String TRUST_POLICY =
         "Interpret the raw message and actual dialogue using the selected server skill. " +
@@ -167,7 +173,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
         );
         var request = mapper.<ObjectNode>valueToTree(
             new AssistantProtocol.PlannerRequest(
-                "assistant-v2",
+                AssistantProtocol.VERSION,
                 "planner.request",
                 input.token().requestId().toString(),
                 input.currentMessage().messageId().toString(),
@@ -196,7 +202,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
         var preparing = state
             .steps()
             .stream()
-            .filter(step -> step.status().equals("PREPARING"))
+            .filter(step -> step.status() == StepStatus.PREPARING)
             .toList();
         if (preparing.size() != 1) throw IntentPlans.reject("CURRENT_STEP_AMBIGUOUS");
         var step = preparing.getFirst();
@@ -224,7 +230,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
             .filter(goal -> step.goalIds().contains(goal.goalId()))
             .toList();
         var context = new AssistantProtocol.Context(
-            "assistant-v2",
+            AssistantProtocol.VERSION,
             "skill.context",
             UUID.randomUUID().toString(),
             clock.instant().toString(),
@@ -237,7 +243,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
             base == null ? null : base.reviewId(),
             base == null ? null : base.digest(),
             List.of(),
-            new AssistantProtocol.ContextSize(0L, 0L, "ESTIMATED"),
+            new AssistantProtocol.ContextSize(0L, 0L, RequestSizePrecision.ESTIMATED),
             dialogue
         );
         var contract = mapper.createObjectNode().put("trustPolicy", TRUST_POLICY);
@@ -289,7 +295,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
         }
         var request = mapper.<ObjectNode>valueToTree(
             new AssistantProtocol.StepRequest(
-                "assistant-v2",
+                AssistantProtocol.VERSION,
                 "step.request",
                 callId.toString(),
                 state.planId().toString(),
@@ -412,7 +418,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
             var current = plans.read(session.owner(), input.state().planId());
             if (
                 current.revision() != input.token().revision() ||
-                current.status().equals("CANCELLED")
+                current.status() == PlanStatus.CANCELLED
             ) throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
             var budget =
                 ledger == null
@@ -508,7 +514,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
             .forEach(message -> messages.put(message.messageId(), message));
         for (var goal : state.goals()) {
             if (
-                !"PENDING".equals(goal.disposition()) ||
+                !(goal.disposition() == GoalDisposition.PENDING) ||
                 input.currentMessage().messageId().toString().equals(goal.sourceMessageId())
             ) continue;
             var source = messages.get(goal.sourceMessageId());
@@ -585,10 +591,12 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
         var context = request.withObject("/context");
         var size = context.withObject("/size");
         // Fixed point includes the size metadata itself. UTF-8 bytes/token is conservative; A2 measures the entire provider body again.
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < SIZE_FIXED_POINT_ITERATIONS; i++) {
             long bytes = request.toString().getBytes(StandardCharsets.UTF_8).length;
             if (size.path("utf8Bytes").asLong() == bytes) break;
-            size.put("utf8Bytes", bytes).put("inputTokens", bytes).put("estimate", "ESTIMATED");
+            size.put("utf8Bytes", bytes)
+                .put("inputTokens", bytes)
+                .put("estimate", RequestSizePrecision.ESTIMATED.name());
         }
     }
 

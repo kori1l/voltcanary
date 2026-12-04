@@ -6,18 +6,26 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.config.ConversationProperties;
+import com.voltcanary.aiagent.conversation.ConversationMessageKind;
+import com.voltcanary.aiagent.conversation.ConversationMessageRole;
 import com.voltcanary.aiagent.conversation.ConversationRedaction;
+import com.voltcanary.aiagent.conversation.ConversationRequestStatus;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
 import com.voltcanary.aiagent.orchestration.collaboration.RequirementAnswers;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PendingQuestion;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.orchestration.plan.OrchestrationRequestKind;
+import com.voltcanary.aiagent.orchestration.plan.OrchestrationRequestStatus;
 import com.voltcanary.aiagent.orchestration.plan.PlanQuestions;
 import com.voltcanary.aiagent.orchestration.plan.RequirementPlanEdits;
+import com.voltcanary.aiagent.orchestration.plan.StoredPlanSchema;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -27,12 +35,26 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Reuses the conversation journal and its owner/retention boundary. No remote calls in transactions. */
 public class JdbcIntentPlanStore implements IntentPlanStore {
+
+    private static final int MAX_TITLE_CHARACTERS = 64;
+    private static final int MAX_COLLABORATION_REQUEST_KEY_CHARACTERS = 147;
+    private static final int MAX_RESOURCE_PAGE_SIZE = 100;
+    private static final int MIN_RESOURCE_PAGE_SIZE = 1;
+    private static final long BEFORE_FIRST_RESOURCE_SEQUENCE = 0;
+    private static final int EXPECTED_CHANGED_ROWS = 1;
+    private static final int LATEST_INPUT_ROWS = 1;
+    private static final long NO_MATCHING_ROWS = 0;
+    private static final long RESOURCE_SEQUENCE_STEP = 1;
+    private static final long CONVERSATION_REVISION_STEP = 1;
+    private static final long PLAN_REVISION_STEP = 1;
+    private static final long COLLABORATION_REVISION_STEP = 1;
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
@@ -90,7 +112,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         IntentPlans.State seed,
         UUID request,
         long expected,
-        String kind,
+        OrchestrationRequestKind kind,
         String requestJson,
         String rawMessage,
         boolean interrupt
@@ -114,7 +136,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         IntentPlans.State seed,
         UUID request,
         long expected,
-        String kind,
+        OrchestrationRequestKind kind,
         String requestJson,
         String rawMessage,
         boolean interrupt,
@@ -140,14 +162,14 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         IntentPlans.State seed,
         UUID request,
         long expected,
-        String kind,
+        OrchestrationRequestKind kind,
         String requestJson,
         String rawMessage,
         boolean interrupt,
         Long conversationRevision
     ) {
         lockConversation(owner, seed.conversationId());
-        String digest = SkillRegistry.digest(kind + ":" + requestJson);
+        String digest = SkillRegistry.digest(kind.name() + ":" + requestJson);
         var prior = jdbc.query(
             "select plan_id,payload_digest,status from ai_orchestration_requests where conversation_id=? and request_id=?",
             (row, index) -> {
@@ -155,7 +177,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                     !digest.equals(row.getString("payload_digest")) ||
                     !seed.planId().equals(row.getObject("plan_id", UUID.class))
                 ) throw conflict("REQUEST_ID_CONFLICT");
-                return row.getString("status");
+                return OrchestrationRequestStatus.fromStored(row.getString("status"));
             },
             seed.conversationId(),
             request
@@ -183,17 +205,20 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         );
         IntentPlans.State state;
         if (rows.isEmpty()) {
-            if (expected != 0 || !kind.equals("TURN")) throw conflict("PLAN_NOT_CREATED");
+            if (
+                expected != IntentPlans.INITIAL_REVISION || kind != OrchestrationRequestKind.TURN
+            ) throw conflict("PLAN_NOT_CREATED");
             if (
                 !seed.steps().isEmpty() || !seed.facts().isEmpty() || !seed.reviews().isEmpty()
             ) throw conflict("INVALID_PLAN_SEED");
             state = seed;
             jdbc.update(
-                "insert into ai_orchestrations(id,conversation_id,user_id,account_id,revision,state_json,expires_at,updated_at) values(?,?,?,?,0,?,?,?)",
+                "insert into ai_orchestrations(id,conversation_id,user_id,account_id,revision,state_json,expires_at,updated_at) values(?,?,?,?,?,?,?,?)",
                 seed.planId(),
                 seed.conversationId(),
                 owner.userId(),
                 owner.accountId(),
+                IntentPlans.INITIAL_REVISION,
                 json(seed),
                 time(seed.expiresAt()),
                 now()
@@ -201,101 +226,111 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         } else state = read(owner, seed.planId());
         if (state.revision() != expected) throw conflict("REVISION_CHANGED");
         if (!state.expiresAt().isAfter(clock.instant())) throw new IntentPlans.Rejected(
-            410,
+            HttpStatus.GONE.value(),
             "PLAN_EXPIRED"
         );
         var pending = jdbc.query(
-            "select request_id,lease_until from ai_orchestration_requests where plan_id=? and status='PENDING'",
+            "select request_id,lease_until from ai_orchestration_requests where plan_id=? and status=?",
             (row, index) ->
                 new Pending(row.getObject(1, UUID.class), row.getTimestamp(2).toInstant()),
-            seed.planId()
+            seed.planId(),
+            OrchestrationRequestStatus.PENDING.name()
         );
         for (var item : pending) {
             if (!interrupt && item.until().isAfter(clock.instant())) throw conflict(
                 "TURN_IN_PROGRESS"
             );
             jdbc.update(
-                "update ai_orchestration_requests set status='UNKNOWN' where plan_id=? and request_id=?",
+                "update ai_orchestration_requests set status=? where plan_id=? and request_id=?",
+                OrchestrationRequestStatus.UNKNOWN.name(),
                 seed.planId(),
                 item.id()
             );
             jdbc.update(
-                "update ai_conversation_requests set status='UNKNOWN' where conversation_id=? and request_id=?",
+                "update ai_conversation_requests set status=? where conversation_id=? and request_id=?",
+                ConversationRequestStatus.UNKNOWN.name(),
                 state.conversationId(),
                 item.id()
             );
             append(
                 state.conversationId(),
                 item.id(),
-                "REPLY",
+                ConversationMessageKind.REPLY,
                 AssistantMessages.INTERRUPTED_REQUEST_SAVED_NO_AUTOMATIC_RETRY_WAS_PERFORMED.text(),
                 seed.planId(),
-                "UNKNOWN"
+                OrchestrationRequestStatus.UNKNOWN.name()
             );
         }
         if (
             jdbc.queryForObject(
-                "select count(*) from ai_conversation_requests where conversation_id=? and status='PENDING'",
+                "select count(*) from ai_conversation_requests where conversation_id=? and status=?",
                 Long.class,
-                state.conversationId()
-            ) > 0
+                state.conversationId(),
+                ConversationRequestStatus.PENDING.name()
+            ) > NO_MATCHING_ROWS
         ) throw conflict("CONVERSATION_BUSY");
         var deadline = clock.instant().plus(lease);
         jdbc.update(
-            "insert into ai_conversation_requests(conversation_id,request_id,payload_hash,status,plan_id,lease_until) values(?,?,?,'PENDING',?,?)",
+            "insert into ai_conversation_requests(conversation_id,request_id,payload_hash,status,plan_id,lease_until) values(?,?,?,?,?,?)",
             state.conversationId(),
             request,
             digest,
+            ConversationRequestStatus.PENDING.name(),
             seed.planId(),
             time(deadline)
         );
-        boolean requirementAnswer = kind.equals("REQUIREMENTS_ANSWER");
+        boolean requirementAnswer = kind == OrchestrationRequestKind.REQUIREMENTS_ANSWER;
         UUID message = append(
             state.conversationId(),
             request,
-            kind.equals("TURN") || requirementAnswer ? "INPUT" : kind,
+            kind.messageKind(),
             rawMessage,
             seed.planId(),
-            "PENDING"
+            OrchestrationRequestStatus.PENDING.name()
         );
-        if (kind.equals("TURN")) {
+        if (kind == OrchestrationRequestKind.TURN) {
             String title = ConversationRedaction.text(rawMessage).replaceAll("\\s+", " ").strip();
-            if (title.length() > 64) title = title.substring(0, 64);
+            if (title.length() > MAX_TITLE_CHARACTERS) title = title.substring(
+                0,
+                MAX_TITLE_CHARACTERS
+            );
             jdbc.update(
-                "update ai_conversations set title=? where id=? and not exists (select 1 from ai_conversation_messages where conversation_id=? and kind='INPUT' and request_id<>?)",
+                "update ai_conversations set title=? where id=? and not exists (select 1 from ai_conversation_messages where conversation_id=? and kind=? and request_id<>?)",
                 title,
                 state.conversationId(),
                 state.conversationId(),
+                ConversationMessageKind.INPUT.name(),
                 request
             );
         }
         UUID primary = stable(request, "primary");
         UUID replan = stable(request, "replan");
         var metadata = validator.parse(requestJson).deepCopy();
-        if (kind.equals("TURN")) ((com.fasterxml.jackson.databind.node.ObjectNode) metadata).remove(
-            "message"
-        );
+        if (kind == OrchestrationRequestKind.TURN) (
+            (com.fasterxml.jackson.databind.node.ObjectNode) metadata
+        ).remove("message");
         if (requirementAnswer) ((com.fasterxml.jackson.databind.node.ObjectNode) metadata).remove(
             "answer"
         );
         jdbc.update(
             """
             insert into ai_orchestration_requests(conversation_id,request_id,plan_id,request_kind,payload_digest,request_json,
-            message_id,primary_call_id,replan_call_id,status,lease_until,answered_question_json) values(?,?,?,?,?,?,?,?,?,'PENDING',?,?)
+            message_id,primary_call_id,replan_call_id,status,lease_until,answered_question_json) values(?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             state.conversationId(),
             request,
             state.planId(),
-            kind,
+            kind.name(),
             digest,
             metadata.toString(),
             message,
             primary,
             replan,
+            OrchestrationRequestStatus.PENDING.name(),
             time(deadline),
             state.pendingQuestion() == null ? null : json(state.pendingQuestion())
         );
-        var claimed = state.revision(state.revision() + 1);
+        var claimed = state.revision(state.revision() + PLAN_REVISION_STEP);
         if (conversationRevision != null) jdbc.update(
             "update ai_orchestration_requests set client_revision=? where plan_id=? and request_id=?",
             conversationRevision,
@@ -318,7 +353,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             ),
             claimed,
             true,
-            "PENDING"
+            OrchestrationRequestStatus.PENDING
         );
     }
 
@@ -330,14 +365,11 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             where p.id=? and p.user_id=? and p.account_id=? and c.user_id=? and c.account_id=? and c.expires_at>?
             """,
             (row, index) -> {
-                int schema = row.getInt(2);
-                if (schema != 1 && schema != 2) throw IntentPlans.reject(
-                    "UNSUPPORTED_PERSISTED_PLAN_SCHEMA"
-                );
+                StoredPlanSchema schema = StoredPlanSchema.fromVersion(row.getInt(2));
                 var state = parse(row.getString(1), IntentPlans.State.class);
-                if ((schema == 2) != (state.execution() != null)) throw IntentPlans.reject(
-                    "PERSISTED_GRAPH_SCHEMA_MISMATCH"
-                );
+                if (
+                    (schema == StoredPlanSchema.GRAPH_EXECUTION) != (state.execution() != null)
+                ) throw IntentPlans.reject("PERSISTED_GRAPH_SCHEMA_MISMATCH");
                 return state;
             },
             id,
@@ -347,7 +379,10 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             owner.accountId(),
             now()
         );
-        if (states.isEmpty()) throw new IntentPlans.Rejected(404, "PLAN_UNAVAILABLE");
+        if (states.isEmpty()) throw new IntentPlans.Rejected(
+            HttpStatus.NOT_FOUND.value(),
+            "PLAN_UNAVAILABLE"
+        );
         return states.getFirst();
     }
 
@@ -399,7 +434,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                     "QUESTION_EXPIRED"
                 );
                 return new CollaborationStore.State(
-                    before.revision() + 1,
+                    before.revision() + COLLABORATION_REVISION_STEP,
                     decision.requirements(),
                     before.consultations()
                 );
@@ -447,7 +482,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             mutation,
             affectedSteps,
             reply,
-            "TURN"
+            OrchestrationRequestKind.TURN
         );
     }
 
@@ -472,7 +507,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             lockConversation(owner, current.conversationId());
             current = read(owner, planId);
             if (!current.expiresAt().isAfter(clock.instant())) throw new IntentPlans.Rejected(
-                410,
+                HttpStatus.GONE.value(),
                 "PLAN_EXPIRED"
             );
             var claim = beginInTransaction(
@@ -480,14 +515,14 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                 current,
                 request,
                 current.revision(),
-                "REQUIREMENTS_ANSWER",
+                OrchestrationRequestKind.REQUIREMENTS_ANSWER,
                 json(body),
                 display,
                 false,
                 null
             );
             if (!claim.claimed()) {
-                if (!"COMPLETED".equals(claim.requestStatus())) throw conflict(
+                if (claim.requestStatus() != OrchestrationRequestStatus.COMPLETED) throw conflict(
                     "REQUIREMENT_ANSWER_NOT_COMPLETED"
                 );
                 return claim.state();
@@ -512,8 +547,8 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         JsonNode body,
         Set<String> affectedSteps
     ) {
-        String kind = "REQUIREMENTS_ANSWER";
-        String inputDigest = SkillRegistry.digest(kind + ":" + json(body));
+        OrchestrationRequestKind kind = OrchestrationRequestKind.REQUIREMENTS_ANSWER;
+        String inputDigest = SkillRegistry.digest(kind.name() + ":" + json(body));
         return commitRequirementsInTransaction(
             collaboration,
             token,
@@ -526,12 +561,14 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                     select r.payload_digest,r.answered_question_json from ai_orchestration_requests r
                     join ai_conversation_messages m on m.id=r.message_id and m.request_id=r.request_id
                         and m.plan_id=r.plan_id and m.conversation_id=r.conversation_id
-                    where r.plan_id=? and r.request_id=? and m.id=? and m.role='user' and m.kind='INPUT'
+                    where r.plan_id=? and r.request_id=? and m.id=? and m.role=? and m.kind=?
                     """,
                     (row, index) -> new RequirementInput(row.getString(1), row.getString(2)),
                     token.planId(),
                     token.requestId(),
-                    token.messageId()
+                    token.messageId(),
+                    ConversationMessageRole.USER.wireValue(),
+                    ConversationMessageKind.INPUT.name()
                 );
                 if (input == null || !inputDigest.equals(input.digest())) throw conflict(
                     "REQUIREMENT_ANSWER_INPUT_CHANGED"
@@ -546,7 +583,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                     throw conflict("QUESTION_CHANGED");
                 }
                 return new CollaborationStore.State(
-                    before.revision() + 1,
+                    before.revision() + COLLABORATION_REVISION_STEP,
                     answers.apply(before.requirements(), body, token, now),
                     before.consultations()
                 );
@@ -568,7 +605,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         CollaborationStore.Mutation mutation,
         Set<String> affectedSteps,
         String reply,
-        String kind
+        OrchestrationRequestKind kind
     ) {
         return tx.execute(transaction ->
             commitRequirementsInTransaction(
@@ -594,13 +631,13 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         CollaborationStore.Mutation mutation,
         Set<String> affectedSteps,
         String reply,
-        String kind
+        OrchestrationRequestKind kind
     ) {
         var stepIds = Set.copyOf(affectedSteps);
         if (
             requestKey == null ||
             requestKey.isBlank() ||
-            requestKey.length() > 147 ||
+            requestKey.length() > MAX_COLLABORATION_REQUEST_KEY_CHARACTERS ||
             digest == null ||
             !digest.matches("[0-9a-f]{64}")
         ) {
@@ -627,27 +664,28 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             """
             select e.request_digest from ai_orchestration_collaboration_events e
             join ai_orchestration_requests r on r.plan_id=e.plan_id and r.request_id=e.turn_id
-            where e.plan_id=? and e.request_key=? and r.request_id=? and r.message_id=? and r.status='COMPLETED'
+            where e.plan_id=? and e.request_key=? and r.request_id=? and r.message_id=? and r.status=?
             """,
             (row, index) -> row.getString(1),
             token.planId(),
             key,
             token.requestId(),
-            token.messageId()
+            token.messageId(),
+            OrchestrationRequestStatus.COMPLETED.name()
         );
         if (!completed.isEmpty()) {
             if (!boundDigest.equals(completed.getFirst())) throw conflict(
                 "COLLABORATION_REQUEST_KEY_CONFLICT"
             );
             if (!current.expiresAt().isAfter(clock.instant())) throw new IntentPlans.Rejected(
-                410,
+                HttpStatus.GONE.value(),
                 "PLAN_EXPIRED"
             );
             return current;
         }
         var kinds = jdbc.query(
             "select request_kind from ai_orchestration_requests where plan_id=? and request_id=?",
-            (row, index) -> row.getString(1),
+            (row, index) -> OrchestrationRequestKind.fromStored(row.getString(1)),
             token.planId(),
             token.requestId()
         );
@@ -676,15 +714,17 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
     private void invalidatePendingReview(IntentPlans.Token token, UUID review) {
         int updated = jdbc.update(
             """
-            update ai_reviewed_plans set status='SUPERSEDED',updated_at=?
-            where id=? and user_id=? and account_id=? and status='READY'
+            update ai_reviewed_plans set status=?,updated_at=?
+            where id=? and user_id=? and account_id=? and status=?
             """,
+            ReviewedPlanStatus.SUPERSEDED.name(),
             now(),
             review,
             token.owner().userId(),
-            token.owner().accountId()
+            token.owner().accountId(),
+            ReviewedPlanStatus.READY.name()
         );
-        if (updated != 1) throw conflict("REQUIREMENT_REVIEW_NOT_READY");
+        if (updated != EXPECTED_CHANGED_ROWS) throw conflict("REQUIREMENT_REVIEW_NOT_READY");
     }
 
     private IntentPlans.State commitInTransaction(
@@ -712,15 +752,17 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             """
             select r.status from ai_orchestration_requests r join ai_conversation_requests c
             on c.conversation_id=r.conversation_id and c.request_id=r.request_id
-            where r.plan_id=? and r.request_id=? and r.status='PENDING' and c.status='PENDING' and r.lease_until>?
+            where r.plan_id=? and r.request_id=? and r.status=? and c.status=? and r.lease_until>?
             """,
-            (row, index) -> row.getString(1),
+            (row, index) -> OrchestrationRequestStatus.fromStored(row.getString(1)),
             token.planId(),
             token.requestId(),
+            OrchestrationRequestStatus.PENDING.name(),
+            ConversationRequestStatus.PENDING.name(),
             now()
         );
         if (pending.isEmpty()) throw conflict("TURN_NO_LONGER_OWNED");
-        var next = state.revision(current.revision() + 1);
+        var next = state.revision(current.revision() + PLAN_REVISION_STEP);
         if (next.wire() != null) validator.validate("planState", mapper.valueToTree(next.wire()));
         write(token.owner(), next, terminal ? null : token.requestId());
         for (var entry : current.reviews().entrySet()) {
@@ -729,10 +771,12 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                 replacement != null && !replacement.reviewId().equals(entry.getValue().reviewId())
             ) {
                 jdbc.update(
-                    "update ai_reviewed_plans set status='SUPERSEDED' where id=? and user_id=? and account_id=? and status='READY'",
+                    "update ai_reviewed_plans set status=? where id=? and user_id=? and account_id=? and status=?",
+                    ReviewedPlanStatus.SUPERSEDED.name(),
                     entry.getValue().reviewId(),
                     token.owner().userId(),
-                    token.owner().accountId()
+                    token.owner().accountId(),
+                    ReviewedPlanStatus.READY.name()
                 );
             }
         }
@@ -750,7 +794,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                     Long.class,
                     token.conversationId(),
                     confirmed.fact().factId()
-                ) > 0
+                ) > NO_MATCHING_ROWS
             ) continue;
             var output = confirmed.output();
             var step = next
@@ -760,8 +804,10 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                 .findFirst()
                 .orElseThrow(() -> IntentPlans.reject("FACT_STEP_UNAVAILABLE"));
             Long sequence = jdbc.queryForObject(
-                "select coalesce(max(sequence),0)+1 from ai_orchestration_resource_events where conversation_id=?",
+                "select coalesce(max(sequence),?)+? from ai_orchestration_resource_events where conversation_id=?",
                 Long.class,
+                BEFORE_FIRST_RESOURCE_SEQUENCE,
+                RESOURCE_SEQUENCE_STEP,
                 token.conversationId()
             );
             jdbc.update(
@@ -780,7 +826,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                 output.key(),
                 output.type(),
                 output.pointer(),
-                output.resourceKind()
+                output.resourceKind() == null ? null : output.resourceKind().wireValue()
             );
             // A longer conversation retention must not leave live resource links pointing at purged receipts.
             jdbc.update(
@@ -799,22 +845,24 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         }
         if (terminal) {
             jdbc.update(
-                "update ai_orchestration_requests set status='COMPLETED' where plan_id=? and request_id=?",
+                "update ai_orchestration_requests set status=? where plan_id=? and request_id=?",
+                OrchestrationRequestStatus.COMPLETED.name(),
                 token.planId(),
                 token.requestId()
             );
             jdbc.update(
-                "update ai_conversation_requests set status='COMPLETED' where conversation_id=? and request_id=?",
+                "update ai_conversation_requests set status=? where conversation_id=? and request_id=?",
+                ConversationRequestStatus.COMPLETED.name(),
                 token.conversationId(),
                 token.requestId()
             );
             append(
                 token.conversationId(),
                 token.requestId(),
-                "REPLY",
+                ConversationMessageKind.REPLY,
                 reply,
                 token.planId(),
-                next.status()
+                next.status().name()
             );
         }
         return next;
@@ -825,9 +873,11 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         lockRead(owner, conversation);
         return Set.copyOf(
             jdbc.query(
-                "select id from ai_conversation_messages where conversation_id=? and kind='INPUT' and role='user'",
+                "select id from ai_conversation_messages where conversation_id=? and kind=? and role=?",
                 (row, index) -> row.getObject(1, UUID.class).toString(),
-                conversation
+                conversation,
+                ConversationMessageKind.INPUT.name(),
+                ConversationMessageRole.USER.wireValue()
             )
         );
     }
@@ -840,10 +890,11 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         int limit
     ) {
         lockRead(owner, conversation);
-        if (after < 0 || limit < 1 || limit > 100) throw new IntentPlans.Rejected(
-            400,
-            "INVALID_PAGE"
-        );
+        if (
+            after < BEFORE_FIRST_RESOURCE_SEQUENCE ||
+            limit < MIN_RESOURCE_PAGE_SIZE ||
+            limit > MAX_RESOURCE_PAGE_SIZE
+        ) throw new IntentPlans.Rejected(HttpStatus.BAD_REQUEST.value(), "INVALID_PAGE");
         return jdbc.query(
             "select * from ai_orchestration_resource_events where conversation_id=? and sequence>? order by sequence limit ?",
             (row, index) ->
@@ -859,7 +910,9 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                         row.getObject("review_id", UUID.class),
                         row.getObject("action_id", UUID.class),
                         row.getString("output_pointer"),
-                        row.getString("resource_kind")
+                        row.getString("resource_kind") == null
+                            ? null
+                            : PlanningResourceKind.fromWire(row.getString("resource_kind"))
                     )
                 ),
             conversation,
@@ -872,11 +925,14 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
     public IntentPlans.SourceMessage latestInput(Scope owner, UUID plan) {
         var state = read(owner, plan);
         var messages = jdbc.query(
-            "select id,display_text from ai_conversation_messages where conversation_id=? and plan_id=? and kind='INPUT' and role='user' order by sequence desc limit 1",
+            "select id,display_text from ai_conversation_messages where conversation_id=? and plan_id=? and kind=? and role=? order by sequence desc limit ?",
             (row, index) ->
                 new IntentPlans.SourceMessage(row.getObject(1, UUID.class), row.getString(2)),
             state.conversationId(),
-            plan
+            plan,
+            ConversationMessageKind.INPUT.name(),
+            ConversationMessageRole.USER.wireValue(),
+            LATEST_INPUT_ROWS
         );
         if (messages.isEmpty()) throw IntentPlans.reject("SOURCE_MESSAGE_UNAVAILABLE");
         return messages.getFirst();
@@ -889,15 +945,22 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             "select r.request_json,r.request_kind,m.display_text from ai_orchestration_requests r join ai_conversation_messages m on m.id=r.message_id where r.plan_id=? and r.request_id=?",
             (row, index) -> {
                 var document = validator.parse(row.getString(1));
-                if (row.getString(2).equals("TURN")) (
-                    (com.fasterxml.jackson.databind.node.ObjectNode) document
-                ).put("message", row.getString(3));
+                if (
+                    OrchestrationRequestKind.fromStored(row.getString(2)) ==
+                    OrchestrationRequestKind.TURN
+                ) ((com.fasterxml.jackson.databind.node.ObjectNode) document).put(
+                    "message",
+                    row.getString(3)
+                );
                 return document.toString();
             },
             plan,
             request
         );
-        if (rows.isEmpty()) throw new IntentPlans.Rejected(404, "TURN_UNAVAILABLE");
+        if (rows.isEmpty()) throw new IntentPlans.Rejected(
+            HttpStatus.NOT_FOUND.value(),
+            "TURN_UNAVAILABLE"
+        );
         return rows.getFirst();
     }
 
@@ -906,7 +969,10 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             "update ai_orchestrations set revision=?,state_json=?,schema_version=?,active_request_id=?,updated_at=? where id=? and user_id=? and account_id=?",
             state.revision(),
             json(state),
-            state.execution() == null ? 1 : 2,
+            (state.execution() == null
+                ? StoredPlanSchema.STATE_ONLY
+                : StoredPlanSchema.GRAPH_EXECUTION
+            ).version(),
             activeRequest,
             now(),
             state.planId(),
@@ -918,7 +984,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
     private UUID append(
         UUID conversation,
         UUID request,
-        String kind,
+        ConversationMessageKind kind,
         String text,
         UUID plan,
         String outcome
@@ -928,13 +994,14 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             (row, index) -> row.getObject(1, UUID.class),
             conversation,
             request,
-            kind
+            kind.name()
         );
         if (!existing.isEmpty()) return existing.getFirst();
-        UUID id = stable(request, kind);
+        UUID id = stable(request, kind.name());
         Long sequence = jdbc.queryForObject(
-            "select revision+1 from ai_conversations where id=?",
+            "select revision+? from ai_conversations where id=?",
             Long.class,
+            CONVERSATION_REVISION_STEP,
             conversation
         );
         String safe = ConversationRedaction.text(text == null ? "" : text);
@@ -947,8 +1014,8 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             conversation,
             sequence,
             request,
-            kind.equals("REPLY") ? "assistant" : "user",
-            kind,
+            kind.role().wireValue(),
+            kind.name(),
             safe,
             ConversationRedaction.marked(text, safe),
             plan,
@@ -974,7 +1041,10 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             owner.accountId(),
             now()
         );
-        if (rows.isEmpty()) throw new IntentPlans.Rejected(404, "CONVERSATION_UNAVAILABLE");
+        if (rows.isEmpty()) throw new IntentPlans.Rejected(
+            HttpStatus.NOT_FOUND.value(),
+            "CONVERSATION_UNAVAILABLE"
+        );
     }
 
     private void lockRead(Scope owner, UUID conversation) {
@@ -986,8 +1056,8 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             owner.accountId(),
             now()
         );
-        if (count == null || count != 1) throw new IntentPlans.Rejected(
-            404,
+        if (count == null || count != EXPECTED_CHANGED_ROWS) throw new IntentPlans.Rejected(
+            HttpStatus.NOT_FOUND.value(),
             "CONVERSATION_UNAVAILABLE"
         );
     }

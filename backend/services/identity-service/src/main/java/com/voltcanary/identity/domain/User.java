@@ -1,5 +1,7 @@
 package com.voltcanary.identity.domain;
 
+import com.voltcanary.common.events.identity.UserStatus;
+import com.voltcanary.common.security.UserRole;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

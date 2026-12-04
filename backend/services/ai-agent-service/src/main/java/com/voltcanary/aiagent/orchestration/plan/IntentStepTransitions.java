@@ -4,6 +4,8 @@ import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.reject;
 
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -32,12 +34,12 @@ final class IntentStepTransitions {
                 state,
                 IntentPlans.step(
                     state.step(stepId),
-                    "WAITING_INPUT",
+                    StepStatus.WAITING_INPUT,
                     old.reviewId(),
                     old.receiptId(),
                     null
                 ),
-                "ACTIVE",
+                PlanStatus.ACTIVE,
                 state.pendingQuestion()
             );
             return new Decision(state, "plan", null, true);
@@ -56,12 +58,12 @@ final class IntentStepTransitions {
                 state,
                 IntentPlans.step(
                     state.step(stepId),
-                    "WAITING_INPUT",
+                    StepStatus.WAITING_INPUT,
                     old.reviewId(),
                     old.receiptId(),
                     null
                 ),
-                "WAITING_INPUT",
+                PlanStatus.WAITING_INPUT,
                 pending
             );
             reply = asked.question().text();
@@ -78,12 +80,12 @@ final class IntentStepTransitions {
                 state,
                 IntentPlans.step(
                     state.step(stepId),
-                    "WAITING_DATA",
+                    StepStatus.WAITING_DATA,
                     old.reviewId(),
                     old.receiptId(),
                     null
                 ),
-                "WAITING_DATA",
+                PlanStatus.WAITING_DATA,
                 null
             ).contextRequests(context.requests());
             reply = context.explanation();
@@ -99,12 +101,12 @@ final class IntentStepTransitions {
                 state,
                 IntentPlans.step(
                     state.step(stepId),
-                    "WAITING_DATA",
+                    StepStatus.WAITING_DATA,
                     old.reviewId(),
                     old.receiptId(),
                     diagnostic
                 ),
-                "WAITING_DATA",
+                PlanStatus.WAITING_DATA,
                 null
             );
             reply = noChange.explanation();
@@ -113,12 +115,12 @@ final class IntentStepTransitions {
                 state,
                 IntentPlans.step(
                     state.step(stepId),
-                    "FAILED",
+                    StepStatus.FAILED,
                     old.reviewId(),
                     old.receiptId(),
                     unsupported.diagnostic()
                 ),
-                "FAILED",
+                PlanStatus.FAILED,
                 null
             );
             reply = unsupported.explanation();

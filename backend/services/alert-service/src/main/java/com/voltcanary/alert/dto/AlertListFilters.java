@@ -1,7 +1,8 @@
 package com.voltcanary.alert.dto;
 
-import com.voltcanary.alert.domain.AlertSeverity;
+import com.voltcanary.alert.domain.AlertReadLimits;
 import com.voltcanary.alert.domain.AlertStatus;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -17,8 +18,11 @@ public record AlertListFilters(
 ) {
     public int normalizedLimit() {
         if (limit == null) {
-            return 100;
+            return AlertReadLimits.DEFAULT_LIST_LIMIT;
         }
-        return Math.max(1, Math.min(limit, 500));
+        return Math.max(
+            AlertReadLimits.MIN_RESULT_COUNT,
+            Math.min(limit, AlertReadLimits.MAX_LIST_LIMIT)
+        );
     }
 }

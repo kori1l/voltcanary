@@ -1,3 +1,5 @@
+import { MlModelFamily } from "../../../analytics/mlModuleApi";
+import { MlLabelSource } from "../../../analytics/mlModuleApi";
 import i18n from "../../../i18n";
 import { t } from "../../../i18n";
 import { PredictionResponse } from "../../../analytics/analyticsApi";
@@ -27,16 +29,19 @@ export const lifecycleStatusFilters: MlLifecycleStatusFilter[] = [
 export function summarizeLabels(labels: MlLabel[]) {
   return labels.reduce(
     (summary, item) => {
-      if (item.label === "CONFIRMED_FAILURE" || item.label === "CORRECTIVE_MAINTENANCE") {
+      if (
+        item.label === MlLabelType.CONFIRMED_FAILURE ||
+        item.label === MlLabelType.CORRECTIVE_MAINTENANCE
+      ) {
         summary.positive += 1;
       }
-      if (item.source === "MAINTENANCE_OUTCOME") {
+      if (item.source === MlLabelSource.MAINTENANCE_OUTCOME) {
         summary.outcome += 1;
       }
-      if (item.label === "UNKNOWN" || item.label === "UNRESOLVED_ANOMALY") {
+      if (item.label === MlLabelType.UNKNOWN || item.label === MlLabelType.UNRESOLVED_ANOMALY) {
         summary.unresolved += 1;
       }
-      if (item.label === "FALSE_POSITIVE") {
+      if (item.label === MlLabelType.FALSE_POSITIVE) {
         summary.falsePositive += 1;
       }
       return summary;
@@ -126,7 +131,7 @@ export type ApprovalGateSummary = {
 
 export const trainingTemplates: Record<TrainingTemplate["modelFamily"], TrainingTemplate> = {
   ANOMALY_DETECTION: {
-    modelFamily: "ANOMALY_DETECTION",
+    modelFamily: MlModelFamily.ANOMALY_DETECTION,
     get title() {
       return t("features.anomalyDetection");
     },
@@ -145,7 +150,7 @@ export const trainingTemplates: Record<TrainingTemplate["modelFamily"], Training
     ],
   },
   FAILURE_PREDICTION: {
-    modelFamily: "FAILURE_PREDICTION",
+    modelFamily: MlModelFamily.FAILURE_PREDICTION,
     get title() {
       return t("design.failurePrediction");
     },
@@ -194,18 +199,18 @@ export const defaultMapping = JSON.stringify(
 );
 
 export const labelOptions: MlLabelType[] = [
-  "NORMAL",
-  "ANOMALY",
-  "DEGRADATION",
-  "MAINTENANCE",
-  "CONFIRMED_FAILURE",
-  "CORRECTIVE_MAINTENANCE",
-  "PREVENTIVE_MAINTENANCE",
-  "INSPECTION_NORMAL",
-  "FALSE_POSITIVE",
-  "SENSOR_FAULT",
-  "UNRESOLVED_ANOMALY",
-  "UNKNOWN",
+  MlLabelType.NORMAL,
+  MlLabelType.ANOMALY,
+  MlLabelType.DEGRADATION,
+  MlLabelType.MAINTENANCE,
+  MlLabelType.CONFIRMED_FAILURE,
+  MlLabelType.CORRECTIVE_MAINTENANCE,
+  MlLabelType.PREVENTIVE_MAINTENANCE,
+  MlLabelType.INSPECTION_NORMAL,
+  MlLabelType.FALSE_POSITIVE,
+  MlLabelType.SENSOR_FAULT,
+  MlLabelType.UNRESOLVED_ANOMALY,
+  MlLabelType.UNKNOWN,
 ];
 
 export function deviceLabel(device: Device) {
@@ -213,13 +218,13 @@ export function deviceLabel(device: Device) {
 }
 
 export function snapshotLabel(snapshot: MlFeatureSnapshotResponse) {
-  const family = snapshot.modelFamily ?? "ANOMALY_DETECTION";
+  const family = snapshot.modelFamily ?? MlModelFamily.ANOMALY_DETECTION;
   const horizon = snapshot.horizonDays ? ` / h${snapshot.horizonDays}` : "";
   return `${family}${horizon} / ${snapshot.rowCount} rows / ${snapshot.featureSchemaHash} / ${snapshot.id}`;
 }
 
 export function defaultFeatureFamilies(modelFamily: "ANOMALY_DETECTION" | "FAILURE_PREDICTION") {
-  if (modelFamily === "FAILURE_PREDICTION") {
+  if (modelFamily === MlModelFamily.FAILURE_PREDICTION) {
     return [
       "rolling_stats",
       "baseline_deviation",

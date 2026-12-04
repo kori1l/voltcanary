@@ -1,6 +1,9 @@
 package com.voltcanary.telemetry.observation;
 
 import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
+import com.voltcanary.vcl.VclJournalCoverage;
+import com.voltcanary.vcl.VclJournalState;
+import com.voltcanary.vcl.VclJournalTimeProvenance;
 import com.voltcanary.vcl.VclObservationProfile;
 import com.voltcanary.vcl.VclObservationReadiness;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +26,7 @@ public class ObservationReadiness {
     public VclObservationReadiness read(VclObservationReadiness.Pin pin) {
         if (!properties.captures(pin.bindingId())) return VclObservationReadiness.absent(
             pin,
-            "DISABLED"
+            VclJournalState.DISABLED
         );
         var closed = jdbc.queryForList(
             "SELECT closed FROM device_deletion_fences WHERE device_id=?",
@@ -32,7 +35,7 @@ public class ObservationReadiness {
         );
         if (!closed.isEmpty() && closed.getFirst()) return VclObservationReadiness.absent(
             pin,
-            "DISABLED"
+            VclJournalState.DISABLED
         );
         var schemaPin = new SourceBindingSchemaPin(
             pin.bindingId(),
@@ -45,18 +48,19 @@ public class ObservationReadiness {
         );
         if (schemas.find(schemaPin).isEmpty()) return VclObservationReadiness.absent(
             pin,
-            "SCHEMA_PENDING"
+            VclJournalState.SCHEMA_PENDING
         );
         var generation = generations.find(pin.bindingId());
         boolean pending =
             jdbc.queryForObject(
-                "SELECT COUNT(*) FROM cfg_observation_input WHERE binding_id=? AND status='PENDING'",
+                "SELECT COUNT(*) FROM cfg_observation_input WHERE binding_id=? AND status=?",
                 Long.class,
-                pin.bindingId()
+                pin.bindingId(),
+                ObservationInputStatus.PENDING.name()
             ) > 0;
         if (generation.isEmpty()) return VclObservationReadiness.absent(
             pin,
-            pending ? "INPUT_PENDING" : "AWAITING_INPUT"
+            pending ? VclJournalState.INPUT_PENDING : VclJournalState.AWAITING_INPUT
         );
         var value = generation.get();
         long head = jdbc.queryForObject(
@@ -65,7 +69,11 @@ public class ObservationReadiness {
             pin.bindingId()
         );
         boolean ready = !pending && head > value.startCheckpoint();
-        String state = pending ? "INPUT_PENDING" : ready ? "READY" : "AWAITING_INPUT";
+        VclJournalState state = pending
+            ? VclJournalState.INPUT_PENDING
+            : ready
+              ? VclJournalState.READY
+              : VclJournalState.AWAITING_INPUT;
         return new VclObservationReadiness(
             pin,
             VclObservationProfile.VERSION,
@@ -77,9 +85,9 @@ public class ObservationReadiness {
             ready,
             false,
             false,
-            "UNKNOWN",
-            "UNKNOWN",
-            "UNQUALIFIED",
+            VclJournalCoverage.UNKNOWN,
+            VclJournalCoverage.UNKNOWN,
+            VclJournalTimeProvenance.UNQUALIFIED,
             null
         );
     }

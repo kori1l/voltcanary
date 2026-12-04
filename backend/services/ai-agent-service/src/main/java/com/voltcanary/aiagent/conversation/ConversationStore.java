@@ -7,6 +7,9 @@ import com.voltcanary.aiagent.conversation.ConversationContracts.Message;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Page;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
+import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.common.web.JdbcInsertIfAbsent;
 import java.sql.ResultSet;
@@ -28,7 +31,17 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class ConversationStore {
 
-    public record Attempt(String status, UUID planId, boolean claimed) {}
+    public record Attempt(ConversationRequestStatus status, UUID planId, boolean claimed) {}
+
+    private static final long INITIAL_REVISION = 0;
+    private static final long REVISION_STEP = 1;
+    private static final int MIN_PAGE_SIZE = 1;
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final int PAGE_LOOKAHEAD = 1;
+    private static final int LAST_ITEM_OFFSET = 1;
+    private static final int LATEST_REQUEST_ROWS = 1;
+    private static final int MAX_TITLE_CHARACTERS = 65;
+    private static final int NO_MATCHING_ROWS = 0;
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -55,7 +68,7 @@ public class ConversationStore {
             user.userId(),
             user.accountId(),
             AssistantMessages.NEW_CONVERSATION.text(),
-            0,
+            INITIAL_REVISION,
             time(now),
             time(now),
             time(now.plus(properties.getRetention()))
@@ -91,7 +104,7 @@ public class ConversationStore {
         if (cursor != null) params.addAll(
             List.of(time(cursor.createdAt()), time(cursor.createdAt()), cursor.id())
         );
-        params.add(size + 1);
+        params.add(size + PAGE_LOOKAHEAD);
         var rows = jdbc.query(
             "select * from ai_conversations where user_id=? and account_id=? and expires_at>?" +
                 where +
@@ -103,7 +116,7 @@ public class ConversationStore {
             rows.stream().limit(size).toList(),
             rows.size() > size
                 ? rows
-                      .get(size - 1)
+                      .get(size - LAST_ITEM_OFFSET)
                       .id()
                       .toString()
                 : null
@@ -151,11 +164,11 @@ public class ConversationStore {
             (row, index) -> message(row),
             id,
             after,
-            size + 1
+            size + PAGE_LOOKAHEAD
         );
         return new Page<>(
             rows.stream().limit(size).toList(),
-            rows.size() > size ? Long.toString(rows.get(size - 1).sequence()) : null
+            rows.size() > size ? Long.toString(rows.get(size - LAST_ITEM_OFFSET).sequence()) : null
         );
     }
 
@@ -169,7 +182,7 @@ public class ConversationStore {
                         "Request payload changed"
                     );
                     return new Attempt(
-                        row.getString("status"),
+                        ConversationRequestStatus.fromStored(row.getString("status")),
                         row.getObject("plan_id", UUID.class),
                         false
                     );
@@ -183,19 +196,21 @@ public class ConversationStore {
                 "Conversation changed; reload current history"
             );
             Integer pending = jdbc.queryForObject(
-                "select count(*) from ai_conversation_requests where conversation_id=? and status='PENDING'",
+                "select count(*) from ai_conversation_requests where conversation_id=? and status=?",
                 Integer.class,
-                id
+                id,
+                ConversationRequestStatus.PENDING.name()
             );
-            if (pending != null && pending > 0) throw conflict(
+            if (pending != null && pending > NO_MATCHING_ROWS) throw conflict(
                 "Conversation has a pending request; reload its status"
             );
             Instant now = Instant.now();
             jdbc.update(
-                "insert into ai_conversation_requests(conversation_id,request_id,payload_hash,status,lease_until) values(?,?,?,'PENDING',?)",
+                "insert into ai_conversation_requests(conversation_id,request_id,payload_hash,status,lease_until) values(?,?,?,?,?)",
                 id,
                 request.requestId(),
                 hash,
+                ConversationRequestStatus.PENDING.name(),
                 time(now.plus(properties.getLease()))
             );
             String input =
@@ -205,30 +220,31 @@ public class ConversationStore {
             append(
                 id,
                 request.requestId(),
-                "user",
-                "INPUT",
+                ConversationMessageKind.INPUT,
                 input,
                 null,
                 request.metadata() == null ? null : request.metadata().taskId(),
-                "PENDING"
+                ConversationRequestStatus.PENDING.name()
             );
             jdbc.update(
-                "update ai_conversation_messages set automatic=? where conversation_id=? and request_id=? and kind='INPUT'",
+                "update ai_conversation_messages set automatic=? where conversation_id=? and request_id=? and kind=?",
                 request.automatic(),
                 id,
-                request.requestId()
+                request.requestId(),
+                ConversationMessageKind.INPUT.name()
             );
             jdbc.update(
-                "update ai_conversations set title=? where id=? and not exists (select 1 from ai_conversation_messages where conversation_id=? and kind='INPUT' and request_id<>?)",
+                "update ai_conversations set title=? where id=? and not exists (select 1 from ai_conversation_messages where conversation_id=? and kind=? and request_id<>?)",
                 ConversationRedaction.text(input).substring(
                     0,
-                    Math.min(65, ConversationRedaction.text(input).length())
+                    Math.min(MAX_TITLE_CHARACTERS, ConversationRedaction.text(input).length())
                 ),
                 id,
                 id,
+                ConversationMessageKind.INPUT.name(),
                 request.requestId()
             );
-            return new Attempt("PENDING", null, true);
+            return new Attempt(ConversationRequestStatus.PENDING, null, true);
         });
     }
 
@@ -239,19 +255,28 @@ public class ConversationStore {
         UUID plan,
         UUID task,
         String text,
-        String outcome
+        ConversationCompletion outcome
     ) {
         transactions.executeWithoutResult(status -> {
             lock(user, id);
             int changed = jdbc.update(
-                "update ai_conversation_requests set status=?,plan_id=? where conversation_id=? and request_id=? and status='PENDING'",
-                outcome,
+                "update ai_conversation_requests set status=?,plan_id=? where conversation_id=? and request_id=? and status=?",
+                outcome.requestStatus().name(),
                 plan,
                 id,
-                request
+                request,
+                ConversationRequestStatus.PENDING.name()
             );
-            if (changed == 0) return;
-            append(id, request, "assistant", "REPLY", text, plan, task, outcome);
+            if (changed == NO_MATCHING_ROWS) return;
+            append(
+                id,
+                request,
+                ConversationMessageKind.REPLY,
+                text,
+                plan,
+                task,
+                outcome.requestStatus().name()
+            );
             if (plan != null) jdbc.update(
                 "update ai_conversations set last_plan_id=? where id=?",
                 plan,
@@ -260,12 +285,13 @@ public class ConversationStore {
         });
     }
 
-    public String pending(Scope user, UUID id) {
+    public ConversationRequestStatus pending(Scope user, UUID id) {
         get(user, id);
         var rows = jdbc.query(
-            "select status from ai_conversation_requests where conversation_id=? order by lease_until desc limit 1",
-            (row, index) -> row.getString(1),
-            id
+            "select status from ai_conversation_requests where conversation_id=? order by lease_until desc limit ?",
+            (row, index) -> ConversationRequestStatus.fromStored(row.getString(1)),
+            id,
+            LATEST_REQUEST_ROWS
         );
         return rows.isEmpty() ? null : rows.getFirst();
     }
@@ -275,26 +301,27 @@ public class ConversationStore {
         transactions.executeWithoutResult(status -> {
             lock(user, id);
             var interrupted = jdbc.query(
-                "select request_id from ai_conversation_requests where conversation_id=? and status='PENDING' and lease_until<?",
+                "select request_id from ai_conversation_requests where conversation_id=? and status=? and lease_until<?",
                 (row, index) -> row.getObject(1, UUID.class),
                 id,
+                ConversationRequestStatus.PENDING.name(),
                 time(Instant.now())
             );
             for (UUID request : interrupted) {
                 jdbc.update(
-                    "update ai_conversation_requests set status='UNKNOWN' where conversation_id=? and request_id=?",
+                    "update ai_conversation_requests set status=? where conversation_id=? and request_id=?",
+                    ConversationRequestStatus.UNKNOWN.name(),
                     id,
                     request
                 );
                 append(
                     id,
                     request,
-                    "assistant",
-                    "REPLY",
+                    ConversationMessageKind.REPLY,
                     AssistantMessages.THE_REQUEST_WAS_INTERRUPTED_ITS_OUTCOME_IS_UNKNOWN_NO.text(),
                     null,
                     null,
-                    "UNKNOWN"
+                    ConversationRequestStatus.UNKNOWN.name()
                 );
             }
             var receipts = jdbc.query(
@@ -302,42 +329,49 @@ public class ConversationStore {
                 select distinct p.id,p.status,p.result_json from ai_reviewed_plans p
                 join ai_conversation_messages m on m.plan_id=p.id
                 where m.conversation_id=? and p.user_id=? and p.account_id=?
-                and p.status not in ('READY','NEEDS_INPUT','RUNNING')
+                and p.status not in (?,?,?)
                 """,
                 (row, index) ->
-                    new Receipt(row.getObject(1, UUID.class), row.getString(2), row.getString(3)),
+                    new Receipt(
+                        row.getObject(1, UUID.class),
+                        ReviewedPlanStatus.fromWire(row.getString(2)),
+                        row.getString(3)
+                    ),
                 id,
                 user.userId(),
-                user.accountId()
+                user.accountId(),
+                ReviewedPlanStatus.READY.name(),
+                ReviewedPlanStatus.NEEDS_INPUT.name(),
+                ReviewedPlanStatus.RUNNING.name()
             );
             for (var receipt : receipts) {
                 UUID receiptEvent = UUID.nameUUIDFromBytes(
-                    (receipt.plan() + ":" + receipt.status()).getBytes(
+                    (receipt.plan() + ":" + receipt.status().name()).getBytes(
                         java.nio.charset.StandardCharsets.UTF_8
                     )
                 );
                 Integer count = jdbc.queryForObject(
-                    "select count(*) from ai_conversation_messages where conversation_id=? and plan_id=? and kind='EXECUTION' and outcome=?",
+                    "select count(*) from ai_conversation_messages where conversation_id=? and plan_id=? and kind=? and outcome=?",
                     Integer.class,
                     id,
                     receipt.plan(),
-                    receipt.status()
+                    ConversationMessageKind.EXECUTION.name(),
+                    receipt.status().name()
                 );
-                if (count != null && count == 0) append(
+                if (count != null && count == NO_MATCHING_ROWS) append(
                     id,
                     receiptEvent,
-                    "assistant",
-                    "EXECUTION",
+                    ConversationMessageKind.EXECUTION,
                     executionText(receipt),
                     receipt.plan(),
                     null,
-                    receipt.status()
+                    receipt.status().name()
                 );
             }
         });
     }
 
-    private record Receipt(UUID plan, String status, String json) {}
+    private record Receipt(UUID plan, ReviewedPlanStatus status, String json) {}
 
     /** Derive durable referents from receipts, including partial plans with a successful create action. */
     public List<ConversationResource> resources(Scope user, UUID id) {
@@ -348,7 +382,7 @@ public class ConversationStore {
                 select p.id,p.result_json,max(m.sequence) as message_revision from ai_reviewed_plans p
                 join ai_conversation_messages m on m.plan_id=p.id
                 where m.conversation_id=? and p.user_id=? and p.account_id=?
-                and m.kind='REPLY' and p.status in ('SUCCESS','PARTIAL_SUCCESS') and p.result_json is not null
+                and m.kind=? and p.status in (?,?) and p.result_json is not null
                 group by p.id,p.result_json order by message_revision desc
                 """,
                 (row, index) -> {
@@ -364,8 +398,8 @@ public class ConversationStore {
                         ) return List.<ConversationResource>of();
                         for (var action : receipt.actions()) {
                             if (
-                                !"CREATE_DEVICE".equals(action.tool()) ||
-                                !"SUCCESS".equals(action.status()) ||
+                                !AgentTool.CREATE_DEVICE.name().equals(action.tool()) ||
+                                action.status() != ActionExecutionStatus.SUCCESS ||
                                 action.result() == null
                             ) continue;
                             Object device = action.result().get("deviceId");
@@ -398,7 +432,10 @@ public class ConversationStore {
                 },
                 id,
                 user.userId(),
-                user.accountId()
+                user.accountId(),
+                ConversationMessageKind.REPLY.name(),
+                ReviewedPlanStatus.SUCCESS.name(),
+                ReviewedPlanStatus.PARTIAL_SUCCESS.name()
             )
             .stream()
             .flatMap(List::stream)
@@ -448,8 +485,7 @@ public class ConversationStore {
     private void append(
         UUID id,
         UUID request,
-        String role,
-        String kind,
+        ConversationMessageKind kind,
         String text,
         UUID plan,
         UUID task,
@@ -460,7 +496,7 @@ public class ConversationStore {
             Long.class,
             id
         );
-        long next = (revision == null ? 0 : revision) + 1;
+        long next = (revision == null ? INITIAL_REVISION : revision) + REVISION_STEP;
         String safe = ConversationRedaction.text(text);
         Instant now = Instant.now();
         jdbc.update(
@@ -472,13 +508,13 @@ public class ConversationStore {
             id,
             next,
             request,
-            role,
-            kind,
+            kind.role().wireValue(),
+            kind.name(),
             safe,
             ConversationRedaction.marked(text, safe),
             plan,
             task,
-            "EXECUTION".equals(kind) ? null : request,
+            kind == ConversationMessageKind.EXECUTION ? null : request,
             outcome,
             time(now)
         );
@@ -507,8 +543,8 @@ public class ConversationStore {
             row.getObject("id", UUID.class),
             row.getLong("sequence"),
             row.getObject("request_id", UUID.class),
-            row.getString("role"),
-            row.getString("kind"),
+            ConversationMessageRole.fromWire(row.getString("role")),
+            ConversationMessageKind.fromStored(row.getString("kind")),
             row.getString("display_text"),
             row.getBoolean("redacted"),
             row.getBoolean("automatic"),
@@ -521,7 +557,7 @@ public class ConversationStore {
     }
 
     private int size(int limit) {
-        if (limit < 1 || limit > 100) throw new ResponseStatusException(
+        if (limit < MIN_PAGE_SIZE || limit > MAX_PAGE_SIZE) throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "Page size must be 1..100"
         );

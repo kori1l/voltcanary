@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.verify;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.kafka.TelemetryEventPublisher;
 import com.voltcanary.ingestion.source.InternalDataSourceResponse;
 import com.voltcanary.ingestion.source.SourceRegistryCache;
@@ -124,7 +125,7 @@ class IngestionPerformanceSmokeTest {
                 sourceId,
                 "GENERIC_HTTP_PUSH",
                 "REST",
-                "ACTIVE",
+                SourceStatus.ACTIVE,
                 null,
                 null
             ),

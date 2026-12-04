@@ -1,5 +1,7 @@
 package com.voltcanary.gateway.filter;
 
+import com.voltcanary.common.security.JwtAccessTokenClaims;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.gateway.error.GatewayErrorResponseWriter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -17,7 +19,7 @@ public class GatewayAuthorizationGlobalFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getPath().pathWithinApplication().value();
-        if (path.startsWith("/auth/admin/") && !hasRole(exchange, "ADMIN")) {
+        if (path.startsWith("/auth/admin/") && !hasRole(exchange, UserRole.ADMIN)) {
             String correlationId = exchange
                 .getRequest()
                 .getHeaders()
@@ -39,14 +41,13 @@ public class GatewayAuthorizationGlobalFilter implements GlobalFilter, Ordered {
 
     @Override
     public int getOrder() {
-        return Ordered.HIGHEST_PRECEDENCE + 3;
+        return GatewayFilterOrder.AUTHORIZATION;
     }
 
-    private boolean hasRole(ServerWebExchange exchange, String requiredRole) {
-        String role = exchange
-            .getRequest()
-            .getHeaders()
-            .getFirst(JwtAuthenticationGlobalFilter.USER_ROLE_HEADER);
-        return requiredRole.equals(role);
+    private boolean hasRole(ServerWebExchange exchange, UserRole requiredRole) {
+        JwtAccessTokenClaims claims = exchange.getAttribute(
+            JwtAuthenticationGlobalFilter.VERIFIED_USER_ATTRIBUTE
+        );
+        return claims != null && claims.role() == requiredRole;
     }
 }

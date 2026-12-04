@@ -7,6 +7,9 @@ import ru from "./locales/ru.json";
 export const Language = { English: "en", Russian: "ru" } as const;
 export type Language = (typeof Language)[keyof typeof Language];
 export type MessageKey = keyof typeof en;
+export function isMessageKey(value: string): value is MessageKey {
+  return Object.prototype.hasOwnProperty.call(en, value);
+}
 export const languages = Object.values(Language);
 
 void i18n

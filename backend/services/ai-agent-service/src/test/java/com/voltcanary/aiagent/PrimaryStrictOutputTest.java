@@ -8,10 +8,12 @@ import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.adapter.PrimaryOutputCapabilities;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.StrictOutputProjection;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -49,7 +51,7 @@ class PrimaryStrictOutputTest {
                 new com.voltcanary.aiagent.security.AuthenticatedUser(
                     java.util.UUID.randomUUID(),
                     "fixture@example.invalid",
-                    "USER"
+                    UserRole.USER
                 ),
                 org.mockito.Mockito.mock(
                     com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder.class
@@ -57,21 +59,21 @@ class PrimaryStrictOutputTest {
             );
             var route = org.mockito.Mockito.mock(ModelRouting.Route.class);
             org.mockito.Mockito.when(route.candidate()).thenReturn(
-                new com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Candidate(
+                new ModelRouting.ReservedCandidate(
                     "provider",
                     "pinned",
                     null,
                     128000L,
                     112000L,
                     1000L,
-                    "STRICT_JSON",
+                    com.voltcanary.aiagent.orchestration.contract.ModelAttemptOutputMode.STRICT_JSON,
                     null
                 )
             );
             String body = transport.serialize(
                 mapper.createObjectNode().put("kind", "planner.request"),
                 validator.projection("plannerResponse"),
-                "STRICT_JSON"
+                ModelOutputMode.STRICT_JSON
             );
             var failure = assertThrows(ModelRouting.Stop.class, () ->
                 transport.send(body, route, 2000)
@@ -146,21 +148,25 @@ class PrimaryStrictOutputTest {
         var config = new AiModelConfig();
         config.setModelId("pinned-fixture");
         var selected = new AiResolvedModel(null, config, "secret-never-serialized");
-        assertEquals("JSON_TEXT", PrimaryOutputCapabilities.mode(selected));
+        assertEquals(ModelOutputMode.JSON_TEXT, PrimaryOutputCapabilities.mode(selected));
         config.setSupportsJson(true);
         config.setResponseFormat("json_schema");
-        assertEquals("STRICT_JSON", PrimaryOutputCapabilities.mode(selected));
+        assertEquals(ModelOutputMode.STRICT_JSON, PrimaryOutputCapabilities.mode(selected));
         var transport = new PrimaryModelTransport(mapper, selected, null, null);
         var request = mapper.createObjectNode().put("kind", "planner.request");
         String body = transport.serialize(
             request,
             validator.projection("plannerResponse"),
-            "STRICT_JSON"
+            ModelOutputMode.STRICT_JSON
         );
         assertEquals("pinned-fixture", mapper.readTree(body).path("model").asText());
         assertTrue(mapper.readTree(body).at("/text/format/strict").asBoolean());
         assertFalse(body.contains("secret-never-serialized"));
-        for (String mode : List.of("STRICT_JSON", "JSON_TEXT", "NATIVE_TOOLS")) {
+        for (ModelOutputMode mode : List.of(
+            ModelOutputMode.STRICT_JSON,
+            ModelOutputMode.JSON_TEXT,
+            ModelOutputMode.NATIVE_TOOLS
+        )) {
             for (String code : List.of("PROVIDER_REFUSAL", "PROVIDER_RESPONSE_INCOMPLETE")) {
                 var rejected = new com.voltcanary.aiagent.adapter.springai.SpringAiExchange.Result(
                     "private partial output",
@@ -179,15 +185,15 @@ class PrimaryStrictOutputTest {
         );
         assertEquals(
             "STRICT_OUTPUT_INVALID",
-            transport.complete(malformed, "STRICT_JSON", body).completionCode()
+            transport.complete(malformed, ModelOutputMode.STRICT_JSON, body).completionCode()
         );
         config.setSupportsTools(true);
         config.setResponseFormat("tool");
-        assertEquals("NATIVE_TOOLS", PrimaryOutputCapabilities.mode(selected));
+        assertEquals(ModelOutputMode.NATIVE_TOOLS, PrimaryOutputCapabilities.mode(selected));
         String tools = transport.serialize(
             request,
             validator.projection("plannerResponse"),
-            "NATIVE_TOOLS"
+            ModelOutputMode.NATIVE_TOOLS
         );
         assertTrue(mapper.readTree(tools).at("/tools/0/strict").asBoolean());
         config.setSupportsJson(false);

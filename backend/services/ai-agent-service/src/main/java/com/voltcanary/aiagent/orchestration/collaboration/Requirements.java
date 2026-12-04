@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.orchestration.collaboration;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.events.JsonIntegerRange;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -11,7 +12,7 @@ import java.util.UUID;
 public final class Requirements {
 
     public static final String VERSION = "ASSISTANT-COLLAB/1";
-    public static final long MAX_REVISION = 9_007_199_254_740_991L;
+    public static final long MAX_REVISION = JsonIntegerRange.MAX_SAFE_INTEGER;
 
     private Requirements() {}
 

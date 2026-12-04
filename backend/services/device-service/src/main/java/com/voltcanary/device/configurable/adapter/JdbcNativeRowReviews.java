@@ -3,6 +3,9 @@ package com.voltcanary.device.configurable.adapter;
 import static com.voltcanary.device.configurable.adapter.NativeRowReviewRows.require;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.device.configurable.domain.NativeReviewLimits;
+import com.voltcanary.device.configurable.domain.NativeRowOutcome;
 import com.voltcanary.device.configurable.domain.NativeRowReview;
 import com.voltcanary.device.configurable.port.NativeRowReviews;
 import com.voltcanary.vcl.VclCanonical;
@@ -73,13 +76,20 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
             NativeRowTransactions.head(connection, account, dataset, revision);
             try (
                 var query = connection.prepareStatement(
-                    "SELECT COUNT(*) FROM cfg_row_review WHERE account_id=? AND status IN ('RESERVED','PREPARED','APPLYING','UNKNOWN')"
+                    "SELECT COUNT(*) FROM cfg_row_review WHERE account_id=? AND status IN (?,?,?,?)"
                 )
             ) {
                 query.setObject(1, account);
+                query.setString(2, NativeReviewStatus.RESERVED.name());
+                query.setString(3, NativeReviewStatus.PREPARED.name());
+                query.setString(4, NativeReviewStatus.APPLYING.name());
+                query.setString(5, NativeReviewStatus.UNKNOWN.name());
                 try (var rows = query.executeQuery()) {
                     rows.next();
-                    require(rows.getLong(1) < 100, "REVIEW_QUOTA");
+                    require(
+                        rows.getLong(1) < NativeReviewLimits.MAX_ACTIVE_ROW_REVIEWS,
+                        "REVIEW_QUOTA"
+                    );
                 }
             }
             UUID id = UUID.randomUUID();
@@ -87,7 +97,7 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
                 connection,
                 """
                 INSERT INTO cfg_row_review(id,account_id,actor_id,dataset_id,schema_revision,mutation_id,created_record_id,receipt_id,
-                reservation_key,status,revision,expires_at,scope_digest) VALUES(?,?,?,?,?,?,?,?,?,'RESERVED',1,?,?)
+                reservation_key,status,revision,expires_at,scope_digest) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 id,
                 account,
@@ -98,8 +108,10 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 key,
+                NativeReviewStatus.RESERVED.name(),
+                NativeReviewLimits.INITIAL_REVISION,
                 OffsetDateTime.ofInstant(
-                    clock.instant().plus(Duration.ofMinutes(15)),
+                    clock.instant().plus(NativeReviewLimits.TTL),
                     ZoneOffset.UTC
                 ),
                 scope
@@ -116,11 +128,14 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
             var review = NativeRowReviewRows.locked(connection, account, actor, id);
             NativeSharedMutationChecks.review(access, review);
             require(
-                clock.instant().isBefore(review.expiresAt()) && !review.status().equals("EXPIRED"),
+                clock.instant().isBefore(review.expiresAt()) &&
+                    !(review.status() == NativeReviewStatus.EXPIRED),
                 "REVIEW_EXPIRED"
             );
             require(
-                List.of("RESERVED", "PREPARED").contains(review.status()),
+                List.of(NativeReviewStatus.RESERVED, NativeReviewStatus.PREPARED).contains(
+                    review.status()
+                ),
                 "REVIEW_STATE_CONFLICT"
             );
             var spec = document.spec();
@@ -182,9 +197,10 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
             JdbcNativeDatasetCatalog.execute(
                 connection,
                 """
-                UPDATE cfg_row_review SET status='PREPARED',revision=?,canonical_document=?,document_digest=?,semantic_digest=?,
+                UPDATE cfg_row_review SET status=?,revision=?,canonical_document=?,document_digest=?,semantic_digest=?,
                 review_digest=?,scope_digest=?,updated_at=CURRENT_TIMESTAMP WHERE id=?
                 """,
+                NativeReviewStatus.PREPARED.name(),
                 revision,
                 canonical,
                 documentDigest,
@@ -217,14 +233,20 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
             );
             require(key.equals(review.reservationKey()), "IDEMPOTENCY_KEY_REUSED");
             if (
-                List.of("SUCCEEDED", "APPLYING", "UNKNOWN", "FAILED").contains(review.status())
+                List.of(
+                    NativeReviewStatus.SUCCEEDED,
+                    NativeReviewStatus.APPLYING,
+                    NativeReviewStatus.UNKNOWN,
+                    NativeReviewStatus.FAILED
+                ).contains(review.status())
             ) return review;
             require(clock.instant().isBefore(review.expiresAt()), "REVIEW_EXPIRED");
-            require(review.status().equals("PREPARED"), "REVIEW_STATE_CONFLICT");
+            require(review.status() == NativeReviewStatus.PREPARED, "REVIEW_STATE_CONFLICT");
             require(scope.equals(review.scopeDigest()), "ACCESS_SCOPE_CHANGED");
             JdbcNativeDatasetCatalog.execute(
                 connection,
-                "UPDATE cfg_row_review SET status='APPLYING',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                "UPDATE cfg_row_review SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                NativeReviewStatus.APPLYING.name(),
                 id
             );
             return NativeRowReviewRows.locked(connection, account, actor, id);
@@ -242,24 +264,34 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
     }
 
     @Override
-    public NativeRowReview outcome(UUID account, UUID actor, UUID id, String status, String code) {
-        require(
-            List.of("UNKNOWN", "FAILED").contains(status) && code.matches("[A-Z][A-Z0-9_]{0,63}"),
-            "INVALID_DIAGNOSTIC"
-        );
+    public NativeRowReview outcome(
+        UUID account,
+        UUID actor,
+        UUID id,
+        NativeRowOutcome outcome,
+        String code
+    ) {
+        NativeReviewStatus status = java.util.Objects.requireNonNull(outcome, "outcome").status();
+        require(code.matches("[A-Z][A-Z0-9_]{0,63}"), "INVALID_DIAGNOSTIC");
         return transactions.run(account, actor, (connection, access) -> {
             NativeSharedMutationChecks.writer(access);
             var review = NativeRowReviewRows.locked(connection, account, actor, id);
             NativeSharedMutationChecks.review(access, review);
-            if (List.of("SUCCEEDED", "FAILED").contains(review.status())) return review;
+            if (
+                List.of(NativeReviewStatus.SUCCEEDED, NativeReviewStatus.FAILED).contains(
+                    review.status()
+                )
+            ) return review;
             require(
-                List.of("APPLYING", "UNKNOWN").contains(review.status()),
+                List.of(NativeReviewStatus.APPLYING, NativeReviewStatus.UNKNOWN).contains(
+                    review.status()
+                ),
                 "REVIEW_STATE_CONFLICT"
             );
             JdbcNativeDatasetCatalog.execute(
                 connection,
                 "UPDATE cfg_row_review SET status=?,outcome_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-                status,
+                status.name(),
                 code,
                 id
             );
@@ -270,8 +302,11 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
     private void expire(Connection connection, UUID account) throws SQLException {
         JdbcNativeDatasetCatalog.execute(
             connection,
-            "UPDATE cfg_row_review SET status='EXPIRED',updated_at=CURRENT_TIMESTAMP WHERE account_id=? AND status IN ('RESERVED','PREPARED') AND expires_at<=?",
+            "UPDATE cfg_row_review SET status=?,updated_at=CURRENT_TIMESTAMP WHERE account_id=? AND status IN (?,?) AND expires_at<=?",
+            NativeReviewStatus.EXPIRED.name(),
             account,
+            NativeReviewStatus.RESERVED.name(),
+            NativeReviewStatus.PREPARED.name(),
             OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
         );
     }

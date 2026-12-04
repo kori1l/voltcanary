@@ -1,9 +1,14 @@
+import { RowMutationOperation, rowMutationTitles } from "./nativeRowMutationContract";
+import { NativeReviewStatus, nativeReviewStatusLabels } from "./nativeReviewContract";
+import { isOneOf } from "../../shared/valueMembership";
 import i18n from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
-import { nativeDataApi, type Dataset, type Literal, type Review } from "./nativeDataApi";
+import { nativeDataApi, type Dataset, type Review } from "./nativeDataApi";
 import { displayLiteral } from "./nativeDocuments";
 import { NativeCollectionPreview, readNativeCollectionDefinition } from "./NativeCollectionPreview";
+
+const REVIEW_CLOCK_REFRESH_MS = 1000;
 
 export function NativeReviewPanel({
   review,
@@ -26,7 +31,7 @@ export function NativeReviewPanel({
   const [loadedDataset, setDataset] = useState<Dataset | null>(null);
   const dataset = scopedDataset ?? loadedDataset;
   const [clock, setClock] = useState(Date.now());
-  const operation = review.typedDiff?.operation as string | undefined;
+  const operation = review.typedDiff?.operation;
   useEffect(() => {
     setDataset(null);
     if (!operation || scopedDataset) return;
@@ -38,25 +43,21 @@ export function NativeReviewPanel({
     return () => controller.abort();
   }, [review.resourceId, operation, scopedDataset]);
   useEffect(() => {
-    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    const timer = window.setInterval(() => setClock(Date.now()), REVIEW_CLOCK_REFRESH_MS);
     return () => clearInterval(timer);
   }, []);
-  const dispatched = uncertain || ["APPLYING", "UNKNOWN"].includes(review.status);
+  const dispatched =
+    uncertain || isOneOf(review.status, [NativeReviewStatus.APPLYING, NativeReviewStatus.UNKNOWN]);
   const expired = clock >= Date.parse(review.expiresAt);
   const collection = operation ? null : readNativeCollectionDefinition(review.typedDiff);
-  const pairs = [
-    ...((review.typedDiff?.key ?? []) as { fieldId: string; literal: Literal }[]),
-    ...((review.typedDiff?.values ?? []) as { fieldId: string; literal: Literal }[]),
-  ];
+  const pairs = [...(review.typedDiff?.key ?? []), ...(review.typedDiff?.values ?? [])];
   return (
     <section className="panel native-review" aria-label={t("features.preparedReview")}>
       <h2>
         <Trans
           i18nKey="features.review3"
           values={{
-            value0: operation
-              ? `${operation === "INSERT" ? t("features.add") : operation === "UPDATE" ? t("features.update") : t("devices.delete")} row`
-              : t("features.createTable"),
+            value0: operation ? t(rowMutationTitles[operation]) : t("features.createTable"),
             value1: review.revision,
           }}
         />
@@ -64,11 +65,11 @@ export function NativeReviewPanel({
       <p role="status">
         {dispatched
           ? t("features.outcomeUnconfirmedInspectTheExistingOperationBeforeContinuing")
-          : review.status === "SUCCEEDED"
+          : review.status === NativeReviewStatus.SUCCEEDED
             ? t("features.savedSuccessfully")
-            : review.status === "FAILED"
+            : review.status === NativeReviewStatus.FAILED
               ? t("features.theOperationFailed")
-              : review.status}
+              : t(nativeReviewStatusLabels[review.status])}
       </p>
       {review.outcomeCode ? <p role="alert">{review.outcomeCode}</p> : null}
       {collection ? (
@@ -90,10 +91,12 @@ export function NativeReviewPanel({
               </div>
             ))}
           </dl>
-          {operation === "DELETE" ? <p>{t("features.thisRemovesTheSelectedRow")}</p> : null}
+          {operation === RowMutationOperation.DELETE ? (
+            <p>{t("features.thisRemovesTheSelectedRow")}</p>
+          ) : null}
         </>
       ) : null}
-      {operation === "UPDATE" ? (
+      {operation === RowMutationOperation.UPDATE ? (
         <p>{t("features.onlyTheListedFieldsChangeOtherValuesRemainUnchanged")}</p>
       ) : null}
       <p>
@@ -106,7 +109,7 @@ export function NativeReviewPanel({
         />
       </p>
       <div className="action-row">
-        {review.status === "PREPARED" && !dispatched ? (
+        {review.status === NativeReviewStatus.PREPARED && !dispatched ? (
           <button
             type="button"
             className="primary-button"
@@ -126,7 +129,9 @@ export function NativeReviewPanel({
         </button>
         {!dispatched ? (
           <button type="button" className="ghost-button" disabled={busy} onClick={onClose}>
-            {review.status === "SUCCEEDED" ? t("devices.done") : t("features.closeReview")}
+            {review.status === NativeReviewStatus.SUCCEEDED
+              ? t("devices.done")
+              : t("features.closeReview")}
           </button>
         ) : null}
       </div>

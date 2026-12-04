@@ -10,22 +10,55 @@ public final class VclScalarProgram {
 
     public static final class Node {
 
-        private final String operation;
+        private final VclExpressionOperation operation;
+        private final VclScalarMethod method;
         private final VclType type;
         private final UUID fieldId;
         private final JsonNode literal;
         private final List<Node> arguments;
 
-        Node(String operation, VclType type, UUID fieldId, JsonNode literal, List<Node> arguments) {
-            this.operation = operation;
+        Node(
+            VclExpressionOperation operation,
+            VclScalarMethod method,
+            VclType type,
+            UUID fieldId,
+            JsonNode literal,
+            List<Node> arguments
+        ) {
+            this.operation = java.util.Objects.requireNonNull(operation);
+            this.method = method;
+            boolean valid = switch (operation) {
+                case CONST -> method == null &&
+                    fieldId == null &&
+                    literal != null &&
+                    arguments.isEmpty();
+                case FIELD -> method == null &&
+                    fieldId != null &&
+                    literal == null &&
+                    arguments.isEmpty();
+                case CALL -> method != null &&
+                    fieldId == null &&
+                    literal == null &&
+                    !arguments.isEmpty();
+            };
+            if (!valid) throw new IllegalArgumentException(
+                "Scalar node payload does not match operation"
+            );
             this.type = type;
             this.fieldId = fieldId;
             this.literal = literal == null ? null : literal.deepCopy();
             this.arguments = List.copyOf(arguments);
         }
 
-        public String operation() {
+        public VclExpressionOperation operation() {
             return operation;
+        }
+
+        public VclScalarMethod method() {
+            if (operation != VclExpressionOperation.CALL) throw new IllegalStateException(
+                "Only calls have a scalar method"
+            );
+            return method;
         }
 
         public VclType type() {

@@ -4,7 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.alert.configurable.domain.AutomationGrant;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.domain.GrantReview;
+import com.voltcanary.alert.configurable.domain.GrantReviewStatus;
+import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
+import com.voltcanary.alert.configurable.domain.RuleReservationStatus;
 import com.voltcanary.alert.configurable.port.GrantReviewStore;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -52,12 +56,13 @@ public class JdbcGrantReviews implements GrantReviewStore {
             OffsetDateTime lease;
             try (
                 var query = connection.prepareStatement(
-                    "SELECT rule_id,expires_at FROM cfg_rule_review_reservation WHERE id=? AND account_id=? AND actor_id=? AND status='RESERVED'"
+                    "SELECT rule_id,expires_at FROM cfg_rule_review_reservation WHERE id=? AND account_id=? AND actor_id=? AND status=?"
                 )
             ) {
                 query.setObject(1, ruleReviewId);
                 query.setObject(2, account);
                 query.setObject(3, actor);
+                query.setString(4, RuleReservationStatus.RESERVED.name());
                 try (var rows = query.executeQuery()) {
                     require(rows.next(), "REVIEW_UNAVAILABLE");
                     ruleId = rows.getObject(1, UUID.class);
@@ -67,13 +72,20 @@ public class JdbcGrantReviews implements GrantReviewStore {
             }
             try (
                 var query = connection.prepareStatement(
-                    "SELECT COUNT(*) FROM cfg_grant_review WHERE account_id=? AND status IN ('RESERVED','PREPARED','APPLYING','UNKNOWN')"
+                    "SELECT COUNT(*) FROM cfg_grant_review WHERE account_id=? AND status IN (?,?,?,?)"
                 )
             ) {
                 query.setObject(1, account);
+                query.setString(2, GrantReviewStatus.RESERVED.name());
+                query.setString(3, GrantReviewStatus.PREPARED.name());
+                query.setString(4, GrantReviewStatus.APPLYING.name());
+                query.setString(5, GrantReviewStatus.UNKNOWN.name());
                 try (var rows = query.executeQuery()) {
                     rows.next();
-                    require(rows.getLong(1) < 100, "REVIEW_QUOTA");
+                    require(
+                        rows.getLong(1) < ReviewedGrantLimits.MAX_ACTIVE_GRANT_REVIEWS,
+                        "REVIEW_QUOTA"
+                    );
                 }
             }
             UUID id = UUID.randomUUID();
@@ -82,7 +94,7 @@ public class JdbcGrantReviews implements GrantReviewStore {
                 """
                 INSERT INTO cfg_grant_review(id,account_id,actor_id,rule_review_id,rule_id,grant_id,receipt_id,
                 reservation_key_hash,reservation_key,reservation_digest,status,expires_at)
-                VALUES(?,?,?,?,?,?,?,?,?,?,'RESERVED',?)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 id,
                 account,
@@ -94,6 +106,7 @@ public class JdbcGrantReviews implements GrantReviewStore {
                 VclCanonical.sha256(key),
                 key,
                 reservationDigest,
+                GrantReviewStatus.RESERVED.name(),
                 lease
             );
             return sql.review(connection, account, actor, id);
@@ -116,14 +129,18 @@ public class JdbcGrantReviews implements GrantReviewStore {
         return sql.transaction(account, connection -> {
             var review = sql.review(connection, account, actor, id);
             require(
-                List.of("RESERVED", "PREPARED").contains(review.status()),
-                review.status().equals("EXPIRED") ? "REVIEW_EXPIRED" : "REVIEW_STATE_CONFLICT"
+                List.of(GrantReviewStatus.RESERVED, GrantReviewStatus.PREPARED).contains(
+                    review.status()
+                ),
+                review.status() == GrantReviewStatus.EXPIRED
+                    ? "REVIEW_EXPIRED"
+                    : "REVIEW_STATE_CONFLICT"
             );
             var now = GrantSql.now(connection);
             require(now.isBefore(review.expiresAt()), "REVIEW_EXPIRED");
             require(
                 now.isBefore(scope.expiresAt()) &&
-                    !scope.expiresAt().isAfter(now.plus(Duration.ofDays(30))),
+                    !scope.expiresAt().isAfter(now.plus(ReviewedGrantLimits.MAX_GRANT_TTL)),
                 "GRANT_EXPIRY_INVALID"
             );
             String definition = VclCanonical.encode(scope.json());
@@ -150,7 +167,8 @@ public class JdbcGrantReviews implements GrantReviewStore {
             String digest = VclCanonical.sha256(VclCanonical.encode(envelope));
             GrantSql.execute(
                 connection,
-                "UPDATE cfg_grant_review SET status='PREPARED',revision=?,canonical_definition=?,canonical_pins=?,review_digest=? WHERE id=?",
+                "UPDATE cfg_grant_review SET status=?,revision=?,canonical_definition=?,canonical_pins=?,review_digest=? WHERE id=?",
+                GrantReviewStatus.PREPARED.name(),
                 revision,
                 definition,
                 readPins,
@@ -177,10 +195,16 @@ public class JdbcGrantReviews implements GrantReviewStore {
                 "REVIEW_CONFLICT"
             );
             require(review.reservationKey().equals(key), "IDEMPOTENCY_KEY_REUSED");
-            if (review.status().equals("SUCCEEDED")) return review;
+            if (review.status() == GrantReviewStatus.SUCCEEDED) return review;
             require(
-                List.of("PREPARED", "APPLYING", "UNKNOWN").contains(review.status()),
-                review.status().equals("EXPIRED") ? "REVIEW_EXPIRED" : "REVIEW_STATE_CONFLICT"
+                List.of(
+                    GrantReviewStatus.PREPARED,
+                    GrantReviewStatus.APPLYING,
+                    GrantReviewStatus.UNKNOWN
+                ).contains(review.status()),
+                review.status() == GrantReviewStatus.EXPIRED
+                    ? "REVIEW_EXPIRED"
+                    : "REVIEW_STATE_CONFLICT"
             );
             var now = GrantSql.now(connection);
             var scope = AutomationGrantScope.parse(GrantJson.read(review.canonicalDefinition()));
@@ -190,7 +214,8 @@ public class JdbcGrantReviews implements GrantReviewStore {
             );
             GrantSql.execute(
                 connection,
-                "UPDATE cfg_grant_review SET status='APPLYING',outcome_code=NULL WHERE id=?",
+                "UPDATE cfg_grant_review SET status=?,outcome_code=NULL WHERE id=?",
+                GrantReviewStatus.APPLYING.name(),
                 id
             );
             return sql.review(connection, account, actor, id);
@@ -201,8 +226,8 @@ public class JdbcGrantReviews implements GrantReviewStore {
     public GrantReview complete(UUID account, UUID actor, UUID id) {
         return sql.transaction(account, connection -> {
             var review = sql.review(connection, account, actor, id);
-            if (review.status().equals("SUCCEEDED")) return review;
-            require(review.status().equals("APPLYING"), "REVIEW_STATE_CONFLICT");
+            if (review.status() == GrantReviewStatus.SUCCEEDED) return review;
+            require(review.status() == GrantReviewStatus.APPLYING, "REVIEW_STATE_CONFLICT");
             var now = GrantSql.now(connection);
             var scope = AutomationGrantScope.parse(GrantJson.read(review.canonicalDefinition()));
             require(
@@ -213,7 +238,7 @@ public class JdbcGrantReviews implements GrantReviewStore {
                 connection,
                 """
                 INSERT INTO cfg_automation_grant(id,account_id,actor_id,rule_id,review_id,canonical_definition,canonical_pins,
-                definition_digest,epoch,status,expires_at) VALUES(?,?,?,?,?,?,?,?,1,'ACTIVE',?)
+                definition_digest,epoch,status,expires_at) VALUES(?,?,?,?,?,?,?,?,1,?,?)
                 """,
                 review.grantId(),
                 account,
@@ -223,11 +248,13 @@ public class JdbcGrantReviews implements GrantReviewStore {
                 review.canonicalDefinition(),
                 review.canonicalPins(),
                 VclCanonical.sha256(review.canonicalDefinition()),
+                AutomationGrantStatus.ACTIVE.name(),
                 OffsetDateTime.ofInstant(scope.expiresAt(), ZoneOffset.UTC)
             );
             GrantSql.execute(
                 connection,
-                "UPDATE cfg_grant_review SET status='SUCCEEDED',outcome_code=NULL WHERE id=?",
+                "UPDATE cfg_grant_review SET status=?,outcome_code=NULL WHERE id=?",
+                GrantReviewStatus.SUCCEEDED.name(),
                 id
             );
             return sql.review(connection, account, actor, id);
@@ -240,9 +267,11 @@ public class JdbcGrantReviews implements GrantReviewStore {
             sql.review(connection, account, actor, id);
             GrantSql.execute(
                 connection,
-                "UPDATE cfg_grant_review SET status='UNKNOWN',outcome_code=? WHERE id=? AND status='APPLYING'",
+                "UPDATE cfg_grant_review SET status=?,outcome_code=? WHERE id=? AND status=?",
+                GrantReviewStatus.UNKNOWN.name(),
                 code,
-                id
+                id,
+                GrantReviewStatus.APPLYING.name()
             );
             return sql.review(connection, account, actor, id);
         });
@@ -265,7 +294,11 @@ public class JdbcGrantReviews implements GrantReviewStore {
     public GrantReview reconcile(UUID account, UUID actor, UUID id) {
         return sql.transaction(account, connection -> {
             var review = sql.review(connection, account, actor, id);
-            if (!List.of("APPLYING", "UNKNOWN").contains(review.status())) return review;
+            if (
+                !List.of(GrantReviewStatus.APPLYING, GrantReviewStatus.UNKNOWN).contains(
+                    review.status()
+                )
+            ) return review;
             // Every possible grant insert takes this account/review fence and checks the same lease.
             // After expiry and absence under the fence, there is no remaining authorized insert.
             try (
@@ -289,7 +322,8 @@ public class JdbcGrantReviews implements GrantReviewStore {
                             : "GRANT_EXPIRED_NO_EFFECT";
                         GrantSql.execute(
                             connection,
-                            "UPDATE cfg_grant_review SET status='FAILED',outcome_code=? WHERE id=?",
+                            "UPDATE cfg_grant_review SET status=?,outcome_code=? WHERE id=?",
+                            GrantReviewStatus.FAILED.name(),
                             code,
                             id
                         );

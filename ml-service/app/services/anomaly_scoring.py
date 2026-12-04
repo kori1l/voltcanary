@@ -1,10 +1,18 @@
-from typing import Any
+from typing import Any, Final
 
 from app.models.tabular_anomaly_model import TabularAnomalyModel
 from app.schemas.inference import InferenceRequest, InferenceResponse, PredictionSignal
+from app.schemas.inference_states import PredictionStatus
 from app.services.inference_responses import InferenceResponseFactory
 from app.services.inference_values import recommended_actions, risk_level
 from app.services.runtime_metadata import ModelIdentity
+
+MIN_SIGNAL_SCORE: Final = 0.15
+SCORE_DECIMAL_PLACES: Final = 4
+ANOMALY_DEGRADATION_WEIGHT: Final = 0.75
+MAX_CONFIDENCE: Final = 0.95
+BASE_CONFIDENCE: Final = 0.7
+CONFIDENCE_PER_METRIC: Final = 0.04
 
 
 class AnomalyModelScorer:
@@ -28,11 +36,11 @@ class AnomalyModelScorer:
             stats = artifact.get("metricStats", {}).get(metric)
             if stats is None:
                 continue
-            if score >= 0.15:
+            if score >= MIN_SIGNAL_SCORE:
                 signals.append(
                     PredictionSignal(
                         metric=metric,
-                        score=round(score, 4),
+                        score=round(score, SCORE_DECIMAL_PLACES),
                         severity=risk_level(score),
                         explanation=f"{metric}={value:g} was scored against trained model {model.version}.",
                     )
@@ -49,7 +57,7 @@ class AnomalyModelScorer:
             signals.append(
                 PredictionSignal(
                     metric="telemetry",
-                    score=round(anomaly_score, 4),
+                    score=round(anomaly_score, SCORE_DECIMAL_PLACES),
                     severity=current_risk_level,
                     explanation=f"Telemetry matched trained model {model.version} within expected range.",
                 )
@@ -61,11 +69,16 @@ class AnomalyModelScorer:
             modelVersion=model.version,
             modelType=model.model_type,
             modelStatus=model.status,
-            predictionStatus="TRAINED_MODEL",
-            anomalyScore=round(anomaly_score, 4),
-            degradationScore=round(anomaly_score * 0.75, 4),
+            predictionStatus=PredictionStatus.TRAINED_MODEL,
+            anomalyScore=round(anomaly_score, SCORE_DECIMAL_PLACES),
+            degradationScore=round(
+                anomaly_score * ANOMALY_DEGRADATION_WEIGHT, SCORE_DECIMAL_PLACES
+            ),
             riskLevel=current_risk_level,
-            confidence=round(min(0.95, 0.7 + 0.04 * len(scores)), 4),
+            confidence=round(
+                min(MAX_CONFIDENCE, BASE_CONFIDENCE + CONFIDENCE_PER_METRIC * len(scores)),
+                SCORE_DECIMAL_PLACES,
+            ),
             signals=signals,
             explanations=[signal.explanation for signal in signals],
             recommendedActions=recommended_actions(current_risk_level, signals),

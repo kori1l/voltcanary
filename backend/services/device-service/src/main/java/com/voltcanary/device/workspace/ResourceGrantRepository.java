@@ -1,5 +1,7 @@
 package com.voltcanary.device.workspace;
 
+import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.security.ResourceAction;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,9 +18,15 @@ public class ResourceGrantRepository {
         UUID id,
         UUID accountId,
         UUID subjectId,
-        String subjectKind,
-        String action,
-        String scopeKind,
+        ResourceSubjectKind subjectKind,
+        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
+            using = com.voltcanary.common.web.ResourceActionJsonDeserializer.class
+        )
+        @com.fasterxml.jackson.databind.annotation.JsonSerialize(
+            using = com.voltcanary.common.web.ResourceActionJsonSerializer.class
+        )
+        ResourceAction action,
+        ResourceScopeKind scopeKind,
         UUID resourceId
     ) {}
 
@@ -29,10 +37,11 @@ public class ResourceGrantRepository {
     public boolean owner(UUID account, UUID actor) {
         return Boolean.TRUE.equals(
             jdbc.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM accounts WHERE id=? AND user_id=? AND status='ACTIVE')",
+                "SELECT EXISTS(SELECT 1 FROM accounts WHERE id=? AND user_id=? AND status=?)",
                 Boolean.class,
                 account,
-                actor
+                actor,
+                AccountStatus.ACTIVE.name()
             )
         );
     }
@@ -53,11 +62,12 @@ public class ResourceGrantRepository {
     public Long version(UUID workspace, UUID account, boolean lock) {
         return jdbc
             .query(
-                "SELECT a.version FROM workspace_resource_accounts a JOIN accounts c ON c.id=a.account_id WHERE workspace_id=? AND account_id=? AND a.active=true AND c.status='ACTIVE'" +
+                "SELECT a.version FROM workspace_resource_accounts a JOIN accounts c ON c.id=a.account_id WHERE workspace_id=? AND account_id=? AND a.active=true AND c.status=?" +
                     (lock ? " FOR UPDATE OF a" : ""),
                 (r, i) -> r.getLong("version"),
                 workspace,
-                account
+                account,
+                AccountStatus.ACTIVE.name()
             )
             .stream()
             .findFirst()
@@ -66,11 +76,12 @@ public class ResourceGrantRepository {
 
     public void associate(UUID workspace, UUID account, UUID actor, boolean active) {
         jdbc.update(
-            "INSERT INTO workspace_resource_accounts(workspace_id,account_id,consented_by,active) VALUES (?,?,?,?) ON CONFLICT(workspace_id,account_id) DO UPDATE SET active=excluded.active,version=workspace_resource_accounts.version+1",
+            "INSERT INTO workspace_resource_accounts(workspace_id,account_id,consented_by,active) VALUES (?,?,?,?) ON CONFLICT(workspace_id,account_id) DO UPDATE SET active=excluded.active,version=workspace_resource_accounts.version+?",
             workspace,
             account,
             actor,
-            active
+            active,
+            ResourceGrantPolicy.REVISION_INCREMENT
         );
     }
 
@@ -85,8 +96,11 @@ public class ResourceGrantRepository {
         );
     }
 
-    public boolean resourceOwned(UUID account, String kind, UUID resource) {
-        String table = "DEVICE".equals(kind) ? "devices" : "locations";
+    public boolean resourceOwned(UUID account, ResourceScopeKind kind, UUID resource) {
+        String table = switch (kind) {
+            case DEVICE -> "devices";
+            case LOCATION -> "locations";
+        };
         return Boolean.TRUE.equals(
             jdbc.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM " + table + " WHERE account_id=? AND id=?)",
@@ -99,19 +113,20 @@ public class ResourceGrantRepository {
 
     public List<Grant> grants(UUID workspace, UUID account) {
         return jdbc.query(
-            "SELECT * FROM workspace_resource_grants WHERE workspace_id=? AND account_id=? ORDER BY id LIMIT 1000",
+            "SELECT * FROM workspace_resource_grants WHERE workspace_id=? AND account_id=? ORDER BY id LIMIT ?",
             (r, i) ->
                 new Grant(
                     r.getObject("id", UUID.class),
                     account,
                     r.getObject("subject_id", UUID.class),
-                    r.getString("subject_kind"),
-                    r.getString("action"),
-                    r.getString("scope_kind"),
+                    ResourceSubjectKind.valueOf(r.getString("subject_kind")),
+                    ResourceAction.fromWire(r.getString("action")),
+                    ResourceScopeKind.valueOf(r.getString("scope_kind")),
                     r.getObject("resource_id", UUID.class)
                 ),
             workspace,
-            account
+            account,
+            ResourceGrantPolicy.MAX_GRANTS_PER_ACCOUNT
         );
     }
 
@@ -122,9 +137,9 @@ public class ResourceGrantRepository {
             workspace,
             grant.accountId(),
             grant.subjectId(),
-            grant.subjectKind(),
-            grant.action(),
-            grant.scopeKind(),
+            grant.subjectKind().name(),
+            grant.action().wireValue(),
+            grant.scopeKind().name(),
             grant.resourceId()
         );
     }
@@ -143,26 +158,30 @@ public class ResourceGrantRepository {
     public Set<UUID> devices(UUID account, List<Grant> allowed) {
         Set<UUID> ids = new java.util.HashSet<>();
         for (Grant grant : allowed) {
-            if ("DEVICE".equals(grant.scopeKind())) {
-                jdbc.query(
-                    "SELECT id FROM devices WHERE account_id=? AND id=?",
-                    r -> {
-                        ids.add(r.getObject("id", UUID.class));
-                    },
-                    account,
-                    grant.resourceId()
-                );
-            } else {
-                jdbc.query(
-                    "WITH RECURSIVE tree AS (SELECT id FROM locations WHERE account_id=? AND id=? UNION SELECT l.id FROM locations l JOIN tree t ON l.parent_id=t.id WHERE l.account_id=?) SELECT d.id FROM devices d JOIN tree t ON d.location_id=t.id WHERE d.account_id=? LIMIT 501",
-                    r -> {
-                        ids.add(r.getObject("id", UUID.class));
-                    },
-                    account,
-                    grant.resourceId(),
-                    account,
-                    account
-                );
+            switch (grant.scopeKind()) {
+                case DEVICE -> {
+                    jdbc.query(
+                        "SELECT id FROM devices WHERE account_id=? AND id=?",
+                        r -> {
+                            ids.add(r.getObject("id", UUID.class));
+                        },
+                        account,
+                        grant.resourceId()
+                    );
+                }
+                case LOCATION -> {
+                    jdbc.query(
+                        "WITH RECURSIVE tree AS (SELECT id FROM locations WHERE account_id=? AND id=? UNION SELECT l.id FROM locations l JOIN tree t ON l.parent_id=t.id WHERE l.account_id=?) SELECT d.id FROM devices d JOIN tree t ON d.location_id=t.id WHERE d.account_id=? LIMIT ?",
+                        r -> {
+                            ids.add(r.getObject("id", UUID.class));
+                        },
+                        account,
+                        grant.resourceId(),
+                        account,
+                        account,
+                        ResourceGrantPolicy.DEVICE_OVERFLOW_PROBE_ROWS
+                    );
+                }
             }
         }
         return Set.copyOf(ids);
@@ -171,16 +190,24 @@ public class ResourceGrantRepository {
     public boolean activeActor(UUID user) {
         return Boolean.TRUE.equals(
             jdbc.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id=? AND status='ACTIVE')",
+                "SELECT EXISTS(SELECT 1 FROM accounts WHERE user_id=? AND status=?)",
                 Boolean.class,
-                user
+                user,
+                AccountStatus.ACTIVE.name()
             )
         );
     }
 
-    public void changed(UUID workspace, UUID account, UUID actor, String action, UUID subject) {
+    public void changed(
+        UUID workspace,
+        UUID account,
+        UUID actor,
+        ResourceAuditAction action,
+        UUID subject
+    ) {
         jdbc.update(
-            "UPDATE workspace_resource_accounts SET version=version+1 WHERE workspace_id=? AND account_id=?",
+            "UPDATE workspace_resource_accounts SET version=version+? WHERE workspace_id=? AND account_id=?",
+            ResourceGrantPolicy.REVISION_INCREMENT,
             workspace,
             account
         );
@@ -190,16 +217,17 @@ public class ResourceGrantRepository {
             workspace,
             account,
             actor,
-            action,
+            action.name(),
             subject
         );
     }
 
     public List<Map<String, Object>> audit(UUID workspace, UUID account) {
         return jdbc.queryForList(
-            "SELECT actor_id,action,subject_id,occurred_at FROM workspace_resource_audit WHERE workspace_id=? AND account_id=? ORDER BY occurred_at DESC LIMIT 100",
+            "SELECT actor_id,action,subject_id,occurred_at FROM workspace_resource_audit WHERE workspace_id=? AND account_id=? ORDER BY occurred_at DESC LIMIT ?",
             workspace,
-            account
+            account,
+            ResourceGrantPolicy.MAX_AUDIT_ROWS
         );
     }
 }

@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry.producer;
 
+import com.voltcanary.common.web.EventOutboxPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
@@ -33,10 +34,12 @@ public class TelemetryOutboxPublisher {
             transactionTemplate,
             "telemetry_event_outbox",
             (topic, key, payload) ->
-                kafkaTemplate.send(topic, key, payload).get(30, TimeUnit.SECONDS),
-            (topic, status) ->
+                kafkaTemplate
+                    .send(topic, key, payload)
+                    .get(EventOutboxPolicy.SEND_TIMEOUT.toSeconds(), TimeUnit.SECONDS),
+            (topic, outcome) ->
                 meterRegistry
-                    .counter("telemetry.events.published", "topic", topic, "status", status)
+                    .counter("telemetry.events.published", "topic", topic, "status", outcome.tag())
                     .increment(),
             (event, failure) ->
                 log.warn(

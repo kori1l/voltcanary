@@ -3,6 +3,7 @@ package com.voltcanary.dashboard.templates;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
@@ -42,7 +43,7 @@ public class DashboardTemplateAssembler {
     ) {
         var placement = new DashboardTemplateLayout();
         var selected = placement.select(template, panelLayout);
-        ObjectNode scope = mapper.createObjectNode().put("mode", "FIXED");
+        ObjectNode scope = mapper.createObjectNode().put("mode", DashboardScopeMode.FIXED.name());
         scope.set(
             "deviceIds",
             mapper.valueToTree(devices.stream().map(TemplateDeviceCatalogue.Device::id).toList())
@@ -69,7 +70,7 @@ public class DashboardTemplateAssembler {
             for (var device : measured) {
                 ObjectNode binding =
                     panel.slot() != null && panel.slot().equals("primary")
-                        ? mapper.createObjectNode().put("mode", "FIXED")
+                        ? mapper.createObjectNode().put("mode", DashboardScopeMode.FIXED.name())
                         : scope.deepCopy();
                 if (panel.slot() != null && panel.slot().equals("primary")) binding.set(
                     "deviceIds",

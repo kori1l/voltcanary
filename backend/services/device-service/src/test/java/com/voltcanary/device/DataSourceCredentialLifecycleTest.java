@@ -8,17 +8,18 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.domain.Device;
-import com.voltcanary.device.domain.DeviceStatus;
-import com.voltcanary.device.domain.SourceStatus;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
 import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
 import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.DataSourceService;
 import com.voltcanary.device.service.DeviceService;
 import com.voltcanary.device.telemetry.SourceRuntimeMappings;
@@ -29,15 +30,27 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
 class DataSourceCredentialLifecycleTest {
+
     private final DeviceService devices = mock(DeviceService.class);
     private final DataSourceRepository sources = mock(DataSourceRepository.class);
-    private final SourceRuntimeConfigEventPublisher events = mock(SourceRuntimeConfigEventPublisher.class);
+    private final SourceRuntimeConfigEventPublisher events = mock(
+        SourceRuntimeConfigEventPublisher.class
+    );
     private final DataSourceService service = new DataSourceService(
-        devices, mock(AccountRepository.class), mock(DeviceRepository.class), sources,
-        mock(DeviceRegistryEventPublisher.class), events, mock(DeviceAuditService.class),
+        devices,
+        mock(AccountRepository.class),
+        mock(DeviceRepository.class),
+        sources,
+        mock(DeviceRegistryEventPublisher.class),
+        events,
+        mock(DeviceAuditService.class),
         mock(SourceRuntimeMappings.class)
     );
-    private final AuthenticatedUser owner = new AuthenticatedUser(UUID.randomUUID(), "qa@example.invalid", "USER");
+    private final AuthenticatedUser owner = new AuthenticatedUser(
+        UUID.randomUUID(),
+        "qa@example.invalid",
+        DeviceActorRole.USER
+    );
     private final Device device = new Device();
     private final DataSource source = new DataSource();
 
@@ -52,7 +65,9 @@ class DataSourceCredentialLifecycleTest {
         source.setTokenRevokedAt(Instant.now());
         source.setIngestionTokenHash("old-hash");
         when(devices.lockSourceOwner(owner, device.getId())).thenReturn(device);
-        when(sources.findByIdAndDeviceId(source.getId(), device.getId())).thenReturn(Optional.of(source));
+        when(sources.findByIdAndDeviceId(source.getId(), device.getId())).thenReturn(
+            Optional.of(source)
+        );
         when(sources.save(any(DataSource.class))).thenAnswer(call -> call.getArgument(0));
     }
 
@@ -61,7 +76,9 @@ class DataSourceCredentialLifecycleTest {
         var replacement = service.rotateToken(owner, device.getId(), source.getId());
         assertThat(source.getStatus()).isEqualTo(SourceStatus.ACTIVE);
         assertThat(source.getTokenRevokedAt()).isNull();
-        assertThat(source.getIngestionTokenHash()).isNotEqualTo("old-hash").doesNotContain(replacement.token());
+        assertThat(source.getIngestionTokenHash())
+            .isNotEqualTo("old-hash")
+            .doesNotContain(replacement.token());
         assertThat(source.getTokenPrefix()).isEqualTo(replacement.tokenPrefix());
         assertThat(source.runtimeConfigVersion()).isPositive();
         verify(events).publish(device.getAccountId(), source);
@@ -78,10 +95,14 @@ class DataSourceCredentialLifecycleTest {
 
     @Test
     void disabledAndDecommissionedDevicesCannotIssueCredentials() {
-        for (var status : new DeviceStatus[] {DeviceStatus.DISABLED, DeviceStatus.DECOMMISSIONED}) {
+        for (var status : new DeviceStatus[] {
+            DeviceStatus.DISABLED,
+            DeviceStatus.DECOMMISSIONED,
+        }) {
             device.setStatus(status);
             assertThatThrownBy(() -> service.rotateToken(owner, device.getId(), source.getId()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("409");
         }
         assertThat(source.getIngestionTokenHash()).isEqualTo("old-hash");
         assertThat(source.getStatus()).isEqualTo(SourceStatus.REVOKED);

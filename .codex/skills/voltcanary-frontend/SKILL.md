@@ -57,6 +57,43 @@ widget; render supported presentation controls by catalogue section/group in App
 Do not reintroduce a per-widget settings matrix in the frontend or AI prompts. Keep
 legacy presentation intact and merge typed AI settings by key, including explicit resets.
 
+Use `widgetSettingContract` for setting type/section constants and Zod response
+validation at the catalogue API boundary. Keep automatic boolean selection
+separate from an explicit false value: parse its DOM selection through the
+contract transform and remove a setting only for an automatic reset. Descriptor
+labels/groups remain presentation text; never infer control behavior from them.
+
+Translate catalogue setting/group/choice labels from explicit owner-provided
+`labelKey`/`groupKey` through i18next at render time. Use `isMessageKey` to admit
+bundled keys without casts; preserve the owner's fallback for unknown extension
+keys. Group controls by stable metadata identity, never translated text. Do not
+mutate fetched descriptors or persist translated labels with widget values.
+Keep `widget-catalog-text.properties` fallback text and frontend EN/RU resources
+aligned; `i18n:check` verifies their shared keys and English values.
+
+Use `dashboardCapabilityContract` constants and Zod schemas for descriptor kinds,
+selectable families, view purpose/readiness and capability request periods.
+Validate fetched catalogue/choice metadata at their API boundaries. Keep the
+four descriptor kinds separate from the three selectable data families; a text
+widget does not establish a telemetry choice. Widget registry keys and metric
+identifiers remain extensible; capability codes do not become display labels.
+
+Use `PositionFreshness` and its Zod schema from `positionFreshnessContract` at
+both individual and fleet position API boundaries. Adapter UNKNOWN belongs to
+capability metadata, not position-owner responses. Render age/status labels via
+`positionFreshnessPresentation`, keeping marker accessibility text localized and
+reactive to language changes. Never display the raw status code as a label or
+derive a history-availability claim from current observation/freshness metadata.
+
+
+Use `TelemetryFieldType` and its discriminated Zod value schema at telemetry
+field API boundaries. Keep seven owner types distinct from the five capability
+value types. Exact decimals, references and instants stay strings; point values
+are coordinate objects. Render field types/values through
+`telemetryFieldPresentation`; never stringify a point as an arbitrary object or
+convert an exact decimal to a JavaScript number. Template type options carry
+explicit wire `value` attributes and parse DOM selection with the shared schema.
+Translations change labels only, never the submitted type.
 
 ## Implementation Notes
 
@@ -67,6 +104,16 @@ inspect/reconcile the original review and receipt, never generate another effect
 or key as recovery. Preserve exact numeric strings, immutable keys and the
 Unchanged/NULL distinction. Browser tests use visual fixtures separately from
 signed H2/PostgreSQL owner evidence; neither qualifies missing AI/rule/import gates.
+Keep native query modes, response consistency, page completeness/reasons and as-of
+outcomes in `nativeQueryContract`. Validate actual own/shared/history and temporal
+API responses with its Zod schemas; generic `apiRequest<T>` alone supplies no
+runtime validation. Request LIVE/SNAPSHOT differs from response HISTORY. Preserve
+exact record versions and decimal strings, enforce status/row/reason tuples and
+keep UNKNOWN live drift distinct from partial pagination. Render as-of reasons
+through locale keys; parse temporal mode selections with the schema rather than
+casting DOM strings. UI POINT/SPLIT choices remain separate from graph temporal
+EVENT_TIME/INTERVAL_SPLIT values.
+
 Manual and assistant native-table reviews share NativeCollectionPreview. Keep
 its authoring parity fixture aligned with common-vcl/native-authoring. An expired
 UNKNOWN native review offers receipt inspection only; it cannot renew confirmation.
@@ -104,6 +151,77 @@ Changes to scope, metrics, range, model family, horizon, split, feature config,
 or quality gates must mark preview stale and keep create disabled until a fresh
 preview succeeds. Keep out-of-order preview response guards covered by tests
 when changing the workbench state flow.
+
+## Domain Values and Numeric Policy
+
+Native import selection and mapping contracts live in `nativeImportContract`.
+Durable progress has its own five-state schema; reject review-only PREPARED or
+EXPIRED there. Require response status/outcome to match supplied durable
+progress. Keep visual/API fixtures consistent with this owner projection.
+Validate actual capabilities/reviews and mapping discriminators with Zod;
+`apiRequest<ImportReview>` alone supplies no runtime admission. Keep the owner's
+advertised mode/format subset and limits, parse DOM values through schemas, and
+validate pasted mappings before artifact upload. Render saved conversion/empty/
+delimiter/status summaries through locale keys without changing technical JSON
+or using translated labels in requests. Reuse `nativeImportStates` for job state;
+mode, format, empty-value and conversion vocabularies remain separate.
+
+When writing or changing code, replace the legacy stringly typed style in the
+changed flow; do not copy it into new code. Closed states, roles, modes, kinds,
+and outcomes use the owning domain enum or a const object with a derived type.
+Reuse existing definitions. Never add a global enum combining unrelated domains,
+compare `"RUNNING".equals(entity.getStatus())`, call `.name()` to compare an enum
+to a literal, or bypass the type with casts. Carry the type through entities,
+records/DTOs, repositories and application decisions; parse/validate once at
+external boundaries. Keep existing serialized and database values explicit.
+
+Extract numeric limits, thresholds, retry counts, weights, sizes, defaults and
+timeouts into named constants even when used once or only for presentation.
+Names state purpose and units (for example `JOB_LEASE_TTL`,
+`ANALYTICS_POLL_INTERVAL_MS`, `MIN_LABEL_COVERAGE`); use Duration/time APIs where
+available. Share a constant when it represents the same policy, not merely the
+same number. Use typed runtime configuration for operator-controlled policy.
+Do not introduce `NUMBER_100`, unrelated constants bags, or formatting-only
+substitutions. Ordinary empty counts, loop increments and mathematical identities
+may stay literal; domain meanings of zero/one still need names.
+
+Use the existing Biome `style/noMagicNumbers` rule to audit touched files:
+`npm exec -- biome lint src/path/to/file.ts --only=style/noMagicNumbers`.
+Resolve policy literals with meaningful names; do not silence diagnostics with
+generic numeric constants or unrelated enum values.
+
+Before finishing, search changed flows for raw domain comparisons and unexplained
+numbers, including tests. Verify enum serialization/persistence and boundary
+rejection when changing types; keep behavioral tests tied to explicit expected
+contract values rather than importing the expected value from implementation.
+
+Conversation detail and journal reads admit closed selectors through
+conversationProtocol Zod schemas. Keep request status, resource availability and
+review execution status separate. Saved messages validate the role/kind pair,
+including EXECUTION, before reaching conversation state. Maintain parity with
+backend journal kinds and preserve nullable absence of a request. Do not reuse
+another DTO's availability constants just because its wire values currently match.
+
+Native sharing API reads and authored preparations use nativeSharingContract
+Zod schemas. Keep access action5, row scope2, access review3 and grant2 distinct;
+reuse workspace ResourceSubjectKind2. Canonical GUID-shaped IDs may have version
+zero, as accepted by the Java owner; do not impose UUID version/variant limits.
+Validate policy coherence and receipt/route identities without sorting or rewriting
+canonical payloads. Raw action, subject and review wires are technical values;
+render labels from EN/RU maps, format lists with Intl.ListFormat and use i18next
+plural forms for selected rows and readable fields. Schema errors use localized
+messages. Keep shared field/reference and mutation-review vocabularies separate;
+a sharing selector schema does not establish their full admission.
+
+RowMutationOperation3 belongs to the language contract; never reuse an access
+action type for editor operations. Collection/row reviews use NativeReviewStatus8,
+independent of access review3 or import status8. Actual review reads validate
+identities, hashes, selectors and value-pair structure before reaching UI state.
+Keep scalar literal and full typed-diff validation with their owning grammar;
+these structural schemas are not a substitute. Review titles/statuses and empty
+or unavailable values use translated maps, not string concatenation or raw wires.
+Pure authoring helpers should accept only the reservation fields they actually
+use, retaining the independent canonical authoring fixture.
 
 ## Validation
 

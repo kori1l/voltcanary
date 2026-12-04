@@ -5,6 +5,7 @@ import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.PlanningFailure;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import java.util.Map;
 import java.util.UUID;
@@ -392,14 +393,14 @@ public class CreationTaskPlanning {
                                     .stream()
                                     .noneMatch(
                                         ref ->
-                                            ref.kind().equals("source") &&
+                                            ref.kind() == PlanningResourceKind.SOURCE &&
                                             ref.resourceId().equals(source)
                                     )
                             ) {
                                 refs.add(
                                     new AuthorizedPlanningContext.ResourceRef(
                                         UUID.randomUUID().toString(),
-                                        "source",
+                                        PlanningResourceKind.SOURCE,
                                         source,
                                         Map.of("deviceId", String.valueOf(binding.get("deviceId")))
                                     )
@@ -414,10 +415,10 @@ public class CreationTaskPlanning {
                 context.context(),
                 refs
                     .stream()
-                    .filter(ref -> !ref.kind().equals("widget-descriptor"))
+                    .filter(ref -> ref.kind() != PlanningResourceKind.WIDGET_DESCRIPTOR)
                     .filter(
                         ref ->
-                            ref.kind().equals("dashboard-data") ||
+                            ref.kind() == PlanningResourceKind.DASHBOARD_DATA ||
                             mentioned.contains(ref.ref()) ||
                             mentioned.contains(ref.resourceId())
                     )
@@ -430,7 +431,7 @@ public class CreationTaskPlanning {
             context
                 .refs()
                 .stream()
-                .filter(ref -> !ref.kind().equals("widget-descriptor"))
+                .filter(ref -> ref.kind() != PlanningResourceKind.WIDGET_DESCRIPTOR)
                 .toList()
         );
         return new PreparedTask(plan, context);

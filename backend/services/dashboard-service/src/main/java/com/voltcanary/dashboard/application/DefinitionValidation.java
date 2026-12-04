@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardIdentifiers;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
@@ -346,7 +347,8 @@ public class DefinitionValidation {
     private void uuid(JsonNode value, String field) {
         try {
             require(
-                value.isTextual() && value.asText().length() == 36,
+                value.isTextual() &&
+                    value.asText().length() == DashboardIdentifiers.UUID_TEXT_LENGTH,
                 field,
                 "Expected a resource UUID"
             );

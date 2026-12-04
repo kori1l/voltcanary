@@ -1,3 +1,4 @@
+import { isOneOf } from "../shared/valueMembership";
 import {
   clearScopedDraft,
   draftScope,
@@ -6,7 +7,8 @@ import {
   sessionUserId,
 } from "../components/scopedDrafts";
 import type { DeviceAccount } from "./devicesApi";
-import type { DeviceSetupStage, DeviceSourceMode } from "./createDeviceFlow";
+import { DeviceSetupStage, DeviceSourceMode } from "./createDeviceFlow";
+
 export interface DeviceSetupCheckpoint {
   deviceId?: string;
   sourceId?: string;
@@ -54,7 +56,11 @@ export function clearDeviceSetupCheckpoint(account: DeviceAccount | null) {
 export function readDeviceSetupCheckpoint(account: DeviceAccount | null) {
   return readScopedDraft(scope(account), (value): DeviceSetupCheckpoint | null => {
     if (
-      !["API", "MQTT", "SIMULATOR"].includes(String(value.mode)) ||
+      !isOneOf(String(value.mode), [
+        DeviceSourceMode.API,
+        DeviceSourceMode.MQTT,
+        DeviceSourceMode.SIMULATOR,
+      ]) ||
       typeof value.startImmediately !== "boolean"
     )
       return null;

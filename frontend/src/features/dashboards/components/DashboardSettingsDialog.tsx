@@ -1,3 +1,4 @@
+import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -20,7 +21,7 @@ import { DashboardRuntimeControls } from "./DashboardRuntimeControls";
 interface Props {
   editor: DashboardEditorState;
   metadata: DashboardMetadata;
-  permissions?: string[];
+  permissions?: DashboardPermission[];
   active: DashboardScreen;
   canvas: DashboardDefinition;
   breakpoint: Breakpoint;

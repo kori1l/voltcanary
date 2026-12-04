@@ -5,6 +5,8 @@ import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.dto.AccountLifecycleRequest;
 import com.voltcanary.device.dto.AccountLifecycleStatusResponse;
+import com.voltcanary.device.dto.AccountLifecycleSyncResponse;
+import com.voltcanary.device.dto.DeviceMetadataResponse;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.repository.DeviceTypeRepository;
 import com.voltcanary.device.service.AccountService;
@@ -59,7 +61,7 @@ public class InternalDeviceQueries {
         );
     }
 
-    public Map<String, String> deviceMetadata(String internalToken, UUID deviceId) {
+    public DeviceMetadataResponse deviceMetadata(String internalToken, UUID deviceId) {
         internalServiceAuth.require(internalToken);
         Device device = deviceRepository
             .findById(deviceId)
@@ -72,30 +74,23 @@ public class InternalDeviceQueries {
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Device type not found")
             )
             .getCode();
-        Map<String, String> response = new LinkedHashMap<>();
-        response.put("deviceId", device.getId().toString());
-        response.put("accountId", device.getAccountId().toString());
-        if (device.getLocationId() != null) {
-            response.put("locationId", device.getLocationId().toString());
-        }
-        response.put("type", deviceType);
-        response.put("status", device.getStatus().name());
-        return response;
+        return new DeviceMetadataResponse(
+            device.getId(),
+            device.getAccountId(),
+            device.getLocationId(),
+            deviceType,
+            device.getStatus()
+        );
     }
 
-    public Map<String, String> syncAccountLifecycle(
+    public AccountLifecycleSyncResponse syncAccountLifecycle(
         String internalToken,
         UUID userId,
         @Valid AccountLifecycleRequest request
     ) {
         internalServiceAuth.require(internalToken);
         var account = accountService.syncUser(userId, request.email(), request.status());
-        return Map.of(
-            "accountId",
-            account.getId().toString(),
-            "status",
-            account.getStatus().name()
-        );
+        return new AccountLifecycleSyncResponse(account.getId(), account.getStatus());
     }
 
     public AccountLifecycleStatusResponse accountLifecycle(String internalToken, UUID userId) {
@@ -108,7 +103,7 @@ public class InternalDeviceQueries {
         return new AccountLifecycleStatusResponse(
             account.getUserId(),
             account.getId(),
-            account.getStatus().name()
+            account.getStatus()
         );
     }
 }

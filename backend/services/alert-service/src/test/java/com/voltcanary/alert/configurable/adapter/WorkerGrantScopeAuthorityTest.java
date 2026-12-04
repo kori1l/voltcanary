@@ -8,8 +8,11 @@ import com.voltcanary.alert.config.AlertAuthorizationProperties;
 import com.voltcanary.alert.config.VclWorkerIdentityProperties;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclJournalState;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceBindingProfile;
@@ -79,7 +82,7 @@ class WorkerGrantScopeAuthorityTest {
         );
         var capture = new VclSourceCaptureDescription(
             source,
-            VclObservationReadiness.absent(pin, "AWAITING_INPUT")
+            VclObservationReadiness.absent(pin, VclJournalState.AWAITING_INPUT)
         );
         byte[] response = new ObjectMapper()
             .findAndRegisterModules()
@@ -147,9 +150,11 @@ class WorkerGrantScopeAuthorityTest {
             boolean nativeRead = path.startsWith("/internal/vcl/datasets/");
             var signed = verifier.verify(
                 token,
-                nativeRead ? "DATASET_DESCRIPTION" : "SOURCE_CAPTURE",
+                nativeRead
+                    ? VclWorkerOperation.DATASET_DESCRIPTION
+                    : VclWorkerOperation.SOURCE_CAPTURE,
                 nativeRead ? dataset : binding,
-                VclWorkerAssertion.requestDigest("GET", path, new byte[0])
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.GET, path, new byte[0])
             );
             assertEquals(actor, signed.actor());
             assertEquals(account, signed.account());
@@ -178,7 +183,7 @@ class WorkerGrantScopeAuthorityTest {
                 UUID.randomUUID(),
                 grant,
                 grant,
-                "GRANT_DESCRIPTION",
+                VclWorkerOperation.GRANT_DESCRIPTION,
                 "a".repeat(64)
             );
             var scope = new AutomationGrantScope(

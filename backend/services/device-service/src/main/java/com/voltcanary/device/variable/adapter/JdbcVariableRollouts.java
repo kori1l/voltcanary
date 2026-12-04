@@ -1,6 +1,8 @@
 package com.voltcanary.device.variable.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.device.variable.domain.VariablePolicy;
+import com.voltcanary.device.variable.domain.VariableRolloutStatus;
 import com.voltcanary.device.variable.port.VariableRolloutStore;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -41,7 +43,7 @@ public final class JdbcVariableRollouts implements VariableRolloutStore {
             intent.sourceId(),
             payload,
             intent.enabled(),
-            intent.status(),
+            intent.status().name(),
             actor,
             Timestamp.from(Instant.now()),
             intent.expectedVersion()
@@ -66,18 +68,20 @@ public final class JdbcVariableRollouts implements VariableRolloutStore {
             );
     }
 
-    public String lockStatus(UUID id) {
-        return jdbc.queryForObject(
-            "select status from variable_rollout_targets where id=? for update",
-            String.class,
-            id
+    public VariableRolloutStatus lockStatus(UUID id) {
+        return VariableRolloutStatus.valueOf(
+            jdbc.queryForObject(
+                "select status from variable_rollout_targets where id=? for update",
+                String.class,
+                id
+            )
         );
     }
 
-    public void update(UUID id, String status, String diagnostic) {
+    public void update(UUID id, VariableRolloutStatus status, String diagnostic) {
         jdbc.update(
             "update variable_rollout_targets set status=?,diagnostic=?,updated_at=? where id=?",
-            status,
+            status.name(),
             diagnostic,
             Timestamp.from(Instant.now()),
             id
@@ -88,10 +92,11 @@ public final class JdbcVariableRollouts implements VariableRolloutStore {
         return jdbc.query(
             """
             select r.*,s.device_id from variable_rollout_targets r join data_sources s on s.id=r.data_source_id
-            where r.variable_id=? order by r.updated_at desc,r.id limit 500
+            where r.variable_id=? order by r.updated_at desc,r.id limit ?
             """,
             this::read,
-            variable
+            variable,
+            VariablePolicy.MAX_LISTED_ROLLOUTS
         );
     }
 
@@ -105,7 +110,7 @@ public final class JdbcVariableRollouts implements VariableRolloutStore {
             row.getInt("expected_binding_version"),
             bindings.paths(row.getString("input_paths_json")),
             row.getBoolean("enabled"),
-            row.getString("status"),
+            VariableRolloutStatus.valueOf(row.getString("status")),
             row.getString("diagnostic")
         );
     }

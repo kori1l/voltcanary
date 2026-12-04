@@ -15,8 +15,13 @@ import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
 import com.voltcanary.aiagent.orchestration.context.ContextLoading;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanActions;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph;
@@ -37,6 +42,12 @@ import java.util.Set;
 
 /** Main application composition. Each phase shares the same A2 ledger and immutable pinned route. */
 public final class PrimaryRuntime {
+
+    private static final int POLICY_VERSION_DIGEST_CHARACTERS = 20;
+    private static final int MAX_UI_TARGET_DEVICES = 20;
+    private static final int MAX_TARGET_LABEL_CHARACTERS = 255;
+    private static final int MAX_CONTEXT_REQUEST_BYTES = 220_000;
+    private static final Duration PLAN_LIFETIME = Duration.ofHours(12);
 
     public record Infrastructure(
         ObjectMapper mapper,
@@ -139,11 +150,13 @@ public final class PrimaryRuntime {
         String model = selected.modelConfig().getId().toString();
         String provider = selected.provider().getId().toString();
         String policyId = "primary-" + model;
-        String outputMode = com.voltcanary.aiagent.adapter.PrimaryOutputCapabilities.mode(selected);
+        ModelOutputMode outputMode = com.voltcanary.aiagent.adapter.PrimaryOutputCapabilities.mode(
+            selected
+        );
         long output = Math.min(
-            12000,
+            PrimaryModelBudgetPolicy.MAX_OUTPUT_TOKENS,
             selected.modelConfig().getMaxOutputTokens() == null
-                ? 12000
+                ? PrimaryModelBudgetPolicy.MAX_OUTPUT_TOKENS
                 : selected.modelConfig().getMaxOutputTokens()
         );
         String version = SkillRegistry.digest(
@@ -180,62 +193,57 @@ public final class PrimaryRuntime {
                 catalogueSearch.identity() +
                 ":" +
                 registry.versionDigest(Set.copyOf(names), capabilities)
-        ).substring(0, 20);
-        var turnLimits = new AssistantProtocol.Limits(
-            6L,
-            700_000L,
-            72_000L,
-            240_000L,
-            600_000L,
-            "USD"
-        );
-        var planLimits = new AssistantProtocol.Limits(
-            60L,
-            7_000_000L,
-            720_000L,
-            3_600_000L,
-            6_000_000L,
-            "USD"
-        );
+        ).substring(0, POLICY_VERSION_DIGEST_CHARACTERS);
+        var turnLimits = PrimaryModelBudgetPolicy.turnLimits();
+        var planLimits = PrimaryModelBudgetPolicy.planLimits();
         var candidate = new AssistantProtocol.Candidate(
             provider,
             model,
             null,
-            128_000L,
-            112_000L,
+            PrimaryModelBudgetPolicy.MODEL_CONTEXT_TOKENS,
+            PrimaryModelBudgetPolicy.MODEL_INPUT_TOKENS,
             output,
             outputMode,
             null
         );
         var policy = new AssistantProtocol.RoutingPolicy(
-            "assistant-v2",
+            AssistantProtocol.VERSION,
             "routing.policy",
             policyId,
             version,
-            "PINNED",
+            ModelRoutingMode.PINNED,
             model,
             List.of(
                 new AssistantProtocol.RoutingPolicyProfilesItem(
                     "primary",
                     names,
                     profile.modelJudge()
-                        ? List.of("PLANNER", "STEP", "REPAIR", "VERIFY")
-                        : List.of("PLANNER", "STEP", "REPAIR"),
+                        ? List.of(
+                              ModelCallPhase.PLANNER,
+                              ModelCallPhase.STEP,
+                              ModelCallPhase.REPAIR,
+                              ModelCallPhase.VERIFY
+                          )
+                        : List.of(
+                              ModelCallPhase.PLANNER,
+                              ModelCallPhase.STEP,
+                              ModelCallPhase.REPAIR
+                          ),
                     List.of(candidate),
                     false
                 ),
                 new AssistantProtocol.RoutingPolicyProfilesItem(
                     "name-assessment",
                     List.of(NameConsultation.ROLE, NameConsultation.CHILD_ROLE),
-                    List.of("CONSULT"),
+                    List.of(ModelCallPhase.CONSULT),
                     List.of(candidate),
                     false
                 )
             ),
             turnLimits,
             planLimits,
-            "RESERVED_UPPER_BOUND",
-            100_000L,
+            UnknownPriceBehavior.RESERVED_UPPER_BOUND,
+            PrimaryModelBudgetPolicy.UNKNOWN_COST_UPPER_BOUND_MICROS,
             BigDecimal.ONE,
             null
         );
@@ -252,7 +260,7 @@ public final class PrimaryRuntime {
             ports.reviews(),
             domain,
             ports.clock(),
-            220_000,
+            MAX_CONTEXT_REQUEST_BYTES,
             ports.ledger(),
             policy
         );
@@ -285,14 +293,20 @@ public final class PrimaryRuntime {
             (input, current, phase) ->
                 new RoutedIntentModels.Route(
                     ports.mapper().valueToTree(policy),
-                    new RoutedModelCalls.Selection("primary", phase, null, output, 4096L),
+                    new RoutedModelCalls.Selection(
+                        "primary",
+                        phase,
+                        null,
+                        output,
+                        PrimaryModelBudgetPolicy.PROVIDER_FRAMING_TOKENS
+                    ),
                     skills.authorized(),
                     skills.capabilities(),
                     availability,
                     transport,
                     proposal -> {
-                        if (phase.equals("VERIFY")) return;
-                        if (!phase.equals("PLANNER")) {
+                        if (phase == ModelCallPhase.VERIFY) return;
+                        if (phase != ModelCallPhase.PLANNER) {
                             domain.validateProposal(input, proposal);
                             return;
                         }
@@ -304,7 +318,11 @@ public final class PrimaryRuntime {
                                 proposal,
                                 AssistantProtocol.PlannerResponse.class
                             );
-                        if (!Set.of("PLAN", "AMEND").contains(decision.decision())) return;
+                        if (
+                            !Set.of(PlannerDecision.PLAN, PlannerDecision.AMEND).contains(
+                                decision.decision()
+                            )
+                        ) return;
                         try {
                             new IntentPlanGraph(registry, ports.validator(), ports.mapper()).apply(
                                 input.state(),
@@ -343,7 +361,7 @@ public final class PrimaryRuntime {
             ports.mapper(),
             ports.validator(),
             ports.clock(),
-            Duration.ofHours(12),
+            PLAN_LIFETIME,
             ports.traces(),
             ports.graphRunner(),
             (input, step, current, nameRequested) -> {
@@ -379,10 +397,10 @@ public final class PrimaryRuntime {
                         ports.mapper().valueToTree(policy),
                         new RoutedModelCalls.Selection(
                             "name-assessment",
-                            "CONSULT",
+                            ModelCallPhase.CONSULT,
                             null,
                             output,
-                            4096L
+                            PrimaryModelBudgetPolicy.PROVIDER_FRAMING_TOKENS
                         ),
                         availability,
                         correlation,
@@ -432,13 +450,16 @@ public final class PrimaryRuntime {
                         var labels = result.putArray("deviceLabels");
                         var devices = loaded.data().at("/context/dashboardDevices");
                         if (
-                            !devices.isArray() || devices.isEmpty() || devices.size() > 20
+                            !devices.isArray() ||
+                            devices.isEmpty() ||
+                            devices.size() > MAX_UI_TARGET_DEVICES
                         ) return null;
                         for (var device : devices) {
                             var label = device.path("name");
-                            if (label.isTextual() && label.textValue().length() <= 255) labels.add(
-                                label.textValue()
-                            );
+                            if (
+                                label.isTextual() &&
+                                label.textValue().length() <= MAX_TARGET_LABEL_CHARACTERS
+                            ) labels.add(label.textValue());
                         }
                         return result;
                     },

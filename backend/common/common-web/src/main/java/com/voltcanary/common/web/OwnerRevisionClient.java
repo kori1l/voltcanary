@@ -1,13 +1,20 @@
 package com.voltcanary.common.web;
 
-import static com.voltcanary.common.web.ConfigurableOwnerReads.MAX_BYTES;
-
+import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.web.ConfigurableOwnerReads.Failure;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 
 /** Shared revision-read protocol; route selection belongs to concrete owner clients. */
 abstract class OwnerRevisionClient {
 
+    protected static final String BEARER_PREFIX = "Bearer ";
+    protected static final String INTERNAL_SERVICE_TOKEN_HEADER = "X-Internal-Service-Token";
+    protected static final long MIN_REVISION = 1;
+    protected static final long MIN_GRANT_EPOCH = 1;
+    protected static final long UNVERSIONED_READ_REVISION = 1;
+    protected static final int MAX_CONTROL_REQUEST_BYTES = 8192;
     protected final BoundedOwnerTransport transport;
 
     OwnerRevisionClient(BoundedOwnerTransport transport) {
@@ -20,38 +27,35 @@ abstract class OwnerRevisionClient {
         long revision,
         long deadline,
         String path,
-        String kind
+        OwnerRevisionKind kind
     ) {
         if (
             assertion == null ||
             assertion.isBlank() ||
-            assertion.length() > 4096 ||
+            assertion.length() > VclWorkerAssertion.MAX_SERIALIZED_CHARACTERS ||
             id == null ||
-            revision < 1
+            revision < MIN_REVISION
         ) {
-            throw new Failure("OWNER_AUTHENTICATION_REQUIRED");
+            throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
         }
-        if (System.nanoTime() - deadline >= 0) throw new Failure("OWNER_SNAPSHOT_EXPIRED");
+        if (System.nanoTime() - deadline >= 0) throw new Failure(
+            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
+        );
         try {
             return transport.exchange(
-                org.springframework.http.HttpMethod.GET,
+                HttpMethod.GET,
                 path,
                 new Object[] { id, revision },
-                "X-VCL-Worker-Assertion",
+                VclWorkerAssertion.HEADER,
                 assertion,
                 null,
                 deadline,
-                status -> {
-                    if (status == 401 || status == 403) throw new Failure("OWNER_ACCESS_REVOKED");
-                    if (status == 404) throw new Failure(kind + "_UNAVAILABLE");
-                    if (status == 409) throw new Failure("METADATA_SNAPSHOT_CHANGED");
-                    if (status != 200) throw new Failure(kind + "_OWNER_UNAVAILABLE");
-                }
+                kind.workerResponse
             );
         } catch (Failure failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            throw new Failure(kind + "_OWNER_UNAVAILABLE");
+            throw new Failure(kind.ownerUnavailable);
         }
     }
 
@@ -61,39 +65,36 @@ abstract class OwnerRevisionClient {
         UUID id,
         long revision,
         long deadline,
-        String kind
+        OwnerRevisionKind kind
     ) {
         if (
             authorization == null ||
-            !authorization.startsWith("Bearer ") ||
-            authorization.substring(7).isBlank()
+            !authorization.startsWith(BEARER_PREFIX) ||
+            authorization.substring(BEARER_PREFIX.length()).isBlank()
         ) {
-            throw new Failure("OWNER_AUTHENTICATION_REQUIRED");
+            throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
         }
-        if (id == null || revision < 1) throw new Failure("OWNER_TARGET_INVALID");
-        if (System.nanoTime() - deadline >= 0) throw new Failure("OWNER_SNAPSHOT_EXPIRED");
+        if (id == null || revision < MIN_REVISION) throw new Failure(
+            OwnerReadFailureCode.OWNER_TARGET_INVALID
+        );
+        if (System.nanoTime() - deadline >= 0) throw new Failure(
+            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
+        );
         try {
             return transport.exchange(
-                org.springframework.http.HttpMethod.GET,
+                HttpMethod.GET,
                 route,
                 new Object[] { id, revision },
-                "Authorization",
+                HttpHeaders.AUTHORIZATION,
                 authorization,
                 null,
                 deadline,
-                status -> {
-                    if (status == 401 || status == 403) throw new Failure("OWNER_ACCESS_REVOKED");
-                    if (status == 404) throw new Failure(kind + "_UNAVAILABLE");
-                    if (status == 409 && kind.equals("SOURCE_CAPTURE")) throw new Failure(
-                        "METADATA_SNAPSHOT_CHANGED"
-                    );
-                    if (status != 200) throw new Failure(kind + "_OWNER_UNAVAILABLE");
-                }
+                kind.userResponse
             );
         } catch (Failure failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            throw new Failure(kind + "_OWNER_UNAVAILABLE");
+            throw new Failure(kind.ownerUnavailable);
         }
     }
 }

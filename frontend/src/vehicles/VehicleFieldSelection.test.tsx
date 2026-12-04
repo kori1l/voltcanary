@@ -11,7 +11,11 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
-const choice = (key: string, type: string, views: string[]): DashboardDataChoice => ({
+const choice = (
+  key: string,
+  type: DashboardDataChoice["valueType"],
+  views: string[],
+): DashboardDataChoice => ({
   choiceId: key,
   deviceId: "bus",
   sourceId: "source",

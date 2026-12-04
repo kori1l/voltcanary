@@ -1,3 +1,5 @@
+import { MaintenanceStatus, maintenanceStateSchema } from "../maintenance/maintenanceContract";
+import { z } from "zod";
 import { apiRequest, apiTextRequest } from "../api/client";
 
 export function describeSourceBinding(id: string) {
@@ -10,7 +12,13 @@ export function describeSourceBinding(id: string) {
   }>(`/data/source-bindings/${encodeURIComponent(id)}`);
 }
 
-export type DeviceStatus = "ACTIVE" | "ONLINE" | "DISABLED" | "OFFLINE" | "DECOMMISSIONED";
+export const DeviceStatus = {
+  ACTIVE: "ACTIVE",
+  DISABLED: "DISABLED",
+  OFFLINE: "OFFLINE",
+  DECOMMISSIONED: "DECOMMISSIONED",
+} as const;
+export type DeviceStatus = (typeof DeviceStatus)[keyof typeof DeviceStatus];
 
 export interface Device {
   id: string;
@@ -44,7 +52,7 @@ export interface DeviceAccount {
   id: string;
   userId: string;
   name: string;
-  status: "ACTIVE" | "DISABLED" | "DELETED";
+  status: DeviceAccountStatus;
 }
 
 export interface DeviceListParams {
@@ -130,7 +138,8 @@ export interface AnalyticsConfig {
   config: Record<string, unknown>;
 }
 
-export type MaintenanceWindowStatus = "SCHEDULED" | "ACTIVE" | "FINISHED" | "CANCELLED";
+export const MaintenanceWindowStatus = MaintenanceStatus;
+export type MaintenanceWindowStatus = MaintenanceStatus;
 
 export interface MaintenanceWindow {
   id: string;
@@ -175,30 +184,34 @@ function query<T extends object>(params: T) {
 }
 
 export function listDevices(params: DeviceListParams = {}, signal?: AbortSignal) {
-  return apiRequest<Device[]>(`/devices${query(params)}`, { signal });
+  return apiRequest<Device[]>(`/devices${query(params)}`, { signal }).then((devices) =>
+    devices.map(parseDevice),
+  );
 }
 
 export function getDevice(deviceId: string, signal?: AbortSignal) {
-  return apiRequest<Device>(`/devices/${deviceId}`, { signal });
+  return apiRequest<Device>(`/devices/${deviceId}`, { signal }).then(parseDevice);
 }
 
 export function updateDevice(deviceId: string, request: CreateDeviceRequest) {
   return apiRequest<Device>(`/devices/${deviceId}`, {
     method: "PATCH",
     body: JSON.stringify(request),
-  });
+  }).then(parseDevice);
 }
 
 export function enableDevice(deviceId: string) {
-  return apiRequest<Device>(`/devices/${deviceId}/enable`, { method: "POST" });
+  return apiRequest<Device>(`/devices/${deviceId}/enable`, { method: "POST" }).then(parseDevice);
 }
 
 export function disableDevice(deviceId: string) {
-  return apiRequest<Device>(`/devices/${deviceId}/disable`, { method: "POST" });
+  return apiRequest<Device>(`/devices/${deviceId}/disable`, { method: "POST" }).then(parseDevice);
 }
 
 export function decommissionDevice(deviceId: string) {
-  return apiRequest<Device>(`/devices/${deviceId}/decommission`, { method: "POST" });
+  return apiRequest<Device>(`/devices/${deviceId}/decommission`, { method: "POST" }).then(
+    parseDevice,
+  );
 }
 
 export function requestDeviceDeletion(deviceId: string, deleteHistory: boolean) {
@@ -228,14 +241,17 @@ export function listDeviceTypes() {
 }
 
 export function getCurrentDeviceAccount(signal?: AbortSignal) {
-  return apiRequest<DeviceAccount>("/accounts/current", { signal });
+  return apiRequest<DeviceAccount>("/accounts/current", { signal }).then((account) => ({
+    ...account,
+    ...deviceAccountStateSchema.parse(account),
+  }));
 }
 
 export function createDevice(request: CreateDeviceRequest) {
   return apiRequest<Device>("/devices", {
     method: "POST",
     body: JSON.stringify(request),
-  });
+  }).then(parseDevice);
 }
 
 export function importDevicesCsv(csv: string) {
@@ -345,14 +361,16 @@ export function updateAnalyticsConfig(deviceId: string, request: AnalyticsConfig
 }
 
 export function listMaintenanceWindows(deviceId: string) {
-  return apiRequest<MaintenanceWindow[]>(`/devices/${deviceId}/maintenance-windows`);
+  return apiRequest<MaintenanceWindow[]>(`/devices/${deviceId}/maintenance-windows`).then(
+    (windows) => windows.map(parseMaintenanceWindow),
+  );
 }
 
 export function createMaintenanceWindow(deviceId: string, request: MaintenanceWindowRequest) {
   return apiRequest<MaintenanceWindow>(`/devices/${deviceId}/maintenance-windows`, {
     method: "POST",
     body: JSON.stringify(request),
-  });
+  }).then(parseMaintenanceWindow);
 }
 
 export function cancelMaintenanceWindow(deviceId: string, windowId: string, reason: string) {
@@ -362,7 +380,7 @@ export function cancelMaintenanceWindow(deviceId: string, windowId: string, reas
       method: "POST",
       body: JSON.stringify({ reason }),
     },
-  );
+  ).then(parseMaintenanceWindow);
 }
 
 export function finishMaintenanceWindowNow(deviceId: string, windowId: string) {
@@ -371,7 +389,7 @@ export function finishMaintenanceWindowNow(deviceId: string, windowId: string) {
     {
       method: "POST",
     },
-  );
+  ).then(parseMaintenanceWindow);
 }
 
 export interface DeviceDeletionReceipt {
@@ -386,4 +404,21 @@ export interface DeviceDeletionReceipt {
 }
 export function listDeviceDeletions(signal?: AbortSignal) {
   return apiRequest<DeviceDeletionReceipt[]>("/devices/deletions", { signal });
+}
+
+export const DeviceAccountStatus = {
+  ACTIVE: "ACTIVE",
+  DISABLED: "DISABLED",
+  DELETED: "DELETED",
+} as const;
+export type DeviceAccountStatus = (typeof DeviceAccountStatus)[keyof typeof DeviceAccountStatus];
+
+const deviceStateSchema = z.object({ status: z.enum(DeviceStatus) });
+const deviceAccountStateSchema = z.object({ status: z.enum(DeviceAccountStatus) });
+function parseDevice(device: Device): Device {
+  return { ...device, ...deviceStateSchema.parse(device) };
+}
+
+function parseMaintenanceWindow(window: MaintenanceWindow): MaintenanceWindow {
+  return { ...window, ...maintenanceStateSchema.parse(window) };
 }

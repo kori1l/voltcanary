@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.repository;
 
 import com.voltcanary.analytics.domain.AnalyticsJob;
+import com.voltcanary.analytics.domain.AnalyticsJobStatus;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
@@ -19,6 +20,6 @@ public interface AnalyticsJobRepository extends JpaRepository<AnalyticsJob, UUID
 
     Optional<AnalyticsJob> findFirstByDeviceIdAndStatusInOrderByCreatedAtDesc(
         UUID deviceId,
-        List<String> statuses
+        List<AnalyticsJobStatus> statuses
     );
 }

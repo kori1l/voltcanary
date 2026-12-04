@@ -15,7 +15,7 @@ public final class DashboardRecords {
         UUID accountId,
         String name,
         String description,
-        String status,
+        DashboardStatus status,
         int publishedRevision,
         int schemaVersion,
         Instant createdAt,

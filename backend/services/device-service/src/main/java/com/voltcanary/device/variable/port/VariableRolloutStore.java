@@ -1,5 +1,6 @@
 package com.voltcanary.device.variable.port;
 
+import com.voltcanary.device.variable.domain.VariableRolloutStatus;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -14,7 +15,7 @@ public interface VariableRolloutStore {
         int expectedVersion,
         Map<String, String> inputPaths,
         boolean enabled,
-        String status,
+        VariableRolloutStatus status,
         String diagnostic
     ) {
         public Intent {
@@ -24,7 +25,7 @@ public interface VariableRolloutStore {
 
     void insert(Intent intent, UUID actor);
     Intent find(UUID variable, UUID id);
-    String lockStatus(UUID id);
-    void update(UUID id, String status, String diagnostic);
+    VariableRolloutStatus lockStatus(UUID id);
+    void update(UUID id, VariableRolloutStatus status, String diagnostic);
     List<Intent> list(UUID variable);
 }

@@ -1,3 +1,4 @@
+import { DashboardPermission } from "../dashboards/dashboardAccessContract";
 import { Trans, useTranslation } from "react-i18next";
 import { SidebarToggle } from "../components/NavigationVisibility";
 import { useEffect } from "react";
@@ -44,7 +45,7 @@ export function PersonalDashboardPage() {
     resource.load(async () => {
       const view = await getDashboard(dashboardId, signal);
       const draft =
-        editing && view.permissions.includes("edit")
+        editing && view.permissions.includes(DashboardPermission.EDIT)
           ? await getDashboardDraft(dashboardId, signal)
           : null;
       if (!signal?.aborted && view.definition)

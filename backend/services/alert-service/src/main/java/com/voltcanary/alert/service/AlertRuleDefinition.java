@@ -4,13 +4,14 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.domain.AlertRule;
-import com.voltcanary.alert.domain.AlertSeverity;
+import com.voltcanary.alert.domain.AlertRulePolicy;
+import com.voltcanary.alert.domain.AlertRuleScopeType;
 import com.voltcanary.alert.dto.CreateAlertRuleRequest;
 import com.voltcanary.alert.dto.UpdateAlertRuleRequest;
+import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -23,28 +24,6 @@ class AlertRuleDefinition {
 
     private static final TypeReference<List<UUID>> UUID_LIST_TYPE = new TypeReference<>() {};
     private static final TypeReference<Map<String, Object>> CONFIG_TYPE = new TypeReference<>() {};
-    private static final Set<String> RULE_TYPES = Set.of(
-        "POWER_SPIKE",
-        "CONSUMPTION_GROWTH",
-        "LONG_CYCLE",
-        "OFFLINE",
-        "THRESHOLD",
-        "CUSTOM"
-    );
-    private static final Set<String> SCOPE_TYPES = Set.of(
-        "FLEET",
-        "LOCATION",
-        "DEVICE_TYPE",
-        "DEVICE"
-    );
-    private static final Set<String> CONDITION_TYPES = Set.of(
-        "ABOVE_THRESHOLD",
-        "BELOW_THRESHOLD",
-        "BASELINE_MULTIPLIER",
-        "GROWTH_RATE",
-        "MISSING_TELEMETRY",
-        "LONG_HIGH_RUN"
-    );
 
     private final ObjectMapper objectMapper;
 
@@ -55,33 +34,39 @@ class AlertRuleDefinition {
                 "Alert rule request is required"
             );
         }
-        rule.setName(nonBlank(request.name(), "name", 160));
-        rule.setDescription(optionalText(request.description(), 1000));
-        rule.setRuleType(enumValue(request.ruleType(), "ruleType", RULE_TYPES));
+        rule.setName(nonBlank(request.name(), "name", AlertRulePolicy.MAX_NAME_LENGTH));
+        rule.setDescription(
+            optionalText(request.description(), AlertRulePolicy.MAX_DESCRIPTION_LENGTH)
+        );
+        rule.setRuleType(required(request.ruleType(), "ruleType"));
         rule.setEnabled(request.enabled() == null || request.enabled());
         rule.setScopeType(
-            enumValue(
-                request.scopeType() == null ? "FLEET" : request.scopeType(),
-                "scopeType",
-                SCOPE_TYPES
-            )
+            request.scopeType() == null ? AlertRuleScopeType.FLEET : request.scopeType()
         );
         rule.setScopeId(request.scopeId());
-        rule.setDeviceType(optionalText(request.deviceType(), 100));
-        rule.setMetric(nonBlank(request.metric(), "metric", 120));
-        rule.setConditionType(enumValue(request.conditionType(), "conditionType", CONDITION_TYPES));
+        rule.setDeviceType(
+            optionalText(request.deviceType(), AlertRulePolicy.MAX_DEVICE_TYPE_LENGTH)
+        );
+        rule.setMetric(nonBlank(request.metric(), "metric", AlertRulePolicy.MAX_METRIC_LENGTH));
+        rule.setConditionType(required(request.conditionType(), "conditionType"));
         rule.setThreshold(request.threshold());
-        rule.setThresholdUnit(optionalText(request.thresholdUnit(), 32));
+        rule.setThresholdUnit(
+            optionalText(request.thresholdUnit(), AlertRulePolicy.MAX_UNIT_LENGTH)
+        );
         rule.setBaselineMultiplier(request.baselineMultiplier());
         rule.setMinPoints(request.minPoints());
-        rule.setSeverity(enumValue(request.severity(), "severity", severityValues()));
+        rule.setSeverity(required(request.severity(), "severity"));
         rule.setCooldownSeconds(
-            normalizedPositive(request.cooldownSeconds(), 900, "cooldownSeconds")
+            normalizedPositive(
+                request.cooldownSeconds(),
+                AlertRulePolicy.DEFAULT_COOLDOWN_SECONDS,
+                "cooldownSeconds"
+            )
         );
         rule.setDeduplicationWindowSeconds(
             normalizedPositive(
                 request.deduplicationWindowSeconds(),
-                900,
+                AlertRulePolicy.DEFAULT_DEDUPLICATION_WINDOW_SECONDS,
                 "deduplicationWindowSeconds"
             )
         );
@@ -104,39 +89,43 @@ class AlertRuleDefinition {
             );
         }
         if (request.name() != null) {
-            rule.setName(nonBlank(request.name(), "name", 160));
+            rule.setName(nonBlank(request.name(), "name", AlertRulePolicy.MAX_NAME_LENGTH));
         }
         if (request.description() != null) {
-            rule.setDescription(optionalText(request.description(), 1000));
+            rule.setDescription(
+                optionalText(request.description(), AlertRulePolicy.MAX_DESCRIPTION_LENGTH)
+            );
         }
         if (request.ruleType() != null) {
-            rule.setRuleType(enumValue(request.ruleType(), "ruleType", RULE_TYPES));
+            rule.setRuleType(required(request.ruleType(), "ruleType"));
         }
         if (request.enabled() != null) {
             rule.setEnabled(request.enabled());
         }
         if (request.scopeType() != null) {
-            rule.setScopeType(enumValue(request.scopeType(), "scopeType", SCOPE_TYPES));
+            rule.setScopeType(request.scopeType());
         }
-        if (request.scopeId() != null || "FLEET".equals(rule.getScopeType())) {
+        if (request.scopeId() != null || rule.getScopeType() == AlertRuleScopeType.FLEET) {
             rule.setScopeId(request.scopeId());
         }
         if (request.deviceType() != null) {
-            rule.setDeviceType(optionalText(request.deviceType(), 100));
+            rule.setDeviceType(
+                optionalText(request.deviceType(), AlertRulePolicy.MAX_DEVICE_TYPE_LENGTH)
+            );
         }
         if (request.metric() != null) {
-            rule.setMetric(nonBlank(request.metric(), "metric", 120));
+            rule.setMetric(nonBlank(request.metric(), "metric", AlertRulePolicy.MAX_METRIC_LENGTH));
         }
         if (request.conditionType() != null) {
-            rule.setConditionType(
-                enumValue(request.conditionType(), "conditionType", CONDITION_TYPES)
-            );
+            rule.setConditionType(required(request.conditionType(), "conditionType"));
         }
         if (request.threshold() != null) {
             rule.setThreshold(request.threshold());
         }
         if (request.thresholdUnit() != null) {
-            rule.setThresholdUnit(optionalText(request.thresholdUnit(), 32));
+            rule.setThresholdUnit(
+                optionalText(request.thresholdUnit(), AlertRulePolicy.MAX_UNIT_LENGTH)
+            );
         }
         if (request.baselineMultiplier() != null) {
             rule.setBaselineMultiplier(request.baselineMultiplier());
@@ -145,18 +134,22 @@ class AlertRuleDefinition {
             rule.setMinPoints(request.minPoints());
         }
         if (request.severity() != null) {
-            rule.setSeverity(enumValue(request.severity(), "severity", severityValues()));
+            rule.setSeverity(required(request.severity(), "severity"));
         }
         if (request.cooldownSeconds() != null) {
             rule.setCooldownSeconds(
-                normalizedPositive(request.cooldownSeconds(), 900, "cooldownSeconds")
+                normalizedPositive(
+                    request.cooldownSeconds(),
+                    AlertRulePolicy.DEFAULT_COOLDOWN_SECONDS,
+                    "cooldownSeconds"
+                )
             );
         }
         if (request.deduplicationWindowSeconds() != null) {
             rule.setDeduplicationWindowSeconds(
                 normalizedPositive(
                     request.deduplicationWindowSeconds(),
-                    900,
+                    AlertRulePolicy.DEFAULT_DEDUPLICATION_WINDOW_SECONDS,
                     "deduplicationWindowSeconds"
                 )
             );
@@ -172,16 +165,17 @@ class AlertRuleDefinition {
 
     void validate(AlertRule rule) {
         if (
-            ("DEVICE".equals(rule.getScopeType()) || "LOCATION".equals(rule.getScopeType())) &&
+            (rule.getScopeType() == AlertRuleScopeType.DEVICE ||
+                rule.getScopeType() == AlertRuleScopeType.LOCATION) &&
             rule.getScopeId() == null
         ) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
-                rule.getScopeType().toLowerCase(Locale.ROOT) + " scope requires scopeId"
+                rule.getScopeType().name().toLowerCase(Locale.ROOT) + " scope requires scopeId"
             );
         }
         if (
-            "DEVICE_TYPE".equals(rule.getScopeType()) &&
+            rule.getScopeType() == AlertRuleScopeType.DEVICE_TYPE &&
             (rule.getDeviceType() == null || rule.getDeviceType().isBlank())
         ) {
             throw new ResponseStatusException(
@@ -190,7 +184,10 @@ class AlertRuleDefinition {
             );
         }
         if (
-            Set.of("ABOVE_THRESHOLD", "BELOW_THRESHOLD").contains(rule.getConditionType()) &&
+            java.util.EnumSet.of(
+                AlertRuleConditionType.ABOVE_THRESHOLD,
+                AlertRuleConditionType.BELOW_THRESHOLD
+            ).contains(rule.getConditionType()) &&
             rule.getThreshold() == null
         ) {
             throw new ResponseStatusException(
@@ -199,7 +196,7 @@ class AlertRuleDefinition {
             );
         }
         if (
-            "BASELINE_MULTIPLIER".equals(rule.getConditionType()) &&
+            rule.getConditionType() == AlertRuleConditionType.BASELINE_MULTIPLIER &&
             rule.getBaselineMultiplier() == null
         ) {
             throw new ResponseStatusException(
@@ -208,7 +205,10 @@ class AlertRuleDefinition {
             );
         }
         if (
-            Set.of("GROWTH_RATE", "LONG_HIGH_RUN").contains(rule.getConditionType()) &&
+            java.util.EnumSet.of(
+                AlertRuleConditionType.GROWTH_RATE,
+                AlertRuleConditionType.LONG_HIGH_RUN
+            ).contains(rule.getConditionType()) &&
             rule.getMinPoints() == null
         ) {
             throw new ResponseStatusException(
@@ -243,29 +243,20 @@ class AlertRuleDefinition {
         return trimmed;
     }
 
-    String enumValue(String value, String field, Set<String> allowed) {
-        String normalized = nonBlank(value, field, 100).toUpperCase(Locale.ROOT);
-        if (!allowed.contains(normalized)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported " + field);
-        }
-        return normalized;
+    private <T> T required(T value, String field) {
+        if (value == null) throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            field + " is required"
+        );
+        return value;
     }
 
     int normalizedPositive(Integer value, int defaultValue, String field) {
         int normalized = value == null ? defaultValue : value;
-        if (normalized <= 0) {
+        if (normalized < AlertRulePolicy.MIN_INTERVAL_SECONDS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " must be positive");
         }
         return normalized;
-    }
-
-    Set<String> severityValues() {
-        return Set.of(
-            AlertSeverity.CRITICAL.name(),
-            AlertSeverity.HIGH.name(),
-            AlertSeverity.WARNING.name(),
-            AlertSeverity.INFO.name()
-        );
     }
 
     String writeValue(Object value) {
@@ -305,14 +296,10 @@ class AlertRuleDefinition {
         }
     }
 
-    String normalizeOptional(String value) {
-        return value == null || value.isBlank() || "all".equalsIgnoreCase(value)
-            ? null
-            : value.trim().toUpperCase(Locale.ROOT);
-    }
-
     String normalizeMetric(String value) {
-        return value == null || value.isBlank() || "all".equalsIgnoreCase(value)
+        return value == null ||
+            value.isBlank() ||
+            AlertRulePolicy.ALL_FILTER.equalsIgnoreCase(value)
             ? null
             : value.trim();
     }

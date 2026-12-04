@@ -13,29 +13,39 @@ import org.springframework.stereotype.Component;
 @Getter
 public class ObservationCaptureProperties {
 
+    private static final int MAX_BINDINGS = 64;
+    private static final int MIN_PENDING_LIMIT = 1;
+    private static final int MAX_PENDING_LIMIT = 10_000;
+    private static final long MIN_OBSERVATION_LIMIT = 1;
+    private static final long MAX_OBSERVATION_LIMIT = 1_000_000;
+    private static final long DEFAULT_OBSERVATION_LIMIT = 100_000;
+    private static final String SCHEMA_GROUP_PREFIX = "observation-schemas-";
+
     @Setter
     private boolean enabled;
 
     private Set<UUID> bindingIds = Set.of();
-    private int pendingLimit = 10000;
-    private long observationLimit = 100000;
+    private int pendingLimit = MAX_PENDING_LIMIT;
+    private long observationLimit = DEFAULT_OBSERVATION_LIMIT;
 
     public void setBindingIds(Set<UUID> value) {
-        if (value == null || value.size() > 64) throw new IllegalArgumentException(
+        if (value == null || value.size() > MAX_BINDINGS) throw new IllegalArgumentException(
             "Invalid observation binding limit"
         );
         bindingIds = Set.copyOf(value);
     }
 
     public void setPendingLimit(int value) {
-        if (value < 1 || value > 10000) throw new IllegalArgumentException("Invalid pending limit");
+        if (
+            value < MIN_PENDING_LIMIT || value > MAX_PENDING_LIMIT
+        ) throw new IllegalArgumentException("Invalid pending limit");
         pendingLimit = value;
     }
 
     public void setObservationLimit(long value) {
-        if (value < 1 || value > 1000000) throw new IllegalArgumentException(
-            "Invalid observation limit"
-        );
+        if (
+            value < MIN_OBSERVATION_LIMIT || value > MAX_OBSERVATION_LIMIT
+        ) throw new IllegalArgumentException("Invalid observation limit");
         observationLimit = value;
     }
 
@@ -50,7 +60,7 @@ public class ObservationCaptureProperties {
             .sorted()
             .collect(java.util.stream.Collectors.joining(","));
         return (
-            "observation-schemas-" +
+            SCHEMA_GROUP_PREFIX +
             UUID.nameUUIDFromBytes(selection.getBytes(java.nio.charset.StandardCharsets.UTF_8))
         );
     }

@@ -4,14 +4,19 @@ import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.conflict;
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.reject;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.BindingFactRef;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.BindingStepOutput;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Goal;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Manifest;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlannerResponse;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepState;
+import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -39,13 +44,13 @@ public final class IntentPlanGraph {
         Set<String> capabilities
     ) {
         registry.validatePlanner(mapper.valueToTree(proposal), authorized, capabilities);
-        if (!Set.of("PLAN", "AMEND").contains(proposal.decision())) throw reject(
-            "GRAPH_DECISION_REQUIRED"
-        );
-        if (proposal.decision().equals("PLAN") && !state.steps().isEmpty()) throw conflict(
+        if (
+            !Set.of(PlannerDecision.PLAN, PlannerDecision.AMEND).contains(proposal.decision())
+        ) throw reject("GRAPH_DECISION_REQUIRED");
+        if (proposal.decision() == PlannerDecision.PLAN && !state.steps().isEmpty()) throw conflict(
             "EXISTING_PLAN_REQUIRES_AMEND"
         );
-        if (proposal.decision().equals("AMEND") && !newUserTurn) throw reject(
+        if (proposal.decision() == PlannerDecision.AMEND && !newUserTurn) throw reject(
             "REPAIR_CANNOT_SUPERSEDE"
         );
         var steps = new ArrayList<>(state.steps());
@@ -61,7 +66,13 @@ public final class IntentPlanGraph {
                 !goalIds.add(goal.goalId())
             ) throw reject("GOAL_PROVENANCE_OR_ID");
             goals.add(
-                new Goal(goal.goalId(), goal.sourceMessageId(), goal.text(), "PENDING", null)
+                new Goal(
+                    goal.goalId(),
+                    goal.sourceMessageId(),
+                    goal.text(),
+                    GoalDisposition.PENDING,
+                    null
+                )
             );
         }
         var supersededGoals = new HashSet<>(proposal.supersedesGoalIds());
@@ -71,12 +82,14 @@ public final class IntentPlanGraph {
         ) throw reject("UNKNOWN_SUPERSEDED_GOAL");
         goals.replaceAll(goal -> {
             if (!supersededGoals.contains(goal.goalId())) return goal;
-            if (!goal.disposition().equals("PENDING")) throw reject("COMPLETED_GOAL_IMMUTABLE");
+            if (!(goal.disposition() == GoalDisposition.PENDING)) throw reject(
+                "COMPLETED_GOAL_IMMUTABLE"
+            );
             return new Goal(
                 goal.goalId(),
                 goal.sourceMessageId(),
                 goal.text(),
-                "SUPERSEDED",
+                GoalDisposition.SUPERSEDED,
                 currentMessageId
             );
         });
@@ -87,7 +100,9 @@ public final class IntentPlanGraph {
         for (String id : superseded) {
             var existing = state.step(id);
             if (
-                Set.of("SUCCEEDED", "EXECUTING", "UNKNOWN").contains(existing.status())
+                Set.of(StepStatus.SUCCEEDED, StepStatus.EXECUTING, StepStatus.UNKNOWN).contains(
+                    existing.status()
+                )
             ) throw reject("PERFORMED_STEP_IMMUTABLE");
         }
         // Every affected downstream pending review is invalidated, but actual receipts are never erased.
@@ -97,7 +112,9 @@ public final class IntentPlanGraph {
         for (var step : steps) {
             if (affected.contains(step.stepId()) && !superseded.contains(step.stepId())) {
                 if (
-                    Set.of("SUCCEEDED", "EXECUTING", "UNKNOWN").contains(step.status())
+                    Set.of(StepStatus.SUCCEEDED, StepStatus.EXECUTING, StepStatus.UNKNOWN).contains(
+                        step.status()
+                    )
                 ) throw reject("PERFORMED_DEPENDENT_IMMUTABLE");
             }
         }
@@ -105,7 +122,7 @@ public final class IntentPlanGraph {
         steps.replaceAll(step -> {
             if (!superseded.contains(step.stepId())) return step;
             reviews.remove(step.stepId());
-            return IntentPlans.step(step, "SUPERSEDED", null, step.receiptId(), null);
+            return IntentPlans.step(step, StepStatus.SUPERSEDED, null, step.receiptId(), null);
         });
         var ids = new HashSet<String>();
         for (var step : steps) ids.add(step.stepId());
@@ -125,12 +142,12 @@ public final class IntentPlanGraph {
                     step.stepId(),
                     step.intentId(),
                     manifest.skillVersion(),
-                    "assistant-v2",
-                    0L,
+                    AssistantProtocol.VERSION,
+                    IntentPlans.INITIAL_REVISION,
                     step.dependsOn(),
                     step.inputs(),
                     step.goalIds(),
-                    "BLOCKED",
+                    StepStatus.BLOCKED,
                     null,
                     null,
                     null
@@ -149,7 +166,7 @@ public final class IntentPlanGraph {
         }
         var result = state.revise(
             state.revision(),
-            "ACTIVE",
+            PlanStatus.ACTIVE,
             steps,
             goals,
             state.facts(),
@@ -162,7 +179,7 @@ public final class IntentPlanGraph {
         validate(result, authorized, capabilities);
         result = result.revise(
             result.revision(),
-            "ACTIVE",
+            PlanStatus.ACTIVE,
             refresh(result.steps()),
             goals,
             result.facts(),
@@ -198,7 +215,10 @@ public final class IntentPlanGraph {
         Set<String> authorized,
         Set<String> capabilities
     ) {
-        if (state.steps().size() > 8 || state.goals().size() > 32) throw reject("PLAN_SIZE_LIMIT");
+        if (
+            state.steps().size() > AssistantProtocol.MAX_PLAN_STEPS ||
+            state.goals().size() > AssistantProtocol.MAX_PLAN_GOALS
+        ) throw reject("PLAN_SIZE_LIMIT");
         var indexed = new LinkedHashMap<String, StepState>();
         var manifests = new HashMap<String, Manifest>();
         for (var step : state.steps()) {
@@ -220,11 +240,11 @@ public final class IntentPlanGraph {
         Set<String> liveGoals = state
             .goals()
             .stream()
-            .filter(goal -> !goal.disposition().equals("SUPERSEDED"))
+            .filter(goal -> !(goal.disposition() == GoalDisposition.SUPERSEDED))
             .map(Goal::goalId)
             .collect(java.util.stream.Collectors.toSet());
         for (var step : state.steps()) {
-            if (step.status().equals("SUPERSEDED")) continue;
+            if (step.status() == StepStatus.SUPERSEDED) continue;
             if (step.goalIds().isEmpty() || !liveGoals.containsAll(step.goalIds())) throw reject(
                 "STEP_GOAL_MISSING"
             );
@@ -233,7 +253,7 @@ public final class IntentPlanGraph {
             );
             for (String dep : step.dependsOn())
                 if (
-                    !indexed.containsKey(dep) || indexed.get(dep).status().equals("SUPERSEDED")
+                    !indexed.containsKey(dep) || indexed.get(dep).status() == StepStatus.SUPERSEDED
                 ) throw reject("DEPENDENCY_UNAVAILABLE");
             var fields = new HashSet<String>();
             for (var input : step.inputs()) {
@@ -275,12 +295,14 @@ public final class IntentPlanGraph {
         Set<String> covered = state
             .steps()
             .stream()
-            .filter(step -> !Set.of("SUPERSEDED", "CANCELLED").contains(step.status()))
+            .filter(
+                step -> !Set.of(StepStatus.SUPERSEDED, StepStatus.CANCELLED).contains(step.status())
+            )
             .flatMap(step -> step.goalIds().stream())
             .collect(java.util.stream.Collectors.toSet());
         for (var goal : state.goals())
             if (
-                goal.disposition().equals("PENDING") && !covered.contains(goal.goalId())
+                goal.disposition() == GoalDisposition.PENDING && !covered.contains(goal.goalId())
             ) throw reject("UNCOVERED_RETAINED_GOAL");
     }
 
@@ -288,7 +310,9 @@ public final class IntentPlanGraph {
         return steps
             .stream()
             .map(step -> {
-                if (!Set.of("BLOCKED", "READY").contains(step.status())) return step;
+                if (
+                    !Set.of(StepStatus.BLOCKED, StepStatus.READY).contains(step.status())
+                ) return step;
                 boolean ready = step
                     .dependsOn()
                     .stream()
@@ -296,11 +320,12 @@ public final class IntentPlanGraph {
                         steps
                             .stream()
                             .anyMatch(
-                                dep -> dep.stepId().equals(id) && dep.status().equals("SUCCEEDED")
+                                dep ->
+                                    dep.stepId().equals(id) && dep.status() == StepStatus.SUCCEEDED
                             )
                     );
-                String status = ready ? "READY" : "BLOCKED";
-                return step.status().equals(status)
+                StepStatus status = ready ? StepStatus.READY : StepStatus.BLOCKED;
+                return step.status() == status
                     ? step
                     : IntentPlans.step(
                           step,

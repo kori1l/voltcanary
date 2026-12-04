@@ -3,7 +3,16 @@ package com.voltcanary.aiagent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
+import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
+import com.voltcanary.aiagent.orchestration.plan.OrchestrationRequestKind;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -101,7 +110,11 @@ class CollaborationPostgresTest {
                             corpus.toString()
                         )
                     ),
-                    new AssistantProtocol.RoutingPreference("PINNED", "policy", "fixture-model"),
+                    new AssistantProtocol.RoutingPreference(
+                        ModelRoutingMode.PINNED,
+                        "policy",
+                        "fixture-model"
+                    ),
                     null,
                     null
                 )
@@ -240,13 +253,13 @@ class CollaborationPostgresTest {
             "routing.policy",
             "policy",
             "1",
-            "PINNED",
+            ModelRoutingMode.PINNED,
             "fixture-model",
             List.of(
                 new AssistantProtocol.RoutingPolicyProfilesItem(
                     "primary",
                     List.of("CREATE_ALERT_RULE"),
-                    List.of("STEP"),
+                    List.of(ModelCallPhase.STEP),
                     List.of(
                         new AssistantProtocol.Candidate(
                             "fixture-provider",
@@ -255,7 +268,7 @@ class CollaborationPostgresTest {
                             128_000L,
                             112_000L,
                             12_000L,
-                            "JSON_TEXT",
+                            ModelOutputMode.JSON_TEXT,
                             null
                         )
                     ),
@@ -264,7 +277,7 @@ class CollaborationPostgresTest {
             ),
             limits,
             limits,
-            "RESERVED_UPPER_BOUND",
+            UnknownPriceBehavior.RESERVED_UPPER_BOUND,
             100_000L,
             java.math.BigDecimal.ONE,
             null
@@ -361,7 +374,7 @@ class CollaborationPostgresTest {
             completed,
             UUID.randomUUID(),
             completed.revision(),
-            "TURN",
+            OrchestrationRequestKind.TURN,
             "{}",
             "Clear the selected sources",
             false
@@ -423,21 +436,21 @@ class CollaborationPostgresTest {
             List.of(),
             List.of(),
             List.of("goal"),
-            "PREPARING",
+            StepStatus.PREPARING,
             null,
             null,
             null
         );
         var proposed = root.revise(
             root.revision(),
-            "ACTIVE",
+            PlanStatus.ACTIVE,
             List.of(step),
             List.of(
                 new AssistantProtocol.Goal(
                     "goal",
                     token.messageId().toString(),
                     "Prepare a rule",
-                    "PENDING",
+                    GoalDisposition.PENDING,
                     null
                 )
             ),
@@ -577,7 +590,7 @@ class CollaborationPostgresTest {
                 public String serialize(
                     com.fasterxml.jackson.databind.JsonNode request,
                     com.fasterxml.jackson.databind.JsonNode schema,
-                    String mode
+                    ModelOutputMode mode
                 ) {
                     return request.toString();
                 }
@@ -663,7 +676,7 @@ class CollaborationPostgresTest {
                         default -> throw new AssertionError("Unexpected model exchange");
                     }
                     return new com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls.Reply(
-                        "JSON_TEXT",
+                        ModelOutputMode.JSON_TEXT,
                         result.toString(),
                         null
                     );
@@ -684,7 +697,7 @@ class CollaborationPostgresTest {
             availability.authorized("fixture-provider", "fixture-model")
         ).thenReturn(true);
         org.mockito.Mockito.when(availability.outputModes("fixture-model")).thenReturn(
-            java.util.Set.of("JSON_TEXT")
+            java.util.Set.of(ModelOutputMode.JSON_TEXT)
         );
         var routed = new com.voltcanary.aiagent.orchestration.plan.RoutedIntentModels(
             calls,
@@ -724,7 +737,7 @@ class CollaborationPostgresTest {
             f.session
         );
         var saved = f.reviews.find(reviewed.review().reviewId(), token.owner());
-        assertThat(saved.status()).isEqualTo("READY");
+        assertThat(saved.status()).isEqualTo(ReviewedPlanStatus.READY);
         assertThat(saved.plan().actions())
             .singleElement()
             .satisfies(action -> {
@@ -748,7 +761,7 @@ class CollaborationPostgresTest {
         var committed = store.commit(preparedTurn, awaitingConfirmation, "Review ready", true);
         var restored = store.read(token.owner(), token.planId());
         assertThat(restored).isEqualTo(committed);
-        assertThat(restored.status()).isEqualTo("WAITING_CONFIRMATION");
+        assertThat(restored.status()).isEqualTo(PlanStatus.WAITING_CONFIRMATION);
         assertThat(restored.step(step.stepId()).reviewId()).isEqualTo(
             reviewed.review().reviewId().toString()
         );

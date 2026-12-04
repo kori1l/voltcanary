@@ -3,6 +3,7 @@ package com.voltcanary.device.configurable.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.device.configurable.domain.NativeSchema;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -72,11 +73,12 @@ final class NativeMigrationImpact {
                 """
                 SELECT d.id,d.schema_revision,f.field_id,f.definition_json FROM cfg_dataset d
                 JOIN cfg_field f ON f.dataset_id=d.id AND f.schema_revision=d.schema_revision
-                WHERE d.account_id=? AND d.status='READY' ORDER BY d.id,f.field_id
+                WHERE d.account_id=? AND d.status=? ORDER BY d.id,f.field_id
                 """
             )
         ) {
             query.setObject(1, previous.accountId());
+            query.setString(2, NativeDatasetStatus.READY.name());
             int scanned = 0;
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {

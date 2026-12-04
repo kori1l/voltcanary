@@ -24,6 +24,6 @@ public class DashboardDeliveryGlobalFilter implements GlobalFilter, Ordered {
 
     @Override
     public int getOrder() {
-        return -2;
+        return GatewayFilterOrder.DASHBOARD_DELIVERY;
     }
 }

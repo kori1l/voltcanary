@@ -34,7 +34,7 @@ public class LoginAuditService {
         audit.setFailureReason(failureReason);
         audit.setFailureCategory(normalizeFailureCategory(failureReason));
         audit.setIpAddress(blankToNull(ipAddress));
-        audit.setUserAgent(truncate(blankToNull(userAgent), 512));
+        audit.setUserAgent(truncate(blankToNull(userAgent), LoginAudit.MAX_USER_AGENT_LENGTH));
         audit.setCorrelationId(blankToNull(correlationId));
         audit.setCreatedAt(Instant.now());
         loginAuditRepository.save(audit);

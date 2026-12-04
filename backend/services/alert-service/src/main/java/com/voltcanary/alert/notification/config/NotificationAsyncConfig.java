@@ -15,13 +15,17 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 })
 public class NotificationAsyncConfig {
 
+    private static final int CORE_DELIVERY_THREADS = 2;
+    private static final int MAX_DELIVERY_THREADS = 8;
+    private static final int DELIVERY_QUEUE_CAPACITY = 500;
+
     @Bean(name = "alertNotificationExecutor")
     ThreadPoolTaskExecutor alertNotificationExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setThreadNamePrefix("alert-notification-");
-        executor.setCorePoolSize(2);
-        executor.setMaxPoolSize(8);
-        executor.setQueueCapacity(500);
+        executor.setCorePoolSize(CORE_DELIVERY_THREADS);
+        executor.setMaxPoolSize(MAX_DELIVERY_THREADS);
+        executor.setQueueCapacity(DELIVERY_QUEUE_CAPACITY);
         executor.initialize();
         return executor;
     }

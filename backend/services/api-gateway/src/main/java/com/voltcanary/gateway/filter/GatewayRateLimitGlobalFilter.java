@@ -26,13 +26,20 @@ import reactor.core.publisher.Mono;
 @Slf4j
 public class GatewayRateLimitGlobalFilter implements GlobalFilter, Ordered {
 
+    private static final int MAX_LOCAL_RATE_LIMIT_KEYS = 10_000;
+    private static final int STALE_COUNTER_WINDOW_MULTIPLIER = 2;
+    private static final int MAX_FORWARDED_HEADER_LENGTH = 1_024;
+    private static final int MAX_FORWARDED_PROXY_COUNT = 16;
+
     private static final RedisScript<Long> COUNT_SCRIPT = new DefaultRedisScript<>(
         "local n=redis.call('INCR',KEYS[1]); if n==1 or redis.call('PTTL',KEYS[1])<0 then redis.call('PEXPIRE',KEYS[1],ARGV[1]); end; return n;",
         Long.class
     );
 
     private final GatewayRateLimitProperties properties;
-    private final BoundedWindowRateLimiter counters = new BoundedWindowRateLimiter(10_000);
+    private final BoundedWindowRateLimiter counters = new BoundedWindowRateLimiter(
+        MAX_LOCAL_RATE_LIMIT_KEYS
+    );
     private final ReactiveStringRedisTemplate redisTemplate;
 
     public GatewayRateLimitGlobalFilter(
@@ -107,12 +114,12 @@ public class GatewayRateLimitGlobalFilter implements GlobalFilter, Ordered {
     }
 
     private Duration redisTtl() {
-        return properties.getWindow().multipliedBy(2);
+        return properties.getWindow().multipliedBy(STALE_COUNTER_WINDOW_MULTIPLIER);
     }
 
     @Override
     public int getOrder() {
-        return Ordered.HIGHEST_PRECEDENCE + 1;
+        return GatewayFilterOrder.RATE_LIMIT;
     }
 
     private Limit limitFor(ServerWebExchange exchange) {
@@ -142,9 +149,9 @@ public class GatewayRateLimitGlobalFilter implements GlobalFilter, Ordered {
             .collect(Collectors.toSet());
         if (!trusted.contains(peer)) return peer;
         String forwarded = exchange.getRequest().getHeaders().getFirst("X-Forwarded-For");
-        if (forwarded == null || forwarded.length() > 1024) return peer;
+        if (forwarded == null || forwarded.length() > MAX_FORWARDED_HEADER_LENGTH) return peer;
         String[] chain = forwarded.split(",", -1);
-        if (chain.length > 16) return peer;
+        if (chain.length > MAX_FORWARDED_PROXY_COUNT) return peer;
         for (int index = chain.length - 1; index >= 0; index--) {
             String candidate = numericAddress(chain[index].trim());
             if (candidate == null) return peer;

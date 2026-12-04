@@ -60,6 +60,16 @@ kubectl -n voltcanary port-forward svc/api-gateway 8080:8080
 Keep local manifests aligned with `docs/current/operations/k8s-local.md` and Helm values when a
 behavior is shared.
 
+## Script Values
+
+When writing or changing operational scripts, replace repeated or unexplained
+ports, timeout durations, polling delays, retry counts and batch limits in the
+changed flow with purpose-named variables (including units) or typed settings.
+Use enums/typed closed sets for owned lifecycle decisions; keep external command
+output parsing at the boundary. Do not propagate legacy magic literals into new
+code or share a constant just because two unrelated values happen to be equal.
+See `docs/current/architecture/localization-and-domain-values.md`.
+
 ## Diagnostics
 
 For repository quality-script changes, run `npm run quality-tools:test` and the

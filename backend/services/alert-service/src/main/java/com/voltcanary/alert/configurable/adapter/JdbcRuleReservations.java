@@ -2,6 +2,8 @@ package com.voltcanary.alert.configurable.adapter;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.alert.configurable.domain.RuleReservation;
+import com.voltcanary.alert.configurable.domain.RuleReservationLimits;
+import com.voltcanary.alert.configurable.domain.RuleReservationStatus;
 import com.voltcanary.alert.configurable.port.RuleReservationStore;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -23,6 +25,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class JdbcRuleReservations implements RuleReservationStore {
 
+    private static final String TRANSACTION_LOCK_TIMEOUT_SQL = "SET LOCAL lock_timeout='2s'";
+    private static final String TRANSACTION_STATEMENT_TIMEOUT_SQL =
+        "SET LOCAL statement_timeout='10s'";
     private final DataSource source;
     private final VclParser parser = new VclParser();
 
@@ -54,13 +59,16 @@ public class JdbcRuleReservations implements RuleReservationStore {
             }
             try (
                 var query = connection.prepareStatement(
-                    "SELECT COUNT(*) FROM cfg_rule_review_reservation WHERE account_id=? AND status='RESERVED'"
+                    "SELECT COUNT(*) FROM cfg_rule_review_reservation WHERE account_id=? AND status=?"
                 )
             ) {
                 query.setObject(1, account);
+                query.setString(2, RuleReservationStatus.RESERVED.name());
                 try (var rows = query.executeQuery()) {
                     rows.next();
-                    if (rows.getLong(1) >= 100) throw new VclException("REVIEW_QUOTA", "");
+                    if (
+                        rows.getLong(1) >= RuleReservationLimits.MAX_ACTIVE_RESERVATIONS
+                    ) throw new VclException("REVIEW_QUOTA", "");
                 }
             }
             OffsetDateTime now = OffsetDateTime.ofInstant(
@@ -76,7 +84,7 @@ public class JdbcRuleReservations implements RuleReservationStore {
                 connection,
                 """
                 INSERT INTO cfg_rule_review_reservation(id,account_id,actor_id,rule_id,receipt_id,reservation_key_hash,
-                reservation_key,request_digest,output_ids_json,status,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,'RESERVED',?,?)
+                reservation_key,request_digest,output_ids_json,status,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 id,
                 account,
@@ -87,8 +95,9 @@ public class JdbcRuleReservations implements RuleReservationStore {
                 key,
                 digest,
                 VclCanonical.encode(outputs),
+                RuleReservationStatus.RESERVED.name(),
                 now,
-                now.plus(Duration.ofMinutes(15))
+                now.plus(RuleReservationLimits.RESERVATION_TTL)
             );
             return owned(connection, account, actor, id);
         });
@@ -152,7 +161,7 @@ public class JdbcRuleReservations implements RuleReservationStore {
             rows.getObject("receipt_id", UUID.class),
             outputs,
             rows.getObject("expires_at", OffsetDateTime.class).toInstant(),
-            rows.getString("status")
+            RuleReservationStatus.valueOf(rows.getString("status"))
         );
     }
 
@@ -161,8 +170,8 @@ public class JdbcRuleReservations implements RuleReservationStore {
             connection.setAutoCommit(false);
             try {
                 if (connection.getMetaData().getDatabaseProductName().equals("PostgreSQL")) {
-                    execute(connection, "SET LOCAL lock_timeout='2s'");
-                    execute(connection, "SET LOCAL statement_timeout='10s'");
+                    execute(connection, TRANSACTION_LOCK_TIMEOUT_SQL);
+                    execute(connection, TRANSACTION_STATEMENT_TIMEOUT_SQL);
                 }
                 try (
                     var query = connection.prepareStatement(
@@ -176,8 +185,10 @@ public class JdbcRuleReservations implements RuleReservationStore {
                 }
                 execute(
                     connection,
-                    "UPDATE cfg_rule_review_reservation SET status='EXPIRED' WHERE account_id=? AND status='RESERVED' AND expires_at<=?",
+                    "UPDATE cfg_rule_review_reservation SET status=? WHERE account_id=? AND status=? AND expires_at<=?",
+                    RuleReservationStatus.EXPIRED.name(),
                     account,
+                    RuleReservationStatus.RESERVED.name(),
                     OffsetDateTime.ofInstant(
                         OwnerDatabaseClock.now(connection),
                         java.time.ZoneOffset.UTC

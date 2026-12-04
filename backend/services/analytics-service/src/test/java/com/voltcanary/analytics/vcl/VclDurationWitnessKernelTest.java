@@ -14,6 +14,7 @@ import com.voltcanary.analytics.vcl.VclDurationWitnessKernel.Input;
 import com.voltcanary.analytics.vcl.VclDurationWitnessKernel.Plan;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -488,14 +489,14 @@ class VclDurationWitnessKernelTest {
                 java.util.stream.StreamSupport.stream(
                     doc.at("/spec/nodes").spliterator(),
                     false
-                ).anyMatch(node -> node.path("method").asText().equals("sustained"))
+                ).anyMatch(node -> VclGraphMethod.SUSTAINED.matches(node.path("method")))
             )
             .findFirst()
             .orElseThrow()
             .deepCopy();
         String nodeId = null;
         for (var node : example.at("/spec/nodes")) {
-            if (node.path("method").asText().equals("sustained")) {
+            if (VclGraphMethod.SUSTAINED.matches(node.path("method"))) {
                 nodeId = node.path("id").asText();
                 ((ObjectNode) node.path("config"))
                     .put("minimumDurationUs", "2000000")

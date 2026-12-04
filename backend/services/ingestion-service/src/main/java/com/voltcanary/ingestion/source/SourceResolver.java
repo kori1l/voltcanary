@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.source;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import java.util.UUID;
@@ -47,7 +48,7 @@ public class SourceResolver {
         if (!tokenValidator.matches(message.sourceToken(), source.tokenHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid source token");
         }
-        if (!"ACTIVE".equalsIgnoreCase(source.status())) {
+        if (source.status() != SourceStatus.ACTIVE) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Data source is not active");
         }
         if (message.sourceId() != null && !message.sourceId().equals(source.externalId())) {
@@ -87,7 +88,7 @@ public class SourceResolver {
         if (!deviceId.equals(source.deviceId())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown device data source");
         }
-        if (!"ACTIVE".equalsIgnoreCase(source.status())) {
+        if (source.status() != SourceStatus.ACTIVE) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Data source is not active");
         }
         return resolved(source);
@@ -100,7 +101,7 @@ public class SourceResolver {
             .orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown device data source")
             );
-        if (!"ACTIVE".equalsIgnoreCase(source.status())) {
+        if (source.status() != SourceStatus.ACTIVE) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Data source is not active");
         }
         if (!"MQTT".equalsIgnoreCase(source.protocol())) {

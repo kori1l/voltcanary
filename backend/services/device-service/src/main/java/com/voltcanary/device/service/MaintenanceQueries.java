@@ -1,5 +1,6 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.common.events.device.MaintenanceStatus;
 import com.voltcanary.device.domain.MaintenanceOperation;
 import com.voltcanary.device.domain.MaintenanceWindow;
 import jakarta.persistence.EntityManager;
@@ -27,28 +28,12 @@ public class MaintenanceQueries {
 
     public List<MaintenanceWindow> windows(
         Specification<MaintenanceWindow> spec,
-        String status,
+        MaintenanceStatus status,
         int offset,
         int limit
     ) {
         Instant now = Instant.now();
-        Specification<MaintenanceWindow> state = (root, query, cb) -> {
-            if (status == null) return cb.conjunction();
-            if ("CANCELLED".equals(status)) return cb.isNotNull(root.get("cancelledAt"));
-            var active = cb.isNull(root.get("cancelledAt"));
-            return cb.and(
-                active,
-                switch (status) {
-                    case "SCHEDULED" -> cb.greaterThan(root.get("startAt"), now);
-                    case "ACTIVE" -> cb.and(
-                        cb.lessThanOrEqualTo(root.get("startAt"), now),
-                        cb.greaterThan(root.get("endAt"), now)
-                    );
-                    case "FINISHED" -> cb.lessThanOrEqualTo(root.get("endAt"), now);
-                    default -> throw new IllegalArgumentException("Unsupported maintenance status");
-                }
-            );
-        };
+        Specification<MaintenanceWindow> state = MaintenanceStatusCriteria.matching(status, now);
         return page(MaintenanceWindow.class, spec.and(state), offset, limit, false);
     }
 

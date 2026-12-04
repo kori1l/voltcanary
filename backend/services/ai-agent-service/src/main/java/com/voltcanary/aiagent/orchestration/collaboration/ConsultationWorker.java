@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.orchestration.collaboration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.AgentGraphRunner;
@@ -100,7 +101,7 @@ public final class ConsultationWorker {
         ContextReader reader
     ) {
         if (
-            !route.selection().phase().equals("CONSULT") ||
+            route.selection().phase() != ModelCallPhase.CONSULT ||
             !route.correlation().owner().equals(root.owner()) ||
             !route.correlation().conversationId().equals(root.conversationId()) ||
             !route.correlation().messageId().equals(root.messageId()) ||

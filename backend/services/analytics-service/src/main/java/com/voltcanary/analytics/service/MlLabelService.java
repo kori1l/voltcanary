@@ -4,6 +4,7 @@ import com.voltcanary.analytics.domain.MlLabel;
 import com.voltcanary.analytics.domain.MlLabelAudit;
 import com.voltcanary.analytics.domain.MlLabelSource;
 import com.voltcanary.analytics.domain.MlLabelType;
+import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.dto.MlLabelAuditDto;
 import com.voltcanary.analytics.dto.MlLabelDto;
 import com.voltcanary.analytics.dto.MlLabelRequest;
@@ -156,7 +157,11 @@ public class MlLabelService {
     }
 
     @Transactional(readOnly = true)
-    public MlLifecycleImpactResponse impact(UUID accountId, UUID labelId, String action) {
+    public MlLifecycleImpactResponse impact(
+        UUID accountId,
+        UUID labelId,
+        MlLifecycleAction action
+    ) {
         MlLabel label = labelRepository
             .findById(labelId)
             .orElseThrow(() ->
@@ -170,7 +175,7 @@ public class MlLabelService {
             ? "Generated labels must be regenerated or superseded instead of hard-deleted"
             : "Manual label deletion is allowed when submitted with an audit reason";
         return new MlLifecycleImpactResponse(
-            normalizedAction(action),
+            MlLifecycleAction.orDefault(action),
             blocked,
             message,
             List.of(dependency("label", labelId, label.getSource().name(), label.getLineageHash()))
@@ -246,13 +251,6 @@ public class MlLabelService {
         value.put("id", id.toString());
         value.put("details", details);
         return value;
-    }
-
-    private String normalizedAction(String action) {
-        if (action == null || action.isBlank()) {
-            return "delete";
-        }
-        return action.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     private MlLabelDto dto(MlLabel label) {

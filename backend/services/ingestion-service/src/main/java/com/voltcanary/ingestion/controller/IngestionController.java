@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class IngestionController {
 
+    private static final int FIRST_PROXY_SPLIT_LIMIT = 2;
+
     private final IngressOrchestrator ingressOrchestrator;
 
     @PostMapping("/readings")
@@ -100,6 +102,6 @@ public class IngestionController {
         if (forwardedFor == null || forwardedFor.isBlank()) {
             return null;
         }
-        return forwardedFor.split(",", 2)[0].trim();
+        return forwardedFor.split(",", FIRST_PROXY_SPLIT_LIMIT)[0].trim();
     }
 }

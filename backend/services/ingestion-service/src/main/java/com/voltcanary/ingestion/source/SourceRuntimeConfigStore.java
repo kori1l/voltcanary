@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.source;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
 import com.voltcanary.ingestion.adapter.api.AdapterType;
 import com.voltcanary.ingestion.adapter.api.ProtocolType;
@@ -46,7 +47,7 @@ public class SourceRuntimeConfigStore {
             parseEnum(AdapterType.class, event.adapterType(), "adapterType"),
             parseEnum(ProtocolType.class, event.protocol(), "protocol"),
             parseEnum(TransportType.class, event.transport(), "transport"),
-            event.status(),
+            SourceStatus.parse(event.status()),
             event.mappingSchemaVersion(),
             event.adapterConfigSchemaVersion(),
             event.mapping(),
@@ -61,7 +62,7 @@ public class SourceRuntimeConfigStore {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(field + " must not be blank");
         }
-        return Enum.valueOf(enumType, value.trim().toUpperCase());
+        return Enum.valueOf(enumType, value.trim().toUpperCase(java.util.Locale.ROOT));
     }
 
     private record Entry(SourceRuntimeConfig config) {}

@@ -10,7 +10,7 @@ public record GrantRevocation(
     UUID actorId,
     long expectedEpoch,
     String idempotencyKey,
-    String status,
+    GrantRevocationStatus status,
     Long resultEpoch
 ) {
     @Override

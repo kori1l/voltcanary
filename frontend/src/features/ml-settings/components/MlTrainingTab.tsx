@@ -1,3 +1,7 @@
+import { isOneOf } from "../../../shared/valueMembership";
+import { MlDatasetStatus } from "../../../analytics/mlModuleApi";
+import { MlTrainingRunStatus } from "../../../analytics/mlModuleApi";
+import { MlModelFamily } from "../../../analytics/mlModuleApi";
 import { Trans, useTranslation } from "react-i18next";
 import { PageNavigation } from "../../../components/PageNavigation";
 import { trainingPageSize } from "../../../analytics/mlModuleApi";
@@ -16,7 +20,6 @@ import {
   trainingBlockReason,
   useTrainingDraft,
 } from "../../../features/ml-settings/hooks/useTrainingDraft";
-
 import {
   ArchiveDeleteAction,
   TrainingTemplate,
@@ -29,6 +32,7 @@ import type { PipelineContext } from "../model/pipelineContext";
 import { markWorkflowDraftSaved, useWorkflowDraft } from "../../../components/workflowDraftContext";
 import { useEntityCommands } from "../../../components/useEntityCommands";
 import { CommandFeedback } from "../../../components/CommandFeedback";
+
 export function TrainingTab(props: {
   pipelineContext?: PipelineContext;
   onPipelineChange?: (value: Partial<PipelineContext>) => void;
@@ -62,7 +66,9 @@ export function TrainingTab(props: {
   const commands = useEntityCommands();
   const [savedRuns, setSavedRuns] = useState<Record<string, MlTrainingRun>>({});
   const [queueing, setQueueing] = useState(false);
-  const readyDatasets = props.datasets.filter((dataset) => dataset.status === "READY");
+  const readyDatasets = props.datasets.filter(
+    (dataset) => dataset.status === MlDatasetStatus.READY,
+  );
   const [draft, setDraft, clearDraft, recovered] = useTrainingDraft(
     props.accountId,
     props.pipelineContext?.datasetVersionId || "new",
@@ -86,7 +92,7 @@ export function TrainingTab(props: {
     (snapshot) => snapshot.datasetVersionId === datasetVersionId,
   );
   const compatibleSnapshots = availableSnapshots.filter(
-    (snapshot) => (snapshot.modelFamily ?? "ANOMALY_DETECTION") === modelFamily,
+    (snapshot) => (snapshot.modelFamily ?? MlModelFamily.ANOMALY_DETECTION) === modelFamily,
   );
   const selectedSnapshot = availableSnapshots.find((snapshot) => snapshot.id === featureSnapshotId);
   const trainingDisabledReason = trainingBlockReason(
@@ -141,7 +147,7 @@ export function TrainingTab(props: {
         ...current,
         featureSnapshotId: compatibleSnapshots[0].id,
         failureHorizonDays:
-          modelFamily === "FAILURE_PREDICTION"
+          modelFamily === MlModelFamily.FAILURE_PREDICTION
             ? (compatibleSnapshots[0].horizonDays ?? current.failureHorizonDays)
             : current.failureHorizonDays,
       }));
@@ -150,13 +156,13 @@ export function TrainingTab(props: {
 
   function chooseTemplate(nextModelFamily: "ANOMALY_DETECTION" | "FAILURE_PREDICTION") {
     const nextSnapshot = availableSnapshots.find(
-      (snapshot) => (snapshot.modelFamily ?? "ANOMALY_DETECTION") === nextModelFamily,
+      (snapshot) => (snapshot.modelFamily ?? MlModelFamily.ANOMALY_DETECTION) === nextModelFamily,
     );
     props.onPipelineChange?.({
       family: nextModelFamily,
       snapshotId: nextSnapshot?.id ?? "",
       horizonDays:
-        nextModelFamily === "FAILURE_PREDICTION"
+        nextModelFamily === MlModelFamily.FAILURE_PREDICTION
           ? (nextSnapshot?.horizonDays ?? failureHorizonDays)
           : null,
       runId: "",
@@ -169,7 +175,7 @@ export function TrainingTab(props: {
       featureSnapshotId: nextSnapshot?.id ?? "",
       algorithm: trainingTemplates[nextModelFamily].defaultAlgorithm,
       failureHorizonDays:
-        nextModelFamily === "FAILURE_PREDICTION"
+        nextModelFamily === MlModelFamily.FAILURE_PREDICTION
           ? (nextSnapshot?.horizonDays ?? current.failureHorizonDays)
           : current.failureHorizonDays,
     }));
@@ -191,12 +197,15 @@ export function TrainingTab(props: {
       );
       return;
     }
-    if (modelFamily === "FAILURE_PREDICTION" && (!failureHorizonDays || failureHorizonDays < 1)) {
+    if (
+      modelFamily === MlModelFamily.FAILURE_PREDICTION &&
+      (!failureHorizonDays || failureHorizonDays < 1)
+    ) {
       props.setError(t("features.failurePredictionRequiresAPositiveHorizon"));
       return;
     }
     if (
-      modelFamily === "FAILURE_PREDICTION" &&
+      modelFamily === MlModelFamily.FAILURE_PREDICTION &&
       selectedSnapshot?.horizonDays &&
       selectedSnapshot.horizonDays !== failureHorizonDays
     ) {
@@ -227,11 +236,12 @@ export function TrainingTab(props: {
             featureSnapshotId: featureSnapshotId || null,
             modelFamily,
             algorithm,
-            failureHorizonDays: modelFamily === "FAILURE_PREDICTION" ? failureHorizonDays : null,
+            failureHorizonDays:
+              modelFamily === MlModelFamily.FAILURE_PREDICTION ? failureHorizonDays : null,
             minimumPositiveLabels:
-              modelFamily === "FAILURE_PREDICTION" ? minimumPositiveLabels : null,
+              modelFamily === MlModelFamily.FAILURE_PREDICTION ? minimumPositiveLabels : null,
             minimumLabelCoverage:
-              modelFamily === "FAILURE_PREDICTION" ? minimumLabelCoverage : null,
+              modelFamily === MlModelFamily.FAILURE_PREDICTION ? minimumLabelCoverage : null,
             hyperparametersJson: "{}",
           }),
         onCommitted: (createdRun) => {
@@ -355,7 +365,7 @@ export function TrainingTab(props: {
                 const snapshotId = e.target.value;
                 const snapshot = availableSnapshots.find((item) => item.id === snapshotId);
                 const horizonDays =
-                  modelFamily === "FAILURE_PREDICTION"
+                  modelFamily === MlModelFamily.FAILURE_PREDICTION
                     ? (snapshot?.horizonDays ?? failureHorizonDays)
                     : null;
                 setDraft((current) => ({
@@ -419,7 +429,7 @@ export function TrainingTab(props: {
             <span>{compatibleSnapshots.map(snapshotLabel).join(" | ")}</span>
           </div>
         )}
-        {modelFamily === "FAILURE_PREDICTION" && (
+        {modelFamily === MlModelFamily.FAILURE_PREDICTION && (
           <section className="ml-inline-panel">
             <h3>{t("features.failurePredictionGates")}</h3>
             <div className="ml-form-grid">
@@ -544,7 +554,10 @@ export function TrainingTab(props: {
                   {run.logSummary ?? run.failureReason ?? t("features.waitingForWorker")}
                 </span>
                 <div className="action-row action-row-start">
-                  {["QUEUED", "RUNNING"].includes(run.status) && (
+                  {isOneOf(run.status, [
+                    MlTrainingRunStatus.QUEUED,
+                    MlTrainingRunStatus.RUNNING,
+                  ]) && (
                     <button
                       aria-label={t("features.cancelTrainingRunValue", { value0: run.id })}
                       className="ghost-button"
@@ -565,7 +578,10 @@ export function TrainingTab(props: {
                       {t("components.cancel")}
                     </button>
                   )}
-                  {["FAILED", "CANCELED"].includes(run.status) && (
+                  {isOneOf(run.status, [
+                    MlTrainingRunStatus.FAILED,
+                    MlTrainingRunStatus.CANCELED,
+                  ]) && (
                     <button
                       aria-label={t("features.retryTrainingRunValue", { value0: run.id })}
                       className="ghost-button"
@@ -586,7 +602,11 @@ export function TrainingTab(props: {
                       {t("components.retry")}
                     </button>
                   )}
-                  {["SUCCEEDED", "FAILED", "CANCELED"].includes(run.status) && (
+                  {isOneOf(run.status, [
+                    MlTrainingRunStatus.SUCCEEDED,
+                    MlTrainingRunStatus.FAILED,
+                    MlTrainingRunStatus.CANCELED,
+                  ]) && (
                     <button
                       aria-label={t("features.archiveTrainingRunValue", { value0: run.id })}
                       className="ghost-button"
@@ -597,7 +617,10 @@ export function TrainingTab(props: {
                       {t("features.archive")}
                     </button>
                   )}
-                  {["FAILED", "CANCELED"].includes(run.status) && (
+                  {isOneOf(run.status, [
+                    MlTrainingRunStatus.FAILED,
+                    MlTrainingRunStatus.CANCELED,
+                  ]) && (
                     <button
                       aria-label={t("features.deleteTrainingRunValue", { value0: run.id })}
                       className="ghost-button"

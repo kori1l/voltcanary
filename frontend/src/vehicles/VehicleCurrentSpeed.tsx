@@ -1,3 +1,4 @@
+import { PositionFreshness } from "./positionFreshnessContract";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import type { LatestPosition } from "./positionApi";
@@ -11,7 +12,7 @@ export function VehicleCurrentSpeed({
 }) {
   const { t } = useTranslation();
   const speed = latest?.position?.speedKmh;
-  if (unavailable || latest?.freshness !== "FRESH" || speed == null)
+  if (unavailable || latest?.freshness !== PositionFreshness.FRESH || speed == null)
     return <span>{t("vehicles.currentSpeedUnavailable")}</span>;
   return (
     <span>

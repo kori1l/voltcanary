@@ -1,5 +1,8 @@
 package com.voltcanary.device.domain;
 
+import com.voltcanary.common.events.device.MaintenanceOutcomeSeverity;
+import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
+import com.voltcanary.common.events.device.MaintenanceOutcomeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

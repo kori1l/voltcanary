@@ -12,8 +12,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.service.ActionExecutionBoundary;
+import com.voltcanary.vcl.VclJournalState;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -132,6 +134,13 @@ class NativeOwnerHttpTest {
                 code = 500;
                 response = JSON.createObjectNode().put("error", "Unexpected native call");
             }
+            if (response instanceof ObjectNode object && object.has("status")) {
+                switch (mode) {
+                    case "STATUS_NUMBER" -> object.put("status", 0);
+                    case "STATUS_BOOLEAN" -> object.put("status", true);
+                    case "STATUS_UNKNOWN" -> object.put("status", "UNSUPPORTED");
+                }
+            }
             byte[] bytes = JSON.writeValueAsBytes(response);
             if (mode.equals("DUPLICATE_JSON") && path.startsWith("/data/reviews/")) bytes =
                 "{\"reviewId\":\"a\",\"reviewId\":\"b\"}".getBytes(StandardCharsets.UTF_8);
@@ -163,6 +172,22 @@ class NativeOwnerHttpTest {
     @AfterEach
     void stop() {
         server.stop(0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "STATUS_NUMBER", "STATUS_BOOLEAN", "STATUS_UNKNOWN" })
+    void rejectsInvalidOwnerStatesAtTheHttpBoundary(String invalidState) {
+        mode = invalidState;
+        UUID review = UUID.fromString(
+            NativeAuthoringFixtures.view("PREPARED").path("reviewId").asText()
+        );
+        assertEquals(
+            "NATIVE_REVIEW_INVALID",
+            assertThrows(NativeOwnerClient.Uncertain.class, () ->
+                owner.inspect(AUTH, review)
+            ).getMessage()
+        );
+        assertTrue(requests.stream().noneMatch(request -> request.path().endsWith("/apply")));
     }
 
     @Test
@@ -212,7 +237,10 @@ class NativeOwnerHttpTest {
             snapshot,
             digest
         );
-        var readiness = com.voltcanary.vcl.VclObservationReadiness.absent(pin, "AWAITING_INPUT");
+        var readiness = com.voltcanary.vcl.VclObservationReadiness.absent(
+            pin,
+            VclJournalState.AWAITING_INPUT
+        );
         sourceCapture = JSON.valueToTree(
             new com.voltcanary.vcl.VclSourceCaptureDescription(source, readiness)
         );
@@ -222,7 +250,7 @@ class NativeOwnerHttpTest {
         );
 
         assertEquals(
-            "AWAITING_INPUT",
+            VclJournalState.AWAITING_INPUT,
             owner.sourceCapture(AUTH, scope, binding, 2).capture().state()
         );
         assertThrows(IllegalArgumentException.class, () ->
@@ -360,7 +388,7 @@ class NativeOwnerHttpTest {
         var result = boundary.run(action, new LinkedHashMap<>(), () ->
             executor.execute(action, AUTH)
         );
-        assertEquals("SUCCESS", result.status());
+        assertEquals(ActionExecutionStatus.SUCCESS, result.status());
         assertEquals(
             NativeAuthoringFixtures.id("resourceId").toString(),
             result.result().get("datasetId")
@@ -398,7 +426,7 @@ class NativeOwnerHttpTest {
                 )
         );
         assertEquals(
-            "SUCCESS",
+            ActionExecutionStatus.SUCCESS,
             boundary
                 .run(action, new LinkedHashMap<>(), () -> executor.execute(action, AUTH))
                 .status()
@@ -417,7 +445,7 @@ class NativeOwnerHttpTest {
         mode = "LOST_APPLY_ACK";
         var action = NativeAuthoringFixtures.action();
         assertEquals(
-            "UNKNOWN",
+            ActionExecutionStatus.UNKNOWN,
             boundary
                 .run(action, new LinkedHashMap<>(), () -> executor.execute(action, AUTH))
                 .status()
@@ -426,7 +454,7 @@ class NativeOwnerHttpTest {
         int calls = requests.size();
         mode = "NORMAL";
         assertEquals(
-            "SUCCESS",
+            ActionExecutionStatus.SUCCESS,
             boundary
                 .run(action, new LinkedHashMap<>(), () -> executor.reconcile(action, AUTH))
                 .status()
@@ -451,14 +479,14 @@ class NativeOwnerHttpTest {
         mode = "PENDING";
         var action = NativeAuthoringFixtures.action();
         assertEquals(
-            "UNKNOWN",
+            ActionExecutionStatus.UNKNOWN,
             boundary
                 .run(action, new LinkedHashMap<>(), () -> executor.execute(action, AUTH))
                 .status()
         );
         mode = "NORMAL";
         assertEquals(
-            "SUCCESS",
+            ActionExecutionStatus.SUCCESS,
             boundary
                 .run(action, new LinkedHashMap<>(), () -> executor.reconcile(action, AUTH))
                 .status()
@@ -481,14 +509,14 @@ class NativeOwnerHttpTest {
         mode = failure;
         var action = NativeAuthoringFixtures.action();
         assertEquals(
-            "FAILED",
+            ActionExecutionStatus.FAILED,
             boundary
                 .run(action, new LinkedHashMap<>(), () -> executor.execute(action, AUTH))
                 .status()
         );
         assertTrue(requests.stream().allMatch(request -> request.method().equals("GET")));
         assertEquals(
-            "UNKNOWN",
+            ActionExecutionStatus.UNKNOWN,
             boundary
                 .run(action, new LinkedHashMap<>(), () -> executor.reconcile(action, AUTH))
                 .status()
@@ -503,7 +531,7 @@ class NativeOwnerHttpTest {
         var result = boundary.run(action, new LinkedHashMap<>(), () ->
             executor.reconcile(action, AUTH)
         );
-        assertEquals("UNKNOWN", result.status());
+        assertEquals(ActionExecutionStatus.UNKNOWN, result.status());
         assertTrue(requests.stream().allMatch(request -> request.method().equals("GET")));
         assertFalse(result.toString().contains("upstream-secret"));
     }
@@ -515,7 +543,7 @@ class NativeOwnerHttpTest {
         status = "SUCCEEDED";
         var action = NativeAuthoringFixtures.action();
         assertEquals(
-            "UNKNOWN",
+            ActionExecutionStatus.UNKNOWN,
             boundary
                 .run(action, new LinkedHashMap<>(), () -> executor.execute(action, AUTH))
                 .status()
@@ -528,14 +556,14 @@ class NativeOwnerHttpTest {
         var action = NativeAuthoringFixtures.action();
         status = "UNKNOWN";
         assertEquals(
-            "UNKNOWN",
+            ActionExecutionStatus.UNKNOWN,
             boundary
                 .run(action, new LinkedHashMap<>(), () -> executor.inspectOutcome(action, AUTH))
                 .status()
         );
         status = "SUCCEEDED";
         assertEquals(
-            "SUCCESS",
+            ActionExecutionStatus.SUCCESS,
             boundary
                 .run(action, new LinkedHashMap<>(), () -> executor.inspectOutcome(action, AUTH))
                 .status()
@@ -555,13 +583,13 @@ class NativeOwnerHttpTest {
             Map.of("document", action.parameters().get("document"))
         );
         assertEquals(
-            "FAILED",
+            ActionExecutionStatus.FAILED,
             boundary
                 .run(invalid, new LinkedHashMap<>(), () -> executor.execute(invalid, AUTH))
                 .status()
         );
         assertEquals(
-            "UNKNOWN",
+            ActionExecutionStatus.UNKNOWN,
             boundary
                 .run(invalid, new LinkedHashMap<>(), () -> executor.reconcile(invalid, AUTH))
                 .status()
@@ -590,7 +618,7 @@ class NativeOwnerHttpTest {
             parameters
         );
         assertEquals(
-            "FAILED",
+            ActionExecutionStatus.FAILED,
             boundary
                 .run(invalid, new LinkedHashMap<>(), () -> executor.execute(invalid, AUTH))
                 .status()

@@ -1,107 +1,133 @@
 package com.voltcanary.common.events.telemetry;
 
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.BOOLEAN_UNIT;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.DIMENSIONLESS_UNIT;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.EXACT_DECIMAL;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.FIELD_KEY;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_DECIMAL_PRECISION;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_DECIMAL_TEXT_LENGTH;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_FIELDS;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_INSTANT_TEXT_LENGTH;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_INSTANT_YEAR;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_LABEL_LENGTH;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_LATITUDE_DEGREES;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_LONGITUDE_DEGREES;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_NUMBER_MAGNITUDE;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_TEXT_LENGTH;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MAX_UNIT_LENGTH;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.MIN_INSTANT_YEAR;
+import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND;
+
+import com.voltcanary.common.events.CanonicalUuid;
 import java.util.Map;
 
 /** Bounded typed values selected by an authenticated source policy. */
 public final class ConfiguredFields {
 
     public static final String KEY = "configuredFields";
+    public static final String VALUE = "value";
+    public static final String TYPE = "type";
+    public static final String LABEL = "label";
+    public static final String UNIT = "unit";
+    public static final String DISPLAY = "display";
+    private static final java.util.Set<String> DESCRIPTOR_KEYS = java.util.Set.of(
+        VALUE,
+        TYPE,
+        LABEL,
+        UNIT,
+        DISPLAY
+    );
 
     private ConfiguredFields() {}
 
     public static boolean valid(Map<String, Object> metrics) {
         if (metrics == null || !metrics.containsKey(KEY)) return true;
-        if (!(metrics.get(KEY) instanceof Map<?, ?> fields) || fields.size() > 32) return false;
+        if (
+            !(metrics.get(KEY) instanceof Map<?, ?> fields) || fields.size() > MAX_FIELDS
+        ) return false;
         for (var entry : fields.entrySet()) {
             if (
-                !(entry.getKey() instanceof String key) ||
-                !key.matches("[A-Za-z][A-Za-z0-9_.]{0,63}")
+                !(entry.getKey() instanceof String key) || !FIELD_KEY.matcher(key).matches()
             ) return false;
             if (
                 !(entry.getValue() instanceof Map<?, ?> field) ||
-                field.size() != 5 ||
-                !field
-                    .keySet()
-                    .equals(java.util.Set.of("value", "type", "label", "unit", "display"))
+                !field.keySet().equals(DESCRIPTOR_KEYS)
             ) return false;
             if (
-                !text(field.get("label"), 80) ||
-                !text(field.get("unit"), 24) ||
-                !(field.get("display") instanceof Boolean)
+                !text(field.get(LABEL), MAX_LABEL_LENGTH) ||
+                !text(field.get(UNIT), MAX_UNIT_LENGTH) ||
+                !(field.get(DISPLAY) instanceof Boolean)
             ) return false;
-            Object value = field.get("value");
-            if ("number".equals(field.get("type"))) {
-                if ("boolean".equals(field.get("unit"))) return false;
+            if (!(field.get(TYPE) instanceof String wireType)) return false;
+            try {
                 if (
-                    !(value instanceof Number number) ||
-                    !Double.isFinite(number.doubleValue()) ||
-                    Math.abs(number.doubleValue()) > 1e12
+                    !validValue(
+                        TelemetryFieldType.fromWire(wireType),
+                        field.get(VALUE),
+                        field.get(UNIT)
+                    )
                 ) return false;
-            } else if ("decimal".equals(field.get("type"))) {
-                try {
-                    if (
-                        !canonicalDecimal(value).equals(value) ||
-                        "boolean".equals(field.get("unit"))
-                    ) return false;
-                } catch (IllegalArgumentException invalid) {
-                    return false;
-                }
-            } else if ("point".equals(field.get("type"))) {
-                try {
-                    canonicalPoint(value);
-                } catch (IllegalArgumentException invalid) {
-                    return false;
-                }
-                if (!"1".equals(field.get("unit"))) return false;
-            } else if ("spatial_ref".equals(field.get("type"))) {
-                try {
-                    canonicalSpatialRef(value);
-                } catch (IllegalArgumentException invalid) {
-                    return false;
-                }
-                if (!"1".equals(field.get("unit"))) return false;
-            } else if ("instant".equals(field.get("type"))) {
-                try {
-                    canonicalInstant(value);
-                } catch (IllegalArgumentException invalid) {
-                    return false;
-                }
-                if (!"1".equals(field.get("unit"))) return false;
-            } else if ("string".equals(field.get("type"))) {
-                if (!text(value, 512)) return false;
-            } else if (
-                !"boolean".equals(field.get("type")) || !(value instanceof Boolean)
-            ) return false;
+            } catch (IllegalArgumentException invalid) {
+                return false;
+            }
         }
         return true;
+    }
+
+    private static boolean validValue(TelemetryFieldType type, Object value, Object unit) {
+        return switch (type) {
+            case NUMBER -> !BOOLEAN_UNIT.equals(unit) &&
+                value instanceof Number number &&
+                Double.isFinite(number.doubleValue()) &&
+                Math.abs(number.doubleValue()) <= MAX_NUMBER_MAGNITUDE;
+            case DECIMAL -> !BOOLEAN_UNIT.equals(unit) && canonicalDecimal(value).equals(value);
+            case POINT -> {
+                canonicalPoint(value);
+                yield DIMENSIONLESS_UNIT.equals(unit);
+            }
+            case SPATIAL_REF -> {
+                canonicalSpatialRef(value);
+                yield DIMENSIONLESS_UNIT.equals(unit);
+            }
+            case INSTANT -> {
+                canonicalInstant(value);
+                yield DIMENSIONLESS_UNIT.equals(unit);
+            }
+            case STRING -> text(value, MAX_TEXT_LENGTH);
+            case BOOLEAN -> value instanceof Boolean;
+        };
     }
 
     /** Decimal text is an explicit lossless source contract, independent of legacy JSON numbers. */
     public static String canonicalDecimal(Object value) {
         if (
             !(value instanceof String text) ||
-            text.length() > 52 ||
-            !text.matches("-?(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,12})?")
+            text.length() > MAX_DECIMAL_TEXT_LENGTH ||
+            !EXACT_DECIMAL.matcher(text).matches()
         ) {
             throw new IllegalArgumentException("Invalid exact decimal");
         }
         var number = new java.math.BigDecimal(text);
-        if (number.precision() > 38) throw new IllegalArgumentException("Invalid exact decimal");
+        if (number.precision() > MAX_DECIMAL_PRECISION) throw new IllegalArgumentException(
+            "Invalid exact decimal"
+        );
         return number.signum() == 0 ? "0" : number.stripTrailingZeros().toPlainString();
     }
 
     public static Map<String, Double> canonicalPoint(Object value) {
         if (
             !(value instanceof Map<?, ?> point) ||
-            !point.keySet().equals(java.util.Set.of("longitude", "latitude"))
+            !point
+                .keySet()
+                .equals(java.util.Set.of(GpsMetrics.LONGITUDE_KEY, GpsMetrics.LATITUDE_KEY))
         ) {
             throw new IllegalArgumentException("Invalid WGS84 point");
         }
         return Map.of(
-            "longitude",
-            coordinate(point.get("longitude"), 180),
-            "latitude",
-            coordinate(point.get("latitude"), 90)
+            GpsMetrics.LONGITUDE_KEY,
+            coordinate(point.get(GpsMetrics.LONGITUDE_KEY), MAX_LONGITUDE_DEGREES),
+            GpsMetrics.LATITUDE_KEY,
+            coordinate(point.get(GpsMetrics.LATITUDE_KEY), MAX_LATITUDE_DEGREES)
         );
     }
 
@@ -123,7 +149,7 @@ public final class ConfiguredFields {
 
     public static String canonicalSpatialRef(Object value) {
         if (
-            !(value instanceof String text) || text.length() != 36
+            !(value instanceof String text) || text.length() != CanonicalUuid.TEXT_LENGTH
         ) throw new IllegalArgumentException("Invalid spatial ref");
         var uuid = java.util.UUID.fromString(text);
         if (!uuid.toString().equals(text)) throw new IllegalArgumentException(
@@ -133,16 +159,20 @@ public final class ConfiguredFields {
     }
 
     public static String canonicalInstant(Object value) {
-        if (!(value instanceof String text) || text.length() > 27 || !text.endsWith("Z")) {
+        if (
+            !(value instanceof String text) ||
+            text.length() > MAX_INSTANT_TEXT_LENGTH ||
+            !text.endsWith("Z")
+        ) {
             throw new IllegalArgumentException("Invalid UTC instant");
         }
         try {
             var instant = java.time.Instant.parse(text);
             int year = instant.atOffset(java.time.ZoneOffset.UTC).getYear();
             if (
-                year < 1 ||
-                year > 9999 ||
-                instant.getNano() % 1000 != 0 ||
+                year < MIN_INSTANT_YEAR ||
+                year > MAX_INSTANT_YEAR ||
+                instant.getNano() % NANOSECONDS_PER_MICROSECOND != 0 ||
                 !instant.toString().equals(text)
             ) {
                 throw new IllegalArgumentException("Invalid UTC instant");

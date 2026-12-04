@@ -1,3 +1,5 @@
+import { MlDatasetStatus } from "../../../analytics/mlModuleApi";
+import { MlHorizonLabelGenerationStatus } from "../../../analytics/mlModuleApi";
 import i18n from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { EntitySelector } from "../../../components/EntitySelector";
@@ -20,8 +22,8 @@ import { useEntityCommands } from "../../../components/useEntityCommands";
 import { CommandFeedback } from "../../../components/CommandFeedback";
 import { markWorkflowDraftSaved } from "../../../components/workflowDraftContext";
 import { sessionUserId } from "../../../components/scopedDrafts";
-
 import { summarizeLabels, labelOptions, toInstant } from "../model/mlConsolePresentation";
+
 export function LabelsTab(props: {
   selectedDatasetVersionId?: string;
   selectedHorizonDays?: number | null;
@@ -47,14 +49,16 @@ export function LabelsTab(props: {
     from: number;
     to: number;
   } | null>(null);
-  const readyDatasets = props.datasets.filter((dataset) => dataset.status === "READY");
+  const readyDatasets = props.datasets.filter(
+    (dataset) => dataset.status === MlDatasetStatus.READY,
+  );
   const [datasetVersionId, setDatasetVersionId] = useState("");
   const [deviceId, setDeviceId] = useState("");
   const [externalDeviceKey, setExternalDeviceKey] = useState("external-device-1");
   const [metricName, setMetricName] = useState("activePowerW");
   const [labelStartAt, setLabelStartAt] = useState("2026-07-01T00:00");
   const [labelEndAt, setLabelEndAt] = useState("2026-07-01T01:00");
-  const [label, setLabel] = useState<MlLabelType>("ANOMALY");
+  const [label, setLabel] = useState<MlLabelType>(MlLabelType.ANOMALY);
   const [reason, setReason] = useState(t("features.operatorReview"));
   const labelConfirmation = useActionConfirmation();
   const [horizonDays, setHorizonDays] = useState(30);
@@ -327,7 +331,7 @@ export function LabelsTab(props: {
             >
               {generationActive
                 ? t("features.generationActive")
-                : generationJob?.status === "FAILED"
+                : generationJob?.status === MlHorizonLabelGenerationStatus.FAILED
                   ? t("features.retryHorizonLabels")
                   : t("features.generateHorizonLabels")}
             </button>
@@ -344,7 +348,9 @@ export function LabelsTab(props: {
           {generationStatusMessage && (
             <div
               className={
-                generationJob?.status === "COMPLETED" ? "success-message" : "warning-message"
+                generationJob?.status === MlHorizonLabelGenerationStatus.COMPLETED
+                  ? "success-message"
+                  : "warning-message"
               }
             >
               {generationStatusMessage}

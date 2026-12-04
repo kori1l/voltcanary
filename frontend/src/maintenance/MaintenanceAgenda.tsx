@@ -1,7 +1,9 @@
+import { formatMaintenanceStatus } from "./calendarPresentation";
+import { MaintenanceOperationStatus } from "./maintenanceApi";
 import { useTranslation } from "react-i18next";
 import { MaintenanceOperation } from "./maintenanceApi";
+import { formatShortDateTime } from "./calendarPresentation";
 
-import { formatShortDateTime, formatEnum } from "./calendarPresentation";
 export function MaintenanceAgenda({
   operations,
   selectedOperationId,
@@ -43,7 +45,7 @@ export function MaintenanceAgenda({
           key={operation.id}
         >
           <span className={`status-pill status-pill-${operation.status.toLowerCase()}`}>
-            {formatEnum(operation.status)}
+            {formatMaintenanceStatus(operation.status)}
           </span>
           <strong>{operation.title}</strong>
           <span>{operation.devices.map((device) => device.deviceName).join(", ")}</span>
@@ -64,7 +66,7 @@ export function MaintenanceAgenda({
             >
               {t("devices.open")}
             </button>
-            {operation.status === "ACTIVE" ? (
+            {operation.status === MaintenanceOperationStatus.ACTIVE ? (
               <button
                 className="ghost-button"
                 type="button"
@@ -75,7 +77,8 @@ export function MaintenanceAgenda({
                 {t("devices.finishNow")}
               </button>
             ) : null}
-            {operation.status === "ACTIVE" || operation.status === "SCHEDULED" ? (
+            {operation.status === MaintenanceOperationStatus.ACTIVE ||
+            operation.status === MaintenanceOperationStatus.SCHEDULED ? (
               <button
                 className="ghost-button"
                 type="button"

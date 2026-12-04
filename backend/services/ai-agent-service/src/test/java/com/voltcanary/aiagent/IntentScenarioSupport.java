@@ -16,10 +16,16 @@ import com.voltcanary.aiagent.adapter.JdbcIntentPlanStore;
 import com.voltcanary.aiagent.config.AiTaskProperties;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
@@ -32,6 +38,7 @@ import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PlanStore;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -64,7 +71,7 @@ final class IntentScenarioSupport {
     final UUID owner = UUID.randomUUID();
     final UUID conversation = UUID.randomUUID();
     final OrchestrationPorts.Session session = new OrchestrationPorts.Session(
-        new AuthenticatedUser(owner, "qa@voltcanary.test", "USER"),
+        new AuthenticatedUser(owner, "qa@voltcanary.test", UserRole.USER),
         new AuthorizedPlanningContext.Scope(owner, owner),
         "fixture-session"
     );
@@ -143,7 +150,7 @@ final class IntentScenarioSupport {
             UUID id = call.getArgument(1);
             var saved = reviews.find(id, session.owner());
             var action = saved.plan().actions().getFirst();
-            boolean reconciliation = saved.status().equals("UNKNOWN");
+            boolean reconciliation = saved.status() == ReviewedPlanStatus.UNKNOWN;
             if (reconciliation) reviews.claimReconciliation(saved, session.owner());
             else {
                 if (
@@ -184,13 +191,17 @@ final class IntentScenarioSupport {
             var receipt = new ActionExecutionResponse(
                 action.id(),
                 action.tool().name(),
-                outcome,
+                ActionExecutionStatus.valueOf(outcome),
                 result,
                 null
             );
             reviews.actionStarted(saved, session.owner(), action);
             reviews.actionFinished(saved, session.owner(), receipt);
-            var response = new ExecutePlanResponse(id, outcome, List.of(receipt));
+            var response = new ExecutePlanResponse(
+                id,
+                ReviewedPlanStatus.valueOf(outcome),
+                List.of(receipt)
+            );
             reviews.finish(saved, session.owner(), response);
             return response;
         })
@@ -311,11 +322,11 @@ final class IntentScenarioSupport {
             true
         );
         String key = skill.outputs().getFirst().key();
-        String kind = key.equals("deviceId")
-            ? "device"
+        PlanningResourceKind kind = key.equals("deviceId")
+            ? PlanningResourceKind.DEVICE
             : key.equals("sourceId")
-              ? "source"
-              : "dashboard";
+              ? PlanningResourceKind.SOURCE
+              : PlanningResourceKind.DASHBOARD;
         return new OrchestrationPorts.Prepared(
             review,
             List.of(
@@ -340,7 +351,7 @@ final class IntentScenarioSupport {
             text,
             null,
             List.of(),
-            new AssistantProtocol.RoutingPreference("AUTO", "policy", null),
+            new AssistantProtocol.RoutingPreference(ModelRoutingMode.AUTO, "policy", null),
             question
         );
     }
@@ -398,7 +409,7 @@ final class IntentScenarioSupport {
         return new AssistantProtocol.PlannerResponse(
             "assistant-v2",
             "planner.response",
-            "PLAN",
+            PlannerDecision.PLAN,
             LanguageFixtures.text("ai-agent-service-ru-fixtures", "IntentScenarioSupport.sample1"),
             null,
             List.of(),
@@ -413,7 +424,7 @@ final class IntentScenarioSupport {
         return new AssistantProtocol.PlannerResponse(
             "assistant-v2",
             "planner.response",
-            "CONTINUE",
+            PlannerDecision.CONTINUE,
             LanguageFixtures.text("ai-agent-service-ru-fixtures", "IntentScenarioSupport.sample2"),
             step,
             List.of(),

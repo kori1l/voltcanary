@@ -1,7 +1,7 @@
 package com.voltcanary.identity.service;
 
+import com.voltcanary.common.events.identity.UserStatus;
 import com.voltcanary.identity.domain.User;
-import com.voltcanary.identity.domain.UserStatus;
 import com.voltcanary.identity.dto.AuthTokenResponse;
 import com.voltcanary.identity.dto.LoginRequest;
 import com.voltcanary.identity.exception.AuthenticationFailedException;

@@ -8,7 +8,7 @@ import java.util.UUID;
 public record NativeImport(
     UUID id,
     UUID datasetId,
-    String status,
+    NativeImportStatus status,
     Instant expiresAt,
     String reviewDigest,
     Integer totalRows,
@@ -21,6 +21,17 @@ public record NativeImport(
     JsonNode errors,
     JsonNode result,
     JsonNode typedDiff,
-    JsonNode progress,
+    NativeImportProgress progress,
     String outcomeCode
-) {}
+) {
+    public NativeImport {
+        java.util.Objects.requireNonNull(status);
+        if (
+            progress != null &&
+            (status != progress.status().toStatus() ||
+                !java.util.Objects.equals(outcomeCode, progress.outcomeCode()))
+        ) {
+            throw new IllegalArgumentException("Import response does not match durable progress");
+        }
+    }
+}

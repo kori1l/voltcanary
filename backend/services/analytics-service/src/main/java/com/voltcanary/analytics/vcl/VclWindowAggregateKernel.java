@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclGraphOutputKind;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclType;
@@ -84,7 +86,7 @@ public final class VclWindowAggregateKernel {
             VclCompilation compilation
         ) {
             require(
-                node != null && "window_aggregate".equals(node.method()),
+                node != null && node.method() == VclGraphMethod.WINDOW_AGGREGATE,
                 "WINDOW_OPERATOR_REQUIRED"
             );
             var config = node.config();
@@ -199,7 +201,8 @@ public final class VclWindowAggregateKernel {
                 .filter(node -> node.id().equals(nodeId))
                 .toList();
             require(
-                matches.size() == 1 && matches.getFirst().method().equals("window_aggregate"),
+                matches.size() == 1 &&
+                    matches.getFirst().method() == VclGraphMethod.WINDOW_AGGREGATE,
                 "WINDOW_OPERATOR_REQUIRED"
             );
             var node = matches.getFirst();
@@ -210,7 +213,7 @@ public final class VclWindowAggregateKernel {
                 .filter(source -> source.id().equals(sourceId))
                 .toList();
             require(
-                sources.size() == 1 && sources.getFirst().outputKind().equals("EVENT"),
+                sources.size() == 1 && sources.getFirst().outputKind() == VclGraphOutputKind.EVENT,
                 "AGGREGATE_INPUT_REQUIRED"
             );
             VclType type = node.config().path("reducer").asText().equals("COUNT")

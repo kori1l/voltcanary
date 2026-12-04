@@ -1,6 +1,7 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -21,6 +22,9 @@ public record VclObservationRead(
     )
     String eventUntil
 ) {
+    public static final int MIN_PAGE_ROWS = 1;
+    public static final int MAX_PAGE_ROWS = 128;
+    public static final int MAX_REQUEST_BYTES = 8192;
     private static final VclParser PARSER = new VclParser();
     private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
         new com.fasterxml.jackson.databind.ObjectMapper();
@@ -41,8 +45,8 @@ public record VclObservationRead(
         if (
             inputGeneration.equals(pin.bindingId()) ||
             inputGeneration.equals(pin.snapshotId()) ||
-            limit < 1 ||
-            limit > 128 ||
+            limit < MIN_PAGE_ROWS ||
+            limit > MAX_PAGE_ROWS ||
             VclObservationReadiness.checkpoint(afterCheckpoint) >
                 VclObservationReadiness.checkpoint(throughCheckpoint)
         ) {
@@ -53,8 +57,8 @@ public record VclObservationRead(
             var until = java.time.Instant.parse(Objects.requireNonNull(eventUntil));
             if (
                 !from.isBefore(until) ||
-                from.getNano() % 1000 != 0 ||
-                until.getNano() % 1000 != 0 ||
+                from.getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND != 0 ||
+                until.getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND != 0 ||
                 !from.toString().equals(eventFrom) ||
                 !until.toString().equals(eventUntil) ||
                 java.time.Duration.between(from, until).compareTo(VclCoverageSearch.MAX_INTERVAL) >
@@ -79,7 +83,9 @@ public record VclObservationRead(
 
     public static VclObservationRead parse(byte[] bytes) {
         try {
-            if (bytes == null || bytes.length > 8192) throw new IllegalArgumentException();
+            if (
+                bytes == null || bytes.length > MAX_REQUEST_BYTES
+            ) throw new IllegalArgumentException();
             var value = PARSER.readJson(bytes);
             var fields = new java.util.HashSet<String>();
             value.fieldNames().forEachRemaining(fields::add);

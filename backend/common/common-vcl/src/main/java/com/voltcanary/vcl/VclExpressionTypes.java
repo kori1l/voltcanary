@@ -7,6 +7,9 @@ import java.util.Set;
 
 final class VclExpressionTypes {
 
+    private static final int MAX_EXPRESSION_DEPTH = 16;
+    private static final int MAX_EXPRESSION_NODES = 128;
+    private static final int ROOT_DEPTH = 1;
     private final VclRegistry registry;
     private final VclUnits units;
     private final java.util.function.Function<java.util.UUID, VclType> references;
@@ -24,13 +27,26 @@ final class VclExpressionTypes {
     }
 
     VclType predicate(JsonNode expression, Map<String, VclType> fields, String path) {
-        var result = infer(expression, fields, path, 1);
+        var result = infer(expression, fields, path, ROOT_DEPTH);
         VclException.require(result.kind() == VclType.Kind.BOOLEAN, "PREDICATE_TYPE", path);
         return result;
     }
 
-    VclType infer(JsonNode expression, Map<String, VclType> fields, String path, int depth) {
-        VclException.require(depth <= 16 && ++count <= 128, "EXPRESSION_LIMIT", path);
+    VclType infer(JsonNode expression, Map<String, VclType> fields, String path) {
+        return infer(expression, fields, path, ROOT_DEPTH);
+    }
+
+    private VclType infer(
+        JsonNode expression,
+        Map<String, VclType> fields,
+        String path,
+        int depth
+    ) {
+        VclException.require(
+            depth <= MAX_EXPRESSION_DEPTH && ++count <= MAX_EXPRESSION_NODES,
+            "EXPRESSION_LIMIT",
+            path
+        );
         var result = inferType(expression, fields, path, depth);
         inferred.put(expression, result);
         return result;
@@ -49,13 +65,15 @@ final class VclExpressionTypes {
         String path,
         int depth
     ) {
-        String operation = expression.path("op").asText();
-        if (operation.equals("FIELD")) return field(
+        VclExpressionOperation operation = VclExpressionOperation.fromWire(
+            expression.path("op").textValue()
+        );
+        if (operation == VclExpressionOperation.FIELD) return field(
             fields,
             expression.path("fieldId").asText(),
             path
         );
-        if (operation.equals("CONST")) {
+        if (operation == VclExpressionOperation.CONST) {
             var literal = expression.path("literal");
             VclValues.normalized(literal);
             var result = VclType.from(literal);
@@ -65,7 +83,7 @@ final class VclExpressionTypes {
             if (result.numeric()) units.require(result.unit(), path);
             return result;
         }
-        String method = expression.path("method").asText();
+        VclScalarMethod method = VclScalarMethod.parse(expression.path("method"), path);
         var contract = registry.scalars().get(method);
         VclException.require(contract != null, "METHOD_UNKNOWN", path);
         var args = expression.path("args");
@@ -77,16 +95,16 @@ final class VclExpressionTypes {
         VclType a = types.getFirst();
         VclType b = types.size() > 1 ? types.get(1) : null;
         switch (method) {
-            case "is_known", "is_null" -> {
+            case IS_KNOWN, IS_NULL -> {
                 return VclType.BOOLEAN;
             }
-            case "and", "or", "not" -> {
+            case AND, OR, NOT -> {
                 for (var type : types) require(type, VclType.Kind.BOOLEAN, path);
                 return VclType.BOOLEAN;
             }
-            case "eq", "ne", "lt", "le", "gt", "ge" -> {
+            case EQ, NE, LT, LE, GT, GE -> {
                 a.compatible(b, path);
-                if (!Set.of("eq", "ne").contains(method)) {
+                if (!Set.of(VclScalarMethod.EQ, VclScalarMethod.NE).contains(method)) {
                     VclException.require(
                         Set.of(
                             VclType.Kind.INT64,
@@ -103,17 +121,17 @@ final class VclExpressionTypes {
                 }
                 return VclType.BOOLEAN;
             }
-            case "text_eq", "text_prefix" -> {
+            case TEXT_EQ, TEXT_PREFIX -> {
                 require(a, VclType.Kind.TEXT, path);
                 require(b, VclType.Kind.TEXT, path);
                 return VclType.BOOLEAN;
             }
-            case "distance_m" -> {
+            case DISTANCE_M -> {
                 require(a, VclType.Kind.POINT, path);
                 require(b, VclType.Kind.POINT, path);
                 return new VclType(VclType.Kind.DECIMAL, a.nullable() || b.nullable(), "m", null);
             }
-            case "inside" -> {
+            case INSIDE -> {
                 require(a, VclType.Kind.POINT, path);
                 require(b, VclType.Kind.REF, path);
                 VclException.require(
@@ -125,29 +143,25 @@ final class VclExpressionTypes {
                 VclException.require(types.get(2).unit().equals("m"), "UNIT_MISMATCH", path);
                 return VclType.BOOLEAN;
             }
-            case "convert_unit", "duration_from" -> {
+            case CONVERT_UNIT, DURATION_FROM -> {
                 VclException.require(a.numeric(), "TYPE_MISMATCH", path);
                 VclException.require(
-                    args.get(1).path("op").asText().equals("CONST") &&
+                    VclExpressionOperation.CONST.matches(args.get(1).path("op")) &&
                         b.kind() == VclType.Kind.TEXT,
                     "CONSTANT_UNIT_REQUIRED",
                     path
                 );
                 String target = args.get(1).at("/literal/value").asText();
-                if (method.equals("duration_from")) {
+                if (method == VclScalarMethod.DURATION_FROM) {
                     require(a, VclType.Kind.DECIMAL, path);
-                    VclException.require(
-                        a.unit().equals("1") &&
-                            Set.of("us", "ms", "s", "min", "h").contains(target),
-                        "UNIT_MISMATCH",
-                        path
-                    );
+                    VclException.require(a.unit().equals("1"), "UNIT_MISMATCH", path);
+                    VclDurationUnit.parse(target, path);
                     return new VclType(VclType.Kind.DURATION, a.nullable(), "1", null);
                 }
                 units.compatible(a.unit(), target, path);
                 return new VclType(VclType.Kind.DECIMAL, a.nullable(), target, null);
             }
-            case "add", "subtract", "multiply", "divide" -> {
+            case ADD, SUBTRACT, MULTIPLY, DIVIDE -> {
                 VclException.require(a.numeric() && b.numeric(), "TYPE_MISMATCH", path);
                 VclException.require(
                     !units.require(a.unit(), path).absolute() &&
@@ -155,7 +169,7 @@ final class VclExpressionTypes {
                     "UNIT_ARITHMETIC_UNSUPPORTED",
                     path
                 );
-                if (Set.of("add", "subtract").contains(method)) {
+                if (Set.of(VclScalarMethod.ADD, VclScalarMethod.SUBTRACT).contains(method)) {
                     a.compatible(b, path);
                     return new VclType(a.kind(), a.nullable() || b.nullable(), a.unit(), null);
                 }
@@ -163,8 +177,9 @@ final class VclExpressionTypes {
                 require(b, VclType.Kind.DECIMAL, path);
                 String unit;
                 if (b.unit().equals("1")) unit = a.unit();
-                else if (method.equals("multiply") && a.unit().equals("1")) unit = b.unit();
-                else if (method.equals("divide") && a.unit().equals(b.unit())) unit = "1";
+                else if (method == VclScalarMethod.MULTIPLY && a.unit().equals("1")) unit =
+                    b.unit();
+                else if (method == VclScalarMethod.DIVIDE && a.unit().equals(b.unit())) unit = "1";
                 else throw new VclException("UNIT_RESULT_UNREGISTERED", path);
                 return new VclType(VclType.Kind.DECIMAL, a.nullable() || b.nullable(), unit, null);
             }

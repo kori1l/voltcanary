@@ -63,7 +63,7 @@ public class SourceCaptureSnapshots {
                     );
                     return page;
                 } catch (ConfigurableOwnerReads.Failure failure) {
-                    throw new VclException(failure.code(), "");
+                    throw new VclException(failure.code().name(), "");
                 }
             },
             proof -> {
@@ -76,7 +76,7 @@ public class SourceCaptureSnapshots {
                         reads.sourceCoverage(authorization, binding, proof, pin, deadline)
                     );
                 } catch (ConfigurableOwnerReads.Failure failure) {
-                    throw new VclException(failure.code(), "");
+                    throw new VclException(failure.code().name(), "");
                 } catch (java.io.IOException failure) {
                     throw new VclException("OWNER_SNAPSHOT_INVALID", "");
                 }
@@ -112,7 +112,7 @@ public class SourceCaptureSnapshots {
             );
             return value;
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
     }
 }

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.adapter.api.AdapterType;
 import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
@@ -169,7 +170,7 @@ class HttpPollingTelemetryAdapterTest {
             AdapterType.GENERIC_HTTP_POLLING,
             ProtocolType.HTTP,
             TransportType.HTTP,
-            "ACTIVE",
+            SourceStatus.ACTIVE,
             "v1",
             "v1",
             mapping,

@@ -1,5 +1,5 @@
+import { DashboardMetadataStatus } from "../../../dashboards/dashboardsApi";
 import { CatalogTab, catalogTabLabels } from "../model/dashboardUiStates";
-
 import { useTranslation } from "react-i18next";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
@@ -69,7 +69,9 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
   const visible = (resource.data ?? [])
     .filter(
       (item) =>
-        (tab === CatalogTab.Archived ? item.status === "ARCHIVED" : item.status === "ACTIVE") &&
+        (tab === CatalogTab.Archived
+          ? item.status === DashboardMetadataStatus.ARCHIVED
+          : item.status === DashboardMetadataStatus.ACTIVE) &&
         (tab !== CatalogTab.Favorites || preferences.data?.favorites.includes(item.id)) &&
         (tab !== CatalogTab.Hidden || menu.hidden.includes(item.id)) &&
         `${item.name} ${item.description ?? ""}`.toLowerCase().includes(query.toLowerCase()),
@@ -160,13 +162,13 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
           {visible.map((item) => (
             <li key={item.id}>
               <Link
-                to={`/dashboards/${item.id}${!item.publishedRevision && item.status === "ACTIVE" ? "/edit" : ""}`}
+                to={`/dashboards/${item.id}${!item.publishedRevision && item.status === DashboardMetadataStatus.ACTIVE ? "/edit" : ""}`}
                 title={item.description || undefined}
               >
                 {item.name}
               </Link>
               <small>
-                {item.status === "ARCHIVED"
+                {item.status === DashboardMetadataStatus.ARCHIVED
                   ? t("features.archived")
                   : item.publishedRevision
                     ? `Published / v${item.publishedRevision}`

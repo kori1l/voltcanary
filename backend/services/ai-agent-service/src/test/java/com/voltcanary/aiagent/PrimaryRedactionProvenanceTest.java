@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.voltcanary.aiagent.conversation.ConversationRedaction;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,7 @@ class PrimaryRedactionProvenanceTest {
             new AssistantProtocol.PlannerResponse(
                 "assistant-v2",
                 "planner.response",
-                "ASK",
+                PlannerDecision.ASK,
                 "Select a resource",
                 null,
                 List.of(),

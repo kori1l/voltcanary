@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.source;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import java.util.UUID;
 
 public record InternalDataSourceResponse(
@@ -9,7 +10,7 @@ public record InternalDataSourceResponse(
     String externalId,
     String sourceType,
     String protocol,
-    String status,
+    SourceStatus status,
     String tokenPrefix,
     String tokenHash,
     java.util.Map<String, Object> mapping,
@@ -22,13 +23,24 @@ public record InternalDataSourceResponse(
         String externalId,
         String sourceType,
         String protocol,
-        String status,
+        SourceStatus status,
         String tokenPrefix,
         String tokenHash,
         java.util.Map<String, Object> mapping
     ) {
-        this(accountId, deviceId, dataSourceId, externalId, sourceType, protocol,
-            status, tokenPrefix, tokenHash, mapping, 0L);
+        this(
+            accountId,
+            deviceId,
+            dataSourceId,
+            externalId,
+            sourceType,
+            protocol,
+            status,
+            tokenPrefix,
+            tokenHash,
+            mapping,
+            0L
+        );
     }
 
     public InternalDataSourceResponse(
@@ -38,7 +50,7 @@ public record InternalDataSourceResponse(
         String externalId,
         String sourceType,
         String protocol,
-        String status,
+        SourceStatus status,
         String tokenPrefix,
         String tokenHash
     ) {

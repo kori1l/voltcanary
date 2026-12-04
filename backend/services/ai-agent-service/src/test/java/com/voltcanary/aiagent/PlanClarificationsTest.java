@@ -12,6 +12,9 @@ import static org.mockito.Mockito.when;
 
 import com.voltcanary.aiagent.audit.AuditLogger;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
@@ -21,6 +24,7 @@ import com.voltcanary.aiagent.service.PlanClarifications;
 import com.voltcanary.aiagent.service.PlanStore;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
 import com.voltcanary.aiagent.service.ToolExecutor;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
@@ -93,7 +97,7 @@ class PlanClarificationsTest {
     private final AuthenticatedUser user = new AuthenticatedUser(
         UUID.randomUUID(),
         "reply@example.test",
-        "USER"
+        UserRole.USER
     );
     private final AuthorizedPlanningContext.Scope scope = new AuthorizedPlanningContext.Scope(
         user.userId(),
@@ -210,7 +214,7 @@ class PlanClarificationsTest {
                 1,
                 "digest",
                 Instant.now().plusSeconds(600),
-                "READY",
+                ReviewedPlanStatus.READY,
                 null,
                 List.of()
             )
@@ -242,10 +246,15 @@ class PlanClarificationsTest {
     @Test
     void reconstructsOnlyExplicitEquipmentForOlderPersistedPlans() {
         var refs = List.of(
-            new AuthorizedPlanningContext.ResourceRef("chosen", "device", selected, Map.of()),
+            new AuthorizedPlanningContext.ResourceRef(
+                "chosen",
+                PlanningResourceKind.DEVICE,
+                selected,
+                Map.of()
+            ),
             new AuthorizedPlanningContext.ResourceRef(
                 "candidate",
-                "device",
+                PlanningResourceKind.DEVICE,
                 UUID.randomUUID().toString(),
                 Map.of()
             )
@@ -368,7 +377,7 @@ class PlanClarificationsTest {
                 1,
                 "digest",
                 Instant.now().plusSeconds(600),
-                "NEEDS_INPUT",
+                ReviewedPlanStatus.NEEDS_INPUT,
                 null,
                 List.of()
             )
@@ -460,7 +469,7 @@ class PlanClarificationsTest {
                 1,
                 "new-digest",
                 Instant.now().plusSeconds(600),
-                "NEEDS_INPUT",
+                ReviewedPlanStatus.NEEDS_INPUT,
                 null,
                 List.of()
             )
@@ -530,7 +539,7 @@ class PlanClarificationsTest {
         String source = UUID.randomUUID().toString();
         var ref = new AuthorizedPlanningContext.ResourceRef(
             "data",
-            "dashboard-data",
+            PlanningResourceKind.DASHBOARD_DATA,
             "choice",
             Map.of(
                 "sourceId",
@@ -574,7 +583,7 @@ class PlanClarificationsTest {
                 1,
                 "digest",
                 Instant.now().plusSeconds(600),
-                "NEEDS_INPUT",
+                ReviewedPlanStatus.NEEDS_INPUT,
                 null,
                 List.of(ref)
             )
@@ -631,7 +640,7 @@ class PlanClarificationsTest {
             1,
             "digest",
             expiry,
-            state,
+            ReviewedPlanStatus.valueOf(state),
             null,
             refs
         );

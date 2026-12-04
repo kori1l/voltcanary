@@ -13,10 +13,17 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Limits;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PriceSnapshot;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Usage;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
+import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls;
+import com.voltcanary.aiagent.orchestration.routing.ModelAttemptOutcome;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.ProviderProposalNormalizer;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
@@ -95,14 +102,14 @@ class AssistantRoutingBudgetScenarioTest {
             UUID.randomUUID(),
             UUID.randomUUID()
         );
-        var policy = policy("AUTO", null, 2, "STOP");
+        var policy = policy(ModelRoutingMode.AUTO, null, 2, UnknownPriceBehavior.STOP);
         validator.validate("routingPolicy", mapper.valueToTree(policy));
         var available = availability(true, true, true);
         var route = ModelRouting.select(
             policy,
             "edit",
             "EDIT_DASHBOARD",
-            "STEP",
+            ModelCallPhase.STEP,
             size,
             available,
             100_000,
@@ -110,7 +117,7 @@ class AssistantRoutingBudgetScenarioTest {
             NOW
         );
         assertEquals("economical", route.candidate().modelConfigId());
-        var pinned = policy("PINNED", "tiny", 2, "STOP");
+        var pinned = policy(ModelRoutingMode.PINNED, "tiny", 2, UnknownPriceBehavior.STOP);
         assertEquals(
             "CONTEXT_INSUFFICIENT",
             assertThrows(ModelRouting.Stop.class, () ->
@@ -118,7 +125,7 @@ class AssistantRoutingBudgetScenarioTest {
                     pinned,
                     "edit",
                     "EDIT_DASHBOARD",
-                    "STEP",
+                    ModelCallPhase.STEP,
                     size,
                     available,
                     100_000,
@@ -132,7 +139,7 @@ class AssistantRoutingBudgetScenarioTest {
                 policy,
                 "edit",
                 "EDIT_DASHBOARD",
-                "STEP",
+                ModelCallPhase.STEP,
                 size,
                 availability(true, false, true),
                 100_000,
@@ -145,7 +152,7 @@ class AssistantRoutingBudgetScenarioTest {
                 policy,
                 "edit",
                 "EDIT_DASHBOARD",
-                "STEP",
+                ModelCallPhase.STEP,
                 size,
                 availability(false, true, true),
                 100_000,
@@ -158,7 +165,7 @@ class AssistantRoutingBudgetScenarioTest {
                 policy,
                 "edit",
                 "EDIT_DASHBOARD",
-                "STEP",
+                ModelCallPhase.STEP,
                 size,
                 availability(true, true, false),
                 100_000,
@@ -171,7 +178,7 @@ class AssistantRoutingBudgetScenarioTest {
                 policy,
                 "edit",
                 "EDIT_DASHBOARD",
-                "STEP",
+                ModelCallPhase.STEP,
                 size,
                 available,
                 0,
@@ -198,7 +205,7 @@ class AssistantRoutingBudgetScenarioTest {
                     unsupportedMode,
                     "edit",
                     "EDIT_DASHBOARD",
-                    "STEP",
+                    ModelCallPhase.STEP,
                     size,
                     available,
                     100_000,
@@ -208,10 +215,10 @@ class AssistantRoutingBudgetScenarioTest {
             ).getMessage()
         );
         var boundedUnknown = ModelRouting.select(
-            policy("AUTO", null, 2, "RESERVED_UPPER_BOUND"),
+            policy(ModelRoutingMode.AUTO, null, 2, UnknownPriceBehavior.RESERVED_UPPER_BOUND),
             "edit",
             "EDIT_DASHBOARD",
-            "STEP",
+            ModelCallPhase.STEP,
             size,
             availability(true, true, false),
             100_000,
@@ -244,12 +251,17 @@ class AssistantRoutingBudgetScenarioTest {
             UUID.randomUUID()
         );
         var network = new AtomicInteger();
-        var attempt = attempt(route, policy, UUID.randomUUID(), "STEP");
+        var attempt = attempt(route, policy, UUID.randomUUID(), ModelCallPhase.STEP);
         var normalizer = new ProviderProposalNormalizer(validator);
-        for (String mode : List.of("NATIVE_TOOLS", "STRICT_JSON", "JSON_TEXT")) {
-            var proposal = mode.equals("JSON_TEXT")
-                ? mapper.valueToTree(RESPONSE)
-                : mapper.readTree(RESPONSE);
+        for (ModelOutputMode mode : List.of(
+            ModelOutputMode.NATIVE_TOOLS,
+            ModelOutputMode.STRICT_JSON,
+            ModelOutputMode.JSON_TEXT
+        )) {
+            var proposal =
+                mode == ModelOutputMode.JSON_TEXT
+                    ? mapper.valueToTree(RESPONSE)
+                    : mapper.readTree(RESPONSE);
             assertEquals(
                 mapper.readTree(RESPONSE),
                 validator.parse(normalizer.normalize(mode, proposal, null).proposalJson())
@@ -264,7 +276,7 @@ class AssistantRoutingBudgetScenarioTest {
             (body, selected, timeout) -> {
                 network.incrementAndGet();
                 return normalizer.normalize(
-                    "JSON_TEXT",
+                    ModelOutputMode.JSON_TEXT,
                     mapper.valueToTree(RESPONSE),
                     new Usage(20L, 0L, 10L, 5L, null)
                 );
@@ -287,6 +299,31 @@ class AssistantRoutingBudgetScenarioTest {
             java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)
         );
         restarted.open(turn, policy);
+        var receipt = restarted.reserve(turn, attempt);
+        assertFalse(receipt.newlyReserved());
+        assertEquals(ModelAttemptStatus.SUCCEEDED, receipt.status());
+        var savedUsage = mapper.readValue(
+            jdbc.queryForObject(
+                "select usage_json from ai_model_budget_attempts where plan_id=? and call_id=?",
+                String.class,
+                turn.planId(),
+                attempt.callId()
+            ),
+            Usage.class
+        );
+        restarted.finish(
+            turn,
+            attempt.callId(),
+            ModelAttemptOutcome.SUCCEEDED,
+            savedUsage,
+            receipt.responseJson()
+        );
+        assertEquals(
+            "CALL_ALREADY_FINISHED",
+            assertThrows(ModelRouting.Stop.class, () ->
+                restarted.finish(turn, attempt.callId(), ModelAttemptOutcome.FAILED, null, null)
+            ).getMessage()
+        );
         var repeated = new BudgetedModelCalls(restarted, validator, recorder).call(
             turn,
             attempt,
@@ -308,7 +345,10 @@ class AssistantRoutingBudgetScenarioTest {
                 pool.submit(() -> {
                     try {
                         return restarted
-                            .reserve(turn, attempt(route, policy, UUID.randomUUID(), "REPAIR"))
+                            .reserve(
+                                turn,
+                                attempt(route, policy, UUID.randomUUID(), ModelCallPhase.REPAIR)
+                            )
                             .newlyReserved();
                     } catch (ModelRouting.Stop exhausted) {
                         assertEquals("BUDGET_EXHAUSTED", exhausted.getMessage());
@@ -321,7 +361,10 @@ class AssistantRoutingBudgetScenarioTest {
             assertEquals(1, accepted);
         }
         assertThrows(ModelRouting.Stop.class, () ->
-            restarted.reserve(turn, attempt(route, policy, UUID.randomUUID(), "PLANNER"))
+            restarted.reserve(
+                turn,
+                attempt(route, policy, UUID.randomUUID(), ModelCallPhase.PLANNER)
+            )
         );
         var nextTurn = new AttemptLedger.Turn(
             turn.owner(),
@@ -331,7 +374,10 @@ class AssistantRoutingBudgetScenarioTest {
         );
         restarted.open(nextTurn, policy);
         assertThrows(ModelRouting.Stop.class, () ->
-            restarted.reserve(nextTurn, attempt(route, policy, UUID.randomUUID(), "STEP"))
+            restarted.reserve(
+                nextTurn,
+                attempt(route, policy, UUID.randomUUID(), ModelCallPhase.STEP)
+            )
         );
         UUID other = UUID.randomUUID();
         var foreign = new AttemptLedger.Turn(
@@ -358,7 +404,7 @@ class AssistantRoutingBudgetScenarioTest {
             uncertain.turnId(),
             UUID.randomUUID()
         );
-        var unknownAttempt = attempt(route, policy, UUID.randomUUID(), "STEP");
+        var unknownAttempt = attempt(route, policy, UUID.randomUUID(), ModelCallPhase.STEP);
         var restartedCalls = new BudgetedModelCalls(restarted, validator, recorder);
         assertThrows(ModelRouting.Stop.class, () ->
             restartedCalls.call(
@@ -382,6 +428,10 @@ class AssistantRoutingBudgetScenarioTest {
                 uncertain.planId()
             )
         );
+        assertEquals(
+            ModelAttemptStatus.UNCERTAIN,
+            restarted.reserve(uncertain, unknownAttempt).status()
+        );
         assertThrows(ModelRouting.Stop.class, () ->
             restartedCalls.call(
                 uncertain,
@@ -397,7 +447,10 @@ class AssistantRoutingBudgetScenarioTest {
         );
         restarted.cancel(uncertain);
         assertThrows(ModelRouting.Stop.class, () ->
-            restarted.reserve(uncertain, attempt(route, policy, UUID.randomUUID(), "REPAIR"))
+            restarted.reserve(
+                uncertain,
+                attempt(route, policy, UUID.randomUUID(), ModelCallPhase.REPAIR)
+            )
         );
         assertTrue(events.contains("MODEL_CALL:UNKNOWN"));
         assertFalse(events.contains("MODEL_RUN:STARTED"));
@@ -409,11 +462,17 @@ class AssistantRoutingBudgetScenarioTest {
             UUID.randomUUID()
         );
         restarted.open(late, policy);
-        var lateAttempt = attempt(route, policy, UUID.randomUUID(), "STEP");
+        var lateAttempt = attempt(route, policy, UUID.randomUUID(), ModelCallPhase.STEP);
         restarted.reserve(late, lateAttempt);
         restarted.cancel(late);
         assertThrows(ModelRouting.Stop.class, () ->
-            restarted.finish(late, lateAttempt.callId(), "SUCCEEDED", null, RESPONSE)
+            restarted.finish(
+                late,
+                lateAttempt.callId(),
+                ModelAttemptOutcome.SUCCEEDED,
+                null,
+                RESPONSE
+            )
         );
         assertEquals(
             null,
@@ -430,7 +489,7 @@ class AssistantRoutingBudgetScenarioTest {
             java.time.Clock.fixed(NOW.plusSeconds(61), java.time.ZoneOffset.UTC)
         );
         assertThrows(ModelRouting.Stop.class, () ->
-            elapsed.reserve(turn, attempt(route, policy, UUID.randomUUID(), "STEP"))
+            elapsed.reserve(turn, attempt(route, policy, UUID.randomUUID(), ModelCallPhase.STEP))
         );
 
         var traceFailure = new AttemptLedger.Turn(
@@ -457,7 +516,7 @@ class AssistantRoutingBudgetScenarioTest {
         assertThrows(IllegalStateException.class, () ->
             failedTraceCalls.call(
                 traceFailure,
-                attempt(route, policy, UUID.randomUUID(), "STEP"),
+                attempt(route, policy, UUID.randomUUID(), ModelCallPhase.STEP),
                 BODY,
                 "stepResponse",
                 traceCorrelation,
@@ -485,7 +544,10 @@ class AssistantRoutingBudgetScenarioTest {
         assertEquals(
             "BUDGET_EXHAUSTED",
             assertThrows(ModelRouting.Stop.class, () ->
-                restarted.reserve(inputLimited, attempt(route, lowInput, UUID.randomUUID(), "STEP"))
+                restarted.reserve(
+                    inputLimited,
+                    attempt(route, lowInput, UUID.randomUUID(), ModelCallPhase.STEP)
+                )
             ).getMessage()
         );
 
@@ -501,11 +563,13 @@ class AssistantRoutingBudgetScenarioTest {
         function.put("name", "assistant_proposal").put("arguments", RESPONSE);
         assertEquals(
             mapper.readTree(RESPONSE),
-            validator.parse(normalizer.openAi(openAi, "NATIVE_TOOLS", null).proposalJson())
+            validator.parse(
+                normalizer.openAi(openAi, ModelOutputMode.NATIVE_TOOLS, null).proposalJson()
+            )
         );
         choice.put("finish_reason", "length");
         assertThrows(ModelRouting.Stop.class, () ->
-            normalizer.openAi(openAi, "NATIVE_TOOLS", null)
+            normalizer.openAi(openAi, ModelOutputMode.NATIVE_TOOLS, null)
         );
         var anthropic = mapper.createObjectNode().put("stop_reason", "tool_use");
         anthropic
@@ -516,7 +580,9 @@ class AssistantRoutingBudgetScenarioTest {
             .set("input", mapper.readTree(RESPONSE));
         assertEquals(
             mapper.readTree(RESPONSE),
-            validator.parse(normalizer.anthropic(anthropic, "NATIVE_TOOLS", null).proposalJson())
+            validator.parse(
+                normalizer.anthropic(anthropic, ModelOutputMode.NATIVE_TOOLS, null).proposalJson()
+            )
         );
         var gemini = mapper.createObjectNode();
         gemini
@@ -531,7 +597,9 @@ class AssistantRoutingBudgetScenarioTest {
             .set("args", mapper.readTree(RESPONSE));
         assertEquals(
             mapper.readTree(RESPONSE),
-            validator.parse(normalizer.gemini(gemini, "NATIVE_TOOLS", null).proposalJson())
+            validator.parse(
+                normalizer.gemini(gemini, ModelOutputMode.NATIVE_TOOLS, null).proposalJson()
+            )
         );
 
         // The application seam validates canonical requests and sizes the final serialized body.
@@ -602,12 +670,18 @@ class AssistantRoutingBudgetScenarioTest {
             "catalogue",
             mapper.valueToTree(fixtureRegistry.catalogue(Set.of("EDIT_DASHBOARD"), Set.of()))
         );
-        var selection = new RoutedModelCalls.Selection("edit", "PLANNER", null, 100, 64);
+        var selection = new RoutedModelCalls.Selection(
+            "edit",
+            ModelCallPhase.PLANNER,
+            null,
+            100,
+            64
+        );
         var adapter = new RoutedModelCalls.WireAdapter() {
             public String serialize(
                 com.fasterxml.jackson.databind.JsonNode request,
                 com.fasterxml.jackson.databind.JsonNode schema,
-                String mode
+                ModelOutputMode mode
             ) {
                 return mapper
                     .createObjectNode()
@@ -624,7 +698,7 @@ class AssistantRoutingBudgetScenarioTest {
                 assertTrue(body.contains(planner.path("message").asText()));
                 assertTrue(timeout > 0 && timeout <= 60_000);
                 return new BudgetedModelCalls.Reply(
-                    "JSON_TEXT",
+                    ModelOutputMode.JSON_TEXT,
                     "{\"version\":\"assistant-v2\",\"kind\":\"planner.response\",\"decision\":\"UNSUPPORTED\",\"explanation\":\"No registered skills\",\"targetStepId\":null,\"supersedesStepIds\":[],\"supersedesGoalIds\":[],\"question\":null,\"steps\":[],\"proposedGoals\":[]}",
                     null
                 );
@@ -699,11 +773,11 @@ class AssistantRoutingBudgetScenarioTest {
         ModelRouting.Route route,
         RoutingPolicy policy,
         UUID id,
-        String phase
+        ModelCallPhase phase
     ) {
         return new AttemptLedger.Attempt(
             id,
-            phase,
+            ModelAttemptPhase.fromModelCall(phase),
             "edit",
             SkillRegistry.digest(BODY),
             policy.policyId(),
@@ -716,10 +790,10 @@ class AssistantRoutingBudgetScenarioTest {
     }
 
     private static RoutingPolicy policy(
-        String mode,
+        ModelRoutingMode mode,
         String pinned,
         long maxCalls,
-        String unknownPrice
+        UnknownPriceBehavior unknownPrice
     ) {
         var limits = new Limits(maxCalls, 100_000L, 100_000L, 60_000L, 100_000L, "USD");
         return new RoutingPolicy(
@@ -733,7 +807,7 @@ class AssistantRoutingBudgetScenarioTest {
                 new AssistantProtocol.RoutingPolicyProfilesItem(
                     "edit",
                     List.of("EDIT_DASHBOARD"),
-                    List.of("PLANNER", "STEP", "REPAIR"),
+                    List.of(ModelCallPhase.PLANNER, ModelCallPhase.STEP, ModelCallPhase.REPAIR),
                     List.of(
                         new Candidate(
                             "provider",
@@ -742,7 +816,7 @@ class AssistantRoutingBudgetScenarioTest {
                             32L,
                             32L,
                             100L,
-                            "JSON_TEXT",
+                            ModelOutputMode.JSON_TEXT,
                             "price-tiny"
                         ),
                         new Candidate(
@@ -752,7 +826,7 @@ class AssistantRoutingBudgetScenarioTest {
                             100_000L,
                             100_000L,
                             1000L,
-                            "JSON_TEXT",
+                            ModelOutputMode.JSON_TEXT,
                             "price-economical"
                         )
                     ),
@@ -805,13 +879,13 @@ class AssistantRoutingBudgetScenarioTest {
                 String model,
                 String profile,
                 String intent,
-                String phase
+                ModelCallPhase phase
             ) {
                 return qualified;
             }
 
-            public Set<String> outputModes(String model) {
-                return Set.of("JSON_TEXT");
+            public Set<ModelOutputMode> outputModes(String model) {
+                return Set.of(ModelOutputMode.JSON_TEXT);
             }
 
             public PriceSnapshot price(String id) {

@@ -1,11 +1,12 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.MaintenanceOperation;
 import com.voltcanary.device.domain.MaintenanceOutcome;
-import com.voltcanary.device.domain.MaintenanceOutcomeSource;
+import com.voltcanary.device.domain.MaintenanceOutcomePolicy;
 import com.voltcanary.device.domain.MaintenanceWindow;
 import com.voltcanary.device.dto.MaintenanceOutcomeRequest;
 import com.voltcanary.device.dto.MaintenanceOutcomeResponse;
@@ -27,9 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class MaintenanceOutcomeService {
-
-    private static final int DEFAULT_CHANGE_LIMIT = 100;
-    private static final int MAX_CHANGE_LIMIT = 500;
 
     private final AccountService accountService;
     private final DeviceService deviceService;
@@ -83,7 +81,7 @@ public class MaintenanceOutcomeService {
         outcome.setUpdatedBy(user.id());
         outcome.setCreatedAt(now);
         outcome.setUpdatedAt(now);
-        outcome.setVersion(1);
+        outcome.setVersion(MaintenanceOutcomePolicy.INITIAL_REVISION);
 
         MaintenanceOutcome saved = outcomeRepository.save(outcome);
         auditService.record(
@@ -201,17 +199,37 @@ public class MaintenanceOutcomeService {
         outcome.setObservedAt(request.observedAt());
         outcome.setResolvedAt(request.resolvedAt());
         outcome.setOutcomeType(request.outcomeType());
-        outcome.setFailureMode(normalizeOptional(request.failureMode(), 255, "failureMode"));
-        outcome.setComponent(normalizeOptional(request.component(), 255, "component"));
+        outcome.setFailureMode(
+            normalizeOptional(
+                request.failureMode(),
+                MaintenanceOutcomePolicy.MAX_FAILURE_MODE_CHARACTERS,
+                "failureMode"
+            )
+        );
+        outcome.setComponent(
+            normalizeOptional(
+                request.component(),
+                MaintenanceOutcomePolicy.MAX_COMPONENT_CHARACTERS,
+                "component"
+            )
+        );
         outcome.setSeverity(request.severity());
         outcome.setDowntimeMinutes(request.downtimeMinutes());
         outcome.setTechnicianNotes(
-            normalizeOptional(request.technicianNotes(), 5000, "technicianNotes")
+            normalizeOptional(
+                request.technicianNotes(),
+                MaintenanceOutcomePolicy.MAX_NOTES_CHARACTERS,
+                "technicianNotes"
+            )
         );
         outcome.setSource(
             request.source() == null ? MaintenanceOutcomeSource.OPERATOR : request.source()
         );
-        outcome.setConfidence(request.confidence() == null ? 1.0 : request.confidence());
+        outcome.setConfidence(
+            request.confidence() == null
+                ? MaintenanceOutcomePolicy.DEFAULT_CONFIDENCE
+                : request.confidence()
+        );
     }
 
     private void validateRequest(MaintenanceOutcomeRequest request) {
@@ -224,13 +242,23 @@ public class MaintenanceOutcomeService {
         if (request.resolvedAt() != null && request.resolvedAt().isBefore(request.observedAt())) {
             throw new IllegalArgumentException("resolvedAt must not be before observedAt");
         }
-        if (request.downtimeMinutes() != null && request.downtimeMinutes() < 0) {
+        if (
+            request.downtimeMinutes() != null &&
+            request.downtimeMinutes() < MaintenanceOutcomePolicy.MIN_DOWNTIME_MINUTES
+        ) {
             throw new IllegalArgumentException(
                 "downtimeMinutes must be greater than or equal to 0"
             );
         }
-        double confidence = request.confidence() == null ? 1.0 : request.confidence();
-        if (confidence < 0.0 || confidence > 1.0) {
+        double confidence =
+            request.confidence() == null
+                ? MaintenanceOutcomePolicy.DEFAULT_CONFIDENCE
+                : request.confidence();
+        if (
+            !Double.isFinite(confidence) ||
+            confidence < MaintenanceOutcomePolicy.MIN_CONFIDENCE ||
+            confidence > MaintenanceOutcomePolicy.MAX_CONFIDENCE
+        ) {
             throw new IllegalArgumentException("confidence must be between 0 and 1");
         }
     }
@@ -275,10 +303,15 @@ public class MaintenanceOutcomeService {
 
     private int normalizedLimit(Integer limit) {
         if (limit == null) {
-            return DEFAULT_CHANGE_LIMIT;
+            return MaintenanceOutcomePolicy.DEFAULT_CHANGE_ROWS;
         }
-        if (limit < 1 || limit > MAX_CHANGE_LIMIT) {
-            throw new IllegalArgumentException("limit must be between 1 and " + MAX_CHANGE_LIMIT);
+        if (
+            limit < MaintenanceOutcomePolicy.MIN_CHANGE_ROWS ||
+            limit > MaintenanceOutcomePolicy.MAX_CHANGE_ROWS
+        ) {
+            throw new IllegalArgumentException(
+                "limit must be between 1 and " + MaintenanceOutcomePolicy.MAX_CHANGE_ROWS
+            );
         }
         return limit;
     }

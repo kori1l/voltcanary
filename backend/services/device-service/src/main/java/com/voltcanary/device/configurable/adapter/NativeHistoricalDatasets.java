@@ -1,6 +1,8 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import com.voltcanary.device.configurable.domain.NativeSchema;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
@@ -22,18 +24,23 @@ final class NativeHistoricalDatasets {
             var query = connection.prepareStatement(
                 """
                 SELECT g.physical_id,g.schema_revision,d.record_id_field_id,d.data_version,s.document_digest,
-                    CASE WHEN OCTET_LENGTH(s.canonical_document)<=1048576 THEN s.canonical_document ELSE NULL END
+                    CASE WHEN OCTET_LENGTH(s.canonical_document)<=? THEN s.canonical_document ELSE NULL END
                 FROM cfg_native_generation g JOIN cfg_dataset d ON d.id=g.dataset_id AND d.account_id=g.account_id
                 JOIN cfg_schema_revision s ON s.dataset_id=g.dataset_id AND s.revision=g.schema_revision
-                JOIN accounts a ON a.id=g.account_id AND a.status='ACTIVE'
-                WHERE g.dataset_id=? AND g.generation=? AND g.account_id=? AND g.status IN ('ACTIVE','RETIRED','ARCHIVED')
+                JOIN accounts a ON a.id=g.account_id AND a.status=?
+                WHERE g.dataset_id=? AND g.generation=? AND g.account_id=? AND g.status IN (?,?,?)
                     AND g.reclaimed_at IS NULL
                 """
             )
         ) {
-            query.setObject(1, dataset);
-            query.setObject(2, generation);
-            query.setObject(3, account);
+            query.setString(2, AccountStatus.ACTIVE.name());
+            query.setInt(1, NativeHistoryReadLimits.MAX_SCHEMA_BYTES);
+            query.setObject(3, dataset);
+            query.setObject(4, generation);
+            query.setObject(5, account);
+            query.setString(6, NativeGenerationStatus.ACTIVE.name());
+            query.setString(7, NativeGenerationStatus.RETIRED.name());
+            query.setString(8, NativeGenerationStatus.ARCHIVED.name());
             try (var row = query.executeQuery()) {
                 if (!row.next()) throw new VclException("HISTORY_GENERATION_UNAVAILABLE", "");
                 String canonical = row.getString(6);

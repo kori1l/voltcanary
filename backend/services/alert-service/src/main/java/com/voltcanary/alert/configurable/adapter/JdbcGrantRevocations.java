@@ -1,6 +1,9 @@
 package com.voltcanary.alert.configurable.adapter;
 
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.domain.GrantRevocation;
+import com.voltcanary.alert.configurable.domain.GrantRevocationStatus;
+import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
 import com.voltcanary.alert.configurable.port.GrantRevocationStore;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -50,7 +53,7 @@ public class JdbcGrantRevocations implements GrantRevocationStore {
                 connection,
                 """
                 INSERT INTO cfg_grant_revocation(id,receipt_id,grant_id,account_id,actor_id,expected_epoch,key_hash,idempotency_key,status)
-                VALUES(?,?,?,?,?,?,?,?,'PENDING')
+                VALUES(?,?,?,?,?,?,?,?,?)
                 """,
                 id,
                 UUID.randomUUID(),
@@ -59,7 +62,8 @@ public class JdbcGrantRevocations implements GrantRevocationStore {
                 actor,
                 expectedEpoch,
                 VclCanonical.sha256(key),
-                key
+                key,
+                GrantRevocationStatus.PENDING.name()
             );
             return owned(connection, actor, id);
         });
@@ -70,30 +74,35 @@ public class JdbcGrantRevocations implements GrantRevocationStore {
         return sql.transaction(sql.revocationAccount(actor, id), connection -> {
             var review = owned(connection, actor, id);
             if (
-                review.status().equals("SUCCEEDED") || review.status().equals("FAILED")
+                review.status() == GrantRevocationStatus.SUCCEEDED ||
+                review.status() == GrantRevocationStatus.FAILED
             ) return review;
             var grant = sql.grant(connection, actor, review.grantId());
             if (grant.epoch() != review.expectedEpoch()) {
                 GrantSql.execute(
                     connection,
-                    "UPDATE cfg_grant_revocation SET status='FAILED',result_epoch=? WHERE id=?",
+                    "UPDATE cfg_grant_revocation SET status=?,result_epoch=? WHERE id=?",
+                    GrantRevocationStatus.FAILED.name(),
                     grant.epoch(),
                     id
                 );
                 return owned(connection, actor, id);
             }
-            long epoch = grant.status().equals("REVOKED")
-                ? grant.epoch()
-                : Math.addExact(grant.epoch(), 1);
+            long epoch =
+                grant.status() == AutomationGrantStatus.REVOKED
+                    ? grant.epoch()
+                    : Math.addExact(grant.epoch(), 1);
             GrantSql.execute(
                 connection,
-                "UPDATE cfg_automation_grant SET status='REVOKED',epoch=? WHERE id=?",
+                "UPDATE cfg_automation_grant SET status=?,epoch=? WHERE id=?",
+                AutomationGrantStatus.REVOKED.name(),
                 epoch,
                 grant.id()
             );
             GrantSql.execute(
                 connection,
-                "UPDATE cfg_grant_revocation SET status='SUCCEEDED',result_epoch=? WHERE id=?",
+                "UPDATE cfg_grant_revocation SET status=?,result_epoch=? WHERE id=?",
+                GrantRevocationStatus.SUCCEEDED.name(),
                 epoch,
                 id
             );
@@ -114,8 +123,10 @@ public class JdbcGrantRevocations implements GrantRevocationStore {
             owned(connection, actor, id);
             GrantSql.execute(
                 connection,
-                "UPDATE cfg_grant_revocation SET status='UNKNOWN' WHERE id=? AND status='PENDING'",
-                id
+                "UPDATE cfg_grant_revocation SET status=? WHERE id=? AND status=?",
+                GrantRevocationStatus.UNKNOWN.name(),
+                id,
+                GrantRevocationStatus.PENDING.name()
             );
             return owned(connection, actor, id);
         });
@@ -145,7 +156,7 @@ public class JdbcGrantRevocations implements GrantRevocationStore {
             row.getObject("actor_id", UUID.class),
             row.getLong("expected_epoch"),
             row.getString("idempotency_key"),
-            row.getString("status"),
+            GrantRevocationStatus.valueOf(row.getString("status")),
             row.getObject("result_epoch", Long.class)
         );
     }

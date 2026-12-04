@@ -1,5 +1,11 @@
 package com.voltcanary.telemetry.variable;
 
+import com.voltcanary.common.events.telemetry.VariableOrigin;
+import com.voltcanary.common.events.telemetry.VariableUnit;
+import com.voltcanary.telemetry.variable.domain.VariableAggregationMode;
+import com.voltcanary.telemetry.variable.domain.VariableEvaluationStatus;
+import com.voltcanary.telemetry.variable.domain.VariableSeriesPolicy;
+import com.voltcanary.telemetry.variable.domain.VariableSeriesReducer;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,8 +25,8 @@ public class VariableSeriesQueries {
         String sourceId,
         String key,
         String label,
-        String origin,
-        String unit,
+        VariableOrigin origin,
+        VariableUnit unit,
         int revision,
         long generation,
         boolean enabled,
@@ -42,11 +48,19 @@ public class VariableSeriesQueries {
         UUID variableId,
         UUID dataSourceId,
         String metric,
-        String unit,
+        VariableUnit unit,
         List<Point> points,
         boolean hasMore,
         Instant nextCursor,
-        String aggregationMode
+        VariableAggregationMode aggregationMode
+    ) {}
+
+    public record LineageOutcome(
+        UUID variableId,
+        int revision,
+        long generation,
+        VariableEvaluationStatus status,
+        Instant recordedAt
     ) {}
 
     private final JdbcTemplate jdbc;
@@ -61,8 +75,8 @@ public class VariableSeriesQueries {
                     row.getString("external_source_id"),
                     row.getString("variable_key"),
                     row.getString("label"),
-                    row.getString("origin"),
-                    row.getString("unit"),
+                    VariableOrigin.valueOf(row.getString("origin")),
+                    VariableUnit.fromWire(row.getString("unit")),
                     row.getInt("revision"),
                     row.getLong("generation"),
                     row.getBoolean("enabled"),
@@ -96,20 +110,21 @@ public class VariableSeriesQueries {
         int limit,
         Instant cursor,
         long bucketSeconds,
-        String reducer
+        VariableSeriesReducer reducer
     ) {
         if (
             from == null ||
             to == null ||
             !from.isBefore(to) ||
-            Duration.between(from, to).compareTo(Duration.ofDays(31)) > 0 ||
-            limit < 1 ||
-            limit > 2000 ||
-            bucketSeconds < 0 ||
-            !List.of("AVG", "MIN", "MAX").contains(reducer) ||
-            (bucketSeconds > 0 &&
-                (bucketSeconds > Duration.ofDays(31).toSeconds() ||
-                    Duration.between(from, to).toSeconds() / bucketSeconds > 2000)) ||
+            Duration.between(from, to).compareTo(VariableSeriesPolicy.MAX_RANGE) > 0 ||
+            limit < VariableSeriesPolicy.MIN_PAGE_ROWS ||
+            limit > VariableSeriesPolicy.MAX_PAGE_ROWS ||
+            bucketSeconds < VariableSeriesPolicy.RAW_BUCKET_SECONDS ||
+            reducer == null ||
+            (bucketSeconds > VariableSeriesPolicy.RAW_BUCKET_SECONDS &&
+                (bucketSeconds > VariableSeriesPolicy.MAX_RANGE.toSeconds() ||
+                    Duration.between(from, to).toSeconds() / bucketSeconds >
+                        VariableSeriesPolicy.MAX_AGGREGATION_BUCKETS)) ||
             (cursor != null && (cursor.isBefore(from) || cursor.isAfter(to)))
         ) {
             throw new IllegalArgumentException("Invalid variable range, resolution or cursor");
@@ -120,33 +135,40 @@ public class VariableSeriesQueries {
         on m.device_id=l.device_id and m.source_id=l.external_source_id
         and m.recorded_at=l.recorded_at and m.metric_name=l.metric_token
         where l.device_id=? and l.data_source_id=? and l.variable_id=?
-        and l.status='OK' and l.recorded_at>=? and l.recorded_at<?
+        and l.status=? and l.recorded_at>=? and l.recorded_at<?
         """;
         var arguments = new java.util.ArrayList<Object>(
-            List.of(device, source, variable, Timestamp.from(from), Timestamp.from(to))
+            List.of(
+                device,
+                source,
+                variable,
+                VariableEvaluationStatus.OK.name(),
+                Timestamp.from(from),
+                Timestamp.from(to)
+            )
         );
         if (cursor != null) {
             join += " and l.recorded_at>?";
             arguments.add(Timestamp.from(cursor));
         }
         String sql;
-        if (bucketSeconds == 0) {
+        if (bucketSeconds == VariableSeriesPolicy.RAW_BUCKET_SECONDS) {
             sql =
-                "select m.recorded_at,m.metric_value,l.revision,l.bundle_generation,1 sample_count,m.metric_value minimum,m.metric_value maximum " +
+                "select m.recorded_at,m.metric_value,l.revision,l.bundle_generation,? sample_count,m.metric_value minimum,m.metric_value maximum " +
                 join +
                 " order by m.recorded_at,l.revision limit ?";
+            arguments.add(0, VariableSeriesPolicy.RAW_SAMPLE_COUNT);
         } else {
             sql =
                 "select min(m.recorded_at) recorded_at," +
-                reducer +
+                reducer.name() +
                 "(m.metric_value) metric_value,l.revision,l.bundle_generation," +
                 "count(*) sample_count,min(m.metric_value) minimum,max(m.metric_value) maximum " +
                 join +
-                " group by floor(extract(epoch from m.recorded_at)/" +
-                bucketSeconds +
-                "),l.revision,l.bundle_generation order by min(m.recorded_at),l.revision limit ?";
+                " group by floor(extract(epoch from m.recorded_at)/?),l.revision,l.bundle_generation order by min(m.recorded_at),l.revision limit ?";
+            arguments.add(bucketSeconds);
         }
-        arguments.add(limit + 1);
+        arguments.add(limit + VariableSeriesPolicy.NEXT_PAGE_PROBE_ROWS);
         List<Point> fetched = jdbc.query(
             sql,
             (row, index) ->
@@ -172,7 +194,9 @@ public class VariableSeriesQueries {
             points,
             more,
             more ? points.getLast().timestamp() : null,
-            bucketSeconds == 0 ? "RAW" : reducer + "_BY_REVISION_UNFILLED"
+            bucketSeconds == VariableSeriesPolicy.RAW_BUCKET_SECONDS
+                ? VariableAggregationMode.RAW
+                : reducer.aggregationMode()
         );
     }
 
@@ -183,8 +207,8 @@ public class VariableSeriesQueries {
             select m.recorded_at,m.metric_value,l.revision,l.bundle_generation from variable_measurement_lineage l
             join telemetry.measurements m on m.device_id=l.device_id and m.source_id=l.external_source_id
             and m.recorded_at=l.recorded_at and m.metric_name=l.metric_token
-            where l.device_id=? and l.data_source_id=? and l.variable_id=? and l.status='OK'
-            order by l.recorded_at desc,l.revision desc,l.id desc limit 1
+            where l.device_id=? and l.data_source_id=? and l.variable_id=? and l.status=?
+            order by l.recorded_at desc,l.revision desc,l.id desc limit ?
             """,
             (row, index) ->
                 new Point(
@@ -192,13 +216,15 @@ public class VariableSeriesQueries {
                     row.getDouble("metric_value"),
                     row.getInt("revision"),
                     row.getLong("bundle_generation"),
-                    1,
+                    VariableSeriesPolicy.RAW_SAMPLE_COUNT,
                     row.getDouble("metric_value"),
                     row.getDouble("metric_value")
                 ),
             device,
             source,
-            variable
+            variable,
+            VariableEvaluationStatus.OK.name(),
+            VariableSeriesPolicy.LATEST_ROWS
         );
         return new Series(
             device,
@@ -209,31 +235,27 @@ public class VariableSeriesQueries {
             points,
             false,
             null,
-            "LATEST"
+            VariableAggregationMode.LATEST
         );
     }
 
-    public List<java.util.Map<String, Object>> outcomes(UUID device, UUID source) {
+    public List<LineageOutcome> outcomes(UUID device, UUID source) {
         return jdbc.query(
             """
             select variable_id,revision,bundle_generation,status,recorded_at from variable_measurement_lineage
-            where device_id=? and data_source_id=? order by recorded_at desc,id desc limit 100
+            where device_id=? and data_source_id=? order by recorded_at desc,id desc limit ?
             """,
             (row, index) ->
-                java.util.Map.<String, Object>of(
-                    "variableId",
+                new LineageOutcome(
                     row.getObject("variable_id", UUID.class),
-                    "revision",
                     row.getInt("revision"),
-                    "generation",
                     row.getLong("bundle_generation"),
-                    "status",
-                    row.getString("status"),
-                    "recordedAt",
+                    VariableEvaluationStatus.valueOf(row.getString("status")),
                     row.getTimestamp("recorded_at").toInstant()
                 ),
             device,
-            source
+            source,
+            VariableSeriesPolicy.LINEAGE_ROWS
         );
     }
 }

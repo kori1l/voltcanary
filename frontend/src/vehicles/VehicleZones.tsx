@@ -1,3 +1,4 @@
+import { MonitoringReviewStatus } from "./monitoringApi";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import {
@@ -12,6 +13,7 @@ import { MonitoringReviewPreview } from "./MonitoringReviewPreview";
 import { VehicleMap } from "./VehicleMap";
 import type { MonitoringSettings, VehicleZone } from "./monitoringModel";
 import type { PositionEvidence } from "./positionApi";
+
 export function VehicleZones({
   deviceId,
   settings,
@@ -136,7 +138,7 @@ export function VehicleZones({
         throw new Error(t("vehicles.monitoringReceiptDiffersFromTheReview"));
       setReview(result);
       setUnknown(false);
-      if (result.status === "SUCCEEDED") {
+      if (result.status === MonitoringReviewStatus.SUCCEEDED) {
         const current = await readMonitoringSnapshot(deviceId);
         setBase(current);
         setDraft(current.settings);
@@ -189,7 +191,9 @@ export function VehicleZones({
           </p>
         ) : null}
         <div className="action-row">
-          {review.status === "PREPARED" && !unknown && Date.parse(review.expiresAt) > Date.now() ? (
+          {review.status === MonitoringReviewStatus.PREPARED &&
+          !unknown &&
+          Date.parse(review.expiresAt) > Date.now() ? (
             <button
               type="button"
               className="primary-button"

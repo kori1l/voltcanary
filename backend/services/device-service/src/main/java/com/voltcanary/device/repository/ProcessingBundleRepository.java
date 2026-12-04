@@ -2,7 +2,10 @@ package com.voltcanary.device.repository;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.dto.ProcessingBundleViews.Entry;
 import com.voltcanary.device.dto.ProcessingBundleViews.RuntimeTarget;
 import java.util.ArrayList;
@@ -60,13 +63,16 @@ public class ProcessingBundleRepository {
                 select count(*) from source_variable_bindings b
                 join data_sources s on s.id=b.data_source_id join devices d on d.id=s.device_id
                 join accounts a on a.id=d.account_id join device_variables v on v.id=b.variable_id
-                where d.id=? and s.id=? and v.id=? and a.status='ACTIVE' and d.status='ACTIVE'
-                and s.enabled=true and s.status='ACTIVE' and b.enabled=true and v.archived=false
+                where d.id=? and s.id=? and v.id=? and a.status=? and d.status=?
+                and s.enabled=true and s.status=? and b.enabled=true and v.archived=false
                 """,
                 Integer.class,
                 device,
                 source,
-                variable
+                variable,
+                AccountStatus.ACTIVE.name(),
+                DeviceStatus.ACTIVE.name(),
+                SourceStatus.ACTIVE.name()
             ) > 0
         );
     }
@@ -78,6 +84,9 @@ public class ProcessingBundleRepository {
         );
         List<Object> arguments = new ArrayList<>();
         arguments.add(device);
+        arguments.add(AccountStatus.ACTIVE.name());
+        arguments.add(DeviceStatus.ACTIVE.name());
+        arguments.add(SourceStatus.ACTIVE.name());
         targets.forEach(target -> {
             arguments.add(target.dataSourceId());
             arguments.add(target.variableId());
@@ -87,8 +96,8 @@ public class ProcessingBundleRepository {
             select s.id source_id,v.id variable_id from source_variable_bindings b
             join data_sources s on s.id=b.data_source_id join devices d on d.id=s.device_id
             join accounts a on a.id=d.account_id join device_variables v on v.id=b.variable_id
-            where d.id=? and a.status='ACTIVE' and d.status='ACTIVE' and s.enabled=true
-            and s.status='ACTIVE' and b.enabled=true and v.archived=false and (
+            where d.id=? and a.status=? and d.status=? and s.enabled=true
+            and s.status=? and b.enabled=true and v.archived=false and (
             """ +
                 alternatives +
                 ")",

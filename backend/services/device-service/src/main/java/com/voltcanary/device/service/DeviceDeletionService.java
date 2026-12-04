@@ -2,7 +2,8 @@ package com.voltcanary.device.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.device.domain.SourceStatus;
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
 import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
@@ -148,10 +149,11 @@ public class DeviceDeletionService {
         return Boolean.TRUE.equals(
             jdbc.queryForObject(
                 "select count(*) > 0 from device_deletions deletion join accounts account on account.id=deletion.account_id " +
-                    "where deletion.device_id=? and account.user_id=? and account.status='ACTIVE' and deletion.delete_history=false",
+                    "where deletion.device_id=? and account.user_id=? and account.status=? and deletion.delete_history=false",
                 Boolean.class,
                 device,
-                user
+                user,
+                AccountStatus.ACTIVE.name()
             )
         );
     }

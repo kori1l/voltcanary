@@ -7,11 +7,13 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.alert.configurable.adapter.WorkerGrantScopeAuthority;
 import com.voltcanary.alert.configurable.domain.AutomationGrant;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.port.GrantReviewStore;
 import com.voltcanary.alert.configurable.port.GrantRevocationStore;
 import com.voltcanary.alert.configurable.port.GrantScopeAuthority;
 import com.voltcanary.alert.configurable.port.RuleAccountAuthority;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.time.Instant;
@@ -34,7 +36,7 @@ class WorkerGrantReviewsTest {
             UUID.randomUUID(),
             grantId,
             grantId,
-            "GRANT_DESCRIPTION",
+            VclWorkerOperation.GRANT_DESCRIPTION,
             "a".repeat(64)
         );
         var definition = new AutomationGrantScope(
@@ -57,7 +59,7 @@ class WorkerGrantReviewsTest {
             VclCanonical.encode(pins),
             VclCanonical.sha256(canonical),
             3,
-            "ACTIVE",
+            AutomationGrantStatus.ACTIVE,
             definition.expiresAt()
         );
         var revoked = new AutomationGrant(
@@ -70,7 +72,7 @@ class WorkerGrantReviewsTest {
             VclCanonical.encode(pins),
             grant.definitionDigest(),
             4,
-            "REVOKED",
+            AutomationGrantStatus.REVOKED,
             definition.expiresAt()
         );
         var accounts = mock(RuleAccountAuthority.class);

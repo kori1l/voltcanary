@@ -6,10 +6,19 @@ import { getSimulationConfig, getSimulationStatus } from "../simulation/simulati
 import { writeDeviceSetupCheckpoint } from "./deviceSetupCheckpoint";
 import { useDeviceSetupRecovery } from "./useDeviceSetupRecovery";
 import type { DeviceSetupProgress } from "./createDeviceFlow";
-vi.mock("./devicesApi", () => ({ getDevice: vi.fn(), listDataSources: vi.fn() }));
-vi.mock("../simulation/simulationApi", () => ({
-  getSimulationConfig: vi.fn(),
-  getSimulationStatus: vi.fn(),
+
+vi.mock("./devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("./devicesApi")>("./devicesApi")),
+  ...{ getDevice: vi.fn(), listDataSources: vi.fn() },
+}));
+vi.mock("../simulation/simulationApi", async () => ({
+  ...(await vi.importActual<typeof import("../simulation/simulationApi")>(
+    "../simulation/simulationApi",
+  )),
+  ...{
+    getSimulationConfig: vi.fn(),
+    getSimulationStatus: vi.fn(),
+  },
 }));
 afterEach(() => {
   cleanup();

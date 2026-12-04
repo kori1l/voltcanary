@@ -1,4 +1,10 @@
-import { t } from "../../../i18n";
+import {
+  WidgetSettingType,
+  WidgetSettingSection,
+  WidgetAutoBooleanValue,
+  widgetAutoBooleanValueSchema,
+} from "../../../dashboards/widgetSettingContract";
+import { isMessageKey, t } from "../../../i18n";
 import { useTranslation } from "react-i18next";
 import type {
   WidgetManifest,
@@ -9,8 +15,8 @@ import type {
 const commonSettings: WidgetPresentationSetting[] = [
   {
     key: "showTitle",
-    type: "BOOLEAN",
-    section: "GENERAL",
+    type: WidgetSettingType.BOOLEAN,
+    section: WidgetSettingSection.GENERAL,
     get group() {
       return t("features.header");
     },
@@ -23,8 +29,8 @@ const commonSettings: WidgetPresentationSetting[] = [
   },
   {
     key: "showDetails",
-    type: "BOOLEAN",
-    section: "GENERAL",
+    type: WidgetSettingType.BOOLEAN,
+    section: WidgetSettingSection.GENERAL,
     get group() {
       return t("features.evidenceDetails");
     },
@@ -44,15 +50,29 @@ export function WidgetPresentationSettings({
   onChange,
 }: {
   manifest: WidgetManifest;
-  section: "GENERAL" | "APPEARANCE";
+  section: WidgetSettingSection;
   presentation: Record<string, unknown>;
   onChange: (presentation: Record<string, unknown>) => void;
 }) {
-  useTranslation();
-  const settings = (manifest.capabilities?.settings ?? commonSettings).filter(
-    (setting) => setting.section === section && setting.type !== "FIELD_SET",
-  );
-  const groups = [...new Set(settings.map((setting) => setting.group))];
+  const { t: translate } = useTranslation();
+  function catalogueText(key: string | null | undefined, fallback: string): string {
+    return key != null && isMessageKey(key) ? translate(key, { defaultValue: fallback }) : fallback;
+  }
+  const settings = (manifest.capabilities?.settings ?? commonSettings)
+    .filter(
+      (setting) => setting.section === section && setting.type !== WidgetSettingType.FIELD_SET,
+    )
+    .map((setting) => ({
+      ...setting,
+      groupIdentity: setting.groupKey ?? setting.group,
+      group: catalogueText(setting.groupKey, setting.group),
+      label: catalogueText(setting.labelKey, setting.label),
+      choices: setting.choices.map((choice) => ({
+        ...choice,
+        label: catalogueText(choice.labelKey, choice.label),
+      })),
+    }));
+  const groups = [...new Map(settings.map((setting) => [setting.groupIdentity, setting.group]))];
   function change(key: string, value: unknown) {
     const next = { ...presentation };
     if (value === undefined) delete next[key];
@@ -61,14 +81,14 @@ export function WidgetPresentationSettings({
   }
   return (
     <>
-      {groups.map((group) => (
-        <section className="dashboard-setting-group" key={group} aria-label={group}>
+      {groups.map(([groupIdentity, group]) => (
+        <section className="dashboard-setting-group" key={groupIdentity} aria-label={group}>
           <h3>{group}</h3>
           {settings
-            .filter((setting) => setting.group === group)
+            .filter((setting) => setting.groupIdentity === groupIdentity)
             .map((setting) => {
               const value = presentation[setting.key] ?? setting.defaultValue;
-              if (setting.type === "BOOLEAN")
+              if (setting.type === WidgetSettingType.BOOLEAN)
                 return (
                   <label className="dashboard-presentation-toggle" key={setting.key}>
                     <input
@@ -79,21 +99,18 @@ export function WidgetPresentationSettings({
                     {setting.label}
                   </label>
                 );
-              if (setting.type === "AUTO_BOOLEAN")
+              if (setting.type === WidgetSettingType.AUTO_BOOLEAN)
                 return (
                   <label key={setting.key}>
                     {setting.label}
                     <select
                       value={
                         presentation[setting.key] == null
-                          ? "auto"
+                          ? WidgetAutoBooleanValue.AUTO
                           : String(presentation[setting.key])
                       }
                       onChange={(event) =>
-                        change(
-                          setting.key,
-                          event.target.value === "auto" ? undefined : event.target.value === "true",
-                        )
+                        change(setting.key, widgetAutoBooleanValueSchema.parse(event.target.value))
                       }
                     >
                       {setting.choices.map((choice) => (
@@ -104,7 +121,7 @@ export function WidgetPresentationSettings({
                     </select>
                   </label>
                 );
-              if (setting.type === "SELECT")
+              if (setting.type === WidgetSettingType.SELECT)
                 return (
                   <label key={setting.key}>
                     {setting.label}

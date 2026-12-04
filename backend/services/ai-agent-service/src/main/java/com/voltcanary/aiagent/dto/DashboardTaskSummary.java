@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.dto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
 import java.time.Instant;
 import java.util.List;
@@ -10,22 +11,42 @@ public record DashboardTaskSummary(
     UUID taskId,
     UUID branchId,
     long revision,
-    String kind,
+    Kind kind,
     String originalRequest,
     String name,
     UUID lastAcceptedReviewId,
-    String status,
+    DashboardTaskState.Status status,
     String failureCategory,
     Instant expiresAt,
     List<DashboardTaskState.PendingChange> pending,
-    String selectionStatus
+    SelectionStatus selectionStatus
 ) {
+    public enum Kind {
+        DASHBOARD;
+
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        public static Kind fromWire(String value) {
+            return valueOf(value);
+        }
+    }
+
+    public enum SelectionStatus {
+        UNVERIFIED,
+        AVAILABLE,
+        UNAVAILABLE;
+
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        public static SelectionStatus fromWire(String value) {
+            return valueOf(value);
+        }
+    }
+
     public static DashboardTaskSummary of(DashboardTaskState state) {
         return new DashboardTaskSummary(
             state.taskId(),
             state.branchId(),
             state.revision(),
-            "DASHBOARD",
+            Kind.DASHBOARD,
             state.originalRequest(),
             state.name() == null ? null : state.name().value(),
             state.lastAcceptedReviewId(),
@@ -33,11 +54,11 @@ public record DashboardTaskSummary(
             state.failureCategory(),
             state.expiresAt(),
             state.pending(),
-            "UNVERIFIED"
+            SelectionStatus.UNVERIFIED
         );
     }
 
-    public DashboardTaskSummary withSelectionStatus(String selectionStatus) {
+    public DashboardTaskSummary withSelectionStatus(SelectionStatus selectionStatus) {
         return new DashboardTaskSummary(
             taskId,
             branchId,

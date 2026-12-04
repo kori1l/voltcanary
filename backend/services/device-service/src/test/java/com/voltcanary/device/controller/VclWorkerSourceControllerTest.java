@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.device.config.VclWorkerIdentityProperties;
 import com.voltcanary.device.configurable.application.DatasetDescriptions;
 import com.voltcanary.device.configurable.application.SourceCaptureDescriptions;
@@ -38,9 +40,9 @@ class VclWorkerSourceControllerTest {
             UUID.randomUUID(),
             UUID.randomUUID(),
             binding,
-            "SOURCE_CAPTURE",
+            VclWorkerOperation.SOURCE_CAPTURE,
             VclWorkerAssertion.requestDigest(
-                "GET",
+                VclWorkerRequestMethod.GET,
                 "/internal/vcl/source-bindings/" + binding + "/capture?schemaRevision=1",
                 new byte[0]
             )
@@ -130,8 +132,8 @@ class VclWorkerSourceControllerTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 binding,
-                "SOURCE_OBSERVATIONS",
-                VclWorkerAssertion.requestDigest("POST", path, body)
+                VclWorkerOperation.SOURCE_OBSERVATIONS,
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.POST, path, body)
             ),
             30
         );
@@ -161,8 +163,8 @@ class VclWorkerSourceControllerTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 binding,
-                "SOURCE_COVERAGE",
-                VclWorkerAssertion.requestDigest("POST", coveragePath, pinBody)
+                VclWorkerOperation.SOURCE_COVERAGE,
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.POST, coveragePath, pinBody)
             ),
             30
         );
@@ -198,8 +200,8 @@ class VclWorkerSourceControllerTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 dataset,
-                "DATASET_DESCRIPTION",
-                VclWorkerAssertion.requestDigest("GET", path, new byte[0])
+                VclWorkerOperation.DATASET_DESCRIPTION,
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.GET, path, new byte[0])
             ),
             30
         );

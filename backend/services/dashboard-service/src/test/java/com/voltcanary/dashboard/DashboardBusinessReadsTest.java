@@ -8,6 +8,7 @@ import com.voltcanary.common.business.EnergyTariff;
 import com.voltcanary.common.business.OperatingSchedule;
 import com.voltcanary.common.business.OperationalFact;
 import com.voltcanary.dashboard.adapter.DashboardBusinessReads;
+import com.voltcanary.dashboard.contract.ComparisonIntervalBasis;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
 import com.voltcanary.dashboard.domain.OperationalWindows;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ReadRequest;
@@ -29,7 +30,7 @@ class DashboardBusinessReadsTest {
         return new ReadRequest(
             List.of(device),
             account,
-            new Frame(from, to, to, "UTC", false, null, null, "NONE"),
+            new Frame(from, to, to, "UTC", false, null, null, ComparisonIntervalBasis.NONE),
             Set.of(),
             List.of(),
             10,

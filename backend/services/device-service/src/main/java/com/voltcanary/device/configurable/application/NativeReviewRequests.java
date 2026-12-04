@@ -1,6 +1,7 @@
 package com.voltcanary.device.configurable.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.business.nativeops.NativeFieldReservationLimits;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.util.ArrayList;
@@ -24,7 +25,9 @@ public final class NativeReviewRequests {
         require(json.path("kind").asText().equals("COLLECTION"), "RESERVATION_KIND_UNSUPPORTED");
         var values = json.path("fieldKeys");
         require(
-            values.isArray() && values.size() >= 1 && values.size() <= 64,
+            values.isArray() &&
+                values.size() >= NativeFieldReservationLimits.MIN_FIELDS &&
+                values.size() <= NativeFieldReservationLimits.MAX_FIELDS,
             "FIELD_KEYS_INVALID"
         );
         var keys = new ArrayList<String>();

@@ -3,6 +3,7 @@ package com.voltcanary.dashboard.templates;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
@@ -309,7 +310,7 @@ public class DashboardCompositionPreparation {
             authorization,
             new com.voltcanary.dashboard.application.DashboardCapabilityResolution.Request(
                 request.deviceIds(),
-                "LAST_1_HOUR",
+                com.voltcanary.dashboard.domain.CapabilityPeriod.LAST_1_HOUR,
                 null
             )
         );
@@ -628,7 +629,7 @@ public class DashboardCompositionPreparation {
     }
 
     private ObjectNode scope(List<UUID> ids) {
-        ObjectNode scope = mapper.createObjectNode().put("mode", "FIXED");
+        ObjectNode scope = mapper.createObjectNode().put("mode", DashboardScopeMode.FIXED.name());
         scope.set("deviceIds", mapper.valueToTree(ids));
         return scope;
     }

@@ -2,6 +2,7 @@ package com.voltcanary.telemetry.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.common.web.DashboardScopeAuthorization;
 import com.voltcanary.telemetry.config.TelemetryAuthorizationProperties;
@@ -23,7 +24,7 @@ public class DashboardReadAuthorization {
             properties.getDeviceServiceBaseUrl(),
             properties.getTimeout(),
             mapper,
-            "telemetry.read",
+            ResourceAction.TELEMETRY_READ,
             "[A-Za-z][A-Za-z0-9_.]{0,99}"
         );
     }

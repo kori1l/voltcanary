@@ -1,6 +1,8 @@
 package com.voltcanary.dashboard.query;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.web.DashboardReadPolicy;
+import com.voltcanary.dashboard.contract.ComparisonIntervalBasis;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
@@ -18,15 +20,20 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class QueryReadScheduler {
 
+    private static final int OWNER_READ_CONCURRENCY = 6;
+    private static final int OWNER_READ_QUEUE_CAPACITY = 144;
+    private static final long FIXED_POOL_KEEP_ALIVE_MILLIS = 0;
+    private static final java.time.Duration LATEST_ONLY_LOOKBACK = java.time.Duration.ofSeconds(1);
+
     public record Key(String owner, ReadRequest request) {}
 
     private final DashboardEvidenceReads reads;
     private final ExecutorService pool = new java.util.concurrent.ThreadPoolExecutor(
-        6,
-        6,
-        0,
+        OWNER_READ_CONCURRENCY,
+        OWNER_READ_CONCURRENCY,
+        FIXED_POOL_KEEP_ALIVE_MILLIS,
         TimeUnit.MILLISECONDS,
-        new java.util.concurrent.ArrayBlockingQueue<>(144),
+        new java.util.concurrent.ArrayBlockingQueue<>(OWNER_READ_QUEUE_CAPACITY),
         new java.util.concurrent.ThreadPoolExecutor.AbortPolicy()
     );
 
@@ -100,14 +107,14 @@ public class QueryReadScheduler {
         boolean latestOnly = telemetry && request.projections().equals(java.util.Set.of("latest"));
         boolean seriesRead = telemetry && request.projections().contains("series");
         if (latestOnly) frame = new com.voltcanary.dashboard.contract.QueryTypes.Frame(
-            frame.asOf().minusSeconds(1),
+            frame.asOf().minus(LATEST_ONLY_LOOKBACK),
             frame.asOf(),
             frame.asOf(),
             "UTC",
             false,
             null,
             null,
-            "NONE"
+            ComparisonIntervalBasis.NONE
         );
         return new ReadRequest(
             request.deviceIds(),
@@ -123,8 +130,8 @@ public class QueryReadScheduler {
                       .sorted()
                       .toList()
                 : java.util.List.of(),
-            paged ? request.rows() : 1,
-            paged ? request.offset() : 0,
+            paged ? request.rows() : DashboardReadPolicy.MIN_ROWS,
+            paged ? request.offset() : DashboardReadPolicy.MIN_OFFSET,
             "incidents".equals(owner) ? request.incidentMode() : "ACTIVE",
             seriesRead ? request.series() : java.util.List.of(),
             java.util.List.of("energy", "energy-validation", "cost", "operations").contains(

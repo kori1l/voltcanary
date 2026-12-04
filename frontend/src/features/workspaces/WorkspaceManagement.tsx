@@ -1,24 +1,24 @@
+import {
+  ResourceAction,
+  ResourceSubjectKind,
+  ResourceScopeKind,
+  resourceActionSchema,
+  resourceSubjectKindSchema,
+  resourceScopeKindSchema,
+} from "../../shared/resourceAuthorization";
+import {
+  WorkspaceRole,
+  WorkspaceMemberStatus,
+  assignableWorkspaceRoleSchema,
+  type AssignableWorkspaceRole,
+  workspacePolicy,
+} from "./workspaceContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
 import * as api from "./workspacesApi";
-const actions = [
-  "device.read",
-  "telemetry.read",
-  "analytics.read",
-  "incident.read",
-  "incident.ack",
-  "incident.resolve",
-  "maintenance.read",
-  "maintenance.write",
-  "ml.read",
-  "ml.write",
-  "tariff.read",
-  "tariff.write",
-  "operational.read",
-  "operational.write",
-];
+const actions = Object.values(ResourceAction);
 export function WorkspaceManagement() {
   const { t } = useTranslation();
   const [workspaces, setWorkspaces] = useState<api.Workspace[]>([]),
@@ -29,15 +29,15 @@ export function WorkspaceManagement() {
     [audit, setAudit] = useState<Record<string, unknown>[]>([]);
   const [name, setName] = useState(""),
     [user, setUser] = useState(""),
-    [role, setRole] = useState("MEMBER"),
+    [role, setRole] = useState<AssignableWorkspaceRole>(WorkspaceRole.MEMBER),
     [teamName, setTeamName] = useState(""),
     [teamUsers, setTeamUsers] = useState<string[]>([]);
   const [account, setAccount] = useState(""),
     [subject, setSubject] = useState(""),
-    [subjectKind, setSubjectKind] = useState("USER"),
-    [scopeKind, setScopeKind] = useState("DEVICE"),
+    [subjectKind, setSubjectKind] = useState<ResourceSubjectKind>(ResourceSubjectKind.USER),
+    [scopeKind, setScopeKind] = useState<ResourceScopeKind>(ResourceScopeKind.DEVICE),
     [resource, setResource] = useState(""),
-    [action, setAction] = useState("device.read");
+    [action, setAction] = useState<ResourceAction>(ResourceAction.DEVICE_READ);
   const [reviewed, setReviewed] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
@@ -139,7 +139,11 @@ export function WorkspaceManagement() {
         </label>
         <label>
           {t("features.newWorkspaceName")}{" "}
-          <input maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+          <input
+            maxLength={workspacePolicy.maxNameCharacters}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
         </label>
         <label>
           <input
@@ -163,8 +167,9 @@ export function WorkspaceManagement() {
               <ul>
                 {members.map((m) => (
                   <li key={m.userId}>
-                    {m.userId} · {m.role} · {m.status}
-                    {m.role !== "OWNER" && m.status === "ACTIVE" ? (
+                    {m.userId} · {t(`workspace.role.${m.role}`)} ·{" "}
+                    {t(`workspace.memberStatus.${m.status}`)}
+                    {m.role !== WorkspaceRole.OWNER && m.status === WorkspaceMemberStatus.ACTIVE ? (
                       <button
                         type="button"
                         disabled={!reviewed}
@@ -182,9 +187,12 @@ export function WorkspaceManagement() {
               </label>
               <label>
                 {t("features.role")}{" "}
-                <select value={role} onChange={(e) => setRole(e.target.value)}>
-                  <option>{t("features.member2")}</option>
-                  <option>{t("features.manager")}</option>
+                <select
+                  value={role}
+                  onChange={(e) => setRole(assignableWorkspaceRoleSchema.parse(e.target.value))}
+                >
+                  <option value={WorkspaceRole.MEMBER}>{t("workspace.role.MEMBER")}</option>
+                  <option value={WorkspaceRole.MANAGER}>{t("workspace.role.MANAGER")}</option>
                 </select>
               </label>
               <button
@@ -197,7 +205,10 @@ export function WorkspaceManagement() {
               <button
                 type="button"
                 disabled={
-                  !reviewed || !members.some((m) => m.userId === user && m.status === "ACTIVE")
+                  !reviewed ||
+                  !members.some(
+                    (m) => m.userId === user && m.status === WorkspaceMemberStatus.ACTIVE,
+                  )
                 }
                 onClick={() => void command(() => api.transferWorkspace(selected, user))}
               >
@@ -217,13 +228,13 @@ export function WorkspaceManagement() {
               <label>
                 {t("features.teamName")}{" "}
                 <input
-                  maxLength={80}
+                  maxLength={workspacePolicy.maxNameCharacters}
                   value={teamName}
                   onChange={(e) => setTeamName(e.target.value)}
                 />
               </label>
               {members
-                .filter((m) => m.status === "ACTIVE")
+                .filter((m) => m.status === WorkspaceMemberStatus.ACTIVE)
                 .map((m) => (
                   <label key={m.userId}>
                     <input
@@ -271,18 +282,25 @@ export function WorkspaceManagement() {
               </button>
               <label>
                 {t("features.recipientKind")}{" "}
-                <select value={subjectKind} onChange={(e) => setSubjectKind(e.target.value)}>
-                  <option>{t("features.user")}</option>
-                  <option>{t("features.team")}</option>
+                <select
+                  value={subjectKind}
+                  onChange={(e) => setSubjectKind(resourceSubjectKindSchema.parse(e.target.value))}
+                >
+                  <option value={ResourceSubjectKind.USER}>
+                    {t("workspace.resourceSubject.USER")}
+                  </option>
+                  <option value={ResourceSubjectKind.TEAM}>
+                    {t("workspace.resourceSubject.TEAM")}
+                  </option>
                 </select>
               </label>
               <label>
                 {t("features.recipient")}{" "}
                 <select value={subject} onChange={(e) => setSubject(e.target.value)}>
                   <option value="">{t("features.chooseRecipient")}</option>
-                  {(subjectKind === "USER"
+                  {(subjectKind === ResourceSubjectKind.USER
                     ? members
-                        .filter((m) => m.status === "ACTIVE")
+                        .filter((m) => m.status === WorkspaceMemberStatus.ACTIVE)
                         .map((m) => ({ id: m.userId, name: m.userId }))
                     : teams
                   ).map((s) => (
@@ -294,17 +312,29 @@ export function WorkspaceManagement() {
               </label>
               <label>
                 {t("features.capability")}{" "}
-                <select value={action} onChange={(e) => setAction(e.target.value)}>
+                <select
+                  value={action}
+                  onChange={(e) => setAction(resourceActionSchema.parse(e.target.value))}
+                >
                   {actions.map((a) => (
-                    <option key={a}>{a}</option>
+                    <option key={a} value={a}>
+                      {t(`workspace.resourceAction.${a}`)}
+                    </option>
                   ))}
                 </select>
               </label>
               <label>
                 {t("features.scope")}{" "}
-                <select value={scopeKind} onChange={(e) => setScopeKind(e.target.value)}>
-                  <option>{t("features.device")}</option>
-                  <option>{t("features.location")}</option>
+                <select
+                  value={scopeKind}
+                  onChange={(e) => setScopeKind(resourceScopeKindSchema.parse(e.target.value))}
+                >
+                  <option value={ResourceScopeKind.DEVICE}>
+                    {t("workspace.resourceScope.DEVICE")}
+                  </option>
+                  <option value={ResourceScopeKind.LOCATION}>
+                    {t("workspace.resourceScope.LOCATION")}
+                  </option>
                 </select>
               </label>
               <label>
@@ -332,7 +362,9 @@ export function WorkspaceManagement() {
               <ul>
                 {grants.map((g) => (
                   <li key={g.id}>
-                    {g.subjectKind} {g.subjectId} · {g.action} · {g.scopeKind} {g.resourceId}
+                    {t(`workspace.resourceSubject.${g.subjectKind}`)} {g.subjectId} ·{" "}
+                    {t(`workspace.resourceAction.${g.action}`)} ·{" "}
+                    {t(`workspace.resourceScope.${g.scopeKind}`)} {g.resourceId}
                     <button
                       type="button"
                       disabled={!reviewed}

@@ -9,18 +9,19 @@ import org.springframework.web.client.RestClient;
 /** Fixed read routes only; no model-supplied URL, automatic redirect, credential storage or mutation. */
 public final class ConfigurableOwnerReads {
 
-    public static final int MAX_BYTES = 1_048_576;
+    public static final int MAX_RESPONSE_BYTES = 1_048_576;
+    public static final int MAX_READ_REQUEST_BYTES = 1_048_576;
 
     public static final class Failure extends RuntimeException {
 
-        private final String code;
+        private final OwnerReadFailureCode code;
 
-        Failure(String code) {
-            super(code);
+        Failure(OwnerReadFailureCode code) {
+            super(java.util.Objects.requireNonNull(code).name());
             this.code = code;
         }
 
-        public String code() {
+        public OwnerReadFailureCode code() {
             return code;
         }
     }

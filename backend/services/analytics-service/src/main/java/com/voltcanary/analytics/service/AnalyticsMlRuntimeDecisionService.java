@@ -15,6 +15,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AnalyticsMlRuntimeDecisionService {
 
+    private static final int CANARY_BUCKET_COUNT = 100;
+
     private final ObjectMapper objectMapper;
 
     public boolean canaryIncluded(
@@ -26,8 +28,9 @@ public class AnalyticsMlRuntimeDecisionService {
         if (modelVersionId == null) {
             return false;
         }
-        int percent = canaryPercent == null ? 0 : Math.max(0, Math.min(100, canaryPercent));
-        if (percent >= 100) {
+        int percent =
+            canaryPercent == null ? 0 : Math.max(0, Math.min(CANARY_BUCKET_COUNT, canaryPercent));
+        if (percent >= CANARY_BUCKET_COUNT) {
             return true;
         }
         if (percent <= 0 || accountId == null || deviceId == null) {
@@ -75,12 +78,8 @@ public class AnalyticsMlRuntimeDecisionService {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(
                 key.getBytes(StandardCharsets.UTF_8)
             );
-            int value =
-                ((digest[0] & 0xff) << 24) |
-                ((digest[1] & 0xff) << 16) |
-                ((digest[2] & 0xff) << 8) |
-                (digest[3] & 0xff);
-            return Math.floorMod(value, 100);
+            int value = java.nio.ByteBuffer.wrap(digest).getInt();
+            return Math.floorMod(value, CANARY_BUCKET_COUNT);
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is not available", exception);
         }

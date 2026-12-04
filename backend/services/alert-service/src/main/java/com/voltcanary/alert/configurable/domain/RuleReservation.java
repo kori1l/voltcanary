@@ -11,7 +11,7 @@ public record RuleReservation(
     UUID receiptId,
     Map<String, UUID> outputFieldIdsByKey,
     Instant expiresAt,
-    String status
+    RuleReservationStatus status
 ) {
     public RuleReservation {
         outputFieldIdsByKey = Map.copyOf(outputFieldIdsByKey);

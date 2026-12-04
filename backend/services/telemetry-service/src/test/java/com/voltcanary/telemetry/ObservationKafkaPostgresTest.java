@@ -10,6 +10,7 @@ import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.telemetry.observation.ObservationCapture;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclJournalCoverage;
 import com.voltcanary.vcl.VclSourceBindingProfile;
 import java.time.Duration;
 import java.time.Instant;
@@ -280,7 +281,7 @@ class ObservationKafkaPostgresTest {
         assertEquals("1", evidence.contiguousThrough());
         assertEquals("3", evidence.highestObserved());
         assertEquals(true, evidence.gapPresent());
-        assertEquals("UNKNOWN", evidence.upstreamCoverage());
+        assertEquals(VclJournalCoverage.UNKNOWN, evidence.upstreamCoverage());
     }
 
     private TelemetryReceivedEvent event(SourceBindingSchemaPin pin, Instant time, boolean state) {

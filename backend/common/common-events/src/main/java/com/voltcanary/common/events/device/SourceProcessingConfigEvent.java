@@ -21,6 +21,11 @@ public record SourceProcessingConfigEvent(
     Instant occurredAt,
     String producer
 ) {
+    public static final String VERSION = "v1";
+    public static final int MAX_BINDINGS = 32;
+    public static final int MAX_EXPRESSION_NODES = 4096;
+    public static final String DIGEST_PATTERN = "[a-f0-9]{64}";
+
     public SourceProcessingConfigEvent {
         bindings = List.copyOf(bindings);
     }

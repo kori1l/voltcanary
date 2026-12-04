@@ -1,7 +1,7 @@
 package com.voltcanary.alert.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.voltcanary.alert.domain.AlertSeverity;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;

@@ -12,6 +12,7 @@ import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.Metadata;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -34,11 +35,11 @@ final class RuleBundleValidation {
     ) {
         var compilation = prepared.compilation();
         var checkpoint = prepared.checkpoint();
-        var sustained = snapshot.evaluatorNodes("sustained");
-        var windows = snapshot.evaluatorNodes("window_aggregate");
-        var intervals = snapshot.evaluatorNodes("interval_union_window");
-        var sessions = snapshot.evaluatorNodes("window_session");
-        var zones = snapshot.evaluatorNodes("zone_session");
+        var sustained = snapshot.evaluatorNodes(VclGraphMethod.SUSTAINED);
+        var windows = snapshot.evaluatorNodes(VclGraphMethod.WINDOW_AGGREGATE);
+        var intervals = snapshot.evaluatorNodes(VclGraphMethod.INTERVAL_UNION_WINDOW);
+        var sessions = snapshot.evaluatorNodes(VclGraphMethod.WINDOW_SESSION);
+        var zones = snapshot.evaluatorNodes(VclGraphMethod.ZONE_SESSION);
         if (zones.isEmpty() != circles.isEmpty()) throw new VclException(
             "SPATIAL_REVISION_UNAVAILABLE",
             ""
@@ -164,7 +165,7 @@ final class RuleBundleValidation {
             compilation.graph().size()
         );
         work = Math.multiplyExact(work, fanout);
-        var versions = new LinkedHashMap<String, String>();
+        var versions = new LinkedHashMap<VclGraphMethod, String>();
         compilation.graph().forEach(node -> versions.put(node.method(), profile));
         var startPin = new ResourcePin(
             com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind.RULE_START_CHECKPOINT,

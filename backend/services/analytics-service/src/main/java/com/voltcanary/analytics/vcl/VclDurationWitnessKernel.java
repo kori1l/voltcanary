@@ -5,6 +5,7 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclUnits;
@@ -73,7 +74,9 @@ public final class VclDurationWitnessKernel {
             require(matches.size() == 1, "WITNESS_OPERATOR_REQUIRED");
             var node = matches.getFirst();
             require(
-                Set.of("sustained", "observed_within").contains(node.method()),
+                Set.of(VclGraphMethod.SUSTAINED, VclGraphMethod.OBSERVED_WITHIN).contains(
+                    node.method()
+                ),
                 "WITNESS_OPERATOR_REQUIRED"
             );
             var authored = java.util.stream.StreamSupport.stream(
@@ -84,7 +87,7 @@ public final class VclDurationWitnessKernel {
                 .findFirst()
                 .orElseThrow(() -> new VclException("WITNESS_DOCUMENT_CHANGED", ""));
             require(
-                node.method().equals(authored.path("method").asText()) &&
+                node.method().matches(authored.path("method")) &&
                     VclCanonical.encode(node.config()).equals(
                         VclCanonical.encode(authored.path("config"))
                     ),
@@ -92,14 +95,15 @@ public final class VclDurationWitnessKernel {
             );
             minimumUs = duration(node.config().path("minimumDurationUs").asText());
             long rootGap = duration(document.spec().at("/coverage/maxGapUs").asText());
-            long gap = node.method().equals("sustained")
-                ? duration(node.config().path("maxGapUs").asText())
-                : rootGap;
+            long gap =
+                node.method() == VclGraphMethod.SUSTAINED
+                    ? duration(node.config().path("maxGapUs").asText())
+                    : rootGap;
             require(
                 rootGap > 0 &&
                     gap > 0 &&
                     gap <= rootGap &&
-                    (!node.method().equals("sustained") || minimumUs > 0),
+                    (!(node.method() == VclGraphMethod.SUSTAINED) || minimumUs > 0),
                 "WITNESS_GAP_POLICY_INVALID"
             );
             require(minimumUs == 0 || hold != null, "WITNESS_HOLD_REQUIRED");

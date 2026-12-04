@@ -1,9 +1,11 @@
 package com.voltcanary.alert.configurable.adapter;
 
 import com.voltcanary.alert.configurable.domain.AutomationGrant;
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.domain.EvidencePolicy;
 import com.voltcanary.alert.configurable.domain.EvidencePolicyDefinition;
 import com.voltcanary.alert.configurable.domain.EvidencePolicyReview;
+import com.voltcanary.alert.configurable.domain.EvidencePolicyReviewStatus;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
@@ -26,8 +28,11 @@ public class EvidencePolicySql {
         return grants.transaction(account, connection -> {
             GrantSql.execute(
                 connection,
-                "UPDATE cfg_evidence_policy_review SET status='EXPIRED' WHERE account_id=? AND status IN ('RESERVED','PREPARED') AND expires_at<=?",
+                "UPDATE cfg_evidence_policy_review SET status=? WHERE account_id=? AND status IN (?,?) AND expires_at<=?",
+                EvidencePolicyReviewStatus.EXPIRED.name(),
                 account,
+                EvidencePolicyReviewStatus.RESERVED.name(),
+                EvidencePolicyReviewStatus.PREPARED.name(),
                 OffsetDateTime.ofInstant(GrantSql.now(connection), ZoneOffset.UTC)
             );
             return work.run(connection);
@@ -68,7 +73,7 @@ public class EvidencePolicySql {
             row.getObject("receipt_id", UUID.class),
             row.getString("reservation_key"),
             row.getLong("revision"),
-            row.getString("status"),
+            EvidencePolicyReviewStatus.valueOf(row.getString("status")),
             row.getObject("expires_at", OffsetDateTime.class).toInstant(),
             row.getString("canonical_definition"),
             row.getString("review_digest"),
@@ -93,7 +98,7 @@ public class EvidencePolicySql {
 
     AutomationGrant usable(Connection connection, EvidencePolicyReview review) throws SQLException {
         var grant = grant(connection, review.accountId(), review.actorId(), review.grantId());
-        require(grant.status().equals("ACTIVE"), "AUTOMATION_GRANT_INACTIVE");
+        require(grant.status() == AutomationGrantStatus.ACTIVE, "AUTOMATION_GRANT_INACTIVE");
         require(
             grant.epoch() == review.grantEpoch() &&
                 grant.definitionDigest().equals(review.grantDefinitionDigest()) &&

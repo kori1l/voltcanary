@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.dashboard.application.DefinitionValidation;
 import com.voltcanary.dashboard.application.PersonalDashboardPreferences;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardIdentifiers;
+import com.voltcanary.dashboard.domain.DashboardPreferenceLimits;
 import com.voltcanary.dashboard.domain.DashboardRecords.Preferences;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import java.util.ArrayList;
@@ -44,7 +46,7 @@ public class DashboardPreferencesController {
         var actor = ownership.resolve(authorization);
         validation.validatePayload(body);
         JsonNode favorites = body.path("favorites");
-        if (!favorites.isArray() || favorites.size() > 10) {
+        if (!favorites.isArray() || favorites.size() > DashboardPreferenceLimits.MAX_FAVORITES) {
             throw new DashboardFailure(
                 "VALIDATION_ERROR",
                 "Expected at most ten favorites",
@@ -54,7 +56,10 @@ public class DashboardPreferencesController {
         var favoriteIds = new ArrayList<UUID>();
         for (JsonNode favorite : favorites) {
             try {
-                if (!favorite.isTextual() || favorite.asText().length() != 36) {
+                if (
+                    !favorite.isTextual() ||
+                    favorite.asText().length() != DashboardIdentifiers.UUID_TEXT_LENGTH
+                ) {
                     throw new IllegalArgumentException();
                 }
                 favoriteIds.add(UUID.fromString(favorite.asText()));

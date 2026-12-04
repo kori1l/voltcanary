@@ -2,7 +2,10 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { listDevices, type Device } from "../devices/devicesApi";
 import { discoverFleet } from "./fleetDiscovery";
 
-vi.mock("../devices/devicesApi", () => ({ listDevices: vi.fn() }));
+vi.mock("../devices/devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("../devices/devicesApi")>("../devices/devicesApi")),
+  ...{ listDevices: vi.fn() },
+}));
 const list = vi.mocked(listDevices);
 const device = (id: string, status: Device["status"] = "ACTIVE"): Device => ({
   id,

@@ -10,6 +10,7 @@ import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.common.events.CanonicalUuid;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -379,7 +380,7 @@ public final class ScopedDomainContextLoaders {
     }
 
     private JsonNode uuid() {
-        return ((ObjectNode) string(36)).put("format", "uuid");
+        return ((ObjectNode) string(CanonicalUuid.TEXT_LENGTH)).put("format", "uuid");
     }
 
     private JsonNode array(JsonNode items, int max) {

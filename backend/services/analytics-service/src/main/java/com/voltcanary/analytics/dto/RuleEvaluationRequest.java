@@ -1,32 +1,35 @@
 package com.voltcanary.analytics.dto;
 
+import com.voltcanary.common.events.alert.AlertRuleConditionType;
+import com.voltcanary.common.events.alert.AlertRuleType;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import java.time.Instant;
 import java.util.UUID;
 
 public record RuleEvaluationRequest(
     UUID deviceId,
-    String ruleType,
+    AlertRuleType ruleType,
     String metric,
-    String conditionType,
+    AlertRuleConditionType conditionType,
     Double threshold,
     String thresholdUnit,
     Double baselineMultiplier,
     Integer minPoints,
-    String severity,
+    AlertSeverity severity,
     Instant from,
     Instant to,
     java.util.Map<String, Object> config
 ) {
     public RuleEvaluationRequest(
         UUID deviceId,
-        String ruleType,
+        AlertRuleType ruleType,
         String metric,
-        String conditionType,
+        AlertRuleConditionType conditionType,
         Double threshold,
         String thresholdUnit,
         Double baselineMultiplier,
         Integer minPoints,
-        String severity,
+        AlertSeverity severity,
         Instant from,
         Instant to
     ) {

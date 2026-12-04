@@ -1,3 +1,8 @@
+import type {
+  ConversationMessageKind,
+  ConversationRequestStatus,
+} from "../aiAgent/conversationProtocol";
+import { ConversationResourceStatus } from "../aiAgent/aiAgentApi";
 import { russianFixture } from "./russianFixtures";
 import { vi } from "vitest";
 import type { AgentPlan, ExecutePlanResponse } from "../aiAgent/aiAgentApi";
@@ -12,7 +17,7 @@ export function mockAssistantFetch() {
       saved: SavedConversation;
       messages: SavedMessage[];
       plan: AgentPlan | null;
-      pendingStatus: string | null;
+      pendingStatus: ConversationRequestStatus | null;
       requests: Map<string, unknown>;
     }
   >();
@@ -23,14 +28,16 @@ export function mockAssistantFetch() {
     return {
       conversation: item.saved,
       plan: item.plan,
-      resourceStatus: item.plan ? "AVAILABLE" : "NONE",
+      resourceStatus: item.plan
+        ? ConversationResourceStatus.AVAILABLE
+        : ConversationResourceStatus.NONE,
       pendingStatus: item.pendingStatus,
     };
   };
   function append(
     id: string,
     role: "user" | "assistant",
-    kind: string,
+    kind: ConversationMessageKind,
     text: string,
     requestId: string,
     planId?: string,

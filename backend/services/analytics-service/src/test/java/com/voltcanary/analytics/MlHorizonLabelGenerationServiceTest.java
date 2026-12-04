@@ -25,6 +25,8 @@ import com.voltcanary.analytics.repository.MlHorizonLabelGenerationJobRepository
 import com.voltcanary.analytics.repository.MlLabelRepository;
 import com.voltcanary.analytics.service.MaintenanceWindowProjectionService;
 import com.voltcanary.analytics.service.MlHorizonLabelGenerationService;
+import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
+import com.voltcanary.common.events.device.MaintenanceOutcomeType;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -337,8 +339,8 @@ class MlHorizonLabelGenerationServiceTest {
         outcome.setAccountId(accountId);
         outcome.setDeviceId(deviceId);
         outcome.setObservedAt(observedAt);
-        outcome.setOutcomeType(outcomeType);
-        outcome.setSource("TECHNICIAN");
+        outcome.setOutcomeType(MaintenanceOutcomeType.valueOf(outcomeType));
+        outcome.setSource(MaintenanceOutcomeSource.TECHNICIAN);
         outcome.setConfidence(1.0);
         outcome.setVersion(1);
         outcome.setUpdatedAt(observedAt);

@@ -12,16 +12,24 @@ import java.util.Set;
 
 final class VclGraphCompiler {
 
+    private static final int MAX_LOOKUP_DEPTH = 2;
+    private static final long MAX_WINDOW_DURATION_US = java.util.concurrent.TimeUnit.DAYS.toMicros(
+        31
+    );
+
+    private static final int REQUIRED_TERMINAL_EFFECTS = 1;
+    private static final int MAX_RUNTIME_FIELDS = 32;
+
     private record SplitBounds(String start, String end) {}
 
     private record Output(
-        String kind,
+        VclGraphOutputKind kind,
         Map<String, VclType> fields,
         String session,
         int lookups,
         SplitBounds split
     ) {
-        Output(String kind, Map<String, VclType> fields, String session, int lookups) {
+        Output(VclGraphOutputKind kind, Map<String, VclType> fields, String session, int lookups) {
             this(kind, fields, session, lookups, null);
         }
     }
@@ -60,7 +68,7 @@ final class VclGraphCompiler {
                 "DUPLICATE_NODE_ID",
                 "/spec/nodes"
             );
-            if (node.path("method").asText().equals("emit_alert")) {
+            if (VclGraphMethod.EMIT_ALERT.matches(node.path("method"))) {
                 effects++;
                 VclException.require(
                     id.equals(rule.path("terminal").asText()),
@@ -69,7 +77,11 @@ final class VclGraphCompiler {
                 );
             }
         }
-        VclException.require(effects == 1, "TERMINAL_EFFECT_COUNT", "/spec/terminal");
+        VclException.require(
+            effects == REQUIRED_TERMINAL_EFFECTS,
+            "TERMINAL_EFFECT_COUNT",
+            "/spec/terminal"
+        );
         resolve(rule.path("terminal").asText());
         VclException.require(outputs.size() == nodes.size(), "GRAPH_UNREACHABLE", "/spec/nodes");
         checkProofs();
@@ -82,7 +94,7 @@ final class VclGraphCompiler {
         if (outputs.containsKey(id)) return outputs.get(id);
         visiting.add(id);
         var node = nodes.get(id);
-        String method = node.path("method").asText();
+        VclGraphMethod method = VclGraphMethod.parse(node.path("method"), "/spec/nodes");
         var descriptor = registry.operators().get(method);
         VclException.require(descriptor != null, "METHOD_UNKNOWN", "/spec/nodes");
         var inputs = new LinkedHashMap<String, Output>();
@@ -97,15 +109,19 @@ final class VclGraphCompiler {
         var c = node.path("config");
         String path = "/spec/nodes/" + new ArrayList<>(nodes.keySet()).indexOf(id) + "/config";
         Output output = switch (method) {
-            case "read_stream" -> new Output(
-                "EVENT",
+            case READ_STREAM -> new Output(
+                VclGraphOutputKind.EVENT,
                 owner.fields(owner.binding(c, path).path("fields"), path),
                 null,
                 0
             );
-            case "lookup_asof" -> lookup(input(inputs, "events", "EVENT", path), c, path);
-            case "filter" -> {
-                var stream = input(inputs, "events", "EVENT", path);
+            case LOOKUP_ASOF -> lookup(
+                input(inputs, "events", VclGraphOutputKind.EVENT, path),
+                c,
+                path
+            );
+            case FILTER -> {
+                var stream = input(inputs, "events", VclGraphOutputKind.EVENT, path);
                 owner.expressions.predicate(
                     c.path("predicate"),
                     stream.fields(),
@@ -113,26 +129,31 @@ final class VclGraphCompiler {
                 );
                 yield stream;
             }
-            case "zone_session", "window_session" -> session(
-                input(inputs, "events", "EVENT", path),
+            case ZONE_SESSION, WINDOW_SESSION -> session(
+                input(inputs, "events", VclGraphOutputKind.EVENT, path),
                 c,
                 method,
                 id,
                 path
             );
-            case "observed_within" -> {
-                var session = input(inputs, "sessions", "SESSION", path);
+            case OBSERVED_WITHIN -> {
+                var session = input(inputs, "sessions", VclGraphOutputKind.SESSION, path);
                 owner.expressions.predicate(
                     c.path("predicate"),
                     session.fields(),
                     path + "/predicate"
                 );
                 duration(c.path("minimumDurationUs"), path);
-                yield new Output("WITNESS", session.fields(), session.session(), session.lookups());
+                yield new Output(
+                    VclGraphOutputKind.WITNESS,
+                    session.fields(),
+                    session.session(),
+                    session.lookups()
+                );
             }
-            case "absent_within" -> {
-                var session = input(inputs, "sessions", "SESSION", path);
-                var witness = input(inputs, "witnesses", "WITNESS", path);
+            case ABSENT_WITHIN -> {
+                var session = input(inputs, "sessions", VclGraphOutputKind.SESSION, path);
+                var witness = input(inputs, "witnesses", VclGraphOutputKind.WITNESS, path);
                 VclException.require(
                     session.session().equals(witness.session()),
                     "SESSION_MISMATCH",
@@ -147,14 +168,14 @@ final class VclGraphCompiler {
                     path
                 );
                 yield new Output(
-                    "DECISION",
+                    VclGraphOutputKind.DECISION,
                     session.fields(),
                     session.session(),
                     session.lookups()
                 );
             }
-            case "sustained" -> {
-                var stream = input(inputs, "events", "EVENT", path);
+            case SUSTAINED -> {
+                var stream = input(inputs, "events", VclGraphOutputKind.EVENT, path);
                 VclException.require(
                     stream.split() == null,
                     "INTERVAL_LOOKUP_CONSUMER_UNSUPPORTED",
@@ -173,40 +194,53 @@ final class VclGraphCompiler {
                     "GAP_POLICY_WEAKENED",
                     path
                 );
-                yield new Output("DECISION", stream.fields(), null, stream.lookups());
+                yield new Output(
+                    VclGraphOutputKind.DECISION,
+                    stream.fields(),
+                    null,
+                    stream.lookups()
+                );
             }
-            case "interval_union_window", "window_aggregate" -> measure(
-                input(inputs, "events", "EVENT", path),
+            case INTERVAL_UNION_WINDOW, WINDOW_AGGREGATE -> measure(
+                input(inputs, "events", VclGraphOutputKind.EVENT, path),
                 c,
                 method,
                 path
             );
-            case "compare" -> {
-                var measures = input(inputs, "measures", "MEASURE", path);
+            case COMPARE -> {
+                var measures = input(inputs, "measures", VclGraphOutputKind.MEASURE, path);
                 owner.expressions.predicate(
                     c.path("predicate"),
                     measures.fields(),
                     path + "/predicate"
                 );
-                yield new Output("DECISION", measures.fields(), null, measures.lookups());
+                yield new Output(
+                    VclGraphOutputKind.DECISION,
+                    measures.fields(),
+                    null,
+                    measures.lookups()
+                );
             }
-            case "emit_alert" -> {
-                var decisions = input(inputs, "decisions", "DECISION", path);
+            case EMIT_ALERT -> {
+                var decisions = input(inputs, "decisions", VclGraphOutputKind.DECISION, path);
                 owner.permit(
                     VclMetadata.Resource.EVIDENCE_POLICY,
                     c.path("evidencePolicyId").asText(),
                     path
                 );
                 yield new Output(
-                    "ALERT",
+                    VclGraphOutputKind.ALERT,
                     decisions.fields(),
                     decisions.session(),
                     decisions.lookups()
                 );
             }
-            default -> throw new VclException("METHOD_UNKNOWN", path);
         };
-        VclException.require(output.fields().size() <= 32, "RUNTIME_FIELD_LIMIT", path);
+        VclException.require(
+            output.fields().size() <= MAX_RUNTIME_FIELDS,
+            "RUNTIME_FIELD_LIMIT",
+            path
+        );
         visiting.remove(id);
         outputs.put(id, output);
         var links = new LinkedHashMap<String, String>();
@@ -228,7 +262,7 @@ final class VclGraphCompiler {
     }
 
     private Output lookup(Output input, JsonNode c, String path) {
-        VclException.require(input.lookups() < 2, "LOOKUP_DEPTH_LIMIT", path);
+        VclException.require(input.lookups() < MAX_LOOKUP_DEPTH, "LOOKUP_DEPTH_LIMIT", path);
         var dataset = owner.dataset(c.path("target"), path + "/target");
         VclException.require(
             dataset.at("/runtimeProjection/supportsAsOf").asBoolean(false),
@@ -257,7 +291,10 @@ final class VclGraphCompiler {
             VclException.require(old == null || old.equals(type), "FIELD_SCOPE_COLLISION", path);
         }
         var split = input.split();
-        if (c.at("/temporal/mode").asText().equals("INTERVAL_SPLIT")) {
+        if (
+            VclLookupTemporalMode.fromWire(c.at("/temporal/mode").textValue()) ==
+            VclLookupTemporalMode.INTERVAL_SPLIT
+        ) {
             var bounds = new SplitBounds(
                 c.at("/temporal/startFieldId").asText(),
                 c.at("/temporal/endFieldId").asText()
@@ -284,15 +321,27 @@ final class VclGraphCompiler {
             "INTERVAL_LOOKUP_BOUNDS_CHANGED",
             path
         );
-        return new Output("EVENT", Map.copyOf(fields), null, input.lookups() + 1, split);
+        return new Output(
+            VclGraphOutputKind.EVENT,
+            Map.copyOf(fields),
+            null,
+            input.lookups() + 1,
+            split
+        );
     }
 
-    private Output session(Output input, JsonNode c, String method, String id, String path) {
+    private Output session(
+        Output input,
+        JsonNode c,
+        VclGraphMethod method,
+        String id,
+        String path
+    ) {
         VclException.require(input.split() == null, "INTERVAL_LOOKUP_CONSUMER_UNSUPPORTED", path);
         identity(input, c.path("subjectFieldId").asText(), path);
         identity(input, c.path("occurrenceFieldId").asText(), path);
         boundedDuration(c.path("maxDurationUs"), path);
-        if (method.equals("window_session")) {
+        if (method == VclGraphMethod.WINDOW_SESSION) {
             owner.expressions.predicate(c.path("startWhen"), input.fields(), path + "/startWhen");
             owner.expressions.predicate(c.path("closeWhen"), input.fields(), path + "/closeWhen");
         } else {
@@ -332,13 +381,13 @@ final class VclGraphCompiler {
             );
             duration(c.path("exitDebounceUs"), path);
         }
-        return new Output("SESSION", input.fields(), id, input.lookups());
+        return new Output(VclGraphOutputKind.SESSION, input.fields(), id, input.lookups());
     }
 
-    private Output measure(Output input, JsonNode c, String method, String path) {
+    private Output measure(Output input, JsonNode c, VclGraphMethod method, String path) {
         if (input.split() != null) {
             VclException.require(
-                method.equals("interval_union_window"),
+                method == VclGraphMethod.INTERVAL_UNION_WINDOW,
                 "INTERVAL_LOOKUP_CONSUMER_UNSUPPORTED",
                 path
             );
@@ -357,7 +406,7 @@ final class VclGraphCompiler {
         }
         var subject = identity(input, c.path("subjectFieldId").asText(), path);
         VclType measure;
-        if (method.equals("interval_union_window")) {
+        if (method == VclGraphMethod.INTERVAL_UNION_WINDOW) {
             VclExpressionTypes.require(
                 VclExpressionTypes.field(input.fields(), c.path("startFieldId").asText(), path),
                 VclType.Kind.INSTANT,
@@ -442,7 +491,7 @@ final class VclGraphCompiler {
         String measureId = c.path("measureFieldId").asText();
         VclException.require(!input.fields().containsKey(measureId), "FIELD_SCOPE_COLLISION", path);
         return new Output(
-            "MEASURE",
+            VclGraphOutputKind.MEASURE,
             Map.of(subjectId, subject, measureId, measure),
             null,
             input.lookups()
@@ -454,7 +503,7 @@ final class VclGraphCompiler {
             var config = entry.getValue().path("config");
             if (!config.path("emit").asText().equals("LOWER_BOUND_PROVEN")) continue;
             VclException.require(
-                entry.getValue().path("method").asText().equals("interval_union_window") ||
+                VclGraphMethod.INTERVAL_UNION_WINDOW.matches(entry.getValue().path("method")) ||
                     config.path("reducer").asText().equals("COUNT"),
                 "LOWER_BOUND_UNSUPPORTED",
                 "/spec/nodes"
@@ -463,14 +512,16 @@ final class VclGraphCompiler {
                 if (!node.at("/inputs/measures").asText().equals(entry.getKey())) continue;
                 var predicate = node.at("/config/predicate");
                 VclException.require(
-                    predicate.path("op").asText().equals("CALL") &&
-                        Set.of("gt", "ge").contains(predicate.path("method").asText()) &&
-                        predicate.at("/args/0/op").asText().equals("FIELD") &&
+                    VclExpressionOperation.CALL.matches(predicate.path("op")) &&
+                        Set.of(VclScalarMethod.GT, VclScalarMethod.GE).contains(
+                            VclScalarMethod.parse(predicate.path("method"), "/spec/nodes")
+                        ) &&
+                        VclExpressionOperation.FIELD.matches(predicate.at("/args/0/op")) &&
                         predicate
                             .at("/args/0/fieldId")
                             .asText()
                             .equals(config.path("measureFieldId").asText()) &&
-                        predicate.at("/args/1/op").asText().equals("CONST"),
+                        VclExpressionOperation.CONST.matches(predicate.at("/args/1/op")),
                     "LOWER_BOUND_UNSUPPORTED",
                     "/spec/nodes"
                 );
@@ -478,13 +529,14 @@ final class VclGraphCompiler {
         }
     }
 
-    private static Output input(Map<String, Output> inputs, String port, String kind, String path) {
+    private static Output input(
+        Map<String, Output> inputs,
+        String port,
+        VclGraphOutputKind kind,
+        String path
+    ) {
         var value = inputs.get(port);
-        VclException.require(
-            value != null && value.kind().equals(kind),
-            "PORT_TYPE_MISMATCH",
-            path
-        );
+        VclException.require(value != null && value.kind() == kind, "PORT_TYPE_MISMATCH", path);
         return value;
     }
 
@@ -521,7 +573,7 @@ final class VclGraphCompiler {
 
     private static long boundedDuration(JsonNode value, String path) {
         long result = positive(value, path);
-        VclException.require(result <= 31L * 86_400_000_000L, "WINDOW_LIMIT", path);
+        VclException.require(result <= MAX_WINDOW_DURATION_US, "WINDOW_LIMIT", path);
         return result;
     }
 

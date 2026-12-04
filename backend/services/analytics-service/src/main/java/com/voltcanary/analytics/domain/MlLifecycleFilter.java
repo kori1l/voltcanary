@@ -12,6 +12,8 @@ public enum MlLifecycleFilter {
     ARCHIVED,
     DELETED;
 
+    public static final String DEFAULT_QUERY_VALUE = "default";
+
     public static MlLifecycleFilter parse(String value) {
         return value == null || value.isBlank()
             ? DEFAULT

@@ -1,6 +1,7 @@
 package com.voltcanary.device.business;
 
 import com.voltcanary.common.business.EnergyTariff;
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.security.AuthenticatedUser;
 import java.time.ZoneId;
@@ -22,7 +23,7 @@ public class EnergyTariffPolicy {
     private final DeviceAuditService audit;
 
     public List<EnergyTariff> list(AuthenticatedUser actor, UUID accountId, UUID workspaceId) {
-        UUID account = access.account(actor, accountId, workspaceId, "tariff.read");
+        UUID account = access.account(actor, accountId, workspaceId, ResourceAction.TARIFF_READ);
         return tariffs.list(account, workspaceId);
     }
 
@@ -53,7 +54,7 @@ public class EnergyTariffPolicy {
             actor,
             request.accountId(),
             request.workspaceId(),
-            "tariff.write"
+            ResourceAction.TARIFF_WRITE
         );
         tariffs.lock(account);
         var history = tariffs.list(account, request.workspaceId());
@@ -101,7 +102,7 @@ public class EnergyTariffPolicy {
 
     @Transactional
     public void archive(AuthenticatedUser actor, UUID account, UUID workspace, UUID id) {
-        account = access.account(actor, account, workspace, "tariff.write");
+        account = access.account(actor, account, workspace, ResourceAction.TARIFF_WRITE);
         tariffs.lock(account);
         if (
             tariffs

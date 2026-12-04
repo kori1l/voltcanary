@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.plan.AgentGraphRunner;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
@@ -127,7 +129,7 @@ class LangGraphAgentIntegrationTest {
         var state = f
             .orchestration(model)
             .submit(f.session, f.conversation, null, request, "policy", "1", f.skills);
-        assertThat(state.status()).isEqualTo("WAITING_INPUT");
+        assertThat(state.status()).isEqualTo(PlanStatus.WAITING_INPUT);
         assertThat(state.execution().engine()).isEqualTo(LangGraphAgentRunner.ENGINE);
         assertThat(state.execution().next()).isEqualTo(AgentGraphRunner.END);
         assertThat(state.execution().requestId()).isEqualTo(request.requestId());
@@ -384,7 +386,7 @@ class LangGraphAgentIntegrationTest {
                 return new AssistantProtocol.PlannerResponse(
                     "assistant-v2",
                     "planner.response",
-                    "ASK",
+                    PlannerDecision.ASK,
                     LanguageFixtures.text(
                         "ai-agent-service-ru-fixtures",
                         "LangGraphAgentIntegrationTest.sample9"

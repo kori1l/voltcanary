@@ -1,6 +1,8 @@
 package com.voltcanary.device.controller;
 
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.device.config.VclWorkerIdentityProperties;
 import com.voltcanary.device.configurable.application.CircleFeatures;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
@@ -24,6 +26,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public class CircleFeaturesController {
 
+    private static final int DEFAULT_FEATURE_PAGE_SIZE = 25;
+
     public record RevisionRequest(long expectedRevision, VclCircleRevision.Definition geometry) {}
 
     private final CircleFeatures circles;
@@ -44,7 +48,7 @@ public class CircleFeaturesController {
     public CircleFeatures.Page list(
         @RequestHeader HttpHeaders headers,
         @RequestParam(required = false) UUID after,
-        @RequestParam(defaultValue = "25") int limit
+        @RequestParam(defaultValue = "" + DEFAULT_FEATURE_PAGE_SIZE) int limit
     ) {
         return circles.list(users.resolve(headers).id(), after, limit);
     }
@@ -74,7 +78,7 @@ public class CircleFeaturesController {
 
     @GetMapping("/internal/vcl/spatial-features/{id}/circle")
     public VclCircleRevision machine(
-        @RequestHeader(value = VclWorkerSourceController.HEADER, required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestParam long revision,
         @RequestParam(value = "current", required = false) Boolean current
@@ -86,9 +90,9 @@ public class CircleFeaturesController {
             if (current != null) path += "&current=" + current;
             scope = verifier.verify(
                 assertion,
-                "SPATIAL_CIRCLE",
+                VclWorkerOperation.SPATIAL_CIRCLE,
                 id,
-                VclWorkerAssertion.requestDigest("GET", path, new byte[0])
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.GET, path, new byte[0])
             );
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);

@@ -5,9 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.alert.domain.Alert;
-import com.voltcanary.alert.domain.AlertSeverity;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.notification.application.NotificationAttemptService;
+import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
+import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.dto.NotificationAttemptResponse;
 import com.voltcanary.alert.notification.dto.NotificationChannelDiagnosticsResponse;
 import com.voltcanary.alert.notification.dto.NotificationChannelResponse;
@@ -18,6 +19,7 @@ import com.voltcanary.alert.notification.repository.NotificationChannelRepositor
 import com.voltcanary.alert.repository.AlertEventRepository;
 import com.voltcanary.alert.repository.AlertRepository;
 import com.voltcanary.alert.service.AlertService;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -300,8 +302,10 @@ class NotificationChannelApiTest extends SignedUserTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody().alertId()).isNull();
-        assertThat(response.getBody().deliveryEventType()).isEqualTo("NOTIFICATION_TEST");
-        assertThat(response.getBody().status()).isEqualTo("SENT");
+        assertThat(response.getBody().deliveryEventType()).isEqualTo(
+            NotificationEventType.NOTIFICATION_TEST
+        );
+        assertThat(response.getBody().status()).isEqualTo(NotificationAttemptStatus.SENT);
         assertThat(response.getBody().maxAttempts()).isEqualTo(3);
         assertThat(response.getBody().retryExhausted()).isFalse();
         assertThat(requests.get()).isEqualTo(1);
@@ -400,7 +404,9 @@ class NotificationChannelApiTest extends SignedUserTest {
         assertThat(response.getBody().failedCount()).isEqualTo(1);
         assertThat(response.getBody().lastFailureErrorCode()).isEqualTo("HTTP_401");
         assertThat(response.getBody().lastFailureSummary()).contains("token=[redacted]");
-        assertThat(response.getBody().lastTestAttemptStatus()).isEqualTo("FAILED");
+        assertThat(response.getBody().lastTestAttemptStatus()).isEqualTo(
+            NotificationAttemptStatus.FAILED
+        );
         assertThat(response.getBody().lastTestRetryExhausted()).isTrue();
         assertThat(otherAccountResponse.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
@@ -597,7 +603,7 @@ class NotificationChannelApiTest extends SignedUserTest {
         assertThat(attempt.channelId()).isEqualTo(channel.getId());
         assertThat(attempt.accountId()).isEqualTo(ACCOUNT_ID);
         assertThat(attempt.channelType()).isEqualTo("WEBHOOK");
-        assertThat(attempt.status()).isEqualTo("SENT");
+        assertThat(attempt.status()).isEqualTo(NotificationAttemptStatus.SENT);
         assertThat(attempt.retryCount()).isEqualTo(1);
         assertThat(attempt.lastErrorCode()).isNull();
         assertThat(attempt.providerResponseSummary()).isEqualTo("Accepted by provider");
@@ -762,7 +768,10 @@ class NotificationChannelApiTest extends SignedUserTest {
             notificationRequest(alert, alertEventId, "ALERT_CREATED")
         );
 
-        List<NotificationAttemptResponse> attempts = waitForAttempts(alert.getId(), "SENT");
+        List<NotificationAttemptResponse> attempts = waitForAttempts(
+            alert.getId(),
+            NotificationAttemptStatus.SENT
+        );
         alertNotificationPort.alertCreated(
             notificationRequest(alert, alertEventId, "ALERT_CREATED")
         );
@@ -776,7 +785,7 @@ class NotificationChannelApiTest extends SignedUserTest {
         assertThat(requestBody.get()).contains("\"alertId\":\"" + alert.getId());
         assertThat(attempts).hasSize(1);
         assertThat(attempts.getFirst().channelId()).isEqualTo(createChannelResponse.getBody().id());
-        assertThat(attempts.getFirst().status()).isEqualTo("SENT");
+        assertThat(attempts.getFirst().status()).isEqualTo(NotificationAttemptStatus.SENT);
         assertThat(attempts.getFirst().providerResponseSummary()).isEqualTo("HTTP 202");
         assertThat(idempotencyKey.get()).isEqualTo(
             alertEventId + ":ALERT_CREATED:" + createChannelResponse.getBody().id()
@@ -864,7 +873,7 @@ class NotificationChannelApiTest extends SignedUserTest {
         return AlertNotificationRequest.fromAlert(
             alert,
             alertEventId,
-            eventType,
+            NotificationEventType.parse(eventType),
             alert.getCreatedAt()
         );
     }
@@ -888,7 +897,7 @@ class NotificationChannelApiTest extends SignedUserTest {
 
     private List<NotificationAttemptResponse> waitForAttempts(
         UUID alertId,
-        String status
+        NotificationAttemptStatus status
     ) throws InterruptedException {
         for (int index = 0; index < 40; index++) {
             ResponseEntity<List<NotificationAttemptResponse>> response = restTemplate.exchange(
@@ -903,7 +912,7 @@ class NotificationChannelApiTest extends SignedUserTest {
                 response
                     .getBody()
                     .stream()
-                    .anyMatch(attempt -> status.equals(attempt.status()))
+                    .anyMatch(attempt -> status == attempt.status())
             ) {
                 return response.getBody();
             }

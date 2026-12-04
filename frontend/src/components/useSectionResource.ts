@@ -1,3 +1,5 @@
+import { isOneOf } from "../shared/valueMembership";
+import { HttpStatus } from "../api/httpStatus";
 import { useTranslation } from "react-i18next";
 import { t } from "../i18n";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -18,7 +20,9 @@ export function failedResource<T>(
   previous: SectionResource<T>,
   error: unknown,
 ): SectionResource<T> {
-  const denied = error instanceof ApiError && [401, 403].includes(error.status);
+  const denied =
+    error instanceof ApiError &&
+    isOneOf(error.status, [HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN]);
   return {
     ...(denied ? initialResource<T>() : previous),
     status: denied ? "no-access" : previous.data === null ? "error" : "stale",

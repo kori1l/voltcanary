@@ -7,6 +7,9 @@ import java.util.Set;
 /** Explicit, exact token matching for the VCL parse_boolean conversion. */
 public final class VclBooleanTokens {
 
+    private static final int CONFIG_FIELD_COUNT = 3;
+    private static final int MAX_TOKENS_PER_VALUE = 8;
+    private static final int MAX_TOKEN_CODE_POINTS = 256;
     private final Set<String> trueTokens;
     private final Set<String> falseTokens;
 
@@ -18,8 +21,8 @@ public final class VclBooleanTokens {
     public static VclBooleanTokens parse(JsonNode config, String path) {
         if (
             !config.isObject() ||
-            config.size() != 3 ||
-            !"parse_boolean".equals(config.path("method").textValue())
+            config.size() != CONFIG_FIELD_COUNT ||
+            !VclImportConversionMethod.PARSE_BOOLEAN.matches(config.path("method"))
         ) {
             throw new VclException("BOOLEAN_TOKEN_CONFIG_INVALID", path);
         }
@@ -33,17 +36,16 @@ public final class VclBooleanTokens {
     }
 
     private static Set<String> read(JsonNode array, String path) {
-        if (!array.isArray() || array.isEmpty() || array.size() > 8) throw new VclException(
-            "BOOLEAN_TOKEN_CONFIG_INVALID",
-            path
-        );
+        if (
+            !array.isArray() || array.isEmpty() || array.size() > MAX_TOKENS_PER_VALUE
+        ) throw new VclException("BOOLEAN_TOKEN_CONFIG_INVALID", path);
         var values = new HashSet<String>();
         for (var value : array) {
             String token = value.textValue();
             if (
                 token == null ||
                 token.isEmpty() ||
-                token.codePointCount(0, token.length()) > 256 ||
+                token.codePointCount(0, token.length()) > MAX_TOKEN_CODE_POINTS ||
                 !values.add(token)
             ) {
                 throw new VclException("BOOLEAN_TOKEN_CONFIG_INVALID", path);

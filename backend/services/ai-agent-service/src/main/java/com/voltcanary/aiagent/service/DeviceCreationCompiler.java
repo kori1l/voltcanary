@@ -6,6 +6,7 @@ import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.PlanningFailure;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import java.util.LinkedHashMap;
@@ -19,6 +20,10 @@ import org.springframework.stereotype.Component;
 /** Resolves a small intent into one ordinary domain command; model maps never become HTTP commands. */
 @Component
 public class DeviceCreationCompiler {
+
+    private static final int SINGLE_RESOURCE_ACTION = 1;
+    private static final int UNIQUE_RESOURCE_MATCH = 1;
+    private static final int MAX_DEVICE_NAME_CHARACTERS = 255;
 
     public record CreateDeviceIntent(
         String name,
@@ -70,7 +75,9 @@ public class DeviceCreationCompiler {
             .toList();
         if (creates.isEmpty()) return plan;
         if (
-            creates.size() != 1 || plan.actions().size() != 1 || MULTIPLE.matcher(original).find()
+            creates.size() != SINGLE_RESOURCE_ACTION ||
+            plan.actions().size() != SINGLE_RESOURCE_ACTION ||
+            MULTIPLE.matcher(original).find()
         ) {
             return question(
                 plan,
@@ -127,7 +134,7 @@ public class DeviceCreationCompiler {
         if (
             intent.name() == null ||
             intent.name().isBlank() ||
-            intent.name().length() > 255 ||
+            intent.name().length() > MAX_DEVICE_NAME_CHARACTERS ||
             !explicitName(plan.userMessage(), context.context(), intent.name())
         ) {
             return question(
@@ -135,20 +142,24 @@ public class DeviceCreationCompiler {
                 AssistantMessages.WHAT_SHOULD_THE_DEVICE_BE_CALLED_SUPPLY_A_QUOTED.text()
             );
         }
-        ResourceRef type = resolve(context.refs(), "type", intent.deviceTypeRef());
+        ResourceRef type = resolve(
+            context.refs(),
+            PlanningResourceKind.TYPE,
+            intent.deviceTypeRef()
+        );
         if (type == null) return question(
             plan,
             AssistantMessages.SELECT_A_DEVICE_TYPE_FROM_THE_AVAILABLE_CATALOG.text() +
-                choices(context.refs(), "type")
+                choices(context.refs(), PlanningResourceKind.TYPE)
         );
         ResourceRef location =
             intent.locationRef() == null
                 ? null
-                : resolve(context.refs(), "location", intent.locationRef());
+                : resolve(context.refs(), PlanningResourceKind.LOCATION, intent.locationRef());
         if (intent.locationRef() != null && location == null) return question(
             plan,
             AssistantMessages.SPECIFY_A_PERSONAL_CATALOG_LOCATION.text() +
-                choices(context.refs(), "location")
+                choices(context.refs(), PlanningResourceKind.LOCATION)
         );
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("name", intent.name().trim());
@@ -240,13 +251,13 @@ public class DeviceCreationCompiler {
         );
     }
 
-    private ResourceRef resolve(List<ResourceRef> refs, String kind, String value) {
+    private ResourceRef resolve(List<ResourceRef> refs, PlanningResourceKind kind, String value) {
         if (value == null || value.isBlank()) return null;
         var matches = refs
             .stream()
             .filter(
                 ref ->
-                    ref.kind().equals(kind) &&
+                    ref.kind() == kind &&
                     (ref.ref().equals(value) ||
                         ref.resourceId().equalsIgnoreCase(value) ||
                         ref
@@ -258,13 +269,13 @@ public class DeviceCreationCompiler {
             .toList();
         // The same resource may occur as selected context and catalogue entry; that is not ambiguity.
         var ids = matches.stream().map(ResourceRef::resourceId).distinct().toList();
-        return ids.size() == 1 ? matches.getFirst() : null;
+        return ids.size() == UNIQUE_RESOURCE_MATCH ? matches.getFirst() : null;
     }
 
-    private String choices(List<ResourceRef> refs, String kind) {
+    private String choices(List<ResourceRef> refs, PlanningResourceKind kind) {
         return refs
             .stream()
-            .filter(ref -> ref.kind().equals(kind))
+            .filter(ref -> ref.kind() == kind)
             .map(ref ->
                 ref
                     .summary()
@@ -301,7 +312,7 @@ public class DeviceCreationCompiler {
         if (
             value != null &&
             !value.isBlank() &&
-            value.length() <= 255 &&
+            value.length() <= MAX_DEVICE_NAME_CHARACTERS &&
             !value.matches(AssistantLanguage.PATTERN_UNKNOWN_ANSWER.value()) &&
             supplied
         ) {

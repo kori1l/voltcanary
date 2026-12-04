@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.controller;
 
+import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.dto.MlLabelAuditDto;
 import com.voltcanary.analytics.dto.MlLabelDto;
 import com.voltcanary.analytics.dto.MlLabelRequest;
@@ -7,6 +8,7 @@ import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
 import com.voltcanary.analytics.dto.MlLifecycleImpactResponse;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
 import com.voltcanary.analytics.service.MlLabelService;
+import com.voltcanary.common.security.UserRole;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -45,7 +47,7 @@ public class MlLabelController {
     public MlLabelDto create(
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @Valid @RequestBody MlLabelRequest request
     ) {
@@ -62,7 +64,7 @@ public class MlLabelController {
         @PathVariable("labelId") UUID labelId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @Valid @RequestBody MlLabelRequest request
     ) {
@@ -91,7 +93,10 @@ public class MlLabelController {
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestParam(value = "action", defaultValue = "delete") String action
+        @RequestParam(
+            value = "action",
+            defaultValue = MlLifecycleAction.DEFAULT_QUERY_VALUE
+        ) MlLifecycleAction action
     ) {
         return service.impact(resolveAccountId(accountId, userId, correlationId), labelId, action);
     }
@@ -101,7 +106,7 @@ public class MlLabelController {
         @PathVariable("labelId") UUID labelId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) MlLifecycleActionRequest request
     ) {
@@ -120,10 +125,8 @@ public class MlLabelController {
             : accessService.accountIdForUser(userId, correlationId);
     }
 
-    private void requireWrite(String role) {
-        if (!("ADMIN".equals(role) || "OWNER".equals(role) || "USER".equals(role))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "ML label write access denied");
-        }
+    private void requireWrite(UserRole role) {
+        MlWriteAccess.require(role, "ML label write access denied");
     }
 
     private UUID parseUserId(String userId) {

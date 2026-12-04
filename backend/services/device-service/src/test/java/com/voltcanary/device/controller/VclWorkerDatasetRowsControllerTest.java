@@ -6,6 +6,8 @@ import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.device.config.VclWorkerIdentityProperties;
 import com.voltcanary.device.configurable.application.DatasetDescriptions;
 import com.voltcanary.device.configurable.application.NativeRowWorkflows;
@@ -75,8 +77,8 @@ class VclWorkerDatasetRowsControllerTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 dataset,
-                "DATASET_ASOF_MANIFEST",
-                VclWorkerAssertion.requestDigest("POST", path, body)
+                VclWorkerOperation.DATASET_ASOF_MANIFEST,
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.POST, path, body)
             ),
             30
         );

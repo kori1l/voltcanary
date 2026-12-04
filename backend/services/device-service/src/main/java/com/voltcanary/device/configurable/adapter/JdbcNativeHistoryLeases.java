@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.port.NativeHistoryLeases;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
@@ -32,7 +33,7 @@ public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
     ) {
         require(
             through > 0 &&
-                through <= 9_007_199_254_740_991L &&
+                through <= JsonIntegerRange.MAX_SAFE_INTEGER &&
                 durationSeconds >= 60 &&
                 durationSeconds <= 86400,
             "HISTORY_REQUEST_INVALID"

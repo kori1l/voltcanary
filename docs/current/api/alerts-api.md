@@ -25,6 +25,25 @@ page while the preceding page has `size` items; the last page may be empty.
 Concurrent changes can shift page positions. The console exposes page controls
 for the inventory and for matching-rule inspection after an uncertain create.
 
+Rule types are `POWER_SPIKE`, `CONSUMPTION_GROWTH`, `LONG_CYCLE`, `OFFLINE`,
+`THRESHOLD` and `CUSTOM`. Scope types are `FLEET`, `LOCATION`, `DEVICE_TYPE` and
+`DEVICE`. Conditions are `ABOVE_THRESHOLD`, `BELOW_THRESHOLD`,
+`BASELINE_MULTIPLIER`, `GROWTH_RATE`, `MISSING_TELEMETRY` and `LONG_HIGH_RUN`.
+Rule severity uses the alert severity vocabulary below. Create/update bodies
+accept textual enum names, normalized with trimming and locale-independent case
+conversion. Unknown names and numeric/boolean values return 400. Missing create
+scope defaults to `FLEET`; required rule type, condition and severity remain
+required. Update fields omitted or set to null retain their previous behavior.
+
+Rule-type and scope filters accept their owning values or `ALL` (case-insensitive).
+`ALL` selects without narrowing and is not a persisted rule value. Unknown filter
+values and ordinals return 400. Metric identifiers remain extensible text.
+
+Rule previews return `EVALUATED`, `NO_DATA`, `NOT_SUPPORTED`, `INSUFFICIENT_DATA`
+or `VALID_NOT_EVALUATED` in `evaluationStatus`; a match is expressed separately
+by `matched` and `matchCount`. The console validates rule and preview enum fields
+and uses translated EN/RU labels while keeping machine values unchanged.
+
 ## Alert Statuses
 
 | Status         | Meaning                                                     |

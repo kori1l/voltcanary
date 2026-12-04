@@ -6,6 +6,7 @@ import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.ReactiveHealthIndicator;
+import org.springframework.boot.health.contributor.Status;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -45,7 +46,7 @@ public class DownstreamServicesHealthIndicator implements ReactiveHealthIndicato
             for (Object result : results) {
                 ServiceHealth serviceHealth = (ServiceHealth) result;
                 builder.withDetail(serviceHealth.name(), serviceHealth.status());
-                if (!"UP".equals(serviceHealth.status())) {
+                if (!Status.UP.getCode().equals(serviceHealth.status())) {
                     builder.down();
                 }
             }

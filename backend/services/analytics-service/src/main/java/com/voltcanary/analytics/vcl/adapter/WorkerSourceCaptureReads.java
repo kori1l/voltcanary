@@ -3,15 +3,19 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclDatasetDescriptions;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationRead;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
 import com.voltcanary.vcl.VclSourceCoverage;
+import com.voltcanary.vcl.VclSourceCoverageStatus;
 import java.time.Duration;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -21,6 +25,10 @@ import org.springframework.web.client.RestClient;
 /** Reads one current source cut under a durable active deployment, never a saved user bearer. */
 @Component
 public final class WorkerSourceCaptureReads {
+
+    private static final java.time.Duration OWNER_REQUEST_TIMEOUT = java.time.Duration.ofSeconds(
+        20
+    );
 
     private final JdbcRuleDeployments deployments;
     private final JdbcCompilationBundleStore bundles;
@@ -55,15 +63,22 @@ public final class WorkerSourceCaptureReads {
         grants.read(account, epoch);
         var path =
             "/internal/vcl/source-bindings/" + binding + "/capture?schemaRevision=" + revision;
-        var assertion = sign(active, binding, "SOURCE_CAPTURE", "GET", path, new byte[0]);
-        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        var assertion = sign(
+            active,
+            binding,
+            VclWorkerOperation.SOURCE_CAPTURE,
+            VclWorkerRequestMethod.GET,
+            path,
+            new byte[0]
+        );
+        long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();
         VclSourceCaptureDescription result;
         try {
             result = VclSourceCaptureDescription.parse(
                 reads.workerSourceCapture(assertion, binding, revision, deadline)
             );
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
         var source = result.source();
         if (
@@ -100,15 +115,22 @@ public final class WorkerSourceCaptureReads {
         String expectedDigest = requirePinnedDataset(active, dataset, revision);
         grants.read(account, epoch);
         var path = "/internal/vcl/datasets/" + dataset + "?schemaRevision=" + revision;
-        var assertion = sign(active, dataset, "DATASET_DESCRIPTION", "GET", path, new byte[0]);
-        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        var assertion = sign(
+            active,
+            dataset,
+            VclWorkerOperation.DATASET_DESCRIPTION,
+            VclWorkerRequestMethod.GET,
+            path,
+            new byte[0]
+        );
+        long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();
         VclDatasetDescription result;
         try {
             result = VclDatasetDescriptions.parse(
                 reads.workerDatasetDescription(assertion, dataset, revision, deadline)
             );
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
         var prepared = (com.fasterxml.jackson.databind.node.ObjectNode) result.definition();
         prepared.remove(java.util.List.of("generation", "dataVersion"));
@@ -150,15 +172,22 @@ public final class WorkerSourceCaptureReads {
         if (!active.acceptsExistingWork()) throw new VclException("DEPLOYMENT_INACTIVE", "");
         byte[] body = request.bytes();
         var path = "/internal/vcl/source-bindings/" + binding + "/observations";
-        var assertion = sign(active, binding, "SOURCE_OBSERVATIONS", "POST", path, body);
-        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        var assertion = sign(
+            active,
+            binding,
+            VclWorkerOperation.SOURCE_OBSERVATIONS,
+            VclWorkerRequestMethod.POST,
+            path,
+            body
+        );
+        long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();
         VclObservationPage result;
         try {
             result = VclObservationPage.parse(
                 reads.workerSourceObservations(assertion, binding, body, deadline)
             );
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
         if (!request.equals(result.request())) throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         result.requireSchema(capture.source().definition());
@@ -185,20 +214,27 @@ public final class WorkerSourceCaptureReads {
             new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pin)
         ).getBytes(java.nio.charset.StandardCharsets.UTF_8);
         var path = "/internal/vcl/source-bindings/" + binding + "/coverage/" + proof;
-        var assertion = sign(active, binding, "SOURCE_COVERAGE", "POST", path, body);
-        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        var assertion = sign(
+            active,
+            binding,
+            VclWorkerOperation.SOURCE_COVERAGE,
+            VclWorkerRequestMethod.POST,
+            path,
+            body
+        );
+        long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();
         VclSourceCoverage result;
         try {
             result = VclSourceCoverage.parse(
                 reads.workerSourceCoverage(assertion, binding, proof, body, deadline)
             );
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
         if (
             !proof.equals(result.proofId()) ||
             !pin.snapshotId().equals(result.snapshotId()) ||
-            ("COVERED".equals(result.coverage()) &&
+            (result.coverage() == VclSourceCoverageStatus.COVERED &&
                 !capture.capture().inputGeneration().equals(result.inputGeneration()))
         ) {
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
@@ -247,21 +283,28 @@ public final class WorkerSourceCaptureReads {
             minimumCheckpoint
         ).bytes();
         var path = "/internal/vcl/source-bindings/" + binding + "/coverage-search";
-        var assertion = sign(active, binding, "SOURCE_COVERAGE_SEARCH", "POST", path, body);
+        var assertion = sign(
+            active,
+            binding,
+            VclWorkerOperation.SOURCE_COVERAGE_SEARCH,
+            VclWorkerRequestMethod.POST,
+            path,
+            body
+        );
         try {
             UUID proof = com.voltcanary.vcl.VclCoverageSearch.parseResult(
                 reads.workerSourceCoverageSearch(
                     assertion,
                     binding,
                     body,
-                    System.nanoTime() + Duration.ofSeconds(20).toNanos()
+                    System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos()
                 )
             );
             recheck(active);
             grants.read(account, epoch);
             return proof;
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
     }
 
@@ -284,8 +327,8 @@ public final class WorkerSourceCaptureReads {
     private String sign(
         JdbcRuleDeployments.Deployment active,
         UUID binding,
-        String operation,
-        String method,
+        VclWorkerOperation operation,
+        VclWorkerRequestMethod method,
         String path,
         byte[] body
     ) {
@@ -300,7 +343,7 @@ public final class WorkerSourceCaptureReads {
                 operation,
                 VclWorkerAssertion.requestDigest(method, path, body)
             ),
-            20
+            VclWorkerAssertion.DEFAULT_LIFETIME_SECONDS
         );
     }
 
@@ -328,7 +371,7 @@ public final class WorkerSourceCaptureReads {
         for (var node : compiled.path("graph")) {
             var config = node.path("config");
             if (
-                "read_stream".equals(node.path("method").textValue()) &&
+                VclGraphMethod.READ_STREAM.matches(node.path("method")) &&
                 binding.toString().equals(config.path("bindingId").textValue()) &&
                 revision == config.path("schemaRevision").longValue()
             ) return bundle.inputGeneration(binding);
@@ -350,7 +393,7 @@ public final class WorkerSourceCaptureReads {
         );
         var compiled = bundle.json().path("compilation");
         for (var node : compiled.path("graph")) {
-            if (!"lookup_asof".equals(node.path("method").textValue())) continue;
+            if (!VclGraphMethod.LOOKUP_ASOF.matches(node.path("method"))) continue;
             var target = node.path("config").path("target");
             if (
                 dataset.toString().equals(target.path("datasetId").textValue()) &&

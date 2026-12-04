@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.common.events.telemetry.TransportContext;
+import com.voltcanary.telemetry.domain.PositionReadPolicy;
 import com.voltcanary.telemetry.dto.PositionEvidence.Point;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -77,11 +78,12 @@ public class PositionRepository {
     public Point latest(UUID device, String source, Instant asOf) {
         return jdbc
             .query(
-                "select * from telemetry.positions where device_id=? and source_id=? and recorded_at<=? order by recorded_at desc limit 1",
+                "select * from telemetry.positions where device_id=? and source_id=? and recorded_at<=? order by recorded_at desc limit ?",
                 this::point,
                 device,
                 source,
-                Timestamp.from(asOf)
+                Timestamp.from(asOf),
+                PositionReadPolicy.LATEST_ROWS
             )
             .stream()
             .findFirst()
@@ -90,12 +92,13 @@ public class PositionRepository {
 
     public List<Point> history(UUID device, String source, Instant from, Instant to) {
         return jdbc.query(
-            "select * from telemetry.positions where device_id=? and source_id=? and recorded_at>? and recorded_at<=? order by recorded_at desc limit 1001",
+            "select * from telemetry.positions where device_id=? and source_id=? and recorded_at>? and recorded_at<=? order by recorded_at desc limit ?",
             this::point,
             device,
             source,
             Timestamp.from(from),
-            Timestamp.from(to)
+            Timestamp.from(to),
+            PositionReadPolicy.HISTORY_PROBE_POINTS
         );
     }
 

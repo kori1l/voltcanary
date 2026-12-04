@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.common.business.dashboard.DashboardDataFamily;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +33,8 @@ final class DashboardVehicleFields {
                 .filter(
                     item ->
                         item instanceof Map<?, ?> choice &&
-                        "RECORDED_VEHICLE_FIELD".equals(choice.get("family")) &&
+                        DashboardCapabilityContext.readFamily(choice) ==
+                            DashboardDataFamily.RECORDED_VEHICLE_FIELD &&
                         Objects.equals(field, choice.get("key")) &&
                         selected instanceof List<?> ids &&
                         ids.size() == 1 &&

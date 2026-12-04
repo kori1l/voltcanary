@@ -2,6 +2,7 @@ package com.voltcanary.ingestion;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.source.InternalDataSourceResponse;
 import com.voltcanary.ingestion.source.SourceRegistryCache;
 import java.time.Duration;
@@ -123,7 +124,7 @@ class IngestionKafkaIntegrationTest {
                 sourceId,
                 "GENERIC_HTTP_PUSH",
                 "REST",
-                "ACTIVE",
+                SourceStatus.ACTIVE,
                 null,
                 null
             ),

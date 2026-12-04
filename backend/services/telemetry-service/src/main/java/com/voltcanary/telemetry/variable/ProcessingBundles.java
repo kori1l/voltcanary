@@ -30,8 +30,8 @@ public class ProcessingBundles {
             event.deviceId() == null ||
             event.generation() < 1 ||
             event.digest() == null ||
-            !event.digest().matches("[a-f0-9]{64}") ||
-            event.bindings().size() > 32
+            !event.digest().matches(SourceProcessingConfigEvent.DIGEST_PATTERN) ||
+            event.bindings().size() > SourceProcessingConfigEvent.MAX_BINDINGS
         ) throw new IllegalArgumentException("Invalid processing bundle");
         if (!fence.writable(event.deviceId())) return;
         var existing = jdbc.query(
@@ -110,8 +110,8 @@ public class ProcessingBundles {
                 event.sourceId(),
                 contract.key(),
                 contract.label(),
-                contract.origin(),
-                contract.unit(),
+                contract.origin().name(),
+                contract.unit().symbol(),
                 contract.revision(),
                 event.generation(),
                 event.enabled(),

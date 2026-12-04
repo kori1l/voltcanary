@@ -1,3 +1,4 @@
+import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -44,7 +45,7 @@ export function DashboardDeletion({
     try {
       const view = await getDashboard(id);
       if (request !== generation.current || identity !== sessionIdentityRevision()) return;
-      if (!view.permissions.includes("delete"))
+      if (!view.permissions.includes(DashboardPermission.DELETE))
         throw new Error(t("features.onlyTheDashboardOwnerCanDeleteIt"));
       setEtag(view.draftEtag);
     } catch (error) {

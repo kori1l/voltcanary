@@ -1,10 +1,10 @@
 package com.voltcanary.identity.service;
 
+import com.voltcanary.common.events.identity.UserStatus;
 import com.voltcanary.identity.config.IdentityAuthProperties;
 import com.voltcanary.identity.domain.EmailVerificationToken;
 import com.voltcanary.identity.domain.PasswordResetToken;
 import com.voltcanary.identity.domain.User;
-import com.voltcanary.identity.domain.UserStatus;
 import com.voltcanary.identity.dto.AuthMessageResponse;
 import com.voltcanary.identity.dto.EmailVerificationConfirmRequest;
 import com.voltcanary.identity.dto.EmailVerificationRequest;
@@ -14,6 +14,7 @@ import com.voltcanary.identity.exception.AuthenticationFailedException;
 import com.voltcanary.identity.repository.EmailVerificationTokenRepository;
 import com.voltcanary.identity.repository.PasswordResetTokenRepository;
 import com.voltcanary.identity.repository.UserRepository;
+import com.voltcanary.identity.security.OpaqueTokenPolicy;
 import com.voltcanary.identity.security.RefreshTokenService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -139,7 +140,7 @@ public class AccountRecoveryService {
     }
 
     private String randomToken() {
-        byte[] bytes = new byte[32];
+        byte[] bytes = new byte[OpaqueTokenPolicy.RANDOM_BYTES];
         secureRandom.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }

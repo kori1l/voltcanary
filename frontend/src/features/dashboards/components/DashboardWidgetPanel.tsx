@@ -1,3 +1,4 @@
+import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import i18n from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { Info } from "lucide-react";
@@ -54,10 +55,10 @@ export function DashboardWidgetPanel({
       <div className="dashboard-panel-information">
         <p>
           {status}
-          {widget.binding?.mode === "FIXED" ? t("features.fixedBinding") : ""}
+          {widget.binding?.mode === DashboardScopeMode.FIXED ? t("features.fixedBinding") : ""}
         </p>
         {panel?.explanation ? <p>{panel.explanation}</p> : null}
-        {widget.binding?.mode === "UNBOUND" ? (
+        {widget.binding?.mode === DashboardScopeMode.UNBOUND ? (
           <p>{t("features.equipmentAndMeasurementHaveNotBeenSelected")}</p>
         ) : null}
         {panel?.status === "no_data" &&

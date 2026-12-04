@@ -4,8 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.adapter.PlanningContextRead;
 import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
+import com.voltcanary.common.business.dashboard.DashboardDataFamily;
+import com.voltcanary.common.events.device.DeviceStatus;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -20,6 +23,17 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class DashboardPlanningContext {
+
+    private static final int INITIAL_WIDGET_TYPE_VERSION = 1;
+    private static final int MAX_SELECTED_DEVICES = 20;
+    private static final int MAX_CATALOGUE_ENTRIES = 100;
+    private static final int FIRST_CATALOGUE_OFFSET = 0;
+    private static final String ACTIVE_DEVICE_CATALOGUE_PATH =
+        "/devices?status=" +
+        DeviceStatus.ACTIVE.name() +
+        "&limit=" +
+        MAX_CATALOGUE_ENTRIES +
+        "&offset=";
 
     private final RestClient devices;
     private final RestClient dashboards;
@@ -116,7 +130,7 @@ public class DashboardPlanningContext {
         var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
         result.put(
             "settingContracts",
-            mapper.convertValue(descriptor.path("settings"), List.class)
+            mapper.convertValue(modelSettingContracts(descriptor.path("settings")), List.class)
         );
         if (descriptor.path("settingsSchema").isObject()) {
             result.put(
@@ -125,6 +139,21 @@ public class DashboardPlanningContext {
             );
         }
         return result;
+    }
+
+    private static JsonNode modelSettingContracts(JsonNode settings) {
+        JsonNode contracts = settings.deepCopy();
+        for (JsonNode setting : contracts) {
+            if (setting instanceof com.fasterxml.jackson.databind.node.ObjectNode value) {
+                value.remove(List.of("labelKey", "groupKey"));
+                for (JsonNode choice : value.path("choices")) {
+                    if (choice instanceof com.fasterxml.jackson.databind.node.ObjectNode option) {
+                        option.remove("labelKey");
+                    }
+                }
+            }
+        }
+        return contracts;
     }
 
     public Prepared enrich(Prepared base, Map<String, Object> input, String authorization) {
@@ -168,7 +197,9 @@ public class DashboardPlanningContext {
                 panels.add(description);
             }
             summary.put("panels", panels);
-            templates.add(entry(refs, "template", template.path("id").asText(), summary));
+            templates.add(
+                entry(refs, PlanningResourceKind.TEMPLATE, template.path("id").asText(), summary)
+            );
         }
         context.put("dashboardTemplates", templates);
         List<Map<String, Object>> widgetTypes = new ArrayList<>();
@@ -179,7 +210,10 @@ public class DashboardPlanningContext {
             description.put("type", widget.path("type").asText());
             description.put("title", widget.path("title").asText());
             description.put("description", widget.path("description").asText());
-            description.put("typeVersion", widget.path("typeVersion").asInt(1));
+            description.put(
+                "typeVersion",
+                widget.path("typeVersion").asInt(INITIAL_WIDGET_TYPE_VERSION)
+            );
             var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
             for (String field : List.of(
                 "units",
@@ -217,7 +251,7 @@ public class DashboardPlanningContext {
                 refs.add(
                     new ResourceRef(
                         "widget-" + widget.path("type").asText(),
-                        "widget-descriptor",
+                        PlanningResourceKind.WIDGET_DESCRIPTOR,
                         widget.path("type").asText(),
                         Map.of(
                             "settings",
@@ -249,8 +283,12 @@ public class DashboardPlanningContext {
         Object supplied = input == null ? null : input.get("deviceIds");
         if (supplied != null) {
             if (
-                !(supplied instanceof Collection<?> ids) || ids.isEmpty() || ids.size() > 20
-            ) throw invalid("Choose 1–20 device selections");
+                !(supplied instanceof Collection<?> ids) ||
+                ids.isEmpty() ||
+                ids.size() > MAX_SELECTED_DEVICES
+            ) throw invalid(
+                "Choose between one and " + MAX_SELECTED_DEVICES + " device selections"
+            );
             for (Object id : ids) selected.add(uuid(id));
             if (selected.size() != ((Collection<?>) supplied).size()) throw invalid(
                 "Select each device once"
@@ -259,22 +297,30 @@ public class DashboardPlanningContext {
         if (base.context().get("deviceId") != null) selected.add(
             uuid(base.context().get("deviceId"))
         );
-        if (selected.size() > 20) throw invalid("At most 20 selected devices");
+        if (selected.size() > MAX_SELECTED_DEVICES) throw invalid(
+            "At most " + MAX_SELECTED_DEVICES + " selected devices"
+        );
         List<JsonNode> candidates = new ArrayList<>();
         if (!selected.isEmpty()) for (UUID id : selected)
             candidates.add(read(devices, "/devices/" + id, authorization));
         else {
             JsonNode values = array(
-                read(devices, "/devices?status=ACTIVE&limit=100&offset=0", authorization)
+                read(devices, ACTIVE_DEVICE_CATALOGUE_PATH + FIRST_CATALOGUE_OFFSET, authorization)
             );
             if (
-                values.size() == 100 &&
+                values.size() == MAX_CATALOGUE_ENTRIES &&
                 !array(
-                    read(devices, "/devices?status=ACTIVE&limit=100&offset=100", authorization)
+                    read(
+                        devices,
+                        ACTIVE_DEVICE_CATALOGUE_PATH + MAX_CATALOGUE_ENTRIES,
+                        authorization
+                    )
                 ).isEmpty()
             ) {
                 throw invalid(
-                    "Narrow the dashboard device selection; catalogue exceeds 100 candidates"
+                    "Narrow the dashboard device selection; catalogue exceeds " +
+                        MAX_CATALOGUE_ENTRIES +
+                        " candidates"
                 );
             }
             values.forEach(candidates::add);
@@ -289,7 +335,7 @@ public class DashboardPlanningContext {
                 "type",
                 device.path("type").asText()
             );
-            var choice = new LinkedHashMap<>(entry(refs, "device", id, label));
+            var choice = new LinkedHashMap<>(entry(refs, PlanningResourceKind.DEVICE, id, label));
             currentDeviceRefs.put(id, String.valueOf(choice.get("ref")));
             if (!selected.isEmpty()) {
                 List<Map<String, Object>> sources = new ArrayList<>();
@@ -303,7 +349,7 @@ public class DashboardPlanningContext {
                     sources.add(
                         entry(
                             refs,
-                            "source",
+                            PlanningResourceKind.SOURCE,
                             source.path("id").asText(),
                             Map.of("deviceId", id, "name", source.path("sourceType").asText())
                         )
@@ -332,17 +378,18 @@ public class DashboardPlanningContext {
                     item instanceof Map<?, ?> data &&
                     java.util.Objects.equals(device.get("ref"), data.get("deviceRef"))
                 ) {
-                    if ("REGISTERED_NUMERIC_METRIC".equals(data.get("family"))) {
+                    DashboardDataFamily family = DashboardCapabilityContext.readFamily(data);
+                    if (family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC) {
                         metrics.add(
                             entry(
                                 refs,
-                                "metric",
+                                PlanningResourceKind.METRIC,
                                 String.valueOf(data.get("key")),
                                 Map.of("name", data.get("key"), "unit", data.get("unit"))
                             )
                         );
                     } else if (
-                        "RECORDED_VEHICLE_FIELD".equals(data.get("family")) &&
+                        family == DashboardDataFamily.RECORDED_VEHICLE_FIELD &&
                         data.get("key") != null
                     ) {
                         fields.add(
@@ -387,7 +434,7 @@ public class DashboardPlanningContext {
             refs.stream()
                 .filter(
                     ref ->
-                        ref.kind().equals("template") &&
+                        ref.kind() == PlanningResourceKind.TEMPLATE &&
                         ref.resourceId().equals(previous.get("templateId"))
                 )
                 .findFirst()
@@ -443,7 +490,9 @@ public class DashboardPlanningContext {
                         );
                         if (widget.get("sourceId") instanceof String id) refs.stream()
                             .filter(
-                                ref -> ref.kind().equals("source") && ref.resourceId().equals(id)
+                                ref ->
+                                    ref.kind() == PlanningResourceKind.SOURCE &&
+                                    ref.resourceId().equals(id)
                             )
                             .findFirst()
                             .ifPresent(ref -> copy.put("sourceRef", ref.ref()));
@@ -471,9 +520,20 @@ public class DashboardPlanningContext {
                 "resourceIds",
                 refs
                     .stream()
-                    .filter(ref -> ref.kind().equals("device") || ref.kind().equals("source"))
+                    .filter(
+                        ref ->
+                            ref.kind() == PlanningResourceKind.DEVICE ||
+                            ref.kind() == PlanningResourceKind.SOURCE
+                    )
                     .map(ref ->
-                        Map.of("kind", ref.kind(), "id", ref.resourceId(), "ref", ref.ref())
+                        Map.of(
+                            "kind",
+                            ref.kind().wireValue(),
+                            "id",
+                            ref.resourceId(),
+                            "ref",
+                            ref.ref()
+                        )
                     )
                     .toList()
             )
@@ -496,7 +556,7 @@ public class DashboardPlanningContext {
 
     private Map<String, Object> entry(
         List<ResourceRef> refs,
-        String kind,
+        PlanningResourceKind kind,
         String id,
         Map<String, Object> summary
     ) {
@@ -516,9 +576,9 @@ public class DashboardPlanningContext {
     }
 
     private JsonNode array(JsonNode values) {
-        if (values == null || !values.isArray() || values.size() > 100) throw invalid(
-            "Catalogue unavailable or exceeds 100 entries"
-        );
+        if (
+            values == null || !values.isArray() || values.size() > MAX_CATALOGUE_ENTRIES
+        ) throw invalid("Catalogue unavailable or exceeds " + MAX_CATALOGUE_ENTRIES + " entries");
         return values;
     }
 

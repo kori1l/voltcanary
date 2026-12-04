@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.port;
 
+import com.voltcanary.device.configurable.domain.NativeRowOutcome;
 import com.voltcanary.device.configurable.domain.NativeRowReview;
 import com.voltcanary.vcl.VclDocument;
 import java.util.UUID;
@@ -22,5 +23,11 @@ public interface NativeRowReviews {
         String key
     );
     NativeRowReview inspect(UUID account, UUID actor, UUID review);
-    NativeRowReview outcome(UUID account, UUID actor, UUID review, String status, String code);
+    NativeRowReview outcome(
+        UUID account,
+        UUID actor,
+        UUID review,
+        NativeRowOutcome outcome,
+        String code
+    );
 }

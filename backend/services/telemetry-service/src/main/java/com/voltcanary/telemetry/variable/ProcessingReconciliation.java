@@ -15,6 +15,10 @@ public class ProcessingReconciliation {
 
     public record Entry(long cursor, SourceProcessingConfigEvent bundle) {}
 
+    private static final long RECONCILE_INTERVAL_MILLIS = 15_000L;
+    private static final long INITIAL_RECONCILE_DELAY_MILLIS = 5_000L;
+    private static final int BUNDLE_PAGE_ROWS = 100;
+
     private final ProcessingBundles bundles;
     private final VariableProcessingProperties properties;
     private final JdbcTemplate jdbc;
@@ -42,7 +46,10 @@ public class ProcessingReconciliation {
             .build();
     }
 
-    @Scheduled(fixedDelay = 15000, initialDelay = 5000)
+    @Scheduled(
+        fixedDelay = RECONCILE_INTERVAL_MILLIS,
+        initialDelay = INITIAL_RECONCILE_DELAY_MILLIS
+    )
     public void reconcile() {
         if (!properties.isEnabled()) return;
         try {
@@ -53,7 +60,11 @@ public class ProcessingReconciliation {
                 );
                 Entry[] page = client
                     .get()
-                    .uri("/internal/source-processing-bundles?after={after}&limit=100", cursor)
+                    .uri(
+                        "/internal/source-processing-bundles?after={after}&limit={limit}",
+                        cursor,
+                        BUNDLE_PAGE_ROWS
+                    )
                     .header("X-Internal-Service-Token", properties.getInternalServiceToken())
                     .retrieve()
                     .body(Entry[].class);

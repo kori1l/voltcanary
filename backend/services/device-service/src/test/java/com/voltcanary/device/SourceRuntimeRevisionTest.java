@@ -2,14 +2,15 @@ package com.voltcanary.device;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.voltcanary.device.domain.AccountStatus;
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.domain.DataSource;
-import com.voltcanary.device.domain.DeviceStatus;
-import com.voltcanary.device.domain.SourceStatus;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 class SourceRuntimeRevisionTest {
+
     @Test
     void revisionsRemainPersistableAndStrictlyIncreaseEvenWhenClockMovesBackwards() {
         var source = new DataSource();
@@ -30,10 +31,14 @@ class SourceRuntimeRevisionTest {
             for (var device : DeviceStatus.values()) {
                 assertThat(source.runtimeStatus(account, device)).isEqualTo(
                     account == AccountStatus.ACTIVE && device == DeviceStatus.ACTIVE
-                        ? SourceStatus.ACTIVE : SourceStatus.DISABLED);
+                        ? SourceStatus.ACTIVE
+                        : SourceStatus.DISABLED
+                );
             }
         }
         source.setStatus(SourceStatus.REVOKED);
-        assertThat(source.runtimeStatus(AccountStatus.DISABLED, DeviceStatus.DISABLED)).isEqualTo(SourceStatus.REVOKED);
+        assertThat(source.runtimeStatus(AccountStatus.DISABLED, DeviceStatus.DISABLED)).isEqualTo(
+            SourceStatus.REVOKED
+        );
     }
 }

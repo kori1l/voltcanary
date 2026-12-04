@@ -270,13 +270,13 @@ public final class PrimarySkillPackages {
                 )
             );
             var manifest = new AssistantProtocol.Manifest(
-                "assistant-v2",
+                AssistantProtocol.VERSION,
                 "skill.manifest",
                 id.toLowerCase(java.util.Locale.ROOT),
                 version,
                 id,
                 workflowDescription(id, tool, command),
-                List.of("assistant-v2"),
+                List.of(AssistantProtocol.VERSION),
                 id + ":input:" + version,
                 id + ":output:" + version,
                 id + ":command:" + version,

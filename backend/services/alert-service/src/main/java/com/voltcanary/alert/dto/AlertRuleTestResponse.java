@@ -1,5 +1,7 @@
 package com.voltcanary.alert.dto;
 
+import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.events.alert.RuleEvaluationStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -8,10 +10,10 @@ public record AlertRuleTestResponse(
     boolean matched,
     int matchCount,
     boolean wouldCreateAlert,
-    String severity,
+    AlertSeverity severity,
     String previewTitle,
     String previewDescription,
-    String evaluationStatus,
+    RuleEvaluationStatus evaluationStatus,
     List<AlertRuleTestEvidence> evidence
 ) {
     public record AlertRuleTestEvidence(

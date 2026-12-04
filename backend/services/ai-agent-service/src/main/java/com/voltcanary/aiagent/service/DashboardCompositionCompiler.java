@@ -7,6 +7,7 @@ import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import java.util.ArrayList;
@@ -69,7 +70,11 @@ public final class DashboardCompositionCompiler {
             plan,
             AssistantMessages.SPECIFY_THE_WIDGETS_WITHOUT_A_TEMPLATE_OR_TECHNICAL_FIELDS.text()
         );
-        List<ResourceRef> devices = resolve(context, "device", values.get("deviceRefs"));
+        List<ResourceRef> devices = resolve(
+            context,
+            PlanningResourceKind.DEVICE,
+            values.get("deviceRefs")
+        );
         if (devices == null) return question(
             plan,
             AssistantMessages.SELECT_SPECIFIC_AVAILABLE_DEVICES_FOR_THE_DASHBOARD.text()
@@ -113,7 +118,11 @@ public final class DashboardCompositionCompiler {
                 panel.get("_resolvedDataChoiceId")
             );
             if (panel.get("deviceRefs") != null) {
-                var selection = resolve(context, "device", panel.get("deviceRefs"));
+                var selection = resolve(
+                    context,
+                    PlanningResourceKind.DEVICE,
+                    panel.get("deviceRefs")
+                );
                 if (
                     selection == null ||
                     !devices
@@ -133,7 +142,8 @@ public final class DashboardCompositionCompiler {
                     .stream()
                     .filter(
                         ref ->
-                            ref.kind().equals("source") && ref.ref().equals(panel.get("sourceRef"))
+                            ref.kind() == PlanningResourceKind.SOURCE &&
+                            ref.ref().equals(panel.get("sourceRef"))
                     )
                     .findFirst();
                 if (source.isEmpty()) return question(
@@ -258,7 +268,7 @@ public final class DashboardCompositionCompiler {
                     .stream()
                     .anyMatch(
                         ref ->
-                            ref.kind().equals("dashboard-data") &&
+                            ref.kind() == PlanningResourceKind.DASHBOARD_DATA &&
                             "string".equals(ref.summary().get("valueType")) &&
                             (ref.resourceId().equals(widget.get("dataChoiceId")) ||
                                 (java.util.Objects.equals(
@@ -276,7 +286,11 @@ public final class DashboardCompositionCompiler {
         return text ? AssistantMessages.TEXT_VALUES_ARE_SHOWN_AS_A_LIST_A_NUMERIC.text() : "";
     }
 
-    private List<ResourceRef> resolve(Prepared context, String kind, Object supplied) {
+    private List<ResourceRef> resolve(
+        Prepared context,
+        PlanningResourceKind kind,
+        Object supplied
+    ) {
         if (
             !(supplied instanceof List<?> refs) ||
             refs.isEmpty() ||
@@ -289,7 +303,7 @@ public final class DashboardCompositionCompiler {
             var matching = context
                 .refs()
                 .stream()
-                .filter(ref -> ref.kind().equals(kind) && ref.ref().equals(value))
+                .filter(ref -> ref.kind() == kind && ref.ref().equals(value))
                 .findFirst();
             if (matching.isEmpty()) return null;
             result.add(matching.get());

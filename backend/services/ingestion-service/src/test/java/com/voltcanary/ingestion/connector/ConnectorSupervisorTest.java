@@ -2,6 +2,7 @@ package com.voltcanary.ingestion.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.adapter.api.AdapterCapabilities;
 import com.voltcanary.ingestion.adapter.api.AdapterCapability;
 import com.voltcanary.ingestion.adapter.api.AdapterManifest;
@@ -276,7 +277,7 @@ class ConnectorSupervisorTest {
             first.adapterType(),
             first.protocol(),
             first.transport(),
-            "ACTIVE",
+            SourceStatus.ACTIVE,
             first.mappingSchemaVersion(),
             first.adapterConfigSchemaVersion(),
             first.mapping(),
@@ -310,7 +311,7 @@ class ConnectorSupervisorTest {
             AdapterType.GENERIC_HTTP_POLLING,
             ProtocolType.HTTP,
             TransportType.HTTP,
-            "ACTIVE",
+            SourceStatus.ACTIVE,
             "mapping.v1",
             "adapter.v1",
             Map.of(),
@@ -350,7 +351,7 @@ class ConnectorSupervisorTest {
             AdapterType.GENERIC_MODBUS_TCP,
             ProtocolType.MODBUS_TCP,
             TransportType.TCP,
-            "ACTIVE",
+            SourceStatus.ACTIVE,
             "v1",
             "v1",
             Map.of("registers", List.of(Map.of("metric", "voltageV", "address", 0))),
@@ -393,7 +394,7 @@ class ConnectorSupervisorTest {
             AdapterType.GENERIC_OPC_UA,
             ProtocolType.OPC_UA,
             TransportType.TCP,
-            "ACTIVE",
+            SourceStatus.ACTIVE,
             "v1",
             "v1",
             Map.of(
@@ -516,7 +517,7 @@ class ConnectorSupervisorTest {
             AdapterType.GENERIC_HTTP_POLLING,
             ProtocolType.HTTP,
             TransportType.HTTP,
-            status,
+            SourceStatus.parse(status),
             "mapping.v1",
             "adapter.v1",
             Map.of(),

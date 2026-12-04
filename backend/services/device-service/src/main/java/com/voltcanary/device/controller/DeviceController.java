@@ -1,6 +1,6 @@
 package com.voltcanary.device.controller;
 
-import com.voltcanary.device.domain.DeviceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.dto.DeviceImportResponse;
 import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.dto.DeviceResponse;

@@ -1,5 +1,6 @@
 package com.voltcanary.common.events.telemetry;
 
+import com.voltcanary.common.events.JsonIntegerRange;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -13,6 +14,12 @@ public record SourceBindingSchemaPin(
     UUID snapshotId,
     String definitionDigest
 ) {
+    public static final int MAX_EXTERNAL_SOURCE_ID_LENGTH = 512;
+    public static final int MIN_SCHEMA_REVISION = 1;
+    private static final int DIGEST_HEX_LENGTH = 64;
+    private static final java.util.regex.Pattern DEFINITION_DIGEST =
+        java.util.regex.Pattern.compile("[0-9a-f]{" + DIGEST_HEX_LENGTH + "}");
+
     public SourceBindingSchemaPin {
         Objects.requireNonNull(bindingId);
         Objects.requireNonNull(accountId);
@@ -21,11 +28,11 @@ public record SourceBindingSchemaPin(
         if (
             externalSourceId == null ||
             externalSourceId.isBlank() ||
-            externalSourceId.length() > 512 ||
-            schemaRevision < 1 ||
-            schemaRevision > 9_007_199_254_740_991L ||
+            externalSourceId.length() > MAX_EXTERNAL_SOURCE_ID_LENGTH ||
+            schemaRevision < MIN_SCHEMA_REVISION ||
+            schemaRevision > JsonIntegerRange.MAX_SAFE_INTEGER ||
             definitionDigest == null ||
-            !definitionDigest.matches("[0-9a-f]{64}")
+            !DEFINITION_DIGEST.matcher(definitionDigest).matches()
         ) throw new IllegalArgumentException("Invalid binding schema pin");
     }
 

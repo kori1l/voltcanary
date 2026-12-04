@@ -5,20 +5,28 @@ import { createDataSourceToken, updateDataSource } from "../devicesApi";
 import * as api from "../../simulation/simulationApi";
 import { useDeviceSimulationWorkspace } from "./useDeviceSimulationWorkspace";
 
-vi.mock("../devicesApi", () => ({
-  createDataSourceToken: vi.fn(),
-  updateDataSource: vi.fn(),
+vi.mock("../devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("../devicesApi")>("../devicesApi")),
+  ...{
+    createDataSourceToken: vi.fn(),
+    updateDataSource: vi.fn(),
+  },
 }));
-vi.mock("../../simulation/simulationApi", () => ({
-  getSimulationConfig: vi.fn(),
-  getSimulationRuns: vi.fn(),
-  getSimulationStatus: vi.fn(),
-  getSimulationTemplate: vi.fn(),
-  resetSimulationTemplate: vi.fn(),
-  saveSimulationConfig: vi.fn(),
-  startSimulation: vi.fn(),
-  stopSimulation: vi.fn(),
-  validateSimulationConfig: vi.fn(),
+vi.mock("../../simulation/simulationApi", async () => ({
+  ...(await vi.importActual<typeof import("../../simulation/simulationApi")>(
+    "../../simulation/simulationApi",
+  )),
+  ...{
+    getSimulationConfig: vi.fn(),
+    getSimulationRuns: vi.fn(),
+    getSimulationStatus: vi.fn(),
+    getSimulationTemplate: vi.fn(),
+    resetSimulationTemplate: vi.fn(),
+    saveSimulationConfig: vi.fn(),
+    startSimulation: vi.fn(),
+    stopSimulation: vi.fn(),
+    validateSimulationConfig: vi.fn(),
+  },
 }));
 vi.mock("../useDeviceSimulationPresets", () => ({
   useDeviceSimulationPresets: () => ({
@@ -40,7 +48,7 @@ const config: api.SimulationConfig = {
   protocol: "HTTP",
   yamlConfig: "profile: FRIDGE\nprotocol: HTTP\nsourceId: source-a",
   yamlVersion: 1,
-  status: "STOPPED",
+  status: "ACTIVE",
   updatedAt: "2026-06-13T08:00:00Z",
   hasSourceToken: true,
 };

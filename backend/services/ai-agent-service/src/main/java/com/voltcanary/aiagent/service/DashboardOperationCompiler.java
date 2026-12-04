@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -271,7 +272,10 @@ final class DashboardOperationCompiler {
         var choice = context
             .refs()
             .stream()
-            .filter(ref -> ref.kind().equals("dashboard-data") && ref.ref().equals(dataRef))
+            .filter(
+                ref ->
+                    ref.kind() == PlanningResourceKind.DASHBOARD_DATA && ref.ref().equals(dataRef)
+            )
             .findFirst()
             .orElseThrow(() -> invalid("Expired or unavailable dataRef"));
         if (
@@ -516,7 +520,7 @@ final class DashboardOperationCompiler {
             .stream()
             .filter(
                 ref ->
-                    ref.kind().equals("widget-descriptor") &&
+                    ref.kind() == PlanningResourceKind.WIDGET_DESCRIPTOR &&
                     ref.resourceId().equals(widget.get("type"))
             )
             .findFirst()

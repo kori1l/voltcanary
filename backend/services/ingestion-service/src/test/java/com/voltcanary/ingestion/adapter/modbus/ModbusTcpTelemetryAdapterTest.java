@@ -3,6 +3,7 @@ package com.voltcanary.ingestion.adapter.modbus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.adapter.api.AdapterType;
 import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
@@ -208,7 +209,7 @@ class ModbusTcpTelemetryAdapterTest {
             AdapterType.GENERIC_MODBUS_TCP,
             ProtocolType.MODBUS_TCP,
             TransportType.TCP,
-            "ACTIVE",
+            SourceStatus.ACTIVE,
             "v1",
             "v1",
             mapping,

@@ -3,6 +3,7 @@ package com.voltcanary.aiagent;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
@@ -106,7 +107,7 @@ class FirstPassDiagnosticTest {
             null,
             LanguageFixtures.text("ai-agent-service-ru-fixtures", "FirstPassDiagnosticTest.sample1")
         );
-        assertEquals("WAITING_CONFIRMATION", result.status());
+        assertEquals(PlanStatus.WAITING_CONFIRMATION, result.status());
         assertEquals(1, result.reviews().size());
         assertEquals(2, preparations.get());
         assertEquals(1, repairs.get());
@@ -199,7 +200,7 @@ class FirstPassDiagnosticTest {
             null,
             LanguageFixtures.text("ai-agent-service-ru-fixtures", "FirstPassDiagnosticTest.sample2")
         );
-        assertEquals("FAILED", result.status());
+        assertEquals(PlanStatus.FAILED, result.status());
         assertEquals("DOMAIN_PREPARATION_REJECTED", result.step("dashboard").diagnostic().code());
         assertNull(result.pendingQuestion());
         assertEquals(2, calls.get(), "planner and step are both necessary first-pass calls");

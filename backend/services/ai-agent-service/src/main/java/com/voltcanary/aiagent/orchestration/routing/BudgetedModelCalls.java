@@ -2,6 +2,8 @@ package com.voltcanary.aiagent.orchestration.routing;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Usage;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
@@ -14,13 +16,17 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class BudgetedModelCalls {
 
+    private static final int MAX_FAILURE_CAUSES = 6;
+    private static final int MAX_REPORTED_STEP_COUNT = 128;
+    private static final int MAX_REPORTED_OPERATION_COUNT = 128;
+
     public record Reply(
-        String outputMode,
+        ModelOutputMode outputMode,
         String proposalJson,
         Usage usage,
         String completionCode
     ) {
-        public Reply(String outputMode, String proposalJson, Usage usage) {
+        public Reply(ModelOutputMode outputMode, String proposalJson, Usage usage) {
             this(outputMode, proposalJson, usage, null);
         }
     }
@@ -102,7 +108,9 @@ public final class BudgetedModelCalls {
         verifyAccess.run();
         var receipt = ledger.reserve(turn, attempt);
         if (!receipt.newlyReserved()) {
-            if (receipt.status().equals("SUCCEEDED") && receipt.responseJson() != null) {
+            if (
+                receipt.status() == ModelAttemptStatus.SUCCEEDED && receipt.responseJson() != null
+            ) {
                 var result = validator.parse(receipt.responseJson());
                 validator.validate(responseDefinition, result);
                 registeredContractCheck.accept(result);
@@ -115,13 +123,13 @@ public final class BudgetedModelCalls {
         try {
             traces.append(correlation, attempt.callId(), "BUDGET", "RESERVED", null, null, details);
         } catch (RuntimeException failure) {
-            ledger.finish(turn, attempt.callId(), "FAILED", null, null);
+            ledger.finish(turn, attempt.callId(), ModelAttemptOutcome.FAILED, null, null);
             throw failure;
         }
         try {
             verifyAccess.run();
         } catch (RuntimeException denied) {
-            ledger.finish(turn, attempt.callId(), "FAILED", null, null);
+            ledger.finish(turn, attempt.callId(), ModelAttemptOutcome.FAILED, null, null);
             traces.append(
                 correlation,
                 attempt.callId(),
@@ -144,7 +152,7 @@ public final class BudgetedModelCalls {
                 details
             );
         } catch (RuntimeException failure) {
-            ledger.finish(turn, attempt.callId(), "FAILED", null, null);
+            ledger.finish(turn, attempt.callId(), ModelAttemptOutcome.FAILED, null, null);
             throw failure;
         }
         long started = System.nanoTime();
@@ -160,7 +168,7 @@ public final class BudgetedModelCalls {
                 new DispatchPermit(attempt.requestDigest(), timeout)
             );
             if (
-                !reply.outputMode().equals(attempt.route().candidate().outputMode())
+                reply.outputMode() != attempt.route().candidate().outputMode().modelCallMode()
             ) throw new ModelRouting.Stop("OUTPUT_MODE_MISMATCH");
             if (attempt.route().price() != null) actual = ModelRouting.reconcile(
                 attempt.route().price(),
@@ -221,7 +229,13 @@ public final class BudgetedModelCalls {
                     : "REGISTERED_CONTRACT_VIOLATION";
                 throw new ModelProposalRejected(proposal, responseDefinition + ": " + diagnostic);
             }
-            ledger.finish(turn, attempt.callId(), "SUCCEEDED", actual, proposal.toString());
+            ledger.finish(
+                turn,
+                attempt.callId(),
+                ModelAttemptOutcome.SUCCEEDED,
+                actual,
+                proposal.toString()
+            );
             finished = true;
             var outcome = new LinkedHashMap<>(details);
             outcome.put("usage", actual == null ? "UNKNOWN" : actual);
@@ -234,11 +248,11 @@ public final class BudgetedModelCalls {
         } catch (Exception failure) {
             if (!finished) {
                 // Unknown transport completion retains the full reservation. Never repeat an uncertain call.
-                String state =
+                ModelAttemptOutcome state =
                     failure instanceof IllegalArgumentException ||
                     failure instanceof ModelRouting.Stop
-                        ? "FAILED"
-                        : "UNCERTAIN";
+                        ? ModelAttemptOutcome.FAILED
+                        : ModelAttemptOutcome.UNCERTAIN;
                 ledger.finish(turn, attempt.callId(), state, actual, null);
                 var failedDetails = new LinkedHashMap<>(details);
                 failedDetails.put("failureTypes", failureTypes(failure));
@@ -254,7 +268,7 @@ public final class BudgetedModelCalls {
                 outcome(
                     correlation,
                     attempt,
-                    state.equals("UNCERTAIN") ? "UNKNOWN" : "FAILED",
+                    state == ModelAttemptOutcome.UNCERTAIN ? "UNKNOWN" : "FAILED",
                     failure instanceof ModelRouting.Stop
                         ? failure.getMessage()
                         : failure instanceof ModelProposalRejected
@@ -272,8 +286,14 @@ public final class BudgetedModelCalls {
 
     static java.util.List<String> failureTypes(Throwable failure) {
         var names = new java.util.ArrayList<String>();
-        var seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Throwable, Boolean>());
-        for (Throwable cause = failure; cause != null && names.size() < 6 && seen.add(cause); cause = cause.getCause()) {
+        var seen = java.util.Collections.newSetFromMap(
+            new java.util.IdentityHashMap<Throwable, Boolean>()
+        );
+        for (
+            Throwable cause = failure;
+            cause != null && names.size() < MAX_FAILURE_CAUSES && seen.add(cause);
+            cause = cause.getCause()
+        ) {
             names.add(cause.getClass().getSimpleName());
         }
         return java.util.List.copyOf(names);
@@ -284,15 +304,17 @@ public final class BudgetedModelCalls {
         result.put("jsonObject", proposal.isObject());
         result.put("hasQuestion", proposal.hasNonNull("question"));
         result.put("hasCommand", proposal.hasNonNull("command"));
-        result.put("stepCount", Math.min(128, proposal.path("steps").size()));
+        result.put("stepCount", Math.min(MAX_REPORTED_STEP_COUNT, proposal.path("steps").size()));
         result.put(
             "operationCount",
-            Math.min(128, proposal.at("/command/payload/operations").size())
+            Math.min(
+                MAX_REPORTED_OPERATION_COUNT,
+                proposal.at("/command/payload/operations").size()
+            )
         );
-        String decision = proposal.path("decision").asText();
-        if (
-            java.util.Set.of("PLAN", "AMEND", "CONTINUE", "ASK", "UNSUPPORTED").contains(decision)
-        ) result.put("decision", decision);
+        com.voltcanary.aiagent.orchestration.contract.PlannerDecision.recognized(
+            proposal.path("decision").asText()
+        ).ifPresent(decision -> result.put("decision", decision.name()));
         String outcome = proposal.path("outcome").asText();
         if (
             java.util.Set.of(
@@ -310,22 +332,22 @@ public final class BudgetedModelCalls {
     private static Map<String, Object> details(AttemptLedger.Attempt attempt) {
         var details = new LinkedHashMap<String, Object>();
         details.put("callId", attempt.callId());
-        details.put("phase", attempt.phase());
-        details.put("purpose", attempt.purpose());
+        details.put("phase", attempt.phase().name());
+        details.put("purpose", attempt.purpose().name());
         details.put("stepId", attempt.stepId());
         details.put("policyId", attempt.policyId());
         details.put("policyVersion", attempt.policyVersion());
         details.put("skillVersion", attempt.skillVersion());
         details.put("schemaVersion", attempt.schemaVersion());
-        details.put("outputMode", attempt.route().candidate().outputMode());
+        details.put("outputMode", attempt.route().candidate().outputMode().name());
         details.put("projectionVersion", StrictOutputProjection.VERSION);
         details.put("contextVersion", attempt.contextVersion());
         details.put("contextBytes", attempt.route().size().bytes());
         details.put("estimatedInputTokens", attempt.route().size().inputTokens());
-        details.put("sizePrecision", attempt.route().size().precision());
+        details.put("sizePrecision", attempt.route().size().precision().name());
         details.put("reservedOutputTokens", attempt.route().size().outputTokens());
         details.put("reservedCostMicros", attempt.route().costMicros());
-        details.put("routeReason", attempt.route().reason());
+        details.put("routeReason", attempt.route().reason().name());
         details.put("providerId", attempt.route().candidate().providerId());
         details.put("modelConfigId", attempt.route().candidate().modelConfigId());
         details.put("priceSnapshotId", attempt.route().candidate().priceSnapshotId());
@@ -347,7 +369,7 @@ public final class BudgetedModelCalls {
                 "MODEL_CALL",
                 status,
                 code,
-                (System.nanoTime() - started) / 1_000_000,
+                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
                 details
             );
             traces.append(

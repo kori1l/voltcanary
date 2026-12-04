@@ -1,6 +1,8 @@
 package com.voltcanary.aiagent.orchestration.plan;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Fact;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Focus;
@@ -8,6 +10,9 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Goal;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PendingQuestion;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlanState;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepState;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import java.time.Instant;
 import java.util.List;
@@ -16,6 +21,10 @@ import java.util.UUID;
 
 /** Server-owned persisted state. Model proposals cannot construct reviews, receipts or confirmed facts. */
 public final class IntentPlans {
+
+    public static final long INITIAL_REVISION = 0L;
+    private static final int MAX_CHECKPOINT_VALUES = 1;
+    private static final int MAX_ROUTE_CHARACTERS = 80;
 
     private IntentPlans() {}
 
@@ -60,7 +69,7 @@ public final class IntentPlans {
         UUID reviewId,
         UUID actionId,
         String pointer,
-        String resourceKind
+        PlanningResourceKind resourceKind
     ) {}
 
     public record Confirmed(Fact fact, String type, Output output) {}
@@ -78,7 +87,7 @@ public final class IntentPlans {
         public GraphExecution {
             values = Map.copyOf(values);
             if (
-                values.size() > 1 ||
+                values.size() > MAX_CHECKPOINT_VALUES ||
                 values
                     .entrySet()
                     .stream()
@@ -86,7 +95,7 @@ public final class IntentPlans {
                         entry ->
                             !entry.getKey().equals("route") ||
                             !(entry.getValue() instanceof String text) ||
-                            text.length() > 80
+                            text.length() > MAX_ROUTE_CHARACTERS
                     )
             ) {
                 throw reject("INVALID_GRAPH_CHECKPOINT_VALUES");
@@ -98,7 +107,7 @@ public final class IntentPlans {
         UUID planId,
         UUID conversationId,
         long revision,
-        String status,
+        PlanStatus status,
         List<StepState> steps,
         List<Goal> goals,
         List<Confirmed> facts,
@@ -117,7 +126,7 @@ public final class IntentPlans {
             UUID planId,
             UUID conversationId,
             long revision,
-            String status,
+            PlanStatus status,
             List<StepState> steps,
             List<Goal> goals,
             List<Confirmed> facts,
@@ -172,7 +181,7 @@ public final class IntentPlans {
         public PlanState wire() {
             if (steps.isEmpty()) return null; // Initial ASK/UNSUPPORTED belongs to the durable turn, not a fictitious step.
             return new PlanState(
-                "assistant-v2",
+                AssistantProtocol.VERSION,
                 "plan.state",
                 planId.toString(),
                 conversationId.toString(),
@@ -192,7 +201,7 @@ public final class IntentPlans {
 
         public State revise(
             long next,
-            String nextStatus,
+            PlanStatus nextStatus,
             List<StepState> nextSteps,
             List<Goal> nextGoals,
             List<Confirmed> nextFacts,
@@ -304,7 +313,12 @@ public final class IntentPlans {
         PendingQuestion answeredQuestion
     ) {}
 
-    public record Claim(Token token, State state, boolean claimed, String requestStatus) {}
+    public record Claim(
+        Token token,
+        State state,
+        boolean claimed,
+        OrchestrationRequestStatus requestStatus
+    ) {}
 
     public record ResourceEvent(
         long sequence,
@@ -317,9 +331,13 @@ public final class IntentPlans {
 
     public record SourceMessage(UUID messageId, String text) {}
 
-    public record Receipt(Review review, String status, Map<UUID, ActionReceipt> actions) {}
+    public record Receipt(
+        Review review,
+        ReviewedPlanStatus status,
+        Map<UUID, ActionReceipt> actions
+    ) {}
 
-    public record ActionReceipt(String status, JsonNode result) {}
+    public record ActionReceipt(ActionExecutionStatus status, JsonNode result) {}
 
     public record ModelInput(
         Token token,
@@ -330,7 +348,7 @@ public final class IntentPlans {
 
     public static StepState step(
         StepState old,
-        String status,
+        StepStatus status,
         String reviewId,
         String receiptId,
         AssistantProtocol.Diagnostic diagnostic
@@ -354,7 +372,7 @@ public final class IntentPlans {
     public static State replace(
         State state,
         StepState replacement,
-        String status,
+        PlanStatus status,
         PendingQuestion question
     ) {
         return state.revise(
@@ -376,10 +394,13 @@ public final class IntentPlans {
     }
 
     public static Rejected reject(String code) {
-        return new Rejected(422, code);
+        return new Rejected(
+            org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT.value(),
+            code
+        );
     }
 
     public static Rejected conflict(String code) {
-        return new Rejected(409, code);
+        return new Rejected(org.springframework.http.HttpStatus.CONFLICT.value(), code);
     }
 }

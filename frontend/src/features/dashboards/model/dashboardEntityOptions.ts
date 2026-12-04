@@ -1,3 +1,4 @@
+import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import { apiRequest } from "../../../api/client";
 import { listDevices, listLocations } from "../../../devices/devicesApi";
 interface Request {
@@ -38,7 +39,7 @@ export function workspaceDeviceOptions(workspaceId: string, accountId: string) {
   return async ({ search, offset, limit, signal }: Request) => {
     const scope = await apiRequest<{ devices: { id: string; name: string; status: string }[] }>(
       `/workspaces/${workspaceId}/devices/query`,
-      { method: "POST", signal, body: JSON.stringify({ mode: "ALL", accountId }) },
+      { method: "POST", signal, body: JSON.stringify({ mode: DashboardScopeMode.ALL, accountId }) },
     );
     return scope.devices
       .filter((d) => `${d.name} ${d.status}`.toLowerCase().includes(search.toLowerCase()))
@@ -50,7 +51,7 @@ export function workspaceLocationOptions(workspaceId: string, accountId: string)
   return async ({ search, offset, limit, signal }: Request) => {
     const scope = await apiRequest<{ locations: { id: string; name: string }[] }>(
       `/workspaces/${workspaceId}/devices/query`,
-      { method: "POST", signal, body: JSON.stringify({ mode: "ALL", accountId }) },
+      { method: "POST", signal, body: JSON.stringify({ mode: DashboardScopeMode.ALL, accountId }) },
     );
     return scope.locations
       .filter((l) => l.name.toLowerCase().includes(search.toLowerCase()))

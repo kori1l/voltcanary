@@ -4,6 +4,8 @@ import com.voltcanary.alert.config.VclWorkerIdentityProperties;
 import com.voltcanary.alert.configurable.application.AutomationGrantReviews;
 import com.voltcanary.alert.configurable.application.EvidencePolicyReviews;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,7 +35,7 @@ public final class VclWorkerGrantController {
 
     @GetMapping("/internal/vcl/evidence-policies/{id}")
     public EvidencePolicyReviews.PolicyView policy(
-        @RequestHeader(value = "X-VCL-Worker-Assertion", required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestParam long revision
     ) {
@@ -43,9 +45,9 @@ public final class VclWorkerGrantController {
         try {
             scope = verifier.verify(
                 assertion,
-                "EVIDENCE_POLICY",
+                VclWorkerOperation.EVIDENCE_POLICY,
                 id,
-                VclWorkerAssertion.requestDigest("GET", path, new byte[0])
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.GET, path, new byte[0])
             );
         } catch (IllegalArgumentException invalid) {
             throw denied();
@@ -55,7 +57,7 @@ public final class VclWorkerGrantController {
 
     @GetMapping("/internal/vcl/grants/{id}")
     public AutomationGrantReviews.GrantView grant(
-        @RequestHeader(value = "X-VCL-Worker-Assertion", required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestParam long grantEpoch
     ) {
@@ -65,9 +67,9 @@ public final class VclWorkerGrantController {
         try {
             scope = verifier.verify(
                 assertion,
-                "GRANT_DESCRIPTION",
+                VclWorkerOperation.GRANT_DESCRIPTION,
                 id,
-                VclWorkerAssertion.requestDigest("GET", path, new byte[0])
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.GET, path, new byte[0])
             );
         } catch (IllegalArgumentException invalid) {
             throw denied();

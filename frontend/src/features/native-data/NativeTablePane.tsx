@@ -1,3 +1,5 @@
+import { RowMutationOperation } from "./nativeRowMutationContract";
+import { QueryCompleteness } from "./nativeQueryContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -22,7 +24,7 @@ import { NativeDashboardDraft } from "./NativeDashboardDraft";
 export type RowIntent = {
   dataset: Dataset;
   row?: Row;
-  operation: "INSERT" | "UPDATE" | "DELETE";
+  operation: RowMutationOperation;
   cells: Record<string, CellDraft>;
 };
 export function NativeTablePane({
@@ -149,7 +151,7 @@ export function NativeTablePane({
           type="button"
           className="primary-button"
           disabled={!editable || !can("INSERT") || busyRecords || Boolean(editor)}
-          onClick={() => setEditor({ operation: "INSERT" })}
+          onClick={() => setEditor({ operation: RowMutationOperation.INSERT })}
         >
           {t("features.addRow")}
         </button>
@@ -268,7 +270,7 @@ export function NativeTablePane({
                           type="button"
                           className="ghost-button"
                           disabled={!can("UPDATE") || busyRecords || !editable || Boolean(editor)}
-                          onClick={() => setEditor({ operation: "UPDATE", row })}
+                          onClick={() => setEditor({ operation: RowMutationOperation.UPDATE, row })}
                         >
                           {t("features.edit")}
                         </button>
@@ -276,7 +278,7 @@ export function NativeTablePane({
                           type="button"
                           className="ghost-button"
                           disabled={!can("DELETE") || busyRecords || Boolean(editor)}
-                          onClick={() => setEditor({ operation: "DELETE", row })}
+                          onClick={() => setEditor({ operation: RowMutationOperation.DELETE, row })}
                         >
                           {t("devices.delete")}
                         </button>
@@ -294,7 +296,7 @@ export function NativeTablePane({
               values={{
                 value0: page.rows.length,
                 value1:
-                  page.completeness === "UNKNOWN"
+                  page.completeness === QueryCompleteness.UNKNOWN
                     ? t(
                         "features.dataChangedWhilePagingRefreshBeforeDrawingConclusionsAboutMissing",
                       )

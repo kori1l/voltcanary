@@ -39,7 +39,7 @@ public final class ScopedReviewContext implements ContextSources.Reviews {
             .put("reviewId", selected)
             .put("version", review.version())
             .put("digest", review.digest())
-            .put("status", review.status());
+            .put("status", review.status().name());
         var actions = data.putArray("actions");
         for (var action : review.plan().actions()) {
             // Reviewed definitions are server-compiled and deeper than raw user input. Apply canonical bounds and the existing secret policy.

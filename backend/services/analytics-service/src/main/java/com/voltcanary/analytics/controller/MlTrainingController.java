@@ -1,11 +1,14 @@
 package com.voltcanary.analytics.controller;
 
+import com.voltcanary.analytics.domain.MlLifecycleAction;
+import com.voltcanary.analytics.domain.MlLifecycleFilter;
 import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
 import com.voltcanary.analytics.dto.MlLifecycleImpactResponse;
 import com.voltcanary.analytics.dto.MlTrainingRunDto;
 import com.voltcanary.analytics.dto.MlTrainingRunRequest;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
 import com.voltcanary.analytics.service.MlTrainingService;
+import com.voltcanary.common.security.UserRole;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +29,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class MlTrainingController {
 
+    private static final int FIRST_PAGE_INDEX = 0;
+
+    private static final int DEFAULT_TRAINING_PAGE_SIZE = 100;
+
     private final MlTrainingService service;
     private final AnalyticsAccessService accessService;
 
@@ -33,7 +40,7 @@ public class MlTrainingController {
     public MlTrainingRunDto create(
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @Valid @RequestBody MlTrainingRunRequest request
     ) {
@@ -50,9 +57,12 @@ public class MlTrainingController {
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestParam(value = "statusFilter", defaultValue = "default") String statusFilter,
-        @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "100") int size
+        @RequestParam(
+            value = "statusFilter",
+            defaultValue = MlLifecycleFilter.DEFAULT_QUERY_VALUE
+        ) String statusFilter,
+        @RequestParam(defaultValue = "" + FIRST_PAGE_INDEX) int page,
+        @RequestParam(defaultValue = "" + DEFAULT_TRAINING_PAGE_SIZE) int size
     ) {
         return service.list(
             resolveAccountId(accountId, userId, correlationId),
@@ -77,7 +87,7 @@ public class MlTrainingController {
         @PathVariable("runId") UUID runId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         requireWrite(role);
@@ -90,7 +100,7 @@ public class MlTrainingController {
         @PathVariable("runId") UUID runId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         requireWrite(role);
@@ -103,7 +113,7 @@ public class MlTrainingController {
         @PathVariable("runId") UUID runId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) MlLifecycleActionRequest request
     ) {
@@ -122,7 +132,10 @@ public class MlTrainingController {
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestParam(value = "action", defaultValue = "delete") String action
+        @RequestParam(
+            value = "action",
+            defaultValue = MlLifecycleAction.DEFAULT_QUERY_VALUE
+        ) MlLifecycleAction action
     ) {
         return service.impact(resolveAccountId(accountId, userId, correlationId), runId, action);
     }
@@ -132,7 +145,7 @@ public class MlTrainingController {
         @PathVariable("runId") UUID runId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) MlLifecycleActionRequest request
     ) {
@@ -151,13 +164,8 @@ public class MlTrainingController {
             : accessService.accountIdForUser(userId, correlationId);
     }
 
-    private void requireWrite(String role) {
-        if (!("ADMIN".equals(role) || "OWNER".equals(role) || "USER".equals(role))) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "ML training write access denied"
-            );
-        }
+    private void requireWrite(UserRole role) {
+        MlWriteAccess.require(role, "ML training write access denied");
     }
 
     private UUID parseUserId(String userId) {

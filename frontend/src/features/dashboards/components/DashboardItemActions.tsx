@@ -1,3 +1,5 @@
+import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
+import { DashboardMetadataStatus } from "../../../dashboards/dashboardsApi";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -12,6 +14,7 @@ import { sessionIdentityRevision } from "../../../api/client";
 import { DashboardManagement } from "./DashboardManagement";
 import { DashboardSharingSettings } from "./DashboardSharingSettings";
 import { updateDashboardMenu, useDashboardMenu } from "../model/dashboardMenuPreferences";
+
 export function DashboardItemActions({
   item,
   actorId,
@@ -42,7 +45,7 @@ export function DashboardItemActions({
     return () => controller.abort();
   }, [item.id]);
   const hidden = menu.hidden.includes(item.id),
-    archived = item.status === "ARCHIVED";
+    archived = item.status === DashboardMetadataStatus.ARCHIVED;
   async function lifecycle() {
     if (lock.current || !view) return;
     lock.current = true;
@@ -77,7 +80,7 @@ export function DashboardItemActions({
             <Link to={`/dashboards/${item.id}`} onClick={onClose}>
               {t("features.openDashboard")}
             </Link>
-            {view?.permissions.includes("edit") ? (
+            {view?.permissions.includes(DashboardPermission.EDIT) ? (
               <Link to={`/dashboards/${item.id}/edit`} onClick={onClose}>
                 {t("features.editDashboard")}
               </Link>
@@ -92,7 +95,7 @@ export function DashboardItemActions({
           permissions={view?.permissions}
           onDeleted={onClose}
         />
-        {view?.permissions.includes("manage_sharing") ? (
+        {view?.permissions.includes(DashboardPermission.MANAGE_SHARING) ? (
           <DashboardSharingSettings id={item.id} />
         ) : null}
         {!archived ? (
@@ -116,7 +119,9 @@ export function DashboardItemActions({
             </button>
           </section>
         ) : null}
-        {view?.permissions.includes(archived ? "restore" : "archive") ? (
+        {view?.permissions.includes(
+          archived ? DashboardPermission.RESTORE : DashboardPermission.ARCHIVE,
+        ) ? (
           <section className="dashboard-settings-section">
             <h3>{archived ? t("features.restore") : t("features.archive")}</h3>
             <p className="muted-text">

@@ -40,7 +40,7 @@ public class HttpSourceCaptureJournal implements SourceCaptureJournal {
             if (!pin.equals(value.pin())) throw new VclException("OWNER_SNAPSHOT_INVALID", "");
             return value;
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         } catch (java.io.IOException failure) {
             throw new VclException("CAPTURE_OWNER_UNAVAILABLE", "");
         }
@@ -64,7 +64,7 @@ public class HttpSourceCaptureJournal implements SourceCaptureJournal {
             );
             return value;
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
     }
 
@@ -83,7 +83,7 @@ public class HttpSourceCaptureJournal implements SourceCaptureJournal {
                 )
             );
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         } catch (java.io.IOException failure) {
             throw new VclException("CAPTURE_OWNER_UNAVAILABLE", "");
         }
@@ -100,7 +100,7 @@ public class HttpSourceCaptureJournal implements SourceCaptureJournal {
                 )
             );
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
     }
 }

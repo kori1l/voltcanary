@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import com.voltcanary.common.events.identity.UserStatus;
 import com.voltcanary.common.security.JwtAccessTokenService;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.identity.domain.User;
-import com.voltcanary.identity.domain.UserRole;
-import com.voltcanary.identity.domain.UserStatus;
 import com.voltcanary.identity.dto.AdminUserResponse;
 import com.voltcanary.identity.dto.AuthTokenResponse;
 import com.voltcanary.identity.dto.MeResponse;
@@ -472,7 +472,7 @@ class AuthRegistrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().email()).isEqualTo("me@example.com");
-        assertThat(response.getBody().role()).isEqualTo("USER");
+        assertThat(response.getBody().role()).isEqualTo(UserRole.USER);
         assertThat(response.getBody().status()).isEqualTo(UserStatus.ACTIVE);
         assertThat(response.getBody().emailVerified()).isFalse();
         assertThat(response.getBody().id()).isNotNull();
@@ -542,6 +542,47 @@ class AuthRegistrationTest {
         assertThat(revoke.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(revoke.getBody()).contains("revokedCount");
         assertThat(refreshAfterRevoke.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void adminRoleUpdatesRejectUnknownNamesAndNonTextualValuesWithoutChangingTheUser() {
+        register("role-contract-admin@example.invalid", "Password123!");
+        register("role-contract-managed@example.invalid", "Password123!");
+        User admin = userRepository
+            .findByEmail("role-contract-admin@example.invalid")
+            .orElseThrow();
+        admin.setRole(UserRole.ADMIN);
+        userRepository.save(admin);
+        User managed = userRepository
+            .findByEmail("role-contract-managed@example.invalid")
+            .orElseThrow();
+        var tokens = login("role-contract-admin@example.invalid", "Password123!").getBody();
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(tokens.accessToken());
+        for (Object role : java.util.List.of(
+            0,
+            1,
+            true,
+            1.5,
+            "0",
+            "VIEWER",
+            "OWNER",
+            "VCL_WORKER",
+            "UNKNOWN"
+        )) {
+            var response = restTemplate.exchange(
+                "/auth/admin/users/" + managed.getId() + "/role",
+                HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("role", role), headers),
+                String.class
+            );
+            assertThat(response.getStatusCode())
+                .as("Role input %s", role)
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(userRepository.findById(managed.getId()).orElseThrow().getRole()).isEqualTo(
+                UserRole.USER
+            );
+        }
     }
 
     @Test
@@ -1115,7 +1156,7 @@ class AuthRegistrationTest {
         ).create(
             UUID.randomUUID().toString(),
             "expired@example.com",
-            "USER",
+            UserRole.USER,
             ttlSeconds,
             tokenType
         );

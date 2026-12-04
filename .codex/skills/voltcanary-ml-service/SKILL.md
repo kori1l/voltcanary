@@ -61,6 +61,32 @@ business decision, policy, profile, artifact provider, or lifecycle use case.
 When changing dependencies, keep `requirements.txt` and `pyproject.toml`
 aligned.
 
+## Domain Values and Numeric Policy
+
+When writing or changing code, replace the legacy stringly typed style in the
+changed flow; do not copy it into new code. Closed states, roles, modes, kinds,
+and outcomes use the owning domain enum or a const object with a derived type.
+Reuse existing definitions. Never add a global enum combining unrelated domains,
+compare `"RUNNING".equals(entity.getStatus())`, call `.name()` to compare an enum
+to a literal, or bypass the type with casts. Carry the type through entities,
+records/DTOs, repositories and application decisions; parse/validate once at
+external boundaries. Keep existing serialized and database values explicit.
+
+Extract numeric limits, thresholds, retry counts, weights, sizes, defaults and
+timeouts into named constants even when used once or only for presentation.
+Names state purpose and units (for example `JOB_LEASE_TTL`,
+`ANALYTICS_POLL_INTERVAL_MS`, `MIN_LABEL_COVERAGE`); use Duration/time APIs where
+available. Share a constant when it represents the same policy, not merely the
+same number. Use typed runtime configuration for operator-controlled policy.
+Do not introduce `NUMBER_100`, unrelated constants bags, or formatting-only
+substitutions. Ordinary empty counts, loop increments and mathematical identities
+may stay literal; domain meanings of zero/one still need names.
+
+Before finishing, search changed flows for raw domain comparisons and unexplained
+numbers, including tests. Verify enum serialization/persistence and boundary
+rejection when changing types; keep behavioral tests tied to explicit expected
+contract values rather than importing the expected value from implementation.
+
 ## Validation
 
 From `ml-service/`:

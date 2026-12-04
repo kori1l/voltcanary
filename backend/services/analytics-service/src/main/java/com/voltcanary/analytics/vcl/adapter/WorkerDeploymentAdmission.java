@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -82,8 +83,8 @@ public final class WorkerDeploymentAdmission {
         UUID policy = null;
         for (var node : graph) {
             var config = node.path("config");
-            switch (node.path("method").asText()) {
-                case "read_stream" -> {
+            switch (VclGraphMethod.parse(node.path("method"), "")) {
+                case READ_STREAM -> {
                     UUID id = uuid(config.path("bindingId").textValue());
                     long revision = config.path("schemaRevision").longValue();
                     var value = owners.capture(active.account(), active.epoch(), id, revision);
@@ -93,7 +94,7 @@ public final class WorkerDeploymentAdmission {
                         ""
                     );
                 }
-                case "lookup_asof" -> {
+                case LOOKUP_ASOF -> {
                     UUID id = uuid(config.at("/target/datasetId").textValue());
                     long revision = config.at("/target/schemaRevision").longValue();
                     var value = owners.datasetDescription(
@@ -108,7 +109,7 @@ public final class WorkerDeploymentAdmission {
                         ""
                     );
                 }
-                case "emit_alert" -> {
+                case EMIT_ALERT -> {
                     UUID id = uuid(config.path("evidencePolicyId").textValue());
                     if (policy != null && !policy.equals(id)) throw new VclException(
                         "WORKER_POLICY_NOT_PINNED",

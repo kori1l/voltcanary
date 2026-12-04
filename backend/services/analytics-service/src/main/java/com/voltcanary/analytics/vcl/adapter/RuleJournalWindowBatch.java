@@ -21,6 +21,7 @@ import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceCoverage;
+import com.voltcanary.vcl.VclSourceEventTimeBasis;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -346,7 +347,7 @@ public final class RuleJournalWindowBatch {
                 proof.snapshotId().toString(),
                 proof.inputGeneration().toString(),
                 evidence.position().epoch().toString(),
-                VclSourceCoverage.SOURCE_EVENT_TIME
+                VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1.name()
             )
         );
         return new JdbcJournalWatermarks.Candidate(

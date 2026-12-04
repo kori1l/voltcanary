@@ -2,11 +2,12 @@ package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.deduplication.AlertDeduplicationService;
 import com.voltcanary.alert.domain.Alert;
-import com.voltcanary.alert.domain.AlertSeverity;
 import com.voltcanary.alert.domain.AlertStatus;
+import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.port.AlertNotificationPort;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.repository.AlertRepository;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -213,7 +214,7 @@ public class AlertCreationWrites {
             AlertNotificationRequest.fromAlert(
                 saved,
                 alertEventId,
-                "ALERT_CREATED",
+                NotificationEventType.ALERT_CREATED,
                 saved.getCreatedAt()
             )
         );

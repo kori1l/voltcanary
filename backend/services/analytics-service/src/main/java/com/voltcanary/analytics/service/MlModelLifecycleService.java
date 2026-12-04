@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.domain.MlDeploymentMode;
+import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.domain.MlModelStatus;
 import com.voltcanary.analytics.domain.MlModelVersion;
 import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
@@ -13,7 +14,6 @@ import com.voltcanary.analytics.repository.PredictionResultRepository;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -41,13 +41,13 @@ public class MlModelLifecycleService {
     public MlLifecycleImpactResponse modelImpact(
         UUID accountId,
         UUID modelVersionId,
-        String action
+        MlLifecycleAction action
     ) {
         MlModelVersion model = findOwnedModel(accountId, modelVersionId);
-        String normalizedAction = normalizedAction(action);
+        MlLifecycleAction effectiveAction = MlLifecycleAction.orDefault(action);
         List<Map<String, Object>> dependencies = modelDependencies(model);
         boolean blocked =
-            "delete".equals(normalizedAction) &&
+            effectiveAction == MlLifecycleAction.DELETE &&
             (model.getStatus() == MlModelStatus.ACTIVE ||
                 dependencies
                     .stream()
@@ -59,7 +59,7 @@ public class MlModelLifecycleService {
         String message = blocked
             ? "Model has runtime or prediction references and should be archived instead of deleted"
             : "Model action is allowed when submitted with an audit reason";
-        return new MlLifecycleImpactResponse(normalizedAction, blocked, message, dependencies);
+        return new MlLifecycleImpactResponse(effectiveAction, blocked, message, dependencies);
     }
 
     @Transactional
@@ -336,12 +336,5 @@ public class MlModelLifecycleService {
         value.put("id", id == null ? "" : id.toString());
         value.put("details", details);
         return value;
-    }
-
-    private String normalizedAction(String action) {
-        if (action == null || action.isBlank()) {
-            return "delete";
-        }
-        return action.trim().toLowerCase(Locale.ROOT);
     }
 }

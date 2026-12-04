@@ -5,6 +5,7 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -208,24 +209,24 @@ final class WorkerStartCheckpoints {
         var windowNodes = new java.util.ArrayList<String>();
         var intervalNodes = new java.util.ArrayList<String>();
         for (var node : compiled.path("graph")) {
-            switch (node.path("method").asText()) {
-                case "read_stream" -> sourceTargets.add(
+            switch (VclGraphMethod.parse(node.path("method"), "")) {
+                case READ_STREAM -> sourceTargets.add(
                     new SourceBindingSnapshots.Target(
                         UUID.fromString(node.at("/config/bindingId").textValue()),
                         node.at("/config/schemaRevision").longValue()
                     )
                 );
-                case "lookup_asof" -> datasetTargets.add(
+                case LOOKUP_ASOF -> datasetTargets.add(
                     new NativeDatasetSnapshots.Target(
                         UUID.fromString(node.at("/config/target/datasetId").textValue()),
                         node.at("/config/target/schemaRevision").longValue()
                     )
                 );
-                case "emit_alert" -> policyIds.add(
+                case EMIT_ALERT -> policyIds.add(
                     UUID.fromString(node.at("/config/evidencePolicyId").textValue())
                 );
-                case "window_aggregate" -> windowNodes.add(node.path("id").textValue());
-                case "interval_union_window" -> intervalNodes.add(node.path("id").textValue());
+                case WINDOW_AGGREGATE -> windowNodes.add(node.path("id").textValue());
+                case INTERVAL_UNION_WINDOW -> intervalNodes.add(node.path("id").textValue());
                 default -> {
                 }
             }

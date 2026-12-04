@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.domain.AnalyticsJob;
+import com.voltcanary.analytics.domain.AnalyticsJobStatus;
 import com.voltcanary.analytics.domain.Anomaly;
 import com.voltcanary.analytics.domain.DeviceBaseline;
 import com.voltcanary.analytics.domain.FeatureSet;
@@ -59,11 +60,11 @@ public class AnalyticsResultStore {
             if (actual == null) return Outcome.JOB_LEASE_LOST;
             entityManager.refresh(actual);
             if (
-                !"RUNNING".equals(actual.getStatus()) ||
+                actual.getStatus() != AnalyticsJobStatus.RUNNING ||
                 !Objects.equals(actual.getLockedBy(), expected.getLockedBy()) ||
                 !Objects.equals(actual.getLockedAt(), expected.getLockedAt()) ||
                 actual.getLockedAt() == null ||
-                actual.getLockedAt().isBefore(Instant.now().minusSeconds(900))
+                actual.getLockedAt().isBefore(Instant.now().minus(AnalyticsJobLease.TTL))
             ) return Outcome.JOB_LEASE_LOST;
         }
         double previousRisk = risks
@@ -81,7 +82,7 @@ public class AnalyticsResultStore {
         newAnomalies.forEach(outbox::enqueueAnomaly);
         outbox.enqueueRiskScore(risk, previousRisk);
         if (actual != null) {
-            actual.setStatus("COMPLETED");
+            actual.setStatus(AnalyticsJobStatus.COMPLETED);
             actual.setActiveKey(null);
             actual.setCompletedAt(Instant.now());
             actual.setWindowStart(risk.getWindowStart());

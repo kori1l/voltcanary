@@ -11,31 +11,41 @@ import java.util.UUID;
 public record NativeAccessPolicy(
     Set<UUID> readFields,
     Set<UUID> writeFields,
-    boolean allRows,
+    NativeRowScopeMode rowMode,
     Set<UUID> recordIds,
-    Set<String> actions
+    Set<NativeAccessAction> actions
 ) {
+    private static final int MAX_FIELD_IDS = 64;
+    private static final int MAX_RECORD_IDS = 500;
+    private static final int MIN_ACTIONS = 1;
+
     public NativeAccessPolicy {
         readFields = Set.copyOf(readFields);
         writeFields = Set.copyOf(writeFields);
         recordIds = Set.copyOf(recordIds);
         actions = Set.copyOf(actions);
         require(
-            !readFields.isEmpty() && readFields.size() <= 64 && readFields.containsAll(writeFields),
+            !readFields.isEmpty() &&
+                readFields.size() <= MAX_FIELD_IDS &&
+                readFields.containsAll(writeFields),
             "NATIVE_SCOPE_INVALID"
         );
         require(
-            recordIds.size() <= 500 && (!allRows || recordIds.isEmpty()),
+            recordIds.size() <= MAX_RECORD_IDS &&
+                rowMode != null &&
+                (rowMode != NativeRowScopeMode.ALL || recordIds.isEmpty()),
+            "NATIVE_SCOPE_INVALID"
+        );
+        require(actions.contains(NativeAccessAction.READ), "NATIVE_SCOPE_INVALID");
+        require(
+            !actions.contains(NativeAccessAction.INSERT) || rowMode == NativeRowScopeMode.ALL,
             "NATIVE_SCOPE_INVALID"
         );
         require(
-            actions.contains("READ") &&
-                Set.of("READ", "HISTORY", "INSERT", "UPDATE", "DELETE").containsAll(actions),
-            "NATIVE_SCOPE_INVALID"
-        );
-        require(!actions.contains("INSERT") || allRows, "NATIVE_SCOPE_INVALID");
-        require(
-            !(actions.contains("INSERT") || actions.contains("UPDATE")) || !writeFields.isEmpty(),
+            !(
+                actions.contains(NativeAccessAction.INSERT) ||
+                actions.contains(NativeAccessAction.UPDATE)
+            ) || !writeFields.isEmpty(),
             "NATIVE_SCOPE_INVALID"
         );
     }
@@ -44,32 +54,37 @@ public record NativeAccessPolicy(
         closed(value, Set.of("readFieldIds", "writeFieldIds", "rows", "actions"));
         var rows = value.path("rows");
         closed(rows, Set.of("mode", "recordIds"));
-        require(
-            rows.path("mode").isTextual() &&
-                Set.of("ALL", "IDS").contains(rows.path("mode").asText()),
-            "NATIVE_SCOPE_INVALID"
-        );
+        require(rows.path("mode").isTextual(), "NATIVE_SCOPE_INVALID");
+        var mode = NativeRowScopeMode.fromWire(rows.path("mode").textValue());
         var actions = value.path("actions");
         require(
-            actions.isArray() && actions.size() >= 1 && actions.size() <= 5,
+            actions.isArray() &&
+                actions.size() >= MIN_ACTIONS &&
+                actions.size() <= NativeAccessAction.values().length,
             "NATIVE_SCOPE_INVALID"
         );
-        var selected = new LinkedHashSet<String>();
+        var selected = new LinkedHashSet<NativeAccessAction>();
         for (var action : actions)
-            require(action.isTextual() && selected.add(action.textValue()), "NATIVE_SCOPE_INVALID");
+            require(
+                action.isTextual() && selected.add(NativeAccessAction.fromWire(action.textValue())),
+                "NATIVE_SCOPE_INVALID"
+            );
         return new NativeAccessPolicy(
-            ids(value.path("readFieldIds"), 64),
-            ids(value.path("writeFieldIds"), 64),
-            rows.path("mode").asText().equals("ALL"),
-            ids(rows.path("recordIds"), 500),
+            ids(value.path("readFieldIds"), MAX_FIELD_IDS),
+            ids(value.path("writeFieldIds"), MAX_FIELD_IDS),
+            mode,
+            ids(rows.path("recordIds"), MAX_RECORD_IDS),
             selected
         );
     }
 
     public void validate(NativeDataset dataset) {
-        require(!actions.contains("HISTORY") || dataset.schema().history(), "NATIVE_SCOPE_INVALID");
+        require(
+            !actions.contains(NativeAccessAction.HISTORY) || dataset.schema().history(),
+            "NATIVE_SCOPE_INVALID"
+        );
         for (UUID id : readFields) dataset.schema().field(id);
-        if (actions.contains("INSERT")) {
+        if (actions.contains(NativeAccessAction.INSERT)) {
             require(writeFields.containsAll(dataset.schema().keys()), "NATIVE_SCOPE_INVALID");
             for (var field : dataset.schema().fields()) {
                 UUID id = UUID.fromString(field.path("id").asText());
@@ -81,8 +96,12 @@ public record NativeAccessPolicy(
         }
     }
 
+    public boolean allRows() {
+        return rowMode == NativeRowScopeMode.ALL;
+    }
+
     public boolean permits(UUID record) {
-        return allRows || recordIds.contains(record);
+        return allRows() || recordIds.contains(record);
     }
 
     public JsonNode json() {
@@ -97,16 +116,13 @@ public record NativeAccessPolicy(
             .stream()
             .sorted()
             .forEach(id -> writes.add(id.toString()));
-        var rows = output
-            .putObject("rows")
-            .put("mode", allRows ? "ALL" : "IDS")
-            .putArray("recordIds");
+        var rows = output.putObject("rows").put("mode", rowMode.name()).putArray("recordIds");
         recordIds
             .stream()
             .sorted()
             .forEach(id -> rows.add(id.toString()));
         var operations = output.putArray("actions");
-        actions.stream().sorted().forEach(operations::add);
+        actions.stream().map(Enum::name).sorted().forEach(operations::add);
         return output;
     }
 

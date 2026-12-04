@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.EnergyTariff;
 import com.voltcanary.common.business.OperatingSchedule;
 import com.voltcanary.common.business.OperationalFact;
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.device.business.BusinessResourceAuthorization;
 import com.voltcanary.device.business.EnergyTariffPolicy;
@@ -31,6 +32,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequiredArgsConstructor
 public class BusinessFactsController {
+
+    private static final int MAX_OPERATIONAL_FACTS = 500;
+    private static final int MAX_SCOPE_DEVICES = 50;
+    private static final java.time.Duration MAX_EVIDENCE_RANGE = java.time.Duration.ofDays(31);
 
     public record TariffCommand(EnergyTariff tariff, boolean reviewed) {}
 
@@ -166,7 +171,7 @@ public class BusinessFactsController {
                     actor,
                     request.accountId(),
                     request.workspaceId(),
-                    "tariff.read",
+                    ResourceAction.TARIFF_READ,
                     Set.copyOf(request.deviceIds())
                 )
                 .size() != request.deviceIds().size()
@@ -190,7 +195,7 @@ public class BusinessFactsController {
             actor,
             request.accountId(),
             request.workspaceId(),
-            "operational.read",
+            ResourceAction.OPERATIONAL_READ,
             Set.copyOf(request.deviceIds())
         );
         if (allowed.size() != request.deviceIds().size()) throw new ResponseStatusException(
@@ -210,7 +215,7 @@ public class BusinessFactsController {
                 request.time().to()
             );
             count += facts.size();
-            if (count > 500) throw new ResponseStatusException(
+            if (count > MAX_OPERATIONAL_FACTS) throw new ResponseStatusException(
                 HttpStatus.UNPROCESSABLE_CONTENT,
                 "Choose a narrower operational scope"
             );
@@ -251,13 +256,13 @@ public class BusinessFactsController {
             request == null ||
             !actor.id().equals(request.userId()) ||
             request.accountId() == null ||
-            request.deviceIds().size() > 50 ||
+            request.deviceIds().size() > MAX_SCOPE_DEVICES ||
             request.time() == null ||
             request.time().from() == null ||
             request.time().to() == null ||
             !request.time().from().isBefore(request.time().to()) ||
             java.time.Duration.between(request.time().from(), request.time().to()).compareTo(
-                java.time.Duration.ofDays(31)
+                MAX_EVIDENCE_RANGE
             ) > 0
         ) {
             throw new ResponseStatusException(

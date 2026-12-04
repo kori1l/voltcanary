@@ -23,6 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AssistantTraceController {
 
+    private static final long INITIAL_CURSOR = 0L;
+
+    private static final int TRACE_PAGE_SIZE = 100;
+
     private final JwtIdentityService identity;
     private final AuthorizedPlanningContext contexts;
     private final AssistantTraces traces;
@@ -32,8 +36,8 @@ public class AssistantTraceController {
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @PathVariable("conversationId") UUID conversationId,
         @PathVariable("turnId") UUID turnId,
-        @RequestParam(value = "after", defaultValue = "0") long after,
-        @RequestParam(value = "limit", defaultValue = "100") int limit
+        @RequestParam(value = "after", defaultValue = "" + INITIAL_CURSOR) long after,
+        @RequestParam(value = "limit", defaultValue = "" + TRACE_PAGE_SIZE) int limit
     ) {
         return traces.read(
             contexts.scope(identity.parseBearerToken(authorization), authorization),
@@ -52,10 +56,10 @@ public class AssistantTraceController {
     ) {
         var owner = contexts.scope(identity.parseBearerToken(authorization), authorization);
         var events = new ArrayList<Event>();
-        long after = 0;
+        long after = INITIAL_CURSOR;
         Page<Event> page;
         do {
-            page = traces.read(owner, conversationId, turnId, after, 100);
+            page = traces.read(owner, conversationId, turnId, after, TRACE_PAGE_SIZE);
             events.addAll(page.items());
             if (page.nextCursor() != null) after = Long.parseLong(page.nextCursor());
         } while (page.nextCursor() != null);

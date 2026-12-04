@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.business.EnergyMeterDefinition.CounterEvent;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.dto.EnergyMeterRequest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -30,9 +31,10 @@ public class EnergyMeterRepository {
     public boolean lockAccount(UUID accountId) {
         return !jdbc
             .query(
-                "SELECT id FROM accounts WHERE id=? AND status='ACTIVE' FOR UPDATE",
+                "SELECT id FROM accounts WHERE id=? AND status=? FOR UPDATE",
                 (row, index) -> row.getObject("id", UUID.class),
-                accountId
+                accountId,
+                AccountStatus.ACTIVE.name()
             )
             .isEmpty();
     }

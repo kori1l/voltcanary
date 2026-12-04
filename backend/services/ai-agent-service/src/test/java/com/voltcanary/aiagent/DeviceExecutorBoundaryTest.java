@@ -5,6 +5,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.service.ToolExecutor;
@@ -97,7 +98,7 @@ class DeviceExecutorBoundaryTest {
             new LinkedHashMap<>(),
             "stable-source-key"
         );
-        assertThat(first.status()).isEqualTo("UNKNOWN");
+        assertThat(first.status()).isEqualTo(ActionExecutionStatus.UNKNOWN);
         var replay = reconciliation.reconcile(
             action,
             "Bearer current",
@@ -105,7 +106,7 @@ class DeviceExecutorBoundaryTest {
             new LinkedHashMap<>(),
             "stable-source-key"
         );
-        assertThat(replay.status()).isEqualTo("SUCCESS");
+        assertThat(replay.status()).isEqualTo(ActionExecutionStatus.SUCCESS);
         assertThat(replay.result())
             .containsEntry("deviceId", deviceId)
             .containsEntry("dataSourceId", sourceId);
@@ -164,7 +165,7 @@ class DeviceExecutorBoundaryTest {
             new LinkedHashMap<>(),
             "stable-action-key"
         );
-        assertThat(first.status()).isEqualTo("UNKNOWN");
+        assertThat(first.status()).isEqualTo(ActionExecutionStatus.UNKNOWN);
         server.verify();
         server.reset();
         server
@@ -183,7 +184,7 @@ class DeviceExecutorBoundaryTest {
             new LinkedHashMap<>(),
             "stable-action-key"
         );
-        assertThat(result.status()).isEqualTo("SUCCESS");
+        assertThat(result.status()).isEqualTo(ActionExecutionStatus.SUCCESS);
         assertThat(result.result())
             .containsEntry("deviceId", "committed-device")
             .containsEntry("setupStatus", "SOURCE_NOT_CONNECTED");

@@ -6,11 +6,17 @@ import { getDashboardPreferences, type DashboardView } from "../../../dashboards
 import { queryDashboard } from "../../../dashboards/dashboardQueriesApi";
 import { blankDashboard } from "../model/dashboardLayout";
 import { DashboardViewer } from "./DashboardViewer";
+
 vi.mock("../../../dashboards/dashboardsApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../dashboards/dashboardsApi")>()),
   getDashboardPreferences: vi.fn(),
 }));
-vi.mock("../../../dashboards/dashboardQueriesApi", () => ({ queryDashboard: vi.fn() }));
+vi.mock("../../../dashboards/dashboardQueriesApi", async () => ({
+  ...(await vi.importActual<typeof import("../../../dashboards/dashboardQueriesApi")>(
+    "../../../dashboards/dashboardQueriesApi",
+  )),
+  ...{ queryDashboard: vi.fn() },
+}));
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();

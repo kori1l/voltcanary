@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.source;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
 import java.util.List;
 import java.util.Map;
@@ -105,7 +106,7 @@ public class SourceRegistryCache {
             event.sourceId(),
             event.adapterType(),
             event.protocol(),
-            event.status(),
+            SourceStatus.parse(event.status()),
             event.tokenPrefix(),
             event.tokenHash(),
             event.mapping(),

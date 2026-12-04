@@ -1,6 +1,22 @@
+import { type MaintenanceStatus, maintenanceCalendarPolicy } from "./maintenanceContract";
 import { t } from "../i18n";
 import { Location } from "../devices/devicesApi";
 import type { MaintenanceOperation } from "./maintenanceApi";
+
+const ISO_DATE_LENGTH = 10;
+const LOCAL_DATE_TIME_LENGTH = 16;
+const MILLISECONDS_PER_MINUTE = 60_000;
+const DAYS_PER_WEEK = 7;
+const DEFAULT_WORKDAY_START_HOUR = 9;
+const DEFAULT_WORKDAY_END_HOUR = 17;
+const MILLISECONDS_PER_DAY = 86400000;
+const MAX_DAILY_TIMELINE_DAYS = 21;
+const MAX_WEEKLY_TIMELINE_DAYS = 120;
+const MAX_WIDE_TIMELINE_COLUMNS = 10;
+const WIDE_TIMELINE_COLUMN_PX = 116;
+const MAX_MEDIUM_TIMELINE_COLUMNS = 16;
+const MEDIUM_TIMELINE_COLUMN_PX = 96;
+const NARROW_TIMELINE_COLUMN_PX = 76;
 
 export function matchesMaintenanceSearch(
   operation: Pick<MaintenanceOperation, "title" | "description">,
@@ -32,7 +48,7 @@ export function startOfDay(date: Date) {
 
 export function startOfWeek(date: Date) {
   const next = startOfDay(date);
-  const day = next.getDay() || 7;
+  const day = next.getDay() || DAYS_PER_WEEK;
   next.setDate(next.getDate() - day + 1);
   return next;
 }
@@ -57,11 +73,11 @@ export function defaultsForCalendarSelection(
   const normalizedStart = selectionStart <= selectionEnd ? selectionStart : selectionEnd;
   const normalizedEnd = selectionStart <= selectionEnd ? selectionEnd : selectionStart;
   const start = new Date(normalizedStart);
-  start.setHours(9, 0, 0, 0);
+  start.setHours(DEFAULT_WORKDAY_START_HOUR, 0, 0, 0);
   const end = new Date(normalizedEnd);
-  end.setHours(17, 0, 0, 0);
+  end.setHours(DEFAULT_WORKDAY_END_HOUR, 0, 0, 0);
   if (end <= start) {
-    end.setTime(addHours(start, 2).getTime());
+    end.setTime(addHours(start, maintenanceCalendarPolicy.selectionDurationHours).getTime());
   }
   return {
     startAt: toDateTimeLocalValue(start),
@@ -73,16 +89,16 @@ export function defaultsForCalendarSelection(
 export function daySpan(start: Date, end: Date) {
   return Math.max(
     1,
-    Math.ceil((startOfDay(end).getTime() - startOfDay(start).getTime()) / 86400000),
+    Math.ceil((startOfDay(end).getTime() - startOfDay(start).getTime()) / MILLISECONDS_PER_DAY),
   );
 }
 
 export function buildTimelineSlots(start: Date, end: Date): TimelineSlot[] {
   const days = daySpan(start, end);
-  if (days <= 21) {
+  if (days <= MAX_DAILY_TIMELINE_DAYS) {
     return buildDailySlots(start, end);
   }
-  if (days <= 120) {
+  if (days <= MAX_WEEKLY_TIMELINE_DAYS) {
     return buildWeeklySlots(start, end);
   }
   return buildMonthlySlots(start, end);
@@ -118,7 +134,7 @@ export function buildWeeklySlots(start: Date, end: Date) {
   let cursor = startOfDay(start);
   const limit = startOfDay(end);
   while (cursor < limit) {
-    const next = new Date(Math.min(addDays(cursor, 7).getTime(), limit.getTime()));
+    const next = new Date(Math.min(addDays(cursor, DAYS_PER_WEEK).getTime(), limit.getTime()));
     slots.push({
       start: cursor,
       end: next,
@@ -152,9 +168,9 @@ export function buildMonthlySlots(start: Date, end: Date) {
 }
 
 export function columnMinWidth(slotCount: number) {
-  if (slotCount <= 10) return 116;
-  if (slotCount <= 16) return 96;
-  return 76;
+  if (slotCount <= MAX_WIDE_TIMELINE_COLUMNS) return WIDE_TIMELINE_COLUMN_PX;
+  if (slotCount <= MAX_MEDIUM_TIMELINE_COLUMNS) return MEDIUM_TIMELINE_COLUMN_PX;
+  return NARROW_TIMELINE_COLUMN_PX;
 }
 
 export function formatCompactDate(date: Date) {
@@ -169,11 +185,13 @@ export function parseDateInput(value: string) {
 }
 
 export function toDateInputValue(date: Date) {
-  return toDateTimeLocalValue(date).slice(0, 10);
+  return toDateTimeLocalValue(date).slice(0, ISO_DATE_LENGTH);
 }
 
 export function toDateTimeLocalValue(date: Date) {
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  return new Date(date.getTime() - date.getTimezoneOffset() * MILLISECONDS_PER_MINUTE)
+    .toISOString()
+    .slice(0, LOCAL_DATE_TIME_LENGTH);
 }
 
 export function toInstant(value: string) {
@@ -222,4 +240,8 @@ export function locationLabel(location: Location) {
 
 export function rangesOverlap(leftStart: Date, leftEnd: Date, rightStart: Date, rightEnd: Date) {
   return leftStart < rightEnd && rightStart < leftEnd;
+}
+
+export function formatMaintenanceStatus(status: MaintenanceStatus) {
+  return t(`maintenance.status.${status}`);
 }

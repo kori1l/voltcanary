@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.util.ArrayList;
@@ -18,6 +19,33 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.server.ResponseStatusException;
 
 class DashboardCapabilityContextTest {
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(
+        strings = { "0", "true", "null", "\"0\"", "\"UNKNOWN\"", "\"OPERATOR_TEXT\"" }
+    )
+    void rejectsMalformedOrDescriptorOnlyFamilyAtTheOwnerReadBoundary(String family) {
+        var fixture = new Fixture(
+            "{\"snapshotId\":\"snapshot\",\"choices\":[{\"choiceId\":\"choice\",\"deviceId\":\"DEVICE\",\"family\":" +
+                family +
+                "}]}"
+        );
+        var failure = assertThrows(ResponseStatusException.class, () ->
+            fixture.loader.enrich(
+                fixture.context,
+                fixture.refs,
+                List.of(fixture.device),
+                Map.of(fixture.device.toString(), "device-ref"),
+                Map.of(),
+                "Bearer test"
+            )
+        );
+        assertEquals(
+            org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+            failure.getStatusCode()
+        );
+        fixture.server.verify();
+    }
 
     @Test
     void preservesMissingAndStaleEvidenceInTheModelContext() {
@@ -97,7 +125,7 @@ class DashboardCapabilityContextTest {
             List.of(
                 new ResourceRef(
                     "source-ref",
-                    "source",
+                    PlanningResourceKind.SOURCE,
                     source,
                     Map.of("deviceId", device.toString())
                 )

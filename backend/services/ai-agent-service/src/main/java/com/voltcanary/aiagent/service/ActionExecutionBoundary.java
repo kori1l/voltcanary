@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -19,11 +20,11 @@ public class ActionExecutionBoundary {
         try {
             Map<String, Object> safe = AssistantResultRedaction.result(operation.get());
             outputs.putAll(safe);
-            return response(action, "SUCCESS", safe, null);
+            return response(action, ActionExecutionStatus.SUCCESS, safe, null);
         } catch (IllegalArgumentException rejected) {
             return response(
                 action,
-                "FAILED",
+                ActionExecutionStatus.FAILED,
                 Map.of(),
                 "Reviewed inputs are no longer valid; prepare and review again"
             );
@@ -32,7 +33,7 @@ public class ActionExecutionBoundary {
                 action.requiresConfirmation() && rejected.getStatusCode().is5xxServerError();
             return response(
                 action,
-                unknown ? "UNKNOWN" : "FAILED",
+                unknown ? ActionExecutionStatus.UNKNOWN : ActionExecutionStatus.FAILED,
                 Map.of(),
                 unknown
                     ? "Domain outcome is unknown; reconcile before retrying"
@@ -41,14 +42,18 @@ public class ActionExecutionBoundary {
         } catch (ResourceAccessException unavailable) {
             return response(
                 action,
-                action.requiresConfirmation() ? "UNKNOWN" : "FAILED",
+                action.requiresConfirmation()
+                    ? ActionExecutionStatus.UNKNOWN
+                    : ActionExecutionStatus.FAILED,
                 Map.of(),
                 "Domain response unavailable; no automatic retry was performed"
             );
         } catch (Exception invalidResponse) {
             return response(
                 action,
-                action.requiresConfirmation() ? "UNKNOWN" : "FAILED",
+                action.requiresConfirmation()
+                    ? ActionExecutionStatus.UNKNOWN
+                    : ActionExecutionStatus.FAILED,
                 Map.of(),
                 "Action response could not be verified; inspect recorded domain state"
             );
@@ -57,7 +62,7 @@ public class ActionExecutionBoundary {
 
     private ActionExecutionResponse response(
         AgentAction action,
-        String status,
+        ActionExecutionStatus status,
         Map<String, Object> result,
         String error
     ) {

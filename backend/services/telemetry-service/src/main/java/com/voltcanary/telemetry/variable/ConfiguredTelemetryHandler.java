@@ -1,8 +1,11 @@
 package com.voltcanary.telemetry.variable;
 
+import com.voltcanary.common.events.telemetry.ProcessingContext;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.telemetry.config.VariableProcessingProperties;
 import com.voltcanary.telemetry.service.TelemetryEventProcessor;
+import com.voltcanary.telemetry.variable.domain.VariableParkingReason;
+import com.voltcanary.telemetry.variable.domain.VariablePendingPolicy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,10 +54,10 @@ public class ConfiguredTelemetryHandler {
             event.eventId() == null ||
             event.accountId() == null ||
             context.dataSourceId() == null ||
-            context.generation() < 1 ||
+            context.generation() < VariablePendingPolicy.MIN_BUNDLE_GENERATION ||
             context.digest() == null ||
-            !context.digest().matches("[a-f0-9]{64}") ||
-            !"v1".equals(context.inputSchemaVersion())
+            !context.digest().matches(VariablePendingPolicy.INPUT_DIGEST_PATTERN) ||
+            !ProcessingContext.INPUT_SCHEMA_VERSION.equals(context.inputSchemaVersion())
         ) {
             throw new IllegalArgumentException("Invalid pinned processing context");
         }
@@ -63,7 +66,9 @@ public class ConfiguredTelemetryHandler {
             store.park(
                 event.eventId(),
                 bundles.json(event),
-                properties.isEnabled() ? "BUNDLE_UNAVAILABLE" : "PROCESSING_DISABLED"
+                properties.isEnabled()
+                    ? VariableParkingReason.BUNDLE_UNAVAILABLE
+                    : VariableParkingReason.PROCESSING_DISABLED
             );
             return 0;
         }

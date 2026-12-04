@@ -3,6 +3,7 @@ package com.voltcanary.aiagent;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.aiagent.model.*;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.*;
 import com.voltcanary.aiagent.service.DeviceCreationCompiler;
 import com.voltcanary.common.test.LanguageFixtures;
@@ -20,7 +21,7 @@ class DeviceCreationCompilerTest {
         List.of(
             new ResourceRef(
                 "type-ref",
-                "type",
+                PlanningResourceKind.TYPE,
                 "FRIDGE",
                 Map.of(
                     "displayName",
@@ -32,7 +33,7 @@ class DeviceCreationCompilerTest {
             ),
             new ResourceRef(
                 "location-ref",
-                "location",
+                PlanningResourceKind.LOCATION,
                 UUID.randomUUID().toString(),
                 Map.of(
                     "name",
@@ -335,7 +336,7 @@ class DeviceCreationCompilerTest {
         refs.add(
             new ResourceRef(
                 "another-ref",
-                "location",
+                PlanningResourceKind.LOCATION,
                 UUID.randomUUID().toString(),
                 Map.of(
                     "name",

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -104,7 +105,7 @@ public final class VclWindowPlan {
 
     public static VclWindowPlan compile(VclCompilation.Node node) {
         require(
-            node != null && "window_aggregate".equals(node.method()),
+            node != null && node.method() == VclGraphMethod.WINDOW_AGGREGATE,
             "WINDOW_OPERATOR_REQUIRED"
         );
         return new VclWindowPlan(node.config().path("window"));
@@ -112,7 +113,7 @@ public final class VclWindowPlan {
 
     static VclWindowPlan compileIntervalUnion(VclCompilation.Node node) {
         require(
-            node != null && "interval_union_window".equals(node.method()),
+            node != null && node.method() == VclGraphMethod.INTERVAL_UNION_WINDOW,
             "WINDOW_OPERATOR_REQUIRED"
         );
         var config = node.config();

@@ -1,3 +1,4 @@
+import { PositionFreshness } from "./positionFreshnessContract";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -102,7 +103,12 @@ export function VehicleHistory({
   const point = points[index];
   const evidence: PositionEvidence | null = point
     ? {
-        latest: { ...target, asOf: point.recordedAt, freshness: "FRESH", position: point },
+        latest: {
+          ...target,
+          asOf: point.recordedAt,
+          freshness: PositionFreshness.FRESH,
+          position: point,
+        },
         history: {
           ...target,
           from: points[0].recordedAt,

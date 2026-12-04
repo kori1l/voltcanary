@@ -5,8 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import java.security.MessageDigest;
@@ -27,13 +31,21 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public class PlanStore {
 
+    private static final int INITIAL_REVIEW_VERSION = 1;
+    private static final int SINGLE_REVIEW_ACTION_COUNT = 1;
+    private static final int CLAIMED_ROW_COUNT = 1;
+    private static final int UNCHANGED_ROW_COUNT = 0;
+    private static final Duration MINIMUM_RETENTION = Duration.ofDays(30);
+    private static final Duration EXECUTION_LEASE = Duration.ofMinutes(10);
+    private static final String PAYLOAD_DIGEST_ALGORITHM = "SHA-256";
+
     public record Stored(
         AgentPlan plan,
         UUID accountId,
         int version,
         String digest,
         Instant expiresAt,
-        String status,
+        ReviewedPlanStatus status,
         ExecutePlanResponse execution,
         List<ResourceRef> refs
     ) {}
@@ -52,8 +64,7 @@ public class PlanStore {
         this.mapper = mapper;
         this.expiry = properties.getExpiry();
         Duration retention = properties.getRetention();
-        this.retention =
-            retention.compareTo(Duration.ofDays(30)) < 0 ? Duration.ofDays(30) : retention;
+        this.retention = retention.compareTo(MINIMUM_RETENTION) < 0 ? MINIMUM_RETENTION : retention;
     }
 
     @Transactional
@@ -87,19 +98,22 @@ public class PlanStore {
             HttpStatus.CONFLICT,
             "Owning review expired; prepare again"
         );
-        String status = plan.actions().isEmpty() ? "NEEDS_INPUT" : "READY";
+        ReviewedPlanStatus status = plan.actions().isEmpty()
+            ? ReviewedPlanStatus.NEEDS_INPUT
+            : ReviewedPlanStatus.READY;
         jdbc.update(
             """
             insert into ai_reviewed_plans(id,user_id,account_id,version,payload_digest,plan_json,context_json,
-            status,created_at,expires_at,updated_at,retain_until) values(?,?,?,1,?,?,?,?,?,?,?,?)
+            status,created_at,expires_at,updated_at,retain_until) values(?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             plan.id(),
             plan.userId(),
             context.scope().accountId(),
+            INITIAL_REVIEW_VERSION,
             digest,
             json(plan),
             json(context.context()),
-            status,
+            status.name(),
             time(now),
             time(expires),
             time(now),
@@ -110,7 +124,7 @@ public class PlanStore {
                 "insert into ai_plan_references(plan_id,ref,kind,resource_id,summary_json) values(?,?,?,?,?)",
                 plan.id(),
                 ref.ref(),
-                ref.kind(),
+                ref.kind().wireValue(),
                 ref.resourceId(),
                 json(ref.summary())
             );
@@ -120,12 +134,13 @@ public class PlanStore {
             jdbc.update(
                 """
                 insert into ai_plan_actions(plan_id,action_id,action_order,idempotency_key,status,updated_at)
-                values(?,?,?,?,'READY',?)
+                values(?,?,?,?,?,?)
                 """,
                 plan.id(),
                 action.id(),
                 index,
-                actionKey(context.scope(), plan.id(), 1, action.id()),
+                actionKey(context.scope(), plan.id(), INITIAL_REVIEW_VERSION, action.id()),
+                ActionExecutionStatus.READY.name(),
                 time(now)
             );
         }
@@ -143,7 +158,7 @@ public class PlanStore {
                     row.getInt("version"),
                     row.getString("payload_digest"),
                     row.getTimestamp("expires_at").toInstant(),
-                    row.getString("status"),
+                    ReviewedPlanStatus.valueOf(row.getString("status")),
                     row.getString("result_json") == null
                         ? null
                         : parse(row.getString("result_json"), ExecutePlanResponse.class),
@@ -163,16 +178,15 @@ public class PlanStore {
             (row, index) ->
                 new ResourceRef(
                     row.getString("ref"),
-                    row.getString("kind"),
+                    PlanningResourceKind.fromWire(row.getString("kind")),
                     row.getString("resource_id"),
                     parseMap(row.getString("summary_json"))
                 ),
             id
         );
-        String status =
-            !saved.expiresAt().isAfter(Instant.now()) &&
-            List.of("READY", "NEEDS_INPUT").contains(saved.status())
-                ? "EXPIRED"
+        ReviewedPlanStatus status =
+            !saved.expiresAt().isAfter(Instant.now()) && saved.status().awaitingExecution()
+                ? ReviewedPlanStatus.EXPIRED
                 : saved.status();
         return new Stored(
             saved.plan(),
@@ -209,20 +223,21 @@ public class PlanStore {
         ) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Reviewed plan version changed");
         }
-        if ("EXPIRED".equals(saved.status())) throw new ResponseStatusException(
+        if (saved.status() == ReviewedPlanStatus.EXPIRED) throw new ResponseStatusException(
             HttpStatus.GONE,
             "Plan expired; prepare again"
         );
-        if ("NEEDS_INPUT".equals(saved.status())) throw new ResponseStatusException(
+        if (saved.status() == ReviewedPlanStatus.NEEDS_INPUT) throw new ResponseStatusException(
             HttpStatus.CONFLICT,
             "Clarification required"
         );
         int claimed = jdbc.update(
             """
-            update ai_reviewed_plans set status='RUNNING',claimed_at=?,updated_at=?
+            update ai_reviewed_plans set status=?,claimed_at=?,updated_at=?
             where id=? and user_id=? and account_id=? and version=? and payload_digest=?
-            and status='READY' and expires_at>?
+            and status=? and expires_at>?
             """,
+            ReviewedPlanStatus.RUNNING.name(),
             time(Instant.now()),
             time(Instant.now()),
             saved.plan().id(),
@@ -230,19 +245,22 @@ public class PlanStore {
             scope.accountId(),
             saved.version(),
             saved.digest(),
+            ReviewedPlanStatus.READY.name(),
             time(Instant.now())
         );
-        if (claimed == 1) audit(saved.plan(), scope, null, "EXECUTION_CLAIMED");
-        return claimed == 1;
+        if (claimed == CLAIMED_ROW_COUNT) audit(saved.plan(), scope, null, "EXECUTION_CLAIMED");
+        return claimed == CLAIMED_ROW_COUNT;
     }
 
     @Transactional
     public void actionStarted(Stored saved, Scope scope, AgentAction action) {
         jdbc.update(
-            "update ai_plan_actions set status='RUNNING',updated_at=? where plan_id=? and action_id=? and status='READY'",
+            "update ai_plan_actions set status=?,updated_at=? where plan_id=? and action_id=? and status=?",
+            ActionExecutionStatus.RUNNING.name(),
             time(Instant.now()),
             saved.plan().id(),
-            action.id()
+            action.id(),
+            ActionExecutionStatus.READY.name()
         );
         audit(saved.plan(), scope, action.id(), "ACTION_STARTED");
     }
@@ -251,10 +269,11 @@ public class PlanStore {
     public boolean claimReconciliation(Stored saved, Scope scope) {
         int claimed = jdbc.update(
             """
-            update ai_reviewed_plans set status='RUNNING',result_json=null,claimed_at=?,updated_at=?
+            update ai_reviewed_plans set status=?,result_json=null,claimed_at=?,updated_at=?
             where id=? and user_id=? and account_id=? and version=? and payload_digest=?
-            and status='UNKNOWN' and expires_at>?
+            and status=? and expires_at>?
             """,
+            ReviewedPlanStatus.RUNNING.name(),
             time(Instant.now()),
             time(Instant.now()),
             saved.plan().id(),
@@ -262,17 +281,23 @@ public class PlanStore {
             scope.accountId(),
             saved.version(),
             saved.digest(),
+            ReviewedPlanStatus.UNKNOWN.name(),
             time(Instant.now())
         );
-        if (claimed == 1) audit(saved.plan(), scope, null, "RECONCILIATION_CLAIMED");
-        return claimed == 1;
+        if (claimed == CLAIMED_ROW_COUNT) audit(
+            saved.plan(),
+            scope,
+            null,
+            "RECONCILIATION_CLAIMED"
+        );
+        return claimed == CLAIMED_ROW_COUNT;
     }
 
     /** Private journal claim only. The executor must use native receipt/resource GETs, with no owner POST. */
     @Transactional
     public boolean claimNativeReceiptInspection(Stored saved, Scope scope) {
         if (
-            saved.plan().actions().size() != 1 ||
+            saved.plan().actions().size() != SINGLE_REVIEW_ACTION_COUNT ||
             !java.util.Set.of(
                 com.voltcanary.aiagent.model.AgentTool.CREATE_NATIVE_TABLE,
                 com.voltcanary.aiagent.model.AgentTool.UPDATE_VEHICLE_MONITORING
@@ -282,26 +307,33 @@ public class PlanStore {
         }
         int claimed = jdbc.update(
             """
-            update ai_reviewed_plans set status='RUNNING',result_json=null,claimed_at=?,updated_at=?
-            where id=? and user_id=? and account_id=? and version=? and payload_digest=? and status='UNKNOWN'
+            update ai_reviewed_plans set status=?,result_json=null,claimed_at=?,updated_at=?
+            where id=? and user_id=? and account_id=? and version=? and payload_digest=? and status=?
             """,
+            ReviewedPlanStatus.RUNNING.name(),
             time(Instant.now()),
             time(Instant.now()),
             saved.plan().id(),
             scope.userId(),
             scope.accountId(),
             saved.version(),
-            saved.digest()
+            saved.digest(),
+            ReviewedPlanStatus.UNKNOWN.name()
         );
-        if (claimed == 1) audit(saved.plan(), scope, null, "RECEIPT_INSPECTION_CLAIMED");
-        return claimed == 1;
+        if (claimed == CLAIMED_ROW_COUNT) audit(
+            saved.plan(),
+            scope,
+            null,
+            "RECEIPT_INSPECTION_CLAIMED"
+        );
+        return claimed == CLAIMED_ROW_COUNT;
     }
 
     @Transactional
     public void actionFinished(Stored saved, Scope scope, ActionExecutionResponse result) {
         jdbc.update(
             "update ai_plan_actions set status=?,result_json=?,updated_at=? where plan_id=? and action_id=?",
-            result.status(),
+            result.status().name(),
             json(result),
             time(Instant.now()),
             saved.plan().id(),
@@ -313,13 +345,14 @@ public class PlanStore {
     @Transactional
     public void finish(Stored saved, Scope scope, ExecutePlanResponse result) {
         jdbc.update(
-            "update ai_reviewed_plans set status=?,result_json=?,updated_at=? where id=? and user_id=? and account_id=? and status='RUNNING'",
-            result.status(),
+            "update ai_reviewed_plans set status=?,result_json=?,updated_at=? where id=? and user_id=? and account_id=? and status=?",
+            result.status().name(),
             json(result),
             time(Instant.now()),
             saved.plan().id(),
             scope.userId(),
-            scope.accountId()
+            scope.accountId(),
+            ReviewedPlanStatus.RUNNING.name()
         );
         audit(saved.plan(), scope, null, "EXECUTION_" + result.status());
     }
@@ -341,7 +374,7 @@ public class PlanStore {
                 return new ActionExecutionResponse(
                     id,
                     tool,
-                    row.getString("status"),
+                    ActionExecutionStatus.valueOf(row.getString("status")),
                     Map.of(),
                     null
                 );
@@ -359,17 +392,23 @@ public class PlanStore {
         Instant now = Instant.now();
         // Never reset an interrupted mutation to READY: the domain may already have committed it.
         jdbc.update(
-            "update ai_reviewed_plans set status='UNKNOWN',updated_at=? where status='RUNNING' and claimed_at<?",
+            "update ai_reviewed_plans set status=?,updated_at=? where status=? and claimed_at<?",
+            ReviewedPlanStatus.UNKNOWN.name(),
             time(now),
-            time(now.minus(Duration.ofMinutes(10)))
+            ReviewedPlanStatus.RUNNING.name(),
+            time(now.minus(EXECUTION_LEASE))
         );
         jdbc.update(
-            "update ai_plan_actions set status='UNKNOWN',updated_at=? where status='RUNNING' and plan_id in (select id from ai_reviewed_plans where status='UNKNOWN')",
-            time(now)
+            "update ai_plan_actions set status=?,updated_at=? where status=? and plan_id in (select id from ai_reviewed_plans where status=?)",
+            ActionExecutionStatus.UNKNOWN.name(),
+            time(now),
+            ActionExecutionStatus.RUNNING.name(),
+            ReviewedPlanStatus.UNKNOWN.name()
         );
         jdbc.update(
-            "delete from ai_reviewed_plans where retain_until<? and status<>'RUNNING'",
-            time(now)
+            "delete from ai_reviewed_plans where retain_until<? and status<>?",
+            time(now),
+            ReviewedPlanStatus.RUNNING.name()
         );
     }
 
@@ -397,18 +436,15 @@ public class PlanStore {
     public void invalidate(UUID id, Scope scope) {
         find(id, scope);
         int changed = jdbc.update(
-            "update ai_reviewed_plans set status='SUPERSEDED',updated_at=? where id=? and user_id=? and account_id=? and status='READY'",
+            "update ai_reviewed_plans set status=?,updated_at=? where id=? and user_id=? and account_id=? and status=?",
+            ReviewedPlanStatus.SUPERSEDED.name(),
             time(Instant.now()),
             id,
             scope.userId(),
-            scope.accountId()
+            scope.accountId(),
+            ReviewedPlanStatus.READY.name()
         );
-        if (
-            changed == 0 &&
-            List.of("RUNNING", "UNKNOWN", "SUCCESS", "PARTIAL_SUCCESS").contains(
-                find(id, scope).status()
-            )
-        ) {
+        if (changed == UNCHANGED_ROW_COUNT && find(id, scope).status().executionStarted()) {
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
                 "Review execution already started"
@@ -418,11 +454,12 @@ public class PlanStore {
 
     private void audit(AgentPlan plan, Scope scope, UUID action, String event) {
         jdbc.update(
-            "insert into ai_plan_audit(id,plan_id,user_id,account_id,version,action_id,event_type,model_config_id,created_at) values(?,?,?,?,1,?,?,?,?)",
+            "insert into ai_plan_audit(id,plan_id,user_id,account_id,version,action_id,event_type,model_config_id,created_at) values(?,?,?,?,?,?,?,?,?)",
             UUID.randomUUID(),
             plan.id(),
             scope.userId(),
             scope.accountId(),
+            INITIAL_REVIEW_VERSION,
             action,
             event,
             plan.modelConfigId(),
@@ -436,7 +473,9 @@ public class PlanStore {
                 .writer()
                 .with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
                 .writeValueAsBytes(value);
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical));
+            return HexFormat.of().formatHex(
+                MessageDigest.getInstance(PAYLOAD_DIGEST_ALGORITHM).digest(canonical)
+            );
         } catch (Exception failure) {
             throw new IllegalStateException("Cannot encode reviewed plan", failure);
         }

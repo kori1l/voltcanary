@@ -6,7 +6,11 @@ import {
   saveTelemetryTemplate,
   assignTelemetryTemplate,
 } from "../telemetryTemplatesApi";
-vi.mock("../devicesApi", () => ({ getDevice: vi.fn().mockResolvedValue({ type: "VEHICLE" }) }));
+
+vi.mock("../devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("../devicesApi")>("../devicesApi")),
+  ...{ getDevice: vi.fn().mockResolvedValue({ type: "VEHICLE" }) },
+}));
 vi.mock("../telemetryTemplatesApi", () => ({
   listTelemetryTemplates: vi.fn(),
   saveTelemetryTemplate: vi.fn(),
@@ -30,6 +34,13 @@ it("saves shared selection, couples GPS coordinates and assigns the same templat
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: "Use HSL fields" }));
+  const typeSelector = screen.getByRole<HTMLSelectElement>("combobox", { name: "Field type 1" });
+  expect(
+    Array.from(typeSelector.options).find((option) => option.text === "Exact decimal")?.value,
+  ).toBe("decimal");
+  expect(
+    Array.from(typeSelector.options).find((option) => option.text === "Geographic point")?.value,
+  ).toBe("point");
   fireEvent.click(screen.getByRole("checkbox", { name: "Store Latitude" }));
   expect(screen.getByRole("checkbox", { name: "Store Longitude" })).not.toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: "Store Latitude" }));

@@ -1,6 +1,8 @@
 package com.voltcanary.analytics.controller;
 
 import com.voltcanary.analytics.domain.MlDeploymentScope;
+import com.voltcanary.analytics.domain.MlLifecycleAction;
+import com.voltcanary.analytics.domain.MlLifecycleFilter;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyDto;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyRequest;
 import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
@@ -10,6 +12,7 @@ import com.voltcanary.analytics.dto.MlModelVersionDto;
 import com.voltcanary.analytics.dto.MlResolvedDeploymentPolicyResponse;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
 import com.voltcanary.analytics.service.MlModelRegistryService;
+import com.voltcanary.common.security.UserRole;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -38,7 +41,10 @@ public class MlModelRegistryController {
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestParam(value = "statusFilter", defaultValue = "default") String statusFilter
+        @RequestParam(
+            value = "statusFilter",
+            defaultValue = MlLifecycleFilter.DEFAULT_QUERY_VALUE
+        ) String statusFilter
     ) {
         return service.listModels(resolveAccountId(accountId, userId, correlationId), statusFilter);
     }
@@ -58,7 +64,7 @@ public class MlModelRegistryController {
         @PathVariable("modelVersionId") UUID modelVersionId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) MlModelStatusRequest request
     ) {
@@ -76,7 +82,7 @@ public class MlModelRegistryController {
         @PathVariable("modelVersionId") UUID modelVersionId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) MlModelStatusRequest request
     ) {
@@ -94,7 +100,7 @@ public class MlModelRegistryController {
         @PathVariable("modelVersionId") UUID modelVersionId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) MlModelStatusRequest request
     ) {
@@ -113,7 +119,10 @@ public class MlModelRegistryController {
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestParam(value = "action", defaultValue = "delete") String action
+        @RequestParam(
+            value = "action",
+            defaultValue = MlLifecycleAction.DEFAULT_QUERY_VALUE
+        ) MlLifecycleAction action
     ) {
         return service.modelImpact(
             resolveAccountId(accountId, userId, correlationId),
@@ -127,7 +136,7 @@ public class MlModelRegistryController {
         @PathVariable("modelVersionId") UUID modelVersionId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) MlLifecycleActionRequest request
     ) {
@@ -145,7 +154,10 @@ public class MlModelRegistryController {
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestParam(value = "statusFilter", defaultValue = "default") String statusFilter
+        @RequestParam(
+            value = "statusFilter",
+            defaultValue = MlLifecycleFilter.DEFAULT_QUERY_VALUE
+        ) String statusFilter
     ) {
         return service.listPolicies(
             resolveAccountId(accountId, userId, correlationId),
@@ -157,7 +169,7 @@ public class MlModelRegistryController {
     public MlDeploymentPolicyDto upsertPolicy(
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @Valid @RequestBody MlDeploymentPolicyRequest request
     ) {
@@ -173,7 +185,7 @@ public class MlModelRegistryController {
     public MlDeploymentPolicyDto rollbackPolicy(
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestParam("scope") MlDeploymentScope scope,
         @RequestParam(value = "deviceId", required = false) UUID deviceId,
@@ -196,7 +208,7 @@ public class MlModelRegistryController {
         @PathVariable("policyId") UUID policyId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) MlLifecycleActionRequest request
     ) {
@@ -215,7 +227,10 @@ public class MlModelRegistryController {
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestParam(value = "action", defaultValue = "delete") String action
+        @RequestParam(
+            value = "action",
+            defaultValue = MlLifecycleAction.DEFAULT_QUERY_VALUE
+        ) MlLifecycleAction action
     ) {
         return service.policyImpact(
             resolveAccountId(accountId, userId, correlationId),
@@ -229,7 +244,7 @@ public class MlModelRegistryController {
         @PathVariable("policyId") UUID policyId,
         @RequestHeader(value = "X-Account-Id", required = false) UUID accountId,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
-        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) MlLifecycleActionRequest request
     ) {
@@ -263,13 +278,8 @@ public class MlModelRegistryController {
             : accessService.accountIdForUser(userId, correlationId);
     }
 
-    private void requireWrite(String role) {
-        if (!("ADMIN".equals(role) || "OWNER".equals(role) || "USER".equals(role))) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "ML registry write access denied"
-            );
-        }
+    private void requireWrite(UserRole role) {
+        MlWriteAccess.require(role, "ML registry write access denied");
     }
 
     private UUID parseUserId(String userId) {

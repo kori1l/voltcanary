@@ -1,6 +1,9 @@
 package com.voltcanary.dashboard.domain;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.business.dashboard.WidgetDataKind;
+import com.voltcanary.dashboard.i18n.WidgetCatalogText;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,23 +14,84 @@ public final class WidgetCapabilities {
 
     private static final int MAX_SETTINGS = 32;
     private static final int MAX_FIELDS = 50;
-    private static final String FIELD_KEY_PATTERN = "^[A-Za-z][A-Za-z0-9_.]{0,99}$";
+    private static final int MAX_FIELD_KEY_CHARACTERS = 100;
+    private static final String FIELD_KEY_REGEX =
+        "^[A-Za-z][A-Za-z0-9_.]{0," + (MAX_FIELD_KEY_CHARACTERS - 1) + "}$";
+    private static final java.util.regex.Pattern FIELD_KEY_PATTERN =
+        java.util.regex.Pattern.compile(FIELD_KEY_REGEX);
+    private static final int DESCRIPTOR_VERSION = 1;
+    private static final int SINGLE_DEVICE_BINDING = 1;
+    private static final int MAX_SERIES_DEVICES = 8;
+    private static final int MAX_BOUND_DEVICES = 20;
+    private static final int MAX_STATE_LABEL_CHARACTERS = 80;
 
-    public record Choice(String value, String label) {}
+    public record Choice(String value, String label, String labelKey) {
+        public Choice(String value, String label) {
+            this(value, label, null);
+        }
+
+        private Choice(String value, WidgetCatalogText label) {
+            this(value, label.invariantText(), label.key());
+        }
+    }
 
     public record Setting(
         String key,
-        String type,
-        String section,
+        WidgetSettingType type,
+        WidgetSettingSection section,
         String group,
         String label,
         Object defaultValue,
         List<Choice> choices,
-        Integer maxLength
-    ) {}
+        Integer maxLength,
+        String labelKey,
+        String groupKey
+    ) {
+        public Setting {
+            java.util.Objects.requireNonNull(type, "Setting type is required");
+            java.util.Objects.requireNonNull(section, "Setting section is required");
+        }
+
+        public Setting(
+            String key,
+            WidgetSettingType type,
+            WidgetSettingSection section,
+            String group,
+            String label,
+            Object defaultValue,
+            List<Choice> choices,
+            Integer maxLength
+        ) {
+            this(key, type, section, group, label, defaultValue, choices, maxLength, null, null);
+        }
+
+        private Setting(
+            String key,
+            WidgetSettingType type,
+            WidgetSettingSection section,
+            WidgetCatalogText group,
+            WidgetCatalogText label,
+            Object defaultValue,
+            List<Choice> choices,
+            Integer maxLength
+        ) {
+            this(
+                key,
+                type,
+                section,
+                group.invariantText(),
+                label.invariantText(),
+                defaultValue,
+                choices,
+                maxLength,
+                label.key(),
+                group.key()
+            );
+        }
+    }
 
     public record Binding(
-        List<String> modes,
+        List<DashboardScopeMode> modes,
         int maxDevices,
         boolean sourceRequired,
         boolean metricRequired
@@ -35,13 +99,20 @@ public final class WidgetCapabilities {
 
     public record Descriptor(
         int version,
-        String dataKind,
-        List<String> valueTypes,
+        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
+            using = com.voltcanary.common.web.WidgetDataKindJsonDeserializer.class
+        )
+        WidgetDataKind dataKind,
+        List<CapabilityValueType> valueTypes,
         Binding binding,
         List<String> visualizations,
-        Map<String, List<String>> visualizationValueTypes,
+        Map<String, List<CapabilityValueType>> visualizationValueTypes,
         List<Setting> settings
     ) {
+        public Descriptor {
+            java.util.Objects.requireNonNull(dataKind, "Widget data kind is required");
+        }
+
         @com.fasterxml.jackson.annotation.JsonProperty("settingsSchema")
         public Map<String, Object> settingsSchema() {
             var properties = new LinkedHashMap<String, Object>();
@@ -69,23 +140,23 @@ public final class WidgetCapabilities {
             "type",
             List.of(
                 switch (setting.type()) {
-                    case "BOOLEAN", "AUTO_BOOLEAN" -> "boolean";
-                    case "FIELD_SET" -> "array";
-                    default -> "string";
+                    case BOOLEAN, AUTO_BOOLEAN -> "boolean";
+                    case FIELD_SET -> "array";
+                    case TEXT, SELECT -> "string";
                 },
                 "null"
             )
         );
         schema.put("default", setting.defaultValue());
-        if (setting.type().equals("SELECT")) {
+        if (setting.type() == WidgetSettingType.SELECT) {
             var choices = new ArrayList<Object>(
                 setting.choices().stream().map(Choice::value).toList()
             );
             choices.add(null);
             schema.put("enum", choices);
         }
-        if (setting.type().equals("TEXT")) schema.put("maxLength", setting.maxLength());
-        if (setting.type().equals("FIELD_SET")) {
+        if (setting.type() == WidgetSettingType.TEXT) schema.put("maxLength", setting.maxLength());
+        if (setting.type() == WidgetSettingType.FIELD_SET) {
             schema.put("maxItems", MAX_FIELDS);
             schema.put(
                 "items",
@@ -95,7 +166,7 @@ public final class WidgetCapabilities {
                     "maxLength",
                     setting.maxLength(),
                     "pattern",
-                    FIELD_KEY_PATTERN
+                    FIELD_KEY_REGEX
                 )
             );
         }
@@ -131,40 +202,54 @@ public final class WidgetCapabilities {
             type
         );
         boolean metric = List.of("latest-value", "time-series", "metric-summary").contains(type);
-        String dataKind = vehicle
-            ? "RECORDED_VEHICLE_FIELD"
+        WidgetDataKind dataKind = vehicle
+            ? WidgetDataKind.RECORDED_VEHICLE_FIELD
             : metric
-              ? "REGISTERED_NUMERIC_METRIC"
+              ? WidgetDataKind.REGISTERED_NUMERIC_METRIC
               : type.equals("context-note")
-                ? "OPERATOR_TEXT"
-                : "DOMAIN_EVIDENCE";
-        List<String> values = type.equals("vehicle-map")
-            ? List.of("coordinates")
+                ? WidgetDataKind.OPERATOR_TEXT
+                : WidgetDataKind.DOMAIN_EVIDENCE;
+        List<CapabilityValueType> values = type.equals("vehicle-map")
+            ? List.of(CapabilityValueType.COORDINATES)
             : vehicle
-              ? List.of("number", "boolean", "string")
+              ? List.of(
+                    CapabilityValueType.NUMBER,
+                    CapabilityValueType.BOOLEAN,
+                    CapabilityValueType.STRING
+                )
               : metric
-                ? List.of("number")
+                ? List.of(CapabilityValueType.NUMBER)
                 : type.equals("context-note")
-                  ? List.of("string")
-                  : List.of("domain-facts");
+                  ? List.of(CapabilityValueType.STRING)
+                  : List.of(CapabilityValueType.DOMAIN_FACTS);
         Binding binding = new Binding(
-            vehicle || metric ? List.of("FIXED") : List.of("ALL", "DYNAMIC", "FIXED", "UNBOUND"),
+            vehicle || metric
+                ? List.of(DashboardScopeMode.FIXED)
+                : List.of(DashboardScopeMode.values()),
             List.of("vehicle-value", "vehicle-timeline", "latest-value").contains(type)
-                ? 1
+                ? SINGLE_DEVICE_BINDING
                 : type.equals("time-series")
-                  ? 8
-                  : 20,
+                  ? MAX_SERIES_DEVICES
+                  : MAX_BOUND_DEVICES,
             vehicle,
             metric
         );
         var settings = new ArrayList<Setting>();
-        settings.add(flag("showTitle", "GENERAL", "Header", "Show panel title", false));
+        settings.add(
+            flag(
+                "showTitle",
+                WidgetSettingSection.GENERAL,
+                WidgetCatalogText.GROUP_HEADER,
+                WidgetCatalogText.LABEL_SHOW_TITLE,
+                false
+            )
+        );
         settings.add(
             flag(
                 "showDetails",
-                "GENERAL",
-                "Evidence details",
-                "Show measurement details below the panel",
+                WidgetSettingSection.GENERAL,
+                WidgetCatalogText.GROUP_EVIDENCE_DETAILS,
+                WidgetCatalogText.LABEL_SHOW_DETAILS,
                 false
             )
         );
@@ -182,9 +267,9 @@ public final class WidgetCapabilities {
             settings.add(
                 flag(
                     "showLegend",
-                    "APPEARANCE",
-                    "Labels and legend",
-                    "Show device and metric labels",
+                    WidgetSettingSection.APPEARANCE,
+                    WidgetCatalogText.GROUP_LABELS_AND_LEGEND,
+                    WidgetCatalogText.LABEL_SHOW_LEGEND,
                     false
                 )
             );
@@ -196,7 +281,15 @@ public final class WidgetCapabilities {
                 "quality-and-freshness",
                 "energy-period"
             ).contains(type)
-        ) settings.add(flag("showAxes", "APPEARANCE", "Chart", "Show chart axes", true));
+        ) settings.add(
+            flag(
+                "showAxes",
+                WidgetSettingSection.APPEARANCE,
+                WidgetCatalogText.GROUP_CHART,
+                WidgetCatalogText.LABEL_SHOW_AXES,
+                true
+            )
+        );
         if (
             List.of(
                 "fleet-count",
@@ -212,78 +305,106 @@ public final class WidgetCapabilities {
             settings.add(
                 flag(
                     "showCalculation",
-                    "APPEARANCE",
-                    "Explanations",
-                    "Show calculation explanations",
+                    WidgetSettingSection.APPEARANCE,
+                    WidgetCatalogText.GROUP_EXPLANATIONS,
+                    WidgetCatalogText.LABEL_SHOW_CALCULATION,
                     false
                 )
             );
         }
         if (List.of("energy-period", "metric-summary").contains(type)) settings.add(
-            flag("showComparison", "APPEARANCE", "Comparison", "Show period comparison", false)
+            flag(
+                "showComparison",
+                WidgetSettingSection.APPEARANCE,
+                WidgetCatalogText.GROUP_COMPARISON,
+                WidgetCatalogText.LABEL_SHOW_COMPARISON,
+                false
+            )
         );
         if (List.of("vehicle-value", "latest-value", "metric-summary").contains(type)) {
             settings.add(
                 new Setting(
                     "compact",
-                    "AUTO_BOOLEAN",
-                    "APPEARANCE",
-                    "Value card",
-                    "Value card layout",
+                    WidgetSettingType.AUTO_BOOLEAN,
+                    WidgetSettingSection.APPEARANCE,
+                    WidgetCatalogText.GROUP_VALUE_CARD,
+                    WidgetCatalogText.LABEL_COMPACT,
                     null,
                     List.of(
-                        new Choice("auto", "Automatic — compact in small cards"),
-                        new Choice("true", "Compact — value and short status"),
-                        new Choice("false", "Full — measurement details")
+                        new Choice("auto", WidgetCatalogText.CHOICE_COMPACT_AUTO),
+                        new Choice("true", WidgetCatalogText.CHOICE_COMPACT_TRUE),
+                        new Choice("false", WidgetCatalogText.CHOICE_COMPACT_FALSE)
                     ),
                     null
                 )
             );
         }
         if (type.equals("vehicle-map")) {
-            settings.add(flag("follow", "APPEARANCE", "Map", "Initially follow vehicle", true));
+            settings.add(
+                flag(
+                    "follow",
+                    WidgetSettingSection.APPEARANCE,
+                    WidgetCatalogText.GROUP_MAP,
+                    WidgetCatalogText.LABEL_FOLLOW,
+                    true
+                )
+            );
             settings.add(
                 flag(
                     "showMapDetails",
-                    "APPEARANCE",
-                    "Map",
-                    "Show map controls and GPS/journey details",
+                    WidgetSettingSection.APPEARANCE,
+                    WidgetCatalogText.GROUP_MAP,
+                    WidgetCatalogText.LABEL_SHOW_MAP_DETAILS,
                     true
                 )
             );
             settings.add(
                 flag(
                     "showMapNotices",
-                    "APPEARANCE",
-                    "Map",
-                    "Visibility of the notice/footer block below the map (stale data and truncated trail notices). Separate from map controls/details and widget title; does not change recorded observations or source freshness",
+                    WidgetSettingSection.APPEARANCE,
+                    WidgetCatalogText.GROUP_MAP,
+                    WidgetCatalogText.LABEL_SHOW_MAP_NOTICES,
                     true
                 )
             );
             settings.add(
                 new Setting(
                     "mapFields",
-                    "FIELD_SET",
-                    "APPEARANCE",
-                    "Map tooltip fields",
-                    "Map tooltip fields",
+                    WidgetSettingType.FIELD_SET,
+                    WidgetSettingSection.APPEARANCE,
+                    WidgetCatalogText.GROUP_MAP_TOOLTIP_FIELDS,
+                    WidgetCatalogText.LABEL_MAP_FIELDS,
                     null,
                     List.of(),
-                    100
+                    MAX_FIELD_KEY_CHARACTERS
                 )
             );
         }
         if (List.of("vehicle-value", "vehicle-timeline").contains(type)) {
-            settings.add(text("trueLabel", "State labels", "Label for true", 80));
-            settings.add(text("falseLabel", "State labels", "Label for false", 80));
+            settings.add(
+                text(
+                    "trueLabel",
+                    WidgetCatalogText.GROUP_STATE_LABELS,
+                    WidgetCatalogText.LABEL_TRUE_LABEL,
+                    MAX_STATE_LABEL_CHARACTERS
+                )
+            );
+            settings.add(
+                text(
+                    "falseLabel",
+                    WidgetCatalogText.GROUP_STATE_LABELS,
+                    WidgetCatalogText.LABEL_FALSE_LABEL,
+                    MAX_STATE_LABEL_CHARACTERS
+                )
+            );
         }
         if (List.of("risk-list", "incident-list", "maintenance-agenda").contains(type)) {
             settings.add(
                 flag(
                     "showRecordTime",
-                    "APPEARANCE",
-                    "Record details",
-                    "Show record timestamps",
+                    WidgetSettingSection.APPEARANCE,
+                    WidgetCatalogText.GROUP_RECORD_DETAILS,
+                    WidgetCatalogText.LABEL_SHOW_RECORD_TIME,
                     true
                 )
             );
@@ -292,9 +413,9 @@ public final class WidgetCapabilities {
             settings.add(
                 flag(
                     "showMaintenanceFlags",
-                    "APPEARANCE",
-                    "Record details",
-                    "Show alert and analytics exclusion columns",
+                    WidgetSettingSection.APPEARANCE,
+                    WidgetCatalogText.GROUP_RECORD_DETAILS,
+                    WidgetCatalogText.LABEL_SHOW_MAINTENANCE_FLAGS,
                     true
                 )
             );
@@ -303,9 +424,9 @@ public final class WidgetCapabilities {
             settings.add(
                 flag(
                     "compactOperations",
-                    "APPEARANCE",
-                    "Summary",
-                    "Compact confirmed operations summary",
+                    WidgetSettingSection.APPEARANCE,
+                    WidgetCatalogText.GROUP_SUMMARY,
+                    WidgetCatalogText.LABEL_COMPACT_OPERATIONS,
                     false
                 )
             );
@@ -314,14 +435,14 @@ public final class WidgetCapabilities {
             settings.add(
                 new Setting(
                     "predictionSort",
-                    "SELECT",
-                    "APPEARANCE",
-                    "Prediction details",
-                    "Prediction order",
+                    WidgetSettingType.SELECT,
+                    WidgetSettingSection.APPEARANCE,
+                    WidgetCatalogText.GROUP_PREDICTION_DETAILS,
+                    WidgetCatalogText.LABEL_PREDICTION_SORT,
                     "RECENT",
                     List.of(
-                        new Choice("RECENT", "Most recently calculated"),
-                        new Choice("RISK_DESC", "Highest failure risk on this page")
+                        new Choice("RECENT", WidgetCatalogText.CHOICE_PREDICTION_SORT_RECENT),
+                        new Choice("RISK_DESC", WidgetCatalogText.CHOICE_PREDICTION_SORT_RISK_DESC)
                     ),
                     null
                 )
@@ -329,33 +450,33 @@ public final class WidgetCapabilities {
             settings.add(
                 flag(
                     "showPredictionModel",
-                    "APPEARANCE",
-                    "Prediction details",
-                    "Show model name and version",
+                    WidgetSettingSection.APPEARANCE,
+                    WidgetCatalogText.GROUP_PREDICTION_DETAILS,
+                    WidgetCatalogText.LABEL_SHOW_PREDICTION_MODEL,
                     false
                 )
             );
             settings.add(
                 flag(
                     "showPredictionTime",
-                    "APPEARANCE",
-                    "Prediction details",
-                    "Show calculation time",
+                    WidgetSettingSection.APPEARANCE,
+                    WidgetCatalogText.GROUP_PREDICTION_DETAILS,
+                    WidgetCatalogText.LABEL_SHOW_PREDICTION_TIME,
                     false
                 )
             );
         }
-        var visualTypes = new LinkedHashMap<String, List<String>>();
+        var visualTypes = new LinkedHashMap<String, List<CapabilityValueType>>();
         for (String view : VisualizationCompatibility.choices(type)) {
             visualTypes.put(
                 view,
                 type.equals("vehicle-timeline") && view.equals("line")
-                    ? List.of("number", "boolean")
+                    ? List.of(CapabilityValueType.NUMBER, CapabilityValueType.BOOLEAN)
                     : values
             );
         }
         return new Descriptor(
-            1,
+            DESCRIPTOR_VERSION,
             dataKind,
             values,
             binding,
@@ -388,24 +509,23 @@ public final class WidgetCapabilities {
             JsonNode value = entry.getValue();
             if (value.isNull()) return;
             boolean valid = switch (setting.get().type()) {
-                case "BOOLEAN", "AUTO_BOOLEAN" -> value.isBoolean();
-                case "TEXT" -> value.isTextual() &&
+                case BOOLEAN, AUTO_BOOLEAN -> value.isBoolean();
+                case TEXT -> value.isTextual() &&
                     value.asText().length() <= setting.get().maxLength();
-                case "SELECT" -> value.isTextual() &&
+                case SELECT -> value.isTextual() &&
                     setting
                         .get()
                         .choices()
                         .stream()
                         .anyMatch(choice -> choice.value().equals(value.asText()));
-                case "FIELD_SET" -> value.isArray() &&
+                case FIELD_SET -> value.isArray() &&
                     value.size() <= MAX_FIELDS &&
                     java.util.stream.StreamSupport.stream(value.spliterator(), false).allMatch(
                         field ->
                             field.isTextual() &&
                             field.asText().length() <= setting.get().maxLength() &&
-                            field.asText().matches(FIELD_KEY_PATTERN)
+                            FIELD_KEY_PATTERN.matcher(field.asText()).matches()
                     );
-                default -> false;
             };
             if (!valid) throw invalid(
                 entry.getKey(),
@@ -416,16 +536,39 @@ public final class WidgetCapabilities {
 
     private static Setting flag(
         String key,
-        String section,
-        String group,
-        String label,
+        WidgetSettingSection section,
+        WidgetCatalogText group,
+        WidgetCatalogText label,
         boolean fallback
     ) {
-        return new Setting(key, "BOOLEAN", section, group, label, fallback, List.of(), null);
+        return new Setting(
+            key,
+            WidgetSettingType.BOOLEAN,
+            section,
+            group,
+            label,
+            fallback,
+            List.of(),
+            null
+        );
     }
 
-    private static Setting text(String key, String group, String label, int length) {
-        return new Setting(key, "TEXT", "APPEARANCE", group, label, "", List.of(), length);
+    private static Setting text(
+        String key,
+        WidgetCatalogText group,
+        WidgetCatalogText label,
+        int length
+    ) {
+        return new Setting(
+            key,
+            WidgetSettingType.TEXT,
+            WidgetSettingSection.APPEARANCE,
+            group,
+            label,
+            "",
+            List.of(),
+            length
+        );
     }
 
     private static DashboardFailure invalid(String key, String message) {

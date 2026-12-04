@@ -3,6 +3,7 @@ package com.voltcanary.dashboard.application;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
@@ -27,7 +28,7 @@ public class DefinitionBindings {
         tree.putArray("sections");
         for (var node : tree.path("widgets")) {
             ObjectNode widget = (ObjectNode) node;
-            widget.putObject("binding").put("mode", "UNBOUND");
+            widget.putObject("binding").put("mode", DashboardScopeMode.UNBOUND.name());
             widget.putObject("query");
             widget.putObject("navigation");
             widget.putObject("payload");
@@ -88,7 +89,10 @@ public class DefinitionBindings {
             for (JsonNode widget : tree.path("widgets")) {
                 if (containsDenied(widget, denied)) {
                     ObjectNode object = (ObjectNode) widget;
-                    object.set("binding", mapper.createObjectNode().put("mode", "UNBOUND"));
+                    object.set(
+                        "binding",
+                        mapper.createObjectNode().put("mode", DashboardScopeMode.UNBOUND.name())
+                    );
                     object.set("query", mapper.createObjectNode());
                     object.set("navigation", mapper.createObjectNode());
                     clearDenied(object.path("payload"), denied);

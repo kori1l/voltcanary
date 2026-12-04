@@ -1,3 +1,4 @@
+import { HttpStatus } from "../api/httpStatus";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -47,7 +48,7 @@ export function DeviceActivationSummary({
             try {
               return await getLatestTelemetry(device.id, controller.signal);
             } catch (error) {
-              if (error instanceof ApiError && error.status === 404) return null;
+              if (error instanceof ApiError && error.status === HttpStatus.NOT_FOUND) return null;
               throw error;
             }
           },

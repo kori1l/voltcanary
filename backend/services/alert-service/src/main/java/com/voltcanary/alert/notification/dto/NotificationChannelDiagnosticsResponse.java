@@ -1,5 +1,6 @@
 package com.voltcanary.alert.notification.dto;
 
+import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -18,7 +19,7 @@ public record NotificationChannelDiagnosticsResponse(
     long pendingCount,
     Long oldestPendingOrRetryingAgeSeconds,
     UUID lastTestAttemptId,
-    String lastTestAttemptStatus,
+    NotificationAttemptStatus lastTestAttemptStatus,
     int lastTestRetryCount,
     int lastTestMaxAttempts,
     Instant lastTestNextAttemptAt,

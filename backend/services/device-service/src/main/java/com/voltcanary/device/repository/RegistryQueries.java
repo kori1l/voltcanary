@@ -1,7 +1,7 @@
 package com.voltcanary.device.repository;
 
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.domain.Device;
-import com.voltcanary.device.domain.DeviceStatus;
 import com.voltcanary.device.domain.DeviceType;
 import com.voltcanary.device.domain.Location;
 import jakarta.persistence.EntityManager;

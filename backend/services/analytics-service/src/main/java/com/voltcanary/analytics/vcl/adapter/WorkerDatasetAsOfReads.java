@@ -4,12 +4,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclLookupTemporalMode;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclQueryReadMode;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -23,6 +28,20 @@ import org.springframework.web.client.RestClient;
 /** Exact signed as-of reads for graph-declared native lookup projections only. */
 @Component
 public final class WorkerDatasetAsOfReads {
+
+    private enum Request {
+        MANIFEST(VclWorkerOperation.DATASET_ASOF_MANIFEST, "query-asof-manifest"),
+        POINT(VclWorkerOperation.DATASET_ASOF, "query-asof"),
+        SPLIT(VclWorkerOperation.DATASET_ASOF_SPLIT, "query-asof-split");
+
+        private final VclWorkerOperation operation;
+        private final String route;
+
+        Request(VclWorkerOperation operation, String route) {
+            this.operation = operation;
+            this.route = route;
+        }
+    }
 
     private final JdbcCompilationBundleStore bundles;
     private final JdbcRuleDeployments deployments;
@@ -87,16 +106,7 @@ public final class WorkerDatasetAsOfReads {
         if (account == null || epoch == null) throw new VclException("WORKER_TARGET_INVALID", "");
         return new NativeAsOfOwner.Transport() {
             public byte[] manifest(UUID dataset, byte[] body, long deadline) {
-                return read(
-                    account,
-                    epoch,
-                    dataset,
-                    body,
-                    deadline,
-                    "query-asof-manifest",
-                    "DATASET_ASOF_MANIFEST",
-                    false
-                );
+                return read(account, epoch, dataset, body, deadline, Request.MANIFEST);
             }
 
             public byte[] rows(UUID dataset, byte[] body, long deadline, boolean split) {
@@ -106,9 +116,7 @@ public final class WorkerDatasetAsOfReads {
                     dataset,
                     body,
                     deadline,
-                    split ? "query-asof-split" : "query-asof",
-                    split ? "DATASET_ASOF_SPLIT" : "DATASET_ASOF",
-                    split
+                    split ? Request.SPLIT : Request.POINT
                 );
             }
         };
@@ -120,9 +128,7 @@ public final class WorkerDatasetAsOfReads {
         UUID dataset,
         byte[] body,
         long deadline,
-        String route,
-        String operation,
-        boolean split
+        Request requestKind
     ) {
         if (System.nanoTime() - deadline >= 0) throw new VclException("OWNER_SNAPSHOT_EXPIRED", "");
         var active = deployments
@@ -130,7 +136,7 @@ public final class WorkerDatasetAsOfReads {
             .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""));
         if (
             !active.acceptsExistingWork() &&
-            !(active.permitsOwnerInspection() && operation.equals("DATASET_ASOF_MANIFEST"))
+            !(active.permitsOwnerInspection() && requestKind == Request.MANIFEST)
         ) {
             throw new VclException("DEPLOYMENT_INACTIVE", "");
         }
@@ -146,13 +152,13 @@ public final class WorkerDatasetAsOfReads {
         if (
             query.kind() != VclDocument.Kind.QUERY ||
             !dataset.toString().equals(query.spec().at("/target/datasetId").textValue()) ||
-            !"SNAPSHOT".equals(query.spec().at("/read/mode").textValue())
+            query.queryReadMode() != VclQueryReadMode.SNAPSHOT
         ) {
             throw new VclException("ASOF_SNAPSHOT_REQUIRED", "");
         }
         long revision = query.spec().at("/target/schemaRevision").longValue();
         var compiled = bundle.json().path("compilation");
-        if (!declared(compiled, dataset, revision, request, query, route)) {
+        if (!declared(compiled, dataset, revision, request, query, requestKind)) {
             throw new VclException("WORKER_DATASET_NOT_PINNED", "");
         }
         VclDatasetDescription before = metadata.datasetDescription(
@@ -161,7 +167,7 @@ public final class WorkerDatasetAsOfReads {
             dataset,
             revision
         );
-        var path = "/internal/vcl/datasets/" + dataset + "/" + route;
+        var path = "/internal/vcl/datasets/" + dataset + "/" + requestKind.route;
         var assertion = signer.sign(
             new VclWorkerAssertion.Scope(
                 active.actor(),
@@ -170,23 +176,33 @@ public final class WorkerDatasetAsOfReads {
                 epoch,
                 active.grant(),
                 dataset,
-                operation,
-                VclWorkerAssertion.requestDigest("POST", path, body)
+                requestKind.operation,
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.POST, path, body)
             ),
-            20
+            VclWorkerAssertion.DEFAULT_LIFETIME_SECONDS
         );
         byte[] result;
         try {
-            result = operation.equals("DATASET_ASOF_MANIFEST")
-                ? reads.workerDatasetAsOfManifest(assertion, dataset, body, deadline)
-                : reads.workerDatasetAsOf(assertion, dataset, body, deadline, split);
+            result = switch (requestKind) {
+                case MANIFEST -> reads.workerDatasetAsOfManifest(
+                    assertion,
+                    dataset,
+                    body,
+                    deadline
+                );
+                case POINT, SPLIT -> reads.workerDatasetAsOf(
+                    assertion,
+                    dataset,
+                    body,
+                    deadline,
+                    requestKind == Request.SPLIT
+                );
+            };
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         }
         var response = new VclParser().readJson(result);
-        var manifest = operation.equals("DATASET_ASOF_MANIFEST")
-            ? response
-            : response.path("readManifest");
+        var manifest = requestKind == Request.MANIFEST ? response : response.path("readManifest");
         if (
             !dataset.toString().equals(manifest.path("datasetId").textValue()) ||
             revision != manifest.path("schemaRevision").longValue() ||
@@ -222,22 +238,27 @@ public final class WorkerDatasetAsOfReads {
         long revision,
         JsonNode request,
         VclDocument query,
-        String route
+        Request requestKind
     ) {
         var selected = ids(query.spec().path("select"));
         var interval = request.path("intervalFieldId").textValue();
         if (interval == null) return false;
         for (var node : compilation.path("graph")) {
-            if (!"lookup_asof".equals(node.path("method").textValue())) continue;
+            if (!VclGraphMethod.LOOKUP_ASOF.matches(node.path("method"))) continue;
             var config = node.path("config");
             if (
                 !dataset.toString().equals(config.at("/target/datasetId").textValue()) ||
                 revision != config.at("/target/schemaRevision").longValue()
             ) continue;
-            String mode = config.at("/temporal/mode").textValue();
+            VclLookupTemporalMode mode;
+            try {
+                mode = VclLookupTemporalMode.fromWire(config.at("/temporal/mode").textValue());
+            } catch (IllegalArgumentException failure) {
+                continue;
+            }
             if (
-                ("query-asof".equals(route) && !"EVENT_TIME".equals(mode)) ||
-                ("query-asof-split".equals(route) && !"INTERVAL_SPLIT".equals(mode))
+                (requestKind == Request.POINT && mode != VclLookupTemporalMode.EVENT_TIME) ||
+                (requestKind == Request.SPLIT && mode != VclLookupTemporalMode.INTERVAL_SPLIT)
             ) continue;
             var keys = new HashSet<String>();
             config.path("keyPairs").forEach(pair -> keys.add(pair.path("recordFieldId").asText()));

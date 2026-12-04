@@ -1,5 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.voltcanary.device.configurable.domain.NativeImportLimits;
+import com.voltcanary.device.configurable.domain.NativeImportProgressState;
 import com.voltcanary.device.configurable.port.NativeImportQueue;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -21,9 +23,9 @@ public class JdbcNativeImportQueue implements NativeImportQueue {
             SELECT job_id,account_id,actor_id,revision FROM (
                 SELECT job_id,account_id,actor_id,revision,updated_at,
                     ROW_NUMBER() OVER (PARTITION BY account_id ORDER BY updated_at,job_id) AS account_rank
-                FROM cfg_import_progress WHERE status='RUNNING'
+                FROM cfg_import_progress WHERE status=?
                   AND (worker_retry_after IS NULL OR worker_retry_after<=?)
-            ) pending WHERE account_rank=1 ORDER BY updated_at,job_id LIMIT 20
+            ) pending WHERE account_rank=? ORDER BY updated_at,job_id LIMIT ?
             """,
             (row, number) ->
                 new Pending(
@@ -32,7 +34,10 @@ public class JdbcNativeImportQueue implements NativeImportQueue {
                     row.getObject("actor_id", UUID.class),
                     row.getLong("revision")
                 ),
-            now.atOffset(ZoneOffset.UTC)
+            NativeImportProgressState.RUNNING.name(),
+            now.atOffset(ZoneOffset.UTC),
+            NativeImportLimits.FIRST_ACCOUNT_JOB_RANK,
+            NativeImportLimits.PENDING_IMPORT_BATCH_SIZE
         );
     }
 
@@ -40,13 +45,14 @@ public class JdbcNativeImportQueue implements NativeImportQueue {
         jdbc.update(
             """
             UPDATE cfg_import_progress SET worker_retry_after=?
-            WHERE job_id=? AND account_id=? AND actor_id=? AND revision=? AND status='RUNNING'
+            WHERE job_id=? AND account_id=? AND actor_id=? AND revision=? AND status=?
             """,
             retryAfter.atOffset(ZoneOffset.UTC),
             job.id(),
             job.account(),
             job.actor(),
-            job.revision()
+            job.revision(),
+            NativeImportProgressState.RUNNING.name()
         );
     }
 }

@@ -45,16 +45,16 @@ public class SourceRegistryReconciliationService {
                 refreshed++;
             }
         }
-        record("refreshed", refreshed);
-        record("evicted", evicted);
-        record("failed", failed);
+        record(SourceReconciliationOutcome.REFRESHED, refreshed);
+        record(SourceReconciliationOutcome.EVICTED, evicted);
+        record(SourceReconciliationOutcome.FAILED, failed);
         return new ReconciliationResult(refreshed, evicted, failed);
     }
 
-    private void record(String outcome, int count) {
+    private void record(SourceReconciliationOutcome outcome, int count) {
         if (count > 0) {
             meterRegistry
-                .counter("ingestion.source_registry.reconciled", "outcome", outcome)
+                .counter("ingestion.source_registry.reconciled", "outcome", outcome.tag())
                 .increment(count);
         }
     }

@@ -1,3 +1,4 @@
+import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
@@ -67,7 +68,7 @@ export function ConfiguredRecordsSettings({
           onChange={(event) => {
             setTable(event.target.value);
             setTableError(null);
-            onChange({ binding: { mode: "DYNAMIC" }, query: {}, payload: {} });
+            onChange({ binding: { mode: DashboardScopeMode.DYNAMIC }, query: {}, payload: {} });
           }}
         >
           <option value="">{t("features.selectTable")}</option>

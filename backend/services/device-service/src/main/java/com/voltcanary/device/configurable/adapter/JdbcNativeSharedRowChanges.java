@@ -1,5 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.device.configurable.domain.NativeRowOutcome;
 import com.voltcanary.device.configurable.domain.NativeRowReview;
 import com.voltcanary.device.configurable.domain.NativeSharedAccess;
 import com.voltcanary.device.configurable.port.NativeSharedRowChanges;
@@ -58,7 +60,11 @@ public final class JdbcNativeSharedRowChanges implements NativeSharedRowChanges 
             digest,
             key
         );
-        if (Set.of("SUCCEEDED", "FAILED").contains(prepared.status())) return prepared;
+        if (
+            Set.of(NativeReviewStatus.SUCCEEDED, NativeReviewStatus.FAILED).contains(
+                prepared.status()
+            )
+        ) return prepared;
         try {
             return new JdbcNativeRowMutations(clock, transactions(access)).apply(
                 access.account(),
@@ -79,7 +85,9 @@ public final class JdbcNativeSharedRowChanges implements NativeSharedRowChanges 
                 access.account(),
                 access.actor(),
                 review,
-                failure.code().equals("ROW_COMMIT_UNCERTAIN") ? "UNKNOWN" : "FAILED",
+                failure.code().equals("ROW_COMMIT_UNCERTAIN")
+                    ? NativeRowOutcome.UNKNOWN
+                    : NativeRowOutcome.FAILED,
                 failure.code()
             );
         }

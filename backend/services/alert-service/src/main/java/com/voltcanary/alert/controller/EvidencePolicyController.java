@@ -1,9 +1,11 @@
 package com.voltcanary.alert.controller;
 
 import com.voltcanary.alert.configurable.application.EvidencePolicyReviews;
-import java.util.List;
+import com.voltcanary.alert.configurable.domain.EvidencePolicyReviewStatus;
+import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -78,8 +80,20 @@ public class EvidencePolicyController {
         EvidencePolicyReviews.View value
     ) {
         if (
-            List.of("APPLYING", "UNKNOWN").contains(value.status())
-        ) return ResponseEntity.accepted().header("Retry-After", "2").body(value);
-        return ResponseEntity.status(value.status().equals("FAILED") ? 409 : 200).body(value);
+            java.util.EnumSet.of(
+                EvidencePolicyReviewStatus.APPLYING,
+                EvidencePolicyReviewStatus.UNKNOWN
+            ).contains(value.status())
+        ) return ResponseEntity.accepted()
+            .header(
+                org.springframework.http.HttpHeaders.RETRY_AFTER,
+                Long.toString(ReviewedGrantLimits.POLL_RETRY_AFTER.toSeconds())
+            )
+            .body(value);
+        return ResponseEntity.status(
+            value.status() == EvidencePolicyReviewStatus.FAILED
+                ? HttpStatus.CONFLICT
+                : HttpStatus.OK
+        ).body(value);
     }
 }

@@ -2,6 +2,8 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
+import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.device.configurable.domain.NativeSchema;
 import com.voltcanary.device.configurable.port.NativeRowQueries;
@@ -52,9 +54,9 @@ final class NativeQuerySnapshots {
                 """
                 SELECT q.schema_revision,q.generation_id,q.data_version,q.schema_digest,q.scope_digest,q.expires_at,
                     d.record_id_field_id,g.physical_id,g.status,
-                    s.document_digest,CASE WHEN OCTET_LENGTH(s.canonical_document)<=1048576 THEN s.canonical_document ELSE NULL END
+                    s.document_digest,CASE WHEN OCTET_LENGTH(s.canonical_document)<=? THEN s.canonical_document ELSE NULL END
                 FROM cfg_native_query_snapshot q
-                JOIN cfg_dataset d ON d.id=q.dataset_id AND d.account_id=q.account_id AND d.status='READY'
+                JOIN cfg_dataset d ON d.id=q.dataset_id AND d.account_id=q.account_id AND d.status=?
                 JOIN cfg_schema_revision s ON s.dataset_id=q.dataset_id AND s.revision=q.schema_revision
                 JOIN cfg_native_generation g ON g.dataset_id=q.dataset_id AND g.account_id=q.account_id
                     AND g.generation=q.generation_id AND g.schema_revision=q.schema_revision
@@ -62,10 +64,12 @@ final class NativeQuerySnapshots {
                 """
             )
         ) {
-            query.setObject(1, snapshot);
-            query.setObject(2, account);
-            query.setObject(3, actor);
-            query.setObject(4, dataset);
+            query.setInt(1, NativeHistoryReadLimits.MAX_SCHEMA_BYTES);
+            query.setString(2, NativeDatasetStatus.READY.name());
+            query.setObject(3, snapshot);
+            query.setObject(4, account);
+            query.setObject(5, actor);
+            query.setObject(6, dataset);
             try (var row = query.executeQuery()) {
                 if (!row.next()) throw new VclException("SNAPSHOT_UNAVAILABLE", "");
                 if (
@@ -75,9 +79,11 @@ final class NativeQuerySnapshots {
                     revision != row.getLong(1) || !scope.equals(row.getString(5))
                 ) throw new VclException("SNAPSHOT_CONFLICT", "");
                 String canonical = row.getString(11);
+                var generationStatus = NativeGenerationStatus.valueOf(row.getString(9));
                 if (
                     canonical == null ||
-                    !List.of("ACTIVE", "RETIRED").contains(row.getString(9)) ||
+                    (generationStatus != NativeGenerationStatus.ACTIVE &&
+                        generationStatus != NativeGenerationStatus.RETIRED) ||
                     !VclCanonical.sha256(canonical).equals(row.getString(10)) ||
                     !row.getString(10).equals(row.getString(4))
                 ) throw new VclException("SNAPSHOT_INTEGRITY", "");

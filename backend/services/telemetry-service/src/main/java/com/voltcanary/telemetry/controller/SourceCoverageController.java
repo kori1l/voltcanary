@@ -6,6 +6,7 @@ import com.voltcanary.telemetry.observation.ObservationCaptureUnavailable;
 import com.voltcanary.telemetry.observation.SourceCoverageAttestations;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclSourceEventTimeBasis;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -25,6 +26,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class SourceCoverageController {
 
+    private static final int MAX_COVERAGE_PROOF_BYTES = 8_192;
+    private static final int BASE_PROOF_FIELD_COUNT = 7;
+    private static final int EXTENDED_PROOF_FIELD_COUNT = 8;
+
     private final SourceCoverageAttestations coverage;
     private final ObservationOwnerProperties properties;
     private final VclParser parser = new VclParser();
@@ -40,13 +45,14 @@ public class SourceCoverageController {
         VclObservationReadiness.Pin pin;
         SourceCoverageAttestations.Proof proof;
         try {
-            if (body.length > 8192) throw new IllegalArgumentException();
+            if (body.length > MAX_COVERAGE_PROOF_BYTES) throw new IllegalArgumentException();
             var json = parser.readJson(body);
             if (
                 !json.isObject() ||
                 !(
-                    (json.size() == 7 && !json.has("eventTimeBasis")) ||
-                    (json.size() == 8 && json.path("eventTimeBasis").isTextual())
+                    (json.size() == BASE_PROOF_FIELD_COUNT && !json.has("eventTimeBasis")) ||
+                    (json.size() == EXTENDED_PROOF_FIELD_COUNT &&
+                        json.path("eventTimeBasis").isTextual())
                 )
             ) throw new IllegalArgumentException();
             pin = VclObservationReadiness.parsePin(
@@ -61,7 +67,9 @@ public class SourceCoverageController {
                 ),
                 Instant.parse(json.path("from").asText()),
                 Instant.parse(json.path("until").asText()),
-                json.path("eventTimeBasis").textValue()
+                json.has("eventTimeBasis")
+                    ? VclSourceEventTimeBasis.fromWire(json.path("eventTimeBasis").textValue())
+                    : null
             );
         } catch (IllegalArgumentException | java.time.DateTimeException invalid) {
             throw new ResponseStatusException(
@@ -72,7 +80,7 @@ public class SourceCoverageController {
         try {
             return coverage.attest(pin, proof);
         } catch (ObservationCaptureUnavailable unavailable) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, unavailable.getMessage());
+            throw new ResponseStatusException(HttpStatus.CONFLICT, unavailable.code().name());
         } catch (org.springframework.dao.DuplicateKeyException conflict) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "SOURCE_COVERAGE_CONFLICT");
         }

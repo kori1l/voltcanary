@@ -168,7 +168,7 @@ public class AlertMaintenanceSuppressionService {
                     alert.getId(),
                     "AUTO_RESOLVED_BY_MAINTENANCE",
                     createdAt,
-                    alert.getStatus().name(),
+                    alert.getStatus(),
                     alert.getResolutionReason(),
                     Map.of(
                         "deviceId",
@@ -209,7 +209,7 @@ public class AlertMaintenanceSuppressionService {
         UUID alertId,
         String action,
         Instant timestamp,
-        String status,
+        AlertStatus status,
         String reason,
         Map<String, Object> context
     ) {}

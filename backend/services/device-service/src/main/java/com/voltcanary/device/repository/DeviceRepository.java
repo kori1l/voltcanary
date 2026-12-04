@@ -1,8 +1,9 @@
 package com.voltcanary.device.repository;
 
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
-import com.voltcanary.device.domain.DeviceStatus;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,7 +14,9 @@ import org.springframework.data.repository.query.Param;
 public interface DeviceRepository extends JpaRepository<Device, UUID> {
     List<Device> findByAccountIdOrderByCreatedAtAsc(UUID accountId);
 
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Lock(
+        jakarta.persistence.LockModeType.PESSIMISTIC_WRITE
+    )
     @Query("select device from Device device where device.accountId=:accountId order by device.id")
     List<Device> lockForLifecycleByAccount(@Param("accountId") UUID accountId);
 
@@ -46,7 +49,7 @@ public interface DeviceRepository extends JpaRepository<Device, UUID> {
         where device.id = :id
           and device.accountId = account.id
           and account.userId = :userId
-          and account.status = com.voltcanary.device.domain.AccountStatus.ACTIVE
+          and account.status = com.voltcanary.common.events.identity.AccountStatus.ACTIVE
         """
     )
     boolean existsByIdAndAccountUserId(@Param("id") UUID id, @Param("userId") UUID userId);

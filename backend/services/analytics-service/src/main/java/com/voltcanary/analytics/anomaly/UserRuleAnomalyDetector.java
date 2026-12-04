@@ -1,14 +1,15 @@
 package com.voltcanary.analytics.anomaly;
 
+import com.voltcanary.analytics.anomaly.ConfiguredRulePolicy;
 import com.voltcanary.analytics.baseline.BaselineStats;
 import com.voltcanary.analytics.domain.Anomaly;
 import com.voltcanary.analytics.dto.AlertRuleSnapshot;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -28,6 +29,8 @@ public class UserRuleAnomalyDetector {
         if (
             rule == null ||
             !rule.enabled() ||
+            rule.ruleType() == null ||
+            rule.conditionType() == null ||
             (rule.config() != null && rule.config().containsKey("variable")) ||
             chart == null ||
             chart.points() == null ||
@@ -40,18 +43,18 @@ public class UserRuleAnomalyDetector {
             .stream()
             .sorted(Comparator.comparing(TelemetryChartResponse.Point::timestamp))
             .toList();
-        boolean matched = switch (normalize(rule.conditionType())) {
-            case "ABOVE_THRESHOLD" -> rule.threshold() != null &&
+        boolean matched = switch (rule.conditionType()) {
+            case ABOVE_THRESHOLD -> rule.threshold() != null &&
                 points.stream().anyMatch(point -> point.value() > rule.threshold().doubleValue());
-            case "BELOW_THRESHOLD" -> rule.threshold() != null &&
+            case BELOW_THRESHOLD -> rule.threshold() != null &&
                 points.stream().anyMatch(point -> point.value() < rule.threshold().doubleValue());
-            case "BASELINE_MULTIPLIER" -> rule.baselineMultiplier() != null &&
+            case BASELINE_MULTIPLIER -> rule.baselineMultiplier() != null &&
                 baseline != null &&
                 baseline.sampleCount() > 0 &&
                 baseline.max() > baseline.mean() * rule.baselineMultiplier().doubleValue();
-            case "GROWTH_RATE" -> matchesGrowth(points, rule);
-            case "LONG_HIGH_RUN" -> matchesLongHighRun(points, baseline, rule);
-            default -> false;
+            case GROWTH_RATE -> matchesGrowth(points, rule);
+            case LONG_HIGH_RUN -> matchesLongHighRun(points, baseline, rule);
+            case MISSING_TELEMETRY -> false;
         };
         if (!matched) {
             return List.of();
@@ -63,15 +66,18 @@ public class UserRuleAnomalyDetector {
         List<TelemetryChartResponse.Point> points,
         AlertRuleSnapshot rule
     ) {
-        int minPoints = rule.minPoints() == null ? 4 : rule.minPoints();
+        int minPoints =
+            rule.minPoints() == null ? ConfiguredRulePolicy.MIN_GROWTH_POINTS : rule.minPoints();
         if (points.size() < minPoints) {
             return false;
         }
-        int midpoint = points.size() / 2;
+        int midpoint = points.size() / ConfiguredRulePolicy.WINDOW_HALVES;
         double firstAverage = average(points.subList(0, midpoint));
         double secondAverage = average(points.subList(midpoint, points.size()));
         double multiplier =
-            rule.baselineMultiplier() == null ? 1.15 : rule.baselineMultiplier().doubleValue();
+            rule.baselineMultiplier() == null
+                ? ConfiguredRulePolicy.DEFAULT_GROWTH_MULTIPLIER
+                : rule.baselineMultiplier().doubleValue();
         return firstAverage > 0 && secondAverage > firstAverage * multiplier;
     }
 
@@ -80,7 +86,8 @@ public class UserRuleAnomalyDetector {
         BaselineStats baseline,
         AlertRuleSnapshot rule
     ) {
-        int minPoints = rule.minPoints() == null ? 8 : rule.minPoints();
+        int minPoints =
+            rule.minPoints() == null ? ConfiguredRulePolicy.MIN_LONG_RUN_POINTS : rule.minPoints();
         if (baseline == null || baseline.sampleCount() == 0 || points.size() < minPoints) {
             return false;
         }
@@ -88,7 +95,13 @@ public class UserRuleAnomalyDetector {
             .stream()
             .filter(point -> point.value() > baseline.p90())
             .count();
-        return highRun >= Math.max(4, points.size() / 2);
+        return (
+            highRun >=
+            Math.max(
+                ConfiguredRulePolicy.MIN_HIGH_RUN_MATCHES,
+                points.size() / ConfiguredRulePolicy.WINDOW_HALVES
+            )
+        );
     }
 
     private double average(List<TelemetryChartResponse.Point> points) {
@@ -121,8 +134,8 @@ public class UserRuleAnomalyDetector {
             )
         );
         anomaly.setDeviceId(deviceId);
-        anomaly.setType(rule.ruleType());
-        anomaly.setSeverity(normalizeSeverity(rule.severity()));
+        anomaly.setType(rule.ruleType().name());
+        anomaly.setSeverity(effectiveSeverity(rule.severity()).name());
         anomaly.setScore(score(rule.severity()));
         anomaly.setDescription(description(rule));
         anomaly.setRuleId(ruleId);
@@ -136,35 +149,24 @@ public class UserRuleAnomalyDetector {
     }
 
     private String description(AlertRuleSnapshot rule) {
-        return switch (normalize(rule.ruleType())) {
-            case "POWER_SPIKE" -> "A configured power spike rule matched recent telemetry.";
-            case "CONSUMPTION_GROWTH" -> "A configured consumption growth rule matched recent telemetry.";
-            case "LONG_CYCLE" -> "A configured long-cycle rule matched recent telemetry.";
-            default -> "A configured alert rule matched recent telemetry.";
+        return switch (rule.ruleType()) {
+            case POWER_SPIKE -> "A configured power spike rule matched recent telemetry.";
+            case CONSUMPTION_GROWTH -> "A configured consumption growth rule matched recent telemetry.";
+            case LONG_CYCLE -> "A configured long-cycle rule matched recent telemetry.";
+            case OFFLINE, THRESHOLD, CUSTOM -> "A configured alert rule matched recent telemetry.";
         };
     }
 
-    private double score(String severity) {
-        return switch (normalizeSeverity(severity)) {
-            case "CRITICAL" -> 90;
-            case "HIGH" -> 70;
-            case "WARNING" -> 40;
-            default -> 15;
+    private double score(AlertSeverity severity) {
+        return switch (effectiveSeverity(severity)) {
+            case CRITICAL -> ConfiguredRulePolicy.CRITICAL_SCORE;
+            case HIGH -> ConfiguredRulePolicy.HIGH_SCORE;
+            case WARNING -> ConfiguredRulePolicy.WARNING_SCORE;
+            case INFO -> ConfiguredRulePolicy.INFO_SCORE;
         };
     }
 
-    private String normalizeSeverity(String severity) {
-        String normalized = normalize(severity);
-        if ("MEDIUM".equals(normalized)) {
-            return "WARNING";
-        }
-        if ("LOW".equals(normalized)) {
-            return "INFO";
-        }
-        return normalized.isBlank() ? "WARNING" : normalized;
-    }
-
-    private String normalize(String value) {
-        return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
+    private AlertSeverity effectiveSeverity(AlertSeverity severity) {
+        return severity == null ? AlertSeverity.WARNING : severity;
     }
 }

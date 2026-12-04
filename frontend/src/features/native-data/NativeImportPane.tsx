@@ -1,20 +1,27 @@
+import {
+  ImportFormat,
+  ImportMode,
+  importFormatSchema,
+  importModeSchema,
+  nativeImportColumnsSchema,
+  IMPORT_ENCODING,
+  INITIAL_IMPORT_MAPPING_REVISION,
+  MAX_IMPORT_ROW_BYTES,
+} from "./nativeImportContract";
+import { NativeImportStatus } from "./nativeImportStates";
 import { t } from "../../i18n";
-
 import i18n from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { nativeDataApi, target, type Dataset, type ImportReview } from "./nativeDataApi";
-import {
-  importColumns,
-  initialImportMapping,
-  NativeImportMapping,
-  type ImportFormat,
-} from "./NativeImportMapping";
+import { importColumns, initialImportMapping, NativeImportMapping } from "./NativeImportMapping";
 import { NativeImportReviewMapping } from "./NativeImportReviewMapping";
 import { NativeImportReceipts } from "./NativeImportReceipts";
 
-const modes = {
+const IMPORT_POLL_INTERVAL_MS = 2000;
+
+const modes: Record<ImportMode, string> = {
   get ATOMIC_INSERT() {
     return t("features.insertNewRows");
   },
@@ -28,11 +35,9 @@ const modes = {
     return t("features.replaceAllRows");
   },
 };
-type ImportMode = keyof typeof modes;
 type ImportCapabilities = Awaited<ReturnType<typeof nativeDataApi.importCapabilities>>;
 const formats: Record<ImportFormat, string> = { CSV: ".csv", JSONL: ".jsonl,.ndjson" };
-const manifestMaxRowBytes = 1_048_576;
-const statusLabels: Record<string, string> = {
+const statusLabels: Record<NativeImportStatus, string> = {
   get PREPARED() {
     return t("features.readyForConfirmation");
   },
@@ -51,6 +56,9 @@ const statusLabels: Record<string, string> = {
   get CANCELLED() {
     return t("features.importCancelled");
   },
+  get EXPIRED() {
+    return t("features.importReviewExpired");
+  },
   get REJECTED() {
     return t("features.validationFailed");
   },
@@ -67,9 +75,9 @@ export function NativeImportPane({
   const [params, setParams] = useSearchParams();
   const reviewId = params.get("importReview");
   const [file, setFile] = useState<File | null>(null);
-  const [preferredFormat, setFormat] = useState<ImportFormat>("CSV");
+  const [preferredFormat, setFormat] = useState<ImportFormat>(ImportFormat.CSV);
   const [delimiter, setDelimiter] = useState(",");
-  const [preferredMode, setMode] = useState<ImportMode>("ATOMIC_INSERT");
+  const [preferredMode, setMode] = useState<ImportMode>(ImportMode.ATOMIC_INSERT);
   const [capabilities, setCapabilities] = useState<ImportCapabilities | null>(null);
   const [capabilityError, setCapabilityError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -80,14 +88,8 @@ export function NativeImportPane({
   const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const visible = review?.id === reviewId ? review : null;
-  const availableFormats =
-    capabilities?.formats.filter((value): value is ImportFormat =>
-      Object.prototype.hasOwnProperty.call(formats, value),
-    ) ?? [];
-  const availableModes =
-    capabilities?.modes.filter((value): value is ImportMode =>
-      Object.prototype.hasOwnProperty.call(modes, value),
-    ) ?? [];
+  const availableFormats = capabilities?.formats ?? [];
+  const availableModes = capabilities?.modes ?? [];
   const format = availableFormats.includes(preferredFormat) ? preferredFormat : availableFormats[0];
   const mode = availableModes.includes(preferredMode) ? preferredMode : availableModes[0];
 
@@ -116,7 +118,8 @@ export function NativeImportPane({
         const current = await nativeDataApi.inspectImport(dataset.id, savedId, controller.signal);
         if (controller.signal.aborted) return;
         setReview(current);
-        if (current.status === "RUNNING") timer = setTimeout(() => void inspect(), 2000);
+        if (current.status === NativeImportStatus.RUNNING)
+          timer = setTimeout(() => void inspect(), IMPORT_POLL_INTERVAL_MS);
       } catch (failure) {
         if (!controller.signal.aborted) setError((failure as Error).message);
       }
@@ -145,15 +148,18 @@ export function NativeImportPane({
     setBusy(true);
     setError(null);
     try {
-      const columns: unknown =
-        explicitMapping === null ? importColumns(mapping, format) : JSON.parse(explicitMapping);
-      if (
-        !Array.isArray(columns) ||
-        !columns.length ||
-        columns.some((column) => !column || typeof column.sourceColumn !== "string")
-      ) {
-        throw new Error(t("features.enterAnArrayOfColumnMappingsWithSourceColumnNames"));
+      let input: unknown;
+      if (explicitMapping === null) input = importColumns(mapping, format);
+      else {
+        try {
+          input = JSON.parse(explicitMapping);
+        } catch {
+          throw new Error(t("features.invalidImportMapping"));
+        }
       }
+      const parsed = nativeImportColumnsSchema.safeParse(input);
+      if (!parsed.success) throw new Error(t("features.invalidImportMapping"));
+      const columns = parsed.data;
       const maxBytes = capabilities.maxSourceBytes;
       if (file.size > maxBytes)
         throw new Error(
@@ -176,25 +182,25 @@ export function NativeImportPane({
           artifactId: artifact.id,
           artifactSha256: artifact.sha256,
           target: target(dataset),
-          mappingRevision: 1,
+          mappingRevision: INITIAL_IMPORT_MAPPING_REVISION,
           mode,
           columns,
           format:
-            format === "CSV"
+            format === ImportFormat.CSV
               ? {
                   kind: format,
-                  encoding: "UTF-8",
+                  encoding: IMPORT_ENCODING,
                   delimiter,
                   header: columns.map((column) => column.sourceColumn),
                 }
-              : { kind: format, encoding: "UTF-8" },
+              : { kind: format, encoding: IMPORT_ENCODING },
           keyFields: dataset.definition.keyFieldIds,
           nullPolicy: "SCHEMA_EXPLICIT",
           conflictPolicy: "REJECT_STALE",
           limits: {
             maxRows: rowLimits[mode],
             maxBytes,
-            maxRowBytes: Math.min(maxBytes, manifestMaxRowBytes),
+            maxRowBytes: Math.min(maxBytes, MAX_IMPORT_ROW_BYTES),
           },
           provenance: { sourceId: artifact.id, description: t("features.dataTableImport") },
           targetPrecondition: {
@@ -271,14 +277,16 @@ export function NativeImportPane({
               <select
                 value={format}
                 disabled={busy}
-                onChange={(event) => setFormat(event.target.value as ImportFormat)}
+                onChange={(event) => setFormat(importFormatSchema.parse(event.target.value))}
               >
                 {availableFormats.map((value) => (
-                  <option key={value}>{value}</option>
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
                 ))}
               </select>
             </label>
-            {format === "CSV" ? (
+            {format === ImportFormat.CSV ? (
               <label>
                 {t("features.delimiter")}{" "}
                 <select
@@ -297,7 +305,7 @@ export function NativeImportPane({
               <select
                 value={mode}
                 disabled={busy}
-                onChange={(event) => setMode(event.target.value as ImportMode)}
+                onChange={(event) => setMode(importModeSchema.parse(event.target.value))}
               >
                 {availableModes.map((value) => (
                   <option key={value} value={value}>
@@ -395,7 +403,7 @@ export function NativeImportPane({
               <p role="status">
                 {uncertain
                   ? t("features.importOutcomeUnknownCheckTheSavedOutcomeBeforeContinuing")
-                  : (statusLabels[visible.status] ?? visible.status)}
+                  : statusLabels[visible.status]}
               </p>
               <p>
                 <Trans
@@ -433,7 +441,7 @@ export function NativeImportPane({
                     <>
                       {" "}
                       · {visible.totalRows - visible.progress.committedRows}
-                      {visible.status === "RUNNING"
+                      {visible.status === NativeImportStatus.RUNNING
                         ? t("features.pending2")
                         : t("features.uncommitted")}
                     </>
@@ -482,7 +490,9 @@ export function NativeImportPane({
             <p role="status">{t("features.loadingSavedImportReview")}</p>
           )}
           <div className="action-row">
-            {visible?.status === "PREPARED" && visible.validationComplete && !uncertain ? (
+            {visible?.status === NativeImportStatus.PREPARED &&
+            visible.validationComplete &&
+            !uncertain ? (
               <button
                 type="button"
                 className="primary-button"
@@ -500,7 +510,7 @@ export function NativeImportPane({
             >
               {t("features.checkSavedOutcome")}
             </button>
-            {visible?.status === "RUNNING" && !uncertain ? (
+            {visible?.status === NativeImportStatus.RUNNING && !uncertain ? (
               <button
                 type="button"
                 className="ghost-button"

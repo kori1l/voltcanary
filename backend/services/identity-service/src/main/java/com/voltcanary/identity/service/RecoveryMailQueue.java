@@ -13,6 +13,13 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RecoveryMailQueue {
 
+    private static final int CLAIM_BATCH_SIZE = 1;
+
+    private static final java.time.Duration PROCESSING_LEASE_TTL = java.time.Duration.ofMinutes(2);
+    private static final long INITIAL_RETRY_DELAY_SECONDS = 5L;
+    private static final long MAX_RETRY_DELAY_SECONDS = 300;
+    private static final int MAX_RETRY_EXPONENT = 6;
+
     public record Claim(UUID id, String ciphertext, String owner, int attempt) {
         @Override
         public String toString() {
@@ -45,17 +52,18 @@ public class RecoveryMailQueue {
         var due = jdbc.query(
             "select id,payload_ciphertext,attempts from recovery_mail_outbox where expires_at>? and " +
                 "((status in ('PENDING','RETRYING') and next_attempt_at<=?) or (status='PROCESSING' and locked_at<?)) " +
-                "order by created_at,id limit 1 for update skip locked",
+                "order by created_at,id limit ? for update skip locked",
             (rs, index) ->
                 new Claim(
-                    rs.getObject(1, UUID.class),
-                    rs.getString(2),
+                    rs.getObject("id", UUID.class),
+                    rs.getString("payload_ciphertext"),
                     UUID.randomUUID().toString(),
-                    rs.getInt(3) + 1
+                    rs.getInt("attempts") + 1
                 ),
             Timestamp.from(now),
             Timestamp.from(now),
-            Timestamp.from(now.minusSeconds(120))
+            Timestamp.from(now.minus(PROCESSING_LEASE_TTL)),
+            CLAIM_BATCH_SIZE
         );
         if (due.isEmpty()) return null;
         var claim = due.getFirst();
@@ -82,7 +90,10 @@ public class RecoveryMailQueue {
 
     @Transactional
     public void failed(Claim claim, String errorCode) {
-        long delay = Math.min(300, 5L << Math.min(6, claim.attempt() - 1));
+        long delay = Math.min(
+            MAX_RETRY_DELAY_SECONDS,
+            INITIAL_RETRY_DELAY_SECONDS << Math.min(MAX_RETRY_EXPONENT, claim.attempt() - 1)
+        );
         jdbc.update(
             "update recovery_mail_outbox set status='RETRYING',next_attempt_at=?,locked_at=null,locked_by=null,last_error_code=? " +
                 "where id=? and status='PROCESSING' and locked_by=? and attempts=?",

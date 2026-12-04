@@ -1,12 +1,14 @@
 package com.voltcanary.dashboard.port;
 
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardCatalogLimits;
 import com.voltcanary.dashboard.domain.DashboardRecords.Cursor;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardRecords.Draft;
 import com.voltcanary.dashboard.domain.DashboardRecords.Idempotency;
 import com.voltcanary.dashboard.domain.DashboardRecords.Preferences;
 import com.voltcanary.dashboard.domain.DashboardRecords.Revision;
+import com.voltcanary.dashboard.domain.DashboardStatusFilter;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -20,7 +22,7 @@ public interface DashboardStorage {
     long activeCount(DashboardActor actor);
 
     default int activeLimit(DashboardActor actor) {
-        return 10;
+        return DashboardCatalogLimits.DEFAULT_ACTIVE_QUOTA;
     }
 
     Optional<Dashboard> findOwned(DashboardActor actor, UUID id);
@@ -29,7 +31,12 @@ public interface DashboardStorage {
         return Optional.empty();
     }
 
-    List<Dashboard> list(DashboardActor actor, String status, Cursor cursor, int limit);
+    List<Dashboard> list(
+        DashboardActor actor,
+        DashboardStatusFilter status,
+        Cursor cursor,
+        int limit
+    );
     void insert(Dashboard dashboard);
     void update(Dashboard dashboard);
 

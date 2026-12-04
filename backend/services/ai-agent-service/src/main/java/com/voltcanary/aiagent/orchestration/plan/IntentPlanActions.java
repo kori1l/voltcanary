@@ -5,10 +5,15 @@ import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.reject;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.ConfirmationRequest;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.ControlRequest;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Diagnostic;
+import com.voltcanary.aiagent.orchestration.contract.ControlAction;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.util.HashMap;
@@ -59,7 +64,7 @@ public final class IntentPlanActions {
             state,
             UUID.fromString(request.requestId()),
             request.expectedRevision(),
-            "CONFIRMATION",
+            OrchestrationRequestKind.CONFIRMATION,
             json(request),
             AssistantMessages.CONFIRMED_REVIEW.text() + request.reviewId(),
             false
@@ -88,7 +93,7 @@ public final class IntentPlanActions {
                     current,
                     IntentPlans.step(
                         step,
-                        "UNKNOWN",
+                        StepStatus.UNKNOWN,
                         step.reviewId(),
                         step.receiptId(),
                         new Diagnostic(
@@ -99,7 +104,7 @@ public final class IntentPlanActions {
                             false
                         )
                     ),
-                    "FAILED",
+                    PlanStatus.FAILED,
                     null
                 );
                 return store.commit(
@@ -140,7 +145,7 @@ public final class IntentPlanActions {
                     var step = work.state.step(request.stepId());
                     work.review = work.state.reviews().get(step.stepId());
                     if (
-                        !step.status().equals("WAITING_CONFIRMATION") ||
+                        !(step.status() == StepStatus.WAITING_CONFIRMATION) ||
                         work.review == null ||
                         !work.review.reviewId().toString().equals(request.reviewId()) ||
                         work.review.version() != request.expectedVersion() ||
@@ -150,7 +155,7 @@ public final class IntentPlanActions {
                     }
                     new ConfirmedInputs(receipts).resolve(work.state, step.stepId(), session);
                     if (
-                        !receipts.inspect(work.review, session).status().equals("READY")
+                        receipts.inspect(work.review, session).status() != ReviewedPlanStatus.READY
                     ) throw conflict("REVIEW_NOT_READY");
                     return "dispatch";
                 },
@@ -162,8 +167,8 @@ public final class IntentPlanActions {
                     var step = work.state.step(request.stepId());
                     work.state = IntentPlans.replace(
                         work.state,
-                        IntentPlans.step(step, "EXECUTING", step.reviewId(), null, null),
-                        "ACTIVE",
+                        IntentPlans.step(step, StepStatus.EXECUTING, step.reviewId(), null, null),
+                        PlanStatus.ACTIVE,
                         null
                     );
                     return "execute";
@@ -208,7 +213,7 @@ public final class IntentPlanActions {
                     var current = store.read(session.owner(), work.state.planId());
                     if (
                         current.revision() != work.token.revision() ||
-                        current.status().equals("CANCELLED")
+                        current.status() == PlanStatus.CANCELLED
                     ) {
                         throw conflict("LATE_EXECUTION_RESULT_REQUIRES_RECONCILIATION");
                     }
@@ -266,10 +271,10 @@ public final class IntentPlanActions {
             current,
             UUID.fromString(request.requestId()),
             request.expectedRevision(),
-            "CONTROL",
+            OrchestrationRequestKind.CONTROL,
             json(request),
             AssistantMessages.PLAN_CONTROL.text() + request.action(),
-            request.action().equals("CANCEL")
+            request.action() == ControlAction.CANCEL
         );
         if (!claim.claimed()) return claim.state();
         var state = claim.state();
@@ -277,36 +282,38 @@ public final class IntentPlanActions {
             var trace = AssistantTrace.open(traces, correlation(claim.token()));
             var span = AssistantTrace.start("CONTROL", java.util.Map.of("action", request.action()))
         ) {
-            if (request.action().equals("CANCEL")) state = cancel(state, session);
-            else if (request.action().equals("RETRY")) state = retry(
-                state,
-                request.stepId(),
-                session
-            );
-            else if (request.action().equals("RESUME")) {
-                if (
-                    !Set.of("PAUSED", "ACTIVE", "WAITING_DATA").contains(state.status())
-                ) throw conflict("PLAN_NOT_RESUMABLE");
-                state = state.revise(
-                    state.revision(),
-                    "ACTIVE",
-                    IntentPlanGraph.refresh(state.steps()),
-                    state.goals(),
-                    state.facts(),
-                    state.pendingQuestion(),
-                    state.focus(),
-                    state.skills(),
-                    state.reviews(),
-                    state.outputs()
-                );
-            } else throw reject("CONTROL_UNSUPPORTED");
+            state = switch (request.action()) {
+                case CANCEL -> cancel(state, session);
+                case RETRY -> retry(state, request.stepId(), session);
+                case RESUME -> {
+                    if (
+                        !Set.of(
+                            PlanStatus.PAUSED,
+                            PlanStatus.ACTIVE,
+                            PlanStatus.WAITING_DATA
+                        ).contains(state.status())
+                    ) throw conflict("PLAN_NOT_RESUMABLE");
+                    yield state.revise(
+                        state.revision(),
+                        PlanStatus.ACTIVE,
+                        IntentPlanGraph.refresh(state.steps()),
+                        state.goals(),
+                        state.facts(),
+                        state.pendingQuestion(),
+                        state.focus(),
+                        state.skills(),
+                        state.reviews(),
+                        state.outputs()
+                    );
+                }
+            };
             state = store.commit(
                 claim.token(),
                 state,
                 AssistantMessages.PLAN_STATUS.text() + state.status(),
                 true
             );
-            if (request.action().equals("CANCEL")) {
+            if (request.action() == ControlAction.CANCEL) {
                 try {
                     ledger.cancel(
                         new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn(
@@ -344,13 +351,16 @@ public final class IntentPlanActions {
             .stream()
             .map(step -> {
                 if (
-                    Set.of("SUCCEEDED", "SUPERSEDED", "UNKNOWN", "CANCELLED").contains(
-                        step.status()
-                    )
+                    Set.of(
+                        StepStatus.SUCCEEDED,
+                        StepStatus.SUPERSEDED,
+                        StepStatus.UNKNOWN,
+                        StepStatus.CANCELLED
+                    ).contains(step.status())
                 ) return step;
-                if (step.status().equals("EXECUTING")) return IntentPlans.step(
+                if (step.status() == StepStatus.EXECUTING) return IntentPlans.step(
                     step,
-                    "UNKNOWN",
+                    StepStatus.UNKNOWN,
                     step.reviewId(),
                     step.receiptId(),
                     new Diagnostic(
@@ -363,12 +373,12 @@ public final class IntentPlanActions {
                 );
                 var review = reviews.remove(step.stepId());
                 if (review != null) receipts.invalidate(review, session);
-                return IntentPlans.step(step, "CANCELLED", null, step.receiptId(), null);
+                return IntentPlans.step(step, StepStatus.CANCELLED, null, step.receiptId(), null);
             })
             .toList();
         return state.revise(
             state.revision(),
-            "CANCELLED",
+            PlanStatus.CANCELLED,
             steps,
             state.goals(),
             state.facts(),
@@ -387,14 +397,12 @@ public final class IntentPlanActions {
     ) {
         if (stepId == null) throw reject("RETRY_STEP_REQUIRED");
         var step = state.step(stepId);
-        if (Set.of("UNKNOWN", "EXECUTING").contains(step.status())) return lifecycle.reconcile(
-            state,
-            stepId,
-            session
-        );
         if (
-            state.status().equals("CANCELLED") ||
-            !Set.of("FAILED", "PREPARING").contains(step.status())
+            Set.of(StepStatus.UNKNOWN, StepStatus.EXECUTING).contains(step.status())
+        ) return lifecycle.reconcile(state, stepId, session);
+        if (
+            state.status() == PlanStatus.CANCELLED ||
+            !Set.of(StepStatus.FAILED, StepStatus.PREPARING).contains(step.status())
         ) throw conflict("STEP_NOT_RETRYABLE");
         var review = state.reviews().get(stepId);
         if (
@@ -404,15 +412,15 @@ public final class IntentPlanActions {
                 .actions()
                 .values()
                 .stream()
-                .anyMatch(action -> action.status().equals("SUCCESS"))
+                .anyMatch(action -> action.status() == ActionExecutionStatus.SUCCESS)
         ) throw conflict("PARTIAL_REVIEW_REQUIRES_AMEND");
         var reviews = new HashMap<>(state.reviews());
         if (review != null) receipts.invalidate(review, session);
         reviews.remove(stepId);
         var next = IntentPlans.replace(
             state,
-            IntentPlans.step(step, "BLOCKED", null, step.receiptId(), null),
-            "ACTIVE",
+            IntentPlans.step(step, StepStatus.BLOCKED, null, step.receiptId(), null),
+            PlanStatus.ACTIVE,
             null
         );
         return next.revise(

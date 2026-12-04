@@ -32,6 +32,9 @@ import org.springframework.web.server.ResponseStatusException;
 @lombok.extern.slf4j.Slf4j
 public class MlHorizonLabelGenerationService {
 
+    private static final int COMPLETE_PROGRESS_PERCENT = 100;
+    private static final int MAX_ERROR_MESSAGE_LENGTH = 500;
+
     private static final String DEFAULT_GENERATION_VERSION = "failure-outcome-v1";
     private static final List<MlHorizonLabelGenerationStatus> IDEMPOTENT_STATUSES = List.of(
         MlHorizonLabelGenerationStatus.QUEUED,
@@ -186,7 +189,7 @@ public class MlHorizonLabelGenerationService {
                 // back to QUEUED.
                 job.setStatus(MlHorizonLabelGenerationStatus.COMPLETED);
                 job.setCompletedAt(Instant.now());
-                job.setProgressPercent(100);
+                job.setProgressPercent(COMPLETE_PROGRESS_PERCENT);
                 job.setMessage("Horizon label generation completed");
                 job.setFailureReason(null);
                 job.setLineageHash(result.lineageHash());
@@ -207,7 +210,7 @@ public class MlHorizonLabelGenerationService {
                     ) return;
                     job.setStatus(MlHorizonLabelGenerationStatus.FAILED);
                     job.setCompletedAt(Instant.now());
-                    job.setProgressPercent(100);
+                    job.setProgressPercent(COMPLETE_PROGRESS_PERCENT);
                     job.setMessage("Horizon label generation failed");
                     job.setFailureReason(sanitizedFailure(exception));
                     jobRepository.save(job);
@@ -371,6 +374,6 @@ public class MlHorizonLabelGenerationService {
             .replaceAll("[\\r\\n\\t]+", " ")
             .replaceAll("\\s{2,}", " ")
             .trim();
-        return sanitized.substring(0, Math.min(500, sanitized.length()));
+        return sanitized.substring(0, Math.min(MAX_ERROR_MESSAGE_LENGTH, sanitized.length()));
     }
 }

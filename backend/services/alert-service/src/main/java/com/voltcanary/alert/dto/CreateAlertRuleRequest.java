@@ -1,5 +1,9 @@
 package com.voltcanary.alert.dto;
 
+import com.voltcanary.alert.domain.AlertRuleScopeType;
+import com.voltcanary.common.events.alert.AlertRuleConditionType;
+import com.voltcanary.common.events.alert.AlertRuleType;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -8,18 +12,18 @@ import java.util.UUID;
 public record CreateAlertRuleRequest(
     String name,
     String description,
-    String ruleType,
+    AlertRuleType ruleType,
     Boolean enabled,
-    String scopeType,
+    AlertRuleScopeType scopeType,
     UUID scopeId,
     String deviceType,
     String metric,
-    String conditionType,
+    AlertRuleConditionType conditionType,
     BigDecimal threshold,
     String thresholdUnit,
     BigDecimal baselineMultiplier,
     Integer minPoints,
-    String severity,
+    AlertSeverity severity,
     Integer cooldownSeconds,
     Integer deduplicationWindowSeconds,
     List<UUID> notificationChannelIds,

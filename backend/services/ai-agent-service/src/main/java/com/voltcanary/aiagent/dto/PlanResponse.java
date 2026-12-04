@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.dto;
 
+import com.voltcanary.aiagent.model.PlanningStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -20,9 +21,9 @@ public record PlanResponse(
     int version,
     String payloadDigest,
     Instant expiresAt,
-    String planningStatus,
+    PlanningStatus planningStatus,
     List<String> questions,
-    String executionStatus,
+    PlanResponseExecutionStatus executionStatus,
     ExecutePlanResponse execution,
     com.voltcanary.aiagent.model.PlanningQuestion clarification,
     List<UUID> previousReviewIds,

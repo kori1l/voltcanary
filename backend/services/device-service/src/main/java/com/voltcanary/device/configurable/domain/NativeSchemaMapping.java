@@ -2,6 +2,7 @@ package com.voltcanary.device.configurable.domain;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
@@ -37,7 +38,7 @@ public final class NativeSchemaMapping {
     ) {
         require(
             previous.id().equals(next.id()) &&
-                previous.revision() < 9_007_199_254_740_991L &&
+                previous.revision() < JsonIntegerRange.MAX_SAFE_INTEGER &&
                 next.revision() == previous.revision() + 1,
             "SCHEMA_REVISION_CONFLICT"
         );

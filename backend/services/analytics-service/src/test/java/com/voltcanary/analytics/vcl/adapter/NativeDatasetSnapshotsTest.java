@@ -13,6 +13,8 @@ import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclGraphOutputKind;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
@@ -133,10 +135,10 @@ class NativeDatasetSnapshotsTest {
             .put("endFieldId", endField.toString());
         var node = new com.voltcanary.vcl.VclCompilation.Node(
             "lookup",
-            "lookup_asof",
+            VclGraphMethod.LOOKUP_ASOF,
             java.util.Map.of(),
             config,
-            "EVENT",
+            VclGraphOutputKind.EVENT,
             java.util.Map.of(),
             null
         );

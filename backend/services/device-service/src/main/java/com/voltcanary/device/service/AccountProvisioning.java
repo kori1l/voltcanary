@@ -1,5 +1,6 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.repository.AccountRepository;
 import java.sql.Timestamp;
@@ -44,7 +45,7 @@ public class AccountProvisioning {
                     id,
                     userId,
                     name,
-                    "ACTIVE",
+                    AccountStatus.ACTIVE.name(),
                     now,
                     now
                 );
@@ -53,10 +54,11 @@ public class AccountProvisioning {
             }
         } else {
             jdbc.update(
-                "insert into accounts(id,user_id,name,status,created_at,updated_at) values(?,?,?,'ACTIVE',?,?) on conflict(user_id) do nothing",
+                "insert into accounts(id,user_id,name,status,created_at,updated_at) values(?,?,?,?,?,?) on conflict(user_id) do nothing",
                 id,
                 userId,
                 name,
+                AccountStatus.ACTIVE.name(),
                 now,
                 now
             );

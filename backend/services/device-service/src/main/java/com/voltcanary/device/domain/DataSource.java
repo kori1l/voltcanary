@@ -1,5 +1,8 @@
 package com.voltcanary.device.domain;
 
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -100,9 +103,12 @@ public class DataSource {
 
     public SourceStatus runtimeStatus(AccountStatus accountStatus, DeviceStatus deviceStatus) {
         if (status == SourceStatus.REVOKED) return SourceStatus.REVOKED;
-        return enabled && status == SourceStatus.ACTIVE &&
-            accountStatus == AccountStatus.ACTIVE && deviceStatus == DeviceStatus.ACTIVE
-            ? SourceStatus.ACTIVE : SourceStatus.DISABLED;
+        return enabled &&
+            status == SourceStatus.ACTIVE &&
+            accountStatus == AccountStatus.ACTIVE &&
+            deviceStatus == DeviceStatus.ACTIVE
+            ? SourceStatus.ACTIVE
+            : SourceStatus.DISABLED;
     }
 
     public void advanceRuntimeVersion(Instant now) {

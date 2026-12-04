@@ -11,6 +11,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclGraphOutputKind;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -277,10 +279,10 @@ class VclWindowPlanTest {
     void onlyWindowAggregateNodeCanProducePlan() {
         var node = new VclCompilation.Node(
             "x",
-            "read_stream",
+            VclGraphMethod.READ_STREAM,
             Map.of(),
             JSON.createObjectNode(),
-            "EVENT",
+            VclGraphOutputKind.EVENT,
             Map.of(),
             null
         );
@@ -318,10 +320,10 @@ class VclWindowPlanTest {
         config.set("window", window);
         return new VclCompilation.Node(
             "aggregate",
-            "window_aggregate",
+            VclGraphMethod.WINDOW_AGGREGATE,
             Map.of("events", "source"),
             config,
-            "MEASURE",
+            VclGraphOutputKind.MEASURE,
             Map.of(),
             null
         );

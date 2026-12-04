@@ -1,7 +1,51 @@
+from typing import Final
+
 from app.schemas.inference import InferenceRequest, InferenceResponse, PredictionSignal
+from app.schemas.inference_states import PredictionStatus, RiskLevel
 from app.services.inference_responses import InferenceResponseFactory
 from app.services.inference_values import MetricValueExtractor, recommended_actions, risk_level
 from app.services.model_registry_service import MODEL_NAME, MODEL_STATUS, MODEL_TYPE, MODEL_VERSION
+
+NORMAL_SIGNAL_SCORE: Final = 0.05
+SCORE_DECIMAL_PLACES: Final = 4
+MIN_SIGNAL_SCORE: Final = 0.15
+MIN_SAFE_VOLTAGE_VOLTS: Final = 180
+MAX_SAFE_VOLTAGE_VOLTS: Final = 260
+HIGH_ABSOLUTE_SIGNAL_SCORE: Final = 0.85
+MIN_WARNING_VOLTAGE_VOLTS: Final = 210
+MAX_WARNING_VOLTAGE_VOLTS: Final = 245
+WARNING_ABSOLUTE_SIGNAL_SCORE: Final = 0.45
+HIGH_CURRENT_AMPS: Final = 32
+WARNING_CURRENT_AMPS: Final = 20
+HIGH_POWER_WATTS: Final = 5000
+HIGH_POWER_SIGNAL_SCORE: Final = 0.9
+WARNING_POWER_WATTS: Final = 2500
+POWER_WARNING_SCORE: Final = 0.5
+HIGH_ENERGY_GROWTH: Final = 3
+HIGH_BASELINE_SIGNAL_SCORE: Final = 0.8
+WARNING_ENERGY_GROWTH: Final = 1.5
+ENERGY_WARNING_SCORE: Final = 0.4
+WEAK_CONNECTIVITY_SCORE: Final = 0.55
+INVALID_RELAY_SCORE: Final = 0.6
+LOW_BASELINE_SCORE: Final = 0.6
+BASELINE_MAX_MULTIPLIER: Final = 1.75
+LARGE_BASELINE_DEVIATION_SCORE: Final = 0.75
+MODERATE_BASELINE_DEVIATION_SCORE: Final = 0.35
+ANOMALY_DEGRADATION_WEIGHT: Final = 0.7
+MIN_RECENT_SAMPLES: Final = 5
+SPARSE_SAMPLE_DEGRADATION_PENALTY: Final = 0.1
+RISK_PERCENT_SCALE: Final = 100.0
+BASE_CONFIDENCE: Final = 0.82
+MISSING_BASELINE_CONFIDENCE_PENALTY: Final = 0.18
+MISSING_CONTEXT_CONFIDENCE_PENALTY: Final = 0.08
+MAX_EXCLUSION_CONFIDENCE_PENALTY: Final = 0.25
+MAX_CONFIDENCE: Final = 0.95
+MIN_RSSI_DBM: Final = -90
+BASELINE_MIN_MULTIPLIER: Final = 0.5
+MODERATE_BASELINE_DEVIATION_RATIO: Final = 0.5
+MIN_CONFIDENCE: Final = 0.15
+MIN_CONFIDENT_METRICS: Final = 3
+EXCLUSION_DEGRADATION_PENALTY: Final = 0.05
 
 
 class BaselineHeuristicScorer:
@@ -19,7 +63,9 @@ class BaselineHeuristicScorer:
             return self.response_factory.insufficient_data_response(request)
 
         signals = self._signals(metric_values, request)
-        anomaly_score = min(1.0, max((signal.score for signal in signals), default=0.05))
+        anomaly_score = min(
+            1.0, max((signal.score for signal in signals), default=NORMAL_SIGNAL_SCORE)
+        )
         degradation_score = min(1.0, self._degradation_score(metric_values, request, anomaly_score))
         confidence = self._confidence(request, metric_values)
         current_risk_level = risk_level(max(anomaly_score, degradation_score))
@@ -34,11 +80,11 @@ class BaselineHeuristicScorer:
             modelVersion=MODEL_VERSION,
             modelType=MODEL_TYPE,
             modelStatus=MODEL_STATUS,
-            predictionStatus="BASELINE_HEURISTIC",
-            anomalyScore=round(anomaly_score, 4),
-            degradationScore=round(degradation_score, 4),
+            predictionStatus=PredictionStatus.BASELINE_HEURISTIC,
+            anomalyScore=round(anomaly_score, SCORE_DECIMAL_PLACES),
+            degradationScore=round(degradation_score, SCORE_DECIMAL_PLACES),
             riskLevel=current_risk_level,
-            confidence=round(confidence, 4),
+            confidence=round(confidence, SCORE_DECIMAL_PLACES),
             signals=signals,
             explanations=explanations,
             recommendedActions=recommended_actions(current_risk_level, signals),
@@ -55,11 +101,11 @@ class BaselineHeuristicScorer:
             if baseline_score > score:
                 score = baseline_score
                 explanation = baseline_explanation
-            if score >= 0.15:
+            if score >= MIN_SIGNAL_SCORE:
                 signals.append(
                     PredictionSignal(
                         metric=metric,
-                        score=round(score, 4),
+                        score=round(score, SCORE_DECIMAL_PLACES),
                         severity=risk_level(score),
                         explanation=explanation,
                     )
@@ -69,8 +115,8 @@ class BaselineHeuristicScorer:
             signals.append(
                 PredictionSignal(
                     metric="telemetry",
-                    score=0.05,
-                    severity="LOW",
+                    score=NORMAL_SIGNAL_SCORE,
+                    severity=RiskLevel.LOW,
                     explanation=f"Metrics {metric_names} are within expected heuristic ranges.",
                 )
             )
@@ -79,31 +125,52 @@ class BaselineHeuristicScorer:
     def _absolute_signal(self, metric: str, value: float) -> tuple[float, str]:
         normalized = metric.lower()
         if "voltage" in normalized:
-            if value < 180 or value > 260:
-                return 0.85, f"{metric}={value:g} is outside the safe voltage range."
-            if value < 210 or value > 245:
-                return 0.45, f"{metric}={value:g} is near the voltage warning range."
+            if value < MIN_SAFE_VOLTAGE_VOLTS or value > MAX_SAFE_VOLTAGE_VOLTS:
+                return (
+                    HIGH_ABSOLUTE_SIGNAL_SCORE,
+                    f"{metric}={value:g} is outside the safe voltage range.",
+                )
+            if value < MIN_WARNING_VOLTAGE_VOLTS or value > MAX_WARNING_VOLTAGE_VOLTS:
+                return (
+                    WARNING_ABSOLUTE_SIGNAL_SCORE,
+                    f"{metric}={value:g} is near the voltage warning range.",
+                )
         if "current" in normalized:
-            if value > 32:
-                return 0.85, f"{metric}={value:g} exceeds the high current threshold."
-            if value > 20:
-                return 0.45, f"{metric}={value:g} is above the current warning threshold."
+            if value > HIGH_CURRENT_AMPS:
+                return (
+                    HIGH_ABSOLUTE_SIGNAL_SCORE,
+                    f"{metric}={value:g} exceeds the high current threshold.",
+                )
+            if value > WARNING_CURRENT_AMPS:
+                return (
+                    WARNING_ABSOLUTE_SIGNAL_SCORE,
+                    f"{metric}={value:g} is above the current warning threshold.",
+                )
         if "power" in normalized:
-            if value > 5000:
-                return 0.9, f"{metric}={value:g} indicates a severe power spike."
-            if value > 2500:
-                return 0.5, f"{metric}={value:g} is above the power warning threshold."
+            if value > HIGH_POWER_WATTS:
+                return (
+                    HIGH_POWER_SIGNAL_SCORE,
+                    f"{metric}={value:g} indicates a severe power spike.",
+                )
+            if value > WARNING_POWER_WATTS:
+                return (
+                    POWER_WARNING_SCORE,
+                    f"{metric}={value:g} is above the power warning threshold.",
+                )
         if "energy" in normalized and ("growth" in normalized or "delta" in normalized):
-            if value > 3:
-                return 0.8, f"{metric}={value:g} indicates abnormal energy growth."
-            if value > 1.5:
-                return 0.4, f"{metric}={value:g} indicates elevated energy growth."
+            if value > HIGH_ENERGY_GROWTH:
+                return (
+                    HIGH_BASELINE_SIGNAL_SCORE,
+                    f"{metric}={value:g} indicates abnormal energy growth.",
+                )
+            if value > WARNING_ENERGY_GROWTH:
+                return ENERGY_WARNING_SCORE, f"{metric}={value:g} indicates elevated energy growth."
         if "rssi" in normalized:
-            if value < -90:
-                return 0.55, f"{metric}={value:g} indicates weak connectivity."
+            if value < MIN_RSSI_DBM:
+                return WEAK_CONNECTIVITY_SCORE, f"{metric}={value:g} indicates weak connectivity."
         if "relay" in normalized and value not in (0, 1):
-            return 0.6, f"{metric}={value:g} is not a normal relay state."
-        return 0.05, f"{metric}={value:g} is within absolute heuristic thresholds."
+            return INVALID_RELAY_SCORE, f"{metric}={value:g} is not a normal relay state."
+        return NORMAL_SIGNAL_SCORE, f"{metric}={value:g} is within absolute heuristic thresholds."
 
     def _baseline_signal(
         self, metric: str, value: float, request: InferenceRequest
@@ -120,39 +187,58 @@ class BaselineHeuristicScorer:
         baseline_max = baseline.max
         baseline_min = baseline.min
         baseline_mean = baseline.mean
-        if baseline_max is not None and value > baseline_max * 1.75:
-            return 0.8, f"{metric}={value:g} is more than 75% above the recent baseline maximum."
-        if baseline_min is not None and baseline_min > 0 and value < baseline_min * 0.5:
-            return 0.6, f"{metric}={value:g} is less than half of the recent baseline minimum."
+        if baseline_max is not None and value > baseline_max * BASELINE_MAX_MULTIPLIER:
+            return (
+                HIGH_BASELINE_SIGNAL_SCORE,
+                f"{metric}={value:g} is more than 75% above the recent baseline maximum.",
+            )
+        if (
+            baseline_min is not None
+            and baseline_min > 0
+            and value < baseline_min * BASELINE_MIN_MULTIPLIER
+        ):
+            return (
+                LOW_BASELINE_SCORE,
+                f"{metric}={value:g} is less than half of the recent baseline minimum.",
+            )
         if baseline_mean is not None and baseline_mean > 0:
             ratio = abs(value - baseline_mean) / baseline_mean
             if ratio > 1.0:
-                return 0.75, f"{metric}={value:g} deviates more than 100% from baseline mean."
-            if ratio > 0.5:
-                return 0.35, f"{metric}={value:g} deviates more than 50% from baseline mean."
+                return (
+                    LARGE_BASELINE_DEVIATION_SCORE,
+                    f"{metric}={value:g} deviates more than 100% from baseline mean.",
+                )
+            if ratio > MODERATE_BASELINE_DEVIATION_RATIO:
+                return (
+                    MODERATE_BASELINE_DEVIATION_SCORE,
+                    f"{metric}={value:g} deviates more than 50% from baseline mean.",
+                )
         return 0.0, ""
 
     def _degradation_score(
         self, values: dict[str, float], request: InferenceRequest, anomaly_score: float
     ) -> float:
-        score = anomaly_score * 0.7
+        score = anomaly_score * ANOMALY_DEGRADATION_WEIGHT
         sample_count = request.recent_window.sample_count if request.recent_window else None
-        if sample_count is not None and sample_count < 5:
-            score += 0.1
+        if sample_count is not None and sample_count < MIN_RECENT_SAMPLES:
+            score += SPARSE_SAMPLE_DEGRADATION_PENALTY
         if request.excluded_intervals:
-            score += 0.05
+            score += EXCLUSION_DEGRADATION_PENALTY
         if "riskScore" in values:
-            score = max(score, min(1.0, values["riskScore"] / 100.0))
+            score = max(score, min(1.0, values["riskScore"] / RISK_PERCENT_SCALE))
         return min(1.0, score)
 
     def _confidence(self, request: InferenceRequest, values: dict[str, float]) -> float:
-        confidence = 0.82
+        confidence = BASE_CONFIDENCE
         if request.baseline is None:
-            confidence -= 0.18
+            confidence -= MISSING_BASELINE_CONFIDENCE_PENALTY
         if request.recent_window is None:
-            confidence -= 0.08
-        if len(values) < 3:
-            confidence -= 0.08
+            confidence -= MISSING_CONTEXT_CONFIDENCE_PENALTY
+        if len(values) < MIN_CONFIDENT_METRICS:
+            confidence -= MISSING_CONTEXT_CONFIDENCE_PENALTY
         if request.excluded_intervals:
-            confidence -= min(0.25, 0.08 * len(request.excluded_intervals))
-        return max(0.15, min(0.95, confidence))
+            confidence -= min(
+                MAX_EXCLUSION_CONFIDENCE_PENALTY,
+                MISSING_CONTEXT_CONFIDENCE_PENALTY * len(request.excluded_intervals),
+            )
+        return max(MIN_CONFIDENCE, min(MAX_CONFIDENCE, confidence))

@@ -1,5 +1,6 @@
 package com.voltcanary.device.dto;
 
+import com.voltcanary.common.events.device.DeviceStatus;
 import java.util.Map;
 import java.util.UUID;
 
@@ -10,6 +11,6 @@ public record DeviceResponse(
     String type,
     String manufacturer,
     String model,
-    String status,
+    DeviceStatus status,
     Map<String, Object> metadata
 ) {}

@@ -5,6 +5,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -107,7 +108,9 @@ class DashboardPlanningContextTest {
                     [{"type":"vehicle-map","title":"Vehicle movement map","description":"Recorded GPS movement",
                       "typeVersion":1,"maxRows":50,"timeBasis":"SNAPSHOT_AND_INTERVAL","visualizations":[],"reducers":[],
                       "capabilities":{"version":1,"valueTypes":[],"visualizationValueTypes":{},"binding":{"modes":[]},
-                        "settings":[{"key":"showMapNotices","type":"BOOLEAN","label":"Show stale data notices","defaultValue":true,"choices":[]}],
+                        "settings":[{"key":"showMapNotices","type":"BOOLEAN","label":"Show stale data notices",
+                          "labelKey":"catalogue.notices.label","groupKey":"catalogue.map.group","defaultValue":true,
+                          "choices":[{"value":"true","label":"Shown","labelKey":"catalogue.shown.label"}]}],
                         "settingsSchema":{"type":"object","properties":{"showMapNotices":{"type":["boolean","null"],"default":true}}}}}]
                     """,
                     MediaType.APPLICATION_JSON
@@ -161,7 +164,7 @@ class DashboardPlanningContextTest {
             List.of(
                 new AuthorizedPlanningContext.ResourceRef(
                     "older-device-ref",
-                    "device",
+                    PlanningResourceKind.DEVICE,
                     device.toString(),
                     Map.of("name", "Owned fridge")
                 )
@@ -197,6 +200,31 @@ class DashboardPlanningContextTest {
         assertThat(widget.at("/capabilities/settingContracts/0/label").asText()).isEqualTo(
             "Show stale data notices"
         );
+        assertThat(widget.at("/capabilities/settingContracts/0/labelKey").isMissingNode()).isTrue();
+        assertThat(widget.at("/capabilities/settingContracts/0/groupKey").isMissingNode()).isTrue();
+        assertThat(
+            widget.at("/capabilities/settingContracts/0/choices/0/labelKey").isMissingNode()
+        ).isTrue();
+        assertThat(
+            widget.at("/capabilities/settingContracts/0/choices/0/label").asText()
+        ).isEqualTo("Shown");
+        if (operations) {
+            var descriptor = prepared
+                .refs()
+                .stream()
+                .filter(ref -> ref.kind() == PlanningResourceKind.WIDGET_DESCRIPTOR)
+                .findFirst()
+                .orElseThrow();
+            var pinned = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(
+                descriptor.summary()
+            );
+            assertThat(pinned.at("/settings/0/labelKey").asText()).isEqualTo(
+                "catalogue.notices.label"
+            );
+            assertThat(pinned.at("/settings/0/choices/0/labelKey").asText()).isEqualTo(
+                "catalogue.shown.label"
+            );
+        }
         assertThat(
             widget.at("/capabilities/settingsSchema/properties/showMapNotices/default").asBoolean()
         ).isTrue();
@@ -217,7 +245,7 @@ class DashboardPlanningContextTest {
             prepared
                 .refs()
                 .stream()
-                .filter(ref -> ref.kind().equals("source"))
+                .filter(ref -> ref.kind() == PlanningResourceKind.SOURCE)
                 .findFirst()
                 .orElseThrow()
                 .resourceId()
@@ -240,7 +268,9 @@ class DashboardPlanningContextTest {
         var prepared = context().enrich(base, Map.of(), "Bearer current");
         assertThat(prepared.context().get("selectedDashboardDeviceRefs")).isEqualTo(List.of());
         assertThat(prepared.refs()).anyMatch(
-            ref -> ref.kind().equals("device") && ref.resourceId().equals(device.toString())
+            ref ->
+                ref.kind() == PlanningResourceKind.DEVICE &&
+                ref.resourceId().equals(device.toString())
         );
         server.verify();
     }

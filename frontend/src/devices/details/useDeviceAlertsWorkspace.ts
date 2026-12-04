@@ -1,3 +1,4 @@
+import { AlertResponseStatus } from "../../alerts/alertsApi";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { acknowledgeAlert, AlertResponse, listAlerts, resolveAlert } from "../../alerts/alertsApi";
@@ -16,7 +17,8 @@ export function useDeviceAlertsWorkspace(deviceId: string | undefined) {
 
   const filteredDeviceAlerts = deviceAlerts
     .filter((alert) => {
-      if (deviceAlertStatusFilter === "active") return alert.status !== "RESOLVED";
+      if (deviceAlertStatusFilter === "active")
+        return alert.status !== AlertResponseStatus.RESOLVED;
       return deviceAlertStatusFilter === "all" || alert.status === deviceAlertStatusFilter;
     })
     .sort(

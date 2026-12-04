@@ -23,6 +23,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Short serialized decisions bound storage and share exact sliding windows across replicas. */
 public class JdbcLoginProtectionStore implements LoginProtectionStore {
 
+    private static final int TRANSACTION_TIMEOUT_SECONDS = 5;
+
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final int capacity;
@@ -45,7 +47,7 @@ public class JdbcLoginProtectionStore implements LoginProtectionStore {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(manager);
         this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        this.transactions.setTimeout(5);
+        this.transactions.setTimeout(TRANSACTION_TIMEOUT_SECONDS);
         this.capacity = properties.getLogin().getTrackedKeyLimit();
         this.clock = clock;
     }

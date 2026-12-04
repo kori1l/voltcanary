@@ -1,5 +1,6 @@
 package com.voltcanary.device.domain;
 
+import com.voltcanary.common.events.device.DeviceStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

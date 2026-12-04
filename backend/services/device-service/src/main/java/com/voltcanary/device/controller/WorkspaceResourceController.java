@@ -1,8 +1,10 @@
 package com.voltcanary.device.controller;
 
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.WorkspaceAuthorization.Decision;
 import com.voltcanary.device.config.InternalServiceAuth;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
+import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.workspace.CurrentWorkspaceMembership;
 import com.voltcanary.device.workspace.ResourceGrantRepository.Association;
 import com.voltcanary.device.workspace.ResourceGrantRepository.Grant;
@@ -99,15 +101,17 @@ public class WorkspaceResourceController {
     }
 
     @GetMapping("/internal/workspaces/{workspaceId}/resource-access")
-    public Decision decision(
+    public com.voltcanary.common.web.ResourceAccessDecisionResponse decision(
         @RequestHeader("X-Internal-Service-Token") String token,
         @PathVariable("workspaceId") UUID workspaceId,
         @RequestParam(value = "accountId") UUID accountId,
         @RequestParam(value = "userId") UUID userId,
-        @RequestParam(value = "action") String action
+        @RequestParam(value = "action") ResourceAction action
     ) {
         internal.require(token);
-        return access.resolve(workspaceId, accountId, userId, action);
+        return com.voltcanary.common.web.ResourceAccessDecisionResponse.from(
+            access.resolve(workspaceId, accountId, userId, action)
+        );
     }
 
     private UUID actor(HttpHeaders headers) {
@@ -124,7 +128,7 @@ public class WorkspaceResourceController {
     ) {
         UUID user = actor(headers);
         return scopes.read(
-            new com.voltcanary.device.security.AuthenticatedUser(user, "", "USER"),
+            new com.voltcanary.device.security.AuthenticatedUser(user, "", DeviceActorRole.USER),
             new com.voltcanary.device.dto.DashboardScopeRequest(
                 request.mode(),
                 request.deviceIds(),
@@ -134,7 +138,7 @@ public class WorkspaceResourceController {
                 request.locationTags(),
                 workspaceId,
                 request.accountId(),
-                "device.read"
+                ResourceAction.DEVICE_READ
             )
         );
     }

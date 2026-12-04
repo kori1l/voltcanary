@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearTokens } from "../api/client";
 import { queryDashboard, type DashboardQueryBatch } from "./dashboardQueriesApi";
 import { useDashboardQuery } from "./useDashboardQuery";
-vi.mock("./dashboardQueriesApi", () => ({ queryDashboard: vi.fn() }));
+
+vi.mock("./dashboardQueriesApi", async () => ({
+  ...(await vi.importActual<typeof import("./dashboardQueriesApi")>("./dashboardQueriesApi")),
+  ...{ queryDashboard: vi.fn() },
+}));
 const query = vi.mocked(queryDashboard);
 const batch = (hash: string): DashboardQueryBatch => ({
   dashboardId: "dashboard",

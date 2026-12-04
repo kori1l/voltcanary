@@ -5,7 +5,7 @@ import java.time.Instant;
 public record JwtAccessTokenClaims(
     String subject,
     String email,
-    String role,
+    UserRole role,
     String issuer,
     String audience,
     String jwtId,

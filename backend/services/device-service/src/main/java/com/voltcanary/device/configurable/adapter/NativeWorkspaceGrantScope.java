@@ -1,9 +1,14 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.device.configurable.domain.NativeAccessGrantStatus;
 import com.voltcanary.device.configurable.domain.NativeAccessPolicy;
+import com.voltcanary.device.configurable.domain.NativeAccessReviewStatus;
+import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.device.configurable.domain.NativeSharedAccess;
 import com.voltcanary.device.configurable.port.NativeWorkspaceIdentity;
+import com.voltcanary.device.workspace.ResourceSubjectKind;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
@@ -45,7 +50,10 @@ final class NativeWorkspaceGrantScope {
             query.setObject(2, actorAccount);
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
-                    require(rows.getString(3).equals("ACTIVE"), "DATA_ACCESS_DENIED");
+                    require(
+                        AccountStatus.fromWire(rows.getString(3)) == AccountStatus.ACTIVE,
+                        "DATA_ACCESS_DENIED"
+                    );
                     UUID id = rows.getObject(1, UUID.class);
                     if (id.equals(access.account())) {
                         ownerCut = rows.getString(4);
@@ -82,24 +90,30 @@ final class NativeWorkspaceGrantScope {
             var query = connection.prepareStatement(
                 """
                 SELECT g.subject_kind,g.subject_id,g.schema_revision,g.policy_digest,g.revision,
-                    CASE WHEN OCTET_LENGTH(g.canonical_policy)<=65536 THEN g.canonical_policy ELSE NULL END,
+                    CASE WHEN OCTET_LENGTH(g.canonical_policy)<=? THEN g.canonical_policy ELSE NULL END,
                     g.review_id,g.created_by
                 FROM cfg_native_access_grant g JOIN cfg_dataset d ON d.id=g.dataset_id AND d.account_id=g.account_id
-                    AND d.schema_revision=g.schema_revision AND d.status='READY'
-                WHERE g.id=? AND g.account_id=? AND g.workspace_id=? AND g.dataset_id=? AND g.status='ACTIVE'
+                    AND d.schema_revision=g.schema_revision AND d.status=?
+                WHERE g.id=? AND g.account_id=? AND g.workspace_id=? AND g.dataset_id=? AND g.status=?
                 """
             )
         ) {
-            query.setObject(1, access.grant());
-            query.setObject(2, access.account());
-            query.setObject(3, access.workspace());
-            query.setObject(4, access.dataset());
+            query.setInt(1, NativeSharingLimits.MAX_POLICY_BYTES);
+            query.setString(2, NativeDatasetStatus.READY.name());
+            query.setObject(3, access.grant());
+            query.setObject(4, access.account());
+            query.setObject(5, access.workspace());
+            query.setObject(6, access.dataset());
+            query.setString(7, NativeAccessGrantStatus.ACTIVE.name());
             try (var row = query.executeQuery()) {
                 require(row.next(), "DATA_ACCESS_DENIED");
                 UUID subject = row.getObject(2, UUID.class);
                 require(
-                    (row.getString(1).equals("USER") && subject.equals(access.actor())) ||
-                        (row.getString(1).equals("TEAM") && member.teams().contains(subject)),
+                    (ResourceSubjectKind.fromWire(row.getString(1)) == ResourceSubjectKind.USER &&
+                        subject.equals(access.actor())) ||
+                        (ResourceSubjectKind.fromWire(row.getString(1)) ==
+                            ResourceSubjectKind.TEAM &&
+                            member.teams().contains(subject)),
                     "DATA_ACCESS_DENIED"
                 );
                 String canonical = row.getString(6);
@@ -120,18 +134,12 @@ final class NativeWorkspaceGrantScope {
                     row.getObject(7, UUID.class)
                 );
                 JdbcNativeSharing.verify(reviewed);
-                var definition = NativeImportPlans.payload(
-                    reviewed.path("canonical_definition").asText(),
-                    false
-                );
+                var definition = NativeImportPlans.payload(reviewed.canonicalDefinition(), false);
                 require(
-                    reviewed.path("status").asText().equals("SUCCEEDED") &&
-                        reviewed.path("grant_id").asText().equals(access.grant().toString()) &&
-                        reviewed
-                            .path("workspace_id")
-                            .asText()
-                            .equals(access.workspace().toString()) &&
-                        reviewed.path("expected_schema_revision").longValue() == row.getLong(3) &&
+                    reviewed.status() == NativeAccessReviewStatus.SUCCEEDED &&
+                        reviewed.grantId().equals(access.grant()) &&
+                        reviewed.workspaceId().equals(access.workspace()) &&
+                        reviewed.expectedSchemaRevision() == row.getLong(3) &&
                         definition.at("/subject/id").asText().equals(subject.toString()) &&
                         definition.at("/subject/kind").asText().equals(row.getString(1)) &&
                         VclCanonical.encode(definition.path("policy")).equals(canonical),

@@ -1,6 +1,8 @@
 package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import java.util.LinkedHashSet;
@@ -35,9 +37,11 @@ public final class PrimaryPlannerChecks {
             .findFirst();
         if (
             target.isEmpty() ||
-            !Set.of("READY", "WAITING_INPUT", "WAITING_CONFIRMATION").contains(
-                target.get().status()
-            )
+            !Set.of(
+                StepStatus.READY,
+                StepStatus.WAITING_INPUT,
+                StepStatus.WAITING_CONFIRMATION
+            ).contains(target.get().status())
         ) {
             reject(
                 proposal,
@@ -47,7 +51,7 @@ public final class PrimaryPlannerChecks {
         }
         var step = target.orElseThrow();
         if (
-            step.status().equals("WAITING_CONFIRMATION") &&
+            step.status() == StepStatus.WAITING_CONFIRMATION &&
             DashboardSkillContract.supports(step.intentId())
         ) {
             reject(
@@ -64,7 +68,7 @@ public final class PrimaryPlannerChecks {
             .state()
             .goals()
             .stream()
-            .filter(goal -> !goal.disposition().equals("SUPERSEDED"))
+            .filter(goal -> !(goal.disposition() == GoalDisposition.SUPERSEDED))
             .forEach(goal -> available.add(goal.goalId()));
         proposal.path("supersedesGoalIds").forEach(goal -> available.remove(goal.asText()));
         proposal.path("proposedGoals").forEach(goal -> available.add(goal.path("goalId").asText()));

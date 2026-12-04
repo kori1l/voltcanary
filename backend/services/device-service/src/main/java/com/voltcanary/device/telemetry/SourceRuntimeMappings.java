@@ -2,6 +2,8 @@ package com.voltcanary.device.telemetry;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
+import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.variable.application.VariableRetentionGuard;
@@ -12,6 +14,9 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class SourceRuntimeMappings {
+
+    private static final String DEFAULT_HOME_REGION = "default";
+    private static final int MAX_HOME_REGION_LENGTH = 64;
 
     private final ObjectMapper objectMapper;
     private final VariableRetentionGuard retention;
@@ -27,10 +32,10 @@ public class SourceRuntimeMappings {
             throw new IllegalArgumentException("Reviewed mappings require confirmation");
         }
         retention.check(source.getId(), request.mapping());
-        var policy = requested.containsKey("telemetryPolicy")
+        var policy = requested.containsKey(TelemetryFieldPolicy.CONFIGURATION_KEY)
             ? objectMapper.convertValue(
-                  requested.get("telemetryPolicy"),
-                  com.voltcanary.common.events.telemetry.TelemetryFieldPolicy.class
+                  requested.get(TelemetryFieldPolicy.CONFIGURATION_KEY),
+                  TelemetryFieldPolicy.class
               )
             : null;
         var mappingConfig = objectMapper.valueToTree(requested);
@@ -38,8 +43,8 @@ public class SourceRuntimeMappings {
         com.voltcanary.vcl.VclSourceBindingProfile.intervalReport(mappingConfig).ifPresent(
             contract -> {
                 if (
-                    !retainedField(policy, contract.startKey(), "instant") ||
-                    !retainedField(policy, contract.endKey(), "instant")
+                    !retainedField(policy, contract.startKey(), TelemetryFieldType.INSTANT) ||
+                    !retainedField(policy, contract.endKey(), TelemetryFieldType.INSTANT)
                 ) {
                     throw new IllegalArgumentException(
                         "Interval bounds must be retained instant fields"
@@ -50,8 +55,8 @@ public class SourceRuntimeMappings {
         com.voltcanary.vcl.VclSourceBindingProfile.occurrenceRouting(mappingConfig).ifPresent(
             contract -> {
                 if (
-                    !retainedField(policy, contract.subjectKey(), "string") ||
-                    !retainedField(policy, contract.occurrenceKey(), "string")
+                    !retainedField(policy, contract.subjectKey(), TelemetryFieldType.STRING) ||
+                    !retainedField(policy, contract.occurrenceKey(), TelemetryFieldType.STRING)
                 ) {
                     throw new IllegalArgumentException(
                         "Occurrence routing requires retained string fields"
@@ -65,8 +70,12 @@ public class SourceRuntimeMappings {
             "adapterConfig"
         );
         if (reviewed instanceof Map<?, ?> conversions) {
-            var oldPolicy = objectMapper.valueToTree(stored.get("telemetryPolicy"));
-            var newPolicy = objectMapper.valueToTree(requested.get("telemetryPolicy"));
+            var oldPolicy = objectMapper.valueToTree(
+                stored.get(TelemetryFieldPolicy.CONFIGURATION_KEY)
+            );
+            var newPolicy = objectMapper.valueToTree(
+                requested.get(TelemetryFieldPolicy.CONFIGURATION_KEY)
+            );
             for (var key : conversions.keySet()) {
                 if (
                     !java.util.Objects.equals(
@@ -88,18 +97,16 @@ public class SourceRuntimeMappings {
     }
 
     private static boolean retainedField(
-        com.voltcanary.common.events.telemetry.TelemetryFieldPolicy policy,
+        TelemetryFieldPolicy policy,
         String key,
-        String type
+        TelemetryFieldType type
     ) {
         return (
             policy != null &&
             policy
                 .fields()
                 .stream()
-                .anyMatch(
-                    field -> key.equals(field.key()) && field.store() && type.equals(field.type())
-                )
+                .anyMatch(field -> key.equals(field.key()) && field.store() && type == field.type())
         );
     }
 
@@ -122,11 +129,13 @@ public class SourceRuntimeMappings {
 
     private String normalizeHomeRegion(String homeRegion) {
         if (homeRegion == null || homeRegion.isBlank()) {
-            return "default";
+            return DEFAULT_HOME_REGION;
         }
         String normalized = homeRegion.trim();
-        if (normalized.length() > 64) {
-            throw new IllegalArgumentException("homeRegion must be at most 64 characters");
+        if (normalized.length() > MAX_HOME_REGION_LENGTH) {
+            throw new IllegalArgumentException(
+                "homeRegion must be at most " + MAX_HOME_REGION_LENGTH + " characters"
+            );
         }
         return normalized;
     }

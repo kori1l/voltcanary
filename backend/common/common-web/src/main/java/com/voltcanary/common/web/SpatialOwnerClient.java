@@ -1,7 +1,5 @@
 package com.voltcanary.common.web;
 
-import static com.voltcanary.common.web.ConfigurableOwnerReads.MAX_BYTES;
-
 import java.util.UUID;
 
 final class SpatialOwnerClient extends OwnerRevisionClient {
@@ -17,7 +15,7 @@ final class SpatialOwnerClient extends OwnerRevisionClient {
             id,
             revision,
             deadline,
-            "SPATIAL_CIRCLE"
+            OwnerRevisionKind.SPATIAL_CIRCLE
         );
     }
 
@@ -39,7 +37,7 @@ final class SpatialOwnerClient extends OwnerRevisionClient {
             deadline,
             "/internal/vcl/spatial-features/{id}/circle?revision={revision}" +
                 (requireCurrent ? "&current=true" : ""),
-            "SPATIAL_FEATURE"
+            OwnerRevisionKind.SPATIAL_FEATURE
         );
     }
 }

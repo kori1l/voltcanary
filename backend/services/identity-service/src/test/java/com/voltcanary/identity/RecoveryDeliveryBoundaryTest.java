@@ -5,9 +5,9 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.voltcanary.common.events.identity.UserStatus;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.identity.domain.User;
-import com.voltcanary.identity.domain.UserRole;
-import com.voltcanary.identity.domain.UserStatus;
 import com.voltcanary.identity.dto.ForgotPasswordRequest;
 import com.voltcanary.identity.repository.UserRepository;
 import com.voltcanary.identity.service.AuthService;

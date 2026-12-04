@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class ObservationSchemas {
 
+    private static final int MAX_SCHEMA_REVISIONS = 1000;
     private final JdbcTemplate jdbc;
     private final JdbcDeviceFence fence;
     private final VclParser parser = new VclParser();
@@ -35,7 +36,7 @@ public class ObservationSchemas {
         var existing = find(pin);
         if (existing.isPresent()) {
             if (!existing.get().equals(definition)) throw new ObservationCaptureUnavailable(
-                "OBSERVATION_SCHEMA_CONFLICT"
+                ObservationFailureCode.OBSERVATION_SCHEMA_CONFLICT
             );
             return;
         }
@@ -53,16 +54,20 @@ public class ObservationSchemas {
             !pin.accountId().equals(streams.getFirst().get("account_id")) ||
             !pin.deviceId().equals(streams.getFirst().get("device_id"))
         ) {
-            throw new ObservationCaptureUnavailable("OBSERVATION_SCOPE_CHANGED");
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_SCOPE_CHANGED
+            );
         }
         if (
             jdbc.queryForObject(
                 "SELECT COUNT(*) FROM cfg_observation_schema WHERE binding_id=?",
                 Integer.class,
                 pin.bindingId()
-            ) >= 1000
+            ) >= MAX_SCHEMA_REVISIONS
         ) {
-            throw new ObservationCaptureUnavailable("OBSERVATION_SCHEMA_QUOTA");
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_SCHEMA_QUOTA
+            );
         }
         jdbc.update(
             "INSERT INTO cfg_observation_schema(binding_id,schema_revision,snapshot_id,definition_digest,external_source_id,canonical_definition) VALUES(?,?,?,?,?,?)",
@@ -91,7 +96,9 @@ public class ObservationSchemas {
                         !pin.definitionDigest().equals(row.getString("definition_digest")) ||
                         !pin.externalSourceId().equals(row.getString("external_source_id"))
                     ) {
-                        throw new ObservationCaptureUnavailable("OBSERVATION_SCHEMA_CONFLICT");
+                        throw new ObservationCaptureUnavailable(
+                            ObservationFailureCode.OBSERVATION_SCHEMA_CONFLICT
+                        );
                     }
                     return definition(pin, row.getString("canonical_definition"));
                 },
@@ -110,7 +117,9 @@ public class ObservationSchemas {
             !pin.bindingId().toString().equals(value.path("id").asText()) ||
             !value.path("schemaRevision").isIntegralNumber() ||
             value.path("schemaRevision").asLong() != pin.schemaRevision()
-        ) throw new ObservationCaptureUnavailable("OBSERVATION_SCHEMA_INVALID");
+        ) throw new ObservationCaptureUnavailable(
+            ObservationFailureCode.OBSERVATION_SCHEMA_INVALID
+        );
         return value;
     }
 }

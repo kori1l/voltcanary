@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.common.security.JwtAccessTokenService;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.dashboard.adapter.HttpDashboardOwnership;
 import com.voltcanary.dashboard.config.DashboardHttpProperties;
 import com.voltcanary.dashboard.config.DashboardJwtProperties;
@@ -79,7 +80,7 @@ class HttpDashboardOwnershipTest {
             new JwtAccessTokenService("test", "voltcanary-identity", "voltcanary-api").create(
                 user.toString(),
                 "fixture@example.invalid",
-                "ADMIN",
+                UserRole.ADMIN,
                 60
             );
     }

@@ -6,6 +6,7 @@ import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
+import com.voltcanary.vcl.VclMutationOperation;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclType;
@@ -93,7 +94,7 @@ final class NativeMutationValidation {
                             field.path("target"),
                             value,
                             createdId,
-                            document.spec().path("operation").asText()
+                            document.mutationOperation()
                         );
                         if (resolved == null || !resolved.permits(field.path("target"), value)) {
                             authorize(
@@ -102,7 +103,7 @@ final class NativeMutationValidation {
                                 field.path("target"),
                                 value,
                                 createdId,
-                                document.spec().path("operation").asText()
+                                document.mutationOperation()
                             );
                         }
                     }
@@ -162,13 +163,13 @@ final class NativeMutationValidation {
         JsonNode target,
         UUID id,
         UUID createdId,
-        String operation
+        VclMutationOperation operation
     ) throws SQLException {
         if (target.path("kind").asText().equals("DATASET")) {
             UUID targetId = UUID.fromString(target.path("datasetId").asText());
             if (
                 targetId.equals(dataset.schema().id()) &&
-                operation.equals("INSERT") &&
+                operation == VclMutationOperation.INSERT &&
                 id.equals(createdId)
             ) return;
             var destination = JdbcNativeDatasetCatalog.definition(

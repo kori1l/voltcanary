@@ -13,6 +13,17 @@ import {
 } from "./telemetry.types";
 import { formatMetricValue } from "./telemetry.utils";
 
+const MAX_RELATED_SIGNALS = 4;
+const MEDIAN_PERCENTILE_RANK = 50;
+const HIGH_PERCENTILE_RANK = 95;
+const EXTREME_PERCENTILE_RANK = 99;
+const MILLISECONDS_PER_MINUTE = 60000;
+const MAX_COMPLETE_MISSING_RATIO = 0.2;
+const PERCENT_SCALE = 100;
+const COMPARISON_WINDOW_MINUTES = 5;
+const RELATIVE_CHANGE_TOLERANCE = 0.05;
+const ABSOLUTE_CHANGE_TOLERANCE = 0.05;
+
 const STATUS_WEIGHT: Record<MetricStatus, number> = {
   no_data: 0,
   normal: 1,
@@ -52,9 +63,9 @@ export function calculateStatistics(
     min: sorted[0],
     max: sorted[sorted.length - 1],
     avg: values.reduce((sum, value) => sum + value, 0) / values.length,
-    median: percentile(sorted, 50),
-    p95: percentile(sorted, 95),
-    p99: percentile(sorted, 99),
+    median: percentile(sorted, MEDIAN_PERCENTILE_RANK),
+    p95: percentile(sorted, HIGH_PERCENTILE_RANK),
+    p99: percentile(sorted, EXTREME_PERCENTILE_RANK),
     samplesCount: series.length,
     missingSamplesCount: series.length - values.length,
     anomaliesCount: events.filter(
@@ -101,7 +112,7 @@ export function detectTelemetryEvents(
         title: t("features.dataGap"),
         description: t("features.noValueSamplesForValueMinutes", {
           value0: metric.name.toLowerCase(),
-          value1: Math.round((timestamp - previousTimestamp) / 60000),
+          value1: Math.round((timestamp - previousTimestamp) / MILLISECONDS_PER_MINUTE),
         }),
       });
     }
@@ -203,7 +214,8 @@ export function determineDeviceHealth(
     0,
   );
   const samples = metrics.reduce((sum, metric) => sum + metric.statistics.samplesCount, 0);
-  const dataQuality = samples === 0 ? "unknown" : missing / samples > 0.2 ? "partial" : "good";
+  const dataQuality =
+    samples === 0 ? "unknown" : missing / samples > MAX_COMPLETE_MISSING_RATIO ? "partial" : "good";
 
   return {
     status: worst.status,
@@ -244,7 +256,7 @@ export function analyzeRelatedSignals(
 } {
   if (!event) {
     return {
-      relatedSignals: metrics.slice(0, 4).map((metric) => ({
+      relatedSignals: metrics.slice(0, MAX_RELATED_SIGNALS).map((metric) => ({
         metricKey: metric.definition.key,
         name: metric.definition.name,
         correlation: "unknown",
@@ -256,7 +268,7 @@ export function analyzeRelatedSignals(
 
   const relatedSignals = metrics
     .filter((metric) => metric.definition.key !== event.metricKey)
-    .slice(0, 4)
+    .slice(0, MAX_RELATED_SIGNALS)
     .map((metric) => {
       const change = trendAroundEvent(metric.series, event.timestamp);
       return {
@@ -327,7 +339,10 @@ export function analyzeRelatedSignals(
 
 function percentile(sortedValues: number[], p: number) {
   if (sortedValues.length === 0) return null;
-  const index = Math.min(sortedValues.length - 1, Math.ceil((p / 100) * sortedValues.length) - 1);
+  const index = Math.min(
+    sortedValues.length - 1,
+    Math.ceil((p / PERCENT_SCALE) * sortedValues.length) - 1,
+  );
   return sortedValues[index];
 }
 
@@ -364,7 +379,8 @@ function compactEvents(events: TelemetryEvent[]) {
     return (
       event.metricKey !== previous.metricKey ||
       event.type !== previous.type ||
-      new Date(event.timestamp).getTime() - new Date(previous.timestamp).getTime() > 60_000
+      new Date(event.timestamp).getTime() - new Date(previous.timestamp).getTime() >
+        MILLISECONDS_PER_MINUTE
     );
   });
 }
@@ -384,11 +400,22 @@ function trendAroundEvent(
   timestamp: string,
 ): RelatedSignal["correlation"] {
   const eventTime = new Date(timestamp).getTime();
-  const before = averageInWindow(series, eventTime - 5 * 60_000, eventTime);
-  const after = averageInWindow(series, eventTime, eventTime + 5 * 60_000);
+  const before = averageInWindow(
+    series,
+    eventTime - COMPARISON_WINDOW_MINUTES * MILLISECONDS_PER_MINUTE,
+    eventTime,
+  );
+  const after = averageInWindow(
+    series,
+    eventTime,
+    eventTime + COMPARISON_WINDOW_MINUTES * MILLISECONDS_PER_MINUTE,
+  );
   if (before === null || after === null) return "unknown";
   const delta = after - before;
-  const tolerance = Math.max(Math.abs(before) * 0.05, 0.05);
+  const tolerance = Math.max(
+    Math.abs(before) * RELATIVE_CHANGE_TOLERANCE,
+    ABSOLUTE_CHANGE_TOLERANCE,
+  );
   if (delta > tolerance) return "increased";
   if (delta < -tolerance) return "decreased";
   return "stable";

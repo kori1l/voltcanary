@@ -1,5 +1,6 @@
 package com.voltcanary.device.dto;
 
+import com.voltcanary.common.events.device.MaintenanceStatus;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -12,7 +13,7 @@ public record MaintenanceWindowResponse(
     String description,
     Instant startAt,
     Instant endAt,
-    String status,
+    MaintenanceStatus status,
     boolean suppressAlerts,
     boolean excludeFromAnalytics,
     boolean excludeFromMl,

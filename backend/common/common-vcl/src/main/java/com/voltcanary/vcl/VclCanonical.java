@@ -11,7 +11,16 @@ import org.erdtman.jcs.JsonCanonicalizer;
 
 public final class VclCanonical {
 
+    private static final int SHA256_HEX_LENGTH = 64;
+    private static final java.util.regex.Pattern SHA256_DIGEST = java.util.regex.Pattern.compile(
+        "[0-9a-f]{" + SHA256_HEX_LENGTH + "}"
+    );
+
     private VclCanonical() {}
+
+    public static boolean isSha256Digest(String value) {
+        return value != null && SHA256_DIGEST.matcher(value).matches();
+    }
 
     public static String json(VclDocument document) {
         return encode(VclValues.normalized(document.json()));

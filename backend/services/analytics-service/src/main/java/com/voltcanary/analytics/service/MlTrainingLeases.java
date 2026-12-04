@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MlTrainingLeases {
 
+    private static final int RECOVERY_BATCH_SIZE = 100;
+
     public static final class Lost extends RuntimeException {
 
         public Lost() {
@@ -54,7 +56,7 @@ public class MlTrainingLeases {
         var stale = repository.stale(
             MlTrainingRunStatus.RUNNING,
             Instant.now(),
-            PageRequest.of(0, 100)
+            PageRequest.of(0, RECOVERY_BATCH_SIZE)
         );
         for (var run : stale) {
             run.setStatus(MlTrainingRunStatus.QUEUED);

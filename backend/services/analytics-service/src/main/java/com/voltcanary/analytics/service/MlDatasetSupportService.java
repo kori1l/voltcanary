@@ -152,14 +152,14 @@ public class MlDatasetSupportService {
 
     public MlLabelType labelType(MaintenanceOutcomeReadModel outcome) {
         return switch (outcome.getOutcomeType()) {
-            case "CONFIRMED_FAILURE" -> MlLabelType.CONFIRMED_FAILURE;
-            case "CORRECTIVE_MAINTENANCE" -> MlLabelType.CORRECTIVE_MAINTENANCE;
-            case "PREVENTIVE_MAINTENANCE" -> MlLabelType.PREVENTIVE_MAINTENANCE;
-            case "INSPECTION_NORMAL" -> MlLabelType.INSPECTION_NORMAL;
-            case "FALSE_POSITIVE" -> MlLabelType.FALSE_POSITIVE;
-            case "SENSOR_FAULT" -> MlLabelType.SENSOR_FAULT;
-            case "UNRESOLVED_ANOMALY" -> MlLabelType.UNRESOLVED_ANOMALY;
-            default -> MlLabelType.UNKNOWN;
+            case CONFIRMED_FAILURE -> MlLabelType.CONFIRMED_FAILURE;
+            case CORRECTIVE_MAINTENANCE -> MlLabelType.CORRECTIVE_MAINTENANCE;
+            case PREVENTIVE_MAINTENANCE -> MlLabelType.PREVENTIVE_MAINTENANCE;
+            case INSPECTION_NORMAL -> MlLabelType.INSPECTION_NORMAL;
+            case FALSE_POSITIVE -> MlLabelType.FALSE_POSITIVE;
+            case SENSOR_FAULT -> MlLabelType.SENSOR_FAULT;
+            case UNRESOLVED_ANOMALY -> MlLabelType.UNRESOLVED_ANOMALY;
+            case UNKNOWN -> MlLabelType.UNKNOWN;
         };
     }
 

@@ -1,6 +1,9 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
+import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
+import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -19,11 +22,11 @@ public final class VclSourceNormalization {
         Map<String, Object> metrics = new LinkedHashMap<>();
         for (var entry : input.entrySet())
             metrics.put(entry.getKey().trim(), normalizeValue(entry.getValue()));
-        if (mapping != null && mapping.containsKey("telemetryPolicy")) {
+        if (mapping != null && mapping.containsKey(TelemetryFieldPolicy.CONFIGURATION_KEY)) {
             try {
                 var policy = MAPPER.convertValue(
-                    mapping.get("telemetryPolicy"),
-                    com.voltcanary.common.events.telemetry.TelemetryFieldPolicy.class
+                    mapping.get(TelemetryFieldPolicy.CONFIGURATION_KEY),
+                    TelemetryFieldPolicy.class
                 );
                 var conversions = reviewedMappings(mapping.get("reviewedBooleanMappings"), policy);
                 metrics = new LinkedHashMap<>(
@@ -45,13 +48,13 @@ public final class VclSourceNormalization {
 
     private static Map<String, VclBooleanTokens> reviewedMappings(
         Object value,
-        com.voltcanary.common.events.telemetry.TelemetryFieldPolicy policy
+        TelemetryFieldPolicy policy
     ) {
         if (value == null) return Map.of();
         var json = MAPPER.valueToTree(value);
-        if (!json.isObject() || json.size() > 32) throw new IllegalArgumentException(
-            "Invalid reviewed mapping configuration"
-        );
+        if (
+            !json.isObject() || json.size() > TelemetryFieldConstraints.MAX_FIELDS
+        ) throw new IllegalArgumentException("Invalid reviewed mapping configuration");
         var result = new LinkedHashMap<String, VclBooleanTokens>();
         json.fields().forEachRemaining(entry -> {
             if (
@@ -61,7 +64,7 @@ public final class VclSourceNormalization {
                     .noneMatch(
                         field ->
                             field.store() &&
-                            "boolean".equals(field.type()) &&
+                            field.type() == TelemetryFieldType.BOOLEAN &&
                             field.key().equals(entry.getKey())
                     )
             ) throw new IllegalArgumentException("Invalid reviewed mapping field");

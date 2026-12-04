@@ -1,3 +1,5 @@
+import { PredictionMode } from "../../../analytics/mlSettingsApi";
+import { MlSettingsSource } from "../../../analytics/mlSettingsApi";
 import { useTranslation } from "react-i18next";
 import { FormEvent } from "react";
 import { PredictionResponse } from "../../../analytics/analyticsApi";
@@ -6,9 +8,9 @@ import { Device } from "../../../devices/devicesApi";
 import { loadDeviceOptions } from "../../../devices/fleetEntityOptions";
 import { EntitySelector } from "../../../components/EntitySelector";
 import { useActionConfirmation } from "../../../components/useActionConfirmation";
-
 import { deviceLabel } from "../model/mlConsolePresentation";
 import { MlStatus } from "./MlPredictionStatus";
+
 export function SettingsTab(props: {
   busy: boolean;
   clearOverride: () => Promise<void>;
@@ -83,7 +85,8 @@ export function SettingsTab(props: {
               checked={props.values.mlEnabled}
               onChange={(e) => {
                 props.setValue("mlEnabled", e.target.checked);
-                if (!e.target.checked) props.setValue("predictionMode", "RULE_BASED_ONLY");
+                if (!e.target.checked)
+                  props.setValue("predictionMode", PredictionMode.RULE_BASED_ONLY);
               }}
               type="checkbox"
             />{" "}
@@ -154,7 +157,7 @@ export function SettingsTab(props: {
             <button className="primary-button" disabled={props.busy || !scopeReady}>
               {t("features.saveSettings")}
             </button>
-            {props.deviceMode && props.effective?.source === "DEVICE_OVERRIDE" && (
+            {props.deviceMode && props.effective?.source === MlSettingsSource.DEVICE_OVERRIDE && (
               <button
                 className="ghost-button"
                 disabled={props.busy || !scopeReady}

@@ -3,6 +3,8 @@ package com.voltcanary.device.configurable.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclExpressionOperation;
+import com.voltcanary.vcl.VclScalarMethod;
 import com.voltcanary.vcl.VclType;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,52 +25,54 @@ final class NativeQuerySql {
     }
 
     String predicate(JsonNode expression) {
-        String op = expression.path("op").asText();
-        if (op.equals("CONST")) {
+        VclExpressionOperation op = VclExpressionOperation.fromWire(
+            expression.path("op").textValue()
+        );
+        if (op == VclExpressionOperation.CONST) {
             var literal = expression.path("literal");
-            if (literal.path("type").asText().equals("BOOLEAN")) return literal
-                .path("value")
-                .asBoolean()
+            var literalKind = VclType.Kind.valueOf(literal.path("type").textValue());
+            if (literalKind == VclType.Kind.BOOLEAN) return literal.path("value").asBoolean()
                 ? "TRUE"
                 : "FALSE";
-            if (literal.path("type").asText().equals("NULL")) return "NULL";
+            if (literalKind == VclType.Kind.NULL) return "NULL";
             throw unsupported();
         }
-        if (op.equals("FIELD")) {
+        if (op == VclExpressionOperation.FIELD) {
             UUID field = UUID.fromString(expression.path("fieldId").asText());
             if (dataset.schema().type(field).kind() != VclType.Kind.BOOLEAN) throw unsupported();
             return field(field);
         }
-        String method = expression.path("method").asText();
+        VclScalarMethod method = VclScalarMethod.parse(expression.path("method"), "");
         var args = expression.path("args");
         return switch (method) {
-            case "and", "or" -> "(" +
+            case AND, OR -> "(" +
                 predicate(args.get(0)) +
-                (method.equals("and") ? " AND " : " OR ") +
+                (method == VclScalarMethod.AND ? " AND " : " OR ") +
                 predicate(args.get(1)) +
                 ")";
-            case "not" -> "(NOT " + predicate(args.get(0)) + ")";
-            case "is_known" -> {
+            case NOT -> "(NOT " + predicate(args.get(0)) + ")";
+            case IS_KNOWN -> {
                 if (
-                    !List.of("CONST", "FIELD").contains(args.get(0).path("op").asText())
+                    VclExpressionOperation.fromWire(args.get(0).path("op").textValue()) ==
+                    VclExpressionOperation.CALL
                 ) throw unsupported();
                 yield "TRUE"; // Only known native values/null, never an unevaluated call that could fail.
             }
-            case "is_null" -> "(" + value(args.get(0)) + " IS NULL)";
-            case "eq", "ne", "lt", "le", "gt", "ge" -> {
+            case IS_NULL -> "(" + value(args.get(0)) + " IS NULL)";
+            case EQ, NE, LT, LE, GT, GE -> {
                 if (
-                    !method.equals("eq") &&
-                    !method.equals("ne") &&
+                    method != VclScalarMethod.EQ &&
+                    method != VclScalarMethod.NE &&
                     (equalityOnly(args.get(0)) || equalityOnly(args.get(1)))
                 ) {
                     throw unsupported();
                 }
                 String sql = switch (method) {
-                    case "eq" -> "=";
-                    case "ne" -> "<>";
-                    case "lt" -> "<";
-                    case "le" -> "<=";
-                    case "gt" -> ">";
+                    case EQ -> "=";
+                    case NE -> "<>";
+                    case LT -> "<";
+                    case LE -> "<=";
+                    case GT -> ">";
                     default -> ">=";
                 };
                 yield "(" + value(args.get(0)) + sql + value(args.get(1)) + ")";
@@ -78,20 +82,20 @@ final class NativeQuerySql {
     }
 
     private String value(JsonNode expression) {
-        if (expression.path("op").asText().equals("FIELD")) return field(
+        if (VclExpressionOperation.FIELD.matches(expression.path("op"))) return field(
             UUID.fromString(expression.path("fieldId").asText())
         );
-        if (!expression.path("op").asText().equals("CONST")) throw unsupported();
+        if (!VclExpressionOperation.CONST.matches(expression.path("op"))) throw unsupported();
         var literal = expression.path("literal");
-        String kind = literal.path("type").asText();
-        if (kind.equals("NULL")) return "NULL";
+        VclType.Kind kind = VclType.Kind.valueOf(literal.path("type").textValue());
+        if (kind == VclType.Kind.NULL) return "NULL";
         Object value = switch (kind) {
-            case "BOOLEAN" -> literal.path("value").booleanValue();
-            case "INT64", "DURATION" -> Long.parseLong(literal.path("value").asText());
-            case "DECIMAL" -> new java.math.BigDecimal(literal.path("value").asText());
-            case "DATE" -> java.time.LocalDate.parse(literal.path("value").asText());
-            case "INSTANT" -> java.time.OffsetDateTime.parse(literal.path("value").asText());
-            case "TEXT", "ENUM" -> {
+            case BOOLEAN -> literal.path("value").booleanValue();
+            case INT64, DURATION -> Long.parseLong(literal.path("value").asText());
+            case DECIMAL -> new java.math.BigDecimal(literal.path("value").asText());
+            case DATE -> java.time.LocalDate.parse(literal.path("value").asText());
+            case INSTANT -> java.time.OffsetDateTime.parse(literal.path("value").asText());
+            case TEXT, ENUM -> {
                 String text = literal.path("value").asText();
                 if (text.indexOf(0) >= 0) throw new VclException("NATIVE_TEXT_UNSUPPORTED", "");
                 yield text;
@@ -113,7 +117,7 @@ final class NativeQuerySql {
     }
 
     private boolean equalityOnly(JsonNode operand) {
-        if (operand.path("op").asText().equals("FIELD")) {
+        if (VclExpressionOperation.FIELD.matches(operand.path("op"))) {
             UUID id = UUID.fromString(operand.path("fieldId").asText());
             return (
                 id.equals(dataset.recordIdFieldId()) ||
@@ -122,7 +126,9 @@ final class NativeQuerySql {
                 )
             );
         }
-        return List.of("TEXT", "ENUM", "REF").contains(operand.at("/literal/type").asText());
+        return List.of(VclType.Kind.TEXT, VclType.Kind.ENUM, VclType.Kind.REF).contains(
+            VclType.Kind.valueOf(operand.at("/literal/type").textValue())
+        );
     }
 
     private static VclException unsupported() {

@@ -9,7 +9,11 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCaptureCoverageReason;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclJournalCoverage;
+import com.voltcanary.vcl.VclJournalState;
+import com.voltcanary.vcl.VclJournalTimeProvenance;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationProfile;
 import com.voltcanary.vcl.VclObservationReadiness;
@@ -17,6 +21,8 @@ import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
 import com.voltcanary.vcl.VclSourceCoverage;
+import com.voltcanary.vcl.VclSourceCoverageStatus;
+import com.voltcanary.vcl.VclSourceEventTimeBasis;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -94,7 +100,15 @@ class WorkerSourceCaptureSnapshotsTest {
         when(
             reads.coverage(account, epoch, binding, 1, proof, original.capture().pin())
         ).thenReturn(
-            new VclSourceCoverage(proof, null, schema, "UNKNOWN", "PROOF_UNAVAILABLE", null, null)
+            new VclSourceCoverage(
+                proof,
+                null,
+                schema,
+                VclSourceCoverageStatus.UNKNOWN,
+                VclCaptureCoverageReason.PROOF_UNAVAILABLE,
+                null,
+                null
+            )
         );
         var retained = new WorkerSourceCaptureSnapshots(reads).capture(
             account,
@@ -105,7 +119,7 @@ class WorkerSourceCaptureSnapshotsTest {
         );
         retained.readPage("0", 8);
         assertEquals(
-            "UNKNOWN",
+            VclSourceCoverageStatus.UNKNOWN,
             retained
                 .coverage(
                     proof,
@@ -137,19 +151,27 @@ class WorkerSourceCaptureSnapshotsTest {
             position,
             from,
             boundary,
-            VclSourceCoverage.SOURCE_EVENT_TIME,
+            VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1,
             java.util.List.of()
         );
         when(reads.capture(account, epoch, binding, 1)).thenReturn(original);
         when(
             reads.coverage(account, epoch, binding, 1, proof, original.capture().pin())
         ).thenReturn(
-            new VclSourceCoverage(proof, generation, schema, "COVERED", null, "5", unqualified),
             new VclSourceCoverage(
                 proof,
                 generation,
                 schema,
-                "COVERED",
+                VclSourceCoverageStatus.COVERED,
+                null,
+                "5",
+                unqualified
+            ),
+            new VclSourceCoverage(
+                proof,
+                generation,
+                schema,
+                VclSourceCoverageStatus.COVERED,
                 null,
                 "5",
                 qualified,
@@ -218,7 +240,7 @@ class WorkerSourceCaptureSnapshotsTest {
         var capture = new VclObservationReadiness(
             pin,
             VclObservationProfile.VERSION,
-            "READY",
+            VclJournalState.READY,
             generation,
             "0",
             "5",
@@ -226,9 +248,9 @@ class WorkerSourceCaptureSnapshotsTest {
             true,
             false,
             false,
-            "UNKNOWN",
-            "UNKNOWN",
-            "UNQUALIFIED",
+            VclJournalCoverage.UNKNOWN,
+            VclJournalCoverage.UNKNOWN,
+            VclJournalTimeProvenance.UNQUALIFIED,
             null
         );
         return new VclSourceCaptureDescription(source, capture);

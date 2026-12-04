@@ -63,13 +63,13 @@ public final class NativeMappingSkill {
             )
         );
         var manifest = new AssistantProtocol.Manifest(
-            "assistant-v2",
+            AssistantProtocol.VERSION,
             "skill.manifest",
             "native-source-mapping",
             "1",
             INTENT,
             "Prepare a reviewed Boolean mapping for an explicitly selected VCL source binding.",
-            List.of("assistant-v2"),
+            List.of(AssistantProtocol.VERSION),
             INTENT + ":input:1",
             INTENT + ":output:1",
             COMMAND,

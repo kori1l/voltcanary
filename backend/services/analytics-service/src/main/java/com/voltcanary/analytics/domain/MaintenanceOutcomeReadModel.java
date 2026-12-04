@@ -1,7 +1,12 @@
 package com.voltcanary.analytics.domain;
 
+import com.voltcanary.common.events.device.MaintenanceOutcomeSeverity;
+import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
+import com.voltcanary.common.events.device.MaintenanceOutcomeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -38,7 +43,8 @@ public class MaintenanceOutcomeReadModel {
     private Instant resolvedAt;
 
     @Column(name = "outcome_type", nullable = false)
-    private String outcomeType;
+    @Enumerated(EnumType.STRING)
+    private MaintenanceOutcomeType outcomeType;
 
     @Column(name = "failure_mode")
     private String failureMode;
@@ -47,13 +53,15 @@ public class MaintenanceOutcomeReadModel {
     private String component;
 
     @Column(name = "severity")
-    private String severity;
+    @Enumerated(EnumType.STRING)
+    private MaintenanceOutcomeSeverity severity;
 
     @Column(name = "downtime_minutes")
     private Integer downtimeMinutes;
 
     @Column(name = "source", nullable = false)
-    private String source;
+    @Enumerated(EnumType.STRING)
+    private MaintenanceOutcomeSource source;
 
     @Column(name = "confidence", nullable = false)
     private double confidence;

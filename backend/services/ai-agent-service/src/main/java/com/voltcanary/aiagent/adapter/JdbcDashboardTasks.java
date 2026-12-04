@@ -23,6 +23,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Repository
 public class JdbcDashboardTasks implements DashboardTasks {
 
+    private static final int MATCHED_TASK_COUNT = 1;
+    private static final long CLEANUP_DELAY_MILLIS = 60_000L;
+    private static final String CLEANUP_DELAY =
+        "${app.ai.tasks.cleanup-delay:" + CLEANUP_DELAY_MILLIS + "}";
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final Duration retention;
@@ -37,8 +42,8 @@ public class JdbcDashboardTasks implements DashboardTasks {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.retention =
-            properties.getRetention().compareTo(Duration.ofDays(30)) < 0
-                ? Duration.ofDays(30)
+            properties.getRetention().compareTo(AiTaskProperties.MIN_RETENTION) < 0
+                ? AiTaskProperties.MIN_RETENTION
                 : properties.getRetention();
         this.transactions = new TransactionTemplate(transactionManager);
     }
@@ -149,11 +154,14 @@ public class JdbcDashboardTasks implements DashboardTasks {
                 state.accountId(),
                 state.revision()
             );
-            if (changed != 1) throw error(HttpStatus.CONFLICT, "Dashboard task revision changed");
+            if (changed != MATCHED_TASK_COUNT) throw error(
+                HttpStatus.CONFLICT,
+                "Dashboard task revision changed"
+            );
             jdbc.update(
                 """
                 insert into ai_dashboard_turns(turn_id,request_id,user_id,account_id,branch_id,payload_hash,
-                revision,status,review_id,turn_json,lease_until) values(?,?,?,?,?,?,?,'PENDING',null,?,?)
+                revision,status,review_id,turn_json,lease_until) values(?,?,?,?,?,?,?,?,null,?,?)
                 """,
                 turn.turnId(),
                 turn.requestId(),
@@ -162,6 +170,7 @@ public class JdbcDashboardTasks implements DashboardTasks {
                 turn.branchId(),
                 turn.payloadHash(),
                 accepted.revision(),
+                DashboardTurn.Status.PENDING.name(),
                 json(turn),
                 time(turn.leaseUntil())
             );
@@ -187,7 +196,10 @@ public class JdbcDashboardTasks implements DashboardTasks {
             state.revision(),
             state.activeTurnId()
         );
-        if (changed != 1) throw error(HttpStatus.CONFLICT, "Dashboard turn is no longer active");
+        if (changed != MATCHED_TASK_COUNT) throw error(
+            HttpStatus.CONFLICT,
+            "Dashboard turn is no longer active"
+        );
     }
 
     @Override
@@ -206,24 +218,26 @@ public class JdbcDashboardTasks implements DashboardTasks {
             state.revision(),
             turn.turnId()
         );
-        if (changed != 1) throw error(HttpStatus.CONFLICT, "Dashboard turn is no longer active");
+        if (changed != MATCHED_TASK_COUNT) throw error(
+            HttpStatus.CONFLICT,
+            "Dashboard turn is no longer active"
+        );
         jdbc.update(
-            "update ai_dashboard_turns set status=?,review_id=?,turn_json=? where turn_id=? and status='PENDING'",
-            turn.status(),
+            "update ai_dashboard_turns set status=?,review_id=?,turn_json=? where turn_id=? and status=?",
+            turn.status().name(),
             turn.reviewId(),
             json(turn),
-            turn.turnId()
+            turn.turnId(),
+            DashboardTurn.Status.PENDING.name()
         );
     }
 
-    @Scheduled(
-        fixedDelayString = "${app.ai.tasks.cleanup-delay:60000}",
-        initialDelayString = "${app.ai.tasks.cleanup-delay:60000}"
-    )
+    @Scheduled(fixedDelayString = CLEANUP_DELAY, initialDelayString = CLEANUP_DELAY)
     public void recoverInterrupted() {
         var turns = jdbc.query(
-            "select turn_json from ai_dashboard_turns where status='PENDING' and lease_until<?",
+            "select turn_json from ai_dashboard_turns where status=? and lease_until<?",
             (row, index) -> read(row.getString(1), DashboardTurn.class),
+            DashboardTurn.Status.PENDING.name(),
             time(Instant.now())
         );
         for (var turn : turns) {
@@ -249,7 +263,7 @@ public class JdbcDashboardTasks implements DashboardTasks {
                         turn.baseReviewId(),
                         turn.revision(),
                         turn.message(),
-                        "FAILED",
+                        DashboardTurn.Status.FAILED,
                         "INTERRUPTED",
                         null,
                         turn.leaseUntil(),

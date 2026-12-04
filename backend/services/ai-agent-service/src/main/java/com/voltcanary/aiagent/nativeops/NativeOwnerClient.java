@@ -2,6 +2,9 @@ package com.voltcanary.aiagent.nativeops;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.common.business.nativeops.NativeFieldReservationLimits;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import java.io.IOException;
@@ -20,6 +23,17 @@ import org.springframework.web.client.RestClient;
 /** Bounded signed ordinary owner calls. No service identity fallback, secret persistence or implicit retry. */
 @Component
 public class NativeOwnerClient {
+
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration RESPONSE_DEADLINE = Duration.ofSeconds(10);
+    private static final int RESPONSE_BUFFER_BYTES = 8192;
+    private static final int RESPONSE_OVERFLOW_PROBE_BYTES = 1;
+    private static final int LANGUAGE_CAPABILITY_FIELD_COUNT = 3;
+    private static final int SOURCE_MATERIALIZATION_FIELD_COUNT = 5;
+    private static final int MUTATION_RECEIPT_FIELD_COUNT = 7;
+    private static final long MIN_REVIEW_REVISION = 0L;
+    private static final String BEARER_PREFIX = "Bearer ";
 
     private static final Set<String> VIEW_FIELDS = Set.of(
         "reviewId",
@@ -41,7 +55,7 @@ public class NativeOwnerClient {
     public record Review(
         UUID id,
         long revision,
-        String status,
+        NativeReviewStatus status,
         Instant expiresAt,
         UUID datasetId,
         Map<String, UUID> fieldIds,
@@ -68,8 +82,8 @@ public class NativeOwnerClient {
 
     public NativeOwnerClient(RestClient.Builder builder, AiAgentProperties properties) {
         var transport = new Transport();
-        transport.setConnectTimeout(Duration.ofSeconds(5));
-        transport.setReadTimeout(Duration.ofSeconds(5));
+        transport.setConnectTimeout(CONNECT_TIMEOUT);
+        transport.setReadTimeout(READ_TIMEOUT);
         client = builder
             .clone()
             .baseUrl(properties.getServices().getDeviceBaseUrl())
@@ -81,7 +95,7 @@ public class NativeOwnerClient {
         var language = get("/data/language", authorization);
         require(
             language.isObject() &&
-                language.size() == 3 &&
+                language.size() == LANGUAGE_CAPABILITY_FIELD_COUNT &&
                 language.has("registry") &&
                 language.has("nativeQuery") &&
                 language.has("ruleExecutionReady"),
@@ -198,7 +212,7 @@ public class NativeOwnerClient {
         );
         require(
             result.isObject() &&
-                result.size() == 5 &&
+                result.size() == SOURCE_MATERIALIZATION_FIELD_COUNT &&
                 bindingId.equals(uuid(result.path("bindingId"))) &&
                 result.path("schemaRevision").isIntegralNumber() &&
                 result.path("schemaRevision").canConvertToLong() &&
@@ -218,7 +232,7 @@ public class NativeOwnerClient {
         long revision
     ) {
         require(
-            revision >= 1 && revision <= 9_007_199_254_740_991L,
+            revision >= 1 && revision <= JsonIntegerRange.MAX_SAFE_INTEGER,
             "NATIVE_SOURCE_REVISION_INVALID"
         );
         var response = get(
@@ -335,7 +349,7 @@ public class NativeOwnerClient {
         var appliedRevision = receipt.path("schemaRevision");
         require(
             receipt.isObject() &&
-                receipt.size() == 7 &&
+                receipt.size() == MUTATION_RECEIPT_FIELD_COUNT &&
                 base.id().equals(uuid(receipt.path("bindingId"))) &&
                 base.deviceId().equals(uuid(receipt.path("deviceId"))) &&
                 fieldId.equals(uuid(receipt.path("fieldId"))) &&
@@ -370,7 +384,7 @@ public class NativeOwnerClient {
         long revision
     ) {
         require(
-            revision >= 1 && revision <= 9_007_199_254_740_991L,
+            revision >= 1 && revision <= JsonIntegerRange.MAX_SAFE_INTEGER,
             "NATIVE_SOURCE_REVISION_INVALID"
         );
         var response = get(
@@ -392,21 +406,21 @@ public class NativeOwnerClient {
 
     private JsonNode get(String path, String authorization) {
         auth(authorization);
-        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        long deadline = System.nanoTime() + RESPONSE_DEADLINE.toNanos();
         return client
             .get()
             .uri(path)
-            .header("Authorization", authorization)
+            .header(org.springframework.http.HttpHeaders.AUTHORIZATION, authorization)
             .exchange((request, response) -> body(response, deadline));
     }
 
     private JsonNode post(String path, String authorization, Object body) {
         auth(authorization);
-        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        long deadline = System.nanoTime() + RESPONSE_DEADLINE.toNanos();
         return client
             .post()
             .uri(path)
-            .header("Authorization", authorization)
+            .header(org.springframework.http.HttpHeaders.AUTHORIZATION, authorization)
             .body(body)
             .exchange((request, response) -> body(response, deadline));
     }
@@ -416,24 +430,37 @@ public class NativeOwnerClient {
         long deadline
     ) throws IOException {
         int status = response.getStatusCode().value();
-        if (status == 401 || status == 403 || status == 404) throw new IllegalArgumentException(
-            "NATIVE_OWNER_ACCESS_UNAVAILABLE"
-        );
-        if (status != 200 && status != 201 && status != 202) {
-            if (status >= 400 && status < 500) throw new IllegalArgumentException(
+        if (
+            status == org.springframework.http.HttpStatus.UNAUTHORIZED.value() ||
+            status == org.springframework.http.HttpStatus.FORBIDDEN.value() ||
+            status == org.springframework.http.HttpStatus.NOT_FOUND.value()
+        ) throw new IllegalArgumentException("NATIVE_OWNER_ACCESS_UNAVAILABLE");
+        if (
+            status != org.springframework.http.HttpStatus.OK.value() &&
+            status != org.springframework.http.HttpStatus.CREATED.value() &&
+            status != org.springframework.http.HttpStatus.ACCEPTED.value()
+        ) {
+            if (response.getStatusCode().is4xxClientError()) throw new IllegalArgumentException(
                 "NATIVE_OWNER_REJECTED"
             );
             throw new Uncertain("NATIVE_OWNER_UNAVAILABLE");
         }
         var output = new java.io.ByteArrayOutputStream();
-        byte[] buffer = new byte[8192];
+        byte[] buffer = new byte[RESPONSE_BUFFER_BYTES];
         while (output.size() <= VclParser.MAX_BYTES) {
             if (System.nanoTime() - deadline >= 0) throw new Uncertain(
                 "NATIVE_OWNER_RESPONSE_TIMEOUT"
             );
             int count = response
                 .getBody()
-                .read(buffer, 0, Math.min(buffer.length, VclParser.MAX_BYTES + 1 - output.size()));
+                .read(
+                    buffer,
+                    0,
+                    Math.min(
+                        buffer.length,
+                        VclParser.MAX_BYTES + RESPONSE_OVERFLOW_PROBE_BYTES - output.size()
+                    )
+                );
             if (count < 0) break;
             output.write(buffer, 0, count);
         }
@@ -464,22 +491,10 @@ public class NativeOwnerClient {
         require(
             value.path("revision").isIntegralNumber() &&
                 value.path("revision").canConvertToLong() &&
-                value.path("revision").longValue() >= 0,
+                value.path("revision").longValue() >= MIN_REVIEW_REVISION,
             "NATIVE_REVIEW_INVALID"
         );
-        require(
-            Set.of(
-                "RESERVED",
-                "PREPARED",
-                "APPLYING",
-                "UNKNOWN",
-                "SUCCEEDED",
-                "EXPIRED",
-                "CANCELLED",
-                "FAILED"
-            ).contains(value.path("status").asText()),
-            "NATIVE_REVIEW_INVALID"
-        );
+        NativeReviewStatus status = reviewStatus(value.path("status"));
         var outcome = value.path("outcomeCode");
         require(
             outcome.isMissingNode() ||
@@ -488,14 +503,14 @@ public class NativeOwnerClient {
             "NATIVE_REVIEW_INVALID"
         );
         require(
-            !"SUCCEEDED".equals(value.path("status").asText()) || !value.hasNonNull("outcomeCode"),
+            status != NativeReviewStatus.SUCCEEDED || !value.hasNonNull("outcomeCode"),
             "NATIVE_REVIEW_INVALID"
         );
         var fields = new LinkedHashMap<String, UUID>();
         require(
             value.path("fieldIdsByKey").isObject() &&
-                value.path("fieldIdsByKey").size() >= 1 &&
-                value.path("fieldIdsByKey").size() <= 64,
+                value.path("fieldIdsByKey").size() >= NativeFieldReservationLimits.MIN_FIELDS &&
+                value.path("fieldIdsByKey").size() <= NativeFieldReservationLimits.MAX_FIELDS,
             "NATIVE_REVIEW_INVALID"
         );
         value
@@ -516,7 +531,7 @@ public class NativeOwnerClient {
             return new Review(
                 uuid(value.path("reviewId")),
                 value.path("revision").longValue(),
-                value.path("status").asText(),
+                status,
                 Instant.parse(value.path("expiresAt").asText()),
                 uuid(value.path("resourceId")),
                 fields,
@@ -527,6 +542,15 @@ public class NativeOwnerClient {
             );
         } catch (IllegalArgumentException invalid) {
             throw new Uncertain("NATIVE_REVIEW_INVALID");
+        }
+    }
+
+    private static NativeReviewStatus reviewStatus(JsonNode value) {
+        require(value.isTextual(), "NATIVE_REVIEW_INVALID");
+        try {
+            return NativeReviewStatus.valueOf(value.textValue());
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalArgumentException("NATIVE_REVIEW_INVALID");
         }
     }
 
@@ -554,7 +578,9 @@ public class NativeOwnerClient {
 
     private static void auth(String value) {
         require(
-            value != null && value.startsWith("Bearer ") && !value.substring(7).isBlank(),
+            value != null &&
+                value.startsWith(BEARER_PREFIX) &&
+                !value.substring(BEARER_PREFIX.length()).isBlank(),
             "NATIVE_AUTHORIZATION_REQUIRED"
         );
     }

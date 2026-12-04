@@ -3,6 +3,7 @@ package com.voltcanary.telemetry.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.ConfiguredFields;
+import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import com.voltcanary.telemetry.repository.TelemetryReadingRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -19,13 +20,17 @@ public class TelemetryFieldReads {
     public record Field(
         String key,
         String label,
-        String type,
+        TelemetryFieldType type,
         String unit,
         Object value,
         boolean display,
         String sourceId,
         Instant recordedAt
-    ) {}
+    ) {
+        public Field {
+            java.util.Objects.requireNonNull(type, "Telemetry field type is required");
+        }
+    }
 
     private final TelemetryReadingRepository readings;
     private final ObjectMapper mapper;
@@ -53,11 +58,11 @@ public class TelemetryFieldReads {
                     result.add(
                         new Field(
                             key,
-                            (String) field.get("label"),
-                            (String) field.get("type"),
-                            (String) field.get("unit"),
-                            field.get("value"),
-                            Boolean.TRUE.equals(field.get("display")),
+                            (String) field.get(ConfiguredFields.LABEL),
+                            TelemetryFieldType.fromWire((String) field.get(ConfiguredFields.TYPE)),
+                            (String) field.get(ConfiguredFields.UNIT),
+                            field.get(ConfiguredFields.VALUE),
+                            Boolean.TRUE.equals(field.get(ConfiguredFields.DISPLAY)),
                             reading.getSourceId(),
                             reading.getRecordedAt()
                         )
@@ -104,10 +109,10 @@ public class TelemetryFieldReads {
                 key,
                 key,
                 value instanceof Number
-                    ? "number"
+                    ? TelemetryFieldType.NUMBER
                     : value instanceof Boolean
-                      ? "boolean"
-                      : "string",
+                      ? TelemetryFieldType.BOOLEAN
+                      : TelemetryFieldType.STRING,
                 "",
                 value,
                 true,

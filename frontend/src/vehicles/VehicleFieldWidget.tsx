@@ -1,3 +1,4 @@
+import { PositionFreshness } from "./positionFreshnessContract";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { VehicleFieldChart } from "./VehicleFieldChart";
@@ -8,7 +9,12 @@ import "./vehicle.css";
 type Observed = { value: string | number | boolean; unit: string; label: string };
 export function observedVehicleField(point: PositionPoint, key: string): Observed | null {
   const field = point.fields?.[key];
-  if (field && (typeof field.value !== "number" || Number.isFinite(field.value))) return field;
+  if (
+    field &&
+    typeof field.value !== "object" &&
+    (typeof field.value !== "number" || Number.isFinite(field.value))
+  )
+    return { value: field.value, label: field.label, unit: field.unit };
   const value = key.startsWith("transport.")
     ? point.transport?.[key.slice(10) as keyof NonNullable<PositionPoint["transport"]>]
     : point[key as keyof PositionPoint];
@@ -106,7 +112,7 @@ export function VehicleFieldWidget({
   }
   const position = latest?.position,
     field = position ? observedVehicleField(position, key) : null;
-  const stale = latest?.freshness !== "FRESH";
+  const stale = latest?.freshness !== PositionFreshness.FRESH;
   if (widget.presentation.compact === true)
     return (
       <div className="vehicle-field-compact">

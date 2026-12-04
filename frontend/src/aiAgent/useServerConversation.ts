@@ -1,3 +1,10 @@
+import {
+  ConversationRequestStatus,
+  CONVERSATION_MESSAGE_MAX_CHARACTERS,
+} from "./conversationProtocol";
+import { ReviewedPlanStatus, ConversationResourceStatus } from "./aiAgentApi";
+import { HttpStatus } from "../api/httpStatus";
+import { isOneOf } from "../shared/valueMembership";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -33,8 +40,6 @@ import { saveConversationDraft } from "./conversationDrafts";
 import { answerRequirement, getRequirements, type RequirementSnapshot } from "./conversationApi";
 import { planMutates } from "./planPolicy";
 import type { AssistantPhase } from "./AssistantProgress";
-
-export type { ConversationTurn } from "./conversationState";
 import {
   fresh,
   hydrate,
@@ -42,6 +47,16 @@ import {
   dashboardReview,
   type Conversation,
 } from "./conversationState";
+
+export type { ConversationTurn } from "./conversationState";
+
+const INITIAL_ASYNC_GENERATION = 0;
+const INITIAL_TASK_REVISION = 0;
+const SINGLE_ANSWER_SLOT = 1;
+const PENDING_REQUEST_POLL_INTERVAL_MS = 3000;
+const REVIEW_INDEX_STEP = 1;
+const NO_REVIEW_INDEX = -1;
+const NETWORK_FAILURE_STATUS = 0;
 
 export function useServerConversation() {
   const { t } = useTranslation();
@@ -60,7 +75,7 @@ export function useServerConversation() {
   const [activeTurnId, setActiveTurnId] = useState<string | null>(null);
   const current = useRef(conversation);
   current.current = conversation;
-  const generation = useRef(0),
+  const generation = useRef(INITIAL_ASYNC_GENERATION),
     pending = useRef(false),
     mounted = useRef(true);
   const retry = useRef<{ fingerprint: string; body: SubmittedMessage } | null>(null);
@@ -234,8 +249,8 @@ export function useServerConversation() {
     }
   }
   useEffect(() => {
-    if (conversation.pendingStatus !== "PENDING") return;
-    const timer = window.setInterval(() => void reload(), 3000);
+    if (conversation.pendingStatus !== ConversationRequestStatus.PENDING) return;
+    const timer = window.setInterval(() => void reload(), PENDING_REQUEST_POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [conversation.id, conversation.pendingStatus]);
   async function answerTypedName(
@@ -261,7 +276,7 @@ export function useServerConversation() {
         throw new Error(t("aiAgent.clarificationChangedRefreshTheConversation"));
       const [slot] = snapshot.question.slots;
       if (
-        snapshot.question.slots.length !== 1 ||
+        snapshot.question.slots.length !== SINGLE_ANSWER_SLOT ||
         snapshot.question.choices.length ||
         snapshot.slots[slot]?.schemaId !== "text-v1"
       )
@@ -294,7 +309,12 @@ export function useServerConversation() {
   ) {
     let previous = current.current;
     const text = (override ?? previous.draft).trim();
-    if (!text || text.length > 2000 || pending.current || previous.pendingStatus === "PENDING")
+    if (
+      !text ||
+      text.length > CONVERSATION_MESSAGE_MAX_CHARACTERS ||
+      pending.current ||
+      previous.pendingStatus === ConversationRequestStatus.PENDING
+    )
       return;
     const version = ++generation.current,
       actor = sessionIdentityRevision();
@@ -316,10 +336,15 @@ export function useServerConversation() {
       // A failed preparation still owns the user's pending intent; a short reply must keep that task.
       const continuation =
         previous.plan &&
-        previous.resourceStatus !== "UNAVAILABLE" &&
-        !["SUCCESS", "FAILED", "PARTIAL_SUCCESS", "RUNNING", "UNKNOWN", "EXPIRED"].includes(
-          status ?? "",
-        );
+        previous.resourceStatus !== ConversationResourceStatus.UNAVAILABLE &&
+        !isOneOf(status, [
+          ReviewedPlanStatus.SUCCESS,
+          ReviewedPlanStatus.FAILED,
+          ReviewedPlanStatus.PARTIAL_SUCCESS,
+          ReviewedPlanStatus.RUNNING,
+          ReviewedPlanStatus.UNKNOWN,
+          ReviewedPlanStatus.EXPIRED,
+        ]);
       const fingerprint = JSON.stringify([
         previous.id,
         previous.plan?.planId,
@@ -348,7 +373,7 @@ export function useServerConversation() {
               requestId,
               taskId,
               branchId: task?.branchId ?? taskId,
-              expectedTaskRevision: task?.revision ?? 0,
+              expectedTaskRevision: task?.revision ?? INITIAL_TASK_REVISION,
               acceptedSuggestion: automatic,
             },
           },
@@ -357,14 +382,14 @@ export function useServerConversation() {
       setActiveTurnId(retry.current.body.requestId);
       const response = await submitConversationMessage(previous.id, retry.current.body);
       if (!active(version, actor)) return;
-      if (response.pendingStatus !== "PENDING") retry.current = null;
-      if (response.pendingStatus === "COMPLETED") {
+      if (response.pendingStatus !== ConversationRequestStatus.PENDING) retry.current = null;
+      if (response.pendingStatus === ConversationRequestStatus.COMPLETED) {
         saveConversationDraft(previous.id, "");
         saveConversationDraft("new", "");
       }
       const restored = await hydrate(response, previous);
       if (!active(version, actor)) return;
-      restored.allowAutoReply = response.pendingStatus === "COMPLETED";
+      restored.allowAutoReply = response.pendingStatus === ConversationRequestStatus.COMPLETED;
       restored.autoAnsweredFields = automatic
         ? [
             ...new Set([
@@ -374,7 +399,10 @@ export function useServerConversation() {
           ]
         : previous.autoAnsweredFields;
       setConversation(restored);
-      if (response.pendingStatus === "FAILED" || response.pendingStatus === "UNKNOWN")
+      if (
+        response.pendingStatus === ConversationRequestStatus.FAILED ||
+        response.pendingStatus === ConversationRequestStatus.UNKNOWN
+      )
         setError(t("aiAgent.messageSavedAResponseWasNotPreparedYouCanSend"));
       const plan = response.plan;
       if (plan) {
@@ -384,7 +412,7 @@ export function useServerConversation() {
       }
       if (
         plan &&
-        response.pendingStatus === "COMPLETED" &&
+        response.pendingStatus === ConversationRequestStatus.COMPLETED &&
         plan.actions.length &&
         !planMutates(plan) &&
         plan.planningStatus !== "NEEDS_INPUT" &&
@@ -403,7 +431,7 @@ export function useServerConversation() {
             ? failure.message
             : t("aiAgent.unableToReceiveAResponseRetryTheMessageWithThe"),
         );
-        if (failure instanceof ApiError && failure.status === 409) {
+        if (failure instanceof ApiError && failure.status === HttpStatus.CONFLICT) {
           retry.current = null;
           requirementRetry.current = null;
           try {
@@ -477,9 +505,11 @@ export function useServerConversation() {
       if (active(version, actor)) {
         if (
           !dashboardReview(plan) ||
-          ![undefined, "READY", ...(previous.orchestration ? ["SUPERSEDED"] : [])].includes(
-            plan.executionStatus,
-          )
+          !isOneOf(plan.executionStatus, [
+            undefined,
+            ReviewedPlanStatus.READY,
+            ...(previous.orchestration ? [ReviewedPlanStatus.SUPERSEDED] : []),
+          ])
         )
           throw new Error(t("aiAgent.thisVersionIsNoLongerAvailableForEditing"));
         rememberAssistantTask(plan.planId);
@@ -528,13 +558,16 @@ export function useServerConversation() {
       if (active(version, actor)) setConversation(restored);
     } catch (failure) {
       if (!active(version, actor)) return;
-      if (failure instanceof ApiError && [0, 409].includes(failure.status)) {
+      if (
+        failure instanceof ApiError &&
+        isOneOf(failure.status, [NETWORK_FAILURE_STATUS, HttpStatus.CONFLICT])
+      ) {
         try {
           const restored = await hydrate(await getConversation(previous.id), previous);
           if (!active(version, actor)) return;
           setConversation(restored);
           setError(
-            failure.status === 409
+            failure.status === HttpStatus.CONFLICT
               ? t("aiAgent.planStatusUpdatedCheckItBeforeTheNextAction")
               : t("aiAgent.commandResponseNotReceivedCheckTheRefreshedPlanStatus"),
           );
@@ -567,7 +600,7 @@ export function useServerConversation() {
       }
   }
   const ids = conversation.reviewIds ?? [],
-    selected = conversation.reviewIndex ?? ids.length - 1,
+    selected = conversation.reviewIndex ?? ids.length - REVIEW_INDEX_STEP,
     reviewing = ids[selected] === conversation.plan?.planId;
   return {
     conversation,
@@ -588,8 +621,11 @@ export function useServerConversation() {
     control,
     moreHistory,
     hasMoreHistory: !!historyCursor,
-    undoIndex: reviewing ? selected - 1 : selected,
-    redoIndex: reviewing && selected + 1 < ids.length ? selected + 1 : -1,
+    undoIndex: reviewing ? selected - REVIEW_INDEX_STEP : selected,
+    redoIndex:
+      reviewing && selected + REVIEW_INDEX_STEP < ids.length
+        ? selected + REVIEW_INDEX_STEP
+        : NO_REVIEW_INDEX,
     canRecover: Boolean(lastAssistantTask() || lastDashboardTask()),
   };
 }

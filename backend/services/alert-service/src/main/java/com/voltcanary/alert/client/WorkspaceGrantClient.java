@@ -1,6 +1,9 @@
 package com.voltcanary.alert.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.security.ResourceAuthorizationPolicy;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -24,7 +27,7 @@ public final class WorkspaceGrantClient {
         UUID workspace,
         UUID account,
         UUID user,
-        String action,
+        ResourceAction action,
         Set<UUID> devices
     ) {
         if (
@@ -33,7 +36,7 @@ public final class WorkspaceGrantClient {
             workspace == null ||
             account == null ||
             user == null ||
-            devices.size() > 500
+            devices.size() > ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION
         ) throw new ResponseStatusException(
             HttpStatus.FORBIDDEN,
             "Explicit signed workspace action required"
@@ -41,13 +44,15 @@ public final class WorkspaceGrantClient {
         try {
             var body = Map.of(
                 "mode",
-                devices.isEmpty() ? "UNBOUND" : "FIXED",
+                devices.isEmpty()
+                    ? DashboardScopeMode.UNBOUND.name()
+                    : DashboardScopeMode.FIXED.name(),
                 "workspaceId",
                 workspace,
                 "accountId",
                 account,
                 "action",
-                action,
+                action.wireValue(),
                 "deviceIds",
                 devices
             );

@@ -166,7 +166,7 @@ final class ReviewedRuleLifecycle {
             }
             return new PauseReview(account, intent, digest);
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         } catch (IllegalArgumentException | NullPointerException invalid) {
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         }
@@ -209,7 +209,7 @@ final class ReviewedRuleLifecycle {
             }
             return new Review(account, grantEpoch, intent, digest);
         } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code(), "");
+            throw new VclException(failure.code().name(), "");
         } catch (IllegalArgumentException | NullPointerException invalid) {
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         }

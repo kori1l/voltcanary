@@ -3,6 +3,7 @@ package com.voltcanary.analytics.service;
 import com.voltcanary.analytics.domain.MlDataset;
 import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
+import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.dto.MlDatasetSummaryDto;
 import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
 import com.voltcanary.analytics.dto.MlLifecycleImpactResponse;
@@ -15,7 +16,6 @@ import com.voltcanary.analytics.repository.MlTrainingRunRepository;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -37,26 +37,31 @@ public class MlDatasetLifecycleService {
     private final MlDatasetResponseMapper mapper;
 
     @Transactional(readOnly = true)
-    public MlLifecycleImpactResponse impact(UUID accountId, UUID datasetVersionId, String action) {
+    public MlLifecycleImpactResponse impact(
+        UUID accountId,
+        UUID datasetVersionId,
+        MlLifecycleAction action
+    ) {
         MlDatasetVersion version = findOwnedVersion(accountId, datasetVersionId);
-        String normalizedAction = normalizedAction(action);
-        List<Map<String, Object>> dependencies = "delete".equals(normalizedAction)
-            ? List.of(
-                  dependency(
-                      "datasetVersion",
-                      datasetVersionId,
-                      Map.copyOf(datasetDependencies(datasetVersionId))
+        MlLifecycleAction effectiveAction = MlLifecycleAction.orDefault(action);
+        List<Map<String, Object>> dependencies =
+            effectiveAction == MlLifecycleAction.DELETE
+                ? List.of(
+                      dependency(
+                          "datasetVersion",
+                          datasetVersionId,
+                          Map.copyOf(datasetDependencies(datasetVersionId))
+                      )
                   )
-              )
-            : List.of(
-                  dependency(
-                      "datasetVersion",
-                      datasetVersionId,
-                      Map.of("status", version.getStatus().name())
-                  )
-              );
+                : List.of(
+                      dependency(
+                          "datasetVersion",
+                          datasetVersionId,
+                          Map.of("status", version.getStatus().name())
+                      )
+                  );
         boolean blocked =
-            "delete".equals(normalizedAction) &&
+            effectiveAction == MlLifecycleAction.DELETE &&
             datasetDependencies(datasetVersionId)
                 .values()
                 .stream()
@@ -64,7 +69,7 @@ public class MlDatasetLifecycleService {
         String message = blocked
             ? "Dataset version is referenced and should be archived instead of deleted"
             : "Dataset version action is allowed when submitted with an audit reason";
-        return new MlLifecycleImpactResponse(normalizedAction, blocked, message, dependencies);
+        return new MlLifecycleImpactResponse(effectiveAction, blocked, message, dependencies);
     }
 
     @Transactional
@@ -175,13 +180,6 @@ public class MlDatasetLifecycleService {
             );
         }
         return value.trim();
-    }
-
-    private String normalizedAction(String action) {
-        if (action == null || action.isBlank()) {
-            return "delete";
-        }
-        return action.trim().toLowerCase(Locale.ROOT);
     }
 
     private void stampLifecycle(MlDatasetVersion version, UUID actorId, String reason) {

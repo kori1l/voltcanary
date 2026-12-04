@@ -49,6 +49,14 @@ The gateway also routes `/maintenance-outcomes/**` to the existing device-servic
 maintenance outcome controllers, including authenticated GET and PATCH.
 
 Accounts have lifecycle status values `ACTIVE`, `DISABLED`, and `DELETED`.
+Account responses, internal lifecycle synchronization and lifecycle snapshots
+retain this enum through their owning application code. Device lifecycle uses a
+separate enum: `ACTIVE`, `DISABLED`, `OFFLINE`, `DECOMMISSIONED`; `ONLINE` is not
+a device lifecycle value. Device type codes remain extensible catalog identifiers.
+Internal device metadata retains the device lifecycle enum and omits an absent
+location ID. Enum JSON values are textual names; unknown names and numeric
+ordinals are rejected. The console validates account/device states at API reads.
+
 Disabled or deleted accounts receive `403 account_inactive` when accessing
 public device APIs. Identity-service can synchronize lifecycle state through the
 internal endpoint:
@@ -287,6 +295,14 @@ Outcome types are `CONFIRMED_FAILURE`, `CORRECTIVE_MAINTENANCE`,
 device, operation/window ids, structured outcome fields, audit actor fields,
 timestamps, and monotonic `version`.
 
+Outcome severity is optional and accepts `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL`.
+Source accepts `OPERATOR`, `TECHNICIAN`, `IMPORTED`, or `SYSTEM`; omitted/null
+source defaults to `OPERATOR`. Omitted/null confidence defaults to `1.0`, and
+supplied confidence must be finite and within `[0.0, 1.0]`. Outcome type is
+required. Unknown enum names and numeric/boolean enum values are rejected with
+HTTP 400 on both create and update. Analytics change-feed projections retain
+these same typed vocabularies; outcome severity is independent of alert severity.
+
 Device-scoped window request:
 
 ```json
@@ -387,6 +403,20 @@ lifecycle checks. Search/filter is applied before offset/limit; ties use
 total. The console reads 101 records for 100 visible rows, and entity choices
 read 51 for 50 additions. Overfetch supplies continuation, never a fleet count.
 
+Maintenance windows, operations and operation-device summaries expose the same
+derived status vocabulary: `SCHEDULED`, `ACTIVE`, `FINISHED`, `CANCELLED`.
+Cancellation takes precedence; otherwise the interval is scheduled before its
+start, active on `[startAt, endAt)`, and finished at/after its end. Status is
+computed from dates and cancellation metadata, not stored as another lifecycle
+column. The owner and internal alert/analytics snapshots retain its typed enum.
+
+Window and operation status filters accept these values or `ALL`, with trimming
+and case-independent normalization at the HTTP binder. Missing/blank/`ALL`
+filters do not narrow status. `includeCancelled` on the operation list still
+controls cancellation inclusion independently. Unknown and numeric filter names
+return 400. The console validates operation/window states and child summary
+states, and uses EN/RU labels separately from their stable wire names.
+
 `GET /maintenance-operations` retains its array contract, filters by account,
 range, cancellation/status and device/location membership before pagination,
 and orders by `startAt ASC, id ASC`. The console exposes 100 visible records
@@ -405,6 +435,18 @@ denied counts and authorized device/location/cadence metadata, and rejects scope
 over500. Fixed/dynamic device IDs, location subtree, type and location.tags are
 supported; device tags are explicitly unavailable. Source configuration secrets
 are never included. An UNBOUND request supplies a read-only active actor check.
+
+The scope `mode` accepts only `ALL`, `DYNAMIC`, `FIXED` or `UNBOUND`, with
+missing/null defaulting to `ALL`. Unknown names, numeric ordinals and boolean
+values fail JSON binding with HTTP 400. `FIXED` without device/location IDs
+fails admission with HTTP 422; `UNBOUND` remains empty even with supplied IDs.
+The owner shares the scope enum and filter-count/key bounds with dashboard
+composition, preserving ownership and authorization before metadata projection.
+
+Cadence metadata reads the supported seconds/milliseconds configuration fields
+in their existing priority order. Intervals must be positive and at most one day;
+positive milliseconds round up to whole seconds. Malformed/out-of-range values
+remain unknown. These bounds and key sets use a named cadence policy.
 
 Internal POST `/internal/dashboard/maintenance` uses the common-web typed owner
 read request and renewed scope, half-open window overlap, full distinct operation

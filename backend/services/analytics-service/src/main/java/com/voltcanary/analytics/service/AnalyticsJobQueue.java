@@ -2,6 +2,8 @@ package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.config.AnalyticsMetricProperties;
 import com.voltcanary.analytics.domain.AnalyticsJob;
+import com.voltcanary.analytics.domain.AnalyticsJobStatus;
+import com.voltcanary.analytics.domain.AnalyticsJobType;
 import com.voltcanary.analytics.repository.AnalyticsJobRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -17,7 +19,10 @@ public class AnalyticsJobQueue {
 
     private final DeviceHistoryDeletion deletions;
 
-    private static final List<String> ACTIVE_STATUSES = List.of("PENDING", "RUNNING");
+    private static final List<AnalyticsJobStatus> ACTIVE_STATUSES = List.of(
+        AnalyticsJobStatus.PENDING,
+        AnalyticsJobStatus.RUNNING
+    );
 
     private final AnalyticsJobRepository jobRepository;
     private final AnalyticsMetricProperties metricProperties;
@@ -40,8 +45,8 @@ public class AnalyticsJobQueue {
         if (!deletions.writable(deviceId)) {
             var canceled = new AnalyticsJob();
             canceled.setDeviceId(deviceId);
-            canceled.setJobType("RECALCULATION");
-            canceled.setStatus("CANCELLED");
+            canceled.setJobType(AnalyticsJobType.RECALCULATION);
+            canceled.setStatus(AnalyticsJobStatus.CANCELLED);
             canceled.setCreatedAt(Instant.now());
             canceled.setCompletedAt(Instant.now());
             canceled.setErrorMessage("DEVICE_DELETED");
@@ -59,8 +64,8 @@ public class AnalyticsJobQueue {
         AnalyticsJob job = new AnalyticsJob();
         job.setId(UUID.randomUUID());
         job.setDeviceId(deviceId);
-        job.setJobType("RECALCULATION");
-        job.setStatus("PENDING");
+        job.setJobType(AnalyticsJobType.RECALCULATION);
+        job.setStatus(AnalyticsJobStatus.PENDING);
         job.setActiveKey("ACTIVE");
         job.setCreatedAt(Instant.now());
         applyDeterministicWindow(job, eventTime);

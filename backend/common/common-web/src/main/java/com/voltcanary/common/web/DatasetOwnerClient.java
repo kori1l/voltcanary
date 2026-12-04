@@ -1,11 +1,30 @@
 package com.voltcanary.common.web;
 
-import static com.voltcanary.common.web.ConfigurableOwnerReads.MAX_BYTES;
-
+import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.web.ConfigurableOwnerReads.Failure;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 
 final class DatasetOwnerClient extends OwnerRevisionClient {
+
+    private static final OwnerResponsePolicy DATASET_READ_RESPONSE = new OwnerResponsePolicy(
+        OwnerReadFailureCode.DATASET_OWNER_UNAVAILABLE,
+        Map.of(
+            HttpStatus.UNAUTHORIZED,
+            OwnerReadFailureCode.OWNER_ACCESS_REVOKED,
+            HttpStatus.FORBIDDEN,
+            OwnerReadFailureCode.OWNER_ACCESS_REVOKED,
+            HttpStatus.NOT_FOUND,
+            OwnerReadFailureCode.DATASET_UNAVAILABLE,
+            HttpStatus.GONE,
+            OwnerReadFailureCode.SNAPSHOT_EXPIRED,
+            HttpStatus.CONFLICT,
+            OwnerReadFailureCode.METADATA_SNAPSHOT_CHANGED
+        )
+    );
 
     DatasetOwnerClient(BoundedOwnerTransport transport) {
         super(transport);
@@ -18,7 +37,7 @@ final class DatasetOwnerClient extends OwnerRevisionClient {
             id,
             revision,
             deadline,
-            "DATASET"
+            OwnerRevisionKind.DATASET
         );
     }
 
@@ -57,36 +76,35 @@ final class DatasetOwnerClient extends OwnerRevisionClient {
     ) {
         if (
             authorization == null ||
-            !authorization.startsWith("Bearer ") ||
-            authorization.substring(7).isBlank()
+            !authorization.startsWith(BEARER_PREFIX) ||
+            authorization.substring(BEARER_PREFIX.length()).isBlank()
         ) {
-            throw new Failure("OWNER_AUTHENTICATION_REQUIRED");
+            throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
         }
         if (
-            id == null || body == null || body.length == 0 || body.length > MAX_BYTES
-        ) throw new Failure("OWNER_TARGET_INVALID");
-        if (System.nanoTime() - deadline >= 0) throw new Failure("OWNER_SNAPSHOT_EXPIRED");
+            id == null ||
+            body == null ||
+            body.length == 0 ||
+            body.length > ConfigurableOwnerReads.MAX_READ_REQUEST_BYTES
+        ) throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
+        if (System.nanoTime() - deadline >= 0) throw new Failure(
+            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
+        );
         try {
             return transport.exchange(
-                org.springframework.http.HttpMethod.POST,
+                HttpMethod.POST,
                 path,
                 new Object[] { id },
-                "Authorization",
+                HttpHeaders.AUTHORIZATION,
                 authorization,
                 body,
                 deadline,
-                status -> {
-                    if (status == 401 || status == 403) throw new Failure("OWNER_ACCESS_REVOKED");
-                    if (status == 404) throw new Failure("DATASET_UNAVAILABLE");
-                    if (status == 410) throw new Failure("SNAPSHOT_EXPIRED");
-                    if (status == 409) throw new Failure("METADATA_SNAPSHOT_CHANGED");
-                    if (status != 200) throw new Failure("DATASET_OWNER_UNAVAILABLE");
-                }
+                DATASET_READ_RESPONSE
             );
         } catch (Failure failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            throw new Failure("DATASET_OWNER_UNAVAILABLE");
+            throw new Failure(OwnerReadFailureCode.DATASET_OWNER_UNAVAILABLE);
         }
     }
 
@@ -102,7 +120,7 @@ final class DatasetOwnerClient extends OwnerRevisionClient {
             revision,
             deadline,
             "/internal/vcl/datasets/{id}?schemaRevision={revision}",
-            "DATASET"
+            OwnerRevisionKind.DATASET
         );
     }
 
@@ -144,36 +162,32 @@ final class DatasetOwnerClient extends OwnerRevisionClient {
         if (
             assertion == null ||
             assertion.isBlank() ||
-            assertion.length() > 4096 ||
+            assertion.length() > VclWorkerAssertion.MAX_SERIALIZED_CHARACTERS ||
             id == null ||
             body == null ||
             body.length == 0 ||
-            body.length > MAX_BYTES
+            body.length > ConfigurableOwnerReads.MAX_READ_REQUEST_BYTES
         ) {
-            throw new Failure("OWNER_AUTHENTICATION_REQUIRED");
+            throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
         }
-        if (System.nanoTime() - deadline >= 0) throw new Failure("OWNER_SNAPSHOT_EXPIRED");
+        if (System.nanoTime() - deadline >= 0) throw new Failure(
+            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
+        );
         try {
             return transport.exchange(
-                org.springframework.http.HttpMethod.POST,
+                HttpMethod.POST,
                 path,
                 new Object[] { id },
-                "X-VCL-Worker-Assertion",
+                VclWorkerAssertion.HEADER,
                 assertion,
                 body,
                 deadline,
-                status -> {
-                    if (status == 401 || status == 403) throw new Failure("OWNER_ACCESS_REVOKED");
-                    if (status == 404) throw new Failure("DATASET_UNAVAILABLE");
-                    if (status == 410) throw new Failure("SNAPSHOT_EXPIRED");
-                    if (status == 409) throw new Failure("METADATA_SNAPSHOT_CHANGED");
-                    if (status != 200) throw new Failure("DATASET_OWNER_UNAVAILABLE");
-                }
+                DATASET_READ_RESPONSE
             );
         } catch (Failure failure) {
             throw failure;
         } catch (RuntimeException failure) {
-            throw new Failure("DATASET_OWNER_UNAVAILABLE");
+            throw new Failure(OwnerReadFailureCode.DATASET_OWNER_UNAVAILABLE);
         }
     }
 }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog;
 import com.voltcanary.device.configurable.adapter.NativeDatasetMetadata;
 import com.voltcanary.device.configurable.adapter.NativeSqlLayout;
@@ -345,6 +346,39 @@ abstract class NativeCatalogContract {
     }
 
     @Test
+    void collectionOwnerKeepsItsOperationSpecificStateConstraint() {
+        UUID actor = UUID.randomUUID();
+        UUID account = account(actor);
+        var store = new com.voltcanary.device.configurable.adapter.JdbcCollectionReviews(
+            source(),
+            java.time.Clock.systemUTC()
+        );
+        var review = store.reserve(
+            account,
+            actor,
+            java.util.List.of("name"),
+            UUID.randomUUID().toString()
+        );
+        assertEquals(NativeReviewStatus.RESERVED, review.status());
+        var sql = new JdbcTemplate(source());
+        assertEquals(
+            "RESERVED",
+            sql.queryForObject(
+                "SELECT status FROM cfg_collection_review WHERE id=?",
+                String.class,
+                review.id()
+            )
+        );
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
+            sql.update("UPDATE cfg_collection_review SET status='FAILED' WHERE id=?", review.id())
+        );
+        assertEquals(
+            NativeReviewStatus.RESERVED,
+            store.inspect(account, actor, review.id()).status()
+        );
+    }
+
+    @Test
     void expiredReviewCannotRenewReservationOrStartDispatch() {
         var actor = UUID.randomUUID();
         var account = account(actor);
@@ -388,7 +422,10 @@ abstract class NativeCatalogContract {
             source(),
             java.time.Clock.offset(start, java.time.Duration.ofMinutes(16))
         );
-        assertEquals("EXPIRED", later.inspect(account, actor, reserved.id()).status());
+        assertEquals(
+            NativeReviewStatus.EXPIRED,
+            later.inspect(account, actor, reserved.id()).status()
+        );
         assertEquals(
             "REVIEW_EXPIRED",
             assertThrows(VclException.class, () ->

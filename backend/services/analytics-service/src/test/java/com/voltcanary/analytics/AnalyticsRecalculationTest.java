@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.analytics.domain.AnalyticsJobStatus;
 import com.voltcanary.analytics.domain.MaintenanceMlBehavior;
 import com.voltcanary.analytics.domain.MlDeploymentMode;
 import com.voltcanary.analytics.domain.MlDeploymentPolicy;
@@ -43,6 +44,7 @@ import com.voltcanary.analytics.service.MaintenanceWindowProjectionService;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
 import com.voltcanary.common.events.device.MaintenanceWindowChangedEvent;
+import com.voltcanary.common.events.device.MaintenanceWindowEventType;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -135,7 +137,9 @@ class AnalyticsRecalculationTest extends SignedUserTest {
         })
             .when(alertRuleClient)
             .effectiveRules(eq(device), any());
-        assertThat(jobService.enqueueRecalculation(device).status()).isEqualTo("COMPLETED");
+        assertThat(jobService.enqueueRecalculation(device).status()).isEqualTo(
+            AnalyticsJobStatus.COMPLETED
+        );
         UUID baseline = baselineRepository
             .findFirstByDeviceIdOrderByCalculatedAtDesc(device)
             .orElseThrow()
@@ -146,7 +150,9 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 "Rule snapshot unavailable"
             )
         );
-        assertThat(jobService.enqueueRecalculation(device).status()).isEqualTo("FAILED");
+        assertThat(jobService.enqueueRecalculation(device).status()).isEqualTo(
+            AnalyticsJobStatus.FAILED
+        );
         assertThat(
             baselineRepository
                 .findFirstByDeviceIdOrderByCalculatedAtDesc(device)
@@ -401,7 +407,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
 
         var response = jobService.enqueueRecalculation(deviceId, eventTime);
 
-        assertThat(response.status()).isEqualTo("COMPLETED");
+        assertThat(response.status()).isEqualTo(AnalyticsJobStatus.COMPLETED);
         verify(telemetryClient).readings(
             eq(deviceId),
             eq("activePowerW"),
@@ -476,7 +482,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             new MaintenanceWindowChangedEvent(
                 UUID.randomUUID(),
                 "v1",
-                "MAINTENANCE_WINDOW_CREATED",
+                MaintenanceWindowEventType.MAINTENANCE_WINDOW_CREATED,
                 maintenanceWindowId,
                 accountId,
                 deviceId,
@@ -1285,7 +1291,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             new MaintenanceWindowChangedEvent(
                 UUID.randomUUID(),
                 "v1",
-                "MAINTENANCE_WINDOW_CREATED",
+                MaintenanceWindowEventType.MAINTENANCE_WINDOW_CREATED,
                 maintenanceWindowId,
                 accountId,
                 deviceId,
@@ -1350,7 +1356,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             com.voltcanary.common.test.SignedUserTokens.create(
                 UUID.fromString(headers.getFirst("X-User-Id")),
                 "actor@example.invalid",
-                "VIEWER"
+                "SUPPORT"
             )
         );
         ResponseEntity<String> response = restTemplate.exchange(

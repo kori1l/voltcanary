@@ -1,3 +1,9 @@
+import {
+  maintenanceFilterSchema,
+  maintenanceStatusOptions,
+  maintenanceCalendarPolicy,
+} from "./maintenanceContract";
+import { formatMaintenanceStatus } from "./calendarPresentation";
 import { Trans, useTranslation } from "react-i18next";
 import { useMaintenanceCommands } from "./useMaintenanceCommands";
 import {
@@ -13,7 +19,6 @@ import {
   toDateTimeLocalValue,
   formatDateRange,
   formatShortDateTime,
-  formatEnum,
   locationLabel,
   matchesMaintenanceSearch,
 } from "./calendarPresentation";
@@ -49,7 +54,7 @@ import {
 
 type CalendarView = "timeline" | "agenda";
 
-const statusOptions = ["all", "SCHEDULED", "ACTIVE", "FINISHED", "CANCELLED"];
+const statusOptions = maintenanceStatusOptions;
 
 export function MaintenanceCalendarPage() {
   useTranslation();
@@ -65,17 +70,23 @@ function MaintenanceCalendarScreen() {
   const today = startOfDay(new Date());
   const [view, setView] = query.state<CalendarView>(
     "view",
-    window.matchMedia?.("(max-width: 760px)").matches ? "agenda" : "timeline",
+    window.matchMedia?.(`(max-width: ${maintenanceCalendarPolicy.compactBreakpointPx}px)`).matches
+      ? "agenda"
+      : "timeline",
   );
   const [rangeStart, setRangeStart] = query.dateState("from", startOfWeek(today));
-  const [rangeEnd, setRangeEnd] = query.dateState("to", addDays(startOfWeek(today), 7));
+  const [rangeEnd, setRangeEnd] = query.dateState(
+    "to",
+    addDays(startOfWeek(today), maintenanceCalendarPolicy.daysPerWeek),
+  );
   const [devices, setDevices] = useState<Device[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [deviceTypes, setDeviceTypes] = useState<DeviceType[]>([]);
   const [search] = query.state<string>("q", "");
   const [locationFilter] = query.state<string>("locationId", "all");
   const [typeFilter] = query.state<string>("deviceType", "all");
-  const [statusFilter] = query.state<string>("status", "all");
+  const [rawStatusFilter] = query.state<string>("status", "all");
+  const statusFilter = maintenanceFilterSchema.parse(rawStatusFilter);
   const [includeCancelled] = query.flagState("includeCancelled");
   const [offsetValue] = query.state<string>("offset", "0");
   const offset = Number(offsetValue);
@@ -89,8 +100,12 @@ function MaintenanceCalendarScreen() {
     offset,
   ]);
   const operationSection = useSectionResource<MaintenanceOperation[]>(operationScope);
-  const operations = (operationSection.data ?? []).slice(0, 100);
-  const hasMoreOperations = (operationSection.data?.length ?? 0) > 100;
+  const operations = (operationSection.data ?? []).slice(
+    0,
+    maintenanceCalendarPolicy.operationPageRows,
+  );
+  const hasMoreOperations =
+    (operationSection.data?.length ?? 0) > maintenanceCalendarPolicy.operationPageRows;
   const operationRequest = useRef<AbortController | null>(null);
   const referencesGeneration = useRef(0);
   const [hasMoreDevices, setHasMoreDevices] = useState(false);
@@ -206,7 +221,7 @@ function MaintenanceCalendarScreen() {
             includeCancelled,
             locationId: locationFilter === "all" ? undefined : locationFilter,
             status: statusFilter === "all" ? undefined : statusFilter,
-            limit: 101,
+            limit: maintenanceCalendarPolicy.operationPageRows + 1,
             offset,
           },
           controller.signal,
@@ -218,19 +233,20 @@ function MaintenanceCalendarScreen() {
   async function loadReferences() {
     const sequence = ++referencesGeneration.current;
     const results = await Promise.allSettled([
-      listDevices({ limit: 101 }),
-      listLocations({ limit: 101 }),
+      listDevices({ limit: maintenanceCalendarPolicy.rosterPageRows + 1 }),
+      listLocations({ limit: maintenanceCalendarPolicy.rosterPageRows + 1 }),
       listDeviceTypes(),
     ]);
     if (sequence !== referencesGeneration.current) return;
     const [deviceResult, locationResult, typeResult] = results;
     if (deviceResult.status === "fulfilled") {
-      setDevices(deviceResult.value.slice(0, 100));
-      rosterOffset.current = 100;
-      setHasMoreDevices(deviceResult.value.length > 100);
+      setDevices(deviceResult.value.slice(0, maintenanceCalendarPolicy.rosterPageRows));
+      rosterOffset.current = maintenanceCalendarPolicy.rosterPageRows;
+      setHasMoreDevices(deviceResult.value.length > maintenanceCalendarPolicy.rosterPageRows);
       setHasDevices(true);
     }
-    if (locationResult.status === "fulfilled") setLocations(locationResult.value.slice(0, 100));
+    if (locationResult.status === "fulfilled")
+      setLocations(locationResult.value.slice(0, maintenanceCalendarPolicy.rosterPageRows));
     if (typeResult.status === "fulfilled") setDeviceTypes(typeResult.value);
     const failures = results.flatMap((result, index) =>
       result.status === "rejected"
@@ -249,14 +265,19 @@ function MaintenanceCalendarScreen() {
     if (isLoadingRoster || !hasMoreDevices) return;
     setIsLoadingRoster(true);
     try {
-      const records = await listDevices({ limit: 101, offset: rosterOffset.current });
+      const records = await listDevices({
+        limit: maintenanceCalendarPolicy.rosterPageRows + 1,
+        offset: rosterOffset.current,
+      });
       setDevices((current) => [
         ...new Map(
-          [...current, ...records.slice(0, 100)].map((device) => [device.id, device]),
+          [...current, ...records.slice(0, maintenanceCalendarPolicy.rosterPageRows)].map(
+            (device) => [device.id, device],
+          ),
         ).values(),
       ]);
-      rosterOffset.current += 100;
-      setHasMoreDevices(records.length > 100);
+      rosterOffset.current += maintenanceCalendarPolicy.rosterPageRows;
+      setHasMoreDevices(records.length > maintenanceCalendarPolicy.rosterPageRows);
     } catch {
       setReferenceError(
         t("maintenance.moreDeviceChoicesUnavailableRetryLoadingTheRosterundefined"),
@@ -437,7 +458,7 @@ function MaintenanceCalendarScreen() {
           />
           <PageNavigation
             offset={offset}
-            size={100}
+            size={maintenanceCalendarPolicy.operationPageRows}
             hasMore={hasMoreOperations}
             loading={isLoading}
             loaded={visibleOperations.length}
@@ -509,7 +530,8 @@ function MaintenanceCalendarScreen() {
                     <strong>{operation.title}</strong>
                     <span>
                       {formatShortDateTime(operation.startAt)} –{" "}
-                      {formatShortDateTime(operation.endAt)} · {formatEnum(operation.status)}
+                      {formatShortDateTime(operation.endAt)} ·{" "}
+                      {formatMaintenanceStatus(operation.status)}
                     </span>
                   </button>
                 ))}
@@ -551,7 +573,12 @@ function MaintenanceCalendarScreen() {
           typeByCode={typeByCode}
           operations={operations}
           defaultStart={createDefaults?.startAt ?? toDateTimeLocalValue(rangeStart)}
-          defaultEnd={createDefaults?.endAt ?? toDateTimeLocalValue(addHours(rangeStart, 2))}
+          defaultEnd={
+            createDefaults?.endAt ??
+            toDateTimeLocalValue(
+              addHours(rangeStart, maintenanceCalendarPolicy.selectionDurationHours),
+            )
+          }
           defaultDeviceIds={createDefaults?.deviceIds ?? []}
           isBusy={isBusy}
           onClose={closeFormDrawer}

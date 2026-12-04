@@ -3,6 +3,7 @@ package com.voltcanary.gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.common.security.JwtAccessTokenService;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.gateway.config.GatewayCorsProperties;
 import com.voltcanary.gateway.config.GatewayJwtProperties;
 import com.voltcanary.gateway.config.GatewayRateLimitProperties;
@@ -324,6 +325,23 @@ class ApiGatewaySmokeTest {
         assertThat(headers.getFirst(JwtAuthenticationGlobalFilter.USER_ROLE_HEADER)).isEqualTo(
             "ADMIN"
         );
+        com.voltcanary.common.security.JwtAccessTokenClaims verified = forwardedExchange
+            .get()
+            .getAttribute(JwtAuthenticationGlobalFilter.VERIFIED_USER_ATTRIBUTE);
+        assertThat(verified.role()).isEqualTo(UserRole.ADMIN);
+        var authorized = new java.util.concurrent.atomic.AtomicBoolean();
+        var adminRoute = forwardedExchange
+            .get()
+            .mutate()
+            .request(request -> request.path("/auth/admin/users"))
+            .build();
+        new GatewayAuthorizationGlobalFilter()
+            .filter(adminRoute, request -> {
+                authorized.set(true);
+                return Mono.empty();
+            })
+            .block();
+        assertThat(authorized.get()).isTrue();
     }
 
     @Test
@@ -463,6 +481,25 @@ class ApiGatewaySmokeTest {
     }
 
     @Test
+    void adminRouteRejectsAnUnverifiedAdminHeader() {
+        var request = MockServerWebExchange.from(
+            MockServerHttpRequest.get("/auth/admin/users").header(
+                JwtAuthenticationGlobalFilter.USER_ROLE_HEADER,
+                "ADMIN"
+            )
+        );
+        var forwarded = new java.util.concurrent.atomic.AtomicBoolean();
+        new GatewayAuthorizationGlobalFilter()
+            .filter(request, exchange -> {
+                forwarded.set(true);
+                return Mono.empty();
+            })
+            .block();
+        assertThat(forwarded.get()).isFalse();
+        assertThat(request.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
     void metricsEndpointExposesGatewayRequestMetric() {
         webTestClient
             .get()
@@ -517,6 +554,6 @@ class ApiGatewaySmokeTest {
             "change_me",
             "voltcanary-identity",
             "voltcanary-api"
-        ).create(subject, email, role, ttlSeconds);
+        ).create(subject, email, role == null ? null : UserRole.valueOf(role), ttlSeconds);
     }
 }

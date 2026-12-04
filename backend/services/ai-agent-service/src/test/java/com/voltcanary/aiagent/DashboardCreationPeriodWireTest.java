@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
@@ -78,7 +79,7 @@ class DashboardCreationPeriodWireTest {
             var body = transport.serialize(
                 request,
                 skill.schemas().get(skill.manifest().path("outputSchemaId").asText()),
-                "NATIVE_TOOLS"
+                ModelOutputMode.NATIVE_TOOLS
             );
             var wireSchema = mapper.readTree(body).at("/tools/0/parameters");
             var reply = mapper.createObjectNode();
@@ -194,7 +195,11 @@ class DashboardCreationPeriodWireTest {
 
     @Test
     void explicitGlobalPeriodLowersBeforeWidgetsAndDoesNotOverwriteChartPeriod() throws Exception {
-        for (String mode : List.of("JSON_TEXT", "NATIVE_TOOLS", "STRICT_JSON")) {
+        for (ModelOutputMode mode : List.of(
+            ModelOutputMode.JSON_TEXT,
+            ModelOutputMode.NATIVE_TOOLS,
+            ModelOutputMode.STRICT_JSON
+        )) {
             var skill = PrimarySkillPackages.build(mapper, validator, List.of())
                 .stream()
                 .filter(s ->
@@ -216,11 +221,13 @@ class DashboardCreationPeriodWireTest {
                 .put("kind", "step.request")
                 .put("intentId", DashboardSkillContract.CREATE);
             String body = transport.serialize(request, schema, mode);
-            if (!mode.equals("JSON_TEXT")) {
+            if (mode != ModelOutputMode.JSON_TEXT) {
                 var wireSchema = mapper
                     .readTree(body)
                     .at(
-                        mode.equals("NATIVE_TOOLS") ? "/tools/0/parameters" : "/text/format/schema"
+                        mode == ModelOutputMode.NATIVE_TOOLS
+                            ? "/tools/0/parameters"
+                            : "/text/format/schema"
                     );
                 var operations = wireSchema.at(
                     "/$defs/command/properties/payload/properties/operations/items/anyOf"
@@ -268,11 +275,13 @@ class DashboardCreationPeriodWireTest {
                     (ObjectNode) operation
                 ).put("period", "LAST_1_HOUR");
             var before = value.deepCopy();
-            if (!mode.equals("JSON_TEXT")) {
+            if (mode != ModelOutputMode.JSON_TEXT) {
                 var wireSchema = mapper
                     .readTree(body)
                     .at(
-                        mode.equals("NATIVE_TOOLS") ? "/tools/0/parameters" : "/text/format/schema"
+                        mode == ModelOutputMode.NATIVE_TOOLS
+                            ? "/tools/0/parameters"
+                            : "/text/format/schema"
                     );
                 validator.validateRegistered(
                     wireSchema,

@@ -453,3 +453,52 @@ it. Two repeated workflow loads shrank from 171867 to 106075 bytes. This is not
 a byte-identical replay of the original wire or a real-model semantic result.
 Round-trip tests reconstruct every original setting schema/contract and preserve
 different defaults, choices and per-device references.
+
+The assistant-v2 Java planner contract now retains `PlannerDecision` in responses
+and canonical `BindingKind` in sealed binding variants. Serialized decisions and
+lowercase binding tags remain the same. Graph admission, orchestration and
+registered skill validation consume those types. The planner projection uses
+typed retained step/goal snapshots and keeps its `resource_refs` shape separate
+from canonical executable bindings. Schema admission, reference-field checks,
+current provenance, dependency/supersession rules and budget-owned correction
+remain required; enum membership does not replace any of those gates.
+
+Routing phases now use `ModelCallPhase` through the configured profile,
+qualification, selection, preparation and call seams. The five model-call
+phases remain distinct from `ModelAttemptPhase` in the budget ledger: the latter
+also records deployment `EMBEDDING`. Explicit exhaustive projection maps a
+routed call into its budget attempt. Existing JSON names, receipt replay,
+reservation/settlement counters and correction admission rules remain unchanged.
+The primary runtime budget policy names its existing defaults: turn6 calls,
+700000 input tokens,72000 output tokens,4 minutes and600000 cost micros; plan60
+calls,7000000 input tokens,720000 output tokens,1 hour and6000000 cost micros,
+all in USD. Output cap12000, candidate context128000/input112000, framing4096
+and unknown-cost reserve100000 micros retain their previous values. These
+constants do not replace schema validation or grant additional call authority.
+
+Routing now carries typed PINNED/AUTO mode, unknown-price policy and the three
+canonical proposal formats through selection, availability, preparation and
+provider reply validation. These remain configured capabilities; no mode probing,
+implicit fallback or retry is added. Ledger candidates separately retain the
+EMBEDDING output kind using the same persisted JSON field names. Explicit
+projections keep embedding receipts out of text/tool proposal exchanges and
+canonical routing candidates. Existing strict lowering, registered validation,
+usage settlement and replay gates remain mandatory.
+
+Reservation reason codes, request-size precision and attempt purposes are now
+typed through model routing and embedding budget persistence. Their existing
+JSON names and stable call-identity strings are retained. Explanatory canonical
+routeReason text remains independent of internal reason codes. Catalogue search
+emits the same advisory mode/diagnostic values, with named limits:4096 query
+characters,2 cached indexes,8 matches,64 widgets,512 documents,2048 characters per
+document and8192 vector dimensions. The existing blend remains0.45 lexical and
+0.55 semantic; those constants do not change authoritative catalogue validation.
+
+Reviewed resource references and confirmed resource outputs share the typed
+`PlanningResourceKind` vocabulary. Existing lowercase and hyphenated JSON/JDBC
+values are retained across context selection, compiler resolution and persisted
+receipt recovery. Unknown values are rejected at the boundary; nullable resource
+identity is retained only for outputs that do not identify resources. Current
+owner access, widget settings, source ownership and native review identity/digest
+checks remain mandatory. Catalogue sizes, selection counts, resource name limits
+and panel dimensions now have named policies with their existing values.

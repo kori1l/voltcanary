@@ -3,6 +3,7 @@ package com.voltcanary.gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.common.security.JwtAccessTokenService;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.identity.IdentityServiceApplication;
 import com.voltcanary.identity.dto.AuthTokenResponse;
 import java.util.Map;
@@ -188,7 +189,7 @@ class GatewayIdentityIntegrationTest {
         return jwtAccessTokenService.create(
             UUID.randomUUID().toString(),
             "expired@example.com",
-            "USER",
+            UserRole.USER,
             -60
         );
     }

@@ -2,7 +2,10 @@ package com.voltcanary.analytics.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.vcl.VclDurationUnit;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclExpressionOperation;
+import com.voltcanary.vcl.VclScalarMethod;
 import com.voltcanary.vcl.VclScalarProgram;
 import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
@@ -93,24 +96,32 @@ public final class VclScalarEvaluator {
         ScalarDecimalPolicy policy,
         SpatialEvaluationContext spatial
     ) {
-        if (node.operation().equals("CONST")) return ScalarValue.known(node.literal());
-        if (node.operation().equals("FIELD")) return field(node, record);
+        if (node.operation() == VclExpressionOperation.CONST) return ScalarValue.known(
+            node.literal()
+        );
+        if (node.operation() == VclExpressionOperation.FIELD) return field(node, record);
         var args = new ArrayList<ScalarValue>();
         for (var child : node.arguments()) args.add(evaluate(child, record, policy, spatial));
         // Infrastructure/input/operator failures cannot be hidden by Boolean annihilators or diagnostics.
         for (var value : args) if (value.isFailure()) return value;
-        String method = node.operation();
+        VclScalarMethod method = node.method();
         ScalarValue a = args.getFirst();
-        if (method.equals("inside")) {
+        if (method == VclScalarMethod.INSIDE) {
             var readiness = spatialReadiness(args, spatial);
             if (readiness != null) return readiness;
         }
-        if (method.equals("is_known")) return truth(a.status() == ScalarValue.Status.OK);
-        if (method.equals("is_null")) return a.status() == ScalarValue.Status.UNKNOWN
+        if (method == VclScalarMethod.IS_KNOWN) return truth(a.status() == ScalarValue.Status.OK);
+        if (method == VclScalarMethod.IS_NULL) return a.status() == ScalarValue.Status.UNKNOWN
             ? a
             : truth(a.isNull());
-        if (method.equals("and") || method.equals("or")) return logic(method, a, args.get(1));
-        if (method.equals("not")) return knownTruth(a) ? truth(!booleanValue(a)) : unknown(args);
+        if (method == VclScalarMethod.AND || method == VclScalarMethod.OR) return logic(
+            method,
+            a,
+            args.get(1)
+        );
+        if (method == VclScalarMethod.NOT) return knownTruth(a)
+            ? truth(!booleanValue(a))
+            : unknown(args);
         if (
             args
                 .stream()
@@ -155,24 +166,24 @@ public final class VclScalarEvaluator {
     ) {
         var a = args.getFirst().literal().path("value");
         var b = args.size() > 1 ? args.get(1).literal().path("value") : null;
-        return switch (node.operation()) {
-            case "eq", "ne", "lt", "le", "gt", "ge" -> {
+        return switch (node.method()) {
+            case EQ, NE, LT, LE, GT, GE -> {
                 int comparison = compare(node.arguments().getFirst().type(), a, b);
                 yield truth(
-                    switch (node.operation()) {
-                        case "eq" -> comparison == 0;
-                        case "ne" -> comparison != 0;
-                        case "lt" -> comparison < 0;
-                        case "le" -> comparison <= 0;
-                        case "gt" -> comparison > 0;
+                    switch (node.method()) {
+                        case EQ -> comparison == 0;
+                        case NE -> comparison != 0;
+                        case LT -> comparison < 0;
+                        case LE -> comparison <= 0;
+                        case GT -> comparison > 0;
                         default -> comparison >= 0;
                     }
                 );
             }
-            case "text_eq" -> truth(a.asText().equals(b.asText()));
-            case "text_prefix" -> truth(a.asText().startsWith(b.asText()));
-            case "add", "subtract" -> {
-                boolean add = node.operation().equals("add");
+            case TEXT_EQ -> truth(a.asText().equals(b.asText()));
+            case TEXT_PREFIX -> truth(a.asText().startsWith(b.asText()));
+            case ADD, SUBTRACT -> {
+                boolean add = node.method() == VclScalarMethod.ADD;
                 if (node.type().kind() == VclType.Kind.INT64) {
                     long result = add
                         ? Math.addExact(Long.parseLong(a.asText()), Long.parseLong(b.asText()))
@@ -185,17 +196,17 @@ public final class VclScalarEvaluator {
                 var result = add ? decimal(a).add(decimal(b)) : decimal(a).subtract(decimal(b));
                 yield number(node.type(), policy.apply(result).toPlainString());
             }
-            case "multiply" -> number(
+            case MULTIPLY -> number(
                 node.type(),
                 policy.apply(decimal(a).multiply(decimal(b))).toPlainString()
             );
-            case "divide" -> number(
+            case DIVIDE -> number(
                 node.type(),
                 policy
                     .apply(decimal(a).divide(decimal(b), policy.scale(), policy.mode()))
                     .toPlainString()
             );
-            case "convert_unit" -> {
+            case CONVERT_UNIT -> {
                 // Exact rational conversion until the single explicit output-scale rounding.
                 var source = units.require(node.arguments().getFirst().type().unit(), "");
                 var target = units.require(b.asText(), "");
@@ -210,25 +221,18 @@ public final class VclScalarEvaluator {
                 );
                 yield number(node.type(), policy.apply(result).toPlainString());
             }
-            case "duration_from" -> {
-                long factor = switch (b.asText()) {
-                    case "us" -> 1L;
-                    case "ms" -> 1_000L;
-                    case "s" -> 1_000_000L;
-                    case "min" -> 60_000_000L;
-                    case "h" -> 3_600_000_000L;
-                    default -> throw new ArithmeticException("Unregistered duration unit");
-                };
+            case DURATION_FROM -> {
+                long factor = VclDurationUnit.parse(b.asText(), "").microseconds();
                 yield number(
                     node.type(),
                     Long.toString(decimal(a).multiply(BigDecimal.valueOf(factor)).longValueExact())
                 );
             }
-            case "distance_m" -> number(
+            case DISTANCE_M -> number(
                 node.type(),
                 policy.apply(Wgs84ScalarKernel.distanceMetres(point(a), point(b))).toPlainString()
             );
-            case "inside" -> inside(
+            case INSIDE -> inside(
                 point(a),
                 UUID.fromString(b.asText()),
                 decimal(args.get(2).literal().path("value")),
@@ -316,8 +320,8 @@ public final class VclScalarEvaluator {
         return Boolean.compare(left.hasNext(), right.hasNext());
     }
 
-    private static ScalarValue logic(String method, ScalarValue a, ScalarValue b) {
-        boolean and = method.equals("and");
+    private static ScalarValue logic(VclScalarMethod method, ScalarValue a, ScalarValue b) {
+        boolean and = method == VclScalarMethod.AND;
         if (
             (knownTruth(a) && booleanValue(a) != and) || (knownTruth(b) && booleanValue(b) != and)
         ) return truth(!and);

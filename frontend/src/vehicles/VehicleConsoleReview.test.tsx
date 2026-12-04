@@ -3,15 +3,22 @@ import { MemoryRouter, useNavigate } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { VehicleConsole } from "./VehicleConsole";
 import { buildAssistantContext } from "../aiAgent/assistantContext";
-vi.mock("../devices/devicesApi", () => ({
-  listDevices: vi.fn().mockResolvedValue([{ id: "car", name: "Car", type: "VEHICLE" }]),
-  listDataSources: vi
-    .fn()
-    .mockResolvedValue([{ id: "registered", externalId: "gps", protocol: "REST" }]),
+
+vi.mock("../devices/devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("../devices/devicesApi")>("../devices/devicesApi")),
+  ...{
+    listDevices: vi.fn().mockResolvedValue([{ id: "car", name: "Car", type: "VEHICLE" }]),
+    listDataSources: vi
+      .fn()
+      .mockResolvedValue([{ id: "registered", externalId: "gps", protocol: "REST" }]),
+  },
 }));
-vi.mock("./monitoringApi", () => ({
-  readMonitoring: vi.fn().mockResolvedValue({ speedLimitKmh: 80, idleMinutes: 2, zones: [] }),
-  fleetPositions: vi.fn().mockResolvedValue([]),
+vi.mock("./monitoringApi", async () => ({
+  ...(await vi.importActual<typeof import("./monitoringApi")>("./monitoringApi")),
+  ...{
+    readMonitoring: vi.fn().mockResolvedValue({ speedLimitKmh: 80, idleMinutes: 2, zones: [] }),
+    fleetPositions: vi.fn().mockResolvedValue([]),
+  },
 }));
 vi.mock("./FleetMap", () => ({ FleetMap: () => null }));
 vi.mock("./VehicleHistory", () => ({ VehicleHistory: () => null }));

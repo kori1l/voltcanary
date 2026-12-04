@@ -1,5 +1,6 @@
 package com.voltcanary.device.workspace;
 
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.WorkspaceAuthorization;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
 import com.voltcanary.device.workspace.ResourceGrantRepository.Association;
@@ -24,12 +25,12 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
     private final ResourceGrantRepository grants;
 
     @Override
-    public Decision resolve(UUID workspace, UUID account, UUID user, String action) {
+    public Decision resolve(UUID workspace, UUID account, UUID user, ResourceAction action) {
         return resolvePinned(workspace, account, user, action).decision();
     }
 
-    public Resolved resolvePinned(UUID workspace, UUID account, UUID user, String action) {
-        require(ACTIONS.contains(action), HttpStatus.UNPROCESSABLE_CONTENT);
+    public Resolved resolvePinned(UUID workspace, UUID account, UUID user, ResourceAction action) {
+        require(action != null, HttpStatus.UNPROCESSABLE_CONTENT);
         Membership member = memberships.require(workspace, user);
         Long version = grants.version(workspace, account, false);
         require(version != null && grants.activeActor(user), HttpStatus.FORBIDDEN);
@@ -38,14 +39,18 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
             .stream()
             .filter(
                 grant ->
-                    grant.action().equals(action) &&
-                    (("USER".equals(grant.subjectKind()) && grant.subjectId().equals(user)) ||
-                        ("TEAM".equals(grant.subjectKind()) &&
-                            member.teamIds().contains(grant.subjectId())))
+                    grant.action() == action &&
+                    switch (grant.subjectKind()) {
+                        case USER -> grant.subjectId().equals(user);
+                        case TEAM -> member.teamIds().contains(grant.subjectId());
+                    }
             )
             .toList();
         Set<UUID> devices = grants.devices(account, matching);
-        require(devices.size() <= 500, HttpStatus.UNPROCESSABLE_CONTENT);
+        require(
+            devices.size() <= ResourceGrantPolicy.MAX_AUTHORIZED_DEVICES,
+            HttpStatus.UNPROCESSABLE_CONTENT
+        );
         // Includes the action and exact current authorized subset; never caches an old decision.
         String fingerprint =
             workspace +
@@ -54,7 +59,7 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
             ":" +
             version +
             ":" +
-            action +
+            action.wireValue() +
             ":" +
             devices.stream().sorted().toList();
         return new Resolved(
@@ -85,7 +90,7 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
             workspace,
             account,
             actor,
-            active ? "ACCOUNT_ASSOCIATED" : "ACCOUNT_DETACHED",
+            active ? ResourceAuditAction.ACCOUNT_ASSOCIATED : ResourceAuditAction.ACCOUNT_DETACHED,
             account
         );
     }
@@ -103,22 +108,28 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
                 grant.accountId() != null &&
                 grant.subjectId() != null &&
                 grant.resourceId() != null &&
-                ACTIONS.contains(grant.action()) &&
-                List.of("USER", "TEAM").contains(grant.subjectKind()) &&
-                List.of("DEVICE", "LOCATION").contains(grant.scopeKind()),
+                grant.action() != null &&
+                grant.subjectKind() != null &&
+                grant.scopeKind() != null,
             HttpStatus.UNPROCESSABLE_CONTENT
         );
         manage(actor, workspace, grant.accountId(), true);
         require(
-            grants.grants(workspace, grant.accountId()).size() < 1000,
+            grants.grants(workspace, grant.accountId()).size() <
+                ResourceGrantPolicy.MAX_GRANTS_PER_ACCOUNT,
             HttpStatus.UNPROCESSABLE_CONTENT
         );
         require(
             grants.resourceOwned(grant.accountId(), grant.scopeKind(), grant.resourceId()),
             HttpStatus.UNPROCESSABLE_CONTENT
         );
-        if ("USER".equals(grant.subjectKind())) memberships.require(workspace, grant.subjectId());
-        else require(grantsTeam(workspace, grant.subjectId()), HttpStatus.UNPROCESSABLE_CONTENT);
+        switch (grant.subjectKind()) {
+            case USER -> memberships.require(workspace, grant.subjectId());
+            case TEAM -> require(
+                grantsTeam(workspace, grant.subjectId()),
+                HttpStatus.UNPROCESSABLE_CONTENT
+            );
+        }
         grants.insert(
             workspace,
             new Grant(
@@ -131,7 +142,13 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
                 grant.resourceId()
             )
         );
-        grants.changed(workspace, grant.accountId(), actor, "GRANT_REVIEWED", grant.subjectId());
+        grants.changed(
+            workspace,
+            grant.accountId(),
+            actor,
+            ResourceAuditAction.GRANT_REVIEWED,
+            grant.subjectId()
+        );
     }
 
     private boolean grantsTeam(UUID workspace, UUID team) {
@@ -143,7 +160,7 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
     public void revoke(UUID actor, UUID workspace, UUID account, UUID id) {
         manage(actor, workspace, account, true);
         require(grants.remove(workspace, account, id), HttpStatus.NOT_FOUND);
-        grants.changed(workspace, account, actor, "GRANT_REVOKED", id);
+        grants.changed(workspace, account, actor, ResourceAuditAction.GRANT_REVOKED, id);
     }
 
     public List<Map<String, Object>> audit(UUID actor, UUID workspace, UUID account) {

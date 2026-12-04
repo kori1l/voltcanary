@@ -1,3 +1,4 @@
+import { MlMetricSelectionMode } from "../../../analytics/mlModuleApi";
 import { Trans, useTranslation } from "react-i18next";
 import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
 import type {
@@ -48,19 +49,24 @@ export function MetricCoverageMatrix({
         <fieldset className="workbench-segment" aria-label={t("features.metricSelectionMode")}>
           <label>
             <input
-              checked={draft.metricSelectionMode === "COMMON"}
+              checked={draft.metricSelectionMode === MlMetricSelectionMode.COMMON}
               name="metric-selection-mode"
-              onChange={() => onPatch({ metricSelectionMode: "COMMON", selectedMetrics: [] })}
+              onChange={() =>
+                onPatch({ metricSelectionMode: MlMetricSelectionMode.COMMON, selectedMetrics: [] })
+              }
               type="radio"
             />{" "}
             {t("features.commonMetrics")}
           </label>
           <label>
             <input
-              checked={draft.metricSelectionMode === "ALL_AVAILABLE"}
+              checked={draft.metricSelectionMode === MlMetricSelectionMode.ALL_AVAILABLE}
               name="metric-selection-mode"
               onChange={() =>
-                onPatch({ metricSelectionMode: "ALL_AVAILABLE", selectedMetrics: [] })
+                onPatch({
+                  metricSelectionMode: MlMetricSelectionMode.ALL_AVAILABLE,
+                  selectedMetrics: [],
+                })
               }
               type="radio"
             />{" "}

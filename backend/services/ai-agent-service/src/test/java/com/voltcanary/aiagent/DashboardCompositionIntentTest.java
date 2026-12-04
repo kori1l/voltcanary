@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardCreationCompiler;
 import com.voltcanary.aiagent.service.DashboardCreationExecutor;
@@ -49,19 +50,19 @@ class DashboardCompositionIntentTest {
             List.of(
                 new AuthorizedPlanningContext.ResourceRef(
                     "device",
-                    "device",
+                    PlanningResourceKind.DEVICE,
                     "device-id",
                     Map.of("name", "Tram")
                 ),
                 new AuthorizedPlanningContext.ResourceRef(
                     "source",
-                    "source",
+                    PlanningResourceKind.SOURCE,
                     "source-id",
                     Map.of()
                 ),
                 new AuthorizedPlanningContext.ResourceRef(
                     "speed",
-                    "dashboard-data",
+                    PlanningResourceKind.DASHBOARD_DATA,
                     "choice",
                     Map.of(
                         "family",
@@ -160,14 +161,19 @@ class DashboardCompositionIntentTest {
             List.of(
                 new AuthorizedPlanningContext.ResourceRef(
                     "device-ref",
-                    "device",
+                    PlanningResourceKind.DEVICE,
                     device,
                     Map.of("name", "Tram")
                 ),
-                new AuthorizedPlanningContext.ResourceRef("source-ref", "source", source, Map.of()),
+                new AuthorizedPlanningContext.ResourceRef(
+                    "source-ref",
+                    PlanningResourceKind.SOURCE,
+                    source,
+                    Map.of()
+                ),
                 new AuthorizedPlanningContext.ResourceRef(
                     "data-ref",
-                    "dashboard-data",
+                    PlanningResourceKind.DASHBOARD_DATA,
                     "choice",
                     Map.of(
                         "deviceId",
@@ -303,7 +309,7 @@ class DashboardCompositionIntentTest {
             List.of(
                 new AuthorizedPlanningContext.ResourceRef(
                     "device-ref",
-                    "device",
+                    PlanningResourceKind.DEVICE,
                     device,
                     Map.of("name", "Bus")
                 )
@@ -381,7 +387,7 @@ class DashboardCompositionIntentTest {
             List.of(
                 new AuthorizedPlanningContext.ResourceRef(
                     "device-ref",
-                    "device",
+                    PlanningResourceKind.DEVICE,
                     device,
                     Map.of("name", "Bus")
                 )

@@ -11,6 +11,25 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+it("renders exact decimal text and structured points with translated type labels", async () => {
+  const metadata = {
+    label: "Observed",
+    unit: "1",
+    display: true,
+    sourceId: "source",
+    recordedAt: "2026-10-01T00:00:00Z",
+  };
+  vi.mocked(getTelemetryFields).mockResolvedValue([
+    { ...metadata, key: "exact", type: "decimal", value: "12345678901234567890.123456789012" },
+    { ...metadata, key: "where", type: "point", value: { longitude: 180, latitude: -90 } },
+  ]);
+  render(<TelemetryFieldTable deviceId="device" />);
+  expect(await screen.findByText(/12345678901234567890\.123456789012/)).toBeInTheDocument();
+  expect(screen.getByText("Exact decimal")).toBeInTheDocument();
+  expect(screen.getByText("Geographic point")).toBeInTheDocument();
+  expect(screen.queryByText(/\[object Object\]/)).not.toBeInTheDocument();
+});
+
 it("waits for a slow read to finish before scheduling the next poll", async () => {
   vi.useFakeTimers();
   let finish!: (fields: TelemetryField[]) => void;

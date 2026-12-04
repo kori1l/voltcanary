@@ -1,9 +1,12 @@
 package com.voltcanary.alert.controller;
 
 import com.voltcanary.alert.configurable.application.AutomationGrantReviews;
-import java.util.List;
+import com.voltcanary.alert.configurable.domain.GrantReviewStatus;
+import com.voltcanary.alert.configurable.domain.GrantRevocationStatus;
+import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -95,19 +98,38 @@ public class AutomationGrantController {
         AutomationGrantReviews.View value
     ) {
         if (
-            List.of("APPLYING", "UNKNOWN").contains(value.status())
-        ) return ResponseEntity.accepted().header("Retry-After", "2").body(value);
-        if (value.status().equals("FAILED")) return ResponseEntity.status(409).body(value);
+            java.util.EnumSet.of(GrantReviewStatus.APPLYING, GrantReviewStatus.UNKNOWN).contains(
+                value.status()
+            )
+        ) return ResponseEntity.accepted()
+            .header(
+                org.springframework.http.HttpHeaders.RETRY_AFTER,
+                Long.toString(ReviewedGrantLimits.POLL_RETRY_AFTER.toSeconds())
+            )
+            .body(value);
+        if (value.status() == GrantReviewStatus.FAILED) return ResponseEntity.status(
+            HttpStatus.CONFLICT
+        ).body(value);
         return ResponseEntity.ok(value);
     }
 
     private static ResponseEntity<AutomationGrantReviews.RevocationView> revokeResponse(
         AutomationGrantReviews.RevocationView value
     ) {
-        if (List.of("PENDING", "UNKNOWN").contains(value.status())) return ResponseEntity.accepted()
-            .header("Retry-After", "2")
+        if (
+            java.util.EnumSet.of(
+                GrantRevocationStatus.PENDING,
+                GrantRevocationStatus.UNKNOWN
+            ).contains(value.status())
+        ) return ResponseEntity.accepted()
+            .header(
+                org.springframework.http.HttpHeaders.RETRY_AFTER,
+                Long.toString(ReviewedGrantLimits.POLL_RETRY_AFTER.toSeconds())
+            )
             .body(value);
-        if (value.status().equals("FAILED")) return ResponseEntity.status(409).body(value);
+        if (value.status() == GrantRevocationStatus.FAILED) return ResponseEntity.status(
+            HttpStatus.CONFLICT
+        ).body(value);
         return ResponseEntity.ok(value);
     }
 }

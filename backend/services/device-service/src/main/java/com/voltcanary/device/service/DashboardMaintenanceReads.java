@@ -1,6 +1,8 @@
 package com.voltcanary.device.service;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.device.config.InternalServiceAuth;
 import com.voltcanary.device.dto.DashboardScopeRequest;
@@ -82,7 +84,9 @@ public class DashboardMaintenanceReads {
         var scope = scopes.read(
             user,
             new DashboardScopeRequest(
-                request.deviceIds().isEmpty() ? "UNBOUND" : "FIXED",
+                request.deviceIds().isEmpty()
+                    ? DashboardScopeMode.UNBOUND
+                    : DashboardScopeMode.FIXED,
                 Set.copyOf(request.deviceIds()),
                 Set.of(),
                 false,
@@ -90,7 +94,7 @@ public class DashboardMaintenanceReads {
                 Set.of(),
                 request.workspaceId(),
                 request.accountId(),
-                "maintenance.read"
+                ResourceAction.MAINTENANCE_READ
             )
         );
         if (!scope.accountId().equals(request.accountId())) {

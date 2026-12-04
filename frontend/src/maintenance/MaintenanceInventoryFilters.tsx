@@ -2,7 +2,8 @@ import { useTranslation } from "react-i18next";
 import { CompactEntityFilter } from "../components/CompactEntityFilter";
 import type { EntityOption } from "../components/EntitySelector";
 import type { EntityOptionLoader } from "../components/usePagedEntityOptions";
-import { formatEnum } from "./calendarPresentation";
+import { formatMaintenanceStatus } from "./calendarPresentation";
+import { maintenanceFilterSchema, type MaintenanceStatusFilter } from "./maintenanceContract";
 interface Props {
   search: string;
   onSearch: (value: string) => void;
@@ -17,9 +18,9 @@ interface Props {
   type: string;
   types: EntityOption[];
   onType: (value: string) => void;
-  status: string;
-  statuses: string[];
-  onStatus: (value: string) => void;
+  status: MaintenanceStatusFilter;
+  statuses: readonly MaintenanceStatusFilter[];
+  onStatus: (value: MaintenanceStatusFilter) => void;
   cancelled: boolean;
   onCancelled: (value: boolean) => void;
   onClear: () => void;
@@ -67,10 +68,13 @@ export function MaintenanceInventoryFilters(p: Props) {
         </label>
         <label>
           <span className="sr-only">{t("devices.status")}</span>
-          <select value={p.status} onChange={(e) => p.onStatus(e.target.value)}>
+          <select
+            value={p.status}
+            onChange={(e) => p.onStatus(maintenanceFilterSchema.parse(e.target.value))}
+          >
             {p.statuses.map((s) => (
               <option key={s} value={s}>
-                {s === "all" ? t("devices.allStatuses") : formatEnum(s)}
+                {s === "all" ? t("devices.allStatuses") : formatMaintenanceStatus(s)}
               </option>
             ))}
           </select>

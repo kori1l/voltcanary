@@ -1,12 +1,13 @@
 package com.voltcanary.identity.dto;
 
-import com.voltcanary.identity.domain.UserStatus;
+import com.voltcanary.common.events.identity.UserStatus;
+import com.voltcanary.common.security.UserRole;
 import java.util.UUID;
 
 public record MeResponse(
     UUID id,
     String email,
-    String role,
+    UserRole role,
     UserStatus status,
     boolean emailVerified
 ) {}

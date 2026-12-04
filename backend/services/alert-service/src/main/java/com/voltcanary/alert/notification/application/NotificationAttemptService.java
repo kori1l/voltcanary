@@ -8,11 +8,14 @@ import com.voltcanary.alert.notification.domain.NotificationAttempt;
 import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
 import com.voltcanary.alert.notification.domain.NotificationChannel;
 import com.voltcanary.alert.notification.domain.NotificationEventType;
+import com.voltcanary.alert.notification.domain.NotificationRetryLimits;
+import com.voltcanary.alert.notification.domain.NotificationTextLimits;
 import com.voltcanary.alert.notification.dto.NotificationAttemptResponse;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.notification.repository.NotificationAttemptRepository;
 import com.voltcanary.alert.repository.AlertRepository;
 import com.voltcanary.alert.service.AlertAccessService;
+import com.voltcanary.common.security.UserRole;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.time.Duration;
@@ -53,7 +56,7 @@ public class NotificationAttemptService {
     public List<NotificationAttemptResponse> listForAlert(
         UUID alertId,
         String userId,
-        String role,
+        UserRole role,
         String correlationId
     ) {
         Alert alert = loadAlert(alertId);
@@ -70,8 +73,9 @@ public class NotificationAttemptService {
         AlertNotificationRequest request,
         NotificationChannel channel
     ) {
-        NotificationEventType normalizedEventType = NotificationEventType.parse(
-            request.eventType()
+        NotificationEventType normalizedEventType = java.util.Objects.requireNonNull(
+            request.eventType(),
+            "eventType is required"
         );
         String idempotencyKey = idempotencyKey(request.idempotencyKey(), channel.getId());
         Optional<NotificationAttempt> existing = attemptRepository.findByIdempotencyKey(
@@ -208,10 +212,16 @@ public class NotificationAttemptService {
         NotificationAttempt attempt = owned(expected);
         attempt.setStatus(NotificationAttemptStatus.RETRYING);
         attempt.setRetryCount(attempt.getRetryCount() + 1);
-        attempt.setMaxAttempts(Math.max(1, attempt.getMaxAttempts()));
+        attempt.setMaxAttempts(
+            Math.max(NotificationRetryLimits.MIN_ATTEMPTS, attempt.getMaxAttempts())
+        );
         attempt.setRetryExhausted(false);
-        attempt.setLastErrorCode(normalize(errorCode, 100));
-        attempt.setProviderResponseSummary(normalize(providerResponseSummary, 1000));
+        attempt.setLastErrorCode(
+            normalize(errorCode, NotificationTextLimits.ERROR_CODE_CHARACTERS)
+        );
+        attempt.setProviderResponseSummary(
+            normalize(providerResponseSummary, NotificationTextLimits.PROVIDER_RESPONSE_CHARACTERS)
+        );
         attempt.setNextAttemptAt(nextAttemptAt == null ? Instant.now() : nextAttemptAt);
         clearLease(attempt);
         attempt.setUpdatedAt(Instant.now());
@@ -237,8 +247,12 @@ public class NotificationAttemptService {
         Instant now = Instant.now();
         attempt.setStatus(NotificationAttemptStatus.SENT);
         attempt.setLastErrorCode(null);
-        attempt.setProviderResponseSummary(normalize(providerResponseSummary, 1000));
-        attempt.setProviderMessageId(normalize(providerMessageId, 255));
+        attempt.setProviderResponseSummary(
+            normalize(providerResponseSummary, NotificationTextLimits.PROVIDER_RESPONSE_CHARACTERS)
+        );
+        attempt.setProviderMessageId(
+            normalize(providerMessageId, NotificationTextLimits.PROVIDER_MESSAGE_ID_CHARACTERS)
+        );
         attempt.setRetryExhausted(false);
         attempt.setSentAt(now);
         clearLease(attempt);
@@ -265,8 +279,12 @@ public class NotificationAttemptService {
     ) {
         NotificationAttempt attempt = owned(expected);
         attempt.setStatus(NotificationAttemptStatus.FAILED);
-        attempt.setLastErrorCode(normalize(errorCode, 100));
-        attempt.setProviderResponseSummary(normalize(providerResponseSummary, 1000));
+        attempt.setLastErrorCode(
+            normalize(errorCode, NotificationTextLimits.ERROR_CODE_CHARACTERS)
+        );
+        attempt.setProviderResponseSummary(
+            normalize(providerResponseSummary, NotificationTextLimits.PROVIDER_RESPONSE_CHARACTERS)
+        );
         attempt.setRetryExhausted(retryExhausted);
         clearLease(attempt);
         attempt.setUpdatedAt(Instant.now());
@@ -281,7 +299,9 @@ public class NotificationAttemptService {
     ) {
         NotificationAttempt attempt = owned(expected);
         attempt.setStatus(NotificationAttemptStatus.DISABLED);
-        attempt.setProviderResponseSummary(normalize(providerResponseSummary, 1000));
+        attempt.setProviderResponseSummary(
+            normalize(providerResponseSummary, NotificationTextLimits.PROVIDER_RESPONSE_CHARACTERS)
+        );
         attempt.setRetryExhausted(false);
         clearLease(attempt);
         attempt.setUpdatedAt(Instant.now());
@@ -376,10 +396,10 @@ public class NotificationAttemptService {
             attempt.getChannelId(),
             attempt.getAccountId(),
             attempt.getChannelType(),
-            attempt.getDeliveryEventType().name(),
-            attempt.getStatus().name(),
+            attempt.getDeliveryEventType(),
+            attempt.getStatus(),
             attempt.getRetryCount(),
-            Math.max(1, attempt.getMaxAttempts()),
+            Math.max(NotificationRetryLimits.MIN_ATTEMPTS, attempt.getMaxAttempts()),
             attempt.getNextAttemptAt(),
             attempt.isRetryExhausted(),
             attempt.getLastErrorCode(),

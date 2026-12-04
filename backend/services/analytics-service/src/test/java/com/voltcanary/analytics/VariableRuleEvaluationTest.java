@@ -11,7 +11,12 @@ import com.voltcanary.analytics.service.AlertRuleClient;
 import com.voltcanary.analytics.service.MaintenanceWindowProjectionService;
 import com.voltcanary.analytics.variable.VariableRuleEvaluation;
 import com.voltcanary.analytics.variable.VariableRuleTelemetry;
+import com.voltcanary.common.events.alert.AlertRuleConditionType;
+import com.voltcanary.common.events.alert.AlertRuleType;
+import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.events.telemetry.MeasurementEligibility;
 import com.voltcanary.common.events.telemetry.MeasurementsAcceptedEvent;
+import com.voltcanary.common.events.telemetry.VariableOrigin;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -53,7 +58,7 @@ class VariableRuleEvaluationTest {
 
     @Test
     void exactSpikeCreatesOneTraceableAnomalyAndOutboxOnReplay() {
-        var event = event(Instant.now().minusSeconds(1), "LIVE");
+        var event = event(Instant.now().minusSeconds(1), MeasurementEligibility.LIVE);
         var rule = rule(event);
         when(rules.effectiveRulesStrict(event.deviceId())).thenReturn(List.of(rule));
         when(telemetry.active(any(), any())).thenReturn(true);
@@ -78,12 +83,12 @@ class VariableRuleEvaluationTest {
 
     @Test
     void staleBackfillMaintenanceAndMissingCapabilityNeverMatch() {
-        var stale = event(Instant.now().minusSeconds(601), "LIVE");
+        var stale = event(Instant.now().minusSeconds(601), MeasurementEligibility.LIVE);
         when(rules.effectiveRulesStrict(stale.deviceId())).thenReturn(List.of(rule(stale)));
         when(telemetry.active(any(), any())).thenReturn(true);
         evaluation.evaluate(stale);
         assertThat(status(stale)).isEqualTo("STALE");
-        var backfill = event(Instant.now(), "BACKFILL");
+        var backfill = event(Instant.now(), MeasurementEligibility.BACKFILL);
         evaluation.evaluate(backfill);
         assertThat(
             jdbc.queryForObject(
@@ -92,7 +97,7 @@ class VariableRuleEvaluationTest {
                 backfill.eventId()
             )
         ).isZero();
-        var excluded = event(Instant.now().minusSeconds(2), "LIVE");
+        var excluded = event(Instant.now().minusSeconds(2), MeasurementEligibility.LIVE);
         when(rules.effectiveRulesStrict(excluded.deviceId())).thenReturn(List.of(rule(excluded)));
         when(
             maintenance.excludesAnalyticsAt(excluded.deviceId(), excluded.recordedAt())
@@ -103,7 +108,7 @@ class VariableRuleEvaluationTest {
 
     @Test
     void dependencyFailureDoesNotAcknowledgeHealthyEmptyRules() {
-        var event = event(Instant.now(), "LIVE");
+        var event = event(Instant.now(), MeasurementEligibility.LIVE);
         when(rules.effectiveRulesStrict(event.deviceId())).thenThrow(
             new IllegalStateException("Unavailable")
         );
@@ -136,14 +141,14 @@ class VariableRuleEvaluationTest {
     private AlertRuleSnapshot rule(MeasurementsAcceptedEvent event) {
         return new AlertRuleSnapshot(
             UUID.randomUUID(),
-            "THRESHOLD",
+            AlertRuleType.THRESHOLD,
             true,
             "var_example",
-            "ABOVE_THRESHOLD",
+            AlertRuleConditionType.ABOVE_THRESHOLD,
             BigDecimal.valueOf(8),
             null,
             null,
-            "WARNING",
+            AlertSeverity.WARNING,
             900,
             900,
             1,
@@ -164,7 +169,7 @@ class VariableRuleEvaluationTest {
         );
     }
 
-    private MeasurementsAcceptedEvent event(Instant at, String eligibility) {
+    private MeasurementsAcceptedEvent event(Instant at, MeasurementEligibility eligibility) {
         return new MeasurementsAcceptedEvent(
             UUID.randomUUID(),
             "v1",
@@ -182,7 +187,7 @@ class VariableRuleEvaluationTest {
                     UUID.randomUUID(),
                     1,
                     "chamber",
-                    "DERIVED",
+                    VariableOrigin.DERIVED,
                     9,
                     "C",
                     "OK",

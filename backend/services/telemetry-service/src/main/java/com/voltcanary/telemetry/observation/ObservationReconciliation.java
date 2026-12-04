@@ -11,16 +11,24 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ObservationReconciliation {
 
+    private static final int INITIAL_RECONCILE_DELAY_MS = 5000;
+    private static final int MAX_RECOVERY_EVENTS = 20;
+    private static final java.time.Duration RECOVERY_RETRY_DELAY = java.time.Duration.ofSeconds(5);
     private final JdbcTemplate jdbc;
     private final ObservationCapture capture;
     private final ObservationCaptureProperties properties;
 
-    @Scheduled(fixedDelayString = "${app.observations.reconcile-delay:5s}", initialDelay = 5000)
+    @Scheduled(
+        fixedDelayString = "${app.observations.reconcile-delay:5s}",
+        initialDelay = INITIAL_RECONCILE_DELAY_MS
+    )
     public void reconcile() {
         if (!properties.isEnabled()) return;
         for (UUID id : jdbc.queryForList(
-            "SELECT event_id FROM cfg_observation_input WHERE status='PENDING' AND retry_after<=CURRENT_TIMESTAMP ORDER BY retry_after,event_id LIMIT 20",
-            UUID.class
+            "SELECT event_id FROM cfg_observation_input WHERE status=? AND retry_after<=CURRENT_TIMESTAMP ORDER BY retry_after,event_id LIMIT ?",
+            UUID.class,
+            ObservationInputStatus.PENDING.name(),
+            MAX_RECOVERY_EVENTS
         )) {
             try {
                 capture.retry(id);
@@ -28,15 +36,16 @@ public class ObservationReconciliation {
                 org.slf4j.LoggerFactory.getLogger(getClass()).warn(
                     "Observation recovery held eventId={} code={}",
                     id,
-                    failure instanceof ObservationCaptureUnavailable
-                        ? failure.getMessage()
-                        : "OBSERVATION_STORAGE_UNAVAILABLE"
+                    failure instanceof ObservationCaptureUnavailable unavailable
+                        ? unavailable.code()
+                        : ObservationFailureCode.OBSERVATION_STORAGE_UNAVAILABLE
                 );
             } finally {
                 jdbc.update(
-                    "UPDATE cfg_observation_input SET retry_after=? WHERE event_id=? AND status='PENDING'",
-                    java.sql.Timestamp.from(java.time.Instant.now().plusSeconds(5)),
-                    id
+                    "UPDATE cfg_observation_input SET retry_after=? WHERE event_id=? AND status=?",
+                    java.sql.Timestamp.from(java.time.Instant.now().plus(RECOVERY_RETRY_DELAY)),
+                    id,
+                    ObservationInputStatus.PENDING.name()
                 );
             }
         }

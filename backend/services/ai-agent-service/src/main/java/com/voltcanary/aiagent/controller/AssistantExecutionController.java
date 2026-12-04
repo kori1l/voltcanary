@@ -2,6 +2,8 @@ package com.voltcanary.aiagent.controller;
 
 import com.voltcanary.aiagent.dto.ExecutePlanRequest;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.port.AssistantTraces;
 import com.voltcanary.aiagent.security.JwtIdentityService;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
@@ -57,7 +59,7 @@ public class AssistantExecutionController {
                 request.expectedVersion(),
                 request.payloadDigest()
             );
-            if ("SUCCESS".equals(result.status())) execution.success(
+            if (result.status() == ReviewedPlanStatus.SUCCESS) execution.success(
                 Map.of("executionStatus", result.status())
             );
             else execution.failure(

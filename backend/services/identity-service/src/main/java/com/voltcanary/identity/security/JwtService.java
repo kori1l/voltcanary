@@ -29,7 +29,7 @@ public class JwtService {
         return accessTokenService.create(
             user.getId().toString(),
             user.getEmail(),
-            user.getRole().name(),
+            user.getRole(),
             accessTokenTtlSeconds
         );
     }

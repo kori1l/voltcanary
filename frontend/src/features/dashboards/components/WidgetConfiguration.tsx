@@ -1,3 +1,8 @@
+import { WidgetSettingSection } from "../../../dashboards/widgetSettingContract";
+import {
+  DashboardScopeMode,
+  dashboardScopeModeSchema,
+} from "../../../dashboards/dashboardScopeContract";
 import { Trans, useTranslation } from "react-i18next";
 import { WidgetCalculationSettings } from "./WidgetCalculationSettings";
 import { useWidgetMetricOptions } from "./useWidgetMetricOptions";
@@ -42,7 +47,7 @@ export function WidgetConfiguration({
     : [];
   const [draft, setDraft] = useState<DashboardWidget>({
     ...widget,
-    binding: widget.binding ?? { mode: "ALL" },
+    binding: widget.binding ?? { mode: DashboardScopeMode.ALL },
     query: { ...widget.query, metric: widget.query?.metric ?? initialSeries[0]?.metric },
     presentation: widget.presentation ?? {},
     navigation: widget.navigation ?? {},
@@ -112,7 +117,9 @@ export function WidgetConfiguration({
     (needsBinding && !manifest.capabilities) ||
     (needsBinding &&
       !!manifest.capabilities &&
-      !manifest.capabilities.binding.modes.includes(draft.binding.mode ?? "ALL")) ||
+      !manifest.capabilities.binding.modes.includes(
+        draft.binding.mode ?? DashboardScopeMode.ALL,
+      )) ||
     (needsBinding &&
       (draft.binding.deviceIds?.length ?? 0) > (manifest.capabilities?.binding.maxDevices ?? 0)) ||
     invalidRecords ||
@@ -126,9 +133,9 @@ export function WidgetConfiguration({
         (fleetMap
           ? (draft.binding.deviceIds ?? []).some((id) => !fleetSources?.[id])
           : !draft.query.sourceId) ||
-        draft.binding.mode !== "FIXED")) ||
+        draft.binding.mode !== DashboardScopeMode.FIXED)) ||
     (needsMetric && (!selected || !deviceId)) ||
-    (draft.binding.mode === "FIXED" &&
+    (draft.binding.mode === DashboardScopeMode.FIXED &&
       ((draft.binding.deviceIds ?? []).some((id) => !id) ||
         new Set(draft.binding.deviceIds).size !== (draft.binding.deviceIds?.length ?? 0)));
   function query(patch: Record<string, unknown>) {
@@ -215,7 +222,7 @@ export function WidgetConfiguration({
         </Field>
         <WidgetPresentationSettings
           manifest={manifest}
-          section="GENERAL"
+          section={WidgetSettingSection.GENERAL}
           presentation={draft.presentation}
           onChange={(presentation) => setDraft({ ...draft, presentation })}
         />
@@ -324,27 +331,20 @@ export function WidgetConfiguration({
         <label hidden={positionWidget || !needsBinding}>
           {t("features.scope")}{" "}
           <select
-            value={draft.binding.mode ?? "ALL"}
+            value={draft.binding.mode ?? DashboardScopeMode.ALL}
             onChange={(event) =>
               setDraft({
                 ...draft,
                 binding: {
                   ...draft.binding,
-                  mode: event.target.value as DashboardWidget["binding"]["mode"],
+                  mode: dashboardScopeModeSchema.parse(event.target.value),
                 },
               })
             }
           >
             {manifest.capabilities?.binding.modes.map((mode) => (
               <option key={mode} value={mode}>
-                {(
-                  {
-                    ALL: "All permitted resources",
-                    DYNAMIC: "Follow runtime filters",
-                    FIXED: "Selected equipment",
-                    UNBOUND: "Unbound",
-                  } as Record<string, string>
-                )[mode] ?? mode}
+                {t(`dashboardScope.mode.${mode}`)}
               </option>
             ))}
           </select>
@@ -363,7 +363,7 @@ export function WidgetConfiguration({
                   ...draft,
                   binding: {
                     ...draft.binding,
-                    mode: "FIXED",
+                    mode: DashboardScopeMode.FIXED,
                     deviceIds: id
                       ? [
                           id,
@@ -458,7 +458,7 @@ export function WidgetConfiguration({
             />
           </small>
         ) : null}
-        {!needsMetric && !positionWidget && draft.binding.mode === "FIXED" ? (
+        {!needsMetric && !positionWidget && draft.binding.mode === DashboardScopeMode.FIXED ? (
           <div className="dashboard-comparison-series">
             {(draft.binding.deviceIds ?? []).slice(1).map((id, index) => (
               <div key={index}>

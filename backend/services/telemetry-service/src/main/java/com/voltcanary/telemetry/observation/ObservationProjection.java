@@ -3,8 +3,16 @@ package com.voltcanary.telemetry.observation;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.common.events.telemetry.ConfiguredFields;
+import com.voltcanary.common.events.telemetry.GpsMetrics;
+import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
+import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
+import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclObservationKnowledge;
+import com.voltcanary.vcl.VclObservationProfile;
 import com.voltcanary.vcl.VclSourceBindingProfile;
+import com.voltcanary.vcl.VclSourceFieldType;
+import com.voltcanary.vcl.VclSourceMappingGap;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -40,49 +48,52 @@ public final class ObservationProjection {
         fields(definition, schemaFields);
         if (
             !VclSourceBindingProfile.VERSION.equals(definition.path("profile").asText()) ||
-            !definition.path("configurationDigest").asText().matches("[0-9a-f]{64}") ||
+            !VclCanonical.isSha256Digest(definition.path("configurationDigest").textValue()) ||
             !definition.path("fields").isArray() ||
-            definition.path("fields").size() > 32 ||
+            definition.path("fields").size() > TelemetryFieldConstraints.MAX_FIELDS ||
             !definition.path("fieldMappings").isArray() ||
-            definition.path("fieldMappings").size() > 32 ||
+            definition.path("fieldMappings").size() > TelemetryFieldConstraints.MAX_FIELDS ||
             !definition.path("unsupportedFields").isArray() ||
-            definition.path("unsupportedFields").size() > 32
+            definition.path("unsupportedFields").size() > TelemetryFieldConstraints.MAX_FIELDS
         ) invalid();
         var ids = new HashSet<UUID>();
         var keys = new HashSet<String>();
         var mapped = new HashSet<UUID>();
         var unsupported = new HashSet<UUID>();
         for (var field : definition.path("fields")) {
-            String type = field.path("type").asText();
+            VclSourceFieldType type = fieldType(field.path("type"));
             fields(
                 field,
                 switch (type) {
-                    case "TEXT" -> Set.of("id", "label", "type", "nullable", "maxLength");
-                    case "DECIMAL" -> Set.of("id", "label", "type", "nullable", "unit");
-                    case "REF" -> Set.of("id", "label", "type", "nullable", "target");
-                    default -> Set.of("id", "label", "type", "nullable");
+                    case TEXT -> Set.of("id", "label", "type", "nullable", "maxLength");
+                    case DECIMAL -> Set.of("id", "label", "type", "nullable", "unit");
+                    case REF -> Set.of("id", "label", "type", "nullable", "target");
+                    case BOOLEAN, POINT, INSTANT -> Set.of("id", "label", "type", "nullable");
                 }
             );
             UUID id = uuid(field.path("id"));
             if (
                 !ids.add(id) ||
-                !Set.of("BOOLEAN", "TEXT", "DECIMAL", "POINT", "REF", "INSTANT").contains(type) ||
-                !ConfiguredFields.text(field.path("label").textValue(), 80) ||
+                !ConfiguredFields.text(
+                    field.path("label").textValue(),
+                    TelemetryFieldConstraints.MAX_LABEL_LENGTH
+                ) ||
                 field.path("label").asText().isBlank() ||
                 !field.path("nullable").isBoolean() ||
                 !field.path("nullable").asBoolean() ||
-                (field.path("type").asText().equals("TEXT") &&
+                (type == VclSourceFieldType.TEXT &&
                     (!field.path("maxLength").isIntegralNumber() ||
-                        field.path("maxLength").asLong() != 512))
+                        field.path("maxLength").asLong() !=
+                            TelemetryFieldConstraints.MAX_TEXT_LENGTH))
             ) invalid();
-            if (type.equals("DECIMAL")) {
+            if (type == VclSourceFieldType.DECIMAL) {
                 try {
                     UNITS.require(field.path("unit").textValue(), "");
                 } catch (RuntimeException invalidUnit) {
                     invalid();
                 }
             }
-            if (type.equals("REF")) {
+            if (type == VclSourceFieldType.REF) {
                 var target = field.path("target");
                 fields(target, Set.of("kind", "resourceKind"));
                 if (
@@ -94,13 +105,12 @@ public final class ObservationProjection {
         for (var field : definition.path("unsupportedFields")) {
             fields(field, Set.of("fieldId", "reason"));
             UUID id = uuid(field.path("fieldId"));
-            if (
-                !unsupported.add(id) ||
-                ids.contains(id) ||
-                !Set.of("EXACT_NUMERIC_CONVERSION_REQUIRED", "UNIT_MAPPING_REQUIRED").contains(
-                    field.path("reason").asText()
-                )
-            ) invalid();
+            try {
+                VclSourceMappingGap.fromWire(field.path("reason").textValue());
+            } catch (IllegalArgumentException invalidGap) {
+                invalid();
+            }
+            if (!unsupported.add(id) || ids.contains(id)) invalid();
         }
         var allMappings = new HashSet<UUID>();
         for (var mapping : definition.path("fieldMappings")) {
@@ -110,21 +120,25 @@ public final class ObservationProjection {
             );
             UUID id = uuid(mapping.path("fieldId"));
             String key = mapping.path("sourceKey").asText();
+            TelemetryFieldType sourceType = sourceType(mapping.path("sourceType"));
             if (
                 !allMappings.add(id) ||
                 !mapping.path("vclReady").isBoolean() ||
                 !keys.add(key) ||
-                !key.matches("[A-Za-z][A-Za-z0-9_.]{0,63}") ||
-                !mapping
-                    .path("path")
-                    .asText()
-                    .matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*){0,3}") ||
-                !ConfiguredFields.text(mapping.path("sourceUnit").textValue(), 24)
+                !TelemetryFieldConstraints.FIELD_KEY.matcher(key).matches() ||
+                !TelemetryFieldConstraints.FIELD_PATH.matcher(
+                    mapping.path("path").asText()
+                ).matches() ||
+                !ConfiguredFields.text(
+                    mapping.path("sourceUnit").textValue(),
+                    TelemetryFieldConstraints.MAX_UNIT_LENGTH
+                )
             ) invalid();
             if (!mapping.path("vclReady").asBoolean()) {
                 if (
                     !unsupported.contains(id) ||
-                    !Set.of("number", "decimal").contains(mapping.path("sourceType").asText())
+                    (sourceType != TelemetryFieldType.NUMBER &&
+                        sourceType != TelemetryFieldType.DECIMAL)
                 ) invalid();
                 continue;
             }
@@ -136,21 +150,21 @@ public final class ObservationProjection {
                 .filter(value -> value.path("id").asText().equals(id.toString()))
                 .findFirst()
                 .orElseThrow();
-            String expected = switch (field.path("type").asText()) {
-                case "BOOLEAN" -> "boolean";
-                case "DECIMAL" -> "decimal";
-                case "POINT" -> "point";
-                case "REF" -> "spatial_ref";
-                case "INSTANT" -> "instant";
-                default -> "string";
-            };
-            if (!mapping.path("sourceType").asText().equals(expected)) invalid();
+            TelemetryFieldType expected = fieldType(field.path("type")).sourceType();
+            if (sourceType != expected) invalid();
             if (
-                "decimal".equals(expected) && !field.path("unit").equals(mapping.path("sourceUnit"))
+                expected == TelemetryFieldType.DECIMAL &&
+                !field.path("unit").equals(mapping.path("sourceUnit"))
             ) invalid();
             if (
-                Set.of("point", "spatial_ref", "instant").contains(expected) &&
-                !"1".equals(mapping.path("sourceUnit").textValue())
+                Set.of(
+                    TelemetryFieldType.POINT,
+                    TelemetryFieldType.SPATIAL_REF,
+                    TelemetryFieldType.INSTANT
+                ).contains(expected) &&
+                !TelemetryFieldConstraints.DIMENSIONLESS_UNIT.equals(
+                    mapping.path("sourceUnit").textValue()
+                )
             ) invalid();
         }
         var expectedMappings = new HashSet<>(ids);
@@ -177,39 +191,57 @@ public final class ObservationProjection {
                 .findFirst()
                 .orElseThrow();
             var descriptor = configured.get(mapping.path("sourceKey").asText());
-            Object value = descriptor == null ? null : descriptor.get("value");
-            String type = field.path("type").asText();
-            var output = values.addObject().put("fieldId", id).put("type", type);
-            if ("DECIMAL".equals(type)) output.put("unit", field.path("unit").textValue());
-            if ("REF".equals(type)) output.set("target", field.path("target"));
+            Object value = descriptor == null ? null : descriptor.get(ConfiguredFields.VALUE);
+            VclSourceFieldType type = fieldType(field.path("type"));
+            var output = values.addObject().put("fieldId", id).put("type", type.name());
+            if (type == VclSourceFieldType.DECIMAL) output.put(
+                "unit",
+                field.path("unit").textValue()
+            );
+            if (type == VclSourceFieldType.REF) output.set("target", field.path("target"));
             if (
                 value == null ||
                 (occurrence.contains(id) && value instanceof String text && text.isBlank())
             ) {
                 output
-                    .put("knowledge", "UNKNOWN")
-                    .put("reason", "MISSING_OR_NULL_INPUT")
+                    .put("knowledge", VclObservationKnowledge.UNKNOWN.name())
+                    .put("reason", VclObservationProfile.MISSING_INPUT_REASON)
                     .putNull("value");
             } else {
                 if (
-                    !mapping.path("sourceType").asText().equals(descriptor.get("type")) ||
-                    (type.equals("BOOLEAN") && !(value instanceof Boolean)) ||
-                    (type.equals("TEXT") &&
-                        (!(value instanceof String text) || !ConfiguredFields.text(text, 512))) ||
-                    (type.equals("DECIMAL") &&
-                        !field.path("unit").textValue().equals(descriptor.get("unit")))
+                    sourceType(mapping.path("sourceType")) !=
+                        TelemetryFieldType.fromWire(
+                            (String) descriptor.get(ConfiguredFields.TYPE)
+                        ) ||
+                    (type == VclSourceFieldType.BOOLEAN && !(value instanceof Boolean)) ||
+                    (type == VclSourceFieldType.TEXT &&
+                        (!(value instanceof String text) ||
+                            !ConfiguredFields.text(
+                                text,
+                                TelemetryFieldConstraints.MAX_TEXT_LENGTH
+                            ))) ||
+                    (type == VclSourceFieldType.DECIMAL &&
+                        !field
+                            .path("unit")
+                            .textValue()
+                            .equals(descriptor.get(ConfiguredFields.UNIT)))
                 ) {
-                    throw new ObservationCaptureUnavailable("OBSERVATION_VALUE_INVALID");
+                    throw new ObservationCaptureUnavailable(
+                        ObservationFailureCode.OBSERVATION_VALUE_INVALID
+                    );
                 }
-                output.put("knowledge", "KNOWN").putNull("reason");
-                if (value instanceof Boolean bool) output.put("value", bool);
-                else if ("POINT".equals(type)) {
-                    var point = ConfiguredFields.canonicalPoint(value);
-                    output
-                        .putObject("value")
-                        .put("longitude", point.get("longitude"))
-                        .put("latitude", point.get("latitude"));
-                } else output.put("value", (String) value);
+                output.put("knowledge", VclObservationKnowledge.KNOWN.name()).putNull("reason");
+                switch (type) {
+                    case BOOLEAN -> output.put("value", (Boolean) value);
+                    case POINT -> {
+                        var point = ConfiguredFields.canonicalPoint(value);
+                        output
+                            .putObject("value")
+                            .put(GpsMetrics.LONGITUDE_KEY, point.get(GpsMetrics.LONGITUDE_KEY))
+                            .put(GpsMetrics.LATITUDE_KEY, point.get(GpsMetrics.LATITUDE_KEY));
+                    }
+                    case TEXT, DECIMAL, REF, INSTANT -> output.put("value", (String) value);
+                }
             }
         }
         VclSourceBindingProfile.intervalFields(definition).ifPresent(contract -> {
@@ -227,7 +259,9 @@ public final class ObservationProjection {
                     )
                 ) > 0
             ) {
-                throw new ObservationCaptureUnavailable("OBSERVATION_INTERVAL_REPORT_INVALID");
+                throw new ObservationCaptureUnavailable(
+                    ObservationFailureCode.OBSERVATION_INTERVAL_REPORT_INVALID
+                );
             }
         });
         return values;
@@ -237,12 +271,33 @@ public final class ObservationProjection {
         for (var value : values) {
             if (
                 field.toString().equals(value.path("fieldId").textValue()) &&
-                "KNOWN".equals(value.path("knowledge").textValue())
+                VclObservationKnowledge.fromWire(value.path("knowledge").textValue()) ==
+                    VclObservationKnowledge.KNOWN
             ) {
                 return java.time.Instant.parse(value.path("value").textValue());
             }
         }
         return null;
+    }
+
+    private static VclSourceFieldType fieldType(JsonNode node) {
+        try {
+            return VclSourceFieldType.fromWire(node.textValue());
+        } catch (IllegalArgumentException invalidType) {
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_SCHEMA_INVALID
+            );
+        }
+    }
+
+    private static TelemetryFieldType sourceType(JsonNode node) {
+        try {
+            return TelemetryFieldType.fromWire(node.textValue());
+        } catch (IllegalArgumentException invalidType) {
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_SCHEMA_INVALID
+            );
+        }
     }
 
     private static UUID uuid(JsonNode node) {
@@ -251,7 +306,9 @@ public final class ObservationProjection {
             if (!id.toString().equals(node.textValue())) invalid();
             return id;
         } catch (RuntimeException failure) {
-            throw new ObservationCaptureUnavailable("OBSERVATION_SCHEMA_INVALID");
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_SCHEMA_INVALID
+            );
         }
     }
 
@@ -262,6 +319,6 @@ public final class ObservationProjection {
     }
 
     private static void invalid() {
-        throw new ObservationCaptureUnavailable("OBSERVATION_SCHEMA_INVALID");
+        throw new ObservationCaptureUnavailable(ObservationFailureCode.OBSERVATION_SCHEMA_INVALID);
     }
 }

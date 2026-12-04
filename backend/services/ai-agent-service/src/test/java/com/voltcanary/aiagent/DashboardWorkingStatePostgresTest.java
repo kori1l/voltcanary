@@ -67,6 +67,13 @@ class DashboardWorkingStatePostgresTest {
         var state = state();
         var turn = turn(state, UUID.randomUUID(), Instant.now().plusSeconds(900));
         var accepted = tasks.accept(state, turn, 0L, true);
+        assertThat(
+            jdbc.queryForObject(
+                "select status from ai_dashboard_turns where turn_id=?",
+                String.class,
+                turn.turnId()
+            )
+        ).isEqualTo("PENDING");
         assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
         var named = accepted.confirmName(
             LanguageFixtures.text(
@@ -98,6 +105,13 @@ class DashboardWorkingStatePostgresTest {
             DashboardTaskState.Disposition.FAILED
         );
         assertThat(restored.lastAcceptedReviewId()).isNull();
+        assertThat(
+            jdbc.queryForObject(
+                "select status from ai_dashboard_turns where turn_id=?",
+                String.class,
+                turn.turnId()
+            )
+        ).isEqualTo("COMPLETED");
         assertThat(
             replica
                 .request(state.userId(), state.accountId(), turn.requestId())
@@ -160,7 +174,7 @@ class DashboardWorkingStatePostgresTest {
             null,
             null,
             null,
-            "NEW",
+            DashboardTaskState.Status.NEW,
             null,
             first.expiresAt(),
             List.of()
@@ -211,6 +225,20 @@ class DashboardWorkingStatePostgresTest {
             initial.branchId()
         );
         assertThat(recovered.failureCategory()).isEqualTo("INTERRUPTED");
+        assertThat(recovered.status()).isEqualTo(DashboardTaskState.Status.FAILED);
+        assertThat(
+            tasks
+                .request(initial.userId(), initial.accountId(), turn.requestId())
+                .orElseThrow()
+                .status()
+        ).isEqualTo(DashboardTurn.Status.FAILED);
+        assertThat(
+            jdbc.queryForObject(
+                "select status from ai_dashboard_turns where turn_id=?",
+                String.class,
+                turn.turnId()
+            )
+        ).isEqualTo("FAILED");
         assertThat(recovered.name().value()).isEqualTo(
             LanguageFixtures.text(
                 "ai-agent-service-ru-fixtures",
@@ -311,7 +339,7 @@ class DashboardWorkingStatePostgresTest {
             null,
             null,
             null,
-            "NEW",
+            DashboardTaskState.Status.NEW,
             null,
             snapshot.expiresAt(),
             snapshot.pending()
@@ -374,7 +402,7 @@ class DashboardWorkingStatePostgresTest {
             null,
             null,
             null,
-            "NEW",
+            DashboardTaskState.Status.NEW,
             null,
             Instant.now().plusSeconds(3600),
             List.of()
@@ -396,7 +424,7 @@ class DashboardWorkingStatePostgresTest {
                 "ai-agent-service-ru-fixtures",
                 "DashboardWorkingStatePostgresTest.sample11"
             ),
-            "PENDING",
+            DashboardTurn.Status.PENDING,
             null,
             null,
             lease,
@@ -416,7 +444,7 @@ class DashboardWorkingStatePostgresTest {
             turn.baseReviewId(),
             turn.revision(),
             turn.message(),
-            "COMPLETED",
+            DashboardTurn.Status.COMPLETED,
             state.failureCategory(),
             null,
             turn.leaseUntil(),

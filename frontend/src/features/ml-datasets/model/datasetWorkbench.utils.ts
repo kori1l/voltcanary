@@ -1,6 +1,11 @@
+import { MlTrainingSplitStrategy } from "../../../analytics/mlModuleApi";
+import { MlModelFamily } from "../../../analytics/mlModuleApi";
+import { MlMetricSelectionMode } from "../../../analytics/mlModuleApi";
+import { MlWorkbenchGateStatus } from "../../../analytics/mlModuleApi";
+import { DeviceStatus } from "../../../devices/devicesApi";
 import { t } from "../../../i18n";
 import i18n from "../../../i18n";
-import type {
+import {
   MlDatasetMetricCoverage,
   MlDatasetWorkbenchPreviewRequest,
   MlDatasetWorkbenchPreviewResponse,
@@ -23,20 +28,20 @@ export const defaultDatasetWorkbenchDraft: DatasetWorkbenchDraft = {
     return t("features.internalTelemetryTrainingSet");
   },
   description: "",
-  modelFamily: "ANOMALY_DETECTION",
+  modelFamily: MlModelFamily.ANOMALY_DETECTION,
   horizonDays: 30,
   deviceIds: [],
   deviceQuery: "",
   deviceTypeFilter: "all",
   deviceStatusFilter: "all",
-  metricSelectionMode: "COMMON",
+  metricSelectionMode: MlMetricSelectionMode.COMMON,
   selectedMetrics: [],
   focusedMetric: "",
   from: "2026-07-01T00:00",
   to: "2026-07-02T00:00",
   quickRange: "custom",
   selectedCandidateId: null,
-  splitStrategy: "TIME_BASED",
+  splitStrategy: MlTrainingSplitStrategy.TIME_BASED,
   featureConfigVersion: "feature-config-v1",
   minSamplesPerMetric: 24,
   maxSamplingGapSeconds: 21600,
@@ -78,7 +83,7 @@ export function buildPreviewRequest(
     from: dateTimeLocalToIso(draft.from),
     to: dateTimeLocalToIso(draft.to),
     quickRange: draft.quickRange,
-    horizonDays: draft.modelFamily === "FAILURE_PREDICTION" ? draft.horizonDays : null,
+    horizonDays: draft.modelFamily === MlModelFamily.FAILURE_PREDICTION ? draft.horizonDays : null,
     splitStrategy: draft.splitStrategy,
     splitConfigJson: "{}",
     featureConfigVersion: draft.featureConfigVersion.trim() || "feature-config-v1",
@@ -201,13 +206,13 @@ export function validateWorkbench(
     ),
     ...(preview?.blockingReasons ?? []),
     ...(preview?.qualityGates ?? [])
-      .filter((gate) => gate.status === "BLOCK" && gate.blocking)
+      .filter((gate) => gate.status === MlWorkbenchGateStatus.BLOCK && gate.blocking)
       .map((gate) => gate.message),
   ].filter(Boolean);
   const warningReasons = [
     ...(preview?.warningReasons ?? []),
     ...(preview?.qualityGates ?? [])
-      .filter((gate) => gate.status === "WARN")
+      .filter((gate) => gate.status === MlWorkbenchGateStatus.WARN)
       .map((gate) => gate.message),
   ].filter(Boolean);
 
@@ -232,7 +237,7 @@ export function validateWorkbench(
     createDisabledReason = t("features.previewIsStaleRefreshPreviewFirst");
   } else if (previewStatus === "error") {
     createDisabledReason = t("features.previewFailedRetryBeforeCreating");
-  } else if (preview?.status === "BLOCKED") {
+  } else if (preview?.status === MlWorkbenchStatus.BLOCKED) {
     createDisabledReason = t("features.previewIsBlocked");
   } else if (blockingReasons.length > 0) {
     createDisabledReason = blockingReasons[0];
@@ -334,13 +339,17 @@ export function statusLabel(value: string) {
 export function workbenchStatusClass(
   status: MlWorkbenchStatus | "PASS" | "WARN" | "BLOCK" | string,
 ) {
-  if (status === "READY" || status === "PASS") {
+  if (status === MlWorkbenchStatus.READY || status === MlWorkbenchGateStatus.PASS) {
     return "workbench-status-ready";
   }
-  if (status === "READY_WITH_WARNINGS" || status === "WARN" || status === "NO_DATA") {
+  if (
+    status === MlWorkbenchStatus.READY_WITH_WARNINGS ||
+    status === MlWorkbenchGateStatus.WARN ||
+    status === MlWorkbenchStatus.NO_DATA
+  ) {
     return "workbench-status-warning";
   }
-  if (status === "BLOCKED" || status === "BLOCK") {
+  if (status === MlWorkbenchStatus.BLOCKED || status === MlWorkbenchGateStatus.BLOCK) {
     return "workbench-status-blocked";
   }
   return "workbench-status-muted";
@@ -357,7 +366,7 @@ export function metricStatusReason(metric: MlDatasetMetricCoverage) {
 }
 
 export function humanizeModelFamily(value: DatasetWorkbenchModelFamily) {
-  return value === "FAILURE_PREDICTION"
+  return value === MlModelFamily.FAILURE_PREDICTION
     ? t("design.failurePrediction")
     : t("features.anomalyDetection");
 }
@@ -374,8 +383,8 @@ export function humanizeFeatureName(value: string) {
     .join(" ");
 }
 
-function isActiveDeviceStatus(status: string) {
-  return status === "ACTIVE" || status === "ONLINE";
+function isActiveDeviceStatus(status: DeviceStatus) {
+  return status === DeviceStatus.ACTIVE;
 }
 
 function deviceHasTelemetryMetadata(

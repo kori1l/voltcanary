@@ -1,6 +1,7 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -15,15 +16,17 @@ public record VclObservationPage(
     VclObservationRead request,
     String nextCheckpoint,
     boolean hasMore,
-    String truncationReason,
+    VclObservationTruncationReason truncationReason,
     List<JsonNode> observations,
-    String upstreamCoverage,
-    String eventTimeProvenance,
+    VclJournalCoverage upstreamCoverage,
+    VclJournalTimeProvenance eventTimeProvenance,
     boolean negativeEvidenceReady,
     boolean ruleExecutionReady
 ) {
     public static final String PROFILE = "accepted-observation-page-1";
     public static final int MAX_BYTES = 262144;
+    private static final int MAX_FIELD_TEXT_CODE_POINTS = 512;
+    private static final long CHECKPOINT_INCREMENT = 1;
     private static final VclParser PARSER = new VclParser();
     private static final VclUnits UNITS = VclUnits.standard();
     private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
@@ -35,8 +38,8 @@ public record VclObservationPage(
             request == null ||
             observations == null ||
             observations.size() > request.limit() ||
-            !"UNKNOWN".equals(upstreamCoverage) ||
-            !"UNQUALIFIED".equals(eventTimeProvenance) ||
+            upstreamCoverage != VclJournalCoverage.UNKNOWN ||
+            eventTimeProvenance != VclJournalTimeProvenance.UNQUALIFIED ||
             negativeEvidenceReady ||
             ruleExecutionReady
         ) invalid();
@@ -58,7 +61,7 @@ public record VclObservationPage(
                 !ids.add(uuid(value.path("inputEventId"))) ||
                 next <= checkpoint ||
                 next > through ||
-                (!ranged && next != checkpoint + 1)
+                (!ranged && next != checkpoint + CHECKPOINT_INCREMENT)
             ) invalid();
             if (ranged) {
                 var at = Instant.parse(value.path("eventTime").textValue());
@@ -72,9 +75,9 @@ public record VclObservationPage(
             (hasMore && checkpoint >= through) ||
             (hasMore && observations.isEmpty()) ||
             (!hasMore && truncationReason != null) ||
-            (hasMore && !Set.of("PAGE_ROWS", "PAGE_BYTES").contains(truncationReason)) ||
+            (hasMore && truncationReason == null) ||
             (hasMore &&
-                "PAGE_ROWS".equals(truncationReason) &&
+                truncationReason == VclObservationTruncationReason.PAGE_ROWS &&
                 observations.size() != request.limit())
         ) invalid();
     }
@@ -82,7 +85,7 @@ public record VclObservationPage(
     public static VclObservationPage of(
         VclObservationRead request,
         List<JsonNode> rows,
-        String reason
+        VclObservationTruncationReason reason
     ) {
         String next = rows.isEmpty()
             ? request.afterCheckpoint()
@@ -97,8 +100,8 @@ public record VclObservationPage(
             more,
             more ? reason : null,
             rows,
-            "UNKNOWN",
-            "UNQUALIFIED",
+            VclJournalCoverage.UNKNOWN,
+            VclJournalTimeProvenance.UNQUALIFIED,
             false,
             false
         );
@@ -108,7 +111,7 @@ public record VclObservationPage(
         VclObservationRead request,
         List<JsonNode> rows,
         boolean more,
-        String reason
+        VclObservationTruncationReason reason
     ) {
         if (request.eventFrom() == null) invalid();
         String next = rows.isEmpty()
@@ -121,8 +124,8 @@ public record VclObservationPage(
             more,
             more ? reason : null,
             rows,
-            "UNKNOWN",
-            "UNQUALIFIED",
+            VclJournalCoverage.UNKNOWN,
+            VclJournalTimeProvenance.UNQUALIFIED,
             false,
             false
         );
@@ -160,10 +163,11 @@ public record VclObservationPage(
     }
 
     private static String fieldIdentity(JsonNode field) {
-        return switch (field.path("type").asText()) {
-            case "DECIMAL" -> "DECIMAL:" + field.path("unit").textValue();
-            case "REF" -> "REF:" + VclCanonical.encode(field.path("target"));
-            default -> field.path("type").asText();
+        VclSourceFieldType type = fieldType(field.path("type"));
+        return switch (type) {
+            case DECIMAL -> type.name() + ":" + field.path("unit").textValue();
+            case REF -> type.name() + ":" + VclCanonical.encode(field.path("target"));
+            case BOOLEAN, TEXT, POINT, INSTANT -> type.name();
         };
     }
 
@@ -210,10 +214,14 @@ public record VclObservationPage(
                 ),
                 value.path("nextCheckpoint").textValue(),
                 value.path("hasMore").booleanValue(),
-                value.path("truncationReason").textValue(),
+                value.path("truncationReason").isNull()
+                    ? null
+                    : VclObservationTruncationReason.fromWire(
+                          value.path("truncationReason").textValue()
+                      ),
                 rows,
-                value.path("upstreamCoverage").textValue(),
-                value.path("eventTimeProvenance").textValue(),
+                readJournalCoverage(value.path("upstreamCoverage")),
+                readTimeProvenance(value.path("eventTimeProvenance")),
                 value.path("negativeEvidenceReady").booleanValue(),
                 value.path("ruleExecutionReady").booleanValue()
             );
@@ -223,6 +231,8 @@ public record VclObservationPage(
     }
 
     private static void validateObservation(JsonNode value, VclObservationRead request) {
+        readJournalCoverage(value.path("upstreamCoverage"));
+        readTimeProvenance(value.path("eventTimeProvenance"));
         fields(
             value,
             Set.of(
@@ -254,26 +264,24 @@ public record VclObservationPage(
                     )
                 ) ||
             !value.path("checkpoint").isTextual() ||
-            !"UNKNOWN".equals(value.path("upstreamCoverage").textValue()) ||
-            !"UNQUALIFIED".equals(value.path("eventTimeProvenance").textValue()) ||
             !value.path("negativeEvidenceReady").isBoolean() ||
             value.path("negativeEvidenceReady").booleanValue() ||
             !value.path("ruleExecutionReady").isBoolean() ||
             value.path("ruleExecutionReady").booleanValue() ||
             !value.path("fields").isArray() ||
-            value.path("fields").size() > 32
+            value.path("fields").size() > TelemetryFieldConstraints.MAX_FIELDS
         ) invalid();
         instant(value.path("eventTime"), true);
         instant(value.path("recordedAt"), true);
         instant(value.path("receivedAt"), false);
         var ids = new HashSet<UUID>();
         for (var field : value.path("fields")) {
-            String type = field.path("type").asText();
-            boolean decimal = "DECIMAL".equals(type);
+            VclSourceFieldType type = fieldType(field.path("type"));
+            boolean decimal = type == VclSourceFieldType.DECIMAL;
             fields(
                 field,
                 switch (type) {
-                    case "DECIMAL" -> Set.of(
+                    case DECIMAL -> Set.of(
                         "fieldId",
                         "type",
                         "knowledge",
@@ -281,23 +289,19 @@ public record VclObservationPage(
                         "value",
                         "unit"
                     );
-                    case "REF" -> Set.of(
+                    case REF -> Set.of("fieldId", "type", "knowledge", "reason", "value", "target");
+                    case BOOLEAN, TEXT, POINT, INSTANT -> Set.of(
                         "fieldId",
                         "type",
                         "knowledge",
                         "reason",
-                        "value",
-                        "target"
+                        "value"
                     );
-                    default -> Set.of("fieldId", "type", "knowledge", "reason", "value");
                 }
             );
-            if (
-                !ids.add(uuid(field.path("fieldId"))) ||
-                !Set.of("BOOLEAN", "TEXT", "DECIMAL", "POINT", "REF", "INSTANT").contains(type)
-            ) invalid();
+            if (!ids.add(uuid(field.path("fieldId")))) invalid();
             if (decimal) UNITS.require(field.path("unit").textValue(), "");
-            if ("REF".equals(type)) {
+            if (type == VclSourceFieldType.REF) {
                 var target = field.path("target");
                 fields(target, Set.of("kind", "resourceKind"));
                 if (
@@ -305,55 +309,108 @@ public record VclObservationPage(
                     !"SPATIAL_FEATURE".equals(target.path("resourceKind").textValue())
                 ) invalid();
             }
-            if ("UNKNOWN".equals(field.path("knowledge").textValue())) {
+            VclObservationKnowledge knowledge = knowledge(field.path("knowledge"));
+            if (knowledge == VclObservationKnowledge.UNKNOWN) {
                 if (
                     !field.path("value").isNull() ||
-                    !"MISSING_OR_NULL_INPUT".equals(field.path("reason").textValue())
+                    !VclObservationProfile.MISSING_INPUT_REASON.equals(
+                        field.path("reason").textValue()
+                    )
                 ) invalid();
             } else {
-                if (
-                    !"KNOWN".equals(field.path("knowledge").textValue()) ||
-                    !field.path("reason").isNull()
-                ) invalid();
-                if ("BOOLEAN".equals(field.path("type").textValue())) {
-                    if (!field.path("value").isBoolean()) invalid();
-                } else if (decimal) {
-                    String text = field.path("value").textValue();
-                    if (
-                        !com.voltcanary.common.events.telemetry.ConfiguredFields.canonicalDecimal(
-                            text
-                        ).equals(text)
-                    ) invalid();
-                } else if ("POINT".equals(type)) {
-                    var point = field.path("value");
-                    fields(point, Set.of("longitude", "latitude"));
-                    var longitude = point.path("longitude");
-                    var latitude = point.path("latitude");
-                    if (
-                        !longitude.isNumber() ||
-                        !latitude.isNumber() ||
-                        longitude
-                            .decimalValue()
-                            .abs()
-                            .compareTo(java.math.BigDecimal.valueOf(180)) > 0 ||
-                        latitude.decimalValue().abs().compareTo(java.math.BigDecimal.valueOf(90)) >
-                            0
-                    ) invalid();
-                } else if ("REF".equals(type)) {
-                    uuid(field.path("value"));
-                } else if ("INSTANT".equals(type)) {
-                    com.voltcanary.common.events.telemetry.ConfiguredFields.canonicalInstant(
-                        field.path("value").textValue()
-                    );
-                } else {
-                    String text = field.path("value").textValue();
-                    if (
-                        text == null ||
-                        text.codePointCount(0, text.length()) > 512 ||
-                        !StandardCharsets.UTF_8.newEncoder().canEncode(text)
-                    ) invalid();
-                }
+                if (!field.path("reason").isNull()) invalid();
+                validateKnownValue(field, type);
             }
+        }
+    }
+
+    private static void validateKnownValue(JsonNode field, VclSourceFieldType type) {
+        switch (type) {
+            case BOOLEAN -> {
+                if (!field.path("value").isBoolean()) invalid();
+            }
+            case DECIMAL -> {
+                String text = field.path("value").textValue();
+                if (
+                    !com.voltcanary.common.events.telemetry.ConfiguredFields.canonicalDecimal(
+                        text
+                    ).equals(text)
+                ) invalid();
+            }
+            case POINT -> {
+                var point = field.path("value");
+                fields(point, Set.of("longitude", "latitude"));
+                var longitude = point.path("longitude");
+                var latitude = point.path("latitude");
+                if (
+                    !longitude.isNumber() ||
+                    !latitude.isNumber() ||
+                    longitude
+                        .decimalValue()
+                        .abs()
+                        .compareTo(
+                            java.math.BigDecimal.valueOf(
+                                TelemetryFieldConstraints.MAX_LONGITUDE_DEGREES
+                            )
+                        ) > 0 ||
+                    latitude
+                        .decimalValue()
+                        .abs()
+                        .compareTo(
+                            java.math.BigDecimal.valueOf(
+                                TelemetryFieldConstraints.MAX_LATITUDE_DEGREES
+                            )
+                        ) > 0
+                ) invalid();
+            }
+            case REF -> uuid(field.path("value"));
+            case INSTANT -> com.voltcanary.common.events.telemetry.ConfiguredFields.canonicalInstant(
+                field.path("value").textValue()
+            );
+            case TEXT -> {
+                String text = field.path("value").textValue();
+                if (
+                    text == null ||
+                    text.codePointCount(0, text.length()) > MAX_FIELD_TEXT_CODE_POINTS ||
+                    !StandardCharsets.UTF_8.newEncoder().canEncode(text)
+                ) invalid();
+            }
+        }
+    }
+
+    private static VclJournalCoverage readJournalCoverage(JsonNode value) {
+        try {
+            return switch (VclJournalCoverage.fromWire(value.textValue())) {
+                case UNKNOWN -> VclJournalCoverage.UNKNOWN;
+            };
+        } catch (IllegalArgumentException invalid) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
+    }
+
+    private static VclJournalTimeProvenance readTimeProvenance(JsonNode value) {
+        try {
+            return switch (VclJournalTimeProvenance.fromWire(value.textValue())) {
+                case UNQUALIFIED -> VclJournalTimeProvenance.UNQUALIFIED;
+            };
+        } catch (IllegalArgumentException invalid) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
+    }
+
+    private static VclSourceFieldType fieldType(JsonNode node) {
+        try {
+            return VclSourceFieldType.fromWire(node.textValue());
+        } catch (IllegalArgumentException invalidType) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
+    }
+
+    private static VclObservationKnowledge knowledge(JsonNode node) {
+        try {
+            return VclObservationKnowledge.fromWire(node.textValue());
+        } catch (IllegalArgumentException invalidKnowledge) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         }
     }
 
@@ -363,9 +420,10 @@ public record VclObservationPage(
         int year = instant.atOffset(java.time.ZoneOffset.UTC).getYear();
         if (
             !instant.toString().equals(value.textValue()) ||
-            year < 1 ||
-            year > 9999 ||
-            (microseconds && instant.getNano() % 1000 != 0)
+            year < TelemetryFieldConstraints.MIN_INSTANT_YEAR ||
+            year > TelemetryFieldConstraints.MAX_INSTANT_YEAR ||
+            (microseconds &&
+                instant.getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND != 0)
         ) invalid();
     }
 

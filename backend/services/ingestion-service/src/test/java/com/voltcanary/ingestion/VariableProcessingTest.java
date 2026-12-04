@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.common.events.telemetry.VariableContract;
 import com.voltcanary.common.events.telemetry.VariableExpression;
+import com.voltcanary.common.events.telemetry.VariableOrigin;
+import com.voltcanary.common.events.telemetry.VariableUnit;
 import com.voltcanary.ingestion.config.VariableProcessingProperties;
 import com.voltcanary.ingestion.source.ResolvedSource;
 import com.voltcanary.ingestion.source.SourceProcessingProjection;
@@ -116,10 +119,10 @@ class VariableProcessingTest {
             1,
             "chamber",
             "Temperature",
-            "DERIVED",
-            "C",
+            VariableOrigin.DERIVED,
+            VariableUnit.CELSIUS,
             "v1",
-            Map.of("x", new VariableContract.Input("C", null, null)),
+            Map.of("x", new VariableContract.Input(VariableUnit.CELSIUS, null, null)),
             VariableExpression.input("x"),
             null,
             null
@@ -148,7 +151,7 @@ class VariableProcessingTest {
             bundle.sourceId(),
             "SENSOR",
             "REST",
-            "ACTIVE",
+            SourceStatus.ACTIVE,
             Map.of("processingGeneration", bundle.generation(), "processingDigest", bundle.digest())
         );
     }

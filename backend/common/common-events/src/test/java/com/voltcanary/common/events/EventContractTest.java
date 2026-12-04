@@ -8,6 +8,7 @@ import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import com.voltcanary.common.events.device.DeviceRegistryChangedEvent;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.events.identity.IdentityAccountLifecycleEvent;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.common.events.telemetry.TelemetryValidatedEvent;
@@ -196,7 +197,7 @@ class EventContractTest {
                 "v1",
                 accountId,
                 "user@example.com",
-                "ACTIVE",
+                AccountStatus.ACTIVE,
                 now,
                 "corr-1",
                 "identity-service",

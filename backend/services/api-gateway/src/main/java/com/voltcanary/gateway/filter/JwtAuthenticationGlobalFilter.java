@@ -22,6 +22,7 @@ public class JwtAuthenticationGlobalFilter implements GlobalFilter, Ordered {
     public static final String USER_ID_HEADER = "X-User-Id";
     public static final String USER_EMAIL_HEADER = "X-User-Email";
     public static final String USER_ROLE_HEADER = "X-User-Role";
+    public static final String VERIFIED_USER_ATTRIBUTE = JwtAccessTokenClaims.class.getName();
 
     private static final Set<String> PUBLIC_PATHS = Set.of(
         "/auth/register",
@@ -73,7 +74,7 @@ public class JwtAuthenticationGlobalFilter implements GlobalFilter, Ordered {
             );
             String userId = claims.subject();
             String userEmail = claims.email();
-            String userRole = claims.role();
+            var userRole = claims.role();
             ServerWebExchange authenticatedExchange = exchange
                 .mutate()
                 .request(request ->
@@ -87,10 +88,11 @@ public class JwtAuthenticationGlobalFilter implements GlobalFilter, Ordered {
                         headers.remove("X-Authorization-Fingerprint");
                         headers.set(USER_ID_HEADER, userId);
                         headers.set(USER_EMAIL_HEADER, userEmail);
-                        headers.set(USER_ROLE_HEADER, userRole);
+                        headers.set(USER_ROLE_HEADER, userRole.name());
                     })
                 )
                 .build();
+            authenticatedExchange.getAttributes().put(VERIFIED_USER_ATTRIBUTE, claims);
             return chain.filter(authenticatedExchange);
         } catch (Exception exception) {
             return unauthorized(exchange, authFailureReason(exception));
@@ -99,7 +101,7 @@ public class JwtAuthenticationGlobalFilter implements GlobalFilter, Ordered {
 
     @Override
     public int getOrder() {
-        return Ordered.HIGHEST_PRECEDENCE + 2;
+        return GatewayFilterOrder.AUTHENTICATION;
     }
 
     private boolean isPublic(ServerWebExchange exchange) {

@@ -1,9 +1,10 @@
 package com.voltcanary.identity.service;
 
+import com.voltcanary.common.events.identity.UserStatus;
+import com.voltcanary.common.security.UserRole;
+import com.voltcanary.identity.domain.IdentityPagePolicy;
 import com.voltcanary.identity.domain.RefreshToken;
 import com.voltcanary.identity.domain.User;
-import com.voltcanary.identity.domain.UserRole;
-import com.voltcanary.identity.domain.UserStatus;
 import com.voltcanary.identity.dto.AdminRefreshSessionResponse;
 import com.voltcanary.identity.dto.AdminRevokeSessionsResponse;
 import com.voltcanary.identity.dto.AdminUpdateUserRoleRequest;
@@ -38,7 +39,7 @@ public class AdminIdentityService {
 
     @Transactional(readOnly = true)
     public List<AdminUserResponse> listUsers(String authorizationHeader) {
-        return listUsers(authorizationHeader, 0, 100, "");
+        return listUsers(authorizationHeader, 0, IdentityPagePolicy.DEFAULT_SIZE, "");
     }
 
     @Transactional(readOnly = true)
@@ -49,7 +50,7 @@ public class AdminIdentityService {
         String search
     ) {
         requireAdmin(authorizationHeader);
-        if (page < 0 || size < 1 || size > 200) {
+        if (page < 0 || size < 1 || size > IdentityPagePolicy.MAX_SIZE) {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.BAD_REQUEST,
                 "page must be nonnegative and size must be between 1 and 200"
@@ -162,7 +163,7 @@ public class AdminIdentityService {
         if (current.getStatus() != UserStatus.ACTIVE) {
             throw new AuthenticationFailedException("Invalid access token");
         }
-        if (!UserRole.ADMIN.name().equals(user.role()) || current.getRole() != UserRole.ADMIN) {
+        if (user.role() != UserRole.ADMIN || current.getRole() != UserRole.ADMIN) {
             throw new AuthorizationFailedException("Admin role is required");
         }
     }

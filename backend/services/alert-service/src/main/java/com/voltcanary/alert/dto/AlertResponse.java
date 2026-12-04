@@ -1,5 +1,7 @@
 package com.voltcanary.alert.dto;
 
+import com.voltcanary.alert.domain.AlertStatus;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -17,8 +19,8 @@ public record AlertResponse(
     String alertType,
     String title,
     String description,
-    String severity,
-    String status,
+    AlertSeverity severity,
+    AlertStatus status,
     Instant createdAt,
     Instant acknowledgedAt,
     UUID acknowledgedBy,

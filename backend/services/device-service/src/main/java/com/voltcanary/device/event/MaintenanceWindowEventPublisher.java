@@ -1,6 +1,7 @@
 package com.voltcanary.device.event;
 
 import com.voltcanary.common.events.device.MaintenanceWindowChangedEvent;
+import com.voltcanary.common.events.device.MaintenanceWindowEventType;
 import com.voltcanary.device.config.DeviceKafkaProperties;
 import com.voltcanary.device.domain.MaintenanceWindow;
 import java.time.Instant;
@@ -25,7 +26,11 @@ public class MaintenanceWindowEventPublisher {
         this.publishEnabled = kafkaProperties.isPublishEnabled();
     }
 
-    public void publish(String eventType, MaintenanceWindow window, UUID actorUserId) {
+    public void publish(
+        MaintenanceWindowEventType eventType,
+        MaintenanceWindow window,
+        UUID actorUserId
+    ) {
         if (!publishEnabled) {
             return;
         }

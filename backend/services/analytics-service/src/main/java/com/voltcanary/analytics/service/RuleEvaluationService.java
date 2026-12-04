@@ -1,14 +1,18 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.anomaly.ConfiguredRulePolicy;
 import com.voltcanary.analytics.dto.RuleEvaluationRequest;
 import com.voltcanary.analytics.dto.RuleEvaluationResponse;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
+import com.voltcanary.common.events.alert.AlertRuleConditionType;
+import com.voltcanary.common.events.alert.AlertRuleType;
+import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.events.alert.RuleEvaluationStatus;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,14 +22,17 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class RuleEvaluationService {
 
-    private static final int MAX_EVIDENCE = 20;
+    private static final int MAX_EVIDENCE = ConfiguredRulePolicy.MAX_PREVIEW_EVIDENCE;
 
     private final TelemetryClient telemetryClient;
 
     public RuleEvaluationResponse evaluate(RuleEvaluationRequest request) {
         validate(request);
         Instant to = request.to() == null ? Instant.now() : request.to();
-        Instant from = request.from() == null ? to.minus(Duration.ofHours(24)) : request.from();
+        Instant from =
+            request.from() == null
+                ? to.minus(ConfiguredRulePolicy.DEFAULT_PREVIEW_RANGE)
+                : request.from();
         if (!from.isBefore(to)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "from must be before to");
         }
@@ -48,29 +55,25 @@ public class RuleEvaluationService {
                 false,
                 0,
                 request,
-                "NO_DATA",
+                RuleEvaluationStatus.NO_DATA,
                 "No telemetry samples were found for the selected window.",
                 List.of()
             );
         }
 
-        return switch (normalize(request.conditionType())) {
-            case "ABOVE_THRESHOLD" -> thresholdResponse(points, request, true);
-            case "BELOW_THRESHOLD" -> thresholdResponse(points, request, false);
-            case "BASELINE_MULTIPLIER" -> baselineMultiplierResponse(points, request);
-            case "GROWTH_RATE" -> growthRateResponse(points, request);
-            case "LONG_HIGH_RUN" -> longHighRunResponse(points, request);
-            case "MISSING_TELEMETRY" -> response(
+        return switch (request.conditionType()) {
+            case ABOVE_THRESHOLD -> thresholdResponse(points, request, true);
+            case BELOW_THRESHOLD -> thresholdResponse(points, request, false);
+            case BASELINE_MULTIPLIER -> baselineMultiplierResponse(points, request);
+            case GROWTH_RATE -> growthRateResponse(points, request);
+            case LONG_HIGH_RUN -> longHighRunResponse(points, request);
+            case MISSING_TELEMETRY -> response(
                 false,
                 0,
                 request,
-                "NOT_SUPPORTED",
+                RuleEvaluationStatus.NOT_SUPPORTED,
                 "Missing telemetry rules need gap-aware source heartbeat evaluation.",
                 List.of()
-            );
-            default -> throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Unsupported conditionType"
             );
         };
     }
@@ -90,7 +93,7 @@ public class RuleEvaluationService {
             !evidence.isEmpty(),
             evidence.size(),
             request,
-            "EVALUATED",
+            RuleEvaluationStatus.EVALUATED,
             thresholdDescription(request, evidence.size()),
             limitEvidence(evidence)
         );
@@ -111,7 +114,7 @@ public class RuleEvaluationService {
             !evidence.isEmpty(),
             evidence.size(),
             request,
-            "EVALUATED",
+            RuleEvaluationStatus.EVALUATED,
             thresholdDescription(request, evidence.size()),
             limitEvidence(evidence)
         );
@@ -121,22 +124,27 @@ public class RuleEvaluationService {
         List<TelemetryChartResponse.Point> points,
         RuleEvaluationRequest request
     ) {
-        int minPoints = request.minPoints() == null ? 4 : request.minPoints();
+        int minPoints =
+            request.minPoints() == null
+                ? ConfiguredRulePolicy.MIN_GROWTH_POINTS
+                : request.minPoints();
         if (points.size() < minPoints) {
             return response(
                 false,
                 0,
                 request,
-                "INSUFFICIENT_DATA",
+                RuleEvaluationStatus.INSUFFICIENT_DATA,
                 "Not enough telemetry samples to evaluate the growth rule.",
                 List.of()
             );
         }
-        int midpoint = points.size() / 2;
+        int midpoint = points.size() / ConfiguredRulePolicy.WINDOW_HALVES;
         double firstAverage = average(points.subList(0, midpoint));
         double secondAverage = average(points.subList(midpoint, points.size()));
         double multiplier =
-            request.baselineMultiplier() == null ? 1.15 : request.baselineMultiplier();
+            request.baselineMultiplier() == null
+                ? ConfiguredRulePolicy.DEFAULT_GROWTH_MULTIPLIER
+                : request.baselineMultiplier();
         boolean matched = firstAverage > 0 && secondAverage > firstAverage * multiplier;
         double threshold = firstAverage * multiplier;
         List<RuleEvaluationResponse.Evidence> evidence = matched
@@ -150,7 +158,7 @@ public class RuleEvaluationService {
             matched,
             evidence.size(),
             request,
-            "EVALUATED",
+            RuleEvaluationStatus.EVALUATED,
             growthDescription(evidence.size()),
             limitEvidence(evidence)
         );
@@ -160,29 +168,37 @@ public class RuleEvaluationService {
         List<TelemetryChartResponse.Point> points,
         RuleEvaluationRequest request
     ) {
-        int minPoints = request.minPoints() == null ? 8 : request.minPoints();
+        int minPoints =
+            request.minPoints() == null
+                ? ConfiguredRulePolicy.MIN_LONG_RUN_POINTS
+                : request.minPoints();
         if (points.size() < minPoints) {
             return response(
                 false,
                 0,
                 request,
-                "INSUFFICIENT_DATA",
+                RuleEvaluationStatus.INSUFFICIENT_DATA,
                 "Not enough telemetry samples to evaluate the long-cycle rule.",
                 List.of()
             );
         }
-        double threshold = percentile(points, 0.90);
+        double threshold = percentile(points, ConfiguredRulePolicy.HIGH_RUN_PERCENTILE);
         List<RuleEvaluationResponse.Evidence> evidence = points
             .stream()
             .filter(point -> point.value() > threshold)
             .map(point -> evidence(point, request.metric(), threshold))
             .toList();
-        boolean matched = evidence.size() >= Math.max(4, points.size() / 2);
+        boolean matched =
+            evidence.size() >=
+            Math.max(
+                ConfiguredRulePolicy.MIN_HIGH_RUN_MATCHES,
+                points.size() / ConfiguredRulePolicy.WINDOW_HALVES
+            );
         return response(
             matched,
             evidence.size(),
             request,
-            "EVALUATED",
+            RuleEvaluationStatus.EVALUATED,
             longRunDescription(evidence.size()),
             limitEvidence(evidence)
         );
@@ -201,14 +217,22 @@ public class RuleEvaluationService {
         if (request.metric() == null || request.metric().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "metric is required");
         }
-        String condition = normalize(request.conditionType());
+        AlertRuleConditionType condition = request.conditionType();
+        if (condition == null) throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "conditionType is required"
+        );
         if (
-            ("ABOVE_THRESHOLD".equals(condition) || "BELOW_THRESHOLD".equals(condition)) &&
+            (condition == AlertRuleConditionType.ABOVE_THRESHOLD ||
+                condition == AlertRuleConditionType.BELOW_THRESHOLD) &&
             request.threshold() == null
         ) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "threshold is required");
         }
-        if ("BASELINE_MULTIPLIER".equals(condition) && request.baselineMultiplier() == null) {
+        if (
+            condition == AlertRuleConditionType.BASELINE_MULTIPLIER &&
+            request.baselineMultiplier() == null
+        ) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "baselineMultiplier is required"
@@ -220,7 +244,7 @@ public class RuleEvaluationService {
         boolean matched,
         int matchCount,
         RuleEvaluationRequest request,
-        String status,
+        RuleEvaluationStatus status,
         String description,
         List<RuleEvaluationResponse.Evidence> evidence
     ) {
@@ -228,9 +252,7 @@ public class RuleEvaluationService {
             matched,
             matchCount,
             matched,
-            request.severity() == null || request.severity().isBlank()
-                ? "WARNING"
-                : request.severity(),
+            request.severity() == null ? AlertSeverity.WARNING : request.severity(),
             title(request.ruleType()),
             description,
             status,
@@ -296,21 +318,18 @@ public class RuleEvaluationService {
             : "Telemetry stayed above the high-run threshold for " + matchCount + " samples.";
     }
 
-    private String title(String ruleType) {
-        return switch (normalize(ruleType)) {
-            case "POWER_SPIKE" -> "Power spike detected";
-            case "CONSUMPTION_GROWTH" -> "Consumption growth detected";
-            case "LONG_CYCLE" -> "Long cycle detected";
-            case "OFFLINE" -> "Telemetry stopped";
-            default -> "Rule matched";
+    private String title(AlertRuleType ruleType) {
+        if (ruleType == null) return "Rule matched";
+        return switch (ruleType) {
+            case POWER_SPIKE -> "Power spike detected";
+            case CONSUMPTION_GROWTH -> "Consumption growth detected";
+            case LONG_CYCLE -> "Long cycle detected";
+            case OFFLINE -> "Telemetry stopped";
+            case THRESHOLD, CUSTOM -> "Rule matched";
         };
     }
 
     private String formatMetric(String metric) {
         return metric == null ? "Telemetry" : metric;
-    }
-
-    private String normalize(String value) {
-        return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
     }
 }

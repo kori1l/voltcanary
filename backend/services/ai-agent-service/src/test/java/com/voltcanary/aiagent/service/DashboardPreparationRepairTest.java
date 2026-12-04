@@ -17,7 +17,9 @@ import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
 import java.util.List;
@@ -32,11 +34,11 @@ class DashboardPreparationRepairTest {
 
     @Test
     void actualPreparationDiagnosticTriggersSameTaskRepairAndExplicitNameOutranksSuggestedDefault() {
-        var user = new AuthenticatedUser(UUID.randomUUID(), "tram@example.test", "USER");
+        var user = new AuthenticatedUser(UUID.randomUUID(), "tram@example.test", UserRole.USER);
         var scope = new AuthorizedPlanningContext.Scope(user.userId(), UUID.randomUUID());
         var ref = new AuthorizedPlanningContext.ResourceRef(
             "tram-ref",
-            "device",
+            PlanningResourceKind.DEVICE,
             UUID.randomUUID().toString(),
             Map.of("name", "Tram")
         );
@@ -170,7 +172,7 @@ class DashboardPreparationRepairTest {
 
     @Test
     void repairIsBoundedAndFailureKeepsTheNameAndPendingChangeForTheNextReply() {
-        var user = new AuthenticatedUser(UUID.randomUUID(), "tram@example.test", "USER");
+        var user = new AuthenticatedUser(UUID.randomUUID(), "tram@example.test", UserRole.USER);
         var scope = new AuthorizedPlanningContext.Scope(user.userId(), UUID.randomUUID());
         var input = Map.<String, Object>of(
             "name",

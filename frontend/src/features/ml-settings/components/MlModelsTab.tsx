@@ -1,3 +1,6 @@
+import { isOneOf } from "../../../shared/valueMembership";
+import { MlModelStatus } from "../../../analytics/mlModuleApi";
+import { MlModelFamily } from "../../../analytics/mlModuleApi";
 import { Trans, useTranslation } from "react-i18next";
 import {
   approvalGateSummary,
@@ -115,7 +118,8 @@ export function MlModelsTab(props: {
       ) : (
         visibleModels.map((record) => {
           const model = savedModels[record.id] ?? record;
-          const gates = model.family === "FAILURE_PREDICTION" ? approvalGateSummary(model) : null;
+          const gates =
+            model.family === MlModelFamily.FAILURE_PREDICTION ? approvalGateSummary(model) : null;
           const approveBlocked = Boolean(gates && !gates.promotionEligible);
           const modelLabel = `${model.modelKey} v${model.version}`;
           return (
@@ -126,41 +130,43 @@ export function MlModelsTab(props: {
                   {model.family} / {humanizeAlgorithm(model.algorithm)} / {model.status} /{" "}
                   {modelOriginLabel(model)}
                 </span>
-                {model.family === "FAILURE_PREDICTION" ? (
+                {model.family === MlModelFamily.FAILURE_PREDICTION ? (
                   <FailureModelCard gates={gates} model={model} />
                 ) : (
                   <GenericModelMetrics model={model} />
                 )}
               </div>
               <div className="action-row">
-                {model.status !== "APPROVED" && model.status !== "ACTIVE" && (
-                  <button
-                    aria-label={t("features.approveValue", { value0: modelLabel })}
-                    className="ghost-button"
-                    disabled={approveBlocked || commands.isPending(`model:${model.id}:approve`)}
-                    onClick={() => void modelCommand(model, "approve")}
-                    title={
-                      approveBlocked
-                        ? t("features.promotionGatesMustPassBeforeApproval")
-                        : undefined
-                    }
-                    type="button"
-                  >
-                    {t("features.approve")}
-                  </button>
-                )}
-                {model.status !== "REJECTED" && model.status !== "ACTIVE" && (
-                  <button
-                    aria-label={t("features.rejectValue", { value0: modelLabel })}
-                    className="ghost-button"
-                    disabled={commands.isPending(`model:${model.id}:reject`)}
-                    onClick={() => void modelCommand(model, "reject")}
-                    type="button"
-                  >
-                    {t("features.reject")}
-                  </button>
-                )}
-                {model.status !== "ACTIVE" && (
+                {model.status !== MlModelStatus.APPROVED &&
+                  model.status !== MlModelStatus.ACTIVE && (
+                    <button
+                      aria-label={t("features.approveValue", { value0: modelLabel })}
+                      className="ghost-button"
+                      disabled={approveBlocked || commands.isPending(`model:${model.id}:approve`)}
+                      onClick={() => void modelCommand(model, "approve")}
+                      title={
+                        approveBlocked
+                          ? t("features.promotionGatesMustPassBeforeApproval")
+                          : undefined
+                      }
+                      type="button"
+                    >
+                      {t("features.approve")}
+                    </button>
+                  )}
+                {model.status !== MlModelStatus.REJECTED &&
+                  model.status !== MlModelStatus.ACTIVE && (
+                    <button
+                      aria-label={t("features.rejectValue", { value0: modelLabel })}
+                      className="ghost-button"
+                      disabled={commands.isPending(`model:${model.id}:reject`)}
+                      onClick={() => void modelCommand(model, "reject")}
+                      type="button"
+                    >
+                      {t("features.reject")}
+                    </button>
+                  )}
+                {model.status !== MlModelStatus.ACTIVE && (
                   <button
                     aria-label={t("features.archiveValue", { value0: modelLabel })}
                     className="ghost-button"
@@ -171,7 +177,7 @@ export function MlModelsTab(props: {
                     {t("features.archive")}
                   </button>
                 )}
-                {["CANDIDATE", "REJECTED"].includes(model.status) && (
+                {isOneOf(model.status, [MlModelStatus.CANDIDATE, MlModelStatus.REJECTED]) && (
                   <button
                     aria-label={t("features.deleteValue", { value0: modelLabel })}
                     className="ghost-button"

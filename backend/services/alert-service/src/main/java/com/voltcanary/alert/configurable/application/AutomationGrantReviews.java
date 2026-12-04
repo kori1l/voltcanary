@@ -2,8 +2,12 @@ package com.voltcanary.alert.configurable.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.domain.GrantReview;
+import com.voltcanary.alert.configurable.domain.GrantReviewStatus;
 import com.voltcanary.alert.configurable.domain.GrantRevocation;
+import com.voltcanary.alert.configurable.domain.GrantRevocationStatus;
+import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
 import com.voltcanary.alert.configurable.port.GrantReviewStore;
 import com.voltcanary.alert.configurable.port.GrantRevocationStore;
 import com.voltcanary.alert.configurable.port.GrantScopeAuthority;
@@ -33,7 +37,7 @@ public class AutomationGrantReviews {
         UUID ruleId,
         UUID receiptId,
         long revision,
-        String status,
+        GrantReviewStatus status,
         Instant expiresAt,
         String reviewDigest,
         JsonNode definition,
@@ -49,7 +53,7 @@ public class AutomationGrantReviews {
         UUID ruleId,
         String profile,
         String epoch,
-        String status,
+        AutomationGrantStatus status,
         Instant expiresAt,
         String definitionDigest,
         JsonNode definition,
@@ -61,7 +65,7 @@ public class AutomationGrantReviews {
         UUID id,
         UUID receiptId,
         UUID grantId,
-        String status,
+        GrantRevocationStatus status,
         String resultEpoch,
         String outcomeCode
     ) {}
@@ -106,10 +110,18 @@ public class AutomationGrantReviews {
             "IDEMPOTENCY_KEY_REUSED",
             ""
         );
-        if (existing.status().equals("SUCCEEDED")) return view(existing);
-        if (!List.of("PREPARED", "APPLYING", "UNKNOWN").contains(existing.status())) {
+        if (existing.status() == GrantReviewStatus.SUCCEEDED) return view(existing);
+        if (
+            !List.of(
+                GrantReviewStatus.PREPARED,
+                GrantReviewStatus.APPLYING,
+                GrantReviewStatus.UNKNOWN
+            ).contains(existing.status())
+        ) {
             throw new VclException(
-                existing.status().equals("EXPIRED") ? "REVIEW_EXPIRED" : "REVIEW_STATE_CONFLICT",
+                existing.status() == GrantReviewStatus.EXPIRED
+                    ? "REVIEW_EXPIRED"
+                    : "REVIEW_STATE_CONFLICT",
                 ""
             );
         }
@@ -127,7 +139,7 @@ public class AutomationGrantReviews {
             command.digest(),
             command.key()
         );
-        if (started.status().equals("SUCCEEDED")) return view(started);
+        if (started.status() == GrantReviewStatus.SUCCEEDED) return view(started);
         try {
             return view(reviews.complete(account, actor, id));
         } catch (RuntimeException failure) {
@@ -136,7 +148,7 @@ public class AutomationGrantReviews {
             try {
                 return view(reviews.unknown(account, actor, id, code));
             } catch (RuntimeException unavailable) {
-                return view(started, "UNKNOWN", code);
+                return view(started, GrantReviewStatus.UNKNOWN, code);
             }
         }
     }
@@ -151,7 +163,7 @@ public class AutomationGrantReviews {
         var grant = reviews.grant(account, actor, id);
         var scope = AutomationGrantScope.parse(json(grant.canonicalDefinition()));
         if (
-            grant.status().equals("ACTIVE") &&
+            grant.status() == AutomationGrantStatus.ACTIVE &&
             !VclCanonical.encode(scopes.validate(authorization, actor, account, scope)).equals(
                 grant.canonicalPins()
             )
@@ -182,7 +194,7 @@ public class AutomationGrantReviews {
         if (!account.equals(worker.account())) throw new VclException("OWNER_ACCESS_REVOKED", "");
         var grant = reviews.grant(account, worker.actor(), worker.grant());
         if (
-            !grant.status().equals("ACTIVE") ||
+            grant.status() != AutomationGrantStatus.ACTIVE ||
             grant.epoch() != expectedEpoch ||
             !grant.ruleId().equals(worker.rule())
         ) throw new VclException("AUTOMATION_GRANT_INACTIVE", "");
@@ -218,7 +230,11 @@ public class AutomationGrantReviews {
         var request = AutomationGrantRequests.revoke(body);
         // Removing an owned permission remains possible after account/source access has been revoked.
         var started = revocations.reserve(actor, id, request.epoch(), request.key());
-        if (List.of("SUCCEEDED", "FAILED").contains(started.status())) return revocation(started);
+        if (
+            List.of(GrantRevocationStatus.SUCCEEDED, GrantRevocationStatus.FAILED).contains(
+                started.status()
+            )
+        ) return revocation(started);
         try {
             return revocation(revocations.complete(actor, started.id()));
         } catch (RuntimeException failure) {
@@ -229,7 +245,7 @@ public class AutomationGrantReviews {
                     started.id(),
                     started.receiptId(),
                     id,
-                    "UNKNOWN",
+                    GrantRevocationStatus.UNKNOWN,
                     null,
                     "GRANT_EFFECT_UNCERTAIN"
                 );
@@ -248,7 +264,7 @@ public class AutomationGrantReviews {
             value.grantId(),
             value.status(),
             value.resultEpoch() == null ? null : value.resultEpoch().toString(),
-            value.status().equals("FAILED") ? "GRANT_EPOCH_CONFLICT" : null
+            value.status() == GrantRevocationStatus.FAILED ? "GRANT_EPOCH_CONFLICT" : null
         );
     }
 
@@ -256,7 +272,7 @@ public class AutomationGrantReviews {
         return view(value, value.status(), value.outcomeCode());
     }
 
-    private View view(GrantReview value, String status, String code) {
+    private View view(GrantReview value, GrantReviewStatus status, String code) {
         return new View(
             value.id(),
             value.grantId(),
@@ -269,7 +285,13 @@ public class AutomationGrantReviews {
             value.canonicalDefinition() == null ? null : json(value.canonicalDefinition()),
             value.canonicalPins() == null ? null : json(value.canonicalPins()),
             code,
-            status.equals("SUCCEEDED") ? new Created(value.grantId(), value.ruleId(), "1") : null
+            status == GrantReviewStatus.SUCCEEDED
+                ? new Created(
+                      value.grantId(),
+                      value.ruleId(),
+                      Long.toString(ReviewedGrantLimits.INITIAL_GRANT_EPOCH)
+                  )
+                : null
         );
     }
 

@@ -39,7 +39,7 @@ public class AuthenticatedUserResolver {
             return new AuthenticatedUser(
                 UUID.fromString(claims.subject()),
                 claims.email(),
-                claims.role()
+                DeviceActorRole.fromUserRole(claims.role())
             );
         } catch (AuthenticationFailedException exception) {
             throw exception;

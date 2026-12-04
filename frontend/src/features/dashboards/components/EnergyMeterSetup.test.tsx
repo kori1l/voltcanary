@@ -9,7 +9,13 @@ import {
   type EnergyMeterDefinition,
 } from "../model/energyMetersApi";
 import { EnergyMeterSetup } from "./EnergyMeterSetup";
-vi.mock("../../../devices/devicesApi", () => ({ listDataSources: vi.fn() }));
+
+vi.mock("../../../devices/devicesApi", async () => ({
+  ...(await vi.importActual<typeof import("../../../devices/devicesApi")>(
+    "../../../devices/devicesApi",
+  )),
+  ...{ listDataSources: vi.fn() },
+}));
 vi.mock("../model/energyMetersApi", () => ({ getEnergyMeter: vi.fn(), saveEnergyMeter: vi.fn() }));
 vi.mock("../model/dashboardEntityOptions", () => ({ dashboardDeviceOptions: async () => [] }));
 const metadata: EnergyMeterDefinition = {

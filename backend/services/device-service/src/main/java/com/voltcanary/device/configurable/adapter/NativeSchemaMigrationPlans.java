@@ -8,6 +8,7 @@ import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.device.configurable.domain.NativeSchemaMapping;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclMutationOperation;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -20,6 +21,12 @@ import java.util.UUID;
 final class NativeSchemaMigrationPlans {
 
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
+    private static final int JSON_ARRAY_DELIMITER_BYTES = "[]"
+        .getBytes(StandardCharsets.UTF_8)
+        .length;
+    private static final int JSON_ENTRY_SEPARATOR_BYTES = ","
+        .getBytes(StandardCharsets.UTF_8)
+        .length;
 
     private record Source(NativeRow row, String createdAt) {}
 
@@ -53,7 +60,7 @@ final class NativeSchemaMigrationPlans {
         var plan = JSON.arrayNode();
         var header = plan
             .addObject()
-            .put("profile", "native-schema-migration-1")
+            .put("profile", NativeSchemaMigrationLimits.PLAN_PROFILE)
             .put("sourceSchemaDigest", previous.schema().digest())
             .put("sourceGeneration", previous.generation().toString())
             .put("sourceDataVersion", previous.dataVersion())
@@ -64,7 +71,9 @@ final class NativeSchemaMigrationPlans {
         var errors = JSON.arrayNode();
         var keys = new HashSet<String>();
         int valid = 0;
-        int bytes = VclCanonical.encode(header).getBytes(StandardCharsets.UTF_8).length + 2;
+        int bytes =
+            VclCanonical.encode(header).getBytes(StandardCharsets.UTF_8).length +
+            JSON_ARRAY_DELIMITER_BYTES;
         for (int ordinal = 0; ordinal < source.size(); ordinal++) {
             if (reset) continue;
             var item = source.get(ordinal);
@@ -81,7 +90,7 @@ final class NativeSchemaMigrationPlans {
                     .putObject("spec")
                     .put("mutationId", UUID.randomUUID().toString())
                     .put("reviewId", review.toString())
-                    .put("operation", "INSERT")
+                    .put("operation", VclMutationOperation.INSERT.name())
                     .put("idempotencyKey", review + ":migration:" + (ordinal + 1))
                     .putNull("expectedRowVersion");
                 spec.putObject("target")
@@ -125,23 +134,35 @@ final class NativeSchemaMigrationPlans {
                     .put("recordVersion", Long.toString(version + 1))
                     .put("createdAt", item.createdAt())
                     .put("document", canonical);
-                bytes += VclCanonical.encode(row).getBytes(StandardCharsets.UTF_8).length + 1;
+                bytes +=
+                    VclCanonical.encode(row).getBytes(StandardCharsets.UTF_8).length +
+                    JSON_ENTRY_SEPARATOR_BYTES;
                 require(bytes <= NativeImportPlans.MAX_PLAN_BYTES, "MIGRATION_PLAN_LIMIT");
                 plan.add(row);
                 valid++;
             } catch (VclException invalid) {
                 if (invalid.code().equals("MIGRATION_PLAN_LIMIT")) throw invalid;
-                if (errors.size() < 100) errors
+                if (errors.size() < NativeSchemaMigrationLimits.MAX_REPORTED_ERRORS) errors
                     .addObject()
                     .put("recordOrdinal", ordinal + 1)
                     .put("code", invalid.code());
             }
         }
         if (reset) {
-            for (int start = 0; start < source.size(); start += 500) {
+            for (
+                int start = 0;
+                start < source.size();
+                start += NativeSchemaMigrationLimits.REFERENCE_BATCH_ROWS
+            ) {
                 var removed = new HashSet<UUID>();
                 source
-                    .subList(start, Math.min(start + 500, source.size()))
+                    .subList(
+                        start,
+                        Math.min(
+                            start + NativeSchemaMigrationLimits.REFERENCE_BATCH_ROWS,
+                            source.size()
+                        )
+                    )
                     .forEach(row -> removed.add(row.row().recordId()));
                 NativeReferenceGuards.replacing(connection, previous, removed);
             }
@@ -166,12 +187,16 @@ final class NativeSchemaMigrationPlans {
             var query = connection.prepareStatement(
                 "SELECT * FROM " +
                     NativeSqlLayout.identifier(new NativeSqlLayout(dataset).table()) +
-                    " ORDER BY record_id LIMIT 10001"
+                    " ORDER BY record_id LIMIT ?"
             )
         ) {
+            query.setInt(1, NativeSchemaMigrationLimits.SCAN_ROW_LIMIT);
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
-                    require(result.size() < 10_000, "MIGRATION_ROW_LIMIT");
+                    require(
+                        result.size() < NativeSchemaMigrationLimits.MAX_ROWS,
+                        "MIGRATION_ROW_LIMIT"
+                    );
                     var row = NativeRowCodec.read(rows, dataset, fields);
                     for (var value : row.values().values())
                         bytes += VclCanonical.encode(value).getBytes(StandardCharsets.UTF_8).length;

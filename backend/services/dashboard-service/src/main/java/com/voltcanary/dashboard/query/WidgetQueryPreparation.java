@@ -2,10 +2,10 @@ package com.voltcanary.dashboard.query;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.Config;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
-import com.voltcanary.dashboard.contract.QueryTypes.ScopeMode;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
@@ -156,7 +156,7 @@ final class WidgetQueryPreparation {
                     "Resource binding is no longer accessible"
                 );
                 if (
-                    decoder.scope(widget.binding()).mode() == ScopeMode.UNBOUND
+                    decoder.scope(widget.binding()).mode() == DashboardScopeMode.UNBOUND
                 ) throw new DashboardFailure(
                     "UNBOUND_RESOURCE",
                     "No equipment is bound; unavailable measurements are not inferred"

@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.conversation;
 
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.util.LinkedHashMap;
@@ -94,7 +95,7 @@ public final class ConversationContinuation {
             List.of(
                 new AuthorizedPlanningContext.ResourceRef(
                     "conversation-device",
-                    "device",
+                    PlanningResourceKind.DEVICE,
                     resource.deviceId().toString(),
                     Map.of()
                 )

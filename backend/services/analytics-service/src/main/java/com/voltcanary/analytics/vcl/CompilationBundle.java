@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -112,7 +113,7 @@ public final class CompilationBundle {
             var declaration = declarations.remove(node.id());
             if (
                 declaration == null ||
-                !node.method().equals(declaration.path("method").textValue()) ||
+                !node.method().matches(declaration.path("method")) ||
                 !VclCanonical.encode(node.config()).equals(
                     VclCanonical.encode(declaration.path("config"))
                 ) ||
@@ -137,7 +138,7 @@ public final class CompilationBundle {
     private static void verifyDependencies(VclCompilation compilation) {
         var targets = new HashSet<DependencyTarget>();
         for (var node : compilation.graph()) {
-            if (node.method().equals("read_stream")) {
+            if (node.method() == VclGraphMethod.READ_STREAM) {
                 var config = node.config();
                 targets.add(
                     new DependencyTarget(
@@ -146,7 +147,7 @@ public final class CompilationBundle {
                         config.path("schemaRevision").longValue()
                     )
                 );
-            } else if (node.method().equals("lookup_asof")) {
+            } else if (node.method() == VclGraphMethod.LOOKUP_ASOF) {
                 var target = node.config().path("target");
                 targets.add(
                     new DependencyTarget(

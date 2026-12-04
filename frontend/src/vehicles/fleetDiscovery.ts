@@ -1,3 +1,4 @@
+import { DeviceStatus } from "../devices/devicesApi";
 import { listDevices, type Device } from "../devices/devicesApi";
 
 const PAGE_SIZE = 100;
@@ -11,7 +12,7 @@ export async function discoverFleet(
     signal.throwIfAborted();
     const page = await listDevices({ type: "VEHICLE", limit: PAGE_SIZE, offset }, signal);
     for (const device of page) {
-      if (device.status !== "DECOMMISSIONED") found.set(device.id, device);
+      if (device.status !== DeviceStatus.DECOMMISSIONED) found.set(device.id, device);
       if (found.size > DISPLAY_LIMIT)
         return { items: [...found.values()].slice(0, DISPLAY_LIMIT), capped: true };
     }

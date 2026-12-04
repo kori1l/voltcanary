@@ -1,6 +1,8 @@
 package com.voltcanary.device.controller;
 
 import com.voltcanary.common.security.VclWorkerAssertion;
+import com.voltcanary.common.security.VclWorkerOperation;
+import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.device.config.VclWorkerIdentityProperties;
 import com.voltcanary.device.configurable.application.DatasetDescriptions;
 import com.voltcanary.device.configurable.application.NativeReviewRequests;
@@ -8,6 +10,7 @@ import com.voltcanary.device.configurable.application.NativeRowWorkflows;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
 import com.voltcanary.device.configurable.port.NativeRowQueries;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
 import java.util.Set;
@@ -46,11 +49,17 @@ public final class VclWorkerDatasetRowsController {
 
     @PostMapping("/internal/vcl/datasets/{id}/query-asof-manifest")
     public NativeQueryPage.ReadManifest manifest(
-        @RequestHeader(value = VclWorkerSourceController.HEADER, required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestBody byte[] body
     ) {
-        var scope = scope(assertion, id, "DATASET_ASOF_MANIFEST", "query-asof-manifest", body);
+        var scope = scope(
+            assertion,
+            id,
+            VclWorkerOperation.DATASET_ASOF_MANIFEST,
+            "query-asof-manifest",
+            body
+        );
         var envelope = NativeReviewRequests.closed(
             body,
             Set.of("document", "intervalFieldId", "keyFieldIds")
@@ -69,11 +78,11 @@ public final class VclWorkerDatasetRowsController {
 
     @PostMapping("/internal/vcl/datasets/{id}/query-asof")
     public NativeRowQueries.AsOf asOf(
-        @RequestHeader(value = VclWorkerSourceController.HEADER, required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestBody byte[] body
     ) {
-        var scope = scope(assertion, id, "DATASET_ASOF", "query-asof", body);
+        var scope = scope(assertion, id, VclWorkerOperation.DATASET_ASOF, "query-asof", body);
         var envelope = NativeReviewRequests.closed(
             body,
             Set.of("document", "intervalFieldId", "eventTime", "keys")
@@ -94,11 +103,17 @@ public final class VclWorkerDatasetRowsController {
 
     @PostMapping("/internal/vcl/datasets/{id}/query-asof-split")
     public NativeRowQueries.AsOfSplit split(
-        @RequestHeader(value = VclWorkerSourceController.HEADER, required = false) String assertion,
+        @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestBody byte[] body
     ) {
-        var scope = scope(assertion, id, "DATASET_ASOF_SPLIT", "query-asof-split", body);
+        var scope = scope(
+            assertion,
+            id,
+            VclWorkerOperation.DATASET_ASOF_SPLIT,
+            "query-asof-split",
+            body
+        );
         var envelope = NativeReviewRequests.closed(
             body,
             Set.of("document", "intervalFieldId", "start", "end", "keys")
@@ -146,7 +161,7 @@ public final class VclWorkerDatasetRowsController {
     private VclWorkerAssertion.Scope scope(
         String assertion,
         UUID id,
-        String operation,
+        VclWorkerOperation operation,
         String route,
         byte[] body
     ) {
@@ -157,7 +172,7 @@ public final class VclWorkerDatasetRowsController {
                 assertion,
                 operation,
                 id,
-                VclWorkerAssertion.requestDigest("POST", path, body)
+                VclWorkerAssertion.requestDigest(VclWorkerRequestMethod.POST, path, body)
             );
         } catch (IllegalArgumentException invalid) {
             throw denied();
@@ -165,7 +180,7 @@ public final class VclWorkerDatasetRowsController {
     }
 
     private static AuthenticatedUser actor(VclWorkerAssertion.Scope scope) {
-        return new AuthenticatedUser(scope.actor(), "", "VCL_WORKER");
+        return new AuthenticatedUser(scope.actor(), "", DeviceActorRole.VCL_WORKER);
     }
 
     private static ResponseStatusException denied() {

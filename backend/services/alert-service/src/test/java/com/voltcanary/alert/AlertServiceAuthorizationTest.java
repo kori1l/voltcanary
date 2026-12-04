@@ -13,6 +13,7 @@ import com.voltcanary.alert.dto.AlertSummaryResponse;
 import com.voltcanary.alert.service.AlertAccessService;
 import com.voltcanary.alert.service.AlertService;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
+import com.voltcanary.common.security.UserRole;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +50,7 @@ import org.springframework.web.server.ResponseStatusException;
 class AlertServiceAuthorizationTest extends SignedUserTest {
 
     private static final String USER_ID = "7f59fc77-2d41-4df6-9ad2-5063dc58adf4";
-    private static final String ROLE = "USER";
+    private static final UserRole ROLE = UserRole.USER;
     private static final String CORRELATION_ID = "alert-auth-test";
 
     @Autowired
@@ -280,8 +281,8 @@ class AlertServiceAuthorizationTest extends SignedUserTest {
             alert.getAlertType(),
             alert.getTitle(),
             alert.getDescription(),
-            alert.getSeverity().name(),
-            alert.getStatus().name(),
+            alert.getSeverity(),
+            alert.getStatus(),
             alert.getCreatedAt(),
             alert.getAcknowledgedAt(),
             alert.getAcknowledgedBy(),
@@ -301,7 +302,7 @@ class AlertServiceAuthorizationTest extends SignedUserTest {
                 ROLE
             )
         );
-        headers.set("X-User-Role", ROLE);
+        headers.set("X-User-Role", ROLE.name());
         headers.set("X-Correlation-Id", CORRELATION_ID);
         return new HttpEntity<>(body, headers);
     }

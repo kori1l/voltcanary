@@ -1,4 +1,15 @@
 import { apiRequest } from "../api/client";
+import { z } from "zod";
+import {
+  AlertRuleType,
+  AlertRuleScopeType,
+  AlertRuleConditionType,
+  AlertSeverity,
+  RuleEvaluationStatus,
+  alertRuleStateSchema,
+  alertRuleRequestSchema,
+  ruleEvaluationStateSchema,
+} from "./alertRuleContract";
 
 export interface AlertResponse {
   id: string;
@@ -14,8 +25,8 @@ export interface AlertResponse {
   alertType: string;
   title: string;
   description: string;
-  severity: string;
-  status: "OPEN" | "ACKNOWLEDGED" | "RESOLVED";
+  severity: AlertSeverity;
+  status: AlertResponseStatus;
   createdAt: string;
   acknowledgedAt?: string | null;
   acknowledgedBy?: string | null;
@@ -26,7 +37,7 @@ export interface AlertResponse {
 }
 
 export interface AlertActionResponse {
-  status: string;
+  status: AlertResponseStatus;
   alertId?: string;
   id?: string;
 }
@@ -56,8 +67,8 @@ export interface NotificationAttemptResponse {
   channelId: string;
   accountId: string;
   channelType: string;
-  deliveryEventType: string;
-  status: "PENDING" | "PROCESSING" | "SENT" | "FAILED" | "RETRYING" | "DISABLED";
+  deliveryEventType: NotificationEventType;
+  status: NotificationAttemptResponseStatus;
   retryCount: number;
   maxAttempts: number;
   nextAttemptAt: string;
@@ -82,7 +93,13 @@ export interface NotificationChannelResponse {
   updatedAt: string;
 }
 
-export type NotificationChannelType = "WEBHOOK" | "EMAIL" | "TELEGRAM";
+export const NotificationChannelType = {
+  WEBHOOK: "WEBHOOK",
+  EMAIL: "EMAIL",
+  TELEGRAM: "TELEGRAM",
+} as const;
+export type NotificationChannelType =
+  (typeof NotificationChannelType)[keyof typeof NotificationChannelType];
 
 export interface WebhookNotificationChannelConfig {
   url: string;
@@ -182,18 +199,18 @@ export interface AlertRule {
   accountId: string;
   name: string;
   description: string | null;
-  ruleType: string;
+  ruleType: AlertRuleType;
   enabled: boolean;
-  scopeType: string;
+  scopeType: AlertRuleScopeType;
   scopeId: string | null;
   deviceType: string | null;
   metric: string;
-  conditionType: string;
+  conditionType: AlertRuleConditionType;
   threshold: number | null;
   thresholdUnit: string | null;
   baselineMultiplier: number | null;
   minPoints: number | null;
-  severity: string;
+  severity: AlertSeverity;
   cooldownSeconds: number;
   deduplicationWindowSeconds: number;
   notificationChannelIds: string[];
@@ -203,31 +220,12 @@ export interface AlertRule {
   updatedAt: string;
 }
 
-export interface AlertRuleRequest {
-  name: string;
-  description?: string | null;
-  ruleType: string;
-  enabled?: boolean;
-  scopeType: string;
-  scopeId?: string | null;
-  deviceType?: string | null;
-  metric: string;
-  conditionType: string;
-  threshold?: number | null;
-  thresholdUnit?: string | null;
-  baselineMultiplier?: number | null;
-  minPoints?: number | null;
-  severity: string;
-  cooldownSeconds?: number;
-  deduplicationWindowSeconds?: number;
-  notificationChannelIds?: string[];
-  config?: Record<string, unknown>;
-}
+export type AlertRuleRequest = z.infer<typeof alertRuleRequestSchema>;
 
 export interface AlertRuleFilters {
   enabled?: boolean;
-  ruleType?: string;
-  scopeType?: string;
+  ruleType?: AlertRuleType | "all";
+  scopeType?: AlertRuleScopeType | "all";
   metric?: string;
 }
 
@@ -242,10 +240,10 @@ export interface AlertRuleTestResponse {
   matched: boolean;
   matchCount: number;
   wouldCreateAlert: boolean;
-  severity: string;
+  severity: AlertSeverity;
   previewTitle: string;
   previewDescription: string;
-  evaluationStatus: string;
+  evaluationStatus: RuleEvaluationStatus;
   evidence: {
     timestamp: string;
     metric: string;
@@ -256,7 +254,9 @@ export interface AlertRuleTestResponse {
 }
 
 export function listAlerts(filters: AlertFilters = {}) {
-  return apiRequest<AlertResponse[]>(`/alerts${query(filters)}`);
+  return apiRequest<AlertResponse[]>(`/alerts${query(filters)}`).then((alerts) =>
+    alerts.map(parseAlert),
+  );
 }
 export interface AlertPageResponse {
   content: AlertResponse[];
@@ -276,7 +276,10 @@ export function listAlertPage(
   params.delete("limit");
   params.set("page", String(page));
   params.set("size", String(size));
-  return apiRequest<AlertPageResponse>(`/alerts/page?${params}`, { signal });
+  return apiRequest<AlertPageResponse>(`/alerts/page?${params}`, { signal }).then((page) => ({
+    ...page,
+    content: page.content.map(parseAlert),
+  }));
 }
 
 export function getAlertSummary(filters: AlertFilters = {}) {
@@ -284,7 +287,9 @@ export function getAlertSummary(filters: AlertFilters = {}) {
 }
 
 export function listNotificationAttempts(alertId: string) {
-  return apiRequest<NotificationAttemptResponse[]>(`/alerts/${alertId}/notification-attempts`);
+  return apiRequest<NotificationAttemptResponse[]>(`/alerts/${alertId}/notification-attempts`).then(
+    (attempts) => attempts.map(parseNotificationAttempt),
+  );
 }
 
 export function listNotificationChannels() {
@@ -325,7 +330,7 @@ export function deleteNotificationChannel(channelId: string) {
 export function getNotificationChannelDiagnostics(channelId: string) {
   return apiRequest<NotificationChannelDiagnosticsResponse>(
     `/alerts/notification-channels/${channelId}/diagnostics`,
-  );
+  ).then(parseNotificationDiagnostics);
 }
 
 export function testNotificationChannel(
@@ -338,7 +343,7 @@ export function testNotificationChannel(
       method: "POST",
       body: JSON.stringify(request),
     },
-  );
+  ).then(parseNotificationAttempt);
 }
 
 export function getNotificationPreference() {
@@ -356,25 +361,25 @@ export const alertRulePageSize = 100;
 export function listAlertRules(filters: AlertRuleFilters = {}, page = 0) {
   return apiRequest<AlertRule[]>(
     `/alert-rules${query({ ...filters, page, size: alertRulePageSize })}`,
-  );
+  ).then((rules) => rules.map(parseAlertRule));
 }
 
 export function getAlertRule(ruleId: string) {
-  return apiRequest<AlertRule>(`/alert-rules/${ruleId}`);
+  return apiRequest<AlertRule>(`/alert-rules/${ruleId}`).then(parseAlertRule);
 }
 
 export function createAlertRule(request: AlertRuleRequest) {
   return apiRequest<AlertRule>("/alert-rules", {
     method: "POST",
     body: JSON.stringify(request),
-  });
+  }).then(parseAlertRule);
 }
 
 export function updateAlertRule(ruleId: string, request: Partial<AlertRuleRequest>) {
   return apiRequest<AlertRule>(`/alert-rules/${ruleId}`, {
     method: "PUT",
     body: JSON.stringify(request),
-  });
+  }).then(parseAlertRule);
 }
 
 export function deleteAlertRule(ruleId: string) {
@@ -382,35 +387,41 @@ export function deleteAlertRule(ruleId: string) {
 }
 
 export function enableAlertRule(ruleId: string) {
-  return apiRequest<AlertRule>(`/alert-rules/${ruleId}/enable`, { method: "POST" });
+  return apiRequest<AlertRule>(`/alert-rules/${ruleId}/enable`, { method: "POST" }).then(
+    parseAlertRule,
+  );
 }
 
 export function disableAlertRule(ruleId: string) {
-  return apiRequest<AlertRule>(`/alert-rules/${ruleId}/disable`, { method: "POST" });
+  return apiRequest<AlertRule>(`/alert-rules/${ruleId}/disable`, { method: "POST" }).then(
+    parseAlertRule,
+  );
 }
 
 export function testAlertRule(request: AlertRuleTestRequest) {
   return apiRequest<AlertRuleTestResponse>("/alert-rules/test", {
     method: "POST",
     body: JSON.stringify(request),
-  });
+  }).then(parseRuleEvaluation);
 }
 
 export function listEffectiveAlertRules(deviceId: string) {
-  return apiRequest<AlertRule[]>(`/alert-rules/effective?deviceId=${encodeURIComponent(deviceId)}`);
+  return apiRequest<AlertRule[]>(
+    `/alert-rules/effective?deviceId=${encodeURIComponent(deviceId)}`,
+  ).then((rules) => rules.map(parseAlertRule));
 }
 
 export function acknowledgeAlert(alertId: string) {
   return apiRequest<AlertActionResponse>(`/alerts/${alertId}/ack`, {
     method: "POST",
-  });
+  }).then(parseAlertAction);
 }
 
 export function resolveAlert(alertId: string, reason: string) {
   return apiRequest<AlertActionResponse>(`/alerts/${alertId}/resolve`, {
     method: "POST",
     body: JSON.stringify({ reason }),
-  });
+  }).then(parseAlertAction);
 }
 
 function query(params: object) {
@@ -422,4 +433,73 @@ function query(params: object) {
   });
   const value = search.toString();
   return value ? `?${value}` : "";
+}
+
+export const AlertResponseStatus = {
+  OPEN: "OPEN",
+  ACKNOWLEDGED: "ACKNOWLEDGED",
+  RESOLVED: "RESOLVED",
+} as const;
+export type AlertResponseStatus = (typeof AlertResponseStatus)[keyof typeof AlertResponseStatus];
+
+export const NotificationAttemptResponseStatus = {
+  PENDING: "PENDING",
+  PROCESSING: "PROCESSING",
+  SENT: "SENT",
+  FAILED: "FAILED",
+  RETRYING: "RETRYING",
+  DISABLED: "DISABLED",
+} as const;
+export type NotificationAttemptResponseStatus =
+  (typeof NotificationAttemptResponseStatus)[keyof typeof NotificationAttemptResponseStatus];
+
+export const NotificationEventType = {
+  ALERT_CREATED: "ALERT_CREATED",
+  ALERT_ESCALATED: "ALERT_ESCALATED",
+  NOTIFICATION_TEST: "NOTIFICATION_TEST",
+  CONFIGURABLE_RULE_MATCHED: "CONFIGURABLE_RULE_MATCHED",
+  MANUAL: "MANUAL",
+} as const;
+export type NotificationEventType =
+  (typeof NotificationEventType)[keyof typeof NotificationEventType];
+
+const notificationAttemptStateSchema = z.object({
+  deliveryEventType: z.enum(NotificationEventType),
+  status: z.enum(NotificationAttemptResponseStatus),
+});
+const notificationDiagnosticsStateSchema = z.object({
+  lastTestAttemptStatus: z.enum(NotificationAttemptResponseStatus).nullish(),
+});
+
+function parseNotificationAttempt(
+  attempt: NotificationAttemptResponse,
+): NotificationAttemptResponse {
+  return { ...attempt, ...notificationAttemptStateSchema.parse(attempt) };
+}
+
+function parseNotificationDiagnostics(
+  diagnostics: NotificationChannelDiagnosticsResponse,
+): NotificationChannelDiagnosticsResponse {
+  return { ...diagnostics, ...notificationDiagnosticsStateSchema.parse(diagnostics) };
+}
+
+export const AlertResponseSeverity = AlertSeverity;
+export type AlertResponseSeverity = AlertSeverity;
+const alertStateSchema = z.object({
+  status: z.enum(AlertResponseStatus),
+  severity: z.enum(AlertResponseSeverity),
+});
+const alertActionStateSchema = z.object({ status: z.enum(AlertResponseStatus) });
+function parseAlert(alert: AlertResponse): AlertResponse {
+  return { ...alert, ...alertStateSchema.parse(alert) };
+}
+function parseAlertAction(action: AlertActionResponse): AlertActionResponse {
+  return { ...action, ...alertActionStateSchema.parse(action) };
+}
+
+function parseAlertRule(rule: AlertRule): AlertRule {
+  return { ...rule, ...alertRuleStateSchema.parse(rule) };
+}
+function parseRuleEvaluation(result: AlertRuleTestResponse): AlertRuleTestResponse {
+  return { ...result, ...ruleEvaluationStateSchema.parse(result) };
 }

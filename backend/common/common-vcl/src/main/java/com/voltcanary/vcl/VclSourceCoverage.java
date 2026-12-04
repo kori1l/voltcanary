@@ -1,5 +1,8 @@
 package com.voltcanary.vcl;
 
+import com.voltcanary.common.events.telemetry.SourcePosition;
+import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -9,8 +12,8 @@ public record VclSourceCoverage(
     UUID proofId,
     UUID inputGeneration,
     UUID snapshotId,
-    String coverage,
-    String reason,
+    VclSourceCoverageStatus coverage,
+    VclCaptureCoverageReason reason,
     String requiredCheckpoint,
     Evidence evidence,
     @com.fasterxml.jackson.annotation.JsonInclude(
@@ -25,8 +28,8 @@ public record VclSourceCoverage(
         UUID proofId,
         UUID inputGeneration,
         UUID snapshotId,
-        String coverage,
-        String reason,
+        VclSourceCoverageStatus coverage,
+        VclCaptureCoverageReason reason,
         String requiredCheckpoint,
         Evidence evidence
     ) {
@@ -43,14 +46,21 @@ public record VclSourceCoverage(
     }
 
     private static final VclParser PARSER = new VclParser();
-    public static final String SOURCE_EVENT_TIME = "SOURCE_EVENT_TIME_V1";
-    private static final Set<String> REASONS = Set.of(
-        "PROOF_UNAVAILABLE",
-        "JOURNAL_UNAVAILABLE",
-        "GENERATION_CHANGED",
-        "SOURCE_GAP",
-        "CONTRADICTORY_OBSERVATION"
-    );
+    public static final int MIN_COMPOSITE_PARTS = 2;
+    public static final int MAX_COMPOSITE_PARTS = 64;
+    public static final Duration MAX_ATTESTATION_INTERVAL = Duration.ofHours(24);
+    private static final int BASE_RESULT_FIELD_COUNT = 7;
+    private static final int EXTENDED_RESULT_FIELD_COUNT = 8;
+    private static final int BASE_EVIDENCE_FIELD_COUNT = 5;
+    private static final int OPTIONAL_FIELD_COUNT = 1;
+    private static final int POSITION_FIELD_COUNT = 2;
+
+    public VclSourceCoverage {
+        java.util.Objects.requireNonNull(coverage, "Coverage status is required");
+        if ((coverage == VclSourceCoverageStatus.UNKNOWN) != (reason != null)) {
+            throw new IllegalArgumentException("Coverage reason does not match status");
+        }
+    }
 
     public record Position(UUID epoch, String sequence) {}
 
@@ -69,7 +79,7 @@ public record VclSourceCoverage(
         @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
         )
-        String eventTimeBasis,
+        VclSourceEventTimeBasis eventTimeBasis,
         @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY
         )
@@ -92,10 +102,10 @@ public record VclSourceCoverage(
 
     public boolean qualifiesEventTime() {
         return (
-            "COVERED".equals(coverage) &&
+            coverage == VclSourceCoverageStatus.COVERED &&
             acceptedAt != null &&
             evidence != null &&
-            SOURCE_EVENT_TIME.equals(evidence.eventTimeBasis())
+            evidence.eventTimeBasis() == VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1
         );
     }
 
@@ -104,7 +114,7 @@ public record VclSourceCoverage(
         return VclCanonical.sha256(
             String.join(
                 "\n",
-                SOURCE_EVENT_TIME,
+                VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1.name(),
                 proofId.toString(),
                 snapshotId.toString(),
                 inputGeneration.toString(),
@@ -124,17 +134,21 @@ public record VclSourceCoverage(
             var json = PARSER.readJson(bytes);
             require(
                 json.isObject() &&
-                    ((json.size() == 7 && !json.has("acceptedAt")) ||
-                        (json.size() == 8 && json.has("acceptedAt")))
+                    ((json.size() == BASE_RESULT_FIELD_COUNT && !json.has("acceptedAt")) ||
+                        (json.size() == EXTENDED_RESULT_FIELD_COUNT && json.has("acceptedAt")))
             );
             UUID proofId = uuid(json.path("proofId").textValue());
             UUID snapshotId = uuid(json.path("snapshotId").textValue());
-            if ("UNKNOWN".equals(json.path("coverage").textValue())) {
-                String reason = json.path("reason").textValue();
+            VclSourceCoverageStatus coverage = VclSourceCoverageStatus.fromWire(
+                json.path("coverage").textValue()
+            );
+            if (coverage == VclSourceCoverageStatus.UNKNOWN) {
+                VclSourceCoverageReason reason = VclSourceCoverageReason.fromWire(
+                    json.path("reason").textValue()
+                );
                 require(
                     !json.has("acceptedAt") &&
                         reason != null &&
-                        REASONS.contains(reason) &&
                         json.path("inputGeneration").isNull() &&
                         json.path("requiredCheckpoint").isNull() &&
                         json.path("evidence").isNull()
@@ -143,15 +157,13 @@ public record VclSourceCoverage(
                     proofId,
                     null,
                     snapshotId,
-                    "UNKNOWN",
-                    reason,
+                    VclSourceCoverageStatus.UNKNOWN,
+                    VclCaptureCoverageReason.fromOwner(reason),
                     null,
                     null
                 );
             }
-            require(
-                "COVERED".equals(json.path("coverage").textValue()) && json.path("reason").isNull()
-            );
+            require(coverage == VclSourceCoverageStatus.COVERED && json.path("reason").isNull());
             UUID generation = uuid(json.path("inputGeneration").textValue());
             String checkpoint = json.path("requiredCheckpoint").textValue();
             require(VclObservationReadiness.checkpoint(checkpoint) > 0);
@@ -159,9 +171,9 @@ public record VclSourceCoverage(
             require(
                 evidence.isObject() &&
                     evidence.size() ==
-                        5 +
-                            (evidence.has("eventTimeBasis") ? 1 : 0) +
-                            (evidence.has("parts") ? 1 : 0) &&
+                        BASE_EVIDENCE_FIELD_COUNT +
+                            (evidence.has("eventTimeBasis") ? OPTIONAL_FIELD_COUNT : 0) +
+                            (evidence.has("parts") ? OPTIONAL_FIELD_COUNT : 0) &&
                     proofId.equals(uuid(evidence.path("proofId").textValue())) &&
                     generation.equals(uuid(evidence.path("inputGeneration").textValue()))
             );
@@ -169,27 +181,29 @@ public record VclSourceCoverage(
             String sequence = position.path("sequence").textValue();
             require(
                 position.isObject() &&
-                    position.size() == 2 &&
+                    position.size() == POSITION_FIELD_COUNT &&
                     sequence != null &&
-                    sequence.matches("[1-9][0-9]{0,17}")
+                    SourcePosition.validSequence(sequence)
             );
             Instant from = Instant.parse(evidence.path("from").textValue());
             Instant until = Instant.parse(evidence.path("until").textValue());
             var parts = new java.util.ArrayList<UUID>();
             if (evidence.has("parts")) {
                 var array = evidence.path("parts");
-                require(array.isArray() && array.size() >= 2 && array.size() <= 64);
+                require(
+                    array.isArray() &&
+                        array.size() >= MIN_COMPOSITE_PARTS &&
+                        array.size() <= MAX_COMPOSITE_PARTS
+                );
                 for (var item : array) parts.add(uuid(item.textValue()));
                 require(!parts.contains(proofId) && Set.copyOf(parts).size() == parts.size());
             }
             require(
                 from.isBefore(until) &&
-                    from.getNano() % 1000 == 0 &&
-                    until.getNano() % 1000 == 0 &&
+                    from.getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND == 0 &&
+                    until.getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND == 0 &&
                     java.time.Duration.between(from, until).compareTo(
-                        parts.isEmpty()
-                            ? java.time.Duration.ofHours(24)
-                            : VclCoverageSearch.MAX_INTERVAL
+                        parts.isEmpty() ? MAX_ATTESTATION_INTERVAL : VclCoverageSearch.MAX_INTERVAL
                     ) <= 0
             );
             Instant acceptedAt = json.has("acceptedAt")
@@ -198,20 +212,24 @@ public record VclSourceCoverage(
             require(
                 acceptedAt == null ||
                     (!acceptedAt.isBefore(until) &&
-                        acceptedAt.getNano() % 1000 == 0 &&
+                        acceptedAt.getNano() %
+                            TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND ==
+                            0 &&
                         acceptedAt.toString().equals(json.path("acceptedAt").textValue()))
             );
-            String basis = evidence.path("eventTimeBasis").textValue();
+            VclSourceEventTimeBasis basis = evidence.has("eventTimeBasis")
+                ? VclSourceEventTimeBasis.fromWire(evidence.path("eventTimeBasis").textValue())
+                : null;
             require(
                 !evidence.has("eventTimeBasis") ||
-                    (acceptedAt != null && SOURCE_EVENT_TIME.equals(basis))
+                    (acceptedAt != null && basis == VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1)
             );
-            require(parts.isEmpty() || SOURCE_EVENT_TIME.equals(basis));
+            require(parts.isEmpty() || basis == VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1);
             return new VclSourceCoverage(
                 proofId,
                 generation,
                 snapshotId,
-                "COVERED",
+                VclSourceCoverageStatus.COVERED,
                 null,
                 checkpoint,
                 new Evidence(

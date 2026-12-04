@@ -2,10 +2,17 @@ package com.voltcanary.dashboard.sharing;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardCapability;
+import com.voltcanary.dashboard.domain.DashboardCatalogLimits;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardRecipientKind;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
+import com.voltcanary.dashboard.domain.DashboardSharingAuditAction;
+import com.voltcanary.dashboard.domain.DashboardSharingPolicy;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import com.voltcanary.dashboard.sharing.DashboardAudienceRepository.Audience;
 import java.util.List;
@@ -20,46 +27,36 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DashboardSharing {
 
-    public static final Set<String> CAPABILITIES = Set.of(
-        "VIEW",
-        "EDIT",
-        "PUBLISH",
-        "MANAGE_SHARING",
-        "ARCHIVE",
-        "COPY",
-        "HISTORY",
-        "EXPORT"
-    );
     private final DashboardAudienceRepository audience;
     private final DashboardWorkspaceAuthority authority;
     private final DashboardStorage storage;
     private final ObjectMapper mapper;
 
-    public List<String> permissions(DashboardActor actor, Dashboard dashboard) {
+    public List<DashboardCapability> permissions(DashboardActor actor, Dashboard dashboard) {
         var collaboration = audience.collaboration(dashboard.id());
         if (collaboration == null) return actor.userId().equals(dashboard.ownerUserId()) &&
             actor.accountId().equals(dashboard.accountId())
-            ? CAPABILITIES.stream().sorted().toList()
+            ? DashboardCapability.allSorted()
             : List.of();
         var member = authority.member(collaboration.workspaceId(), actor.userId());
-        if (actor.userId().equals(dashboard.ownerUserId())) return CAPABILITIES.stream()
-            .sorted()
-            .toList();
+        if (actor.userId().equals(dashboard.ownerUserId())) return DashboardCapability.allSorted();
         return audience
             .audience(dashboard.id())
             .stream()
-            .filter(entry ->
-                "USER".equals(entry.subjectKind())
-                    ? entry.subjectId().equals(actor.userId())
-                    : member.teamIds().contains(entry.subjectId())
+            .filter(
+                entry ->
+                    switch (entry.subjectKind()) {
+                        case USER -> entry.subjectId().equals(actor.userId());
+                        case TEAM -> member.teamIds().contains(entry.subjectId());
+                    }
             )
             .flatMap(entry -> entry.capabilities().stream())
             .distinct()
-            .sorted()
+            .sorted(java.util.Comparator.comparing(DashboardCapability::name))
             .toList();
     }
 
-    public Dashboard require(DashboardActor actor, UUID id, String capability) {
+    public Dashboard require(DashboardActor actor, UUID id, DashboardCapability capability) {
         Dashboard dashboard = storage
             .findAny(id)
             .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Dashboard unavailable"));
@@ -86,11 +83,16 @@ public class DashboardSharing {
             "Review an unshared dashboard before workspace association"
         );
         audience.attach(id, workspace);
-        audience.audit(id, actor.userId(), "WORKSPACE_ASSOCIATED", workspace);
+        audience.audit(
+            id,
+            actor.userId(),
+            DashboardSharingAuditAction.WORKSPACE_ASSOCIATED,
+            workspace
+        );
     }
 
     public List<Audience> grants(DashboardActor actor, UUID id) {
-        require(actor, id, "MANAGE_SHARING");
+        require(actor, id, DashboardCapability.MANAGE_SHARING);
         return audience.audience(id);
     }
 
@@ -103,48 +105,49 @@ public class DashboardSharing {
         boolean reviewed
     ) {
         audience.lock(id);
-        require(actor, id, "MANAGE_SHARING");
+        require(actor, id, DashboardCapability.MANAGE_SHARING);
         var collaboration = audience.collaboration(id);
         if (
             collaboration == null ||
             !reviewed ||
             recipients == null ||
-            recipients.size() > 100 ||
+            recipients.size() > DashboardSharingPolicy.MAX_AUDIENCE_RECIPIENTS ||
             collaboration.version() != expectedVersion
         ) throw new DashboardFailure("CONFLICT", "Audience changed; reload and review");
-        Set<String> identities = new java.util.HashSet<>();
+        Set<RecipientIdentity> identities = new java.util.HashSet<>();
         for (Audience entry : recipients) {
             if (
                 entry == null ||
                 entry.subjectId() == null ||
-                !List.of("USER", "TEAM").contains(entry.subjectKind()) ||
+                entry.subjectKind() == null ||
                 entry.capabilities() == null ||
                 entry.capabilities().isEmpty() ||
-                !CAPABILITIES.containsAll(entry.capabilities()) ||
-                !entry.capabilities().contains("VIEW") ||
+                entry.capabilities().stream().anyMatch(java.util.Objects::isNull) ||
+                !entry.capabilities().contains(DashboardCapability.VIEW) ||
                 entry.capabilities().stream().distinct().count() != entry.capabilities().size() ||
-                !identities.add(entry.subjectKind() + entry.subjectId())
+                !identities.add(new RecipientIdentity(entry.subjectKind(), entry.subjectId()))
             ) throw new DashboardFailure(
                 "VALIDATION_ERROR",
                 "Review an explicit recipient grant matrix"
             );
-            if ("USER".equals(entry.subjectKind())) authority.member(
-                collaboration.workspaceId(),
-                entry.subjectId()
-            );
-            else if (
-                !authority.team(collaboration.workspaceId(), entry.subjectId())
-            ) throw new DashboardFailure(
-                "VALIDATION_ERROR",
-                "Recipient team unavailable in this workspace"
-            );
+            switch (entry.subjectKind()) {
+                case USER -> authority.member(collaboration.workspaceId(), entry.subjectId());
+                case TEAM -> {
+                    if (
+                        !authority.team(collaboration.workspaceId(), entry.subjectId())
+                    ) throw new DashboardFailure(
+                        "VALIDATION_ERROR",
+                        "Recipient team unavailable in this workspace"
+                    );
+                }
+            }
         }
         audience.audience(id, recipients);
-        audience.audit(id, actor.userId(), "AUDIENCE_REPLACED", null);
+        audience.audit(id, actor.userId(), DashboardSharingAuditAction.AUDIENCE_REPLACED, null);
     }
 
     public ObjectNode metadata(DashboardActor actor, UUID id) {
-        require(actor, id, "MANAGE_SHARING");
+        require(actor, id, DashboardCapability.MANAGE_SHARING);
         var collaboration = audience.collaboration(id);
         if (collaboration == null) throw new DashboardFailure(
             "NOT_FOUND",
@@ -161,7 +164,7 @@ public class DashboardSharing {
             .flatMap(java.util.Optional::stream)
             .filter(dashboard -> {
                 try {
-                    return permissions(actor, dashboard).contains("VIEW");
+                    return permissions(actor, dashboard).contains(DashboardCapability.VIEW);
                 } catch (DashboardFailure denied) {
                     if (!"NO_ACCESS".equals(denied.code())) throw denied;
                     return false;
@@ -171,13 +174,15 @@ public class DashboardSharing {
     }
 
     public ObjectNode preview(DashboardActor actor, UUID id, List<UUID> recipients) {
-        Dashboard dashboard = require(actor, id, "MANAGE_SHARING");
+        Dashboard dashboard = require(actor, id, DashboardCapability.MANAGE_SHARING);
         var collaboration = audience.collaboration(id);
         if (
-            collaboration == null || recipients == null || recipients.size() > 50
+            collaboration == null ||
+            recipients == null ||
+            recipients.size() > DashboardSharingPolicy.MAX_PREVIEW_RECIPIENTS
         ) throw new DashboardFailure("VALIDATION_ERROR", "Choose active workspace recipients");
         var definition =
-            dashboard.publishedRevision() > 0
+            dashboard.publishedRevision() > DashboardCatalogLimits.UNPUBLISHED_REVISION
                 ? storage.revision(id, dashboard.publishedRevision()).orElseThrow().definition()
                 : storage.draft(id, actor.userId()).definition();
         var result = mapper.createObjectNode();
@@ -189,7 +194,7 @@ public class DashboardSharing {
                 .put("userId", recipient.toString())
                 .putArray("widgets");
             for (var widget : definition.widgets()) {
-                String action = action(widget.type());
+                ResourceAction action = action(widget.type());
                 boolean usable;
                 try {
                     var allowed = authority
@@ -229,7 +234,7 @@ public class DashboardSharing {
             "Reviewed workspace transfer required"
         );
         var manager = authority.member(collaboration.workspaceId(), actor.userId());
-        if (!List.of("OWNER", "MANAGER").contains(manager.role())) throw new DashboardFailure(
+        if (!manager.role().canManage()) throw new DashboardFailure(
             "NO_ACCESS",
             "Workspace manager required for ownership transfer"
         );
@@ -242,15 +247,17 @@ public class DashboardSharing {
                 .audience(id)
                 .stream()
                 .filter(
-                    entry -> !"USER".equals(entry.subjectKind()) || !entry.subjectId().equals(old)
+                    entry ->
+                        entry.subjectKind() != DashboardRecipientKind.USER ||
+                        !entry.subjectId().equals(old)
                 )
                 .toList()
         );
-        audience.audit(id, actor.userId(), "OWNER_TRANSFERRED", newOwner);
+        audience.audit(id, actor.userId(), DashboardSharingAuditAction.OWNER_TRANSFERRED, newOwner);
     }
 
     public List<Map<String, Object>> audit(DashboardActor actor, UUID id) {
-        require(actor, id, "MANAGE_SHARING");
+        require(actor, id, DashboardCapability.MANAGE_SHARING);
         return audience.audit(id);
     }
 
@@ -262,7 +269,7 @@ public class DashboardSharing {
         ObjectNode defaults = (ObjectNode) tree.path("defaultContext");
         ObjectNode scope = defaults.path("scope").isObject()
             ? (ObjectNode) defaults.path("scope")
-            : defaults.putObject("scope").put("mode", "ALL");
+            : defaults.putObject("scope").put("mode", DashboardScopeMode.ALL.name());
         scope
             .put("workspaceId", collaboration.workspaceId().toString())
             .put("accountId", dashboard.accountId().toString());
@@ -270,7 +277,7 @@ public class DashboardSharing {
             ObjectNode widget = (ObjectNode) node;
             ObjectNode binding = widget.path("binding").isObject()
                 ? (ObjectNode) widget.path("binding")
-                : widget.putObject("binding").put("mode", "ALL");
+                : widget.putObject("binding").put("mode", DashboardScopeMode.ALL.name());
             binding
                 .put("workspaceId", collaboration.workspaceId().toString())
                 .put("accountId", dashboard.accountId().toString());
@@ -285,7 +292,7 @@ public class DashboardSharing {
     ) {
         var collaboration = audience.collaboration(id);
         if (collaboration == null) return definition;
-        Dashboard dashboard = require(actor, id, "VIEW");
+        Dashboard dashboard = require(actor, id, DashboardCapability.VIEW);
         Set<UUID> current;
         try {
             current = authority
@@ -293,7 +300,7 @@ public class DashboardSharing {
                     collaboration.workspaceId(),
                     dashboard.accountId(),
                     actor.userId(),
-                    "device.read"
+                    ResourceAction.DEVICE_READ
                 )
                 .deviceIds();
         } catch (DashboardFailure denied) {
@@ -358,22 +365,24 @@ public class DashboardSharing {
         }
         ((ObjectNode) tree.path("defaultContext"))
             .putObject("scope")
-            .put("mode", "ALL")
+            .put("mode", DashboardScopeMode.ALL.name())
             .put("workspaceId", collaboration.workspaceId().toString())
             .put("accountId", dashboard.accountId().toString());
         tree.set("sections", mapper.createArrayNode());
         return mapper.convertValue(tree, DashboardDefinition.class);
     }
 
-    private String action(String type) {
+    private ResourceAction action(String type) {
         return switch (type) {
-            case "risk-list" -> "analytics.read";
-            case "prediction-evidence" -> "ml.read";
-            case "incident-list" -> "incident.read";
-            case "maintenance-agenda" -> "maintenance.read";
-            case "estimated-cost" -> "tariff.read";
-            case "uptime-or-cycle" -> "operational.read";
-            default -> "telemetry.read";
+            case "risk-list" -> ResourceAction.ANALYTICS_READ;
+            case "prediction-evidence" -> ResourceAction.ML_READ;
+            case "incident-list" -> ResourceAction.INCIDENT_READ;
+            case "maintenance-agenda" -> ResourceAction.MAINTENANCE_READ;
+            case "estimated-cost" -> ResourceAction.TARIFF_READ;
+            case "uptime-or-cycle" -> ResourceAction.OPERATIONAL_READ;
+            default -> ResourceAction.TELEMETRY_READ;
         };
     }
+
+    private record RecipientIdentity(DashboardRecipientKind kind, UUID subject) {}
 }

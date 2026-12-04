@@ -5,9 +5,11 @@ import com.voltcanary.device.configurable.application.NativeReviewRequests;
 import com.voltcanary.device.configurable.application.NativeReviewRouting;
 import com.voltcanary.device.configurable.application.NativeRowWorkflows;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
+import java.time.Duration;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/data")
 @RequiredArgsConstructor
 public class NativeCollectionReviewsController {
+
+    private static final Duration REVIEW_POLL_INTERVAL = Duration.ofSeconds(2);
 
     private final NativeCollectionReviews reviews;
     private final AuthenticatedUserResolver users;
@@ -79,17 +83,36 @@ public class NativeCollectionReviewsController {
     private static ResponseEntity<NativeCollectionReviews.View> outcome(
         NativeCollectionReviews.View result
     ) {
-        return result.status().equals("SUCCEEDED")
-            ? ResponseEntity.ok(result)
-            : ResponseEntity.accepted().header("Retry-After", "2").body(result);
+        return switch (result.status()) {
+            case SUCCEEDED -> ResponseEntity.ok(result);
+            case
+                RESERVED,
+                PREPARED,
+                APPLYING,
+                UNKNOWN,
+                FAILED,
+                EXPIRED,
+                CANCELLED -> ResponseEntity.accepted()
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(REVIEW_POLL_INTERVAL.toSeconds()))
+                .body(result);
+        };
     }
 
     private static ResponseEntity<NativeRowWorkflows.View> rowOutcome(
         NativeRowWorkflows.View result
     ) {
-        if (result.status().equals("FAILED")) return ResponseEntity.status(409).body(result);
-        return result.status().equals("SUCCEEDED")
-            ? ResponseEntity.ok(result)
-            : ResponseEntity.accepted().header("Retry-After", "2").body(result);
+        return switch (result.status()) {
+            case SUCCEEDED -> ResponseEntity.ok(result);
+            case FAILED -> ResponseEntity.status(HttpStatus.CONFLICT).body(result);
+            case
+                RESERVED,
+                PREPARED,
+                APPLYING,
+                UNKNOWN,
+                EXPIRED,
+                CANCELLED -> ResponseEntity.accepted()
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(REVIEW_POLL_INTERVAL.toSeconds()))
+                .body(result);
+        };
     }
 }

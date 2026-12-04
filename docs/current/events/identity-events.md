@@ -44,7 +44,7 @@ Status values emitted by identity-service:
 | --- | --- |
 | `ACTIVE` | `ACTIVE` |
 | `DELETED` | `DELETED` |
-| any other status | `DISABLED` |
+| `DISABLED`, `LOCKED`, `PENDING_VERIFICATION` | `DISABLED` |
 
 Device-service handles the event idempotently through its `processed_events`
 table and calls the same account synchronization path exposed by the internal
@@ -57,3 +57,10 @@ POST /internal/accounts/users/{userId}/lifecycle
 When the status is `DELETED`, device-service applies account cleanup policy:
 owned devices are decommissioned, owned data sources are disabled/revoked, and
 historical registry records remain for audit and telemetry traceability.
+
+`IdentityAccountLifecycleEvent.status` uses the shared `AccountStatus` contract
+(`ACTIVE`, `DISABLED`, `DELETED`) from `common-events`. Identity user lifecycle
+uses its separate five-value `UserStatus` contract. Event creation and drift
+reconciliation share an exhaustive projection between these vocabularies.
+Unknown textual values and numeric enum ordinals are rejected while decoding;
+serialized names and event metadata stay unchanged.

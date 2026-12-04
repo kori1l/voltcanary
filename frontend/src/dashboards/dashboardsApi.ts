@@ -1,3 +1,8 @@
+import { validateDashboardDefinitionScopes } from "./dashboardScopeContract";
+import {
+  dashboardViewPermissionsSchema,
+  type DashboardPermission,
+} from "./dashboardAccessContract";
 import { dashboardCatalogChanged } from "./dashboardCatalogRevision";
 import { apiRequest } from "../api/client";
 import type { DashboardScope, DashboardTime } from "./dashboardQueriesApi";
@@ -52,7 +57,7 @@ export interface DashboardMetadata {
   accountId: string;
   name: string;
   description: string;
-  status: "ACTIVE" | "ARCHIVED";
+  status: DashboardMetadataStatus;
   publishedRevision: number;
   createdAt: string;
   updatedAt: string;
@@ -61,7 +66,7 @@ export interface DashboardView {
   dashboard: DashboardMetadata;
   definition: DashboardDefinition | null;
   revision: number;
-  permissions: string[];
+  permissions: DashboardPermission[];
   draftEtag: string;
   unsupportedWidgetIds: string[];
 }
@@ -91,7 +96,11 @@ export interface DashboardRevision {
 const path = (id: string) => `/dashboards/${encodeURIComponent(id)}`;
 const match = (etag: string) => ({ "If-Match": `"${etag}"` });
 export const commandKey = () => crypto.randomUUID();
-export function listDashboards(status = "ACTIVE", cursor?: string, signal?: AbortSignal) {
+export function listDashboards(
+  status: DashboardMetadataStatus | "ALL" = DashboardMetadataStatus.ACTIVE,
+  cursor?: string,
+  signal?: AbortSignal,
+) {
   const params = new URLSearchParams({ status, limit: "100" });
   if (cursor) params.set("cursor", cursor);
   return apiRequest<{ items: DashboardMetadata[]; hasNext: boolean; nextCursor: string | null }>(
@@ -100,9 +109,20 @@ export function listDashboards(status = "ACTIVE", cursor?: string, signal?: Abor
   );
 }
 export const getDashboard = (id: string, signal?: AbortSignal) =>
-  apiRequest<DashboardView>(path(id), { signal });
+  apiRequest<DashboardView>(path(id), { signal }).then((view) => ({
+    ...view,
+    ...dashboardViewPermissionsSchema.parse(view),
+    definition: view.definition
+      ? validateDashboardDefinitionScopes(view.definition)
+      : view.definition,
+  }));
 export const getDashboardDraft = (id: string, signal?: AbortSignal) =>
-  apiRequest<DashboardDraft>(`${path(id)}/draft`, { signal });
+  apiRequest<DashboardDraft>(`${path(id)}/draft`, { signal }).then(parseDashboardDraft);
+function parseDashboardDraft(draft: DashboardDraft): DashboardDraft {
+  validateDashboardDefinitionScopes(draft.definition);
+  return draft;
+}
+
 export const getDashboardPreferences = (signal?: AbortSignal) =>
   apiRequest<DashboardPreferences>("/dashboard-preferences/me", { signal });
 export function saveDashboardPreferences(preferences: DashboardPreferences) {
@@ -135,7 +155,7 @@ export function saveDashboardDraft(draft: DashboardDraft, definition: DashboardD
     method: "PUT",
     headers: match(draft.etag),
     body: JSON.stringify({ baseRevision: draft.baseRevision, definition }),
-  });
+  }).then(parseDashboardDraft);
 }
 export function publishDashboard(draft: DashboardDraft, key: string) {
   return apiRequest<DashboardRevision>(`${path(draft.dashboardId)}/publish`, {
@@ -162,5 +182,9 @@ export function rollbackDashboardDraft(draft: DashboardDraft, sourceRevision: nu
     method: "PUT",
     headers: match(draft.etag),
     body: JSON.stringify({ baseRevision: draft.baseRevision, sourceRevision }),
-  });
+  }).then(parseDashboardDraft);
 }
+
+export const DashboardMetadataStatus = { ACTIVE: "ACTIVE", ARCHIVED: "ARCHIVED" } as const;
+export type DashboardMetadataStatus =
+  (typeof DashboardMetadataStatus)[keyof typeof DashboardMetadataStatus];

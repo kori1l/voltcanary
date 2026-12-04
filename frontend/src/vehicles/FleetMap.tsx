@@ -1,3 +1,5 @@
+import { positionFreshnessLabel } from "./positionFreshnessPresentation";
+import { PositionFreshness } from "./positionFreshnessContract";
 import { useTranslation } from "react-i18next";
 import { Settings2 } from "lucide-react";
 import { createTransportMarker, transportKind } from "./transportMarker";
@@ -194,10 +196,16 @@ export function FleetMap({
         }
         marker.setLngLat([point.longitude, point.latitude]);
         transportMarkers.current.get(item.deviceId)?.setHeading(point.headingDeg);
-        marker.getElement().setAttribute("aria-label", `Select ${item.name}`);
-        marker.getElement().setAttribute("title", `${item.name}: ${item.latest.freshness}`);
+        marker
+          .getElement()
+          .setAttribute("aria-label", t("vehicles.selectVehicleName", { name: item.name }));
+        marker
+          .getElement()
+          .setAttribute("title", `${item.name}: ${positionFreshnessLabel(item.latest.freshness)}`);
         marker.getElement().classList.toggle("selected", selected === item.deviceId);
-        marker.getElement().classList.toggle("stale", item.latest.freshness !== "FRESH");
+        marker
+          .getElement()
+          .classList.toggle("stale", item.latest.freshness !== PositionFreshness.FRESH);
       });
       const point = items.find((item) => item.deviceId === selected)?.latest.position;
       if (follow && point)
@@ -206,7 +214,7 @@ export function FleetMap({
     return () => {
       active = false;
     };
-  }, [items, selected, follow, ready]);
+  }, [items, selected, follow, ready, t]);
   useEffect(() => {
     if (ready && initialFit && !fitted.current && items.some((item) => item.latest.position)) {
       fitToVehicles();

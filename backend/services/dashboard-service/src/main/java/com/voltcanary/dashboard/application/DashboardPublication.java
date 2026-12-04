@@ -2,10 +2,12 @@ package com.voltcanary.dashboard.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardRecords.Draft;
 import com.voltcanary.dashboard.domain.DashboardRecords.Revision;
+import com.voltcanary.dashboard.domain.DashboardStatus;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import java.time.Instant;
 import java.util.UUID;
@@ -33,7 +35,7 @@ public class DashboardPublication {
         JsonNode body,
         UUID draftEtag
     ) {
-        access.capability(actor, id, "PUBLISH");
+        access.capability(actor, id, DashboardCapability.PUBLISH);
         if (draftEtag == null) {
             throw new DashboardFailure("VALIDATION_ERROR", "draftEtag is required", "draftEtag");
         }
@@ -44,11 +46,11 @@ public class DashboardPublication {
             key,
             body,
             Revision.class,
-            saved -> access.capability(actor, id, "PUBLISH"),
+            saved -> access.capability(actor, id, DashboardCapability.PUBLISH),
             () -> {
                 storage.lockDashboard(id);
-                Dashboard dashboard = access.capability(actor, id, "PUBLISH");
-                if (!"ACTIVE".equals(dashboard.status())) throw new DashboardFailure(
+                Dashboard dashboard = access.capability(actor, id, DashboardCapability.PUBLISH);
+                if (dashboard.status() != DashboardStatus.ACTIVE) throw new DashboardFailure(
                     "CONFLICT",
                     "Restore dashboard before publication"
                 );
@@ -66,7 +68,7 @@ public class DashboardPublication {
                     actor,
                     access.context(id, draft.definition())
                 );
-                access.capability(actor, id, "PUBLISH");
+                access.capability(actor, id, DashboardCapability.PUBLISH);
                 Instant now = Instant.now();
                 int next = dashboard.publishedRevision() + 1;
                 Revision revision = new Revision(id, next, draft.definition(), actor.userId(), now);
@@ -78,7 +80,7 @@ public class DashboardPublication {
                         dashboard.accountId(),
                         draft.definition().name(),
                         draft.definition().description(),
-                        "ACTIVE",
+                        DashboardStatus.ACTIVE,
                         next,
                         draft.definition().schemaVersion(),
                         dashboard.createdAt(),

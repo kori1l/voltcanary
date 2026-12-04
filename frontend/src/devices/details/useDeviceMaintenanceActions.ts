@@ -1,3 +1,4 @@
+import { MaintenanceWindowStatus } from "../devicesApi";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import {
@@ -30,10 +31,10 @@ export function useDeviceMaintenanceActions(deviceId: string | undefined) {
     (left, right) => new Date(right.startAt).getTime() - new Date(left.startAt).getTime(),
   );
   const activeMaintenanceWindows = maintenanceWindows.filter(
-    (window) => window.status === "ACTIVE",
+    (window) => window.status === MaintenanceWindowStatus.ACTIVE,
   );
   const upcomingMaintenanceWindows = maintenanceWindows.filter(
-    (window) => window.status === "SCHEDULED",
+    (window) => window.status === MaintenanceWindowStatus.SCHEDULED,
   );
   const suppressingMaintenanceWindow =
     activeMaintenanceWindows.find(

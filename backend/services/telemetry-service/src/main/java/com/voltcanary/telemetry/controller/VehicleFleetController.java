@@ -18,6 +18,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class VehicleFleetController {
 
+    private static final int MAX_FLEET_TARGETS = 100;
+
     private final PositionReads reads;
     private final PositionSourceAccess sources;
 
@@ -32,7 +34,7 @@ public class VehicleFleetController {
         if (
             request.targets() == null ||
             request.targets().isEmpty() ||
-            request.targets().size() > 100 ||
+            request.targets().size() > MAX_FLEET_TARGETS ||
             request
                 .targets()
                 .stream()

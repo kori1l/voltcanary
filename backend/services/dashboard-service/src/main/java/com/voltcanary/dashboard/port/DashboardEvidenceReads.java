@@ -2,6 +2,10 @@ package com.voltcanary.dashboard.port;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
+import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
 import com.voltcanary.dashboard.contract.QueryTypes.Scope;
@@ -34,10 +38,19 @@ public interface DashboardEvidenceReads {
         String name,
         String type,
         UUID locationId,
-        String registrationStatus,
+        DeviceStatus registrationStatus,
         Long cadenceSeconds,
-        String cadenceSource,
-        String sourcePolicy,
+        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
+            using = com.voltcanary.common.web.DashboardCadenceSourceJsonDeserializer.class
+        )
+        @com.fasterxml.jackson.databind.annotation.JsonSerialize(
+            using = com.voltcanary.common.web.DashboardCadenceSourceJsonSerializer.class
+        )
+        DashboardCadenceSource cadenceSource,
+        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
+            using = com.voltcanary.common.web.DashboardFreshnessPolicyJsonDeserializer.class
+        )
+        DashboardFreshnessPolicy sourcePolicy,
         Instant updatedAt,
         List<EnergyMeterDefinition> energyMeters
     ) {
@@ -46,10 +59,10 @@ public interface DashboardEvidenceReads {
             String name,
             String type,
             UUID locationId,
-            String registrationStatus,
+            DeviceStatus registrationStatus,
             Long cadenceSeconds,
-            String cadenceSource,
-            String sourcePolicy,
+            DashboardCadenceSource cadenceSource,
+            DashboardFreshnessPolicy sourcePolicy,
             Instant updatedAt
         ) {
             this(
@@ -277,7 +290,7 @@ public interface DashboardEvidenceReads {
         String authorization,
         DashboardActor actor,
         Scope scope,
-        String action
+        ResourceAction action
     ) {
         return scope(authorization, actor, scope);
     }

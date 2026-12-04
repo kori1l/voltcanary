@@ -1,18 +1,30 @@
-import { t } from "../../i18n";
+import { ImportEmptyValue, ImportConversionMethod } from "./nativeImportContract";
+import type { MessageKey } from "../../i18n";
 
 import { Trans, useTranslation } from "react-i18next";
 import type { Dataset, ImportReview } from "./nativeDataApi";
 
-const emptyLabels = {
-  REJECT: "Reject",
-  get AS_NULL() {
-    return t("features.setToNull");
-  },
-  get PRESERVE_EMPTY() {
-    return t("features.keepEmptyText");
-  },
+const emptyKeys = {
+  [ImportEmptyValue.REJECT]: "features.reject",
+  [ImportEmptyValue.AS_NULL]: "features.setToNull",
+  [ImportEmptyValue.PRESERVE_EMPTY]: "features.keepEmptyText",
+} satisfies Record<ImportEmptyValue, MessageKey>;
+const delimiterKeys: Record<string, MessageKey> = {
+  ",": "features.comma",
+  ";": "features.semicolon",
+  "\t": "features.tab",
 };
-const delimiterLabels: Record<string, string> = { ",": "Comma", ";": "Semicolon", "\t": "Tab" };
+const conversionKeys = {
+  [ImportConversionMethod.IDENTITY]: "features.importConversion.identity",
+  [ImportConversionMethod.PARSE_INT64]: "features.importConversion.integer",
+  [ImportConversionMethod.PARSE_DECIMAL]: "features.importConversion.decimal",
+  [ImportConversionMethod.PARSE_BOOLEAN]: "features.importConversion.boolean",
+  [ImportConversionMethod.PARSE_DATE]: "features.importConversion.date",
+  [ImportConversionMethod.PARSE_INSTANT]: "features.importConversion.instant",
+  [ImportConversionMethod.PARSE_DURATION]: "features.importConversion.duration",
+  [ImportConversionMethod.CONVERT_UNIT]: "features.importConversion.unit",
+  [ImportConversionMethod.RESOLVE_REF]: "features.importConversion.reference",
+} satisfies Record<ImportConversionMethod, MessageKey>;
 
 export function NativeImportReviewMapping({
   diff,
@@ -30,14 +42,16 @@ export function NativeImportReviewMapping({
     sameRevision ? dataset.definition.fields.map((field) => [field.id, field.label]) : [],
   );
   const delimiter = format.delimiter
-    ? (delimiterLabels[format.delimiter] ?? format.delimiter)
+    ? delimiterKeys[format.delimiter]
+      ? t(delimiterKeys[format.delimiter])
+      : format.delimiter
     : null;
   return (
     <details>
       <summary>{t("features.savedColumnMapping")}</summary>
       <p>
         {format.kind} · {format.encoding}
-        {delimiter ? ` · ${delimiter} delimiter` : ""}
+        {delimiter ? t("features.importDelimiterValue", { value: delimiter }) : ""}
         {diff.mappingRevision
           ? t("features.mappingRevisionValue", { value0: diff.mappingRevision })
           : ""}
@@ -62,14 +76,15 @@ export function NativeImportReviewMapping({
                 values={{
                   value0: column.sourceType,
                   value1: column.sourceUnit ? ` · ${column.sourceUnit}` : "",
-                  value2: emptyLabels[column.emptyValue],
+                  value2: t(emptyKeys[column.emptyValue]),
                 }}
               />
             </p>
             <details>
               <summary>
-                {column.conversions.map((conversion) => conversion.method).join(" → ") ||
-                  t("features.conversions")}
+                {column.conversions
+                  .map((conversion) => t(conversionKeys[conversion.method]))
+                  .join(" → ") || t("features.conversions")}
               </summary>
               <pre>{JSON.stringify(column.conversions, null, 2)}</pre>
             </details>

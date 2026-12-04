@@ -4,10 +4,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.voltcanary.common.events.telemetry.VariableContract;
 import com.voltcanary.common.events.telemetry.VariableExpression;
+import com.voltcanary.common.events.telemetry.VariableLanguage;
+import com.voltcanary.common.events.telemetry.VariableOrigin;
+import com.voltcanary.common.events.telemetry.VariableUnit;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.variable.domain.VariableDefinition;
+import com.voltcanary.device.variable.domain.VariablePolicy;
 import com.voltcanary.device.variable.domain.VariableRevision;
+import com.voltcanary.device.variable.domain.VariableRevisionState;
 import com.voltcanary.device.variable.domain.VariableValidation;
 import com.voltcanary.device.variable.port.VariableStore;
 import com.voltcanary.device.variable.port.VariableTypeCatalog;
@@ -31,8 +36,8 @@ public class VariableDefinitions {
     public record Draft(
         String key,
         String label,
-        String origin,
-        String unit,
+        VariableOrigin origin,
+        VariableUnit unit,
         Map<String, VariableContract.Input> inputs,
         VariableExpression expression,
         Double minimum,
@@ -43,6 +48,8 @@ public class VariableDefinitions {
     public record Publication(int expectedVersion, int revision, boolean makeDefault) {}
 
     public record Detail(VariableDefinition definition, List<VariableRevision> revisions) {}
+
+    private static final String CONTRACT_DIGEST_ALGORITHM = "SHA-256";
 
     private final VariableStore store;
     private final AccountService accounts;
@@ -69,14 +76,14 @@ public class VariableDefinitions {
         requireType(type);
         UUID account = accounts.currentAccount(user).getId();
         store.lockAccount(account);
-        if (store.list(account, type).size() >= 100) {
+        if (store.list(account, type).size() >= VariablePolicy.MAX_VARIABLES_PER_TYPE) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "At most 100 variables per type"
             );
         }
         UUID id = UUID.randomUUID();
-        VariableContract contract = contract(id, 1, draft);
+        VariableContract contract = contract(id, VariablePolicy.INITIAL_REVISION, draft);
         VariableValidation.contract(contract);
         VariableDefinition definition = new VariableDefinition(
             id,
@@ -86,7 +93,7 @@ public class VariableDefinitions {
             contract.label(),
             contract.origin(),
             contract.unit(),
-            1,
+            VariablePolicy.INITIAL_DEFINITION_VERSION,
             false,
             null
         );
@@ -97,7 +104,12 @@ public class VariableDefinitions {
         }
         store.insertRevision(
             id,
-            new VariableRevision(1, "DRAFT", digest(contract), contract),
+            new VariableRevision(
+                VariablePolicy.INITIAL_REVISION,
+                VariableRevisionState.DRAFT,
+                digest(contract),
+                contract
+            ),
             user.id()
         );
         return detail(user, type, id);
@@ -110,7 +122,7 @@ public class VariableDefinitions {
         requireVersion(definition, draft.expectedVersion());
         if (
             !definition.key().equals(draft.key()) ||
-            !definition.origin().equals(draft.origin()) ||
+            definition.origin() != draft.origin() ||
             !definition.unit().equals(draft.unit())
         ) {
             throw new ResponseStatusException(
@@ -119,7 +131,7 @@ public class VariableDefinitions {
             );
         }
         int revision = store.revisions(id).size() + 1;
-        if (revision > 1000) throw new ResponseStatusException(
+        if (revision > VariablePolicy.MAX_REVISIONS) throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "Revision limit exceeded"
         );
@@ -128,7 +140,7 @@ public class VariableDefinitions {
         store.advance(id, definition.version(), user.id(), false, definition.defaultRevision());
         store.insertRevision(
             id,
-            new VariableRevision(revision, "DRAFT", digest(contract), contract),
+            new VariableRevision(revision, VariableRevisionState.DRAFT, digest(contract), contract),
             user.id()
         );
         store.rename(id, contract.label());
@@ -206,7 +218,7 @@ public class VariableDefinitions {
             draft.label(),
             draft.origin(),
             draft.unit(),
-            "v1",
+            VariableLanguage.VERSION,
             draft.inputs(),
             draft.expression(),
             draft.minimum(),
@@ -221,7 +233,9 @@ public class VariableDefinitions {
                 .with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
                 .writeValueAsString(value)
                 .getBytes(StandardCharsets.UTF_8);
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            return HexFormat.of().formatHex(
+                MessageDigest.getInstance(CONTRACT_DIGEST_ALGORITHM).digest(bytes)
+            );
         } catch (Exception failure) {
             throw new IllegalStateException("Cannot hash variable contract", failure);
         }

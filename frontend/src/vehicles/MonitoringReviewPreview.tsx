@@ -1,3 +1,4 @@
+import { MonitoringReviewStatus } from "./monitoringApi";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import type { MonitoringReview } from "./monitoringApi";
@@ -65,7 +66,7 @@ export function MonitoringReviewPreview({ review }: { review: MonitoringReview }
           values={{
             value0: review.baseRevision,
             value1:
-              review.status === "SUCCEEDED"
+              review.status === MonitoringReviewStatus.SUCCEEDED
                 ? `Saved revision ${review.appliedRevision}`
                 : `Review expires ${new Date(review.expiresAt).toLocaleString(i18n.resolvedLanguage)}`,
           }}

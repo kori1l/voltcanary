@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry.dto;
 
+import com.voltcanary.common.business.position.PositionFreshness;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -108,9 +109,16 @@ public final class PositionEvidence {
         UUID deviceId,
         String sourceId,
         Instant asOf,
-        String freshness,
+        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
+            using = com.voltcanary.common.web.PositionFreshnessJsonDeserializer.class
+        )
+        PositionFreshness freshness,
         Point position
-    ) {}
+    ) {
+        public Latest {
+            java.util.Objects.requireNonNull(freshness, "Position freshness is required");
+        }
+    }
 
     public record History(
         UUID deviceId,

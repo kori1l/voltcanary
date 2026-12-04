@@ -1,7 +1,9 @@
+import { AlertResponseStatus } from "../../alerts/alertsApi";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { useDeviceAlertsWorkspace } from "./useDeviceAlertsWorkspace";
 import { formatEnum, formatShortDateTime } from "./deviceDetailsFormatting";
+
 export function DeviceAlertsPanel({
   alerts,
 }: {
@@ -51,7 +53,7 @@ export function DeviceAlertsPanel({
           <strong>
             {alerts.resource.data === null
               ? t("aiAgent.unavailable")
-              : deviceAlerts.filter((alert) => alert.status === "OPEN").length}
+              : deviceAlerts.filter((alert) => alert.status === AlertResponseStatus.OPEN).length}
           </strong>
           <span>{t("devices.open")}</span>
         </article>
@@ -59,7 +61,8 @@ export function DeviceAlertsPanel({
           <strong>
             {alerts.resource.data === null
               ? t("aiAgent.unavailable")
-              : deviceAlerts.filter((alert) => alert.status === "ACKNOWLEDGED").length}
+              : deviceAlerts.filter((alert) => alert.status === AlertResponseStatus.ACKNOWLEDGED)
+                  .length}
           </strong>
           <span>{t("devices.acknowledged")}</span>
         </article>
@@ -67,7 +70,8 @@ export function DeviceAlertsPanel({
           <strong>
             {alerts.resource.data === null
               ? t("aiAgent.unavailable")
-              : deviceAlerts.filter((alert) => alert.status === "RESOLVED").length}
+              : deviceAlerts.filter((alert) => alert.status === AlertResponseStatus.RESOLVED)
+                  .length}
           </strong>
           <span>{t("devices.resolved")}</span>
         </article>
@@ -97,7 +101,7 @@ export function DeviceAlertsPanel({
               <span>{formatEnum(alert.severity)}</span>
               <span>{formatEnum(alert.status)}</span>
               <div className="action-row">
-                {alert.status === "OPEN" ? (
+                {alert.status === AlertResponseStatus.OPEN ? (
                   <button
                     className="ghost-button"
                     type="button"
@@ -106,7 +110,7 @@ export function DeviceAlertsPanel({
                     {t("devices.acknowledge")}
                   </button>
                 ) : null}
-                {alert.status === "ACKNOWLEDGED" ? (
+                {alert.status === AlertResponseStatus.ACKNOWLEDGED ? (
                   <button
                     className="ghost-button"
                     type="button"
@@ -115,7 +119,7 @@ export function DeviceAlertsPanel({
                     {t("devices.resolve")}
                   </button>
                 ) : null}
-                {alert.status === "RESOLVED" ? (
+                {alert.status === AlertResponseStatus.RESOLVED ? (
                   <span className="muted-text">{t("devices.done")}</span>
                 ) : null}
               </div>

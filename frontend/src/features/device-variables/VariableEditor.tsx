@@ -1,3 +1,4 @@
+import { TelemetryFieldType } from "../../telemetry/telemetryFieldContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import type { DataSource, Device } from "../../devices/devicesApi";
@@ -85,14 +86,18 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
         }
       | undefined;
     if (policy)
-      setFields((policy.fields ?? []).filter((field) => field.type === "number" && field.store));
+      setFields(
+        (policy.fields ?? []).filter(
+          (field) => field.type === TelemetryFieldType.NUMBER && field.store,
+        ),
+      );
     else
       void getTelemetryFields(device.id, source.externalId)
         .then((items) => {
           if (active)
             setFields(
               items
-                .filter((item) => item.type === "number")
+                .filter((item) => item.type === TelemetryFieldType.NUMBER)
                 .map((item) => ({ ...item, path: item.key })),
             );
         })

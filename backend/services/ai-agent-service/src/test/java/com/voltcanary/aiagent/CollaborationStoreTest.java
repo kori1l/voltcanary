@@ -4,14 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.voltcanary.aiagent.adapter.JdbcCollaborationStore;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations;
 import com.voltcanary.aiagent.orchestration.collaboration.RequirementAnswers;
 import com.voltcanary.aiagent.orchestration.collaboration.RequirementChanges;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.BindingKind;
+import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.orchestration.plan.OrchestrationRequestKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import java.sql.Timestamp;
 import java.util.List;
@@ -44,7 +50,7 @@ class CollaborationStoreTest {
             UUID.randomUUID(),
             f.conversation,
             0,
-            "PLANNING",
+            PlanStatus.ACTIVE,
             List.of(),
             List.of(),
             List.of(),
@@ -63,7 +69,7 @@ class CollaborationStoreTest {
             seed,
             UUID.randomUUID(),
             0,
-            "TURN",
+            OrchestrationRequestKind.TURN,
             requestJson,
             "Describe requirements",
             false
@@ -237,7 +243,7 @@ class CollaborationStoreTest {
             List.of(),
             List.of(),
             List.of("goal"),
-            "PREPARING",
+            StepStatus.PREPARING,
             null,
             null,
             null
@@ -246,12 +252,12 @@ class CollaborationStoreTest {
             "goal",
             turn.messageId().toString(),
             "Create dashboard",
-            "PENDING",
+            GoalDisposition.PENDING,
             null
         );
         var preparing = current.revise(
             current.revision(),
-            "ACTIVE",
+            PlanStatus.ACTIVE,
             List.of(step),
             List.of(goal),
             List.of(),
@@ -264,7 +270,7 @@ class CollaborationStoreTest {
         var saved = store.commit(turn, preparing, "Preparing", true);
         var question = fixture.store.read(turn.owner(), turn.planId()).requirements().question();
         assertThat(saved.pendingQuestion().questionId()).isEqualTo(question.id().toString());
-        assertThat(saved.step("dashboard").status()).isEqualTo("WAITING_INPUT");
+        assertThat(saved.step("dashboard").status()).isEqualTo(StepStatus.WAITING_INPUT);
         assertThat(question.slots()).containsExactly(slot.id());
     }
 
@@ -301,7 +307,7 @@ class CollaborationStoreTest {
             List.of(),
             List.of(),
             List.of("goal"),
-            "WAITING_INPUT",
+            StepStatus.WAITING_INPUT,
             null,
             null,
             null
@@ -310,12 +316,12 @@ class CollaborationStoreTest {
             "goal",
             turn.messageId().toString(),
             "Create dashboard",
-            "PENDING",
+            GoalDisposition.PENDING,
             null
         );
         var waiting = current.revise(
             current.revision(),
-            "WAITING_INPUT",
+            PlanStatus.WAITING_INPUT,
             List.of(step),
             List.of(goal),
             List.of(),
@@ -352,12 +358,12 @@ class CollaborationStoreTest {
             body
         );
         assertThat(answered.pendingQuestion()).isNull();
-        assertThat(answered.step("dashboard").status()).isEqualTo("READY");
+        assertThat(answered.step("dashboard").status()).isEqualTo(StepStatus.READY);
         assertThat(answered.step("dashboard").inputs()).containsExactly(
             new AssistantProtocol.Input(
                 "name",
                 new AssistantProtocol.BindingLiteral(
-                    "literal",
+                    BindingKind.LITERAL,
                     f.mapper.getNodeFactory().textNode("New name")
                 )
             )
@@ -464,7 +470,7 @@ class CollaborationStoreTest {
             List.of(),
             List.of(),
             List.of("goal"),
-            "WAITING_CONFIRMATION",
+            StepStatus.WAITING_CONFIRMATION,
             review.reviewId().toString(),
             null,
             null
@@ -473,14 +479,14 @@ class CollaborationStoreTest {
             "goal",
             fixture.turn.messageId().toString(),
             "Create device",
-            "PENDING",
+            GoalDisposition.PENDING,
             null
         );
         var ready = f.store.commit(
             fixture.turn,
             initial.revise(
                 initial.revision(),
-                "WAITING_CONFIRMATION",
+                PlanStatus.WAITING_CONFIRMATION,
                 List.of(step),
                 List.of(goal),
                 List.of(),
@@ -494,14 +500,14 @@ class CollaborationStoreTest {
             true
         );
         assertThat(f.reviews.find(review.reviewId(), f.session.owner()).status()).isEqualTo(
-            "READY"
+            ReviewedPlanStatus.READY
         );
         var claim = f.store.begin(
             f.session.owner(),
             ready,
             UUID.randomUUID(),
             ready.revision(),
-            "TURN",
+            OrchestrationRequestKind.TURN,
             "{}",
             "Update requirements",
             false
@@ -547,7 +553,7 @@ class CollaborationStoreTest {
         ).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThat(f.store.read(f.session.owner(), ready.planId())).isEqualTo(claim.state());
         assertThat(f.reviews.find(review.reviewId(), f.session.owner()).status()).isEqualTo(
-            "READY"
+            ReviewedPlanStatus.READY
         );
         assertThat(fixture.store.read(f.session.owner(), ready.planId()).revision()).isZero();
         var saved = f.store.commitRequirements(
@@ -562,10 +568,10 @@ class CollaborationStoreTest {
         );
         assertThat(saved.revision()).isEqualTo(claim.state().revision() + 1);
         assertThat(saved.pendingQuestion().questionId()).isEqualTo(questionId.toString());
-        assertThat(saved.step("device").status()).isEqualTo("WAITING_INPUT");
+        assertThat(saved.step("device").status()).isEqualTo(StepStatus.WAITING_INPUT);
         assertThat(saved.reviews()).isEmpty();
         assertThat(f.reviews.find(review.reviewId(), f.session.owner()).status()).isEqualTo(
-            "SUPERSEDED"
+            ReviewedPlanStatus.SUPERSEDED
         );
         assertThat(
             fixture.store.read(f.session.owner(), ready.planId()).requirements().question().id()

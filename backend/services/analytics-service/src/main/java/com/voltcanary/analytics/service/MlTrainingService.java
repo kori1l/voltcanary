@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.domain.MlFeatureSnapshot;
+import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlTrainingRun;
 import com.voltcanary.analytics.domain.MlTrainingRunStatus;
@@ -20,7 +21,6 @@ import com.voltcanary.analytics.repository.MlTrainingRunRepository;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +32,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @RequiredArgsConstructor
 public class MlTrainingService {
+
+    private static final int DEFAULT_PAGE_SIZE = 100;
 
     private static final String DEFAULT_ANOMALY_ALGORITHM = "sklearn-isolation-forest-v1";
     private static final String DEFAULT_FAILURE_ALGORITHM =
@@ -145,7 +147,7 @@ public class MlTrainingService {
     }
 
     public List<MlTrainingRunDto> list(UUID accountId, String statusFilter) {
-        return list(accountId, statusFilter, 0, 100);
+        return list(accountId, statusFilter, 0, DEFAULT_PAGE_SIZE);
     }
 
     @Transactional(readOnly = true)
@@ -275,12 +277,12 @@ public class MlTrainingService {
     }
 
     @Transactional(readOnly = true)
-    public MlLifecycleImpactResponse impact(UUID accountId, UUID runId, String action) {
+    public MlLifecycleImpactResponse impact(UUID accountId, UUID runId, MlLifecycleAction action) {
         MlTrainingRun run = findOwned(accountId, runId);
-        String normalizedAction = normalizedAction(action);
+        MlLifecycleAction effectiveAction = MlLifecycleAction.orDefault(action);
         long modelReferences = modelVersionRepository.countByTrainingRunId(runId);
         boolean blocked =
-            "delete".equals(normalizedAction) &&
+            effectiveAction == MlLifecycleAction.DELETE &&
             (modelReferences > 0 || run.getStatus() == MlTrainingRunStatus.SUCCEEDED);
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("modelVersions", modelReferences);
@@ -289,7 +291,7 @@ public class MlTrainingService {
             ? "Training run has model lineage and should be archived instead of deleted"
             : "Training run action is allowed when submitted with an audit reason";
         return new MlLifecycleImpactResponse(
-            normalizedAction,
+            effectiveAction,
             blocked,
             message,
             List.of(dependency("trainingRun", runId, details))
@@ -417,13 +419,6 @@ public class MlTrainingService {
             );
         }
         return value.trim();
-    }
-
-    private String normalizedAction(String action) {
-        if (action == null || action.isBlank()) {
-            return "delete";
-        }
-        return action.trim().toLowerCase(Locale.ROOT);
     }
 
     private void stampLifecycle(MlTrainingRun run, UUID actorId, String reason) {
