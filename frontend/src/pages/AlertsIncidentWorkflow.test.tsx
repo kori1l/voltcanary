@@ -7,7 +7,7 @@ import { DeviceDetailsPage } from "./DeviceDetailsPage";
 
 const mlAlert = {
   id: "alert-ml-1",
-  deviceId: "device-1",
+  deviceId: "00000000-0000-0000-0000-000000000001",
   accountId: "account-1",
   sourceEventId: "12345678-1234-1234-1234-123456789abc",
   anomalyId: "87654321-4321-4321-4321-cba987654321",
@@ -31,7 +31,7 @@ const mlAlert = {
 };
 
 const device = {
-  id: "device-1",
+  id: "00000000-0000-0000-0000-000000000001",
   locationId: "location-1",
   name: "ML alert washer",
   type: "GENERIC_APPLIANCE",
@@ -49,7 +49,7 @@ const rule = {
   ruleType: "POWER_SPIKE",
   enabled: true,
   scopeType: "DEVICE",
-  scopeId: "device-1",
+  scopeId: "00000000-0000-0000-0000-000000000001",
   deviceType: null,
   metric: "activePowerW",
   conditionType: "ABOVE_THRESHOLD",
@@ -154,7 +154,7 @@ describe("ML alert incident UI workflows", () => {
             RESOLVED: currentAlert.status === "RESOLVED" ? 1 : 0,
           },
           bySeverity: { INFO: 0, WARNING: 0, HIGH: 1, CRITICAL: 0 },
-          byDevice: { "device-1": 1 },
+          byDevice: { "00000000-0000-0000-0000-000000000001": 1 },
           generatedAt: "2026-08-19T11:02:00Z",
         });
       }
@@ -218,7 +218,7 @@ describe("ML alert incident UI workflows", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/devices/device-1?tab=alerts"]}>
+      <MemoryRouter initialEntries={["/devices/00000000-0000-0000-0000-000000000001?tab=alerts"]}>
         <Routes>
           <Route path="/devices/:deviceId" element={<DeviceDetailsPage />} />
         </Routes>
@@ -276,7 +276,7 @@ function mockFetch(handler: (url: string, init?: RequestInit) => Response | Prom
 }
 
 function defaultJson(url: string) {
-  if (new URL(url).pathname === "/telemetry/devices/device-1/metrics")
+  if (new URL(url).pathname === "/telemetry/devices/00000000-0000-0000-0000-000000000001/metrics")
     return json([
       {
         name: "activePowerW",
@@ -287,28 +287,29 @@ function defaultJson(url: string) {
         max: 100000,
       },
     ]);
-  if (url.endsWith("/devices/device-1")) return json(device);
+  if (url.endsWith("/devices/00000000-0000-0000-0000-000000000001")) return json(device);
   if (new URL(url).pathname === "/devices") return json([device]);
   if (new URL(url).pathname === "/locations")
     return json([{ id: "location-1", name: "Line 1", description: null }]);
-  if (url.endsWith("/devices/device-1/maintenance-windows")) return json([]);
-  if (url.includes("/telemetry/devices/device-1/latest")) {
+  if (url.endsWith("/devices/00000000-0000-0000-0000-000000000001/maintenance-windows"))
+    return json([]);
+  if (url.includes("/telemetry/devices/00000000-0000-0000-0000-000000000001/latest")) {
     return json({
-      deviceId: "device-1",
+      deviceId: "00000000-0000-0000-0000-000000000001",
       timestamp: "2026-08-19T11:00:00Z",
       readings: { activePowerW: 1800, voltageV: 230 },
     });
   }
-  if (url.includes("/telemetry/devices/device-1/readings")) {
+  if (url.includes("/telemetry/devices/00000000-0000-0000-0000-000000000001/readings")) {
     return json({
-      deviceId: "device-1",
+      deviceId: "00000000-0000-0000-0000-000000000001",
       metric: "activePowerW",
       points: [{ timestamp: "2026-08-19T11:00:00Z", value: 1800 }],
     });
   }
-  if (url.includes("/analytics/devices/device-1/baseline"))
+  if (url.includes("/analytics/devices/00000000-0000-0000-0000-000000000001/baseline"))
     return json({
-      deviceId: "device-1",
+      deviceId: "00000000-0000-0000-0000-000000000001",
       metric: "activePowerW",
       period: "24h",
       mean: 800,
@@ -319,19 +320,21 @@ function defaultJson(url: string) {
       sampleCount: 24,
       calculatedAt: "2026-08-19T11:00:00Z",
     });
-  if (url.includes("/analytics/devices/device-1/risk"))
+  if (url.includes("/analytics/devices/00000000-0000-0000-0000-000000000001/risk"))
     return json({
-      deviceId: "device-1",
+      deviceId: "00000000-0000-0000-0000-000000000001",
       score: 70,
       level: "HIGH",
       explanations: ["Power spike"],
       calculatedAt: "2026-08-19T11:00:00Z",
     });
-  if (url.includes("/analytics/devices/device-1/anomalies")) return json([]);
-  if (url.includes("/analytics/devices/device-1/recommendations")) return json([]);
-  if (url.includes("/analytics/devices/device-1/predictions/latest")) {
+  if (url.includes("/analytics/devices/00000000-0000-0000-0000-000000000001/anomalies"))
+    return json([]);
+  if (url.includes("/analytics/devices/00000000-0000-0000-0000-000000000001/recommendations"))
+    return json([]);
+  if (url.includes("/analytics/devices/00000000-0000-0000-0000-000000000001/predictions/latest")) {
     return json({
-      deviceId: "device-1",
+      deviceId: "00000000-0000-0000-0000-000000000001",
       modelVersionId: "model-1",
       modelFamily: "ANOMALY_DETECTION",
       modelName: "washer-anomaly",
@@ -342,6 +345,16 @@ function defaultJson(url: string) {
       policySource: "DEVICE",
       deploymentMode: "ACTIVE",
       fallbackReason: "",
+      predictionPath: "ACTIVE",
+      shadowPrediction: false,
+      resolvedDeviceType: "washer",
+      canaryPercent: null,
+      canaryIncluded: null,
+      failureRiskScore: null,
+      failureHorizonDays: null,
+      failureRiskBand: null,
+      labelCoverage: null,
+      trainingDataWindow: {},
       anomalyScore: 0.91,
       degradationScore: 0.2,
       confidence: 0.88,
@@ -353,21 +366,22 @@ function defaultJson(url: string) {
       createdAt: "2026-08-19T11:00:00Z",
     });
   }
-  if (url.endsWith("/devices/device-1/data-sources")) return json([]);
-  if (url.endsWith("/devices/device-1/sensors")) return json([]);
-  if (url.endsWith("/devices/device-1/analytics-config"))
+  if (url.endsWith("/devices/00000000-0000-0000-0000-000000000001/data-sources")) return json([]);
+  if (url.endsWith("/devices/00000000-0000-0000-0000-000000000001/sensors")) return json([]);
+  if (url.endsWith("/devices/00000000-0000-0000-0000-000000000001/analytics-config"))
     return json({ enabled: true, config: {} });
-  if (url.includes("/simulation/devices/device-1/config"))
+  if (url.includes("/simulation/devices/00000000-0000-0000-0000-000000000001/config"))
     return json({
-      deviceId: "device-1",
+      deviceId: "00000000-0000-0000-0000-000000000001",
       profile: "FRIDGE",
       protocol: "HTTP",
       sourceId: "source-1",
       dataSourceId: null,
       yamlConfig: "",
     });
-  if (url.includes("/simulation/devices/device-1/status")) return json(null);
-  if (url.includes("/simulation/devices/device-1/runs"))
+  if (url.includes("/simulation/devices/00000000-0000-0000-0000-000000000001/status"))
+    return json(null);
+  if (url.includes("/simulation/devices/00000000-0000-0000-0000-000000000001/runs"))
     return json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 });
   if (url.endsWith("/alerts/notification-channels")) return json([]);
   if (url.includes("/alert-rules?")) return json([rule]);
@@ -376,7 +390,7 @@ function defaultJson(url: string) {
       total: 1,
       byStatus: { OPEN: 1, ACKNOWLEDGED: 0, RESOLVED: 0 },
       bySeverity: { INFO: 0, WARNING: 0, HIGH: 1, CRITICAL: 0 },
-      byDevice: { "device-1": 1 },
+      byDevice: { "00000000-0000-0000-0000-000000000001": 1 },
       generatedAt: "2026-08-19T11:02:00Z",
     });
   }

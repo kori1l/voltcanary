@@ -56,8 +56,8 @@ final class VclValues {
     static JsonNode normalized(JsonNode input) {
         JsonNode result = input.deepCopy();
         boolean externalMutation =
-            result.at("/targetPrecondition/mode").asText().equals("EXTERNAL") ||
-            result.at("/spec/targetPrecondition/mode").asText().equals("EXTERNAL");
+            VclStorageMode.EXTERNAL.matches(result.at("/targetPrecondition/mode")) ||
+            VclStorageMode.EXTERNAL.matches(result.at("/spec/targetPrecondition/mode"));
         normalize(result, "", externalMutation);
         return result;
     }

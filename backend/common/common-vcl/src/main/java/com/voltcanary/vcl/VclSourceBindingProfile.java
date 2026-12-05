@@ -2,9 +2,13 @@ package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.common.events.telemetry.TelemetryFieldType;
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /** Versioned implemented profile, shared by source publication and compilation consumers. */
 public final class VclSourceBindingProfile {
@@ -14,6 +18,19 @@ public final class VclSourceBindingProfile {
     public static final String SAMPLE_HOLD_VERSION = "bounded-sample-hold-1";
     public static final String INTERVAL_REPORT = "intervalReport";
     public static final String OCCURRENCE_ROUTING = "occurrenceRouting";
+
+    public static final String OCCURRENCE_ROUTING_VERSION = "direct-occurrence-1";
+    public static final String INTERVAL_REPORT_VERSION = "interval-end-event-time-1";
+    private static final int SAMPLE_HOLD_FIELD_COUNT = 2;
+    private static final int OCCURRENCE_ROUTING_FIELD_COUNT = 3;
+    private static final int INTERVAL_REPORT_FIELD_COUNT = 4;
+    private static final int MAX_INTERVAL_SPAN_DAYS = 32;
+    private static final long MAX_INTERVAL_SPAN_US = Duration.ofDays(
+        MAX_INTERVAL_SPAN_DAYS
+    ).dividedBy(ChronoUnit.MICROS.getDuration());
+    private static final Pattern SAMPLE_HOLD_DURATION = Pattern.compile("[1-9][0-9]{0,17}");
+    private static final Pattern INTERVAL_SPAN_DURATION = Pattern.compile("[1-9][0-9]{0,12}");
+    private static final Pattern SOURCE_KEY = Pattern.compile("[A-Za-z][A-Za-z0-9_.]{0,63}");
 
     private VclSourceBindingProfile() {}
 
@@ -37,10 +54,10 @@ public final class VclSourceBindingProfile {
         String duration = contract.path("maxHoldUs").textValue();
         if (
             !contract.isObject() ||
-            contract.size() != 2 ||
+            contract.size() != SAMPLE_HOLD_FIELD_COUNT ||
             !SAMPLE_HOLD_VERSION.equals(contract.path("version").textValue()) ||
             duration == null ||
-            !duration.matches("[1-9][0-9]{0,17}")
+            !SAMPLE_HOLD_DURATION.matcher(duration).matches()
         ) {
             throw new IllegalArgumentException("Invalid bounded sample hold");
         }
@@ -62,8 +79,8 @@ public final class VclSourceBindingProfile {
         String occurrence = contract.path("occurrenceKey").textValue();
         if (
             !contract.isObject() ||
-            contract.size() != 3 ||
-            !"direct-occurrence-1".equals(contract.path("version").textValue()) ||
+            contract.size() != OCCURRENCE_ROUTING_FIELD_COUNT ||
+            !OCCURRENCE_ROUTING_VERSION.equals(contract.path("version").textValue()) ||
             !sourceKey(subject) ||
             !sourceKey(occurrence) ||
             subject.equals(occurrence)
@@ -76,8 +93,18 @@ public final class VclSourceBindingProfile {
     public static Optional<OccurrenceFields> occurrenceFields(JsonNode definition) {
         return occurrenceRouting(definition).map(contract ->
             new OccurrenceFields(
-                retainedField(definition, contract.subjectKey(), "string", "TEXT"),
-                retainedField(definition, contract.occurrenceKey(), "string", "TEXT")
+                retainedField(
+                    definition,
+                    contract.subjectKey(),
+                    TelemetryFieldType.STRING,
+                    VclSourceFieldType.TEXT
+                ),
+                retainedField(
+                    definition,
+                    contract.occurrenceKey(),
+                    TelemetryFieldType.STRING,
+                    VclSourceFieldType.TEXT
+                )
             )
         );
     }
@@ -90,18 +117,18 @@ public final class VclSourceBindingProfile {
         String duration = contract.path("maxSpanUs").textValue();
         if (
             !contract.isObject() ||
-            contract.size() != 4 ||
-            !"interval-end-event-time-1".equals(contract.path("version").textValue()) ||
+            contract.size() != INTERVAL_REPORT_FIELD_COUNT ||
+            !INTERVAL_REPORT_VERSION.equals(contract.path("version").textValue()) ||
             !sourceKey(start) ||
             !sourceKey(end) ||
             start.equals(end) ||
             duration == null ||
-            !duration.matches("[1-9][0-9]{0,12}")
+            !INTERVAL_SPAN_DURATION.matcher(duration).matches()
         ) {
             throw new IllegalArgumentException("Invalid interval report contract");
         }
         long span = Long.parseLong(duration);
-        if (span > 32L * 86_400_000_000L) throw new IllegalArgumentException(
+        if (span > MAX_INTERVAL_SPAN_US) throw new IllegalArgumentException(
             "Invalid interval report duration"
         );
         return Optional.of(new IntervalReport(start, end, span));
@@ -110,35 +137,45 @@ public final class VclSourceBindingProfile {
     public static Optional<IntervalFields> intervalFields(JsonNode definition) {
         return intervalReport(definition).map(contract ->
             new IntervalFields(
-                retainedField(definition, contract.startKey(), "instant", "INSTANT"),
-                retainedField(definition, contract.endKey(), "instant", "INSTANT"),
+                retainedField(
+                    definition,
+                    contract.startKey(),
+                    TelemetryFieldType.INSTANT,
+                    VclSourceFieldType.INSTANT
+                ),
+                retainedField(
+                    definition,
+                    contract.endKey(),
+                    TelemetryFieldType.INSTANT,
+                    VclSourceFieldType.INSTANT
+                ),
                 contract.maxSpanUs()
             )
         );
     }
 
     private static boolean sourceKey(String key) {
-        return key != null && key.matches("[A-Za-z][A-Za-z0-9_.]{0,63}");
+        return key != null && SOURCE_KEY.matcher(key).matches();
     }
 
     private static UUID retainedField(
         JsonNode definition,
         String key,
-        String sourceType,
-        String type
+        TelemetryFieldType sourceType,
+        VclSourceFieldType type
     ) {
         for (var mapping : definition.path("fieldMappings")) {
             if (
                 !key.equals(mapping.path("sourceKey").textValue()) ||
                 !mapping.path("vclReady").asBoolean() ||
-                !sourceType.equals(mapping.path("sourceType").textValue())
+                !sourceType.wireValue().equals(mapping.path("sourceType").textValue())
             ) continue;
             String id = mapping.path("fieldId").textValue();
             for (var field : definition.path("fields")) {
                 if (
                     id != null &&
                     id.equals(field.path("id").textValue()) &&
-                    type.equals(field.path("type").textValue())
+                    type.name().equals(field.path("type").textValue())
                 ) {
                     return UUID.fromString(id);
                 }

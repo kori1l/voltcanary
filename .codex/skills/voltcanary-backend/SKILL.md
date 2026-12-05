@@ -88,6 +88,48 @@ Preserve the hexagonal boundary described in `openspec/project.md` and
 
 ## Implementation Notes
 
+Keep a bounded read's published row cap, counter and SQL overflow limit tied to
+one owning policy. Bind SQL limits and preserve account/range parameter order;
+keep total owner budget separate from query timeout. Use Duration for elapsed
+padding and deadlines. Parse protocol components with named groups rather than
+fixed substring offsets, retaining the admission grammar and error contract.
+
+Keep FailureRiskBand separate from inference/deterministic risk policies. Carry
+FailureRiskDriver records and RiskDriverDirection through HTTP, trace JSON and
+read DTOs; require finite numbers and explicit direction instead of Map/string
+guesses. String-wire enum creators must reject numeric ordinal input. Preserve
+signed contribution metadata, including negative zero, without inferring effects
+from the displayed rounded contribution.
+
+Use MlRuntimeModelType for inference preferences/results and family projection;
+PredictionModelType separately adds the empty unavailable trace value. Runtime
+types are implementations, not algorithm names. Preserve lowercase wire values
+and reject arbitrary strings such as gradient_boosted_tree as a model type.
+
+Keep PredictionAvailability, PredictionPath and inference-service status distinct.
+MlInferenceStatus and MlInferenceRiskLevel follow the Python inference contract;
+PredictionStatus projects inference/availability explicitly and adds SHADOW for
+stored traces. Carry enums through the DTO/entity/worker and convert only at wire
+or metric boundaries. Reject missing/unknown inference states and wrong-device
+replies through the existing unavailable fallback, without new status aliases.
+Policy fallback reasons are a narrower domain than prediction fallback reasons;
+project them explicitly. Preserve empty no-fallback wires through
+PredictionFallbackReasonConverter and JSON wire values, rather than persisting
+the enum name NONE. Reject unsupported stored codes and validate real API replies.
+
+Bind closed ML lifecycle query values with MlLifecycleFilterConverter and carry
+MlLifecycleFilter through application services. Keep dataset latest-version,
+training failure/cancellation, model rejection and disabled-policy selection
+semantics separate in the owning filter methods. Reject unknown query values
+before service calls; do not add String overloads or silent default branches.
+
+Carry source mapping types as VclSourceFieldType through preview and AI consumers.
+Keep source mapping methods separate from the wider import conversion set; shared
+boolean token spelling belongs to VclBooleanTokens. Compare raw persisted field
+types with TelemetryFieldType wire values at the boundary. Reuse the reviewed
+mapping configuration key and name profile shape/duration limits. Preserve exact
+token matching, digest bytes, snapshot fences and existing validation errors.
+
 VCL uses common-vcl for strict grammar, types, registry and checked scalar/graph
 IR, with pure scalar execution in analytics-service's `vcl` package. See
 [the current boundary](../../../docs/current/architecture/vcl-compiler-front-end.md).
@@ -631,6 +673,20 @@ row version/tombstone semantics and one dataset-head increment per mutation/batc
 Bind the named head version step while retaining account/generation/version/status
 CAS fences; qualify all three actual SQL operations, history and import replay.
 
+Use Spring Boot DatabaseDriver.fromProductName at JDBC metadata boundaries;
+retain its enum through SQL selection instead of comparing vendor strings or
+using substring detection. The common-web module explicitly depends on the
+BOM-managed spring-boot-jdbc artifact. All current production common-web
+consumers already own a JDBC/JPA starter; do not introduce JDBC auto-configuration
+into unrelated consumers while adding a helper dependency. Qualified profiles
+remain PostgreSQL and H2. Preserve each owner's existing fallback/failure policy;
+lease/execution clocks reject other drivers rather than using another clock.
+Keep lock timeout Duration separate from query timeout and express each SQL
+vendor's units explicitly. Name telemetry batch width/cap and result limits;
+retain exact affected counts, idempotency, row ordering and raw uncapped reads.
+Qualify actual H2/Postgres SQL branches and fresh statement clocks in the
+combined functional campaign; enum selection or compilation is not SQL proof.
+
 Keep executable source and comments in English. Localized presentation belongs
 in the owning service's typed message enum and UTF-8 message bundles, using
 `LocalizedMessages`. Recognition patterns and model examples are invariant
@@ -638,6 +694,42 @@ resources, independent of request locale. Multilingual test data belongs in
 properties fixtures, read through common-test's `LanguageFixtures`. Never compare
 translated labels to make domain or lifecycle decisions. See
 `docs/current/architecture/localization-and-domain-values.md`.
+
+Carry VclReferenceTarget through reference type checks and owner authorization;
+do not reconstruct DATASET/RESOURCE strings or treat an unknown target as a
+resource. Its resource enum covers all seven grammar kinds; each owner's shared
+access and source-observation subsets remain independent eligibility checks.
+Preserve the canonical string type key when serializing VclType, and retain
+unbound REF literals and fields without targets. Grammar membership grants no
+resource authority.
+
+Use the existing VclType.Kind for native field/literal decisions and emitted
+type codes. SQL BOOLEAN/NUMERIC and database metadata aliases are a distinct
+physical schema vocabulary, not VCL kinds. Use VclStorageMode and VclHistoryMode
+for collection storage/history decisions. Optional projection checks may match
+absent unrelated paths as false; mandatory target mode admission must fail
+closed. Preserve external opaque text keys during normalization of both full
+documents and standalone specs. Name timestamp precision and enum-column width
+without changing generated SQL.
+
+NativeRowCodec uses VclType.Kind for explicit NULL decisions and emitted type
+codes. Preserve scalar versus point/interval SQL null width, exact long/decimal
+strings, dimensionless-unit omission and the NATIVE_KEY/1 tuple identity.
+
+Keep VclCircleGeometryPolicy bounds separate from CircleFeaturePolicy lifecycle
+quotas and analytical snapshot cardinality. Normalize radius with BigDecimal;
+preserve the VCL_CIRCLE/1 digest and signed-zero normalization. Format protocol
+regex limits with Locale.ROOT. RuleDependencyKind2 describes compiled analytics
+dependencies; discovery admits raw deployment ACTIVE/STAGED only. Bind scan
+states and byte/row limits, preserving repeatable-read/account scope and integrity
+checks. Deployment revision zero is valid for STAGED and is not a row version.
+
+NativeDatasetAction owns table operation availability independently of sharing
+actions and row mutation operations. Retain enum keys through capabilities and
+reason maps; presentation text belongs in DeviceMessages bundles. NativeQueryProfile
+owns the SQL pushdown subset of VclScalarMethod and field kinds. Use the same
+profile for emitted metadata and SQL eligibility, preserving ordered method
+wires and unsupported errors; the complete VCL registry is not pushdown support.
 
 Current SQL `timestamp` storage uses UTC. Surefire test forks and Docker Compose
 Java processes pin `-Duser.timezone=UTC`; use the same JVM option for other local

@@ -19,7 +19,9 @@ def risk_level(score: float) -> RiskLevel:
     return RiskLevel.LOW
 
 
-def recommended_actions(current_risk_level: str, signals: list[PredictionSignal]) -> list[str]:
+def recommended_actions(
+    current_risk_level: RiskLevel, signals: list[PredictionSignal]
+) -> list[str]:
     if current_risk_level in {RiskLevel.HIGH, RiskLevel.CRITICAL}:
         return ["Inspect device load and electrical conditions for the signaled metrics."]
     if current_risk_level == RiskLevel.MEDIUM:

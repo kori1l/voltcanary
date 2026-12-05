@@ -2,6 +2,8 @@ package com.voltcanary.analytics.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.analytics.domain.MlModelFamily;
+import com.voltcanary.analytics.domain.MlRuntimeModelType;
+import com.voltcanary.analytics.domain.PredictionFallbackReason;
 import com.voltcanary.analytics.dto.MlModelVersionDto;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -40,7 +42,7 @@ public class AnalyticsMlRuntimeDecisionService {
         return hashBucket(key) < percent;
     }
 
-    public String compatibilityFallbackReason(
+    public PredictionFallbackReason compatibilityFallbackReason(
         MlModelVersionDto model,
         String deviceType,
         String metric
@@ -53,7 +55,7 @@ public class AnalyticsMlRuntimeDecisionService {
                 .stream()
                 .noneMatch(type -> type.equalsIgnoreCase(blankToEmpty(deviceType)))
         ) {
-            return "INCOMPATIBLE_DEVICE_TYPE";
+            return PredictionFallbackReason.INCOMPATIBLE_DEVICE_TYPE;
         }
         List<String> supportedMetrics = model.supportedMetrics();
         if (
@@ -62,15 +64,13 @@ public class AnalyticsMlRuntimeDecisionService {
             !blankToEmpty(metric).isBlank() &&
             supportedMetrics.stream().noneMatch(item -> item.equalsIgnoreCase(blankToEmpty(metric)))
         ) {
-            return "INCOMPATIBLE_FEATURE_SCHEMA";
+            return PredictionFallbackReason.INCOMPATIBLE_FEATURE_SCHEMA;
         }
-        return "";
+        return PredictionFallbackReason.NONE;
     }
 
-    public String runtimeModelType(MlModelVersionDto model) {
-        return model.family() == MlModelFamily.FAILURE_PREDICTION
-            ? "trained_failure_prediction"
-            : "trained_tabular_anomaly";
+    public MlRuntimeModelType runtimeModelType(MlModelVersionDto model) {
+        return MlRuntimeModelType.fromFamily(model.family());
     }
 
     private int hashBucket(String key) {

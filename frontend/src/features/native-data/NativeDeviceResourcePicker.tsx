@@ -8,17 +8,24 @@ import {
   listOperationalFacts,
 } from "../dashboards/model/dashboardBusinessApi";
 import { listVariables } from "../device-variables/variablesApi";
+import {
+  referenceResourceKindSchema,
+  ReferenceResourceKind,
+  referenceResourceLabels,
+} from "./nativeReferenceContract";
 
-export const deviceResourceLabels = {
-  SOURCE: "data sources",
-  VARIABLE: "variables",
-  SCHEDULE: "operating schedules",
-  OPERATIONAL_FACT: "operational events",
-};
-type Kind = keyof typeof deviceResourceLabels;
+const deviceResourceKindSchema = referenceResourceKindSchema.extract([
+  ReferenceResourceKind.SOURCE,
+  ReferenceResourceKind.VARIABLE,
+  ReferenceResourceKind.SCHEDULE,
+  ReferenceResourceKind.OPERATIONAL_FACT,
+]);
+type Kind = (typeof deviceResourceKindSchema.enum)[keyof typeof deviceResourceKindSchema.enum];
+const MAX_FACT_PERIOD_DAYS = 31;
+const MILLISECONDS_PER_DAY = 86_400_000;
 
 export function isDeviceResource(value: string | null): value is Kind {
-  return value !== null && Object.prototype.hasOwnProperty.call(deviceResourceLabels, value);
+  return deviceResourceKindSchema.safeParse(value).success;
 }
 
 async function options(
@@ -29,20 +36,20 @@ async function options(
   signal: AbortSignal,
 ): Promise<EntityOption[]> {
   switch (kind) {
-    case "SOURCE":
+    case ReferenceResourceKind.SOURCE:
       return (await listDataSources(device, signal)).map((source) => ({
         id: source.id,
         name: source.externalId,
         status: source.protocol,
       }));
-    case "VARIABLE": {
+    case ReferenceResourceKind.VARIABLE: {
       const selected = await getDevice(device, signal);
       const variables = await listVariables(selected.type, signal);
       return variables
         .filter((variable) => !variable.archived)
         .map((variable) => ({ id: variable.id, name: variable.label, status: variable.unit }));
     }
-    case "SCHEDULE":
+    case ReferenceResourceKind.SCHEDULE:
       return (await listOperatingSchedules(device, signal)).flatMap((schedule) =>
         schedule.scheduleId
           ? [
@@ -54,7 +61,7 @@ async function options(
             ]
           : [],
       );
-    case "OPERATIONAL_FACT":
+    case ReferenceResourceKind.OPERATIONAL_FACT:
       return (
         await listOperationalFacts(device, from, until, undefined, undefined, signal)
       ).flatMap((fact) =>
@@ -88,8 +95,10 @@ export function NativeDeviceResourcePicker({
   const start = Date.parse(from);
   const end = Date.parse(until);
   const eligible =
-    kind !== "OPERATIONAL_FACT" ||
-    (Number.isFinite(start) && end > start && end - start <= 31 * 86_400_000);
+    kind !== ReferenceResourceKind.OPERATIONAL_FACT ||
+    (Number.isFinite(start) &&
+      end > start &&
+      end - start <= MAX_FACT_PERIOD_DAYS * MILLISECONDS_PER_DAY);
 
   useEffect(() => {
     setItems(null);
@@ -113,7 +122,7 @@ export function NativeDeviceResourcePicker({
     return () => controller.abort();
   }, [open, kind, device, from, until, eligible]);
 
-  const label = deviceResourceLabels[kind];
+  const label = t(referenceResourceLabels[kind]);
   if (!open)
     return (
       <button type="button" className="ghost-button" onClick={() => setOpen(true)}>
@@ -129,7 +138,7 @@ export function NativeDeviceResourcePicker({
         value={device}
         onChange={setDevice}
       />
-      {kind === "OPERATIONAL_FACT" && device ? (
+      {kind === ReferenceResourceKind.OPERATIONAL_FACT && device ? (
         <>
           <p>{t("features.chooseAUtcPeriodOfUpTo31Days")}</p>
           <label>

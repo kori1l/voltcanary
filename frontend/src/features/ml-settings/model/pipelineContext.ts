@@ -1,3 +1,4 @@
+import { MlInferenceStatus } from "../../../analytics/predictionContract";
 import { isOneOf } from "../../../shared/valueMembership";
 import { MlDatasetStatus } from "../../../analytics/mlModuleApi";
 import { MlTrainingRunStatus } from "../../../analytics/mlModuleApi";
@@ -183,7 +184,7 @@ export function selectedPipelineSteps(
     prediction.modelVersionId === context.modelId &&
     prediction.modelFamily === context.family &&
     (!failure || prediction.failureHorizonDays === context.horizonDays) &&
-    ["MODEL", "TRAINED_MODEL"].includes(prediction.predictionStatus),
+    prediction.predictionStatus === MlInferenceStatus.TRAINED_MODEL,
   );
   return [
     step(

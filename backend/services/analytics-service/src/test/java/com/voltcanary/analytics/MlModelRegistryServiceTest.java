@@ -14,6 +14,7 @@ import com.voltcanary.analytics.domain.MlDeploymentPolicy;
 import com.voltcanary.analytics.domain.MlDeploymentScope;
 import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.domain.MlModelFamily;
+import com.voltcanary.analytics.domain.MlModelOrigin;
 import com.voltcanary.analytics.domain.MlModelStatus;
 import com.voltcanary.analytics.domain.MlModelVersion;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyDto;
@@ -139,7 +140,11 @@ class MlModelRegistryServiceTest {
 
         assertThat(models)
             .extracting(MlModelVersionDto::modelOrigin)
-            .containsExactly("TRAINED", "DEMO", "SYSTEM_HEURISTIC");
+            .containsExactly(
+                MlModelOrigin.TRAINED,
+                MlModelOrigin.DEMO,
+                MlModelOrigin.SYSTEM_HEURISTIC
+            );
         assertThat(models.get(0).demoModel()).isFalse();
         assertThat(models.get(1).demoModel()).isTrue();
         assertThat(models.get(2).systemHeuristic()).isTrue();

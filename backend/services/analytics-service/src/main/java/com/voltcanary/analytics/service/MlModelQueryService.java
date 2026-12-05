@@ -1,12 +1,11 @@
 package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.config.MlRegistryProperties;
-import com.voltcanary.analytics.domain.MlModelStatus;
+import com.voltcanary.analytics.domain.MlLifecycleFilter;
 import com.voltcanary.analytics.domain.MlModelVersion;
 import com.voltcanary.analytics.dto.MlModelVersionDto;
 import com.voltcanary.analytics.repository.MlModelVersionRepository;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -25,19 +24,19 @@ public class MlModelQueryService {
 
     @Transactional
     public List<MlModelVersionDto> listModels(UUID accountId) {
-        return listModels(accountId, "default");
+        return listModels(accountId, MlLifecycleFilter.DEFAULT);
     }
 
     @Transactional
-    public List<MlModelVersionDto> listModels(UUID accountId, String statusFilter) {
+    public List<MlModelVersionDto> listModels(UUID accountId, MlLifecycleFilter statusFilter) {
         if (registryProperties.isDemoSeedingEnabled()) {
             demoModelSeeder.ensureDemoModels(accountId);
         }
-        String filter = normalizedFilter(statusFilter);
+        MlLifecycleFilter filter = MlLifecycleFilter.orDefault(statusFilter);
         return modelVersionRepository
             .findByAccountIdOrderByCreatedAtDesc(accountId)
             .stream()
-            .filter(model -> matchesModelFilter(model.getStatus(), filter))
+            .filter(model -> filter.matchesModel(model.getStatus()))
             .map(mapper::modelResponse)
             .toList();
     }
@@ -56,22 +55,5 @@ public class MlModelQueryService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML model version not found");
         }
         return model;
-    }
-
-    private boolean matchesModelFilter(MlModelStatus status, String filter) {
-        return switch (filter) {
-            case "all" -> true;
-            case "failed" -> status == MlModelStatus.REJECTED;
-            case "archived" -> status == MlModelStatus.ARCHIVED;
-            case "deleted" -> status == MlModelStatus.DELETED;
-            default -> status != MlModelStatus.ARCHIVED && status != MlModelStatus.DELETED;
-        };
-    }
-
-    private String normalizedFilter(String statusFilter) {
-        if (statusFilter == null || statusFilter.isBlank()) {
-            return "default";
-        }
-        return statusFilter.trim().toLowerCase(Locale.ROOT);
     }
 }

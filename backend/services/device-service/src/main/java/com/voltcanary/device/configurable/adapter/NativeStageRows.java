@@ -7,6 +7,8 @@ import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeImportLimits;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclReferenceTarget;
+import com.voltcanary.vcl.VclType;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -285,8 +287,12 @@ final class NativeStageRows {
             .stream()
             .filter(
                 field ->
-                    field.at("/target/kind").asText().equals("DATASET") &&
-                    field.at("/target/datasetId").asText().equals(old.schema().id().toString())
+                    old
+                            .schema()
+                            .type(UUID.fromString(field.path("id").asText()))
+                            .referenceTarget() instanceof
+                        VclReferenceTarget.Dataset reference &&
+                    reference.datasetId().equals(old.schema().id())
             )
             .map(field -> UUID.fromString(field.path("id").asText()))
             .toList();
@@ -297,7 +303,7 @@ final class NativeStageRows {
             for (UUID field : selfReferences) {
                 var value = values.get(field);
                 require(
-                    !value.path("type").asText().equals("REF") ||
+                    VclType.from(value).kind() != VclType.Kind.REF ||
                         !removedIds.contains(UUID.fromString(value.path("value").asText())),
                     "ROW_REFERENCED"
                 );

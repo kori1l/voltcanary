@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.boot.jdbc.DatabaseDriver;
 
 /** One row's checked write, dense optional history, and generation/head CAS in the caller's transaction. */
 final class NativeRowDml {
@@ -66,7 +67,8 @@ final class NativeRowDml {
         boolean indexArbitrates =
             insert &&
             hash != null &&
-            connection.getMetaData().getDatabaseProductName().equals("PostgreSQL");
+            DatabaseDriver.fromProductName(connection.getMetaData().getDatabaseProductName()) ==
+                DatabaseDriver.POSTGRESQL;
         NativeRow previous = indexArbitrates
             ? null
             : find(connection, dataset, spec.path("key"), hash);

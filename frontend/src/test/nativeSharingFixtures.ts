@@ -60,7 +60,7 @@ export const sharedDescription: SharedDescription = {
   datasetId: sharingIds.dataset,
   grantId: sharingIds.grant,
   schemaRevision: 1,
-  fields: [{ id: sharingIds.field, label: "Name", type: "TEXT", nullable: false }],
+  fields: [{ id: sharingIds.field, label: "Name", type: "TEXT", nullable: false, maxLength: 120 }],
   recordIdFieldId: sharingId(11),
   policy: sharingDefinition.policy,
   label: "Orders",

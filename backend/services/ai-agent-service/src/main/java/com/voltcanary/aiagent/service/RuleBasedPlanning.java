@@ -17,6 +17,16 @@ import java.util.UUID;
 /** Local fallback proposals; authorization and execution remain in their owning services. */
 final class RuleBasedPlanning {
 
+    private static final int SOURCE_ID_RANDOM_SUFFIX_LENGTH = 8;
+    private static final int DEFAULT_ALERT_THRESHOLD_WATTS = 100;
+    private static final int DEFAULT_ALERT_MIN_POINTS = 1;
+    private static final int DEFAULT_ALERT_COOLDOWN_SECONDS = Math.toIntExact(
+        java.time.Duration.ofMinutes(15).getSeconds()
+    );
+    private static final int DEFAULT_ALERT_DEDUPLICATION_SECONDS = Math.toIntExact(
+        java.time.Duration.ofMinutes(15).getSeconds()
+    );
+
     private RuleBasedPlanning() {}
 
     static AgentPlan plan(AuthenticatedUser user, String message, Map<String, Object> context) {
@@ -263,7 +273,11 @@ final class RuleBasedPlanning {
         );
         parameters.put(
             "externalId",
-            stringValue(context, "sourceId", "sim-" + UUID.randomUUID().toString().substring(0, 8))
+            stringValue(
+                context,
+                "sourceId",
+                "sim-" + UUID.randomUUID().toString().substring(0, SOURCE_ID_RANDOM_SUFFIX_LENGTH)
+            )
         );
         return parameters;
     }
@@ -275,7 +289,7 @@ final class RuleBasedPlanning {
         String sourceId = stringValue(
             context,
             "sourceId",
-            "sim-" + UUID.randomUUID().toString().substring(0, 8)
+            "sim-" + UUID.randomUUID().toString().substring(0, SOURCE_ID_RANDOM_SUFFIX_LENGTH)
         );
         String profile = stringValue(context, "profile", inferProfile(message));
         String protocol = containsAny(message.toLowerCase(Locale.ROOT), "mqtt") ? "MQTT" : "HTTP";
@@ -301,7 +315,7 @@ final class RuleBasedPlanning {
         String sourceId = stringValue(
             context,
             "sourceId",
-            "sim-" + UUID.randomUUID().toString().substring(0, 8)
+            "sim-" + UUID.randomUUID().toString().substring(0, SOURCE_ID_RANDOM_SUFFIX_LENGTH)
         );
         parameters.put("profile", stringValue(context, "profile", inferProfile(message)));
         parameters.put("protocol", stringValue(context, "protocol", "HTTP"));
@@ -334,25 +348,29 @@ final class RuleBasedPlanning {
         parameters.put("conditionType", stringValue(context, "conditionType", "ABOVE_THRESHOLD"));
         parameters.put(
             "threshold",
-            contextValue(context, "threshold") == null ? 100 : contextValue(context, "threshold")
+            contextValue(context, "threshold") == null
+                ? DEFAULT_ALERT_THRESHOLD_WATTS
+                : contextValue(context, "threshold")
         );
         parameters.put("thresholdUnit", stringValue(context, "thresholdUnit", "W"));
         parameters.put("baselineMultiplier", contextValue(context, "baselineMultiplier"));
         parameters.put(
             "minPoints",
-            contextValue(context, "minPoints") == null ? 1 : contextValue(context, "minPoints")
+            contextValue(context, "minPoints") == null
+                ? DEFAULT_ALERT_MIN_POINTS
+                : contextValue(context, "minPoints")
         );
         parameters.put("severity", stringValue(context, "severity", "WARNING"));
         parameters.put(
             "cooldownSeconds",
             contextValue(context, "cooldownSeconds") == null
-                ? 900
+                ? DEFAULT_ALERT_COOLDOWN_SECONDS
                 : contextValue(context, "cooldownSeconds")
         );
         parameters.put(
             "deduplicationWindowSeconds",
             contextValue(context, "deduplicationWindowSeconds") == null
-                ? 900
+                ? DEFAULT_ALERT_DEDUPLICATION_SECONDS
                 : contextValue(context, "deduplicationWindowSeconds")
         );
         parameters.put("config", Map.of());

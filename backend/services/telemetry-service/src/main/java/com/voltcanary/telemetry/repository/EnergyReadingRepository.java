@@ -1,6 +1,7 @@
 package com.voltcanary.telemetry.repository;
 
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Reading;
+import com.voltcanary.telemetry.domain.EnergyReadPolicy;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -20,6 +21,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Repository
 @RequiredArgsConstructor
 public class EnergyReadingRepository {
+
+    private static final String STATEMENT_TIMEOUT_SQL =
+        "SET LOCAL statement_timeout='%ss'".formatted(EnergyReadPolicy.QUERY_TIMEOUT.toSeconds());
 
     public record StoredReading(String metric, Reading reading) {}
 
@@ -41,16 +45,18 @@ public class EnergyReadingRepository {
     public Map<UUID, List<StoredReading>> readSelected(UUID accountId, List<Range> ranges) {
         Map<UUID, List<StoredReading>> result = new HashMap<>();
         if (ranges.isEmpty()) return result;
-        jdbc.execute("SET LOCAL statement_timeout='3s'");
+        jdbc.execute(STATEMENT_TIMEOUT_SQL);
         ReadQuery query = selectedQuery(accountId, ranges);
         int[] count = { 0 };
         jdbc.query(
             query.sql(),
             row -> {
-                if (++count[0] > 500000) {
+                if (++count[0] > EnergyReadPolicy.MAX_RAW_SAMPLES) {
                     throw new ResponseStatusException(
                         HttpStatus.UNPROCESSABLE_CONTENT,
-                        "Energy selected read exceeds500000 samples; narrow the intervals"
+                        "Energy selected read exceeds" +
+                            EnergyReadPolicy.MAX_RAW_SAMPLES +
+                            " samples; narrow the intervals"
                     );
                 }
                 double value = row.getDouble("metric_value");
@@ -75,10 +81,12 @@ public class EnergyReadingRepository {
 
     public static ReadQuery selectedQuery(UUID accountId, List<Range> ranges) {
         List<Range> merged = merge(ranges);
-        if (merged.size() > 10000) {
+        if (merged.size() > EnergyReadPolicy.MAX_CANONICAL_RANGES) {
             throw new ResponseStatusException(
                 HttpStatus.UNPROCESSABLE_CONTENT,
-                "Energy selection exceeds10000 canonical ranges; narrow the scope"
+                "Energy selection exceeds" +
+                    EnergyReadPolicy.MAX_CANONICAL_RANGES +
+                    " canonical ranges; narrow the scope"
             );
         }
         List<Object> parameters = new ArrayList<>();
@@ -91,6 +99,7 @@ public class EnergyReadingRepository {
             parameters.add(range.inclusiveEnd());
         }
         parameters.add(accountId);
+        parameters.add(EnergyReadPolicy.MAX_RAW_SAMPLES + EnergyReadPolicy.OVERFLOW_ROWS);
         String values = String.join(
             ",",
             java.util.Collections.nCopies(
@@ -110,7 +119,7 @@ public class EnergyReadingRepository {
           AND (m.account_id=? OR m.account_id IS NULL)
           OFFSET 0
         ) m ON true
-        ORDER BY m.device_id,m.source_id,m.metric_name,m.recorded_at LIMIT 500001
+        ORDER BY m.device_id,m.source_id,m.metric_name,m.recorded_at LIMIT ?
         """.formatted(values);
         return new ReadQuery(sql, List.copyOf(parameters));
     }

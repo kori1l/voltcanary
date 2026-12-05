@@ -1,39 +1,39 @@
 import { apiRequest } from "../../api/client";
 
-export type CircleGeometry = { longitude: number; latitude: number; radiusMetres: string };
-export type CircleRevision = {
-  id: string;
-  revision: number;
-  geometry: CircleGeometry;
-  digest: string;
-};
-export type CircleDependency = {
-  id: string;
-  kind: "RULE_BUNDLE" | "RULE_DEPLOYMENT";
-  ruleId?: string;
-  state?: string;
-};
-type CircleImpact<T> = { circleId: string; revision: number; complete: boolean; dependencies: T[] };
+import {
+  circlePolicy,
+  parseCirclePage,
+  circleRequestId,
+  circleRequestIdentity,
+  circleWriteGeometry,
+  parseCircleRevision,
+  parseCircleImpact,
+  type CircleGeometry,
+} from "./nativeCircleContract";
+export type { CircleGeometry, CircleRevision, CircleDependency } from "./nativeCircleContract";
 const path = (id: string) => `/data/spatial-features/${encodeURIComponent(id)}/circle`;
 
 export function listCircles(after: string | null, signal: AbortSignal) {
-  const query = new URLSearchParams({ limit: "25" });
-  if (after) query.set("after", after);
-  return apiRequest<{ items: CircleRevision[]; nextAfter: string | null }>(
-    `/data/spatial-features/circles?${query}`,
-    { signal },
+  const query = new URLSearchParams({ limit: String(circlePolicy.pageRows) });
+  if (after) query.set("after", circleRequestId(after));
+  return apiRequest<unknown>(`/data/spatial-features/circles?${query}`, { signal }).then(
+    parseCirclePage,
   );
 }
 
 export function readCircle(id: string, revision: number, signal: AbortSignal) {
-  return apiRequest<CircleRevision>(`${path(id)}?revision=${revision}`, { signal });
+  const expected = circleRequestIdentity(id, revision);
+  return apiRequest<unknown>(`${path(expected.id)}?revision=${expected.revision}`, { signal }).then(
+    (value) => parseCircleRevision(value, expected.id, expected.revision),
+  );
 }
 
 export function readCircleDependencies(id: string, revision: number, signal: AbortSignal) {
-  return apiRequest<CircleImpact<CircleDependency>>(
-    `/analytics/configurable-rules/circles/${encodeURIComponent(id)}/dependencies?revision=${revision}`,
+  const expected = circleRequestIdentity(id, revision);
+  return apiRequest<unknown>(
+    `/analytics/configurable-rules/circles/${encodeURIComponent(expected.id)}/dependencies?revision=${expected.revision}`,
     { signal },
-  );
+  ).then((value) => parseCircleImpact(value, expected.id, expected.revision));
 }
 
 export function saveCircle(
@@ -42,9 +42,18 @@ export function saveCircle(
   geometry: CircleGeometry,
   signal: AbortSignal,
 ) {
-  return apiRequest<CircleRevision>(path(id), {
+  const expected = circleRequestIdentity(id, expectedRevision, true);
+  const normalized = circleWriteGeometry(geometry);
+  return apiRequest<unknown>(path(expected.id), {
     method: "PUT",
-    body: JSON.stringify({ expectedRevision, geometry }),
+    body: JSON.stringify({ expectedRevision: expected.revision, geometry: normalized }),
     signal,
-  });
+  }).then((value) =>
+    parseCircleRevision(
+      value,
+      expected.id,
+      expected.revision + circlePolicy.revisionStep,
+      normalized,
+    ),
+  );
 }

@@ -1,0 +1,15 @@
+import { z } from "zod";
+
+/** Inventory selection, independent of dataset, training, model and policy status sets. */
+export const MlLifecycleStatusFilter = {
+  DEFAULT: "default",
+  ACTIVE: "active",
+  FAILED: "failed",
+  ARCHIVED: "archived",
+  DELETED: "deleted",
+  ALL: "all",
+} as const;
+export type MlLifecycleStatusFilter =
+  (typeof MlLifecycleStatusFilter)[keyof typeof MlLifecycleStatusFilter];
+export const mlLifecycleStatusFilterSchema = z.enum(MlLifecycleStatusFilter);
+export const lifecycleStatusFilters = Object.values(MlLifecycleStatusFilter);

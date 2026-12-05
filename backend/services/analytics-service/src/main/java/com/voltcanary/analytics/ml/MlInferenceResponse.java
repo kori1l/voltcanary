@@ -1,5 +1,10 @@
 package com.voltcanary.analytics.ml;
 
+import com.voltcanary.analytics.domain.FailureRiskBand;
+import com.voltcanary.analytics.domain.FailureRiskDriver;
+import com.voltcanary.analytics.domain.MlInferenceRiskLevel;
+import com.voltcanary.analytics.domain.MlInferenceStatus;
+import com.voltcanary.analytics.domain.MlRuntimeModelType;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -10,17 +15,17 @@ public record MlInferenceResponse(
     String modelFamily,
     String modelName,
     String modelVersion,
-    String modelType,
+    MlRuntimeModelType modelType,
     String modelStatus,
-    String predictionStatus,
+    MlInferenceStatus predictionStatus,
     double anomalyScore,
     double degradationScore,
     Double failureRiskScore,
     Integer failureHorizonDays,
-    String failureRiskBand,
-    String riskLevel,
+    FailureRiskBand failureRiskBand,
+    MlInferenceRiskLevel riskLevel,
     double confidence,
-    List<Map<String, Object>> riskDrivers,
+    List<FailureRiskDriver> riskDrivers,
     Double labelCoverage,
     Map<String, Object> trainingDataWindow,
     List<Map<String, Object>> signals,
@@ -28,17 +33,24 @@ public record MlInferenceResponse(
     List<String> recommendedActions,
     String inputHash
 ) {
+    public MlInferenceResponse {
+        java.util.Objects.requireNonNull(modelType, "Inference model type is required");
+        java.util.Objects.requireNonNull(deviceId, "Inference device is required");
+        java.util.Objects.requireNonNull(predictionStatus, "Inference status is required");
+        java.util.Objects.requireNonNull(riskLevel, "Inference risk level is required");
+    }
+
     public MlInferenceResponse(
         UUID deviceId,
         String modelVersionId,
         String modelName,
         String modelVersion,
-        String modelType,
+        MlRuntimeModelType modelType,
         String modelStatus,
-        String predictionStatus,
+        MlInferenceStatus predictionStatus,
         double anomalyScore,
         double degradationScore,
-        String riskLevel,
+        MlInferenceRiskLevel riskLevel,
         double confidence,
         List<Map<String, Object>> signals,
         List<String> explanations,
@@ -75,12 +87,12 @@ public record MlInferenceResponse(
         UUID deviceId,
         String modelName,
         String modelVersion,
-        String modelType,
+        MlRuntimeModelType modelType,
         String modelStatus,
-        String predictionStatus,
+        MlInferenceStatus predictionStatus,
         double anomalyScore,
         double degradationScore,
-        String riskLevel,
+        MlInferenceRiskLevel riskLevel,
         double confidence,
         List<Map<String, Object>> signals,
         List<String> explanations,
@@ -118,7 +130,7 @@ public record MlInferenceResponse(
         String modelVersion,
         double anomalyScore,
         double degradationScore,
-        String riskLevel,
+        MlInferenceRiskLevel riskLevel,
         double confidence,
         List<String> explanations
     ) {
@@ -128,9 +140,9 @@ public record MlInferenceResponse(
             null,
             modelVersion,
             modelVersion,
+            MlRuntimeModelType.BASELINE_HEURISTIC,
             "",
-            "",
-            "BASELINE_HEURISTIC",
+            MlInferenceStatus.BASELINE_HEURISTIC,
             anomalyScore,
             degradationScore,
             null,

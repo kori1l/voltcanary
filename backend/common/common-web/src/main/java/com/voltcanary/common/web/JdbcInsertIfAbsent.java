@@ -2,6 +2,7 @@ package com.voltcanary.common.web;
 
 import java.util.List;
 import java.util.stream.Collectors;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -31,7 +32,11 @@ public final class JdbcInsertIfAbsent {
                     .map(column -> "?")
                     .collect(Collectors.joining(","));
                 String sql;
-                if ("H2".equalsIgnoreCase(connection.getMetaData().getDatabaseProductName())) {
+                if (
+                    DatabaseDriver.fromProductName(
+                        connection.getMetaData().getDatabaseProductName()
+                    ) == DatabaseDriver.H2
+                ) {
                     String match = keys
                         .stream()
                         .map(key -> "target." + key + "=incoming." + key)

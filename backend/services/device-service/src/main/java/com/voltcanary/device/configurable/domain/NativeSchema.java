@@ -5,9 +5,11 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclHistoryMode;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
+import com.voltcanary.vcl.VclStorageMode;
 import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
 import java.util.ArrayList;
@@ -18,6 +20,8 @@ import java.util.UUID;
 
 /** Closed, statically checked native collection schema. Labels never become SQL identifiers. */
 public final class NativeSchema {
+
+    private static final long INITIAL_SCHEMA_REVISION = 1L;
 
     private static final VclParser PARSER = new VclParser();
     private static final VclCompiler COMPILER = new VclCompiler(
@@ -41,7 +45,7 @@ public final class NativeSchema {
         digest = VclCanonical.sha256(canonical);
         id = UUID.fromString(definition.path("id").asText());
         revision = definition.path("revision").asLong();
-        history = definition.at("/storage/history").asText().equals("REVISIONS");
+        history = VclHistoryMode.REVISIONS.matches(definition.at("/storage/history"));
         keys = ids(definition.path("keyFieldIds"));
         indexes = ids(definition.at("/storage/indexedFieldIds"));
         var fieldsById = new LinkedHashMap<UUID, JsonNode>();
@@ -57,7 +61,7 @@ public final class NativeSchema {
 
     public static NativeSchema compile(String json, VclMetadata metadata) {
         var schema = compileRevision(json, metadata);
-        if (schema.revision() != 1) throw new VclException(
+        if (schema.revision() != INITIAL_SCHEMA_REVISION) throw new VclException(
             "SCHEMA_MIGRATION_REQUIRED",
             "/spec/revision"
         );
@@ -68,7 +72,7 @@ public final class NativeSchema {
         var document = PARSER.parse(json);
         if (
             document.kind() != VclDocument.Kind.COLLECTION ||
-            !document.spec().at("/storage/mode").asText().equals("NATIVE")
+            !VclStorageMode.NATIVE.matches(document.spec().at("/storage/mode"))
         ) {
             throw new VclException("NATIVE_COLLECTION_REQUIRED", "");
         }

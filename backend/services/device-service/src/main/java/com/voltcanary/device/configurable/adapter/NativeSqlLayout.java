@@ -13,6 +13,9 @@ import java.util.UUID;
 /** Trusted metadata-to-DDL compiler. Every identifier originates from a validated UUID. */
 public final class NativeSqlLayout {
 
+    private static final int ENUM_MAX_CHARACTERS = 256;
+    private static final int TIMESTAMP_FRACTIONAL_DIGITS = 6;
+
     public record Column(UUID fieldId, String name, String sqlType, boolean nullable) {}
 
     public record Index(UUID fieldId, String name, String column) {}
@@ -209,9 +212,21 @@ public final class NativeSqlLayout {
             }
             case INTERVAL -> {
                 columns.add(
-                    new Column(id, name + "_start", "TIMESTAMP(6) WITH TIME ZONE", type.nullable())
+                    new Column(
+                        id,
+                        name + "_start",
+                        "TIMESTAMP(%d) WITH TIME ZONE".formatted(TIMESTAMP_FRACTIONAL_DIGITS),
+                        type.nullable()
+                    )
                 );
-                columns.add(new Column(id, name + "_end", "TIMESTAMP(6) WITH TIME ZONE", true));
+                columns.add(
+                    new Column(
+                        id,
+                        name + "_end",
+                        "TIMESTAMP(%d) WITH TIME ZONE".formatted(TIMESTAMP_FRACTIONAL_DIGITS),
+                        true
+                    )
+                );
             }
             default -> {
                 String sql = switch (type.kind()) {
@@ -223,9 +238,11 @@ public final class NativeSqlLayout {
                         field.path("scale").asInt() +
                         ")";
                     case TEXT -> "VARCHAR(" + field.path("maxLength").asInt() + ")";
-                    case ENUM -> "VARCHAR(256)";
+                    case ENUM -> "VARCHAR(%d)".formatted(ENUM_MAX_CHARACTERS);
                     case DATE -> "DATE";
-                    case INSTANT -> "TIMESTAMP(6) WITH TIME ZONE";
+                    case INSTANT -> "TIMESTAMP(%d) WITH TIME ZONE".formatted(
+                        TIMESTAMP_FRACTIONAL_DIGITS
+                    );
                     case REF -> "UUID";
                     default -> throw new VclException("NATIVE_TYPE_UNSUPPORTED", "");
                 };

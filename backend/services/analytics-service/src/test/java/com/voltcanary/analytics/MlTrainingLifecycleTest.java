@@ -13,8 +13,11 @@ import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.domain.MlFeatureRow;
 import com.voltcanary.analytics.domain.MlFeatureSnapshot;
+import com.voltcanary.analytics.domain.MlInferenceRiskLevel;
+import com.voltcanary.analytics.domain.MlInferenceStatus;
 import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlModelVersion;
+import com.voltcanary.analytics.domain.MlRuntimeModelType;
 import com.voltcanary.analytics.domain.MlTrainingRun;
 import com.voltcanary.analytics.domain.MlTrainingRunStatus;
 import com.voltcanary.analytics.domain.MlTrainingSplitStrategy;
@@ -293,12 +296,12 @@ class MlTrainingLifecycleTest {
                 modelVersionId.toString(),
                 "trained-model",
                 "sklearn-isolation-forest-v1-test",
-                "trained_tabular_anomaly",
+                MlRuntimeModelType.TRAINED_TABULAR_ANOMALY,
                 "READY",
-                "TRAINED_MODEL",
+                MlInferenceStatus.TRAINED_MODEL,
                 0.2,
                 0.1,
-                "LOW",
+                MlInferenceRiskLevel.LOW,
                 0.8,
                 List.of(),
                 List.of("ok"),
@@ -443,12 +446,12 @@ class MlTrainingLifecycleTest {
                 modelVersionId.toString(),
                 "trained-model",
                 "sklearn-isolation-forest-v1-test",
-                "trained_tabular_anomaly",
+                MlRuntimeModelType.TRAINED_TABULAR_ANOMALY,
                 "READY",
-                "MODEL_UNAVAILABLE",
+                MlInferenceStatus.MODEL_UNAVAILABLE,
                 0.0,
                 0.0,
-                "LOW",
+                MlInferenceRiskLevel.LOW,
                 0.1,
                 List.of(),
                 List.of("missing"),
@@ -521,12 +524,12 @@ class MlTrainingLifecycleTest {
                 modelVersionId.toString(),
                 "trained-model",
                 "failure-v1-test",
-                "trained_failure_prediction",
+                MlRuntimeModelType.TRAINED_FAILURE_PREDICTION,
                 "READY",
-                "TRAINED_MODEL",
+                MlInferenceStatus.TRAINED_MODEL,
                 0.0,
                 0.0,
-                "LOW",
+                MlInferenceRiskLevel.LOW,
                 0.8,
                 List.of(),
                 List.of("ok"),

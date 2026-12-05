@@ -3,6 +3,7 @@ package com.voltcanary.analytics.service;
 import com.voltcanary.analytics.domain.MlDeploymentMode;
 import com.voltcanary.analytics.domain.MlDeploymentPolicy;
 import com.voltcanary.analytics.domain.MlDeploymentScope;
+import com.voltcanary.analytics.domain.MlPolicyFallbackReason;
 import com.voltcanary.analytics.dto.MlResolvedDeploymentPolicyResponse;
 import com.voltcanary.analytics.repository.MlDeploymentPolicyRepository;
 import java.util.Optional;
@@ -62,7 +63,7 @@ public class MlDeploymentPolicyResolver {
                 null,
                 null,
                 true,
-                "BASELINE_HEURISTIC_FALLBACK"
+                MlPolicyFallbackReason.BASELINE_HEURISTIC_FALLBACK
             );
         }
         MlDeploymentPolicy policy = selected.get();
@@ -76,7 +77,7 @@ public class MlDeploymentPolicyResolver {
                 policy.getCanaryPercent(),
                 null,
                 policy.isFallbackEnabled(),
-                "POLICY_DISABLED"
+                MlPolicyFallbackReason.POLICY_DISABLED
             );
         }
         return new MlResolvedDeploymentPolicyResponse(

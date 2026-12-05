@@ -66,7 +66,7 @@ public class MlDatasetController {
         @RequestParam(
             value = "statusFilter",
             defaultValue = MlLifecycleFilter.DEFAULT_QUERY_VALUE
-        ) String statusFilter,
+        ) MlLifecycleFilter statusFilter,
         @RequestParam(value = "page", defaultValue = "" + FIRST_PAGE_INDEX) int page,
         @RequestParam(value = "size", defaultValue = "" + DEFAULT_DATASET_PAGE_SIZE) int size
     ) {

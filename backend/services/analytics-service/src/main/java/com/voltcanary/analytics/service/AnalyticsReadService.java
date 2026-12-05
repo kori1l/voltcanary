@@ -3,7 +3,11 @@ package com.voltcanary.analytics.service;
 import com.voltcanary.analytics.domain.Anomaly;
 import com.voltcanary.analytics.domain.DeviceBaseline;
 import com.voltcanary.analytics.domain.FeatureSet;
+import com.voltcanary.analytics.domain.PredictionFallbackReason;
+import com.voltcanary.analytics.domain.PredictionModelType;
+import com.voltcanary.analytics.domain.PredictionPath;
 import com.voltcanary.analytics.domain.PredictionResult;
+import com.voltcanary.analytics.domain.PredictionStatus;
 import com.voltcanary.analytics.domain.Recommendation;
 import com.voltcanary.analytics.domain.RiskScore;
 import com.voltcanary.analytics.dto.AnomalyResponse;
@@ -166,10 +170,10 @@ public class AnalyticsReadService {
             prediction.getModelVersion() == null
                 ? string(values.get("modelVersion"))
                 : prediction.getModelVersion(),
-            string(values.get("modelType")),
+            PredictionModelType.fromWire(string(values.get("modelType"))),
             string(values.get("modelStatus")),
             prediction.getStatus() == null
-                ? string(values.get("predictionStatus"))
+                ? PredictionStatus.valueOf(string(values.get("predictionStatus")))
                 : prediction.getStatus(),
             prediction.getPolicySource() == null
                 ? string(values.get("policySource"))
@@ -178,9 +182,9 @@ public class AnalyticsReadService {
             string(values.get("resolvedDeviceType")),
             nullableInteger(values.get("canaryPercent")),
             nullableBoolean(values.get("canaryIncluded")),
-            string(values.get("predictionPath")),
+            PredictionPath.valueOf(string(values.get("predictionPath"))),
             prediction.getFallbackReason() == null
-                ? string(values.get("fallbackReason"))
+                ? PredictionFallbackReason.fromWire(string(values.get("fallbackReason")))
                 : prediction.getFallbackReason(),
             prediction.isShadowPrediction(),
             prediction.getAnomalyScore() == null
@@ -191,14 +195,14 @@ public class AnalyticsReadService {
                 : prediction.getDegradationScore(),
             nullableNumber(values.get("failureRiskScore")),
             nullableInteger(values.get("failureHorizonDays")),
-            nullableString(values.get("failureRiskBand")),
+            predictionTraceService.readFailureRiskBand(values.get("failureRiskBand")),
             prediction.getConfidence() == null
                 ? number(values.get("confidence"))
                 : prediction.getConfidence(),
             prediction.getInputHash() == null
                 ? string(values.get("inputHash"))
                 : prediction.getInputHash(),
-            maps(riskDrivers),
+            predictionTraceService.readRiskDrivers(riskDrivers),
             nullableNumber(values.get("labelCoverage")),
             trainingDataWindow instanceof Map<?, ?> window
                 ? (Map<String, Object>) window
@@ -220,17 +224,6 @@ public class AnalyticsReadService {
         );
     }
 
-    @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> maps(Object value) {
-        return value instanceof List<?> list
-            ? list
-                  .stream()
-                  .filter(Map.class::isInstance)
-                  .map(item -> (Map<String, Object>) item)
-                  .toList()
-            : List.of();
-    }
-
     private Double nullableNumber(Object value) {
         return value instanceof Number number ? number.doubleValue() : null;
     }
@@ -241,11 +234,6 @@ public class AnalyticsReadService {
 
     private Boolean nullableBoolean(Object value) {
         return value instanceof Boolean bool ? bool : null;
-    }
-
-    private String nullableString(Object value) {
-        String result = string(value);
-        return result.isBlank() ? null : result;
     }
 
     @SuppressWarnings("unchecked")

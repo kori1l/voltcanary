@@ -213,7 +213,7 @@ public final class VclCompiler {
             }
             for (var id : spec.at("/storage/indexedFieldIds"))
                 VclExpressionTypes.field(fields, id.asText(), "/spec/storage/indexedFieldIds");
-            if (spec.at("/storage/mode").asText().equals("EXTERNAL")) {
+            if (VclStorageMode.EXTERNAL.matches(spec.at("/storage/mode"))) {
                 permit(
                     VclMetadata.Resource.CONNECTION,
                     spec.at("/storage/connectionId").asText(),
@@ -251,7 +251,7 @@ public final class VclCompiler {
             );
             for (var key : spec.path("key")) {
                 VclException.require(
-                    !key.at("/literal/type").asText().equals("NULL"),
+                    VclType.from(key.path("literal")).kind() != VclType.Kind.NULL,
                     "NULL_KEY",
                     "/spec/key"
                 );
@@ -274,7 +274,7 @@ public final class VclCompiler {
                 assign(dataset, scope, value, "/spec/values");
             }
             if (
-                dataset.at("/storage/mode").asText().equals("NATIVE") &&
+                VclStorageMode.NATIVE.matches(dataset.at("/storage/mode")) &&
                 !spec.path("expectedRowVersion").isNull()
             ) {
                 VclGraphCompiler.duration(
@@ -293,7 +293,7 @@ public final class VclCompiler {
                     )
                 );
             }
-            if (dataset.at("/storage/mode").asText().equals("EXTERNAL")) {
+            if (VclStorageMode.EXTERNAL.matches(dataset.at("/storage/mode"))) {
                 permit(
                     VclMetadata.Resource.ADAPTER,
                     spec.at("/targetPrecondition/adapterContractId").asText(),
@@ -306,7 +306,7 @@ public final class VclCompiler {
             String id = pair.path("fieldId").asText();
             var target = VclExpressionTypes.field(scope, id, path);
             var literal = pair.path("literal");
-            if (literal.path("type").asText().equals("NULL")) {
+            if (VclType.from(literal).kind() == VclType.Kind.NULL) {
                 VclException.require(target.nullable(), "NULL_NOT_ALLOWED", path);
                 return;
             }
@@ -352,7 +352,7 @@ public final class VclCompiler {
         Map<String, VclType> datasetFields(JsonNode dataset) {
             var scope = new LinkedHashMap<>(fields(dataset.path("fields"), "/spec/target"));
             String id = dataset.at("/systemFields/recordIdFieldId").asText();
-            if (!id.isEmpty() && dataset.at("/storage/mode").asText().equals("NATIVE")) {
+            if (!id.isEmpty() && VclStorageMode.NATIVE.matches(dataset.at("/storage/mode"))) {
                 VclException.require(
                     !scope.containsKey(id),
                     "FIELD_SCOPE_COLLISION",
@@ -364,7 +364,7 @@ public final class VclCompiler {
                         VclType.Kind.REF,
                         false,
                         "1",
-                        "DATASET:" + dataset.path("id").asText()
+                        VclReferenceTarget.dataset(UUID.fromString(dataset.path("id").asText()))
                     )
                 );
             }
@@ -372,13 +372,16 @@ public final class VclCompiler {
         }
 
         void precondition(JsonNode dataset, JsonNode precondition) {
-            String mode = dataset.at("/storage/mode").asText();
+            VclStorageMode mode = VclStorageMode.parse(
+                dataset.at("/storage/mode"),
+                "/spec/targetPrecondition"
+            );
             VclException.require(
-                mode.equals(precondition.path("mode").asText()) && !mode.equals("PROJECTED"),
+                mode.matches(precondition.path("mode")) && mode != VclStorageMode.PROJECTED,
                 "TARGET_MODE_MISMATCH",
                 "/spec/targetPrecondition"
             );
-            if (mode.equals("NATIVE") && dataset.has("generation")) {
+            if (mode == VclStorageMode.NATIVE && dataset.has("generation")) {
                 VclException.require(
                     dataset.path("generation").equals(precondition.path("generation")) &&
                         dataset.path("dataVersion").longValue() ==
@@ -387,7 +390,7 @@ public final class VclCompiler {
                     "/spec/targetPrecondition"
                 );
             }
-            if (mode.equals("EXTERNAL")) VclException.require(
+            if (mode == VclStorageMode.EXTERNAL) VclException.require(
                 dataset
                     .at("/storage/schemaFingerprint")
                     .equals(precondition.path("schemaFingerprint")),

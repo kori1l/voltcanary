@@ -17,7 +17,56 @@ public enum MlLifecycleFilter {
     public static MlLifecycleFilter parse(String value) {
         return value == null || value.isBlank()
             ? DEFAULT
-            : valueOf(value.trim().toUpperCase(Locale.ROOT));
+            : switch (value.trim().toUpperCase(Locale.ROOT)) {
+                  case "CURRENT" -> ACTIVE;
+                  default -> valueOf(value.trim().toUpperCase(Locale.ROOT));
+              };
+    }
+
+    public static MlLifecycleFilter orDefault(MlLifecycleFilter value) {
+        return java.util.Objects.requireNonNullElse(value, DEFAULT);
+    }
+
+    public boolean latestDatasetsOnly() {
+        return this == DEFAULT || this == ACTIVE;
+    }
+
+    public List<MlDatasetStatus> datasetStatuses() {
+        return switch (this) {
+            case DEFAULT, ACTIVE -> List.of(
+                MlDatasetStatus.DRAFT,
+                MlDatasetStatus.VALIDATING,
+                MlDatasetStatus.READY,
+                MlDatasetStatus.FAILED
+            );
+            case ARCHIVED -> List.of(MlDatasetStatus.ARCHIVED);
+            case DELETED -> List.of(MlDatasetStatus.DELETED);
+            case FAILED -> List.of(MlDatasetStatus.FAILED);
+            case ALL -> List.of(MlDatasetStatus.values());
+        };
+    }
+
+    public boolean matchesModel(MlModelStatus status) {
+        return switch (this) {
+            case ALL -> true;
+            case FAILED -> status == MlModelStatus.REJECTED;
+            case ARCHIVED -> status == MlModelStatus.ARCHIVED;
+            case DELETED -> status == MlModelStatus.DELETED;
+            case DEFAULT, ACTIVE -> status != MlModelStatus.ARCHIVED &&
+                status != MlModelStatus.DELETED;
+        };
+    }
+
+    public boolean matchesPolicy(MlDeploymentPolicy policy) {
+        return switch (this) {
+            case ALL -> true;
+            case ACTIVE -> policy.getDeletedAt() == null &&
+                policy.getMode() != MlDeploymentMode.DISABLED;
+            case FAILED, ARCHIVED -> policy.getDeletedAt() == null &&
+                policy.getMode() == MlDeploymentMode.DISABLED;
+            case DELETED -> policy.getDeletedAt() != null;
+            case DEFAULT -> policy.getDeletedAt() == null;
+        };
     }
 
     public List<MlTrainingRunStatus> trainingStatuses() {

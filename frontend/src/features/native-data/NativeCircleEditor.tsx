@@ -1,3 +1,12 @@
+import {
+  circlePolicy,
+  CIRCLE_RADIUS_PATTERN,
+  circleDraftSchema,
+  CircleReviewCommand,
+  CircleDependencyKind,
+  circleDependencyStateLabels,
+} from "./nativeCircleContract";
+import { NativeCellMode, NATIVE_REFERENCE_INPUT_PATTERN } from "./nativeCellDraft";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NativePointEditor } from "./NativePointEditor";
@@ -18,13 +27,11 @@ type Review = {
   geometry: CircleGeometry;
   dependencies: CircleDependency[];
 };
-const emptyPoint: CellDraft = { mode: "VALUE", value: "", secondary: "" };
-const uuid = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
-
+const emptyPoint: CellDraft = { mode: NativeCellMode.VALUE, value: "", secondary: "" };
 function exactCircle(review: Review, saved: CircleRevision) {
   return (
     saved.id === review.id &&
-    saved.revision === review.expectedRevision + 1 &&
+    saved.revision === review.expectedRevision + circlePolicy.revisionStep &&
     saved.geometry.longitude === review.geometry.longitude &&
     saved.geometry.latitude === review.geometry.latitude &&
     saved.geometry.radiusMetres === review.geometry.radiusMetres
@@ -53,7 +60,8 @@ export function NativeCircleEditor() {
     try {
       await action(controller.signal);
     } catch (failure) {
-      if (!controller.signal.aborted) setError((failure as Error).message);
+      if (!controller.signal.aborted)
+        setError(failure instanceof Error ? failure.message : t("nativeCircle.invalidResponse"));
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -75,7 +83,7 @@ export function NativeCircleEditor() {
   function select(existing: CircleRevision) {
     setBase(existing);
     setPoint({
-      mode: "VALUE",
+      mode: NativeCellMode.VALUE,
       value: String(existing.geometry.longitude),
       secondary: String(existing.geometry.latitude),
     });
@@ -85,35 +93,37 @@ export function NativeCircleEditor() {
 
   function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const geometry = {
-      longitude: Number(point.value),
-      latitude: Number(point.secondary),
-      radiusMetres: radius.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, ""),
-    };
+    const parsed = circleDraftSchema.safeParse({
+      point: { longitude: point.value, latitude: point.secondary },
+      radiusMetres: radius,
+    });
+    if (!parsed.success) {
+      setError(t("nativeCircle.invalidGeometry"));
+      return;
+    }
+    const geometry = parsed.data;
     void run(async (signal) => {
       const id = base?.id ?? crypto.randomUUID();
-      const expectedRevision = base?.revision ?? 0;
+      const expectedRevision = base?.revision ?? circlePolicy.uncreatedRevision;
       const rules = base ? await readCircleDependencies(id, expectedRevision, signal) : null;
       if (signal.aborted) return;
-      if (
-        rules &&
-        (!rules.complete || rules.circleId !== id || rules.revision !== expectedRevision)
-      ) {
-        throw new Error(t("features.dependenciesCouldNotBeVerifiedForThisZoneRevision"));
-      }
       setReview({ id, expectedRevision, geometry, dependencies: rules?.dependencies ?? [] });
       setSaved(null);
     });
   }
 
-  function finish(action: "save" | "inspect") {
+  function finish(action: CircleReviewCommand) {
     if (!review) return;
     void run(async (signal) => {
-      if (action === "save") setUnknown(true);
+      if (action === CircleReviewCommand.SAVE) setUnknown(true);
       const result =
-        action === "save"
+        action === CircleReviewCommand.SAVE
           ? await saveCircle(review.id, review.expectedRevision, review.geometry, signal)
-          : await readCircle(review.id, review.expectedRevision + 1, signal);
+          : await readCircle(
+              review.id,
+              review.expectedRevision + circlePolicy.revisionStep,
+              signal,
+            );
       if (signal.aborted) return;
       if (!exactCircle(review, result))
         throw new Error(t("features.theStoredGeometryDiffersFromThisReview"));
@@ -145,17 +155,18 @@ export function NativeCircleEditor() {
               <details>
                 <summary>{t("features.openASpecificRevision")}</summary>
                 <label>
-                  {t("features.zoneId")} <input name="id" pattern={uuid} required />
+                  {t("features.zoneId")}{" "}
+                  <input name="id" pattern={NATIVE_REFERENCE_INPUT_PATTERN} required />
                 </label>
                 <label>
                   {t("features.revision2")}{" "}
                   <input
                     name="revision"
                     type="number"
-                    min={1}
-                    max={128}
+                    min={circlePolicy.uncreatedRevision + circlePolicy.revisionStep}
+                    max={circlePolicy.maximumRevision}
                     required
-                    defaultValue={1}
+                    defaultValue={circlePolicy.uncreatedRevision + circlePolicy.revisionStep}
                   />
                 </label>
                 <button className="ghost-button" type="submit">
@@ -181,9 +192,9 @@ export function NativeCircleEditor() {
                 <input
                   required
                   value={radius}
-                  maxLength={32}
+                  maxLength={circlePolicy.maximumRadiusCharacters}
                   inputMode="decimal"
-                  pattern="(?:0|[1-9][0-9]*)(?:[.][0-9]{1,12})?"
+                  pattern={CIRCLE_RADIUS_PATTERN}
                   onChange={(event) => setRadius(event.target.value)}
                 />
               </label>
@@ -191,10 +202,11 @@ export function NativeCircleEditor() {
                 type="submit"
                 className="primary-button"
                 disabled={
-                  base?.revision === 128 ||
-                  !radius ||
-                  Number(radius) <= 0 ||
-                  Number(radius) > 20_100_000
+                  base?.revision === circlePolicy.maximumRevision ||
+                  !circleDraftSchema.safeParse({
+                    point: { longitude: point.value, latitude: point.secondary },
+                    radiusMetres: radius,
+                  }).success
                 }
               >
                 {t("features.reviewZone")}
@@ -222,7 +234,7 @@ export function NativeCircleEditor() {
           <h3>
             <Trans
               i18nKey="features.reviewZoneRevision2"
-              values={{ value0: review.expectedRevision + 1 }}
+              values={{ value0: review.expectedRevision + circlePolicy.revisionStep }}
             />
           </h3>
           <p>
@@ -235,7 +247,7 @@ export function NativeCircleEditor() {
               }}
             />
           </p>
-          {review.expectedRevision > 0 ? (
+          {review.expectedRevision > circlePolicy.uncreatedRevision ? (
             <>
               <p>
                 {review.dependencies.length
@@ -250,7 +262,7 @@ export function NativeCircleEditor() {
                 <ul aria-label={t("features.rulesUsingTheCurrentZoneRevision")}>
                   {review.dependencies.map((dependency) => (
                     <li key={dependency.id}>
-                      {dependency.kind === "RULE_DEPLOYMENT"
+                      {dependency.kind === CircleDependencyKind.RULE_DEPLOYMENT
                         ? t("features.ruleDeployment")
                         : t("features.ruleBundle")}{" "}
                       · <code>{dependency.id}</code>
@@ -261,7 +273,9 @@ export function NativeCircleEditor() {
                           <code>{dependency.ruleId}</code>
                         </>
                       ) : null}
-                      {dependency.state ? " · " + dependency.state : null}
+                      {dependency.state
+                        ? " · " + t(circleDependencyStateLabels[dependency.state])
+                        : null}
                     </li>
                   ))}
                 </ul>
@@ -278,7 +292,7 @@ export function NativeCircleEditor() {
               type="button"
               className="primary-button"
               disabled={busy}
-              onClick={() => finish("save")}
+              onClick={() => finish(CircleReviewCommand.SAVE)}
             >
               {unknown ? t("features.retrySameChange") : t("features.confirmAndSaveZone")}
             </button>
@@ -287,7 +301,7 @@ export function NativeCircleEditor() {
                 type="button"
                 className="ghost-button"
                 disabled={busy}
-                onClick={() => finish("inspect")}
+                onClick={() => finish(CircleReviewCommand.INSPECT)}
               >
                 {t("features.checkRevision")}
               </button>

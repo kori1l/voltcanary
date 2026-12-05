@@ -1,3 +1,4 @@
+import { NativeFieldKind } from "./nativeFieldKind";
 import { NativeReviewStatus } from "./nativeReviewContract";
 import { isOneOf } from "../../shared/valueMembership";
 import { useTranslation } from "react-i18next";
@@ -242,7 +243,7 @@ export function NativeDataWorkbench() {
         <button
           type="button"
           className="primary-button"
-          disabled={!types.includes("TEXT") || blocked || rowEditing || creating}
+          disabled={!types.includes(NativeFieldKind.TEXT) || blocked || rowEditing || creating}
           onClick={() => setCreating(true)}
         >
           {t("features.createTable")}

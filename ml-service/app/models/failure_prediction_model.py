@@ -1,5 +1,6 @@
+import math
 from io import BytesIO
-from typing import Any
+from typing import Any, Final
 
 import joblib
 
@@ -9,14 +10,54 @@ from app.models.failure_target import (
     POSITIVE_OUTCOMES,
     FailureTargetSample,
 )
+from app.schemas.failure_states import (
+    FailureEstimatorType,
+    FailureModelAlgorithm,
+    FailureRiskBand,
+    FailureRiskDriverValue,
+    RiskDriverDirection,
+)
+from app.schemas.model_states import RuntimeModelType
+
+MIN_POSITIVE_LABELS: Final = 1
+MIN_NEGATIVE_LABELS: Final = 1
+POSITIVE_TARGET_LABEL: Final = 1
+NEGATIVE_TARGET_LABEL: Final = 0
+POSITIVE_PROBABILITY_COLUMN: Final = 1
+OBSERVATION_ROW: Final = 0
+COEFFICIENT_ROW: Final = 0
+MIN_PROBABILITY: Final = 0.0
+MAX_PROBABILITY: Final = 1.0
+DEFAULT_DRIVER_LIMIT: Final = 5
+DRIVER_DECIMAL_PLACES: Final = 6
+NEUTRAL_FEATURE_VALUE: Final = 0.0
+ZERO_CONTRIBUTION: Final = 0.0
+CRITICAL_FAILURE_PROBABILITY: Final = 0.8
+HIGH_FAILURE_PROBABILITY: Final = 0.6
+MEDIUM_FAILURE_PROBABILITY: Final = 0.35
+MODEL_STEP: Final = "model"
+VECTORIZER_STEP: Final = "vectorizer"
+SCALER_STEP: Final = "scaler"
+SCORING_PROFILE: Final = "sklearn-classifier-probability-v1"
+PREPROCESSOR_PROFILE: Final = "dict-vectorizer-standard-scaler-v1"
+RUNTIME_LOADER_PROFILE: Final = "sklearn-joblib-dict-vectorizer-v1"
+LOGISTIC_MAX_ITERATIONS: Final = 1000
+MODEL_RANDOM_SEED: Final = 42
+LOGISTIC_CLASS_WEIGHT: Final = "balanced"
+LOGISTIC_SOLVER: Final = "liblinear"
+FOREST_CLASS_WEIGHT: Final = "balanced_subsample"
+FOREST_MAX_DEPTH: Final = 8
+FOREST_MIN_LEAF_SAMPLES: Final = 1
+FOREST_ESTIMATOR_COUNT: Final = 200
+FOREST_WORKER_COUNT: Final = 1
 
 
 class FailurePredictionModel:
-    LOGISTIC_REGRESSION_ALGORITHM = "sklearn-logistic-regression-failure-v1"
-    RANDOM_FOREST_ALGORITHM = "sklearn-random-forest-failure-v1"
+    LOGISTIC_REGRESSION_ALGORITHM = FailureModelAlgorithm.LOGISTIC_REGRESSION
+    RANDOM_FOREST_ALGORITHM = FailureModelAlgorithm.RANDOM_FOREST
     SUPPORTED_ALGORITHMS = {LOGISTIC_REGRESSION_ALGORITHM, RANDOM_FOREST_ALGORITHM}
     algorithm = LOGISTIC_REGRESSION_ALGORITHM
-    model_type = "trained_failure_prediction"
+    model_type = RuntimeModelType.TRAINED_FAILURE_PREDICTION
     artifact_contract_version = "failure-prediction-artifact-v1"
 
     def __init__(self, algorithm: str | None = None) -> None:
@@ -26,7 +67,7 @@ class FailurePredictionModel:
             raise ValueError(
                 f"Unsupported FAILURE_PREDICTION algorithm: {resolved_algorithm}. Supported: {supported}"
             )
-        self.algorithm = resolved_algorithm
+        self.algorithm = FailureModelAlgorithm(resolved_algorithm)
         self.pipeline: Any | None = None
         self.feature_columns: list[str] = []
         self.horizon_days: int | None = None
@@ -36,13 +77,13 @@ class FailurePredictionModel:
 
     def fit(self, samples: list[FailureTargetSample]) -> None:
         usable = [sample for sample in samples if sample.target is not None and sample.features]
-        positives = sum(1 for sample in usable if sample.target == 1)
-        negatives = sum(1 for sample in usable if sample.target == 0)
-        if positives < 1:
+        positives = sum(1 for sample in usable if sample.target == POSITIVE_TARGET_LABEL)
+        negatives = sum(1 for sample in usable if sample.target == NEGATIVE_TARGET_LABEL)
+        if positives < MIN_POSITIVE_LABELS:
             raise ValueError(
                 "FAILURE_PREDICTION training requires at least one positive failure label"
             )
-        if negatives < 1:
+        if negatives < MIN_NEGATIVE_LABELS:
             raise ValueError(
                 "FAILURE_PREDICTION training requires at least one negative non-failure label"
             )
@@ -54,14 +95,14 @@ class FailurePredictionModel:
         y = [int(sample.target) for sample in usable]
         self.pipeline = Pipeline(
             [
-                ("vectorizer", DictVectorizer(sparse=False, sort=True)),
+                (VECTORIZER_STEP, DictVectorizer(sparse=False, sort=True)),
                 *self._estimator_steps(),
             ]
         )
         self.pipeline.fit(x, y)
-        vectorizer = self.pipeline.named_steps["vectorizer"]
+        vectorizer = self.pipeline.named_steps[VECTORIZER_STEP]
         self.feature_columns = list(vectorizer.feature_names_)
-        self.horizon_days = usable[0].horizon_days
+        self.horizon_days = usable[OBSERVATION_ROW].horizon_days
         self.training_samples = len(usable)
         self.positive_labels = positives
         self.negative_labels = negatives
@@ -69,29 +110,35 @@ class FailurePredictionModel:
     def predict(self, features: dict[str, float]) -> dict[str, Any]:
         if self.pipeline is None:
             raise ValueError("failure prediction model has not been fitted")
-        probability = float(self.pipeline.predict_proba([features])[0][1])
+        probability = float(
+            self.pipeline.predict_proba([features])[OBSERVATION_ROW][POSITIVE_PROBABILITY_COLUMN]
+        )
+        if not math.isfinite(probability):
+            raise ValueError("Failure prediction probability must be finite")
         risk_drivers = self.risk_drivers(features)
         return {
-            "failureRiskScore": max(0.0, min(1.0, probability)),
+            "failureRiskScore": max(MIN_PROBABILITY, min(MAX_PROBABILITY, probability)),
             "failureRiskBand": self.risk_band(probability),
             "riskDrivers": risk_drivers,
         }
 
-    def risk_drivers(self, features: dict[str, float], limit: int = 5) -> list[dict[str, Any]]:
+    def risk_drivers(
+        self, features: dict[str, float], limit: int = DEFAULT_DRIVER_LIMIT
+    ) -> list[FailureRiskDriverValue]:
         if self.pipeline is None:
             return []
-        vector = self.pipeline.named_steps["vectorizer"].transform([features])
-        scaler = self.pipeline.named_steps.get("scaler")
+        vector = self.pipeline.named_steps[VECTORIZER_STEP].transform([features])
+        scaler = self.pipeline.named_steps.get(SCALER_STEP)
         transformed = scaler.transform(vector) if scaler is not None else vector
         weights = self._feature_weights()
-        drivers = []
+        drivers: list[FailureRiskDriverValue] = []
         for index, name in enumerate(self.feature_columns):
-            value = float(features.get(name, 0.0))
-            weight = float(weights.get(name, 0.0))
+            value = float(features.get(name, NEUTRAL_FEATURE_VALUE))
+            weight = float(weights.get(name, ZERO_CONTRIBUTION))
             # Coefficients apply to standardized inputs. Forest importances are global,
             # dimensionless importance values, not signed per-observation effects.
             contribution = (
-                weight * float(transformed[0][index])
+                weight * float(transformed[OBSERVATION_ROW][index])
                 if self.algorithm == self.LOGISTIC_REGRESSION_ALGORITHM
                 else weight
             )
@@ -99,8 +146,8 @@ class FailurePredictionModel:
                 {
                     "feature": name,
                     "value": float(value),
-                    "weight": round(weight, 6),
-                    "contribution": round(contribution, 6),
+                    "weight": round(weight, DRIVER_DECIMAL_PLACES),
+                    "contribution": round(contribution, DRIVER_DECIMAL_PLACES),
                     "direction": self._driver_direction(contribution),
                 }
             )
@@ -121,7 +168,7 @@ class FailurePredictionModel:
 
     @staticmethod
     def score_with_pipeline(pipeline: Any, features: dict[str, float]) -> dict[str, Any]:
-        estimator = pipeline.named_steps["model"]
+        estimator = pipeline.named_steps[MODEL_STEP]
         algorithm = (
             FailurePredictionModel.RANDOM_FOREST_ALGORITHM
             if hasattr(estimator, "feature_importances_")
@@ -129,7 +176,7 @@ class FailurePredictionModel:
         )
         model = FailurePredictionModel(algorithm)
         model.pipeline = pipeline
-        vectorizer = pipeline.named_steps["vectorizer"]
+        vectorizer = pipeline.named_steps[VECTORIZER_STEP]
         model.feature_columns = list(vectorizer.feature_names_)
         return model.predict(features)
 
@@ -139,7 +186,7 @@ class FailurePredictionModel:
             "algorithm": self.algorithm,
             "modelType": self.model_type,
             "modelFamily": "FAILURE_PREDICTION",
-            "scoring": "sklearn-classifier-probability-v1",
+            "scoring": SCORING_PROFILE,
             "estimatorType": self._estimator_type(),
             "featureColumns": self.feature_columns,
             "failureHorizonDays": self.horizon_days,
@@ -154,8 +201,8 @@ class FailurePredictionModel:
     ) -> dict[str, Any]:
         return {
             "artifactContractVersion": self.artifact_contract_version,
-            "preprocessorType": "dict-vectorizer-standard-scaler-v1",
-            "runtimeLoader": "sklearn-joblib-dict-vectorizer-v1",
+            "preprocessorType": PREPROCESSOR_PROFILE,
+            "runtimeLoader": RUNTIME_LOADER_PROFILE,
             "modelFamily": "FAILURE_PREDICTION",
             "modelType": self.model_type,
             "algorithm": self.algorithm,
@@ -180,14 +227,14 @@ class FailurePredictionModel:
         }
 
     @staticmethod
-    def risk_band(score: float) -> str:
-        if score >= 0.8:
-            return "CRITICAL"
-        if score >= 0.6:
-            return "HIGH"
-        if score >= 0.35:
-            return "MEDIUM"
-        return "LOW"
+    def risk_band(score: float) -> FailureRiskBand:
+        if score >= CRITICAL_FAILURE_PROBABILITY:
+            return FailureRiskBand.CRITICAL
+        if score >= HIGH_FAILURE_PROBABILITY:
+            return FailureRiskBand.HIGH
+        if score >= MEDIUM_FAILURE_PROBABILITY:
+            return FailureRiskBand.MEDIUM
+        return FailureRiskBand.LOW
 
     def _estimator_steps(self) -> list[tuple[str, Any]]:
         if self.algorithm == self.LOGISTIC_REGRESSION_ALGORITHM:
@@ -195,14 +242,14 @@ class FailurePredictionModel:
             from sklearn.preprocessing import StandardScaler
 
             return [
-                ("scaler", StandardScaler()),
+                (SCALER_STEP, StandardScaler()),
                 (
-                    "model",
+                    MODEL_STEP,
                     LogisticRegression(
-                        class_weight="balanced",
-                        max_iter=1000,
-                        random_state=42,
-                        solver="liblinear",
+                        class_weight=LOGISTIC_CLASS_WEIGHT,
+                        max_iter=LOGISTIC_MAX_ITERATIONS,
+                        random_state=MODEL_RANDOM_SEED,
+                        solver=LOGISTIC_SOLVER,
                     ),
                 ),
             ]
@@ -210,14 +257,14 @@ class FailurePredictionModel:
 
         return [
             (
-                "model",
+                MODEL_STEP,
                 RandomForestClassifier(
-                    class_weight="balanced_subsample",
-                    max_depth=8,
-                    min_samples_leaf=1,
-                    n_estimators=200,
-                    n_jobs=1,
-                    random_state=42,
+                    class_weight=FOREST_CLASS_WEIGHT,
+                    max_depth=FOREST_MAX_DEPTH,
+                    min_samples_leaf=FOREST_MIN_LEAF_SAMPLES,
+                    n_estimators=FOREST_ESTIMATOR_COUNT,
+                    n_jobs=FOREST_WORKER_COUNT,
+                    random_state=MODEL_RANDOM_SEED,
                 ),
             )
         ]
@@ -225,21 +272,25 @@ class FailurePredictionModel:
     def _feature_weights(self) -> dict[str, float]:
         if self.pipeline is None:
             return {}
-        estimator = self.pipeline.named_steps["model"]
+        estimator = self.pipeline.named_steps[MODEL_STEP]
         if hasattr(estimator, "coef_"):
-            values = list(estimator.coef_[0])
+            values = list(estimator.coef_[COEFFICIENT_ROW])
             return dict(zip(self.feature_columns, values, strict=False))
         if hasattr(estimator, "feature_importances_"):
             values = list(estimator.feature_importances_)
             return dict(zip(self.feature_columns, values, strict=False))
         return {}
 
-    def _driver_direction(self, contribution: float) -> str:
+    def _driver_direction(self, contribution: float) -> RiskDriverDirection:
         if self.algorithm == self.LOGISTIC_REGRESSION_ALGORITHM:
-            return "increases_risk" if contribution >= 0 else "decreases_risk"
-        return "model_importance"
+            return (
+                RiskDriverDirection.INCREASES_RISK
+                if contribution >= ZERO_CONTRIBUTION
+                else RiskDriverDirection.DECREASES_RISK
+            )
+        return RiskDriverDirection.MODEL_IMPORTANCE
 
-    def _estimator_type(self) -> str:
+    def _estimator_type(self) -> FailureEstimatorType:
         if self.algorithm == self.LOGISTIC_REGRESSION_ALGORITHM:
-            return "logistic_regression"
-        return "random_forest"
+            return FailureEstimatorType.LOGISTIC_REGRESSION
+        return FailureEstimatorType.RANDOM_FOREST

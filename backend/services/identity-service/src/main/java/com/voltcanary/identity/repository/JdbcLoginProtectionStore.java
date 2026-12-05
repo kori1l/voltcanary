@@ -14,6 +14,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -74,7 +75,8 @@ public class JdbcLoginProtectionStore implements LoginProtectionStore {
         }
         String expression = jdbc.execute(
             (ConnectionCallback<String>) connection ->
-                "PostgreSQL".equalsIgnoreCase(connection.getMetaData().getDatabaseProductName())
+                DatabaseDriver.fromProductName(connection.getMetaData().getDatabaseProductName()) ==
+                DatabaseDriver.POSTGRESQL
                     ? "clock_timestamp()"
                     : "current_timestamp"
         );

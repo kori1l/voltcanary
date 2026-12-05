@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.application;
 
+import com.voltcanary.device.configurable.domain.CircleFeaturePolicy;
 import com.voltcanary.device.configurable.port.CircleFeatureStore;
 import com.voltcanary.vcl.VclCircleRevision;
 import com.voltcanary.vcl.VclException;
@@ -20,9 +21,12 @@ public class CircleFeatures {
 
     @Transactional(readOnly = true)
     public Page list(UUID actor, UUID after, int limit) {
-        if (limit < 1 || limit > 100) throw new VclException("SPATIAL_PAGE_INVALID", "");
+        if (limit < 1 || limit > CircleFeaturePolicy.MAX_PAGE_SIZE) throw new VclException(
+            "SPATIAL_PAGE_INVALID",
+            ""
+        );
         UUID account = account(actor, false);
-        var revisions = store.page(account, after, limit + 1);
+        var revisions = store.page(account, after, limit + CircleFeaturePolicy.OVERFLOW_PROBE_ROWS);
         if (!account.equals(account(actor, false))) throw new VclException(
             "OWNER_ACCESS_REVOKED",
             ""
@@ -38,20 +42,26 @@ public class CircleFeatures {
         long expectedRevision,
         VclCircleRevision.Definition geometry
     ) {
-        if (expectedRevision < 0 || expectedRevision >= 128 || geometry == null) {
+        if (
+            expectedRevision < CircleFeaturePolicy.UNCREATED_REVISION ||
+            expectedRevision >= CircleFeaturePolicy.MAX_REVISIONS ||
+            geometry == null
+        ) {
             throw new VclException("SPATIAL_REVISION_INVALID", "");
         }
         UUID account = account(actor, true);
-        long head = store.head(account, id).orElse(0L);
-        long next = expectedRevision + 1;
+        long head = store.head(account, id).orElse(CircleFeaturePolicy.UNCREATED_REVISION);
+        long next = expectedRevision + CircleFeaturePolicy.REVISION_STEP;
         if (head >= next) {
             var previous = revision(account, id, next);
             if (previous.geometry().equals(geometry)) return previous;
             throw new VclException("SPATIAL_REVISION_CHANGED", "");
         }
         if (head != expectedRevision) throw new VclException("SPATIAL_REVISION_CHANGED", "");
-        if (head == 0) {
-            if (store.count(account) >= 1024) throw new VclException("SPATIAL_FEATURE_LIMIT", "");
+        if (head == CircleFeaturePolicy.UNCREATED_REVISION) {
+            if (
+                store.count(account) >= CircleFeaturePolicy.MAX_ACCOUNT_FEATURES
+            ) throw new VclException("SPATIAL_FEATURE_LIMIT", "");
         }
         store.advanceHead(account, id, head, next);
         var result = VclCircleRevision.create(id, account, next, geometry);
@@ -80,10 +90,9 @@ public class CircleFeatures {
         );
         var result = revision(account, id, revision);
         if (requireCurrent) {
-            if (store.head(account, id).orElse(0L) != revision) throw new VclException(
-                "SPATIAL_REVISION_CHANGED",
-                ""
-            );
+            if (
+                store.head(account, id).orElse(CircleFeaturePolicy.UNCREATED_REVISION) != revision
+            ) throw new VclException("SPATIAL_REVISION_CHANGED", "");
         }
         if (!account.equals(account(actor, false))) throw new VclException(
             "OWNER_ACCESS_REVOKED",

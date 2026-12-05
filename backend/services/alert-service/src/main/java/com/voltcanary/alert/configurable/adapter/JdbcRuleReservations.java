@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.stereotype.Component;
 
 /** Short, serialized owner-local transactions. No rule/grant/alert/delivery rows are created. */
@@ -169,7 +170,11 @@ public class JdbcRuleReservations implements RuleReservationStore {
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                if (connection.getMetaData().getDatabaseProductName().equals("PostgreSQL")) {
+                if (
+                    DatabaseDriver.fromProductName(
+                        connection.getMetaData().getDatabaseProductName()
+                    ) == DatabaseDriver.POSTGRESQL
+                ) {
                     execute(connection, TRANSACTION_LOCK_TIMEOUT_SQL);
                     execute(connection, TRANSACTION_STATEMENT_TIMEOUT_SQL);
                 }

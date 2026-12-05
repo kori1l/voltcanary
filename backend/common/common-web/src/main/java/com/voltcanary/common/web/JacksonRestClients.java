@@ -6,15 +6,18 @@ import org.springframework.web.client.RestClient;
 /** Preserve the application's Jackson 2 DTO/JsonNode contracts on Spring Framework 7. */
 public final class JacksonRestClients {
 
+    private static final java.time.Duration DEFAULT_CONNECT_TIMEOUT = java.time.Duration.ofSeconds(
+        5
+    );
+    private static final java.time.Duration DEFAULT_READ_TIMEOUT = java.time.Duration.ofSeconds(30);
+
     private JacksonRestClients() {}
 
     public static RestClient.Builder builder() {
         var factory = new org.springframework.http.client.JdkClientHttpRequestFactory(
-            java.net.http.HttpClient.newBuilder()
-                .connectTimeout(java.time.Duration.ofSeconds(5))
-                .build()
+            java.net.http.HttpClient.newBuilder().connectTimeout(DEFAULT_CONNECT_TIMEOUT).build()
         );
-        factory.setReadTimeout(java.time.Duration.ofSeconds(30));
+        factory.setReadTimeout(DEFAULT_READ_TIMEOUT);
         return RestClient.builder()
             .requestFactory(factory)
             .messageConverters(converters -> {

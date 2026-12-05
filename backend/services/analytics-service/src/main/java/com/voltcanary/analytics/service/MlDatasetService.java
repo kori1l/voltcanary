@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.domain.MlLifecycleAction;
+import com.voltcanary.analytics.domain.MlLifecycleFilter;
 import com.voltcanary.analytics.dto.MlDatasetDetailDto;
 import com.voltcanary.analytics.dto.MlDatasetSummaryDto;
 import com.voltcanary.analytics.dto.MlDatasetWorkbenchPreviewRequest;
@@ -42,11 +43,16 @@ public class MlDatasetService {
         return queryService.list(accountId);
     }
 
-    public List<MlDatasetSummaryDto> list(UUID accountId, String statusFilter) {
+    public List<MlDatasetSummaryDto> list(UUID accountId, MlLifecycleFilter statusFilter) {
         return queryService.list(accountId, statusFilter);
     }
 
-    public List<MlDatasetSummaryDto> list(UUID accountId, String statusFilter, int page, int size) {
+    public List<MlDatasetSummaryDto> list(
+        UUID accountId,
+        MlLifecycleFilter statusFilter,
+        int page,
+        int size
+    ) {
         return queryService.list(accountId, statusFilter, page, size);
     }
 

@@ -4,8 +4,11 @@ import com.voltcanary.analytics.baseline.BaselineStats;
 import com.voltcanary.analytics.domain.MaintenanceMlBehavior;
 import com.voltcanary.analytics.domain.MaintenanceWindowReadModel;
 import com.voltcanary.analytics.domain.MlDeploymentMode;
+import com.voltcanary.analytics.domain.PredictionAvailability;
+import com.voltcanary.analytics.domain.PredictionFallbackReason;
 import com.voltcanary.analytics.domain.PredictionMode;
 import com.voltcanary.analytics.domain.PredictionResult;
+import com.voltcanary.analytics.domain.PredictionStatus;
 import com.voltcanary.analytics.domain.RiskScore;
 import com.voltcanary.analytics.dto.MlModelVersionDto;
 import com.voltcanary.analytics.dto.MlResolvedDeploymentPolicyResponse;
@@ -123,7 +126,7 @@ public class AnalyticsPrediction {
                 policy.canaryPercent()
             );
         preferenceBuilder.canaryIncluded(canaryIncluded);
-        String compatibilityFallbackReason = "";
+        PredictionFallbackReason compatibilityFallbackReason = PredictionFallbackReason.NONE;
         if (accountId != null && policy.modelVersionId() != null) {
             MlModelVersionDto model = mlModelRegistryService.getModel(
                 accountId,
@@ -190,7 +193,7 @@ public class AnalyticsPrediction {
             (maintenanceOverlap &&
                 settings.maintenanceBehavior() == MaintenanceMlBehavior.SUPPRESS_ML) ||
             !canaryIncluded ||
-            !compatibilityFallbackReason.isBlank();
+            compatibilityFallbackReason != PredictionFallbackReason.NONE;
         List<MlExcludedInterval> excludedIntervals = maintenanceWindows
             .stream()
             .filter(MaintenanceWindowReadModel::isExcludeFromMl)
@@ -230,44 +233,35 @@ public class AnalyticsPrediction {
                     response,
                     now,
                     inputHash,
-                    "SHADOW",
+                    PredictionStatus.SHADOW,
                     policy,
                     true,
-                    "",
+                    PredictionFallbackReason.NONE,
                     deviceType,
                     canaryIncluded
                 )
             );
             response = policy.fallbackEnabled() ? null : response;
         }
-        String fallbackReason = disabled
-            ? "ML_DISABLED"
+        PredictionAvailability availability = disabled
+            ? PredictionAvailability.DISABLED
             : !canaryIncluded
-              ? "CANARY_NOT_INCLUDED"
-              : !compatibilityFallbackReason.isBlank()
-                ? compatibilityFallbackReason
+              ? PredictionAvailability.CANARY_NOT_INCLUDED
+              : compatibilityFallbackReason != PredictionFallbackReason.NONE
+                ? PredictionAvailability.INCOMPATIBLE_MODEL
                 : suppressMl
-                  ? "MAINTENANCE_SUPPRESSED"
+                  ? PredictionAvailability.SUPPRESSED_MAINTENANCE
                   : response == null
-                    ? policy.fallbackReason() == null
-                        ? "ML_UNAVAILABLE_OR_BASELINE_FALLBACK"
-                        : policy.fallbackReason()
-                    : "";
-        String status = disabled
-            ? "DISABLED"
-            : !canaryIncluded
-              ? "CANARY_NOT_INCLUDED"
-              : !compatibilityFallbackReason.isBlank()
-                ? "INCOMPATIBLE_MODEL"
-                : suppressMl
-                  ? "SUPPRESSED_MAINTENANCE"
-                  : response == null
-                    ? "UNAVAILABLE"
-                    : "AVAILABLE";
-        String predictionStatus =
+                    ? PredictionAvailability.UNAVAILABLE
+                    : PredictionAvailability.AVAILABLE;
+        PredictionFallbackReason fallbackReason = availability.fallbackReason(
+            compatibilityFallbackReason,
+            policy.fallbackReason()
+        );
+        PredictionStatus predictionStatus =
             response == null || response.predictionStatus() == null
-                ? status
-                : response.predictionStatus();
+                ? PredictionStatus.fromAvailability(availability)
+                : PredictionStatus.fromInference(response.predictionStatus());
         String responseInputHash =
             response == null || response.inputHash() == null || response.inputHash().isBlank()
                 ? inputHash
@@ -295,7 +289,7 @@ public class AnalyticsPrediction {
             deviceType,
             canaryIncluded
         );
-        payload.put("availabilityStatus", status);
+        payload.put("availabilityStatus", availability);
         payload.put("generatedFeatureContract", inferenceRequest.featureContract());
         payload.put("featureGenerationStatus", inferenceRequest.featureGenerationStatus());
         payload.put("featureGenerationErrors", inferenceRequest.featureGenerationErrors());
@@ -321,7 +315,7 @@ public class AnalyticsPrediction {
                   : response.confidence()
         );
         payload.put("reason", disabled ? "disabled" : suppressMl ? "maintenance" : "");
-        payload.put("status", status);
+        payload.put("status", availability);
         result.setPredictionJson(predictionTraceService.writeJson(payload));
         computedPredictions.add(result);
         return new PreparedPrediction(result, List.copyOf(computedPredictions));

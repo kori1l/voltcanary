@@ -2,8 +2,14 @@ package com.voltcanary.analytics.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.analytics.domain.FailureRiskBand;
+import com.voltcanary.analytics.domain.FailureRiskDriver;
 import com.voltcanary.analytics.domain.MaintenanceWindowReadModel;
+import com.voltcanary.analytics.domain.PredictionFallbackReason;
+import com.voltcanary.analytics.domain.PredictionModelType;
+import com.voltcanary.analytics.domain.PredictionPath;
 import com.voltcanary.analytics.domain.PredictionResult;
+import com.voltcanary.analytics.domain.PredictionStatus;
 import com.voltcanary.analytics.dto.MlResolvedDeploymentPolicyResponse;
 import com.voltcanary.analytics.ml.MlInferenceResponse;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
@@ -31,10 +37,10 @@ public class AnalyticsPredictionTraceService {
         MlInferenceResponse response,
         Instant now,
         String inputHash,
-        String predictionStatus,
+        PredictionStatus predictionStatus,
         MlResolvedDeploymentPolicyResponse policy,
         boolean shadowPrediction,
-        String fallbackReason,
+        PredictionFallbackReason fallbackReason,
         String deviceType,
         boolean canaryIncluded
     ) {
@@ -51,7 +57,7 @@ public class AnalyticsPredictionTraceService {
         result.setAnomalyScore(response == null ? 0 : response.anomalyScore());
         result.setDegradationScore(response == null ? 0 : response.degradationScore());
         result.setConfidence(response == null ? 0 : response.confidence());
-        result.setRiskLevel(response == null ? "" : response.riskLevel());
+        result.setRiskLevel(response == null ? "" : response.riskLevel().name());
         result.setStatus(predictionStatus);
         result.setInputHash(inputHash);
         result.setPredictionJson(
@@ -75,8 +81,8 @@ public class AnalyticsPredictionTraceService {
     public Map<String, Object> predictionPayload(
         MlInferenceResponse response,
         MlResolvedDeploymentPolicyResponse policy,
-        String predictionStatus,
-        String fallbackReason,
+        PredictionStatus predictionStatus,
+        PredictionFallbackReason fallbackReason,
         boolean shadowPrediction,
         String inputHash,
         String deviceType,
@@ -108,18 +114,20 @@ public class AnalyticsPredictionTraceService {
         payload.put(
             "predictionPath",
             shadowPrediction
-                ? "SHADOW"
-                : fallbackReason == null || fallbackReason.isBlank()
-                  ? policy.mode().name()
-                  : "FALLBACK"
+                ? PredictionPath.SHADOW
+                : fallbackReason == null || fallbackReason == PredictionFallbackReason.NONE
+                  ? PredictionPath.fromDeployment(policy.mode())
+                  : PredictionPath.FALLBACK
         );
-        payload.put("fallbackReason", fallbackReason);
+        payload.put("fallbackReason", fallbackReason == null ? null : fallbackReason.wireValue());
         payload.put("shadowPrediction", shadowPrediction);
         payload.put("modelName", response == null ? "ml-unavailable" : response.modelName());
         payload.put("modelVersion", response == null ? "unknown" : response.modelVersion());
         payload.put(
             "modelType",
-            response == null || response.modelType() == null ? "" : response.modelType()
+            response == null
+                ? PredictionModelType.NONE
+                : PredictionModelType.fromRuntime(response.modelType())
         );
         payload.put(
             "modelStatus",
@@ -161,6 +169,19 @@ public class AnalyticsPredictionTraceService {
                 : response.explanations()
         );
         return payload;
+    }
+
+    public FailureRiskBand readFailureRiskBand(Object value) {
+        return value == null ? null : objectMapper.convertValue(value, FailureRiskBand.class);
+    }
+
+    public List<FailureRiskDriver> readRiskDrivers(Object value) {
+        return value == null
+            ? List.of()
+            : objectMapper.convertValue(
+                  value,
+                  new com.fasterxml.jackson.core.type.TypeReference<List<FailureRiskDriver>>() {}
+              );
     }
 
     public String inputHash(

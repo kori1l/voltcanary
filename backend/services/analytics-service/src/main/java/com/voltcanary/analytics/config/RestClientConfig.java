@@ -13,6 +13,8 @@ import org.springframework.web.client.RestClient;
 @Configuration
 public class RestClientConfig {
 
+    private static final Duration MAX_CONNECT_TIMEOUT = Duration.ofSeconds(5);
+
     @Bean
     @Primary
     @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
@@ -41,13 +43,19 @@ public class RestClientConfig {
     @Bean
     @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
     RestClient.Builder mlRestClientBuilder(AnalyticsDownstreamProperties properties) {
-        return bounded(properties.getMlService().getTimeout(), java.net.http.HttpClient.Version.HTTP_1_1);
+        return bounded(
+            properties.getMlService().getTimeout(),
+            java.net.http.HttpClient.Version.HTTP_1_1
+        );
     }
 
     @Bean
     @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
     RestClient.Builder mlTrainingRestClientBuilder(AnalyticsDownstreamProperties properties) {
-        return bounded(properties.getMlTrainingTimeout(), java.net.http.HttpClient.Version.HTTP_1_1);
+        return bounded(
+            properties.getMlTrainingTimeout(),
+            java.net.http.HttpClient.Version.HTTP_1_1
+        );
     }
 
     private RestClient.Builder bounded(Duration timeout) {
@@ -62,7 +70,7 @@ public class RestClientConfig {
             java.net.http.HttpClient.newBuilder()
                 .version(version)
                 .connectTimeout(
-                    timeout.compareTo(Duration.ofSeconds(5)) > 0 ? Duration.ofSeconds(5) : timeout
+                    timeout.compareTo(MAX_CONNECT_TIMEOUT) > 0 ? MAX_CONNECT_TIMEOUT : timeout
                 )
                 .build()
         );

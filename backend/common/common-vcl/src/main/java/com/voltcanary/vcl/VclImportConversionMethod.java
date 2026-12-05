@@ -14,7 +14,7 @@ public enum VclImportConversionMethod {
     IDENTITY("identity"),
     PARSE_INT64("parse_int64"),
     PARSE_DECIMAL("parse_decimal"),
-    PARSE_BOOLEAN("parse_boolean"),
+    PARSE_BOOLEAN(VclBooleanTokens.METHOD),
     PARSE_DATE("parse_date"),
     PARSE_INSTANT("parse_instant"),
     PARSE_DURATION("parse_duration"),

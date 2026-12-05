@@ -24,12 +24,25 @@ use `Cache-Control: no-store`. The implemented owner publishes `NATIVE`.
 Import requires business keys. History depends on a verified history cut.
 Reviewed writes still recheck current authority and target preconditions.
 
+Action codes are QUERY, INSERT, UPDATE, DELETE, MIGRATE, SHARE, DASHBOARD,
+IMPORT, HISTORY and TEMPORAL_QUERY. They are independent of sharing READ/HISTORY
+and mutation-operation vocabularies. `unavailableReasons` maps those action keys
+to presentation strings; an available action has no unavailable reason. Native
+owner reasons for missing import keys, history and interval fields use EN/RU
+message bundles selected by `Accept-Language`. Codes remain unchanged.
+
 The workbench matches capability identity, revision and generation to the
 described table before enabling actions. A capability outage or unsupported
 snapshot leaves mutation controls disabled while an authorized row page
 remains readable. Refresh retries discovery. UI support for owner-published
 read-only EXTERNAL/PROJECTED modes is covered with controlled responses;
 external runtime adapters remain pending.
+
+The console validates actual capability replies with Zod and matches head pins
+again before enabling controls. A language change refreshes capability metadata
+without clearing the row editor or fetching another row page. These typing and
+localization changes have compilation/static evidence; their new API/UI tests
+await the combined functional qualification campaign.
 
 ## Implementation awaiting full-feature qualification
 
@@ -646,8 +659,27 @@ production volume remains open.
 The owner and shared workbenches offer a filter over the readable ready
 indexes and the published SQL operations. A new filter starts a new traversal.
 
+NativeQueryProfile supplies the same ordered method/type subsets to SQL admission
+and descriptor generation. The console validates the complete published profile
+on own/shared descriptors; membership in the broader VCL registry does not admit
+another pushdown method. Single-field filter selection has its own seven-method
+subset, localized condition/boolean labels and stable wire codes.
+
 Rows contain recordId, exact-string recordVersion and field-ID→typed-literal
 values. A page reads limit+1 rows to distinguish PAGE_LIMIT from exhaustion.
+
+The console admits twelve exact VCL literal variants on own/shared/history query
+rows, known temporal results and review key/value pairs. Row identities and value
+keys use canonical UUID shape; record versions are positive signed-long strings.
+Integer/duration overflow, decimal precision/scale, UTC calendar/precision,
+coordinate bounds and interval endpoint order are checked without rounding exact
+numbers or microsecond comparisons through JavaScript Number/Date. Declared
+field limits and enum choices are also checked while authoring a cell value.
+Editor UNCHANGED/VALUE/NULL modes have their own schema. Labels and typed value
+presentation use EN/RU resources while submitted wires remain stable.
+These response-shape checks do not establish field projection compatibility,
+owner authority or reviewed effect acceptance. New tests compile and await the
+combined functional campaign.
 The signed opaque seek cursor binds actor/account, scope, dataset/schema,
 generation, canonical query digest (selection/filter/order/limit), record position,
 initial dataVersion and an absolute 10-minute expiry. Advancing does not renew it.
@@ -1157,12 +1189,29 @@ text in metres up to 20,100,000. Exact retries return the immutable revision.
 `GET /data/spatial-features/{id}/circle?revision=N` returns a specific revision
 and its digest. Both routes require current account ownership.
 
+The owner limits each feature to128 revisions and each account to1024 features.
+Geometry radius text has at most32 characters and12 decimal places; normalization
+removes trailing fractional zeroes. Owner snapshot geometry, lifecycle quotas and
+analytical snapshot cardinality are independent policies. The console validates
+actual list/read/save responses (`id,accountId,revision,geometry,digest`) and pins
+read/save identities and revisions. Review input uses exact scaled integers for
+radius bounds; blank coordinates are rejected before conversion.
+
 `GET /analytics/configurable-rules/circles/{id}/dependencies?revision=N`
 verifies access to that revision with the device owner, then returns the
 analytics owner's bounded dependency snapshot. The workbench shows compiled
 rule bundles and their staged or active deployments before reviewing new
 geometry. Deployments retain their immutable circle pins. Switching a rule
 to the new revision uses the ordinary compilation and deployment review.
+
+Dependency kinds are RULE_BUNDLE and RULE_DEPLOYMENT. The latter includes raw
+discovery state ACTIVE or STAGED and an exact nonnegative revision string;
+STAGED revision zero is valid. The bounded cut includes owner analytics,
+circleId/revision, complete=true, dependencies and cutDigest. The browser checks
+kind/state tuples and route pins and translates labels without changing codes.
+Stored geometry is compared with the sealed review. Lost responses retain the
+same save/inspection identity. New bounds/digest/SQL/API/UI tests compile;
+functional and browser qualification remains deferred with the combined campaign.
 
 Vehicle fleet selection, GPS maps and per-vehicle monitoring zones use the existing
 `/vehicles` console and telemetry monitoring owner. The shared manual/AI review extension

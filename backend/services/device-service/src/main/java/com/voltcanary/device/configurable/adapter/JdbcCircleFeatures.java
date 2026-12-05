@@ -1,6 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.device.configurable.domain.CircleFeaturePolicy;
 import com.voltcanary.device.configurable.port.CircleFeatureStore;
 import com.voltcanary.vcl.VclCircleRevision;
 import com.voltcanary.vcl.VclException;
@@ -14,6 +15,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class JdbcCircleFeatures implements CircleFeatureStore {
+
+    private static final int EXPECTED_ACCOUNT_MATCHES = 1;
 
     private final JdbcTemplate jdbc;
 
@@ -70,7 +73,7 @@ public class JdbcCircleFeatures implements CircleFeatureStore {
     }
 
     public void advanceHead(UUID account, UUID id, long previous, long next) {
-        if (previous == 0) {
+        if (previous == CircleFeaturePolicy.UNCREATED_REVISION) {
             try {
                 jdbc.update(
                     "INSERT INTO cfg_circle_feature(id,account_id,head_revision) VALUES (?,?,?)",
@@ -140,7 +143,10 @@ public class JdbcCircleFeatures implements CircleFeatureStore {
             actor,
             AccountStatus.ACTIVE.name()
         );
-        if (rows.size() != 1) throw new VclException("OWNER_ACCESS_REVOKED", "");
+        if (rows.size() != EXPECTED_ACCOUNT_MATCHES) throw new VclException(
+            "OWNER_ACCESS_REVOKED",
+            ""
+        );
         return rows.getFirst();
     }
 }

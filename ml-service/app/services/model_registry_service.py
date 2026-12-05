@@ -2,11 +2,12 @@ from threading import RLock
 from typing import Any
 
 from app.schemas.model import ModelSummary
+from app.schemas.model_states import RuntimeModelType
 from app.services.runtime_metadata import ModelIdentity
 
 MODEL_NAME = "voltcanary-baseline-heuristic"
 MODEL_VERSION = "baseline-heuristic-v1"
-MODEL_TYPE = "baseline_heuristic"
+MODEL_TYPE = RuntimeModelType.BASELINE_HEURISTIC
 MODEL_STATUS = "READY_HEURISTIC"
 
 

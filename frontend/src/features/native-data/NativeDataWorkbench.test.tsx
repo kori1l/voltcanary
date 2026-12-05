@@ -1,3 +1,4 @@
+import type { Row } from "./nativeDataApi";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -36,7 +37,7 @@ const dataset: Dataset = {
     systemFields: { recordIdFieldId: "system" },
   },
 };
-const row = {
+const row: Row = {
   recordId: "row",
   recordVersion: "9223372036854775806",
   values: {
@@ -381,7 +382,7 @@ it("renders the saved import mapping from the owner review after reload", async 
 
 it("selects an authorized row from the declared reference table by business key", async () => {
   const depotId = "9faada66-899f-41e0-9995-991f2c0b826f";
-  const owned = {
+  const owned: Dataset = {
     ...dataset,
     definition: {
       ...dataset.definition,

@@ -1,12 +1,16 @@
 package com.voltcanary.device.configurable.application;
 
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.device.configurable.domain.NativeDatasetAction;
 import com.voltcanary.device.configurable.port.NativeDatasetCatalog;
 import com.voltcanary.device.configurable.port.NativeOwnerMetadata;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclStorageMode;
+import com.voltcanary.vcl.VclType;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +20,10 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class DatasetDescriptions {
 
+    private static final String DATASET_ACTIONS_PROFILE = "dataset-actions-1";
+    private static final long CURRENT_SCHEMA_REVISION = 0L;
+    private static final int MAX_LISTED_DATASETS = 100;
+
     public record Summary(UUID id, long schemaRevision, String label) {}
 
     public record Capabilities(
@@ -23,9 +31,9 @@ public class DatasetDescriptions {
         UUID datasetId,
         long schemaRevision,
         UUID generation,
-        String sourceMode,
-        Set<String> actions,
-        java.util.Map<String, String> unavailableReasons
+        VclStorageMode sourceMode,
+        Set<NativeDatasetAction> actions,
+        java.util.Map<NativeDatasetAction, String> unavailableReasons
     ) {}
 
     private final AccountService accounts;
@@ -37,36 +45,45 @@ public class DatasetDescriptions {
     }
 
     public Capabilities capabilities(AuthenticatedUser user, UUID id) {
-        var dataset = describe(user, id, 0);
-        var actions = new java.util.LinkedHashSet<>(
-            java.util.List.of(
-                "QUERY",
-                "INSERT",
-                "UPDATE",
-                "DELETE",
-                "MIGRATE",
-                "SHARE",
-                "DASHBOARD"
-            )
+        var dataset = describe(user, id, CURRENT_SCHEMA_REVISION);
+        var actions = java.util.EnumSet.of(
+            NativeDatasetAction.QUERY,
+            NativeDatasetAction.INSERT,
+            NativeDatasetAction.UPDATE,
+            NativeDatasetAction.DELETE,
+            NativeDatasetAction.MIGRATE,
+            NativeDatasetAction.SHARE,
+            NativeDatasetAction.DASHBOARD
         );
-        var reasons = new java.util.LinkedHashMap<String, String>();
-        if (!dataset.definition().path("keyFieldIds").isEmpty()) actions.add("IMPORT");
-        else reasons.put("IMPORT", "Business keys are required for imports.");
-        if (dataset.historyReady()) actions.add("HISTORY");
-        else reasons.put("HISTORY", "Recorded history is unavailable for this table.");
+        var reasons = new java.util.EnumMap<NativeDatasetAction, String>(NativeDatasetAction.class);
+        if (!dataset.definition().path("keyFieldIds").isEmpty()) actions.add(
+            NativeDatasetAction.IMPORT
+        );
+        else reasons.put(
+            NativeDatasetAction.IMPORT,
+            DeviceMessages.NATIVE_IMPORT_REQUIRES_BUSINESS_KEYS.text()
+        );
+        if (dataset.historyReady()) actions.add(NativeDatasetAction.HISTORY);
+        else reasons.put(
+            NativeDatasetAction.HISTORY,
+            DeviceMessages.NATIVE_HISTORY_UNAVAILABLE.text()
+        );
         if (
             java.util.stream.StreamSupport.stream(
                 dataset.definition().path("fields").spliterator(),
                 false
-            ).anyMatch(field -> field.path("type").asText().equals("INTERVAL"))
-        ) actions.add("TEMPORAL_QUERY");
-        else reasons.put("TEMPORAL_QUERY", "An interval field is required for event-time lookup.");
+            ).anyMatch(field -> VclType.from(field).kind() == VclType.Kind.INTERVAL)
+        ) actions.add(NativeDatasetAction.TEMPORAL_QUERY);
+        else reasons.put(
+            NativeDatasetAction.TEMPORAL_QUERY,
+            DeviceMessages.NATIVE_TEMPORAL_QUERY_REQUIRES_INTERVAL.text()
+        );
         return new Capabilities(
-            "dataset-actions-1",
+            DATASET_ACTIONS_PROFILE,
             id,
             dataset.schemaRevision(),
             dataset.generation(),
-            "NATIVE",
+            VclStorageMode.NATIVE,
             Set.copyOf(actions),
             java.util.Map.copyOf(reasons)
         );
@@ -102,7 +119,7 @@ public class DatasetDescriptions {
         var metadata = ownerMetadata.forActor(account.getId(), actor.id());
         String scope = metadata.accessScopeDigest();
         var result = catalog
-            .list(account.getId(), 100)
+            .list(account.getId(), MAX_LISTED_DATASETS)
             .stream()
             .map(dataset ->
                 new Summary(
@@ -137,7 +154,7 @@ public class DatasetDescriptions {
         var metadata = ownerMetadata.forActor(account.getId(), actor);
         String before = metadata.accessScopeDigest();
         var dataset = (
-            revision == 0
+            revision == CURRENT_SCHEMA_REVISION
                 ? catalog.current(account.getId(), id)
                 : catalog.ready(account.getId(), id, revision)
         ).orElseThrow(() -> new VclException("DATASET_UNAVAILABLE", ""));

@@ -1,5 +1,11 @@
 package com.voltcanary.analytics.dto;
 
+import com.voltcanary.analytics.domain.FailureRiskBand;
+import com.voltcanary.analytics.domain.FailureRiskDriver;
+import com.voltcanary.analytics.domain.PredictionFallbackReason;
+import com.voltcanary.analytics.domain.PredictionModelType;
+import com.voltcanary.analytics.domain.PredictionPath;
+import com.voltcanary.analytics.domain.PredictionStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -11,25 +17,25 @@ public record PredictionResponse(
     String modelFamily,
     String modelName,
     String modelVersion,
-    String modelType,
+    PredictionModelType modelType,
     String modelStatus,
-    String predictionStatus,
+    PredictionStatus predictionStatus,
     String policySource,
     String deploymentMode,
     String resolvedDeviceType,
     Integer canaryPercent,
     Boolean canaryIncluded,
-    String predictionPath,
-    String fallbackReason,
+    PredictionPath predictionPath,
+    PredictionFallbackReason fallbackReason,
     boolean shadowPrediction,
     double anomalyScore,
     double degradationScore,
     Double failureRiskScore,
     Integer failureHorizonDays,
-    String failureRiskBand,
+    FailureRiskBand failureRiskBand,
     double confidence,
     String inputHash,
-    List<Map<String, Object>> riskDrivers,
+    List<FailureRiskDriver> riskDrivers,
     Double labelCoverage,
     Map<String, Object> trainingDataWindow,
     List<Map<String, Object>> signals,

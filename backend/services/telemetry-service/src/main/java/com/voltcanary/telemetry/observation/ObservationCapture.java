@@ -13,6 +13,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -289,10 +290,10 @@ public class ObservationCapture {
     private Instant now() {
         return jdbc.execute(
             (org.springframework.jdbc.core.ConnectionCallback<Instant>) connection -> {
-                boolean h2 = connection
-                    .getMetaData()
-                    .getDatabaseProductName()
-                    .equalsIgnoreCase("H2");
+                boolean h2 =
+                    DatabaseDriver.fromProductName(
+                        connection.getMetaData().getDatabaseProductName()
+                    ) == DatabaseDriver.H2;
                 try (
                     var statement = connection.createStatement();
                     var rows = statement.executeQuery(

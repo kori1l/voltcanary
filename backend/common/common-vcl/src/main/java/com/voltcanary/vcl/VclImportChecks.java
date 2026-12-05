@@ -51,7 +51,7 @@ final class VclImportChecks {
         }
         for (var column : spec.path("columns")) {
             if (format == VclImportFormat.CSV) VclException.require(
-                column.path("sourceType").asText().equals("TEXT"),
+                VclType.Kind.valueOf(column.path("sourceType").asText()) == VclType.Kind.TEXT,
                 "SOURCE_TYPE_MISMATCH",
                 "/spec/columns"
             );
@@ -189,7 +189,7 @@ final class VclImportChecks {
                 VclType.Kind.REF,
                 false,
                 "1",
-                "DATASET:" + config.at("/target/datasetId").asText()
+                VclReferenceTarget.dataset(UUID.fromString(config.at("/target/datasetId").asText()))
             );
         }
         VclException.require(method == VclImportConversionMethod.IDENTITY, "METHOD_UNKNOWN", path);

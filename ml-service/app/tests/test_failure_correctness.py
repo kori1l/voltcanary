@@ -7,6 +7,36 @@ from app.models.failure_target import FailureTargetSample
 
 
 class FailureCorrectnessTest(unittest.TestCase):
+    def test_failure_probability_band_boundaries_preserve_the_published_policy(self):
+        for score, expected in [
+            (0.0, "LOW"),
+            (0.349999, "LOW"),
+            (0.35, "MEDIUM"),
+            (0.599999, "MEDIUM"),
+            (0.6, "HIGH"),
+            (0.799999, "HIGH"),
+            (0.8, "CRITICAL"),
+            (1.0, "CRITICAL"),
+        ]:
+            with self.subTest(score=score):
+                self.assertEqual(FailurePredictionModel.risk_band(score), expected)
+
+    def test_forest_importance_does_not_claim_a_signed_per_observation_effect(self):
+        model = FailurePredictionModel("sklearn-random-forest-failure-v1")
+        model.fit(self.samples())
+        drivers = model.risk_drivers({"power": 20.0, "temperature": 2.0})
+        self.assertTrue(drivers)
+        self.assertTrue(all(driver["direction"] == "model_importance" for driver in drivers))
+
+    def test_non_finite_model_probability_is_rejected_before_it_can_be_clamped(self):
+        from types import SimpleNamespace
+
+        for value in (float("nan"), float("inf"), float("-inf")):
+            model = FailurePredictionModel()
+            model.pipeline = SimpleNamespace(predict_proba=lambda _: [[0.0, value]])
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "must be finite"):
+                model.predict({"power": 1.0})
+
     def samples(self):
         start = datetime(2026, 1, 1, tzinfo=timezone.utc)
         return [

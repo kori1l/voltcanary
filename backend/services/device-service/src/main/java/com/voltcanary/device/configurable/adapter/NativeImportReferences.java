@@ -8,6 +8,8 @@ import com.voltcanary.device.configurable.domain.NativeImportLimits;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclImportConversionMethod;
+import com.voltcanary.vcl.VclReferenceTarget;
+import com.voltcanary.vcl.VclType;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -139,13 +141,13 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
         );
         return JsonNodeFactory.instance
             .objectNode()
-            .put("type", "REF")
+            .put("type", VclType.Kind.REF.name())
             .put("value", found.id().toString());
     }
 
-    boolean permits(JsonNode target, UUID id) {
-        if (!target.path("kind").asText().equals("DATASET")) return false;
-        var rows = permitted.get(UUID.fromString(target.path("datasetId").asText()));
+    boolean permits(VclReferenceTarget target, UUID id) {
+        if (!(target instanceof VclReferenceTarget.Dataset reference)) return false;
+        var rows = permitted.get(reference.datasetId());
         return rows != null && rows.containsKey(id);
     }
 

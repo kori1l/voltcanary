@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.analytics.vcl.CompilationBundle;
+import com.voltcanary.analytics.vcl.RuleDependencyKind;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
@@ -20,13 +21,19 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class NativeDatasetDependencies {
 
+    private static final String OWNER = "analytics";
+    private static final int MAX_SCAN_ROWS = 500;
+    private static final int OVERFLOW_PROBE_ROWS = 1;
+    private static final long MAX_SCAN_BYTES = 32L * 1024 * 1024;
+    private static final int QUERY_TIMEOUT_SECONDS = 2;
+
     private final DataSource source;
 
     public JsonNode inspect(UUID account, UUID dataset, long revision) {
         if (revision < 1) throw new VclException("SCHEMA_REVISION_CONFLICT", "");
         var output = JsonNodeFactory.instance
             .objectNode()
-            .put("owner", "analytics")
+            .put("owner", OWNER)
             .put("accountId", account.toString())
             .put("datasetId", dataset.toString())
             .put("schemaRevision", revision)
@@ -47,7 +54,7 @@ public class NativeDatasetDependencies {
     JsonNode inspectCircle(UUID account, UUID circle, long revision) {
         var output = JsonNodeFactory.instance
             .objectNode()
-            .put("owner", "analytics")
+            .put("owner", OWNER)
             .put("circleId", circle.toString())
             .put("revision", revision)
             .put("complete", true);
@@ -75,25 +82,32 @@ public class NativeDatasetDependencies {
                 var query = connection.prepareStatement(
                     """
                     SELECT b.bundle_id,b.payload_digest,b.bundle_version,
-                        CASE WHEN OCTET_LENGTH(b.canonical_payload)<=8388608 THEN b.canonical_payload ELSE NULL END,
+                        CASE WHEN OCTET_LENGTH(b.canonical_payload)<=? THEN b.canonical_payload ELSE NULL END,
                         d.deployment_epoch,d.rule_id,d.state,d.revision,d.bundle_digest
                     FROM vcl_compilation_bundles b LEFT JOIN vcl_rule_deployments d
-                        ON d.account_id=b.account_id AND d.bundle_id=b.bundle_id AND d.state IN ('ACTIVE','STAGED')
-                    WHERE b.account_id=? ORDER BY b.bundle_id,d.deployment_epoch LIMIT 501
+                        ON d.account_id=b.account_id AND d.bundle_id=b.bundle_id AND d.state IN (?,?)
+                    WHERE b.account_id=? ORDER BY b.bundle_id,d.deployment_epoch LIMIT ?
                     """
                 )
             ) {
-                query.setObject(1, account);
-                query.setQueryTimeout(2);
+                query.setInt(1, CompilationBundle.MAX_BYTES);
+                query.setString(2, JdbcRuleDeployments.State.ACTIVE.name());
+                query.setString(3, JdbcRuleDeployments.State.STAGED.name());
+                query.setObject(4, account);
+                query.setInt(5, MAX_SCAN_ROWS + OVERFLOW_PROBE_ROWS);
+                query.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
-                        if (++count > 500) throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        if (++count > MAX_SCAN_ROWS) throw new VclException(
+                            "DEPENDENCY_SCAN_LIMIT",
+                            ""
+                        );
                         String payload = rows.getString(4);
                         if (
                             payload == null || !CompilationBundle.VERSION.equals(rows.getString(3))
                         ) throw new VclException("BUNDLE_INTEGRITY", "");
                         bytes += payload.getBytes(StandardCharsets.UTF_8).length;
-                        if (bytes > 32 * 1_048_576L) throw new VclException(
+                        if (bytes > MAX_SCAN_BYTES) throw new VclException(
                             "DEPENDENCY_SCAN_LIMIT",
                             ""
                         );
@@ -109,7 +123,13 @@ public class NativeDatasetDependencies {
                         var dependency = dependencies
                             .addObject()
                             .put("id", (deployment == null ? bundleId : deployment).toString())
-                            .put("kind", deployment == null ? "RULE_BUNDLE" : "RULE_DEPLOYMENT")
+                            .put(
+                                "kind",
+                                (deployment == null
+                                    ? RuleDependencyKind.RULE_BUNDLE
+                                    : RuleDependencyKind.RULE_DEPLOYMENT
+                                ).name()
+                            )
                             .put("bundleId", bundleId.toString())
                             .put("bundleDigest", bundle.digest())
                             .put("blocking", deployment != null);
@@ -120,7 +140,10 @@ public class NativeDatasetDependencies {
                             );
                             dependency
                                 .put("ruleId", rows.getObject(6, UUID.class).toString())
-                                .put("state", rows.getString(7))
+                                .put(
+                                    "state",
+                                    JdbcRuleDeployments.State.valueOf(rows.getString(7)).name()
+                                )
                                 .put("revision", Long.toString(rows.getLong(8)));
                         }
                     }

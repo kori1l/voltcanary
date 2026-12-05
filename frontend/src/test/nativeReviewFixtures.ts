@@ -1,4 +1,5 @@
 import type { Review } from "../features/native-data/nativeReviewContract";
+import type { Dataset } from "../features/native-data/nativeDataApi";
 import { sharingDataset, sharingIds, sharingId } from "./nativeSharingFixtures";
 export const mutationReview: Review = {
   reviewId: sharingIds.review,
@@ -29,7 +30,7 @@ export const mutationReview: Review = {
     targetPrecondition: { mode: "NATIVE", generation: sharingIds.generation, dataVersion: 0 },
   },
 };
-export const mutationDataset = {
+export const mutationDataset: Dataset = {
   ...sharingDataset,
   definition: {
     ...sharingDataset.definition,

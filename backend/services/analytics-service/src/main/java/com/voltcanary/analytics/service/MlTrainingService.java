@@ -7,6 +7,7 @@ import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.domain.MlFeatureSnapshot;
 import com.voltcanary.analytics.domain.MlLifecycleAction;
+import com.voltcanary.analytics.domain.MlLifecycleFilter;
 import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlTrainingRun;
 import com.voltcanary.analytics.domain.MlTrainingRunStatus;
@@ -34,6 +35,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class MlTrainingService {
 
     private static final int DEFAULT_PAGE_SIZE = 100;
+    private static final int MAX_PAGE_SIZE = 200;
+    private static final int MIN_PAGE_SIZE = 1;
+    private static final int FIRST_PAGE_INDEX = 0;
 
     private static final String DEFAULT_ANOMALY_ALGORITHM = "sklearn-isolation-forest-v1";
     private static final String DEFAULT_FAILURE_ALGORITHM =
@@ -143,25 +147,22 @@ public class MlTrainingService {
     }
 
     public List<MlTrainingRunDto> list(UUID accountId) {
-        return list(accountId, "default");
+        return list(accountId, MlLifecycleFilter.DEFAULT);
     }
 
-    public List<MlTrainingRunDto> list(UUID accountId, String statusFilter) {
-        return list(accountId, statusFilter, 0, DEFAULT_PAGE_SIZE);
+    public List<MlTrainingRunDto> list(UUID accountId, MlLifecycleFilter statusFilter) {
+        return list(accountId, statusFilter, FIRST_PAGE_INDEX, DEFAULT_PAGE_SIZE);
     }
 
     @Transactional(readOnly = true)
-    public List<MlTrainingRunDto> list(UUID accountId, String statusFilter, int page, int size) {
-        com.voltcanary.analytics.domain.MlLifecycleFilter filter;
-        try {
-            filter = com.voltcanary.analytics.domain.MlLifecycleFilter.parse(statusFilter);
-        } catch (IllegalArgumentException invalid) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Unknown training status filter"
-            );
-        }
-        if (page < 0 || size < 1 || size > 200) {
+    public List<MlTrainingRunDto> list(
+        UUID accountId,
+        MlLifecycleFilter statusFilter,
+        int page,
+        int size
+    ) {
+        MlLifecycleFilter filter = MlLifecycleFilter.orDefault(statusFilter);
+        if (page < FIRST_PAGE_INDEX || size < MIN_PAGE_SIZE || size > MAX_PAGE_SIZE) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "page must be nonnegative and size must be between 1 and 200"

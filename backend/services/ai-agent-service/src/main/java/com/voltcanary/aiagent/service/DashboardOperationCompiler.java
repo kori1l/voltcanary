@@ -1,4 +1,9 @@
 package com.voltcanary.aiagent.service;
+import com.voltcanary.common.business.dashboard.WidgetSettingType;
+import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
+import com.voltcanary.aiagent.domain.DashboardOperationLimits;
+import com.voltcanary.aiagent.domain.DashboardWidgetRole;
+import com.voltcanary.aiagent.domain.DashboardOperationValues;
 
 import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
@@ -32,13 +37,6 @@ final class DashboardOperationCompiler {
         "metric",
         "unit",
         "reducer"
-    );
-    private static final Set<String> PERIODS = Set.of(
-        "LAST_1_HOUR",
-        "LAST_6_HOURS",
-        "LAST_24_HOURS",
-        "LAST_7_DAYS",
-        "LAST_30_DAYS"
     );
     private final AuthorizedPlanningContext.Prepared context;
     private final String turnId;
@@ -83,13 +81,13 @@ final class DashboardOperationCompiler {
                 throw invalid("Keep requires a selected saved review and no other edits");
             }
             // Zero selects the current review at the authorized saved-history boundary.
-            return new Result(Map.of(), Map.of(), List.of(), false, 0);
+            return new Result(Map.of(), Map.of(), List.of(), false, DashboardOperationLimits.CURRENT_REVIEW_DISTANCE);
         }
         if (envelope.operations().getFirst() instanceof DashboardOperation.Restore restore) {
             if (
                 restore.restoreSteps() == null ||
-                restore.restoreSteps() < 1 ||
-                restore.restoreSteps() > 30
+                restore.restoreSteps() < DashboardOperationLimits.MIN_RESTORE_STEPS ||
+                restore.restoreSteps() > DashboardOperationLimits.MAX_RESTORE_STEPS
             ) throw invalid("Invalid restoration distance");
             return new Result(Map.of(), Map.of(), List.of(), false, restore.restoreSteps());
         }
@@ -103,19 +101,19 @@ final class DashboardOperationCompiler {
                 true
             );
         }
-        if (widgetCount > 12) {
+        if (widgetCount > DashboardCompositionLimits.MAX_WIDGETS) {
             throw new DashboardPreparationRejected(
                 "INVALID_PLAN",
                 "DASHBOARD_WIDGET_LIMIT_EXCEEDED",
                 "The resulting dashboard has " +
                     widgetCount +
-                    " widgets; the limit is 12. Preserve the requested content when resolving the limit.",
+                    " widgets; the limit is " + DashboardCompositionLimits.MAX_WIDGETS + ". Preserve the requested content when resolving the limit.",
                 true
             );
         }
         if (
             !(compiler.intent.get("deviceRefs") instanceof List<?> devices) ||
-            devices.size() > 20 ||
+            devices.size() > DashboardCompositionLimits.MAX_DEVICES ||
             devices.isEmpty()
         ) {
             throw invalid("Choose 1–20 devices");
@@ -140,7 +138,7 @@ final class DashboardOperationCompiler {
                 value.id(),
                 value.dataRef(),
                 value.widgetKey(),
-                "MAP",
+                DashboardWidgetRole.MAP,
                 null,
                 null
             );
@@ -148,7 +146,7 @@ final class DashboardOperationCompiler {
                 value.id(),
                 value.dataRef(),
                 value.widgetKey(),
-                "CURRENT",
+                DashboardWidgetRole.CURRENT,
                 null,
                 null
             );
@@ -156,13 +154,13 @@ final class DashboardOperationCompiler {
                 value.id(),
                 value.dataRef(),
                 value.widgetKey(),
-                "HISTORY",
+                DashboardWidgetRole.HISTORY,
                 value.view(),
                 value.period()
             );
             case DashboardOperation.AddNote value -> {
-                bounded(value.title(), 120);
-                if (value.text() == null || value.text().length() > 1000) throw invalid(
+                bounded(value.title(), DashboardOperationLimits.MAX_TITLE_CHARACTERS);
+                if (value.text() == null || value.text().length() > DashboardOperationLimits.MAX_NOTE_CHARACTERS) throw invalid(
                     "Invalid note text"
                 );
                 var panel = new LinkedHashMap<String, Object>(
@@ -176,9 +174,9 @@ final class DashboardOperationCompiler {
                         "text",
                         value.text(),
                         "width",
-                        "FULL",
+                        DashboardOperationValues.Width.FULL.wireValue(),
                         "height",
-                        3
+                        DashboardOperationLimits.NOTE_HEIGHT_ROWS
                     )
                 );
                 add(panel);
@@ -190,7 +188,7 @@ final class DashboardOperationCompiler {
                 if (
                     value.settings() == null ||
                     value.settings().isEmpty() ||
-                    value.settings().size() > 32
+                    value.settings().size() > DashboardOperationLimits.MAX_SETTING_PATCHES
                 ) throw invalid("Invalid presentation patch");
                 var settings = new LinkedHashMap<String, Object>();
                 for (var patch : value.settings()) {
@@ -206,7 +204,7 @@ final class DashboardOperationCompiler {
                 }
             }
             case DashboardOperation.RenameWidget value -> {
-                bounded(value.title(), 120);
+                bounded(value.title(), DashboardOperationLimits.MAX_TITLE_CHARACTERS);
                 String key = target(value.widgetKey());
                 write(key, "title");
                 patch(key, Map.of("title", value.title()));
@@ -242,18 +240,18 @@ final class DashboardOperationCompiler {
                 }
             }
             case DashboardOperation.RenameDashboard value -> {
-                bounded(value.name(), 80);
+                bounded(value.name(), DashboardCompositionLimits.MAX_NAME_CHARACTERS);
                 write("$dashboard", "name");
                 intent.put("name", value.name());
             }
             case DashboardOperation.Period value -> {
-                period(value.period());
+                requirePeriod(value.period());
                 if (value.targets() == null || value.targets().isEmpty()) {
                     write("$dashboard", "period");
-                    intent.put("period", value.period());
+                    intent.put("period", value.period().wireValue());
                 } else for (String key : targets(value.targets(), false)) {
                     write(key, "period");
-                    patch(key, Map.of("period", value.period()));
+                    patch(key, Map.of("period", value.period().wireValue()));
                 }
             }
             default -> throw invalid("Unsupported operation");
@@ -265,9 +263,9 @@ final class DashboardOperationCompiler {
         String id,
         String dataRef,
         String requestedKey,
-        String role,
-        String view,
-        String period
+        DashboardWidgetRole role,
+        DashboardOperationValues.HistoryView view,
+        DashboardOperationValues.Period period
     ) {
         var choice = context
             .refs()
@@ -290,12 +288,12 @@ final class DashboardOperationCompiler {
             .filter(
                 item ->
                     item instanceof Map<?, ?> candidate &&
-                    role(candidate, role) &&
+                    role.supports(candidate.get("widgetType")) &&
                     (existing == null ||
                         Objects.equals(existing.get("type"), candidate.get("widgetType"))) &&
                     (view == null ||
                         (candidate.get("visualizations") instanceof List<?> modes &&
-                            modes.contains(view)))
+                            modes.contains(view.wireValue())))
             )
             .map(item -> (Map<?, ?>) item)
             .toList();
@@ -304,18 +302,18 @@ final class DashboardOperationCompiler {
         );
         // The descriptor orders compatible views by the owning service's preference.
         String type = String.valueOf(compatible.getFirst().get("widgetType"));
-        String selectedView = view;
+        String selectedView = view == null ? null : view.wireValue();
         if (
-            role.equals("HISTORY") &&
+            role == DashboardWidgetRole.HISTORY &&
             selectedView == null &&
             compatible.getFirst().get("visualizations") instanceof List<?> modes &&
             !modes.isEmpty()
         ) {
-            selectedView = String.valueOf(modes.contains("line") ? "line" : modes.getFirst());
+            selectedView = String.valueOf(modes.contains(DashboardOperationValues.HistoryView.LINE.wireValue()) ? DashboardOperationValues.HistoryView.LINE.wireValue() : modes.getFirst());
         }
-        if (period != null) period(period);
+        if (period != null) requirePeriod(period);
         var data = resolved(dataRef, type, selectedView);
-        String selectedPeriod = period == null ? String.valueOf(intent.get("period")) : period;
+        String selectedPeriod = period == null ? String.valueOf(intent.get("period")) : period.wireValue();
         String requestedView = selectedView;
         var matches = widgets()
             .stream()
@@ -331,7 +329,7 @@ final class DashboardOperationCompiler {
                         requestedView.equals(
                             panel.getOrDefault(
                                 "visualization",
-                                type.equals("vehicle-timeline") ? "list" : "line"
+                                type.equals("vehicle-timeline") ? DashboardOperationValues.HistoryView.LIST.wireValue() : DashboardOperationValues.HistoryView.LINE.wireValue()
                             )
                         ))
             )
@@ -363,23 +361,23 @@ final class DashboardOperationCompiler {
                         )
                 )
             );
-            panel.put("width", role.equals("CURRENT") ? "THIRD" : "FULL");
-            panel.put("height", role.equals("CURRENT") ? 1 : role.equals("MAP") ? 8 : 5);
-            if (role.equals("CURRENT")) panel.put("settings", Map.of("compact", true));
-            if (period != null) panel.put("period", period);
+            panel.put("width", role.defaultWidth().wireValue());
+            panel.put("height", role.defaultHeight());
+            if (role == DashboardWidgetRole.CURRENT) panel.put("settings", Map.of("compact", true));
+            if (period != null) panel.put("period", period.wireValue());
             add(panel);
         } else {
             key = String.valueOf(selected.get("key"));
-            if (view != null && !view.equals(selected.get("visualization"))) {
+            if (view != null && !view.wireValue().equals(selected.get("visualization"))) {
                 write(key, "visualization");
-                patch(key, Map.of("visualization", view));
+                patch(key, Map.of("visualization", view.wireValue()));
             }
             if (
                 period != null &&
-                !Objects.equals(selected.getOrDefault("period", intent.get("period")), period)
+                !Objects.equals(selected.getOrDefault("period", intent.get("period")), period.wireValue())
             ) {
                 write(key, "period");
-                patch(key, Map.of("period", period));
+                patch(key, Map.of("period", period.wireValue()));
             }
         }
         references.put(id, key);
@@ -390,7 +388,7 @@ final class DashboardOperationCompiler {
         outcomes.add(
             Map.of(
                 "role",
-                role,
+                role.name(),
                 "widgetKey",
                 key,
                 "dataChoiceId",
@@ -399,16 +397,6 @@ final class DashboardOperationCompiler {
                 effectivePeriod
             )
         );
-    }
-
-    private boolean role(Map<?, ?> view, String role) {
-        String type = String.valueOf(view.get("widgetType"));
-        return switch (role) {
-            case "MAP" -> "vehicle-map".equals(type);
-            case "CURRENT" -> Set.of("vehicle-value", "latest-value").contains(type);
-            case "HISTORY" -> Set.of("vehicle-timeline", "time-series").contains(type);
-            default -> false;
-        };
     }
 
     private Map<String, Object> resolved(String ref, String type, String view) {
@@ -437,22 +425,11 @@ final class DashboardOperationCompiler {
 
     private void place(DashboardOperation.Place value) {
         List<String> keys = targets(value.targets(), false);
-        if (
-            !Set.of("TOP", "BOTTOM", "BEFORE", "AFTER").contains(
-                value.position() == null ? "" : value.position()
-            )
-        ) throw invalid("Invalid placement");
+        if (value.position() == null) throw invalid("Invalid placement");
         var move = new LinkedHashMap<String, Object>();
         move.put("keys", keys);
-        move.put(
-            "position",
-            switch (value.position()) {
-                case "TOP" -> "START";
-                case "BOTTOM" -> "END";
-                default -> value.position();
-            }
-        );
-        if (Set.of("BEFORE", "AFTER").contains(value.position())) {
+        move.put("position", value.position().compositionPosition());
+        if (value.position().needsAnchor()) {
             String anchor = target(value.anchor());
             if (keys.contains(anchor)) throw invalid(
                 "Placement anchor cannot belong to the moved group"
@@ -469,30 +446,27 @@ final class DashboardOperationCompiler {
             value.width() == null && value.height() == null && value.heightPercent() == null
         ) throw invalid("Empty size change");
         if (
-            value.width() != null && !Set.of("FULL", "HALF", "THIRD").contains(value.width())
-        ) throw invalid("Invalid supported width");
-        if (
             value.height() != null &&
-            (value.height() < 1 || value.height() > 12 || value.heightPercent() != null)
+            (value.height() < DashboardCompositionLimits.MIN_HEIGHT_ROWS || value.height() > DashboardCompositionLimits.MAX_HEIGHT_ROWS || value.heightPercent() != null)
         ) throw invalid("Invalid row height");
         if (
             value.heightPercent() != null &&
-            (value.heightPercent() < 1 || value.heightPercent() > 400)
+            (value.heightPercent() < DashboardOperationLimits.MIN_HEIGHT_PERCENT || value.heightPercent() > DashboardOperationLimits.MAX_HEIGHT_PERCENT)
         ) throw invalid("Height percentage must be 1–400");
         for (String key : targets(value.targets(), false)) {
             var edit = new LinkedHashMap<String, Object>();
             if (value.width() != null) {
                 write(key, "width");
-                edit.put("width", value.width());
+                edit.put("width", value.width().wireValue());
             }
             if (value.height() != null || value.heightPercent() != null) {
                 write(key, "height");
-                int base = ((Number) widget(key).getOrDefault("height", 4)).intValue();
+                int base = ((Number) widget(key).getOrDefault("height", DashboardCompositionLimits.DEFAULT_HEIGHT_ROWS)).intValue();
                 int height =
                     value.height() == null
                         ? Math.max(
-                              1,
-                              Math.min(12, Math.round((base * value.heightPercent()) / 100f))
+                              DashboardCompositionLimits.MIN_HEIGHT_ROWS,
+                              Math.min(DashboardCompositionLimits.MAX_HEIGHT_ROWS, Math.round((base * value.heightPercent()) / DashboardOperationLimits.PERCENT_SCALE))
                           )
                         : value.height();
                 edit.put("height", height);
@@ -541,13 +515,15 @@ final class DashboardOperationCompiler {
                 .orElseThrow(() -> invalid("Unsupported setting " + entry.getKey()));
             Object value = entry.getValue();
             if (value == null) continue;
-            String type = String.valueOf(setting.get("type"));
+            WidgetSettingType type;
+            try { type = WidgetSettingType.fromWire(String.valueOf(setting.get("type"))); }
+            catch (IllegalArgumentException failure) { throw invalid("Invalid setting type or value"); }
             boolean valid = switch (type) {
-                case "BOOLEAN", "AUTO_BOOLEAN" -> value instanceof Boolean;
-                case "TEXT" -> value instanceof String text &&
+                case BOOLEAN, AUTO_BOOLEAN -> value instanceof Boolean;
+                case TEXT -> value instanceof String text &&
                     setting.get("maxLength") instanceof Number max &&
                     text.length() <= max.intValue();
-                case "SELECT" -> setting.get("choices") instanceof List<?> choices &&
+                case SELECT -> setting.get("choices") instanceof List<?> choices &&
                     choices
                         .stream()
                         .anyMatch(
@@ -555,16 +531,15 @@ final class DashboardOperationCompiler {
                                 item instanceof Map<?, ?> choice &&
                                 Objects.equals(choice.get("value"), value)
                         );
-                case "FIELD_SET" -> value instanceof List<?> fields &&
-                    fields.size() <= 50 &&
+                case FIELD_SET -> value instanceof List<?> fields &&
+                    fields.size() <= DashboardOperationLimits.MAX_FIELD_SET_ENTRIES &&
                     fields
                         .stream()
                         .allMatch(
                             field ->
                                 field instanceof String text &&
-                                text.matches("[A-Za-z][A-Za-z0-9_.]{0,99}")
+                                text.matches(DashboardOperationLimits.FIELD_PATTERN)
                         );
-                default -> false;
             };
             if (!valid) throw invalid("Invalid setting type or value");
         }
@@ -634,7 +609,7 @@ final class DashboardOperationCompiler {
         if (supplied == null || supplied.isEmpty() || supplied.size() > 12) throw invalid(
             "Choose 1–12 targets"
         );
-        if (all && supplied.equals(List.of("ALL"))) return widgets()
+        if (all && supplied.equals(List.of(DashboardOperationLimits.ALL_TARGETS))) return widgets()
             .stream()
             .map(panel -> String.valueOf(panel.get("key")))
             .toList();
@@ -673,8 +648,8 @@ final class DashboardOperationCompiler {
         );
     }
 
-    private static void period(String value) {
-        if (value == null || !PERIODS.contains(value)) throw invalid("Unsupported period");
+    private static void requirePeriod(DashboardOperationValues.Period value) {
+        if (value == null) throw invalid("Unsupported period");
     }
 
     private static Map<String, Object> copy(Map<?, ?> values) {

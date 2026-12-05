@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -22,15 +23,21 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TelemetryMeasurementRepository {
 
+    private static final int MAX_BATCH_ROWS = 512;
+    private static final int BINDINGS_PER_MEASUREMENT = 9;
+    private static final int LATEST_RESULT_ROWS = 1;
+    private static final int SERIES_PAGE_ROWS = 1000;
+
     private final JdbcTemplate jdbcTemplate;
 
     public String findUnit(UUID deviceId, String metric) {
         return jdbcTemplate
             .query(
-                "select unit from telemetry.measurements where device_id=? and metric_name=? order by recorded_at desc limit 1",
+                "select unit from telemetry.measurements where device_id=? and metric_name=? order by recorded_at desc limit ?",
                 (row, index) -> row.getString("unit"),
                 deviceId,
-                metric
+                metric,
+                LATEST_RESULT_ROWS
             )
             .stream()
             .findFirst()
@@ -43,15 +50,15 @@ public class TelemetryMeasurementRepository {
         if (batch.isEmpty()) return 0;
         return jdbcTemplate.execute(
             (ConnectionCallback<Integer>) connection -> {
-                boolean postgres = connection
-                    .getMetaData()
-                    .getDatabaseProductName()
-                    .equalsIgnoreCase("PostgreSQL");
+                boolean postgres =
+                    DatabaseDriver.fromProductName(
+                        connection.getMetaData().getDatabaseProductName()
+                    ) == DatabaseDriver.POSTGRESQL;
                 int total = 0;
-                for (int start = 0; start < batch.size(); start += 512) {
+                for (int start = 0; start < batch.size(); start += MAX_BATCH_ROWS) {
                     List<TelemetryMeasurement> chunk = batch.subList(
                         start,
-                        Math.min(batch.size(), start + 512)
+                        Math.min(batch.size(), start + MAX_BATCH_ROWS)
                     );
                     if (postgres) {
                         String tuples = String.join(
@@ -66,7 +73,7 @@ public class TelemetryMeasurementRepository {
                         try (var statement = connection.prepareStatement(sql)) {
                             for (int index = 0; index < chunk.size(); index++) bind(
                                 statement,
-                                index * 9,
+                                index * BINDINGS_PER_MEASUREMENT,
                                 chunk.get(index)
                             );
                             try (var result = statement.executeQuery()) {
@@ -119,9 +126,10 @@ public class TelemetryMeasurementRepository {
 
     public Optional<Instant> latestTimestamp(UUID deviceId) {
         List<Instant> timestamps = jdbcTemplate.query(
-            "select recorded_at from telemetry.measurements where device_id = ? order by recorded_at desc limit 1",
+            "select recorded_at from telemetry.measurements where device_id = ? order by recorded_at desc limit ?",
             (rs, rowNum) -> toInstant(rs, "recorded_at"),
-            deviceId
+            deviceId,
+            LATEST_RESULT_ROWS
         );
         return timestamps
             .stream()
@@ -158,13 +166,14 @@ public class TelemetryMeasurementRepository {
               and recorded_at >= ?
               and recorded_at <= ?
             order by recorded_at asc
-            limit 1000
+            limit ?
             """,
             this::mapRow,
             deviceId,
             metricName,
             Timestamp.from(from),
-            Timestamp.from(to)
+            Timestamp.from(to),
+            SERIES_PAGE_ROWS
         );
     }
 

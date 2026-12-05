@@ -10,6 +10,7 @@ import com.voltcanary.device.configurable.port.NativeDatasetCatalog;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
+import com.voltcanary.vcl.VclReferenceTarget;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -18,6 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.util.ConcurrentLruCache;
 
 /** Durable provisioning journal plus trusted dense DDL. No model-supplied SQL or physical names. */
@@ -103,8 +105,13 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
                     }
                 }
                 for (var field : schema.fields()) {
-                    if (field.at("/target/kind").asText().equals("DATASET")) {
-                        var target = UUID.fromString(field.at("/target/datasetId").asText());
+                    if (
+                        schema
+                                .type(UUID.fromString(field.path("id").asText()))
+                                .referenceTarget() instanceof
+                            VclReferenceTarget.Dataset reference
+                    ) {
+                        UUID target = reference.datasetId();
                         if (
                             !target.equals(schema.id()) && !ownedReady(connection, account, target)
                         ) throw new VclException("REFERENCE_TARGET_UNAVAILABLE", "");
@@ -498,7 +505,10 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
     }
 
     static void timeouts(Connection connection) throws SQLException {
-        if (connection.getMetaData().getDatabaseProductName().equals("PostgreSQL")) {
+        if (
+            DatabaseDriver.fromProductName(connection.getMetaData().getDatabaseProductName()) ==
+            DatabaseDriver.POSTGRESQL
+        ) {
             execute(
                 connection,
                 "SET LOCAL lock_timeout='" + NativeCatalogLimits.LOCK_TIMEOUT.toMillis() + "ms'"

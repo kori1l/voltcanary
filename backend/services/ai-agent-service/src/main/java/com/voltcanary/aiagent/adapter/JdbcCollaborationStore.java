@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -45,7 +46,8 @@ public final class JdbcCollaborationStore implements CollaborationStore {
             .enable(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
         this.postgres = this.jdbc.execute(
             (org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection ->
-                connection.getMetaData().getDatabaseProductName().equals("PostgreSQL")
+                DatabaseDriver.fromProductName(connection.getMetaData().getDatabaseProductName()) ==
+                DatabaseDriver.POSTGRESQL
         );
     }
 

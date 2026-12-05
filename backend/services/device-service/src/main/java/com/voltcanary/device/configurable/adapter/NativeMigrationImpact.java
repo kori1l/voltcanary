@@ -7,6 +7,8 @@ import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.device.configurable.domain.NativeSchema;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclReferenceTarget;
+import com.voltcanary.vcl.VclType;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -17,6 +19,9 @@ import java.util.UUID;
 
 /** Typed dependency observations and schema impact, without raw customer values or implicit approvals. */
 final class NativeMigrationImpact {
+
+    private static final int MAX_SCANNED_REFERENCE_FIELDS = 6400;
+    private static final int MAX_INCOMING_REFERENCES = 32;
 
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
@@ -82,16 +87,14 @@ final class NativeMigrationImpact {
             int scanned = 0;
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
-                    require(++scanned <= 6400, "REFERENCE_CHECK_LIMIT");
+                    require(++scanned <= MAX_SCANNED_REFERENCE_FIELDS, "REFERENCE_CHECK_LIMIT");
                     var field = NativeImportPlans.payload(rows.getString(4), false);
                     if (
-                        !field.at("/target/kind").asText().equals("DATASET") ||
-                        !field
-                            .at("/target/datasetId")
-                            .asText()
-                            .equals(previous.schema().id().toString())
+                        !(VclType.from(field).referenceTarget() instanceof
+                            VclReferenceTarget.Dataset reference) ||
+                        !reference.datasetId().equals(previous.schema().id())
                     ) continue;
-                    require(incoming.size() < 32, "REFERENCE_CHECK_LIMIT");
+                    require(incoming.size() < MAX_INCOMING_REFERENCES, "REFERENCE_CHECK_LIMIT");
                     incoming
                         .addObject()
                         .put("datasetId", rows.getObject(1, UUID.class).toString())

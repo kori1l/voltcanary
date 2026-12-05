@@ -15,6 +15,7 @@ import com.voltcanary.device.configurable.port.NativeMigrationDependencies;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
+import com.voltcanary.vcl.VclReferenceTarget;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -233,8 +234,13 @@ final class NativeSchemaMigrationReviews {
                     "FIELD_SCOPE_COLLISION"
                 );
                 for (var field : next.fields()) {
-                    if (field.at("/target/kind").asText().equals("DATASET")) {
-                        UUID targetId = UUID.fromString(field.at("/target/datasetId").asText());
+                    if (
+                        next
+                                .type(UUID.fromString(field.path("id").asText()))
+                                .referenceTarget() instanceof
+                            VclReferenceTarget.Dataset reference
+                    ) {
+                        UUID targetId = reference.datasetId();
                         require(
                             targetId.equals(dataset) ||
                                 JdbcNativeDatasetCatalog.definition(

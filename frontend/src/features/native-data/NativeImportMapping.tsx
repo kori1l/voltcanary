@@ -1,3 +1,4 @@
+import { NativeFieldKind } from "./nativeFieldKind";
 import {
   ImportFormat,
   ImportEmptyValue,
@@ -27,32 +28,35 @@ export function initialImportMapping(fields: Field[]): ImportColumnDraft[] {
     sourceColumn: field.label,
     included: true,
     separator: ImportDecimalSeparator.DOT,
-    emptyValue: field.type === "TEXT" ? ImportEmptyValue.PRESERVE_EMPTY : ImportEmptyValue.REJECT,
+    emptyValue:
+      field.type === NativeFieldKind.TEXT
+        ? ImportEmptyValue.PRESERVE_EMPTY
+        : ImportEmptyValue.REJECT,
   }));
 }
 
 function conversion({ field, separator }: ImportColumnDraft) {
   switch (field.type) {
-    case "TEXT":
+    case NativeFieldKind.TEXT:
       return { method: ImportConversionMethod.IDENTITY };
-    case "INT64":
+    case NativeFieldKind.INT64:
       return { method: ImportConversionMethod.PARSE_INT64, trim: false };
-    case "DECIMAL":
+    case NativeFieldKind.DECIMAL:
       return {
         method: ImportConversionMethod.PARSE_DECIMAL,
         decimalSeparator: separator,
         scale: field.scale ?? DEFAULT_IMPORT_DECIMAL_SCALE,
         rounding: ImportRounding.REJECT,
       };
-    case "BOOLEAN":
+    case NativeFieldKind.BOOLEAN:
       return {
         method: ImportConversionMethod.PARSE_BOOLEAN,
         trueTokens: ["true"],
         falseTokens: ["false"],
       };
-    case "DATE":
+    case NativeFieldKind.DATE:
       return { method: ImportConversionMethod.PARSE_DATE, format: "YYYY-MM-DD" };
-    case "INSTANT":
+    case NativeFieldKind.INSTANT:
       return {
         method: ImportConversionMethod.PARSE_INSTANT,
         format: ImportInstantFormat.RFC3339_OFFSET,
@@ -75,9 +79,11 @@ export function importColumns(mapping: ImportColumnDraft[], format: ImportFormat
         throw new Error(t("features.useJsonlOrAnExplicitMappingForValue", { value0: field.label }));
       return {
         sourceColumn,
-        sourceType: format === ImportFormat.CSV ? "TEXT" : field.type,
+        sourceType: format === ImportFormat.CSV ? NativeFieldKind.TEXT : field.type,
         sourceUnit:
-          field.type === "DECIMAL" || field.type === "INT64" ? (field.unit ?? null) : null,
+          field.type === NativeFieldKind.DECIMAL || field.type === NativeFieldKind.INT64
+            ? (field.unit ?? null)
+            : null,
         targetFieldId: field.id,
         emptyValue,
         conversions: [method],
@@ -144,7 +150,7 @@ export function NativeImportMapping({
                     }
                   >
                     <option value={ImportEmptyValue.REJECT}>{t("features.reject")}</option>
-                    {field.type === "TEXT" ? (
+                    {field.type === NativeFieldKind.TEXT ? (
                       <option value={ImportEmptyValue.PRESERVE_EMPTY}>
                         {t("features.keepEmptyText")}
                       </option>
@@ -154,7 +160,7 @@ export function NativeImportMapping({
                     ) : null}
                   </select>
                 </label>
-                {format === ImportFormat.CSV && field.type === "DECIMAL" ? (
+                {format === ImportFormat.CSV && field.type === NativeFieldKind.DECIMAL ? (
                   <label>
                     {t("features.decimalSeparator")}{" "}
                     <select
@@ -170,7 +176,7 @@ export function NativeImportMapping({
                     </select>
                   </label>
                 ) : null}
-                {format === ImportFormat.CSV && field.type === "BOOLEAN" ? (
+                {format === ImportFormat.CSV && field.type === NativeFieldKind.BOOLEAN ? (
                   <small>{t("features.acceptedValuesAreTrueAndFalse")}</small>
                 ) : null}
                 {format === ImportFormat.CSV && !conversion(column) ? (

@@ -1,4 +1,5 @@
 package com.voltcanary.aiagent.service;
+import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -28,13 +29,13 @@ public class DashboardCreationCompiler {
 
     private static final int SINGLE_RESOURCE_ACTION = 1;
     private static final int UNIQUE_RESOURCE_MATCH = 1;
-    private static final int MAX_DASHBOARD_NAME_CHARACTERS = 80;
-    private static final int MAX_SELECTED_DEVICES = 20;
-    private static final int MAX_SELECTED_SOURCES = 20;
-    private static final int MAX_SELECTED_METRICS = 100;
-    private static final int MAX_LAYOUT_PANELS = 12;
-    private static final int MIN_PANEL_HEIGHT = 1;
-    private static final int MAX_PANEL_HEIGHT = 12;
+    private static final int MAX_DASHBOARD_NAME_CHARACTERS = DashboardCompositionLimits.MAX_NAME_CHARACTERS;
+    private static final int MAX_SELECTED_DEVICES = DashboardCompositionLimits.MAX_DEVICES;
+    private static final int MAX_SELECTED_SOURCES = DashboardCompositionLimits.MAX_SOURCES;
+    private static final int MAX_SELECTED_METRICS = DashboardCompositionLimits.MAX_METRICS;
+    private static final int MAX_LAYOUT_PANELS = DashboardCompositionLimits.MAX_WIDGETS;
+    private static final int MIN_PANEL_HEIGHT = DashboardCompositionLimits.MIN_HEIGHT_ROWS;
+    private static final int MAX_PANEL_HEIGHT = DashboardCompositionLimits.MAX_HEIGHT_ROWS;
 
     public record CreateDashboardIntent(
         String name,

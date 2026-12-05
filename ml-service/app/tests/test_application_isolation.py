@@ -6,6 +6,17 @@ from app.tests.ml_fixtures import MlTestCase
 
 
 class ApplicationIsolationTest(MlTestCase):
+    def test_inference_rejects_an_unsupported_runtime_preference(self):
+        response = self.client.post(
+            "/inference",
+            json={
+                "deviceId": "device-1",
+                "metrics": {},
+                "modelPreference": {"modelType": "gradient_boosted_tree"},
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+
     def test_injected_cache_settings_reach_every_inference_runtime(self):
         self.settings.ml_serving_cache_max_entries = 3
         self.settings.ml_serving_cache_ttl_seconds = 17
@@ -18,7 +29,12 @@ class ApplicationIsolationTest(MlTestCase):
     def test_two_applications_do_not_share_models_settings_or_services(self):
         other = MlRuntime(self.settings.model_copy(update={"ml_serving_cache_max_entries": 7}))
         self.registry.register_model(
-            {"name": "private", "version": "1", "status": "READY", "modelType": "test"}
+            {
+                "name": "private",
+                "version": "1",
+                "status": "READY",
+                "modelType": "trained_tabular_anomaly",
+            }
         )
         with TestClient(create_app(runtime=other)) as client:
             self.assertEqual(len(client.get("/models").json()), 1)

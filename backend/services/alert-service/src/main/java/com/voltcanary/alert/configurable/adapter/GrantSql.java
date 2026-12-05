@@ -13,6 +13,7 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.stereotype.Component;
 
 /** Owner-local transaction/locking helpers; callers still obtain authority from actual owners. */
@@ -29,7 +30,11 @@ public class GrantSql {
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                if (connection.getMetaData().getDatabaseProductName().equals("PostgreSQL")) {
+                if (
+                    DatabaseDriver.fromProductName(
+                        connection.getMetaData().getDatabaseProductName()
+                    ) == DatabaseDriver.POSTGRESQL
+                ) {
                     execute(connection, TRANSACTION_LOCK_TIMEOUT_SQL);
                     execute(connection, TRANSACTION_STATEMENT_TIMEOUT_SQL);
                 }

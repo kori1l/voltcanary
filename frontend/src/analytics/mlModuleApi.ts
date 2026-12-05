@@ -1,3 +1,18 @@
+import {
+  MlDeploymentMode,
+  MlDeploymentScope,
+  mlResolvedPolicySchema,
+} from "./mlDeploymentContract";
+import { parsePredictionMetadata } from "./predictionContract";
+export { MlDeploymentMode, MlDeploymentScope } from "./mlDeploymentContract";
+export type { MlResolvedPolicy } from "./mlDeploymentContract";
+import { MlLifecycleStatusFilter, mlLifecycleStatusFilterSchema } from "./mlLifecycleContract";
+export { MlLifecycleStatusFilter } from "./mlLifecycleContract";
+import { mlModelVersionSchema, parseMlModelResponse } from "./mlModelContract";
+import type { MlModelVersion } from "./mlModelContract";
+import { MlModelFamily } from "./mlModelContract";
+export { MlModelFamily, MlModelStatus, MlModelOrigin } from "./mlModelContract";
+export type { MlModelVersion } from "./mlModelContract";
 import { t } from "../i18n";
 import { apiRequest } from "../api/client";
 
@@ -33,36 +48,7 @@ export const MlTrainingRunStatus = {
   DELETED: "DELETED",
 } as const;
 export type MlTrainingRunStatus = (typeof MlTrainingRunStatus)[keyof typeof MlTrainingRunStatus];
-export const MlModelStatus = {
-  CANDIDATE: "CANDIDATE",
-  APPROVED: "APPROVED",
-  ACTIVE: "ACTIVE",
-  REJECTED: "REJECTED",
-  ARCHIVED: "ARCHIVED",
-  DELETED: "DELETED",
-} as const;
-export type MlModelStatus = (typeof MlModelStatus)[keyof typeof MlModelStatus];
-export const MlDeploymentMode = {
-  SHADOW: "SHADOW",
-  CANARY: "CANARY",
-  ACTIVE: "ACTIVE",
-  DISABLED: "DISABLED",
-} as const;
-export type MlDeploymentMode = (typeof MlDeploymentMode)[keyof typeof MlDeploymentMode];
-export const MlDeploymentScope = {
-  SYSTEM: "SYSTEM",
-  ACCOUNT: "ACCOUNT",
-  DEVICE_TYPE: "DEVICE_TYPE",
-  DEVICE: "DEVICE",
-} as const;
-export type MlDeploymentScope = (typeof MlDeploymentScope)[keyof typeof MlDeploymentScope];
-export const MlModelFamily = {
-  ANOMALY_DETECTION: "ANOMALY_DETECTION",
-  DEGRADATION_SCORING: "DEGRADATION_SCORING",
-  FAILURE_PREDICTION: "FAILURE_PREDICTION",
-  FORECASTING: "FORECASTING",
-} as const;
-export type MlModelFamily = (typeof MlModelFamily)[keyof typeof MlModelFamily];
+
 export const MlMetricSelectionMode = { COMMON: "COMMON", ALL_AVAILABLE: "ALL_AVAILABLE" } as const;
 export type MlMetricSelectionMode =
   (typeof MlMetricSelectionMode)[keyof typeof MlMetricSelectionMode];
@@ -394,33 +380,6 @@ export interface MlTrainingRun {
   staleRecoveredAt?: string | null;
 }
 
-export interface MlModelVersion {
-  id: string;
-  accountId: string;
-  modelKey: string;
-  version: number;
-  family: string;
-  algorithm: string;
-  status: MlModelStatus;
-  trainingRunId: string | null;
-  datasetVersionId: string | null;
-  featureSnapshotId: string | null;
-  featureSchemaHash: string | null;
-  artifactUri: string | null;
-  artifactManifestUri: string | null;
-  artifactHash: string | null;
-  artifactSizeBytes: number | null;
-  compatibleDeviceTypes: string[];
-  supportedMetrics: string[];
-  evaluationMetrics: Record<string, unknown>;
-  modelOrigin?: "TRAINED" | "DEMO" | "SYSTEM_HEURISTIC" | string;
-  demoModel?: boolean;
-  systemHeuristic?: boolean;
-  approvedBy: string | null;
-  approvedAt: string | null;
-  createdAt: string;
-}
-
 export interface MlDeploymentPolicy {
   id: string;
   accountId: string | null;
@@ -433,15 +392,6 @@ export interface MlDeploymentPolicy {
   fallbackEnabled: boolean;
   updatedBy: string | null;
   updatedAt: string;
-}
-
-export interface MlResolvedPolicy {
-  policySource: MlDeploymentScope | null;
-  policyId: string | null;
-  modelVersionId: string | null;
-  mode: MlDeploymentMode;
-  fallbackEnabled: boolean;
-  fallbackReason: string | null;
 }
 
 export interface MlLabel {
@@ -490,15 +440,20 @@ export interface MlLifecycleImpact {
   }>;
 }
 
-export type MlLifecycleStatusFilter =
-  "default" | "active" | "failed" | "archived" | "deleted" | "all";
-
-function statusFilterQuery(statusFilter: MlLifecycleStatusFilter = "default") {
-  return statusFilter === "default" ? "" : `?statusFilter=${encodeURIComponent(statusFilter)}`;
+function statusFilterQuery(
+  statusFilter: MlLifecycleStatusFilter = MlLifecycleStatusFilter.DEFAULT,
+) {
+  const filter = mlLifecycleStatusFilterSchema.parse(statusFilter);
+  return filter === MlLifecycleStatusFilter.DEFAULT
+    ? ""
+    : `?statusFilter=${encodeURIComponent(filter)}`;
 }
 
 export const datasetPageSize = 100;
-export function listMlDatasets(statusFilter: MlLifecycleStatusFilter = "default", page = 0) {
+export function listMlDatasets(
+  statusFilter: MlLifecycleStatusFilter = MlLifecycleStatusFilter.DEFAULT,
+  page = 0,
+) {
   const query = new URLSearchParams(statusFilterQuery(statusFilter).replace(/^\?/, ""));
   query.set("page", String(page));
   query.set("size", String(datasetPageSize));
@@ -673,7 +628,10 @@ export function getHorizonLabelGenerationStatus(jobId: string) {
 }
 
 export const trainingPageSize = 100;
-export function listTrainingRuns(statusFilter: MlLifecycleStatusFilter = "default", page = 0) {
+export function listTrainingRuns(
+  statusFilter: MlLifecycleStatusFilter = MlLifecycleStatusFilter.DEFAULT,
+  page = 0,
+) {
   const query = new URLSearchParams(statusFilterQuery(statusFilter).replace(/^\?/, ""));
   if (page > 0) query.set("page", String(page));
   const suffix = query.size ? `?${query}` : "";
@@ -732,13 +690,15 @@ function trainingRunAction(runId: string, action: "archive" | "delete", reason: 
   });
 }
 
-export async function listMlModels(statusFilter: MlLifecycleStatusFilter = "default") {
-  const models = await apiRequest<MlModelVersion[]>(
+export async function listMlModels(
+  statusFilter: MlLifecycleStatusFilter = MlLifecycleStatusFilter.DEFAULT,
+) {
+  const models = await apiRequest<unknown>(
     `/analytics/ml/models${statusFilterQuery(statusFilter)}`,
   );
   if (!Array.isArray(models))
     throw new Error(t("analytics.modelInventoryUnavailableInvalidListResponse"));
-  return models;
+  return parseMlModelResponse(mlModelVersionSchema.array(), models);
 }
 
 export function approveMlModel(modelVersionId: string, reason: string) {
@@ -768,13 +728,18 @@ async function modelAction(
   action: "approve" | "reject" | "archive" | "delete",
   reason: string,
 ) {
-  return apiRequest<MlModelVersion>(`/analytics/ml/models/${modelVersionId}/${action}`, {
+  const response = await apiRequest<unknown>(`/analytics/ml/models/${modelVersionId}/${action}`, {
     method: "POST",
     body: JSON.stringify({ reason, force: false } satisfies MlLifecycleActionRequest),
   });
+  const model = parseMlModelResponse(mlModelVersionSchema, response);
+  if (model.id !== modelVersionId) throw new Error(t("analytics.modelMetadataInvalidResponse"));
+  return model;
 }
 
-export function listDeploymentPolicies(statusFilter: MlLifecycleStatusFilter = "default") {
+export function listDeploymentPolicies(
+  statusFilter: MlLifecycleStatusFilter = MlLifecycleStatusFilter.DEFAULT,
+) {
   return apiRequest<MlDeploymentPolicy[]>(
     `/analytics/ml/deployment-policies${statusFilterQuery(statusFilter)}`,
   );
@@ -805,9 +770,9 @@ export function resolveDeploymentPolicy(deviceId: string, deviceType: string) {
     params.set("deviceType", deviceType.trim());
   }
   const query = params.toString();
-  return apiRequest<MlResolvedPolicy>(
+  return apiRequest<unknown>(
     `/analytics/ml/deployment-policies/resolve${query ? `?${query}` : ""}`,
-  );
+  ).then((value) => parsePredictionMetadata(mlResolvedPolicySchema, value));
 }
 
 export function disableDeploymentPolicy(policyId: string, reason: string) {

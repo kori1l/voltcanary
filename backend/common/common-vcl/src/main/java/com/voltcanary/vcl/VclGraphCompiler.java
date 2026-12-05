@@ -357,7 +357,7 @@ final class VclGraphCompiler {
             );
             VclException.require(
                 zone.kind() == VclType.Kind.REF &&
-                    "RESOURCE:SPATIAL_FEATURE".equals(zone.referenceTarget()),
+                    VclReferenceTarget.SPATIAL_FEATURE.equals(zone.referenceTarget()),
                 "REF_TYPE_MISMATCH",
                 path
             );

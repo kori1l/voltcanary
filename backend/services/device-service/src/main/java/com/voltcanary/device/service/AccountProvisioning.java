@@ -6,6 +6,7 @@ import com.voltcanary.device.repository.AccountRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,7 +27,9 @@ public class AccountProvisioning {
         h2 = Boolean.TRUE.equals(
             jdbc.execute(
                 (ConnectionCallback<Boolean>) connection ->
-                    connection.getMetaData().getDatabaseProductName().equalsIgnoreCase("H2")
+                    DatabaseDriver.fromProductName(
+                        connection.getMetaData().getDatabaseProductName()
+                    ) == DatabaseDriver.H2
             )
         );
     }

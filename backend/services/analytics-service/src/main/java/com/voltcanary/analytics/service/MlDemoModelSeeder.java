@@ -15,6 +15,40 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MlDemoModelSeeder {
 
+    private static final int INITIAL_DEMO_VERSION = 1;
+    private static final int ACCOUNT_KEY_PREFIX_LENGTH = 8;
+    private static final java.time.Duration ANOMALY_DEMO_AGE = java.time.Duration.ofMinutes(3);
+    private static final java.time.Duration DEGRADATION_DEMO_AGE = java.time.Duration.ofMinutes(2);
+    private static final java.time.Duration FORECAST_DEMO_AGE = java.time.Duration.ofMinutes(1);
+    private static final Map<String, Object> ANOMALY_DEMO_METRICS = Map.of(
+        "precision",
+        0.86,
+        "recall",
+        0.78,
+        "f1",
+        0.82,
+        "trainingRows",
+        12480
+    );
+    private static final Map<String, Object> DEGRADATION_DEMO_METRICS = Map.of(
+        "mae",
+        0.11,
+        "precision",
+        0.81,
+        "recall",
+        0.74,
+        "trainingRows",
+        9180
+    );
+    private static final Map<String, Object> FORECAST_DEMO_METRICS = Map.of(
+        "mape",
+        0.09,
+        "rmse",
+        0.18,
+        "trainingRows",
+        20160
+    );
+
     private final MlModelVersionRepository modelVersionRepository;
     private final MlDeploymentAuditWriter auditWriter;
 
@@ -27,42 +61,42 @@ public class MlDemoModelSeeder {
             demoModel(
                 accountId,
                 "anomaly-baseline",
-                1,
+                INITIAL_DEMO_VERSION,
                 MlModelFamily.ANOMALY_DETECTION,
                 "baseline-statistical-anomaly-v1",
                 MlModelStatus.APPROVED,
                 List.of("GENERIC_APPLIANCE", "AIR_CONDITIONER", "FRIDGE"),
                 List.of("voltage", "current", "activePowerW", "energyGrowth"),
-                Map.of("precision", 0.86, "recall", 0.78, "f1", 0.82, "trainingRows", 12480),
-                now.minusSeconds(180)
+                ANOMALY_DEMO_METRICS,
+                now.minus(ANOMALY_DEMO_AGE)
             )
         );
         modelVersionRepository.save(
             demoModel(
                 accountId,
                 "degradation-score",
-                1,
+                INITIAL_DEMO_VERSION,
                 MlModelFamily.DEGRADATION_SCORING,
                 "rolling-degradation-score-v1",
                 MlModelStatus.APPROVED,
                 List.of("GENERIC_APPLIANCE", "PUMP", "HEATER"),
                 List.of("activePowerW", "current", "temperatureC", "runtimeHours"),
-                Map.of("mae", 0.11, "precision", 0.81, "recall", 0.74, "trainingRows", 9180),
-                now.minusSeconds(120)
+                DEGRADATION_DEMO_METRICS,
+                now.minus(DEGRADATION_DEMO_AGE)
             )
         );
         modelVersionRepository.save(
             demoModel(
                 accountId,
                 "energy-forecast",
-                1,
+                INITIAL_DEMO_VERSION,
                 MlModelFamily.FORECASTING,
                 "seasonal-energy-forecast-v1",
                 MlModelStatus.CANDIDATE,
                 List.of("GENERIC_APPLIANCE", "FRIDGE", "SERVER_NAS"),
                 List.of("activePowerW", "energyDelta", "temperatureC"),
-                Map.of("mape", 0.09, "rmse", 0.18, "trainingRows", 20160),
-                now.minusSeconds(60)
+                FORECAST_DEMO_METRICS,
+                now.minus(FORECAST_DEMO_AGE)
             )
         );
     }
@@ -82,7 +116,12 @@ public class MlDemoModelSeeder {
         MlModelVersion model = new MlModelVersion();
         model.setId(UUID.randomUUID());
         model.setAccountId(accountId);
-        model.setModelKey("demo-" + accountId.toString().substring(0, 8) + "-" + modelKeySuffix);
+        model.setModelKey(
+            "demo-" +
+                accountId.toString().substring(0, ACCOUNT_KEY_PREFIX_LENGTH) +
+                "-" +
+                modelKeySuffix
+        );
         model.setVersion(version);
         model.setFamily(family);
         model.setAlgorithm(algorithm);

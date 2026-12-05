@@ -1,30 +1,16 @@
-import { t } from "../../i18n";
+import { NativeCellMode, NativeBooleanToken } from "./nativeCellDraft";
+import { NativeFieldKind } from "./nativeFieldKind";
+import {
+  filterMethods,
+  nativeFilterLabels,
+  nativeFilterMethodSchema,
+  NativeQueryMethod,
+  type NativeFilterMethod,
+} from "./nativeCapabilityContract";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import type { Field, QueryCapabilities, RowFilter } from "./nativeDataApi";
 import { literal } from "./nativeDocuments";
-
-const labels: Record<string, string> = {
-  eq: "Equals",
-  get ne() {
-    return t("features.doesNotEqual");
-  },
-  get lt() {
-    return t("features.lessThan");
-  },
-  get le() {
-    return t("features.atMost");
-  },
-  get gt() {
-    return t("features.greaterThan");
-  },
-  get ge() {
-    return t("features.atLeast");
-  },
-  get is_null() {
-    return t("features.isEmpty");
-  },
-};
 
 export function NativeRowFilter({
   fields,
@@ -43,23 +29,16 @@ export function NativeRowFilter({
 }) {
   const { t } = useTranslation();
   const [fieldId, setFieldId] = useState("");
-  const [operator, setOperator] = useState("");
+  const [operator, setOperator] = useState<NativeFilterMethod | "">("");
   const [value, setValue] = useState("");
   const full = capabilities?.predicateFieldTypes ?? [];
   const equality = capabilities?.equalityOnlyFieldTypes ?? [];
-  const supported = capabilities?.methods ?? [];
   const choices = fields.filter(
     (field) =>
       indexes?.includes(field.id) && (full.includes(field.type) || equality.includes(field.type)),
   );
   const field = choices.find((item) => item.id === fieldId);
-  const comparisons =
-    !field || field.type === "REF"
-      ? []
-      : full.includes(field.type) && field.type !== "BOOLEAN"
-        ? ["eq", "ne", "lt", "le", "gt", "ge"]
-        : ["eq", "ne"];
-  const methods = [...comparisons, "is_null"].filter((method) => supported.includes(method));
+  const methods = field ? filterMethods(field.type, capabilities) : [];
   if (!choices.length && !active) return null;
 
   return (
@@ -68,11 +47,13 @@ export function NativeRowFilter({
       aria-label={t("features.filterRecords")}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!field || !methods.includes(operator) || busy) return;
+        if (!field || !operator || !methods.includes(operator) || busy) return;
         onFilter({
           fieldId,
           method: operator,
-          ...(operator === "is_null" ? {} : { literal: literal(field, { mode: "VALUE", value }) }),
+          ...(operator === NativeQueryMethod.is_null
+            ? {}
+            : { literal: literal(field, { mode: NativeCellMode.VALUE, value }) }),
         });
       }}
     >
@@ -102,21 +83,24 @@ export function NativeRowFilter({
             required
             value={operator}
             disabled={busy}
-            onChange={(event) => setOperator(event.target.value)}
+            onChange={(event) => {
+              const selected = nativeFilterMethodSchema.safeParse(event.target.value);
+              setOperator(selected.success ? selected.data : "");
+            }}
           >
             <option value="">{t("features.selectCondition")}</option>
             {methods.map((method) => (
               <option key={method} value={method}>
-                {labels[method]}
+                {t(nativeFilterLabels[method])}
               </option>
             ))}
           </select>
         </label>
       ) : null}
-      {field && operator && operator !== "is_null" ? (
+      {field && operator && operator !== NativeQueryMethod.is_null ? (
         <label>
           {t("features.value2")}{" "}
-          {["BOOLEAN", "ENUM"].includes(field.type) ? (
+          {[NativeFieldKind.BOOLEAN, NativeFieldKind.ENUM].some((kind) => kind === field.type) ? (
             <select
               required
               value={value}
@@ -124,16 +108,25 @@ export function NativeRowFilter({
               onChange={(event) => setValue(event.target.value)}
             >
               <option value="">{t("features.selectValue")}</option>
-              {(field.type === "BOOLEAN" ? ["true", "false"] : (field.values ?? [])).map((item) => (
-                <option key={item}>{item}</option>
+              {(field.type === NativeFieldKind.BOOLEAN
+                ? [NativeBooleanToken.true, NativeBooleanToken.false]
+                : (field.values ?? [])
+              ).map((item) => (
+                <option key={item} value={item}>
+                  {field.type === NativeFieldKind.BOOLEAN
+                    ? item === NativeBooleanToken.true
+                      ? t("features.true")
+                      : t("features.false")
+                    : item}
+                </option>
               ))}
             </select>
           ) : (
             <input
-              required={field.type !== "TEXT"}
+              required={field.type !== NativeFieldKind.TEXT}
               value={value}
               disabled={busy}
-              type={field.type === "DATE" ? "date" : "text"}
+              type={field.type === NativeFieldKind.DATE ? "date" : "text"}
               onChange={(event) => setValue(event.target.value)}
             />
           )}

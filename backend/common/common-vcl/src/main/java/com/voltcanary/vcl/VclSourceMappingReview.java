@@ -6,6 +6,11 @@ import java.util.UUID;
 /** Canonical identity of a source mapping reviewed through the owner API. */
 public final class VclSourceMappingReview {
 
+    public static final String REVIEWED_BOOLEAN_MAPPINGS = "reviewedBooleanMappings";
+    private static final String DIGEST_PROFILE = "SOURCE_MAPPING_PREVIEW/1";
+    private static final int IDENTITY_FIELD_COUNT = 1;
+    public static final int MAX_SAMPLE_TEXT_CODE_POINTS = 512;
+
     private VclSourceMappingReview() {}
 
     public static String digest(
@@ -15,7 +20,8 @@ public final class VclSourceMappingReview {
         JsonNode conversion
     ) {
         return VclCanonical.sha256(
-            "SOURCE_MAPPING_PREVIEW/1\n" +
+            DIGEST_PROFILE +
+                "\n" +
                 definitionDigest +
                 "\n" +
                 accessScopeDigest +
@@ -26,27 +32,31 @@ public final class VclSourceMappingReview {
         );
     }
 
-    public static JsonNode convert(String type, JsonNode conversion, JsonNode sample) {
+    public static JsonNode convert(VclSourceFieldType type, JsonNode conversion, JsonNode sample) {
         if (
-            ("BOOLEAN".equals(type) && !sample.isBoolean()) ||
-            ("TEXT".equals(type) &&
+            (type == VclSourceFieldType.BOOLEAN && !sample.isBoolean()) ||
+            (type == VclSourceFieldType.TEXT &&
                 (!sample.isTextual() ||
-                    sample.textValue().codePointCount(0, sample.textValue().length()) > 512))
+                    sample.textValue().codePointCount(0, sample.textValue().length()) >
+                        MAX_SAMPLE_TEXT_CODE_POINTS))
         ) {
             throw new VclException("MAPPING_SAMPLE_TYPE_MISMATCH", "/sample");
         }
         var result = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
         if (
             conversion.isObject() &&
-            conversion.size() == 1 &&
-            "identity".equals(conversion.path("method").textValue())
+            conversion.size() == IDENTITY_FIELD_COUNT &&
+            VclSourceMappingMethod.IDENTITY.matches(conversion.path("method"))
         ) {
-            return result.put("type", type).set("value", sample.deepCopy());
+            return result.put("type", type.name()).set("value", sample.deepCopy());
         }
-        if (!"TEXT".equals(type)) throw new VclException("CONVERSION_TYPE_MISMATCH", "/conversion");
+        if (type != VclSourceFieldType.TEXT) throw new VclException(
+            "CONVERSION_TYPE_MISMATCH",
+            "/conversion"
+        );
         var tokens = VclBooleanTokens.parse(conversion, "/conversion");
         return result
-            .put("type", "BOOLEAN")
+            .put("type", VclSourceFieldType.BOOLEAN.name())
             .put("value", tokens.evaluate(sample.textValue(), "/sample"));
     }
 }

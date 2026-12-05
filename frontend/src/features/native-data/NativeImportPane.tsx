@@ -1,3 +1,4 @@
+import { NativeStorageMode } from "./nativeFieldContract";
 import {
   ImportFormat,
   ImportMode,
@@ -204,7 +205,7 @@ export function NativeImportPane({
           },
           provenance: { sourceId: artifact.id, description: t("features.dataTableImport") },
           targetPrecondition: {
-            mode: "NATIVE",
+            mode: NativeStorageMode.NATIVE,
             generation: dataset.generation,
             dataVersion: dataset.dataVersion,
           },

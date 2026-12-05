@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclSourceFieldType;
+import com.voltcanary.vcl.VclSourceMappingMethod;
 import com.voltcanary.vcl.VclSourceMappingReview;
 import com.voltcanary.vcl.VclSourceNormalization;
 import java.util.Map;
@@ -17,6 +19,8 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class SourceMappingPreviews {
+
+    private static final int MAX_EVENT_METRICS = 128;
 
     private final SourceBindingCatalog catalog;
     private final SourceMappingHistory history;
@@ -44,7 +48,11 @@ public class SourceMappingPreviews {
             "BINDING_REVISION_CHANGED",
             ""
         );
-        String type = inputType(source, fieldId, history.conversion(source, fieldId).isPresent());
+        VclSourceFieldType type = inputType(
+            source,
+            fieldId,
+            history.conversion(source, fieldId).isPresent()
+        );
         JsonNode result = VclSourceMappingReview.convert(type, conversion, sample);
         String digest = digest(source, fieldId, conversion);
         if (!source.equals(catalog.describe(actor.id(), id, revision))) throw new VclException(
@@ -80,7 +88,7 @@ public class SourceMappingPreviews {
     ) {
         if (
             !metrics.isObject() ||
-            metrics.size() > 128 ||
+            metrics.size() > MAX_EVENT_METRICS ||
             java.util.stream.StreamSupport.stream(metrics.spliterator(), false).anyMatch(
                 JsonNode::isNull
             )
@@ -128,7 +136,9 @@ public class SourceMappingPreviews {
         var source = catalog.describe(actor.id(), id, revision);
         if (!source.sourceActive()) throw new VclException("SOURCE_NOT_ACTIVE", "");
         var reviewed = history.conversion(source, fieldId);
-        var identity = JsonNodeFactory.instance.objectNode().put("method", "identity");
+        var identity = JsonNodeFactory.instance
+            .objectNode()
+            .put("method", VclSourceMappingMethod.IDENTITY.wireValue());
         JsonNode result = VclSourceMappingReview.convert(
             inputType(source, fieldId, reviewed.isPresent()),
             reviewed.orElse(identity),
@@ -141,14 +151,16 @@ public class SourceMappingPreviews {
         return new Replay(id, revision, source.snapshotId(), source.definitionDigest(), result);
     }
 
-    private static String inputType(
+    private static VclSourceFieldType inputType(
         com.voltcanary.vcl.VclSourceBindingDescription source,
         UUID field,
         boolean reviewed
     ) {
         for (var candidate : source.definition().path("fields")) {
             if (field.toString().equals(candidate.path("id").textValue())) {
-                return reviewed ? "TEXT" : candidate.path("type").textValue();
+                return reviewed
+                    ? VclSourceFieldType.TEXT
+                    : VclSourceFieldType.fromWire(candidate.path("type").textValue());
             }
         }
         throw new VclException("MAPPING_FIELD_UNAVAILABLE", "");

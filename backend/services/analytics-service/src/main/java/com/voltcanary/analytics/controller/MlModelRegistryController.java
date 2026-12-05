@@ -44,7 +44,7 @@ public class MlModelRegistryController {
         @RequestParam(
             value = "statusFilter",
             defaultValue = MlLifecycleFilter.DEFAULT_QUERY_VALUE
-        ) String statusFilter
+        ) MlLifecycleFilter statusFilter
     ) {
         return service.listModels(resolveAccountId(accountId, userId, correlationId), statusFilter);
     }
@@ -157,7 +157,7 @@ public class MlModelRegistryController {
         @RequestParam(
             value = "statusFilter",
             defaultValue = MlLifecycleFilter.DEFAULT_QUERY_VALUE
-        ) String statusFilter
+        ) MlLifecycleFilter statusFilter
     ) {
         return service.listPolicies(
             resolveAccountId(accountId, userId, correlationId),

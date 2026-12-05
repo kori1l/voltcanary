@@ -7,9 +7,11 @@ import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.domain.MlFeatureRow;
 import com.voltcanary.analytics.domain.MlFeatureSnapshot;
+import com.voltcanary.analytics.domain.MlInferenceStatus;
 import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlModelStatus;
 import com.voltcanary.analytics.domain.MlModelVersion;
+import com.voltcanary.analytics.domain.MlRuntimeModelType;
 import com.voltcanary.analytics.domain.MlTrainingRun;
 import com.voltcanary.analytics.domain.MlTrainingRunStatus;
 import com.voltcanary.analytics.ml.FeatureVectorContract;
@@ -179,7 +181,7 @@ public class MlTrainingWorker {
             );
             if (
                 smokeResponse == null ||
-                !"TRAINED_MODEL".equals(smokeResponse.predictionStatus()) ||
+                smokeResponse.predictionStatus() != MlInferenceStatus.TRAINED_MODEL ||
                 !modelVersionId.toString().equals(smokeResponse.modelVersionId())
             ) {
                 throw new IllegalStateException(
@@ -520,10 +522,8 @@ public class MlTrainingWorker {
             .toList();
     }
 
-    private String modelType(MlTrainingRun run) {
-        return run.getModelFamily() == MlModelFamily.FAILURE_PREDICTION
-            ? "trained_failure_prediction"
-            : "trained_tabular_anomaly";
+    private MlRuntimeModelType modelType(MlTrainingRun run) {
+        return MlRuntimeModelType.fromFamily(run.getModelFamily());
     }
 
     private Integer integerOption(String hyperparametersJson, String key) {

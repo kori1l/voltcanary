@@ -8,6 +8,7 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDatasetDescriptions;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclSourceFieldType;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -114,7 +115,7 @@ public class NativeTableExecutor {
             example.isObject() &&
                 example.size() == MATERIALIZATION_EXAMPLE_FIELD_COUNT &&
                 com.voltcanary.vcl.VclSourceMappingReview.convert(
-                    "TEXT",
+                    VclSourceFieldType.TEXT,
                     mapping.conversion(),
                     example.path("sample")
                 ).equals(example.path("literal")),

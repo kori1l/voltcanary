@@ -13,6 +13,8 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMutationOperation;
+import com.voltcanary.vcl.VclReferenceResourceKind;
+import com.voltcanary.vcl.VclReferenceTarget;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
@@ -101,73 +103,109 @@ final class NativeSharedMutationChecks {
         Connection connection,
         NativeReadScope access,
         NativeDataset dataset,
-        JsonNode target,
+        VclReferenceTarget target,
         UUID id,
         UUID created,
         VclMutationOperation operation
     ) throws SQLException {
         if (access == null || access.policy() == null) return;
-        if (target.path("kind").asText().equals("DATASET")) {
-            UUID destination = UUID.fromString(target.path("datasetId").asText());
-            if (destination.equals(dataset.schema().id())) {
-                require(
-                    access.policy().permits(id) ||
-                        (operation == VclMutationOperation.INSERT &&
-                            access.policy().allRows() &&
-                            id.equals(created))
-                );
-                return;
-            }
-            var grants = new java.util.ArrayList<UUID>();
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT id,subject_kind,subject_id FROM cfg_native_access_grant WHERE account_id=? AND workspace_id=? AND dataset_id=? AND status=? ORDER BY id LIMIT ?"
-                )
-            ) {
-                query.setObject(1, dataset.accountId());
-                query.setObject(2, access.shared().workspace());
-                query.setObject(3, destination);
-                query.setString(4, NativeAccessGrantStatus.ACTIVE.name());
-                query.setInt(5, NativeSharingLimits.GRANT_OVERFLOW_ROWS);
-                int count = 0;
-                try (var row = query.executeQuery()) {
-                    while (row.next()) {
-                        require(++count <= NativeSharingLimits.MAX_ACTIVE_GRANTS);
-                        UUID subject = row.getObject(3, UUID.class);
-                        if (
-                            (ResourceSubjectKind.fromWire(row.getString(2)) ==
-                                ResourceSubjectKind.USER &&
-                                subject.equals(access.shared().actor())) ||
-                            (ResourceSubjectKind.fromWire(row.getString(2)) ==
-                                ResourceSubjectKind.TEAM &&
-                                access.membership().teams().contains(subject))
-                        ) grants.add(row.getObject(1, UUID.class));
-                    }
+        switch (target) {
+            case VclReferenceTarget.Dataset reference -> datasetReference(
+                connection,
+                access,
+                dataset,
+                reference,
+                id,
+                created,
+                operation
+            );
+            case VclReferenceTarget.Resource resource -> resourceReference(
+                connection,
+                access,
+                dataset,
+                resource.resourceKind(),
+                id
+            );
+        }
+    }
+
+    private static void datasetReference(
+        Connection connection,
+        NativeReadScope access,
+        NativeDataset dataset,
+        VclReferenceTarget.Dataset reference,
+        UUID id,
+        UUID created,
+        VclMutationOperation operation
+    ) throws SQLException {
+        UUID destination = reference.datasetId();
+        if (destination.equals(dataset.schema().id())) {
+            require(
+                access.policy().permits(id) ||
+                    (operation == VclMutationOperation.INSERT &&
+                        access.policy().allRows() &&
+                        id.equals(created))
+            );
+            return;
+        }
+        var grants = new java.util.ArrayList<UUID>();
+        try (
+            var query = connection.prepareStatement(
+                "SELECT id,subject_kind,subject_id FROM cfg_native_access_grant WHERE account_id=? AND workspace_id=? AND dataset_id=? AND status=? ORDER BY id LIMIT ?"
+            )
+        ) {
+            query.setObject(1, dataset.accountId());
+            query.setObject(2, access.shared().workspace());
+            query.setObject(3, destination);
+            query.setString(4, NativeAccessGrantStatus.ACTIVE.name());
+            query.setInt(5, NativeSharingLimits.GRANT_OVERFLOW_ROWS);
+            int count = 0;
+            try (var row = query.executeQuery()) {
+                while (row.next()) {
+                    require(++count <= NativeSharingLimits.MAX_ACTIVE_GRANTS);
+                    UUID subject = row.getObject(3, UUID.class);
+                    if (
+                        (ResourceSubjectKind.fromWire(row.getString(2)) ==
+                            ResourceSubjectKind.USER &&
+                            subject.equals(access.shared().actor())) ||
+                        (ResourceSubjectKind.fromWire(row.getString(2)) ==
+                            ResourceSubjectKind.TEAM &&
+                            access.membership().teams().contains(subject))
+                    ) grants.add(row.getObject(1, UUID.class));
                 }
             }
-            for (UUID grant : grants) {
-                var context = new NativeSharedAccess(
-                    dataset.accountId(),
-                    access.shared().actor(),
-                    access.shared().workspace(),
-                    destination,
-                    grant
-                );
-                var permitted = NativeWorkspaceGrantScope.load(
-                    connection,
-                    context,
-                    access.membership()
-                );
-                if (permitted.policy().permits(id)) return;
-            }
-            throw new VclException("DATA_ACCESS_DENIED", "");
         }
+        for (UUID grant : grants) {
+            var context = new NativeSharedAccess(
+                dataset.accountId(),
+                access.shared().actor(),
+                access.shared().workspace(),
+                destination,
+                grant
+            );
+            var permitted = NativeWorkspaceGrantScope.load(
+                connection,
+                context,
+                access.membership()
+            );
+            if (permitted.policy().permits(id)) return;
+        }
+        throw new VclException("DATA_ACCESS_DENIED", "");
+    }
+
+    private static void resourceReference(
+        Connection connection,
+        NativeReadScope access,
+        NativeDataset dataset,
+        VclReferenceResourceKind resourceKind,
+        UUID id
+    ) throws SQLException {
         require(access.resources() != null);
-        if (target.path("resourceKind").asText().equals("DEVICE")) {
+        if (resourceKind == VclReferenceResourceKind.DEVICE) {
             require(access.resources().deviceIds().contains(id));
             return;
         }
-        require(target.path("resourceKind").asText().equals("SOURCE"));
+        require(resourceKind == VclReferenceResourceKind.SOURCE);
         try (
             var query = connection.prepareStatement(
                 "SELECT s.device_id FROM data_sources s JOIN devices d ON d.id=s.device_id WHERE d.account_id=? AND s.id=? AND s.status<>? AND d.status<>?"

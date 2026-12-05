@@ -17,6 +17,47 @@ import {
   sharingReceipt,
 } from "../../test/nativeSharingFixtures";
 afterEach(() => vi.unstubAllGlobals());
+
+it.each([
+  "DEVICE",
+  "SOURCE",
+  "LOCATION",
+  "VARIABLE",
+  "SCHEDULE",
+  "OPERATIONAL_FACT",
+  "SPATIAL_FEATURE",
+])(
+  "admits the owning reference vocabulary at the actual shared description API: %s",
+  async (resourceKind) => {
+    reply({
+      ...sharedDescription,
+      fields: [
+        {
+          id: sharingIds.field,
+          label: "Link",
+          nullable: true,
+          type: "REF",
+          target: { kind: "RESOURCE", resourceKind },
+        },
+      ],
+    });
+    const result = await nativeDataApi.describeShared(sharingIds.workspace, sharedTable);
+    expect(result.fields[0].target).toEqual({ kind: "RESOURCE", resourceKind });
+  },
+);
+it.each([
+  { kind: "SELF" },
+  { kind: "RESOURCE", resourceKind: "TEAM" },
+  { kind: "DATASET", datasetId: "1-1-1-1-1" },
+])("rejects foreign reference metadata at the actual shared description API", async (target) => {
+  reply({
+    ...sharedDescription,
+    fields: [{ id: sharingIds.field, label: "Link", nullable: true, type: "REF", target }],
+  });
+  await expect(nativeDataApi.describeShared(sharingIds.workspace, sharedTable)).rejects.toThrow(
+    t("nativeSharing.invalidResponse"),
+  );
+});
 function reply(body: unknown) {
   const transport = vi.fn<typeof fetch>(
     async () =>

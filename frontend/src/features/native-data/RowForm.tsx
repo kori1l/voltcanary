@@ -1,4 +1,14 @@
+import { NATIVE_REFERENCE_INPUT_PATTERN } from "./nativeCellDraft";
+import { NATIVE_INSTANT_PATTERN, DIMENSIONLESS_UNIT } from "./nativeLiteralContract";
+import {
+  NativeCellMode,
+  nativeCellModeSchema,
+  nativeBooleanTokenSchema,
+  NativeBooleanToken,
+} from "./nativeCellDraft";
+import { NativeFieldKind } from "./nativeFieldContract";
 import { RowMutationOperation } from "./nativeRowMutationContract";
+import { ReferenceTargetKind, ReferenceResourceKind } from "./nativeReferenceContract";
 import { BrowsableResource } from "./NativeResourcePicker";
 import { Trans, useTranslation } from "react-i18next";
 import { useState, type FormEvent } from "react";
@@ -9,8 +19,6 @@ import { NativePointEditor } from "./NativePointEditor";
 import { NativeCircleBrowser } from "./NativeCircleBrowser";
 import { NativeResourcePicker } from "./NativeResourcePicker";
 import { isDeviceResource, NativeDeviceResourcePicker } from "./NativeDeviceResourcePicker";
-
-const utcInstantPattern = "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?Z";
 
 export function RowForm({
   dataset,
@@ -35,8 +43,8 @@ export function RowForm({
       dataset.definition.fields.map((field) => [
         field.id,
         {
-          mode: row || field.nullable ? "UNCHANGED" : "VALUE",
-          value: field.type === "BOOLEAN" ? "false" : "",
+          mode: row || field.nullable ? NativeCellMode.UNCHANGED : NativeCellMode.VALUE,
+          value: field.type === NativeFieldKind.BOOLEAN ? NativeBooleanToken.false : "",
         },
       ]),
     ),
@@ -46,7 +54,8 @@ export function RowForm({
     operation !== RowMutationOperation.UPDATE ||
     dataset.definition.fields.some(
       (field) =>
-        !dataset.definition.keyFieldIds.includes(field.id) && cells[field.id].mode !== "UNCHANGED",
+        !dataset.definition.keyFieldIds.includes(field.id) &&
+        cells[field.id].mode !== NativeCellMode.UNCHANGED,
     );
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -75,16 +84,20 @@ export function RowForm({
           const locked =
             deleting || Boolean(row && dataset.definition.keyFieldIds.includes(field.id));
           const cell = cells[field.id];
-          const resource = field.target?.kind === "RESOURCE" ? field.target.resourceKind : null;
+          const resource =
+            field.target?.kind === ReferenceTargetKind.RESOURCE ? field.target.resourceKind : null;
           const browse =
-            browseOwnedReferences && !locked && cell.mode === "VALUE" && field.type === "REF";
+            browseOwnedReferences &&
+            !locked &&
+            cell.mode === NativeCellMode.VALUE &&
+            field.type === NativeFieldKind.REF;
           const update = (patch: Partial<CellDraft>) =>
             setCells({ ...cells, [field.id]: { ...cell, ...patch } });
           return (
             <div className="native-field" key={field.id}>
               <label>
                 {field.label}
-                {field.unit && field.unit !== "1" ? ` (${field.unit})` : ""}
+                {field.unit && field.unit !== DIMENSIONLESS_UNIT ? ` (${field.unit})` : ""}
                 {locked ? (
                   <output>
                     {displayLiteral(row?.values[field.id])}{" "}
@@ -93,73 +106,80 @@ export function RowForm({
                 ) : (
                   <>
                     <select
-                      aria-label={`${field.label} action`}
+                      aria-label={t("nativeEditor.fieldAction", { field: field.label })}
                       value={cell.mode}
-                      onChange={(event) =>
-                        update({ mode: event.target.value as CellDraft["mode"] })
-                      }
+                      onChange={(event) => {
+                        const mode = nativeCellModeSchema.safeParse(event.target.value);
+                        if (mode.success) update({ mode: mode.data });
+                      }}
                     >
                       {row || field.nullable ? (
-                        <option value="UNCHANGED">
+                        <option value={NativeCellMode.UNCHANGED}>
                           {row ? t("features.unchanged") : t("features.omit")}
                         </option>
                       ) : null}
-                      <option value="VALUE">{t("features.setValue")}</option>
+                      <option value={NativeCellMode.VALUE}>{t("features.setValue")}</option>
                       {field.nullable ? (
-                        <option value="NULL">{t("features.clearToEmpty")}</option>
+                        <option value={NativeCellMode.NULL}>{t("features.clearToEmpty")}</option>
                       ) : null}
                     </select>
-                    {cell.mode === "VALUE" ? (
-                      field.type === "INTERVAL" ? (
+                    {cell.mode === NativeCellMode.VALUE ? (
+                      field.type === NativeFieldKind.INTERVAL ? (
                         <>
                           <input
-                            aria-label={`${field.label} start (UTC)`}
+                            aria-label={t("nativeEditor.fieldStartUtc", { field: field.label })}
                             required
-                            pattern={utcInstantPattern}
+                            pattern={NATIVE_INSTANT_PATTERN.source}
                             placeholder={t("features.start20261103t120000z")}
                             value={cell.value}
                             onChange={(event) => update({ value: event.target.value })}
                           />
                           <input
                             aria-label={t("features.valueEndUtcOptional", { value0: field.label })}
-                            pattern={utcInstantPattern}
+                            pattern={NATIVE_INSTANT_PATTERN.source}
                             placeholder={t("features.endOptional")}
                             value={cell.secondary ?? ""}
                             onChange={(event) => update({ secondary: event.target.value })}
                           />
                         </>
-                      ) : field.type === "POINT" ? null : field.type === "BOOLEAN" ||
-                        field.type === "ENUM" ? (
+                      ) : field.type === NativeFieldKind.POINT ? null : field.type ===
+                          NativeFieldKind.BOOLEAN || field.type === NativeFieldKind.ENUM ? (
                         <select
                           required
-                          aria-label={`${field.label} value`}
+                          aria-label={t("nativeEditor.fieldValue", { field: field.label })}
                           value={cell.value}
                           onChange={(event) => update({ value: event.target.value })}
                         >
-                          {field.type === "ENUM" ? (
+                          {field.type === NativeFieldKind.ENUM ? (
                             <option value="">{t("features.selectValue")}</option>
                           ) : null}
-                          {(field.type === "BOOLEAN"
-                            ? ["false", "true"]
+                          {(field.type === NativeFieldKind.BOOLEAN
+                            ? nativeBooleanTokenSchema.options
                             : (field.values ?? [])
                           ).map((value) => (
-                            <option key={value}>{value}</option>
+                            <option key={value} value={value}>
+                              {field.type === NativeFieldKind.BOOLEAN
+                                ? value === NativeBooleanToken.true
+                                  ? t("features.true")
+                                  : t("features.false")
+                                : value}
+                            </option>
                           ))}
                         </select>
                       ) : (
                         <input
-                          aria-label={`${field.label} value`}
-                          required={field.type !== "TEXT"}
-                          type={field.type === "DATE" ? "date" : "text"}
+                          aria-label={t("nativeEditor.fieldValue", { field: field.label })}
+                          required={field.type !== NativeFieldKind.TEXT}
+                          type={field.type === NativeFieldKind.DATE ? "date" : "text"}
                           pattern={
-                            field.type === "REF"
-                              ? "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                            field.type === NativeFieldKind.REF
+                              ? NATIVE_REFERENCE_INPUT_PATTERN
                               : undefined
                           }
                           placeholder={
-                            field.type === "INSTANT"
-                              ? "2026-11-03T12:00:00Z"
-                              : field.type === "REF"
+                            field.type === NativeFieldKind.INSTANT
+                              ? t("nativeEditor.instantExample")
+                              : field.type === NativeFieldKind.REF
                                 ? t("features.resourceOrRowUuid")
                                 : undefined
                           }
@@ -171,10 +191,12 @@ export function RowForm({
                   </>
                 )}
               </label>
-              {!locked && cell.mode === "VALUE" && field.type === "POINT" ? (
+              {!locked &&
+              cell.mode === NativeCellMode.VALUE &&
+              field.type === NativeFieldKind.POINT ? (
                 <NativePointEditor label={field.label} cell={cell} onChange={update} />
               ) : null}
-              {browse && field.target?.kind === "DATASET" ? (
+              {browse && field.target?.kind === ReferenceTargetKind.DATASET ? (
                 <NativeReferencePicker
                   key={field.target.datasetId}
                   datasetId={field.target.datasetId}
@@ -182,7 +204,7 @@ export function RowForm({
                   onSelect={(value) => update({ value })}
                 />
               ) : null}
-              {browse && resource === "SPATIAL_FEATURE" ? (
+              {browse && resource === ReferenceResourceKind.SPATIAL_FEATURE ? (
                 <NativeCircleBrowser onSelect={(circle) => update({ value: circle.id })} />
               ) : null}
               {browse &&
@@ -213,7 +235,10 @@ export function RowForm({
         })}
         <div className="action-row">
           <button type="submit" className="primary-button" disabled={!changed}>
-            <Trans i18nKey="features.review4" values={{ value0: deleting ? "deletion" : "row" }} />
+            <Trans
+              i18nKey="features.review4"
+              values={{ value0: deleting ? t("nativeEditor.deletion") : t("nativeEditor.row") }}
+            />
           </button>
           <button className="ghost-button" type="button" onClick={onCancel}>
             {t("components.cancel")}

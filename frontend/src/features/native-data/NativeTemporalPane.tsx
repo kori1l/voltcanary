@@ -1,3 +1,5 @@
+import { NativeCellMode, nativeBooleanTokenSchema, NativeBooleanToken } from "./nativeCellDraft";
+import { NativeFieldKind } from "./nativeFieldKind";
 import {
   AsOfReason,
   AsOfStatus,
@@ -35,8 +37,10 @@ export function NativeTemporalPane({
 }) {
   const { t } = useTranslation();
   const fields = dataset.definition.fields;
-  const intervals = fields.filter((field) => field.type === "INTERVAL");
-  const keyFields = fields.filter((field) => field.type !== "INTERVAL" && field.type !== "POINT");
+  const intervals = fields.filter((field) => field.type === NativeFieldKind.INTERVAL);
+  const keyFields = fields.filter(
+    (field) => field.type !== NativeFieldKind.INTERVAL && field.type !== NativeFieldKind.POINT,
+  );
   const [interval, setInterval] = useState(intervals[0]?.id ?? "");
   const [keys, setKeys] = useState<string[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -68,7 +72,7 @@ export function NativeTemporalPane({
         .filter((field) => keys.includes(field.id))
         .map((field) => ({
           fieldId: field.id,
-          literal: literal(field, { mode: "VALUE", value: values[field.id] ?? "" }),
+          literal: literal(field, { mode: NativeCellMode.VALUE, value: values[field.id] ?? "" }),
         }));
       if (mode === TemporalQueryMode.POINT) {
         const response = await nativeDataApi.lookupTemporal(
@@ -201,7 +205,7 @@ export function NativeTemporalPane({
               .map((field) => (
                 <label key={field.id}>
                   {field.label}
-                  {field.type === "BOOLEAN" || field.type === "ENUM" ? (
+                  {field.type === NativeFieldKind.BOOLEAN || field.type === NativeFieldKind.ENUM ? (
                     <select
                       value={values[field.id] ?? ""}
                       required
@@ -210,16 +214,23 @@ export function NativeTemporalPane({
                       }
                     >
                       <option value="">{t("features.selectValue")}</option>
-                      {(field.type === "BOOLEAN" ? ["false", "true"] : (field.values ?? [])).map(
-                        (value) => (
-                          <option key={value}>{value}</option>
-                        ),
-                      )}
+                      {(field.type === NativeFieldKind.BOOLEAN
+                        ? nativeBooleanTokenSchema.options
+                        : (field.values ?? [])
+                      ).map((value) => (
+                        <option key={value} value={value}>
+                          {field.type === NativeFieldKind.BOOLEAN
+                            ? value === NativeBooleanToken.true
+                              ? t("features.true")
+                              : t("features.false")
+                            : value}
+                        </option>
+                      ))}
                     </select>
                   ) : (
                     <input
                       value={values[field.id] ?? ""}
-                      required={field.type !== "TEXT"}
+                      required={field.type !== NativeFieldKind.TEXT}
                       onChange={(event) =>
                         setValues((current) => ({ ...current, [field.id]: event.target.value }))
                       }

@@ -705,6 +705,39 @@ class NativeCollectionsApiTest extends SignedUserTest {
         assertFalse(capabilities.getBody().path("actions").toString().contains("\"IMPORT\""));
         assertFalse(capabilities.getBody().path("actions").toString().contains("\"HISTORY\""));
         assertTrue(capabilities.getBody().at("/unavailableReasons/IMPORT").isTextual());
+        for (String language : java.util.List.of("en", "ru")) {
+            var localized = call(
+                actor,
+                HttpMethod.GET,
+                "/data/datasets/" + prepared.path("resourceId").asText() + "/capabilities",
+                null,
+                language
+            );
+            assertEquals(HttpStatus.OK, localized.getStatusCode());
+            assertEquals(
+                capabilities.getBody().path("actions"),
+                localized.getBody().path("actions")
+            );
+            for (var reason : java.util.Map.of(
+                "IMPORT",
+                "import",
+                "HISTORY",
+                "history",
+                "TEMPORAL_QUERY",
+                "temporal"
+            ).entrySet()) {
+                assertEquals(
+                    com.voltcanary.common.test.LanguageFixtures.text(
+                        "native-capability-test",
+                        language + "." + reason.getValue()
+                    ),
+                    localized
+                        .getBody()
+                        .at("/unavailableReasons/" + reason.getKey())
+                        .asText()
+                );
+            }
+        }
         assertEquals("no-store", capabilities.getHeaders().getFirst("Cache-Control"));
         assertEquals(
             HttpStatus.NOT_FOUND,
@@ -995,7 +1028,20 @@ class NativeCollectionsApiTest extends SignedUserTest {
         String path,
         String body
     ) {
+        return call(actor, method, path, body, "en");
+    }
+
+    private ResponseEntity<JsonNode> call(
+        AuthenticatedUser actor,
+        HttpMethod method,
+        String path,
+        String body,
+        String language
+    ) {
         var headers = new HttpHeaders();
+        headers.setAcceptLanguageAsLocales(
+            java.util.List.of(java.util.Locale.forLanguageTag(language))
+        );
         headers.setBearerAuth(
             SignedUserTokens.create(actor.id(), actor.email(), actor.role().userRole())
         );

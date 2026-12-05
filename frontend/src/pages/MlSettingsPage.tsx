@@ -87,12 +87,18 @@ function MlSettingsScreen() {
     family: workflowMode,
     horizonDays: query.params.has("horizonDays") ? Number(query.params.get("horizonDays")) : null,
   };
-  const [datasetStatusFilter, setDatasetStatusFilter] =
-    useState<MlLifecycleStatusFilter>("default");
-  const [trainingStatusFilter, setTrainingStatusFilter] =
-    useState<MlLifecycleStatusFilter>("default");
-  const [modelStatusFilter, setModelStatusFilter] = useState<MlLifecycleStatusFilter>("default");
-  const [policyStatusFilter, setPolicyStatusFilter] = useState<MlLifecycleStatusFilter>("default");
+  const [datasetStatusFilter, setDatasetStatusFilter] = useState<MlLifecycleStatusFilter>(
+    MlLifecycleStatusFilter.DEFAULT,
+  );
+  const [trainingStatusFilter, setTrainingStatusFilter] = useState<MlLifecycleStatusFilter>(
+    MlLifecycleStatusFilter.DEFAULT,
+  );
+  const [modelStatusFilter, setModelStatusFilter] = useState<MlLifecycleStatusFilter>(
+    MlLifecycleStatusFilter.DEFAULT,
+  );
+  const [policyStatusFilter, setPolicyStatusFilter] = useState<MlLifecycleStatusFilter>(
+    MlLifecycleStatusFilter.DEFAULT,
+  );
   const workspace = useMlWorkspaceData({
     datasetStatusFilter,
     trainingStatusFilter,

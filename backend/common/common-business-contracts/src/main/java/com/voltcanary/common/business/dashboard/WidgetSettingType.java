@@ -1,4 +1,4 @@
-package com.voltcanary.dashboard.domain;
+package com.voltcanary.common.business.dashboard;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 
@@ -12,6 +12,7 @@ public enum WidgetSettingType {
 
     @JsonCreator
     public static WidgetSettingType fromWire(String value) {
+        if (value == null) throw new IllegalArgumentException("Widget setting type is required");
         return valueOf(value);
     }
 }

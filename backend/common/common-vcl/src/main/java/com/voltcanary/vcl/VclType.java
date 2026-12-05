@@ -7,7 +7,7 @@ public record VclType(
     Kind kind,
     boolean nullable,
     String unit,
-    String referenceTarget,
+    VclReferenceTarget referenceTarget,
     java.util.Set<String> enumValues
 ) {
     public enum Kind {
@@ -33,17 +33,18 @@ public record VclType(
         enumValues = java.util.Set.copyOf(enumValues);
     }
 
-    public VclType(Kind kind, boolean nullable, String unit, String referenceTarget) {
+    public VclType(Kind kind, boolean nullable, String unit, VclReferenceTarget referenceTarget) {
         this(kind, nullable, unit, referenceTarget, java.util.Set.of());
     }
 
     public static VclType from(JsonNode field) {
-        String target = null;
+        VclReferenceTarget target = null;
         if (field.has("target")) {
-            var ref = field.path("target");
-            target = ref.path("kind").asText().equals("DATASET")
-                ? "DATASET:" + ref.path("datasetId").asText().toLowerCase()
-                : "RESOURCE:" + ref.path("resourceKind").asText();
+            try {
+                target = VclReferenceTarget.from(field.path("target"));
+            } catch (IllegalArgumentException invalid) {
+                throw new VclException("REF_TYPE_MISMATCH", "");
+            }
         }
         Kind kind;
         try {

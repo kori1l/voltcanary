@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.scheduling.annotation.Scheduled;
 
 /** Reclaims retired PostgreSQL tables atomically with the durable generation marker. */
@@ -65,7 +66,8 @@ public final class NativeGenerationRetention {
     private List<Candidate> candidates() throws SQLException {
         try (var connection = source.getConnection()) {
             if (
-                !"PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())
+                DatabaseDriver.fromProductName(connection.getMetaData().getDatabaseProductName()) !=
+                DatabaseDriver.POSTGRESQL
             ) return List.of();
             try (
                 var query = connection.prepareStatement(

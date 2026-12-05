@@ -14,6 +14,7 @@ import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.CounterEvent;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.EventKind;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Method;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Policy;
+import com.voltcanary.telemetry.domain.EnergyReadPolicy;
 import com.voltcanary.telemetry.repository.EnergyReadingRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,6 +36,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class EnergyPeriodReadService {
 
+    private static final double COVERED_METER_SECONDS_TOLERANCE = 0.000001;
+    private static final double COVERED_SECONDS_TOLERANCE = 0.000001;
+    private static final double COVERAGE_FRACTION_TOLERANCE = 0.000001;
+    private static final double NANOS_PER_SECOND =
+        java.time.temporal.ChronoUnit.SECONDS.getDuration().toNanos();
+
     private record Meter(
         UUID deviceId,
         String name,
@@ -51,7 +58,7 @@ public class EnergyPeriodReadService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ObjectNode read(DashboardEnergyReadRequest request, JsonNode renewedScope) {
-        long deadline = System.nanoTime() + 3_000_000_000L;
+        long deadline = System.nanoTime() + EnergyReadPolicy.OWNER_READ_BUDGET.toNanos();
         var frame = request.scope().time();
         List<Meter> meters = prepare(request, renewedScope);
         Instant earliest =
@@ -62,10 +69,10 @@ public class EnergyPeriodReadService {
             frame.compareTo() != null && frame.compareTo().isAfter(frame.to())
                 ? frame.compareTo()
                 : frame.to();
-        Instant end = latest.plusSeconds(86400).isAfter(frame.asOf())
+        Instant end = latest.plus(EnergyReadPolicy.BOUNDARY_PADDING).isAfter(frame.asOf())
             ? frame.asOf()
-            : latest.plusSeconds(86400);
-        var readWindow = new ReadWindow(earliest.minusSeconds(86400), end);
+            : latest.plus(EnergyReadPolicy.BOUNDARY_PADDING);
+        var readWindow = new ReadWindow(earliest.minus(EnergyReadPolicy.BOUNDARY_PADDING), end);
         List<EnergyReadingRepository.Range> ranges = ranges(
             meters,
             frame.from(),
@@ -94,7 +101,7 @@ public class EnergyPeriodReadService {
                 "scopeWarning",
                 "Physical identity and independence are declared registry metadata; hidden overlap is not inferred"
             )
-            .put("rawSampleLimit", 500000);
+            .put("rawSampleLimit", EnergyReadPolicy.MAX_RAW_SAMPLES);
         result.set(
             "authorizedDeviceIds",
             mapper.valueToTree(meters.stream().map(Meter::deviceId).toList())
@@ -130,9 +137,15 @@ public class EnergyPeriodReadService {
         if (
             request.intervals() == null ||
             request.intervals().isEmpty() ||
-            request.intervals().size() > 64
-        ) throw invalid("Choose1 to64 energy intervals");
-        long deadline = System.nanoTime() + 3_000_000_000L;
+            request.intervals().size() > EnergyReadPolicy.MAX_BATCH_INTERVALS
+        ) throw invalid(
+            "Choose" +
+                EnergyReadPolicy.MIN_BATCH_INTERVALS +
+                " to" +
+                EnergyReadPolicy.MAX_BATCH_INTERVALS +
+                " energy intervals"
+        );
+        long deadline = System.nanoTime() + EnergyReadPolicy.OWNER_READ_BUDGET.toNanos();
         Map<String, List<Meter>> selections = new LinkedHashMap<>();
         Map<String, ReadWindow> windows = new LinkedHashMap<>();
         List<EnergyReadingRepository.Range> ranges = new ArrayList<>();
@@ -140,18 +153,19 @@ public class EnergyPeriodReadService {
             budget(deadline);
             if (
                 interval.key() == null ||
-                interval.key().length() > 100 ||
+                interval.key().length() > EnergyReadPolicy.MAX_INTERVAL_KEY_LENGTH ||
                 selections.containsKey(interval.key()) ||
                 interval.deviceIds() == null ||
                 interval.deviceIds().isEmpty() ||
-                interval.deviceIds().size() > 50 ||
+                interval.deviceIds().size() > EnergyReadPolicy.MAX_INTERVAL_DEVICES ||
                 interval.deviceIds().stream().distinct().count() != interval.deviceIds().size() ||
                 !request.scope().deviceIds().containsAll(interval.deviceIds()) ||
                 interval.from() == null ||
                 interval.to() == null ||
                 !interval.from().isBefore(interval.to()) ||
-                Duration.between(interval.from(), interval.to()).compareTo(Duration.ofDays(31)) >
-                    0 ||
+                Duration.between(interval.from(), interval.to()).compareTo(
+                    EnergyReadPolicy.MAX_INTERVAL_DURATION
+                ) > 0 ||
                 interval.to().isAfter(request.scope().time().asOf())
             ) throw invalid("Invalid energy batch interval");
             ObjectNode subset = mapper.createObjectNode();
@@ -186,10 +200,16 @@ public class EnergyPeriodReadService {
                 interval.independentMetersConfirmed()
             );
             selections.put(interval.key(), prepare(single, subset));
-            Instant end = interval.to().plusSeconds(86400).isAfter(frame.asOf())
+            Instant end = interval
+                .to()
+                .plus(EnergyReadPolicy.BOUNDARY_PADDING)
+                .isAfter(frame.asOf())
                 ? frame.asOf()
-                : interval.to().plusSeconds(86400);
-            var window = new ReadWindow(interval.from().minusSeconds(86400), end);
+                : interval.to().plus(EnergyReadPolicy.BOUNDARY_PADDING);
+            var window = new ReadWindow(
+                interval.from().minus(EnergyReadPolicy.BOUNDARY_PADDING),
+                end
+            );
             windows.put(interval.key(), window);
             ranges.addAll(
                 ranges(selections.get(interval.key()), interval.from(), interval.to(), window)
@@ -392,7 +412,11 @@ public class EnergyPeriodReadService {
         result
             .put(
                 "coverage",
-                covered == 0 ? "UNKNOWN" : covered >= expected - 0.000001 ? "COMPLETE" : "PARTIAL"
+                covered == 0
+                    ? "UNKNOWN"
+                    : covered >= expected - COVERED_METER_SECONDS_TOLERANCE
+                      ? "COMPLETE"
+                      : "PARTIAL"
             )
             .put("coverageFraction", expected == 0 ? 0 : Math.min(1, covered / expected))
             .put("coveredMeterSeconds", covered)
@@ -449,7 +473,11 @@ public class EnergyPeriodReadService {
                 .put("coverageFraction", Math.min(1, fraction))
                 .put(
                     "coverage",
-                    fraction >= 1 - 0.000001 ? "COMPLETE" : fraction > 0 ? "PARTIAL" : "UNKNOWN"
+                    fraction >= 1 - COVERAGE_FRACTION_TOLERANCE
+                        ? "COMPLETE"
+                        : fraction > 0
+                          ? "PARTIAL"
+                          : "UNKNOWN"
                 );
         });
         return result;
@@ -567,7 +595,11 @@ public class EnergyPeriodReadService {
             .put("coverageFraction", Math.min(1, covered / interval))
             .put(
                 "coverage",
-                covered == 0 ? "UNKNOWN" : covered >= interval - 0.000001 ? "COMPLETE" : "PARTIAL"
+                covered == 0
+                    ? "UNKNOWN"
+                    : covered >= interval - COVERED_SECONDS_TOLERANCE
+                      ? "COMPLETE"
+                      : "PARTIAL"
             )
             .put("estimate", estimate);
         if (minPower == null) result.putNull("minimumPowerW");
@@ -594,7 +626,7 @@ public class EnergyPeriodReadService {
     }
 
     private double seconds(Instant from, Instant to) {
-        return Duration.between(from, to).toNanos() / 1_000_000_000d;
+        return Duration.between(from, to).toNanos() / NANOS_PER_SECOND;
     }
 
     private ResponseStatusException invalid(String explanation) {

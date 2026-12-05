@@ -1,4 +1,5 @@
-import { MlModelFamily } from "../../../analytics/mlModuleApi";
+import type { FailureRiskDriver } from "../../../analytics/predictionContract";
+import { MlModelFamily, MlModelOrigin } from "../../../analytics/mlModuleApi";
 import { MlLabelSource } from "../../../analytics/mlModuleApi";
 import i18n from "../../../i18n";
 import { t } from "../../../i18n";
@@ -8,7 +9,6 @@ import {
   MlFeatureSnapshotResponse,
   MlLabel,
   MlLabelType,
-  MlLifecycleStatusFilter,
   MlModelVersion,
 } from "../../../analytics/mlModuleApi";
 import { Device } from "../../../devices/devicesApi";
@@ -18,14 +18,8 @@ export type WorkflowMode = DatasetWorkbenchModelFamily;
 export type FeatureSnapshotConfig = Parameters<typeof generateFeatureSnapshot>[0];
 export type DatasetLifecycleKind = "dataset" | "snapshot";
 export type ArchiveDeleteAction = "archive" | "delete";
-export const lifecycleStatusFilters: MlLifecycleStatusFilter[] = [
-  "default",
-  "active",
-  "failed",
-  "archived",
-  "deleted",
-  "all",
-];
+export { lifecycleStatusFilters } from "../../../analytics/mlLifecycleContract";
+
 export function summarizeLabels(labels: MlLabel[]) {
   return labels.reduce(
     (summary, item) => {
@@ -57,17 +51,7 @@ export function upsertFeatureSnapshot(
   return [snapshot, ...snapshots.filter((item) => item.id !== snapshot.id)];
 }
 
-export function statusText(v: string) {
-  return (
-    (
-      {
-        UNAVAILABLE: "ML unavailable; rule analytics continue",
-        INSUFFICIENT_DATA: "More telemetry required",
-        SUPPRESSED_MAINTENANCE: "Suppressed during maintenance",
-      } as Record<string, string>
-    )[v] ?? v
-  );
-}
+export { predictionStatusLabel as statusText } from "./predictionPresentation";
 
 export function formatCanaryState(prediction: PredictionResponse) {
   const percent =
@@ -83,14 +67,14 @@ export function formatCanaryState(prediction: PredictionResponse) {
   return percent ? percent.slice(3) : "N/A";
 }
 
+const modelOriginMessageKeys = {
+  [MlModelOrigin.DEMO]: "features.modelOriginDemo",
+  [MlModelOrigin.SYSTEM_HEURISTIC]: "features.systemHeuristic",
+  [MlModelOrigin.TRAINED]: "features.modelOriginTrained",
+} as const;
+
 export function modelOriginLabel(model: MlModelVersion) {
-  if (model.demoModel || model.modelOrigin === "DEMO") {
-    return "Demo";
-  }
-  if (model.systemHeuristic || model.modelOrigin === "SYSTEM_HEURISTIC") {
-    return t("features.systemHeuristic");
-  }
-  return "Trained";
+  return t(modelOriginMessageKeys[model.modelOrigin]);
 }
 
 export type TrainingTemplate = {
@@ -103,13 +87,7 @@ export type TrainingTemplate = {
   checklist: string[];
 };
 
-export type RiskDriverView = {
-  feature: string;
-  value: number | null;
-  weight: number | null;
-  contribution: number;
-  direction: string;
-};
+export type RiskDriverView = FailureRiskDriver;
 
 export type ApprovalGateCriterion = {
   name: string;
@@ -394,24 +372,10 @@ export function formatGateNumber(value: number) {
   return Number.isInteger(value) ? String(value) : formatDecimalMetric(value);
 }
 
-export function normalizeRiskDrivers(drivers: Array<Record<string, unknown>>) {
-  return drivers
-    .map((driver) => {
-      const feature =
-        stringMetric(driver, "feature") ?? stringMetric(driver, "metric") ?? "unknown_feature";
-      const contribution =
-        metricNumber(driver, "contribution") ?? metricNumber(driver, "score") ?? 0;
-      return {
-        feature,
-        value: metricNumber(driver, "value"),
-        weight: metricNumber(driver, "weight"),
-        contribution,
-        direction:
-          stringMetric(driver, "direction") ??
-          (contribution >= 0 ? "increases_risk" : "decreases_risk"),
-      };
-    })
-    .sort((left, right) => Math.abs(right.contribution) - Math.abs(left.contribution));
+export function normalizeRiskDrivers(drivers: FailureRiskDriver[]): RiskDriverView[] {
+  return [...drivers].sort(
+    (left, right) => Math.abs(right.contribution) - Math.abs(left.contribution),
+  );
 }
 
 export function stringMetric(metrics: Record<string, unknown>, key: string) {
@@ -419,15 +383,7 @@ export function stringMetric(metrics: Record<string, unknown>, key: string) {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
-export function readableDriverDirection(value: string) {
-  if (value.toLowerCase().includes("decrease")) {
-    return t("features.lowersRisk");
-  }
-  if (value.toLowerCase().includes("increase")) {
-    return t("features.raisesRisk");
-  }
-  return humanizeKey(value);
-}
+export { riskDriverDirectionLabel as readableDriverDirection } from "./predictionPresentation";
 
 export function humanizeFeatureName(value: string) {
   return value

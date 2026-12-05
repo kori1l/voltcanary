@@ -1,3 +1,6 @@
+import { NativeLiteralKind } from "./nativeLiteralContract";
+const MAX_FALLBACK_LABEL_FIELDS = 2;
+import { NativeFieldKind } from "./nativeFieldKind";
 import { QueryCompleteness } from "./nativeQueryContract";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
@@ -111,12 +114,14 @@ function rowLabel(table: Dataset, row: Row) {
   const labelFields = keyFieldIds.length
     ? keyFieldIds
     : fields
-        .filter((field) => ["TEXT", "ENUM"].includes(field.type))
-        .slice(0, 2)
+        .filter((field) =>
+          [NativeFieldKind.TEXT, NativeFieldKind.ENUM].some((kind) => kind === field.type),
+        )
+        .slice(0, MAX_FALLBACK_LABEL_FIELDS)
         .map((field) => field.id);
   const values = labelFields
     .map((id) => row.values[id])
-    .filter((value) => value && value.type !== "NULL" && value.value !== "");
+    .filter((value) => value && value.type !== NativeLiteralKind.NULL && value.value !== "");
   if (!values.length) return row.recordId;
   const label = values.map(displayLiteral).join(" · ");
   return keyFieldIds.length ? label : `${label} · ${row.recordId}`;

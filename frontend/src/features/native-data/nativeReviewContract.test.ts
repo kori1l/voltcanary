@@ -1,3 +1,4 @@
+import type { Row } from "./nativeDataApi";
 import { afterEach, expect, it, vi } from "vitest";
 import { t } from "../../i18n";
 import { nativeDataApi } from "./nativeDataApi";
@@ -76,7 +77,7 @@ it("keeps nullable reservations distinct from prepared row diffs", async () => {
   expect(await nativeDataApi.inspect(mutationReview.reviewId)).toEqual(reserved);
 });
 it("the mutation builder rejects unknown operations without changing supported wire names", () => {
-  const row = {
+  const row: Row = {
     recordId: "record",
     recordVersion: "1",
     values: { [mutationDataset.definition.keyFieldIds[0]]: { type: "TEXT", value: "order-1" } },

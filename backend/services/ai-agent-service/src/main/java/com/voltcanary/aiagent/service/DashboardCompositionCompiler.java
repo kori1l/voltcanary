@@ -1,4 +1,6 @@
 package com.voltcanary.aiagent.service;
+import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
+import org.springframework.http.HttpStatus;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -82,7 +84,7 @@ public final class DashboardCompositionCompiler {
         if (
             !(values.get("widgets") instanceof List<?> panels) ||
             panels.isEmpty() ||
-            panels.size() > 12
+            panels.size() > DashboardCompositionLimits.MAX_WIDGETS
         ) return question(plan, AssistantMessages.SELECT_1_TO_12_WIDGETS.text());
         var widgets = new ArrayList<Map<String, Object>>();
         for (Object item : panels) {
@@ -175,13 +177,14 @@ public final class DashboardCompositionCompiler {
                 .retrieve()
                 .body(JsonNode.class);
         } catch (org.springframework.web.client.RestClientResponseException invalid) {
-            int status = invalid.getStatusCode().value();
+            var responseStatus = invalid.getStatusCode();
+            int status = responseStatus.value();
             String category =
-                status == 401 || status == 403
+                responseStatus.isSameCodeAs(HttpStatus.UNAUTHORIZED) || responseStatus.isSameCodeAs(HttpStatus.FORBIDDEN)
                     ? "ACCESS"
-                    : status == 404
+                    : responseStatus.isSameCodeAs(HttpStatus.NOT_FOUND)
                       ? "RESOURCE"
-                      : status >= 500
+                      : responseStatus.is5xxServerError()
                         ? "DEPENDENCY"
                         : "INVALID_PLAN";
             throw new DashboardPreparationRejected(
@@ -190,7 +193,7 @@ public final class DashboardCompositionCompiler {
                 AssistantMessages.DOMAIN_PREPARATION_REJECTED_HTTP.text() +
                     status +
                     AssistantMessages.THE_PREVIOUS_VERSION_HAS_BEEN_PRESERVED.text(),
-                status == 400 || status == 422
+                responseStatus.isSameCodeAs(HttpStatus.BAD_REQUEST) || responseStatus.isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)
             );
         } catch (RestClientException invalid) {
             throw new DashboardPreparationRejected(
@@ -294,7 +297,7 @@ public final class DashboardCompositionCompiler {
         if (
             !(supplied instanceof List<?> refs) ||
             refs.isEmpty() ||
-            refs.size() > 20 ||
+            refs.size() > DashboardCompositionLimits.MAX_DEVICES ||
             refs.stream().anyMatch(value -> !(value instanceof String)) ||
             Set.copyOf(refs).size() != refs.size()
         ) return null;

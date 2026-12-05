@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { nativeFieldKindSchema } from "./nativeFieldKind";
 import { NativeImportStatus } from "./nativeImportStates";
 
 export const ImportMode = {
@@ -86,7 +87,7 @@ export const nativeImportColumnsSchema = z
     z
       .object({
         sourceColumn: z.string().min(1),
-        sourceType: z.string(),
+        sourceType: nativeFieldKindSchema,
         sourceUnit: z.string().nullable(),
         targetFieldId: z.string().min(1),
         emptyValue: importEmptyValueSchema,

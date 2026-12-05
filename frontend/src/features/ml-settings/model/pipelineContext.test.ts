@@ -146,7 +146,7 @@ describe("selected pipeline lineage", () => {
     expect(getStep(selectedPipelineSteps(anomaly, data), "labels").status).toBe("ready");
     expect(getStep(selectedPipelineSteps(anomaly, data), "snapshot").status).toBe("ready");
   });
-  it("recognizes a recorded MODEL prediction only for its selected device, model, family and horizon", () => {
+  it("recognizes a recorded trained-model prediction only for its selected device, model, family and horizon", () => {
     const selected = { ...context, deviceId: "device-A", deviceType: "FRIDGE" };
     const data = evidence();
     data.prediction = {
@@ -154,7 +154,7 @@ describe("selected pipeline lineage", () => {
       modelVersionId: "model-A",
       modelFamily: "FAILURE_PREDICTION",
       failureHorizonDays: 7,
-      predictionStatus: "MODEL",
+      predictionStatus: "TRAINED_MODEL",
       createdAt: "2026-10-08T00:00:00Z",
     } as PipelineEvidence["prediction"];
     expect(getStep(selectedPipelineSteps(selected, data), "monitoring").status).toBe("ready");

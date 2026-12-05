@@ -11,13 +11,18 @@ import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.springframework.boot.jdbc.DatabaseDriver;
 
 /** Focused transactions operations sharing the original state-store transaction boundary. */
 final class JdbcKeyedTransactions {
+
+    private static final Duration LOCK_TIMEOUT = Duration.ofSeconds(2);
+    private static final int QUERY_TIMEOUT_SECONDS = 5;
 
     private final DataSource source;
 
@@ -76,13 +81,25 @@ final class JdbcKeyedTransactions {
         try (var connection = connection()) {
             connection.setAutoCommit(false);
             try {
-                String database = connection.getMetaData().getDatabaseProductName();
-                if (database.equals("PostgreSQL")) {
-                    try (var setting = prepare(connection, "SET LOCAL lock_timeout='2s'")) {
+                DatabaseDriver database = DatabaseDriver.fromProductName(
+                    connection.getMetaData().getDatabaseProductName()
+                );
+                if (database == DatabaseDriver.POSTGRESQL) {
+                    try (
+                        var setting = prepare(
+                            connection,
+                            "SET LOCAL lock_timeout='" + LOCK_TIMEOUT.toSeconds() + "s'"
+                        )
+                    ) {
                         setting.execute();
                     }
-                } else if (database.equals("H2")) {
-                    try (var setting = prepare(connection, "SET LOCK_TIMEOUT 2000")) {
+                } else if (database == DatabaseDriver.H2) {
+                    try (
+                        var setting = prepare(
+                            connection,
+                            "SET LOCK_TIMEOUT " + LOCK_TIMEOUT.toMillis()
+                        )
+                    ) {
                         setting.execute();
                     }
                 }
@@ -112,9 +129,11 @@ final class JdbcKeyedTransactions {
     }
 
     static Instant now(Connection connection) throws SQLException {
-        String query = switch (connection.getMetaData().getDatabaseProductName()) {
-            case "PostgreSQL" -> "SELECT clock_timestamp()";
-            case "H2" -> "SELECT EXECUTING_STATEMENT_START FROM INFORMATION_SCHEMA.SESSIONS" +
+        String query = switch (
+            DatabaseDriver.fromProductName(connection.getMetaData().getDatabaseProductName())
+        ) {
+            case POSTGRESQL -> "SELECT clock_timestamp()";
+            case H2 -> "SELECT EXECUTING_STATEMENT_START FROM INFORMATION_SCHEMA.SESSIONS" +
                 " WHERE SESSION_ID=SESSION_ID()";
             default -> throw new SQLException("Unsupported execution database clock");
         };
@@ -135,7 +154,7 @@ final class JdbcKeyedTransactions {
     ) throws SQLException {
         var statement = connection.prepareStatement(sql);
         try {
-            statement.setQueryTimeout(5);
+            statement.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
         } catch (SQLException failure) {
             statement.close();
             throw failure;

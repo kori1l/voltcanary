@@ -52,7 +52,7 @@ public final class VclDatasetDescriptions {
                 !definition.path("dataVersion").isIntegralNumber() ||
                 definition.path("dataVersion").asLong() != value.dataVersion() ||
                 !value.storageProfile().equals("native-dense-1") ||
-                !definition.at("/storage/mode").asText().equals("NATIVE")
+                !VclStorageMode.NATIVE.matches(definition.at("/storage/mode"))
             ) throw new IllegalArgumentException();
             var systemId = java.util.UUID.fromString(
                 definition.at("/systemFields/recordIdFieldId").asText()

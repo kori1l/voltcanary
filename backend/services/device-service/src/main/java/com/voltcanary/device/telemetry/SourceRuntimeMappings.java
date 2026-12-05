@@ -7,6 +7,7 @@ import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.variable.application.VariableRetentionGuard;
+import com.voltcanary.vcl.VclSourceMappingReview;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -26,8 +27,8 @@ public class SourceRuntimeMappings {
         var requested = new java.util.LinkedHashMap<String, Object>(
             request.mapping() == null ? Map.of() : request.mapping()
         );
-        Object submitted = requested.remove("reviewedBooleanMappings");
-        Object reviewed = stored.get("reviewedBooleanMappings");
+        Object submitted = requested.remove(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS);
+        Object reviewed = stored.get(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS);
         if (submitted != null && !submitted.equals(reviewed)) {
             throw new IllegalArgumentException("Reviewed mappings require confirmation");
         }
@@ -88,7 +89,7 @@ public class SourceRuntimeMappings {
                     );
                 }
             }
-            requested.put("reviewedBooleanMappings", reviewed);
+            requested.put(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS, reviewed);
         }
         source.setMappingJson(toJson(requested));
         source.setAdapterConfigJson(toJson(request.adapterConfig()));

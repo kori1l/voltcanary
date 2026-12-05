@@ -1,3 +1,5 @@
+import type { MlResolvedPolicy } from "../../../analytics/mlDeploymentContract";
+import { predictionFallbackLabel } from "../model/predictionPresentation";
 import { MlModelStatus } from "../../../analytics/mlModuleApi";
 import { Trans, useTranslation } from "react-i18next";
 import { FormEvent, useEffect, useRef, useState } from "react";
@@ -49,7 +51,7 @@ export function MlPoliciesTab(props: {
   const [deviceType, setDeviceType] = useState("");
   const [canaryPercent, setCanaryPercent] = useState(10);
   const [fallbackEnabled, setFallbackEnabled] = useState(true);
-  const [resolved, setResolved] = useState<string | null>(null);
+  const [resolved, setResolved] = useState<MlResolvedPolicy | null>(null);
   const confirmation = useActionConfirmation();
   const submittedPolicy = useRef<{
     scope: string;
@@ -149,9 +151,7 @@ export function MlPoliciesTab(props: {
   async function resolve() {
     try {
       const policy = await resolveDeploymentPolicy(deviceId, deviceType);
-      setResolved(
-        `${policy.policySource ?? "BASELINE"} / ${policy.mode} / ${policy.fallbackReason ?? "model selected"}`,
-      );
+      setResolved(policy);
     } catch (error) {
       props.setError(safeMlError(error));
     }
@@ -293,7 +293,12 @@ export function MlPoliciesTab(props: {
             {t("features.resolvePolicy")}
           </button>
         </div>
-        {resolved && <div className="success-message">{resolved}</div>}
+        {resolved && (
+          <div className="success-message">
+            {resolved.policySource ?? "BASELINE"} / {resolved.mode} /{" "}
+            {predictionFallbackLabel(resolved.fallbackReason)}
+          </div>
+        )}
       </form>
       <section className="panel">
         <div className="section-header">

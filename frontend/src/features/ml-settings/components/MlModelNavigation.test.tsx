@@ -2,25 +2,26 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MlModelsTab } from "./MlModelsTab";
 import type { MlModelVersion } from "../../../analytics/mlModuleApi";
+import { mlModelFixture } from "../../../test/fixtures/mlModel";
 afterEach(cleanup);
 const models = [
-  {
+  mlModelFixture({
     id: "selected",
     modelKey: "Chosen model",
     version: 2,
     status: "ACTIVE",
     family: "ANOMALY_DETECTION",
     algorithm: "ISOLATION_FOREST",
-  },
-  {
+  }),
+  mlModelFixture({
     id: "other",
     modelKey: "Other model",
     version: 1,
     status: "ACTIVE",
     family: "ANOMALY_DETECTION",
     algorithm: "ISOLATION_FOREST",
-  },
-] as MlModelVersion[];
+  }),
+] satisfies MlModelVersion[];
 const props = {
   models,
   modelsAvailable: true,

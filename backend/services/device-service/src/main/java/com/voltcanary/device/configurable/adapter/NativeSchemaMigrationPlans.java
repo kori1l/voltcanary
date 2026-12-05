@@ -9,6 +9,7 @@ import com.voltcanary.device.configurable.domain.NativeSchemaMapping;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMutationOperation;
+import com.voltcanary.vcl.VclStorageMode;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -97,7 +98,7 @@ final class NativeSchemaMigrationPlans {
                     .put("datasetId", next.schema().id().toString())
                     .put("schemaRevision", next.schema().revision());
                 spec.putObject("targetPrecondition")
-                    .put("mode", "NATIVE")
+                    .put("mode", VclStorageMode.NATIVE.name())
                     .put("generation", next.generation().toString())
                     .put("dataVersion", next.dataVersion());
                 var key = spec.putArray("key");

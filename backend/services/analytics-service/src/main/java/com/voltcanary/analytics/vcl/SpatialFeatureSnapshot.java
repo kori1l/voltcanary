@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCircleGeometryPolicy;
 import java.math.BigDecimal;
 import java.util.Map;
 import java.util.Objects;
@@ -10,15 +11,19 @@ import java.util.UUID;
 /** Owner-issued immutable local geometry revisions. This is not an HTTP/model input or an access grant. */
 public final class SpatialFeatureSnapshot {
 
+    private static final int MAX_CIRCLES = 128;
+    private static final int MAX_RADIUS_PRECISION = 38;
+    private static final String SNAPSHOT_PROFILE = "spatial-circle-snapshot-1";
+
     public record Point(double longitude, double latitude) {
         public Point {
             if (
                 !Double.isFinite(longitude) ||
                 !Double.isFinite(latitude) ||
-                longitude < -180 ||
-                longitude > 180 ||
-                latitude < -90 ||
-                latitude > 90
+                longitude < -VclCircleGeometryPolicy.MAX_LONGITUDE ||
+                longitude > VclCircleGeometryPolicy.MAX_LONGITUDE ||
+                latitude < -VclCircleGeometryPolicy.MAX_LATITUDE ||
+                latitude > VclCircleGeometryPolicy.MAX_LATITUDE
             ) {
                 throw new IllegalArgumentException("Invalid WGS84 point");
             }
@@ -33,9 +38,10 @@ public final class SpatialFeatureSnapshot {
             if (
                 revision < 1 ||
                 radiusMetres.signum() <= 0 ||
-                radiusMetres.compareTo(new BigDecimal("20100000")) > 0 ||
-                radiusMetres.precision() > 38 ||
-                Math.max(radiusMetres.scale(), 0) > 12
+                radiusMetres.compareTo(VclCircleGeometryPolicy.MAX_RADIUS_METRES) > 0 ||
+                radiusMetres.precision() > MAX_RADIUS_PRECISION ||
+                Math.max(radiusMetres.scale(), 0) >
+                    VclCircleGeometryPolicy.MAX_RADIUS_DECIMAL_PLACES
             ) {
                 throw new IllegalArgumentException("Invalid circle revision");
             }
@@ -53,7 +59,11 @@ public final class SpatialFeatureSnapshot {
     private final String digest;
 
     public SpatialFeatureSnapshot(String scopeDigest, Map<UUID, Circle> circles) {
-        if (scopeDigest == null || !scopeDigest.matches("[0-9a-f]{64}") || circles.size() > 128) {
+        if (
+            scopeDigest == null ||
+            !scopeDigest.matches("[0-9a-f]{64}") ||
+            circles.size() > MAX_CIRCLES
+        ) {
             throw new IllegalArgumentException("Invalid spatial snapshot");
         }
         this.scopeDigest = scopeDigest;
@@ -65,7 +75,7 @@ public final class SpatialFeatureSnapshot {
         });
         var json = JsonNodeFactory.instance
             .objectNode()
-            .put("version", "spatial-circle-snapshot-1")
+            .put("version", SNAPSHOT_PROFILE)
             .put("scopeDigest", scopeDigest);
         var features = json.putArray("features");
         this.circles

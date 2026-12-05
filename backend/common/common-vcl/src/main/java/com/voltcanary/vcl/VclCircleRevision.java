@@ -12,6 +12,10 @@ public record VclCircleRevision(
     Definition geometry,
     String digest
 ) {
+    private static final String DIGEST_PROFILE = "VCL_CIRCLE/1";
+    private static final int SNAPSHOT_PROPERTIES = 5;
+    private static final int GEOMETRY_PROPERTIES = 3;
+
     private static final VclParser PARSER = new VclParser();
 
     public record Definition(double longitude, double latitude, String radiusMetres) {
@@ -19,18 +23,21 @@ public record VclCircleRevision(
             if (
                 !Double.isFinite(longitude) ||
                 !Double.isFinite(latitude) ||
-                longitude < -180 ||
-                longitude > 180 ||
-                latitude < -90 ||
-                latitude > 90 ||
+                longitude < -VclCircleGeometryPolicy.MAX_LONGITUDE ||
+                longitude > VclCircleGeometryPolicy.MAX_LONGITUDE ||
+                latitude < -VclCircleGeometryPolicy.MAX_LATITUDE ||
+                latitude > VclCircleGeometryPolicy.MAX_LATITUDE ||
                 radiusMetres == null ||
-                radiusMetres.length() > 32 ||
-                !radiusMetres.matches("(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,12})?")
+                radiusMetres.length() > VclCircleGeometryPolicy.MAX_RADIUS_CHARACTERS ||
+                !VclCircleGeometryPolicy.RADIUS_PATTERN.matcher(radiusMetres).matches()
             ) {
                 throw new VclException("SPATIAL_CIRCLE_INVALID", "");
             }
             var radius = new BigDecimal(radiusMetres);
-            if (radius.signum() <= 0 || radius.compareTo(new BigDecimal("20100000")) > 0) {
+            if (
+                radius.signum() <= 0 ||
+                radius.compareTo(VclCircleGeometryPolicy.MAX_RADIUS_METRES) > 0
+            ) {
                 throw new VclException("SPATIAL_CIRCLE_INVALID", "");
             }
             radiusMetres = radius.stripTrailingZeros().toPlainString();
@@ -72,11 +79,11 @@ public record VclCircleRevision(
             var geometry = value.path("geometry");
             if (
                 !value.isObject() ||
-                value.size() != 5 ||
+                value.size() != SNAPSHOT_PROPERTIES ||
                 !value.path("revision").isIntegralNumber() ||
                 !value.path("revision").canConvertToLong() ||
                 !geometry.isObject() ||
-                geometry.size() != 3 ||
+                geometry.size() != GEOMETRY_PROPERTIES ||
                 !geometry.path("longitude").isNumber() ||
                 !geometry.path("latitude").isNumber()
             ) {
@@ -101,7 +108,7 @@ public record VclCircleRevision(
     private static String digest(UUID id, UUID account, long revision, Definition geometry) {
         var payload = JsonNodeFactory.instance
             .objectNode()
-            .put("profile", "VCL_CIRCLE/1")
+            .put("profile", DIGEST_PROFILE)
             .put("id", id.toString())
             .put("account", account.toString())
             .put("revision", Long.toString(revision))

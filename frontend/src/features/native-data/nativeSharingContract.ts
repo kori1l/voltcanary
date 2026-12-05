@@ -1,3 +1,5 @@
+import { nativeQueryCapabilitiesSchema } from "./nativeCapabilityContract";
+import { nativeFieldSchema } from "./nativeFieldContract";
 import { canonicalGuidSchema, sha256DigestSchema } from "../../shared/protocolSchemas";
 import { z } from "zod";
 import { t } from "../../i18n";
@@ -149,32 +151,13 @@ export const nativeSharedTablesSchema = z
     nextAfterGrant: identifier.nullable(),
   })
   .passthrough();
-const sharedFieldSchema = z
-  .object({
-    id: identifier,
-    label: z.string(),
-    type: z.string(),
-    nullable: z.boolean(),
-    unit: z.string().optional(),
-    values: z.array(z.string()).optional(),
-    maxLength: z.number().int().positive().optional(),
-    precision: z.number().int().positive().optional(),
-    scale: z.number().int().nonnegative().optional(),
-    target: z
-      .discriminatedUnion("kind", [
-        z.object({ kind: z.literal("DATASET"), datasetId: identifier }).passthrough(),
-        z.object({ kind: z.literal("RESOURCE"), resourceKind: z.string() }).passthrough(),
-      ])
-      .optional(),
-  })
-  .passthrough();
 export const nativeSharedDescriptionSchema = z
   .object({
     profile: z.literal("native-granted-fields-1"),
     datasetId: identifier,
     grantId: identifier,
     schemaRevision: z.number().int().positive(),
-    fields: z.array(sharedFieldSchema).max(sharingPolicy.maxFields),
+    fields: z.array(nativeFieldSchema).max(sharingPolicy.maxFields),
     recordIdFieldId: identifier,
     policy: nativeSharingPolicySchema,
     label: z.string(),
@@ -183,14 +166,7 @@ export const nativeSharedDescriptionSchema = z
     keysVisible: z.boolean(),
     keyFieldIds: uniqueIds(sharingPolicy.maxFields).optional(),
     readyIndexedFields: uniqueIds(sharingPolicy.maxFields).optional(),
-    queryCapabilities: z
-      .object({
-        methods: z.array(z.string()).optional(),
-        predicateFieldTypes: z.array(z.string()).optional(),
-        equalityOnlyFieldTypes: z.array(z.string()).optional(),
-      })
-      .passthrough()
-      .optional(),
+    queryCapabilities: nativeQueryCapabilitiesSchema.optional(),
   })
   .passthrough()
   .refine(

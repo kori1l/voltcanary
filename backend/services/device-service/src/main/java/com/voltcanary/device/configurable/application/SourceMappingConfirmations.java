@@ -3,6 +3,7 @@ package com.voltcanary.device.configurable.application;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import com.voltcanary.device.configurable.domain.SourceMappingReceipt;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
 import com.voltcanary.device.configurable.port.SourceMappingReceipts;
@@ -11,7 +12,9 @@ import com.voltcanary.device.variable.application.VariableRetentionGuard;
 import com.voltcanary.vcl.VclBooleanTokens;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclSourceMappingReview;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -87,8 +90,12 @@ public class SourceMappingConfirmations {
             String type = field.path("type").textValue();
             if (previous.isPresent()) {
                 if (
-                    !"boolean".equals(type) ||
-                    !previous.get().equals(mapping.path("reviewedBooleanMappings").path(key))
+                    !TelemetryFieldType.BOOLEAN.wireValue().equals(type) ||
+                    !previous
+                        .get()
+                        .equals(
+                            mapping.path(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS).path(key)
+                        )
                 ) {
                     throw new VclException("MAPPING_RECEIPT_INTEGRITY", "");
                 }
@@ -96,14 +103,16 @@ public class SourceMappingConfirmations {
                     "MAPPING_UNCHANGED",
                     ""
                 );
-            } else if (!"string".equals(type)) {
+            } else if (!TelemetryFieldType.STRING.wireValue().equals(type)) {
                 throw new VclException("CONVERSION_TYPE_MISMATCH", "");
             }
-            ((ObjectNode) field).put("type", "boolean");
+            ((ObjectNode) field).put("type", TelemetryFieldType.BOOLEAN.wireValue());
             changed = true;
         }
         if (!changed) throw new VclException("MAPPING_FIELD_UNAVAILABLE", "");
-        mapping.withObjectProperty("reviewedBooleanMappings").set(key, conversion.deepCopy());
+        mapping
+            .withObjectProperty(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS)
+            .set(key, conversion.deepCopy());
         retention.check(
             id,
             mapper.convertValue(
@@ -114,7 +123,7 @@ public class SourceMappingConfirmations {
             )
         );
         Instant now = Instant.now();
-        Instant after = source.updatedAt().plusNanos(1000);
+        Instant after = source.updatedAt().plus(ChronoUnit.MICROS.getDuration());
         receipts.updateAndPublish(
             base.accountId(),
             id,

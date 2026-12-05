@@ -14,6 +14,7 @@ import com.voltcanary.vcl.VclImportFormat;
 import com.voltcanary.vcl.VclImportInstantFormat;
 import com.voltcanary.vcl.VclImportRounding;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -205,10 +206,13 @@ public final class NativeImportInput {
                 }
             }
         }
-        if (value.isNull()) return JSON.objectNode().put("type", "NULL").putNull("value");
-        var literal = JSON.objectNode().put("type", column.path("sourceType").asText());
+        if (value.isNull()) return JSON.objectNode()
+            .put("type", VclType.Kind.NULL.name())
+            .putNull("value");
+        var sourceKind = VclType.Kind.valueOf(column.path("sourceType").asText());
+        var literal = JSON.objectNode().put("type", sourceKind.name());
         literal.set("value", value);
-        boolean numeric = List.of("INT64", "DECIMAL").contains(column.path("sourceType").asText());
+        boolean numeric = sourceKind == VclType.Kind.INT64 || sourceKind == VclType.Kind.DECIMAL;
         if (
             numeric &&
             !column.path("sourceUnit").isNull() &&
@@ -252,7 +256,9 @@ public final class NativeImportInput {
                 case PARSE_INT64 -> {
                     if (conversion.path("trim").asBoolean()) text = text.strip();
                     require(text.matches("-?(0|[1-9][0-9]*)"), "TYPE_MISMATCH");
-                    result.put("type", "INT64").put("value", Long.toString(Long.parseLong(text)));
+                    result
+                        .put("type", VclType.Kind.INT64.name())
+                        .put("value", Long.toString(Long.parseLong(text)));
                 }
                 case PARSE_DECIMAL -> {
                     String separator = VclImportDecimalSeparator.parse(
@@ -274,16 +280,18 @@ public final class NativeImportInput {
                             ""
                         ).roundingMode()
                     );
-                    result.put("type", "DECIMAL").put("value", number.toPlainString());
+                    result
+                        .put("type", VclType.Kind.DECIMAL.name())
+                        .put("value", number.toPlainString());
                 }
                 case PARSE_BOOLEAN -> result
-                    .put("type", "BOOLEAN")
+                    .put("type", VclType.Kind.BOOLEAN.name())
                     .put("value", VclBooleanTokens.parse(conversion, "").evaluate(text, ""));
                 case PARSE_DATE -> result
-                    .put("type", "DATE")
+                    .put("type", VclType.Kind.DATE.name())
                     .put("value", LocalDate.parse(text).toString());
                 case PARSE_INSTANT -> result
-                    .put("type", "INSTANT")
+                    .put("type", VclType.Kind.INSTANT.name())
                     .put("value", instant(text, conversion));
                 case PARSE_DURATION -> {
                     require(text.matches("-?(0|[1-9][0-9]*)(\\.[0-9]+)?"), "TYPE_MISMATCH");
@@ -295,7 +303,7 @@ public final class NativeImportInput {
                     );
                     BigDecimal micros = new BigDecimal(text).multiply(factor);
                     result
-                        .put("type", "DURATION")
+                        .put("type", VclType.Kind.DURATION.name())
                         .put("value", Long.toString(micros.longValueExact()));
                 }
                 case CONVERT_UNIT -> {
@@ -306,7 +314,7 @@ public final class NativeImportInput {
                         MathContext.UNLIMITED
                     );
                     result
-                        .put("type", "DECIMAL")
+                        .put("type", VclType.Kind.DECIMAL.name())
                         .put("value", number.toPlainString())
                         .put("unit", conversion.path("targetUnit").asText());
                 }

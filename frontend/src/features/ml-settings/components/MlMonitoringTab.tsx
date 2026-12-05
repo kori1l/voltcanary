@@ -1,3 +1,5 @@
+import { PredictionPath, hasInferenceEvidence } from "../../../analytics/predictionContract";
+import { predictionFallbackLabel, predictionPathLabel } from "../model/predictionPresentation";
 import { MlDatasetStatus } from "../../../analytics/mlModuleApi";
 import { MlTrainingRunStatus } from "../../../analytics/mlModuleApi";
 import { MlModelStatus } from "../../../analytics/mlModuleApi";
@@ -52,7 +54,7 @@ export function MlMonitoringTab(props: {
     const predictionQuality =
       props.prediction &&
       Number.isFinite(props.prediction.confidence) &&
-      !/DISABLED|INSUFFICIENT|ERROR|UNAVAILABLE|NO_DATA/i.test(props.prediction.predictionStatus)
+      hasInferenceEvidence(props.prediction.predictionStatus)
         ? Math.round(props.prediction.confidence * 100)
         : null;
     const latencyStatus = t("features.noLatencyMeasurementIsExposedByThisApi");
@@ -60,8 +62,7 @@ export function MlMonitoringTab(props: {
       activeModels > 0 && readyDatasets > 0
         ? t("features.watchFeatureHashChanges")
         : t("features.insufficientModelBaseline");
-    const deploymentPath =
-      props.prediction?.predictionPath ?? props.prediction?.deploymentMode ?? "N/A";
+    const deploymentPath = predictionPathLabel(props.prediction?.predictionPath);
     const canaryState =
       props.prediction?.canaryIncluded === true
         ? "Included"
@@ -81,7 +82,7 @@ export function MlMonitoringTab(props: {
       predictionQuality,
       readyDatasets,
     };
-  }, [props.datasets, props.models, props.policies, props.prediction, props.trainingRuns]);
+  }, [props.datasets, props.models, props.policies, props.prediction, props.trainingRuns, t]);
 
   return (
     <div className="ml-workflow-grid">
@@ -177,7 +178,7 @@ export function MlMonitoringTab(props: {
           <div>
             <dt>{t("features.active2")}</dt>
             <dd>
-              {props.prediction?.predictionPath === "ACTIVE"
+              {props.prediction?.predictionPath === PredictionPath.ACTIVE
                 ? statusText(props.prediction.predictionStatus)
                 : t("features.noActivePathInLatestTrace")}
             </dd>
@@ -202,8 +203,8 @@ export function MlMonitoringTab(props: {
             <dt>{t("features.fallback")}</dt>
             <dd>
               {props.prediction
-                ? props.prediction.predictionPath === "FALLBACK"
-                  ? props.prediction.fallbackReason || t("features.fallbackUsed")
+                ? props.prediction.predictionPath === PredictionPath.FALLBACK
+                  ? predictionFallbackLabel(props.prediction.fallbackReason)
                   : t("features.notUsedInThisTrace")
                 : t("features.noPredictionTrace")}
             </dd>

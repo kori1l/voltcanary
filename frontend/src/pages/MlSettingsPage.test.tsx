@@ -24,26 +24,35 @@ beforeEach(() => {
 
 const inheritedSettings = {
   ...accountSettings,
-  deviceId: "device-1",
+  deviceId: "00000000-0000-0000-0000-000000000001",
   source: "INHERITED",
 };
 
 const deviceOverrideSettings = {
   ...accountSettings,
-  deviceId: "device-1",
+  deviceId: "00000000-0000-0000-0000-000000000001",
   predictionMode: "MODEL_ONLY",
   maintenanceBehavior: "SUPPRESS_ML",
   source: "DEVICE_OVERRIDE",
 };
 
 const readyPrediction = {
-  deviceId: "device-1",
+  modelFamily: "FAILURE_PREDICTION",
+  policySource: "ACCOUNT",
+  deploymentMode: "ACTIVE",
+  resolvedDeviceType: "washer",
+  canaryPercent: null,
+  canaryIncluded: null,
+  predictionPath: "ACTIVE",
+  fallbackReason: "",
+  shadowPrediction: false,
+  deviceId: "00000000-0000-0000-0000-000000000001",
   modelVersionId: "model-version-1",
   modelName: "trained-model",
   modelVersion: "v2",
-  modelType: "gradient_boosted_tree",
+  modelType: "trained_failure_prediction",
   modelStatus: "READY",
-  predictionStatus: "MODEL",
+  predictionStatus: "TRAINED_MODEL",
   anomalyScore: 0.2,
   degradationScore: 0.1,
   failureRiskScore: 0.37,
@@ -401,7 +410,7 @@ const labelItem = {
   accountId: "account-1",
   datasetVersionId: "dataset-version-1",
   deviceId: null,
-  externalDeviceKey: "external-device-1",
+  externalDeviceKey: "external-00000000-0000-0000-0000-000000000001",
   metricName: "activePowerW",
   labelStartAt: "2026-07-01T00:00:00Z",
   labelEndAt: "2026-07-01T01:00:00Z",
@@ -517,16 +526,24 @@ describe("MlSettingsPage", () => {
     let deviceGetCount = 0;
     mockFetch((url, init) => {
       requests.push(new Request(url, init));
-      if (url.includes("/analytics/devices/device-1/predictions/latest")) {
+      if (
+        url.includes("/analytics/devices/00000000-0000-0000-0000-000000000001/predictions/latest")
+      ) {
         return json(readyPrediction);
       }
-      if (url.endsWith("/analytics/ml-settings/devices/device-1") && init?.method === "PUT") {
+      if (
+        url.endsWith("/analytics/ml-settings/devices/00000000-0000-0000-0000-000000000001") &&
+        init?.method === "PUT"
+      ) {
         return json(deviceOverrideSettings);
       }
-      if (url.endsWith("/analytics/ml-settings/devices/device-1") && init?.method === "DELETE") {
+      if (
+        url.endsWith("/analytics/ml-settings/devices/00000000-0000-0000-0000-000000000001") &&
+        init?.method === "DELETE"
+      ) {
         return new Response(null, { status: 204 });
       }
-      if (url.endsWith("/analytics/ml-settings/devices/device-1")) {
+      if (url.endsWith("/analytics/ml-settings/devices/00000000-0000-0000-0000-000000000001")) {
         deviceGetCount += 1;
         return json(deviceGetCount > 1 ? inheritedSettings : inheritedSettings);
       }
@@ -555,16 +572,18 @@ describe("MlSettingsPage", () => {
   });
 
   it.each([
-    ["MODEL", "trained-model / v2"],
+    ["TRAINED_MODEL", "trained-model / v2"],
     ["UNAVAILABLE", "ML unavailable; rule analytics continue"],
     ["INSUFFICIENT_DATA", "More telemetry required"],
     ["SUPPRESSED_MAINTENANCE", "Suppressed during maintenance"],
   ])("renders %s latest prediction status", async (predictionStatus, expectedText) => {
     mockFetch((url) => {
-      if (url.includes("/analytics/devices/device-1/predictions/latest")) {
+      if (
+        url.includes("/analytics/devices/00000000-0000-0000-0000-000000000001/predictions/latest")
+      ) {
         return json({ ...readyPrediction, predictionStatus });
       }
-      if (url.endsWith("/analytics/ml-settings/devices/device-1")) {
+      if (url.endsWith("/analytics/ml-settings/devices/00000000-0000-0000-0000-000000000001")) {
         return json(inheritedSettings);
       }
       return json(accountSettings);
@@ -579,13 +598,15 @@ describe("MlSettingsPage", () => {
 
   it("keeps settings editable when latest prediction metadata is unavailable", async () => {
     mockFetch((url) => {
-      if (url.includes("/analytics/devices/device-1/predictions/latest")) {
+      if (
+        url.includes("/analytics/devices/00000000-0000-0000-0000-000000000001/predictions/latest")
+      ) {
         return new Response(JSON.stringify({ message: "http://localhost:9000 stack trace" }), {
           status: 503,
           headers: { "Content-Type": "application/json" },
         });
       }
-      if (url.endsWith("/analytics/ml-settings/devices/device-1")) {
+      if (url.endsWith("/analytics/ml-settings/devices/00000000-0000-0000-0000-000000000001")) {
         return json(inheritedSettings);
       }
       return json(accountSettings);
@@ -604,9 +625,12 @@ describe("MlSettingsPage", () => {
     const requests: Request[] = [];
     mockFetch((url, init) => {
       requests.push(new Request(url, init));
-      if (url.includes("/analytics/devices/device-1/predictions/latest"))
+      if (
+        url.includes("/analytics/devices/00000000-0000-0000-0000-000000000001/predictions/latest")
+      )
         return json(readyPrediction);
-      if (url.endsWith("/analytics/ml-settings/devices/device-1")) return json(inheritedSettings);
+      if (url.endsWith("/analytics/ml-settings/devices/00000000-0000-0000-0000-000000000001"))
+        return json(inheritedSettings);
       if (url.includes("/analytics/ml/datasets?")) return json([datasetSummary]);
       if (url.endsWith("/analytics/ml/training-runs") && init?.method === "POST")
         return json({
@@ -786,9 +810,12 @@ describe("MlSettingsPage", () => {
 
   it("shows ML backend JSON errors as readable operator messages", async () => {
     mockFetch((url, init) => {
-      if (url.includes("/analytics/devices/device-1/predictions/latest"))
+      if (
+        url.includes("/analytics/devices/00000000-0000-0000-0000-000000000001/predictions/latest")
+      )
         return json(readyPrediction);
-      if (url.endsWith("/analytics/ml-settings/devices/device-1")) return json(inheritedSettings);
+      if (url.endsWith("/analytics/ml-settings/devices/00000000-0000-0000-0000-000000000001"))
+        return json(inheritedSettings);
       if (url.includes("/analytics/ml/datasets?")) return json([]);
       if (url.endsWith("/analytics/ml/training-runs")) return json([]);
       if (url.endsWith("/analytics/ml/models/model-failure-1/approve") && init?.method === "POST") {
@@ -1309,9 +1336,12 @@ describe("MlSettingsPage", () => {
     let importedDatasetVisible = false;
     mockFetch((url, init) => {
       requests.push(new Request(url, init));
-      if (url.includes("/analytics/devices/device-1/predictions/latest"))
+      if (
+        url.includes("/analytics/devices/00000000-0000-0000-0000-000000000001/predictions/latest")
+      )
         return json(readyPrediction);
-      if (url.endsWith("/analytics/ml-settings/devices/device-1")) return json(inheritedSettings);
+      if (url.endsWith("/analytics/ml-settings/devices/00000000-0000-0000-0000-000000000001"))
+        return json(inheritedSettings);
       if (url.includes("/analytics/ml/datasets?"))
         return json(
           importedDatasetVisible ? [importedDatasetSummary, datasetSummary] : [datasetSummary],
@@ -1899,9 +1929,11 @@ describe("MlSettingsPage", () => {
 
 async function loadDevice() {
   await screen.findByLabelText(/Device ID/i);
-  await userEvent.type(screen.getByLabelText(/Device ID/i), "device-1");
+  await userEvent.type(screen.getByLabelText(/Device ID/i), "00000000-0000-0000-0000-000000000001");
   await userEvent.click(screen.getByRole("button", { name: /Load device/i }));
-  await waitFor(() => expect(screen.getByDisplayValue("device-1")).toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.getByDisplayValue("00000000-0000-0000-0000-000000000001")).toBeInTheDocument(),
+  );
 }
 
 async function selectWorkbenchDevice() {

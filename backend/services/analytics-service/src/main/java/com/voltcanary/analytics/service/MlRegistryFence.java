@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.service;
 
 import java.util.UUID;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -19,7 +20,9 @@ public class MlRegistryFence {
         h2 = Boolean.TRUE.equals(
             jdbc.execute(
                 (ConnectionCallback<Boolean>) connection ->
-                    "H2".equalsIgnoreCase(connection.getMetaData().getDatabaseProductName())
+                    DatabaseDriver.fromProductName(
+                        connection.getMetaData().getDatabaseProductName()
+                    ) == DatabaseDriver.H2
             )
         );
     }

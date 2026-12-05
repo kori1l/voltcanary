@@ -8,6 +8,7 @@ import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclReferenceTarget;
 import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclSourceFieldType;
 import com.voltcanary.vcl.VclSourceMappingGap;
@@ -136,10 +137,10 @@ public final class SourceBindingDefinition {
                 TelemetryFieldConstraints.MAX_TEXT_LENGTH
             );
             if (type == VclSourceFieldType.DECIMAL) typed.put("unit", field.unit());
-            if (type == VclSourceFieldType.REF) typed
-                .putObject("target")
-                .put("kind", "RESOURCE")
-                .put("resourceKind", "SPATIAL_FEATURE");
+            if (type == VclSourceFieldType.REF) typed.set(
+                "target",
+                VclReferenceTarget.SPATIAL_FEATURE.json()
+            );
         }
         VclSourceBindingProfile.intervalFields(definition);
         VclSourceBindingProfile.occurrenceFields(definition);

@@ -1,3 +1,17 @@
+import {
+  numericFieldTypes,
+  NativeFieldKind,
+  nativeFieldKindSchema,
+  nativeFieldLimits,
+} from "./nativeFieldContract";
+import {
+  DraftReferenceKind,
+  ReferenceTargetKind,
+  referenceSelection,
+  parseReferenceSelection,
+  referenceResourceLabels,
+  type ReferenceResourceKind,
+} from "./nativeReferenceContract";
 import { t } from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useState, type FormEvent } from "react";
@@ -5,10 +19,15 @@ import {
   businessKeyTypes,
   enumChoices,
   newField,
-  typeLabels,
+  fieldTypeLabel,
   type CollectionDraft,
 } from "./nativeDocuments";
 import type { Summary } from "./nativeDataApi";
+
+const MAX_LABEL_CHARACTERS = nativeFieldLimits.labelCharacters;
+const MAX_COLLECTION_FIELDS = nativeFieldLimits.collectionFields;
+const MAX_ENUM_CHOICES = nativeFieldLimits.enumChoices;
+const MAX_ENUM_CHOICE_CHARACTERS = nativeFieldLimits.enumChoiceCharacters;
 
 export function CollectionForm({
   busy,
@@ -19,9 +38,9 @@ export function CollectionForm({
   onCancel,
 }: {
   busy: boolean;
-  types: string[];
+  types: NativeFieldKind[];
   tables: Summary[];
-  resourceKinds: string[];
+  resourceKinds: ReferenceResourceKind[];
   onPrepare: (draft: CollectionDraft) => void;
   onCancel: () => void;
 }) {
@@ -33,7 +52,7 @@ export function CollectionForm({
   });
   const [sequence, setSequence] = useState(1);
   const invalidChoices = draft.fields.some(
-    (field) => field.type === "ENUM" && choiceError(field.choices),
+    (field) => field.type === NativeFieldKind.ENUM && choiceError(field.choices),
   );
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -47,7 +66,7 @@ export function CollectionForm({
           {t("features.tableName")}{" "}
           <input
             required
-            maxLength={256}
+            maxLength={MAX_LABEL_CHARACTERS}
             value={draft.label}
             onChange={(event) => setDraft({ ...draft, label: event.target.value })}
           />
@@ -61,7 +80,8 @@ export function CollectionForm({
                   item.key === field.key ? { ...item, ...patch } : item,
                 ),
               });
-            const complex = field.type === "INTERVAL" || field.type === "POINT";
+            const complex =
+              field.type === NativeFieldKind.INTERVAL || field.type === NativeFieldKind.POINT;
             return (
               <section
                 className="native-field"
@@ -73,7 +93,7 @@ export function CollectionForm({
                   <input
                     required
                     aria-label={t("features.columnValueName", { value0: index + 1 })}
-                    maxLength={256}
+                    maxLength={MAX_LABEL_CHARACTERS}
                     value={field.label}
                     onChange={(event) => update({ label: event.target.value })}
                   />
@@ -84,69 +104,70 @@ export function CollectionForm({
                     aria-label={t("features.columnValueType", { value0: index + 1 })}
                     value={field.type}
                     onChange={(event) => {
-                      const type = event.target.value;
+                      const selected = nativeFieldKindSchema.safeParse(event.target.value);
+                      if (!selected.success) return;
+                      const type = selected.data;
                       update({
                         type,
-                        indexed: type !== "INTERVAL" && type !== "POINT" && field.indexed,
+                        indexed:
+                          type !== NativeFieldKind.INTERVAL &&
+                          type !== NativeFieldKind.POINT &&
+                          field.indexed,
                         businessKey: businessKeyTypes.includes(type) && field.businessKey,
                       });
                     }}
                   >
                     {types.map((type) => (
                       <option key={type} value={type}>
-                        {typeLabels[type] ?? type}
+                        {fieldTypeLabel(type)}
                       </option>
                     ))}
                   </select>
                 </label>
-                {field.type === "REF" ? (
+                {field.type === NativeFieldKind.REF ? (
                   <label>
                     {t("features.referenceTarget")}{" "}
                     <select
                       required
-                      value={
-                        field.reference?.kind === "RESOURCE"
-                          ? "resource:" + field.reference.resourceKind
-                          : field.reference?.kind === "DATASET"
-                            ? "table:" + field.reference.datasetId
-                            : field.reference?.kind === "SELF"
-                              ? "self"
-                              : ""
+                      value={referenceSelection(field.reference)}
+                      onChange={(event) =>
+                        update({ reference: parseReferenceSelection(event.target.value) })
                       }
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        update({
-                          reference:
-                            value === "self"
-                              ? { kind: "SELF" }
-                              : value.startsWith("resource:")
-                                ? { kind: "RESOURCE", resourceKind: value.slice(9) }
-                                : value.startsWith("table:")
-                                  ? { kind: "DATASET", datasetId: value.slice(6) }
-                                  : undefined,
-                        });
-                      }}
                     >
                       <option value="">{t("features.selectTarget")}</option>
                       <optgroup label={t("features.tables")}>
-                        <option value="self">{t("features.thisTable")}</option>
+                        <option value={referenceSelection({ kind: DraftReferenceKind.SELF })}>
+                          {t("features.thisTable")}
+                        </option>
                         {tables.map((table) => (
-                          <option key={table.id} value={"table:" + table.id}>
+                          <option
+                            key={table.id}
+                            value={referenceSelection({
+                              kind: ReferenceTargetKind.DATASET,
+                              datasetId: table.id,
+                            })}
+                          >
                             {table.label}
                           </option>
                         ))}
                       </optgroup>
                       <optgroup label={t("features.resources")}>
                         {resourceKinds.map((kind) => (
-                          <option key={kind} value={"resource:" + kind}>
-                            {kind.toLowerCase().replace(/_/g, " ")}
+                          <option
+                            key={kind}
+                            value={referenceSelection({
+                              kind: ReferenceTargetKind.RESOURCE,
+                              resourceKind: kind,
+                            })}
+                          >
+                            {t(referenceResourceLabels[kind])}
                           </option>
                         ))}
                       </optgroup>
                     </select>
                   </label>
                 ) : null}
-                {field.type === "ENUM" ? (
+                {field.type === NativeFieldKind.ENUM ? (
                   <label>
                     {t("features.allowedValuesOnePerLine")}
                     <textarea
@@ -159,7 +180,7 @@ export function CollectionForm({
                     ) : null}
                   </label>
                 ) : null}
-                {["INT64", "DECIMAL"].includes(field.type) ? (
+                {numericFieldTypes.includes(field.type) ? (
                   <label>
                     {t("devices.unit")}{" "}
                     <input
@@ -223,7 +244,7 @@ export function CollectionForm({
         <button
           type="button"
           className="ghost-button"
-          disabled={draft.fields.length >= 64}
+          disabled={draft.fields.length >= MAX_COLLECTION_FIELDS}
           onClick={() => {
             setDraft({ ...draft, fields: [...draft.fields, newField(`field${sequence}`)] });
             setSequence(sequence + 1);
@@ -257,9 +278,9 @@ export function CollectionForm({
 
 function choiceError(input?: string): string | undefined {
   const values = enumChoices(input);
-  if (values.length < 1 || values.length > 64)
+  if (values.length < 1 || values.length > MAX_ENUM_CHOICES)
     return t("features.enterBetween1And64Valuesundefined");
-  if (values.some((value) => Array.from(value).length > 256))
+  if (values.some((value) => Array.from(value).length > MAX_ENUM_CHOICE_CHARACTERS))
     return t("features.eachValueCanContainUpTo256Charactersundefined");
   if (new Set(values).size !== values.length) return t("features.enterEachValueOnlyOnceundefined");
 }

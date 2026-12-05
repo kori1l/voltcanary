@@ -42,6 +42,21 @@ Preserve these semantics:
 
 ## Implementation Notes
 
+FailureRiskBand has its own probability thresholds; do not reuse anomaly risk
+thresholds because names coincide. Use RiskDriverDirection explicitly, preserving
+signed logistic contributions versus global forest importance. Validate outgoing
+FailureRiskDriver metadata with Pydantic rather than synthesizing missing fields.
+Name model hyperparameters, probability columns, rounding and display limits.
+Reject non-finite classifier probabilities before clamping; keep JSON wires and
+artifact profiles stable when extracting these policies.
+
+Use RuntimeModelType from schemas/model_states.py through preferences, model
+identity, inventory, serving artifacts, dispatch and inference replies. Keep
+ArtifactMetadata's narrower trained-only Literal subset; baseline is an inference
+runtime, not a trained artifact. Parse external values with Pydantic and preserve
+StrEnum string wires in JSON/model bundles. Do not convert enum decisions back
+to strings or substitute algorithm identifiers for runtime types.
+
 Prefer deterministic unit tests around service/model behavior and API tests
 through FastAPI `TestClient`. Use temporary directories or fakes for artifact
 store tests instead of mutating checked-in generated files under

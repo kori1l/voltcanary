@@ -4,6 +4,7 @@ from typing import Any
 
 import joblib
 
+from app.schemas.model_states import RuntimeModelType
 from app.schemas.training import MetricRow
 
 
@@ -124,7 +125,7 @@ class TabularAnomalyModel:
     def model_payload(self) -> dict[str, Any]:
         return {
             "algorithm": self.algorithm,
-            "modelType": "trained_tabular_anomaly",
+            "modelType": RuntimeModelType.TRAINED_TABULAR_ANOMALY,
             "scoring": "sklearn-isolation-forest-decision-function-v1",
             "metricStats": self.metric_stats,
             "trainingRows": self.training_rows,

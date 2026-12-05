@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.springframework.boot.jdbc.DatabaseDriver;
 
 /** Mutation, optional dense history, head CAS, exact receipt and outbox commit in one database transaction. */
 public final class JdbcNativeRowMutations implements NativeRowMutations {
@@ -104,7 +105,10 @@ public final class JdbcNativeRowMutations implements NativeRowMutations {
         """;
         String finish =
             "UPDATE cfg_row_review SET status=?,outcome_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?";
-        if (connection.getMetaData().getDatabaseProductName().equals("PostgreSQL")) {
+        if (
+            DatabaseDriver.fromProductName(connection.getMetaData().getDatabaseProductName()) ==
+            DatabaseDriver.POSTGRESQL
+        ) {
             try (
                 var statement = connection.prepareStatement(
                     "WITH receipt AS (" +

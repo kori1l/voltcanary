@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclReferenceTarget;
+import com.voltcanary.vcl.VclType;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -70,11 +72,9 @@ final class NativeReferenceGuards {
                     try {
                         var field = MAPPER.readTree(rows.getString("definition_json"));
                         if (
-                            field.at("/target/kind").asText().equals("DATASET") &&
-                            field
-                                .at("/target/datasetId")
-                                .asText()
-                                .equals(target.schema().id().toString())
+                            VclType.from(field).referenceTarget() instanceof
+                                VclReferenceTarget.Dataset reference &&
+                            reference.datasetId().equals(target.schema().id())
                         ) {
                             incoming.add(
                                 new Reference(

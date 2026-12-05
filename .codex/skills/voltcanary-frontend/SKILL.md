@@ -22,6 +22,12 @@ Start from these files:
 
 ## UI Direction
 
+Use mlModelContract for model family/status/origin and validate actual inventory
+and lifecycle replies before rendering. Keep provenance distinct from lifecycle
+state, allow null system account IDs, and preserve demo precedence when both
+provenance flags are true. Use translated origin labels and pin lifecycle replies
+to the requested model; never restore an open `| string` escape hatch.
+
 Keep the app as an operational console: dense, scannable, restrained, and
 workflow-first. Preserve existing component and CSS conventions unless a task
 explicitly asks for a redesign.
@@ -104,6 +110,47 @@ inspect/reconcile the original review and receipt, never generate another effect
 or key as recovery. Preserve exact numeric strings, immutable keys and the
 Unchanged/NULL distinction. Browser tests use visual fixtures separately from
 signed H2/PostgreSQL owner evidence; neither qualifies missing AI/rule/import gates.
+
+Use nativeReferenceContract for VCL target and resource kinds. Decode form
+selection with its draft schema; SELF is authoring-only and never a wire target.
+Preserve advertised registry subsets/order and each picker's actual subset.
+Render reference resource labels through i18next rather than formatting wire
+codes. Use nativeFieldContract's eleven field kinds and variant schemas at actual
+own/shared/historical metadata boundaries. NULL belongs to literals, never field
+definitions. Keep reference targets, numeric precision/scale, text limits and
+enum choices coherent; Unicode bounds count code points. nativeDatasetContract
+checks current head/definition identity, schema field/key/index scopes and
+historical ranges; empty shared historical projections remain supported.
+Use nativeCapabilityContract to validate table actions, reason-map keys and
+the complete native SQL query profile at actual capability/describe boundaries.
+Dataset action10, SQL method11 and single-field filter method7 are separate
+vocabularies. Preserve advertised subsets, index eligibility and REF constant
+restrictions. Parse filter DOM selections with the schema and translate labels
+while keeping submitted wires stable. Refresh localized capability metadata
+through useNativeDatasetCapabilities without clearing row drafts or rereading
+rows on language changes; verify head pins again before enabling controls.
+Use nativeLiteralContract's twelve exact variants on query/temporal rows and
+review value pairs. INT64/DURATION use checked BigInt bounds but retain string
+wires; DECIMAL precision/scale checks never pass through Number. Validate UTC
+calendar/precision and compare interval endpoints at microseconds without Date
+rounding. Row identity/value keys stay canonical GUIDs and recordVersion stays
+an exact positive long string. NativeCellMode3 is independent of literal kinds;
+parse DOM mode and boolean selections, retaining omit/explicit NULL semantics.
+Use nativeCellDraft to author validated values and keep field enum choices and
+declared text/decimal limits. Translate editor accessibility labels and typed
+presentation; locale changes must not alter stored draft modes or value wires.
+Cross-field response projection/type/unit relations and reviewed effect authority
+still require their own context-bound admission; literal shape is not authority.
+
+Use nativeCircleContract for real circle list/read/save/dependency APIs. Radius
+is exact decimal text: compare scaled integers with BigInt, normalize the reviewed
+input and require canonical replies. Empty coordinates must not become zero.
+Pin read/save IDs and revisions and compare stored geometry to the sealed review.
+Keep circle lifecycle revision, staged deployment revision zero and row version
+semantics independent. Circle dependency kind2 and discovery state2 are subsets;
+unknown kinds, states, incomplete cuts and mismatched owner pins fail admission.
+After a lost save response, inspect or retry the same ID/revision/geometry;
+do not generate another identity as recovery. Translate state labels only.
 Keep native query modes, response consistency, page completeness/reasons and as-of
 outcomes in `nativeQueryContract`. Validate actual own/shared/history and temporal
 API responses with its Zod schemas; generic `apiRequest<T>` alone supplies no

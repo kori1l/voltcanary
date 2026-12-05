@@ -1,6 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
@@ -8,6 +9,8 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclMutationOperation;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclReferenceResourceKind;
+import com.voltcanary.vcl.VclReferenceTarget;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
@@ -18,6 +21,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 final class NativeMutationValidation {
+
+    private static final int EXISTENCE_RESULT_ROWS = 1;
 
     static final VclParser PARSER = new VclParser();
     private static final VclCompiler COMPILER = new VclCompiler(
@@ -66,7 +71,7 @@ final class NativeMutationValidation {
         for (String group : java.util.List.of("key", "values")) {
             for (var pair : document.spec().path(group)) {
                 UUID fieldId = UUID.fromString(pair.path("fieldId").asText());
-                if (pair.at("/literal/type").asText().equals("REF")) {
+                if (VclType.from(pair.path("literal")).kind() == VclType.Kind.REF) {
                     UUID value = UUID.fromString(pair.at("/literal/value").asText());
                     VclType type;
                     if (fieldId.equals(dataset.recordIdFieldId())) {
@@ -78,7 +83,7 @@ final class NativeMutationValidation {
                             VclType.Kind.REF,
                             false,
                             "1",
-                            "DATASET:" + dataset.schema().id()
+                            VclReferenceTarget.dataset(dataset.schema().id())
                         );
                     } else {
                         var field = dataset.schema().field(fieldId);
@@ -91,16 +96,16 @@ final class NativeMutationValidation {
                             connection,
                             access,
                             dataset,
-                            field.path("target"),
+                            type.referenceTarget(),
                             value,
                             createdId,
                             document.mutationOperation()
                         );
-                        if (resolved == null || !resolved.permits(field.path("target"), value)) {
+                        if (resolved == null || !resolved.permits(type.referenceTarget(), value)) {
                             authorize(
                                 connection,
                                 dataset,
-                                field.path("target"),
+                                type.referenceTarget(),
                                 value,
                                 createdId,
                                 document.mutationOperation()
@@ -160,54 +165,97 @@ final class NativeMutationValidation {
     private static void authorize(
         Connection connection,
         NativeDataset dataset,
-        JsonNode target,
+        VclReferenceTarget target,
         UUID id,
         UUID createdId,
         VclMutationOperation operation
     ) throws SQLException {
-        if (target.path("kind").asText().equals("DATASET")) {
-            UUID targetId = UUID.fromString(target.path("datasetId").asText());
-            if (
-                targetId.equals(dataset.schema().id()) &&
-                operation == VclMutationOperation.INSERT &&
-                id.equals(createdId)
-            ) return;
-            var destination = JdbcNativeDatasetCatalog.definition(
+        switch (target) {
+            case VclReferenceTarget.Dataset reference -> authorizeDataset(
                 connection,
-                dataset.accountId(),
-                targetId,
-                0,
-                true
-            ).orElseThrow(() -> new VclException("REFERENCE_TARGET_UNAVAILABLE", ""));
-            if (!record(connection, destination, id)) throw new VclException(
-                "REFERENCE_TARGET_UNAVAILABLE",
-                ""
+                dataset,
+                reference,
+                id,
+                createdId,
+                operation
             );
-            return;
+            case VclReferenceTarget.Resource resource -> authorizeResource(
+                connection,
+                dataset,
+                resource.resourceKind(),
+                id
+            );
         }
-        String sql = switch (target.path("resourceKind").asText()) {
-            case "DEVICE" -> "SELECT 1 FROM devices WHERE account_id=? AND id=? AND status<>'DECOMMISSIONED'";
-            case "SOURCE" -> "SELECT 1 FROM data_sources s JOIN devices d ON d.id=s.device_id WHERE d.account_id=? AND s.id=? AND s.status<>'REVOKED' AND d.status<>'DECOMMISSIONED'";
-            case "LOCATION" -> "SELECT 1 FROM locations WHERE account_id=? AND id=?";
-            case "VARIABLE" -> "SELECT 1 FROM device_variables WHERE account_id=? AND id=? AND archived=FALSE";
-            case "SCHEDULE" -> """
+    }
+
+    private static void authorizeDataset(
+        Connection connection,
+        NativeDataset dataset,
+        VclReferenceTarget.Dataset reference,
+        UUID id,
+        UUID createdId,
+        VclMutationOperation operation
+    ) throws SQLException {
+        UUID targetId = reference.datasetId();
+        if (
+            targetId.equals(dataset.schema().id()) &&
+            operation == VclMutationOperation.INSERT &&
+            id.equals(createdId)
+        ) return;
+        var destination = JdbcNativeDatasetCatalog.definition(
+            connection,
+            dataset.accountId(),
+            targetId,
+            NativeRowTransactions.CURRENT_SCHEMA_REVISION,
+            true
+        ).orElseThrow(() -> new VclException("REFERENCE_TARGET_UNAVAILABLE", ""));
+        if (!record(connection, destination, id)) throw new VclException(
+            "REFERENCE_TARGET_UNAVAILABLE",
+            ""
+        );
+    }
+
+    private static void authorizeResource(
+        Connection connection,
+        NativeDataset dataset,
+        VclReferenceResourceKind resourceKind,
+        UUID id
+    ) throws SQLException {
+        String sql = switch (resourceKind) {
+            case DEVICE -> "SELECT 1 FROM devices WHERE account_id=? AND id=? AND status<>?";
+            case SOURCE -> "SELECT 1 FROM data_sources s JOIN devices d ON d.id=s.device_id WHERE d.account_id=? AND s.id=? AND s.status<>? AND d.status<>?";
+            case LOCATION -> "SELECT 1 FROM locations WHERE account_id=? AND id=?";
+            case VARIABLE -> "SELECT 1 FROM device_variables WHERE account_id=? AND id=? AND archived=FALSE";
+            case SCHEDULE -> """
             SELECT 1 FROM operating_schedule_revisions r JOIN devices d ON d.id=r.device_id AND d.account_id=r.account_id
-            WHERE r.account_id=? AND r.schedule_id=? AND d.status<>'DECOMMISSIONED' LIMIT 1
+            WHERE r.account_id=? AND r.schedule_id=? AND d.status<>? LIMIT ?
             """;
-            case "OPERATIONAL_FACT" -> """
+            case OPERATIONAL_FACT -> """
             SELECT 1 FROM operational_fact_revisions r JOIN devices d ON d.id=r.device_id AND d.account_id=r.account_id
-            WHERE r.account_id=? AND r.event_id=? AND d.status<>'DECOMMISSIONED' LIMIT 1
+            WHERE r.account_id=? AND r.event_id=? AND d.status<>? LIMIT ?
             """;
-            case "SPATIAL_FEATURE" -> """
+            case SPATIAL_FEATURE -> """
             SELECT 1 FROM cfg_circle_feature f JOIN cfg_circle_feature_revision r
                 ON r.feature_id=f.id AND r.revision=f.head_revision
             WHERE f.account_id=? AND f.id=?
             """;
-            default -> throw new VclException("REFERENCE_TARGET_UNAVAILABLE", "");
         };
         try (var query = connection.prepareStatement(sql)) {
             query.setObject(1, dataset.accountId());
             query.setObject(2, id);
+            switch (resourceKind) {
+                case DEVICE -> query.setString(3, DeviceStatus.DECOMMISSIONED.name());
+                case SOURCE -> {
+                    query.setString(3, SourceStatus.REVOKED.name());
+                    query.setString(4, DeviceStatus.DECOMMISSIONED.name());
+                }
+                case SCHEDULE, OPERATIONAL_FACT -> {
+                    query.setString(3, DeviceStatus.DECOMMISSIONED.name());
+                    query.setInt(4, EXISTENCE_RESULT_ROWS);
+                }
+                case LOCATION, VARIABLE, SPATIAL_FEATURE -> {
+                }
+            }
             try (var rows = query.executeQuery()) {
                 if (!rows.next()) throw new VclException("REFERENCE_TARGET_UNAVAILABLE", "");
             }

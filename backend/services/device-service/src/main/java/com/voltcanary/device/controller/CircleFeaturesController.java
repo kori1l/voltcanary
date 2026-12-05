@@ -5,6 +5,7 @@ import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.device.config.VclWorkerIdentityProperties;
 import com.voltcanary.device.configurable.application.CircleFeatures;
+import com.voltcanary.device.configurable.domain.CircleFeaturePolicy;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.vcl.VclCircleRevision;
 import com.voltcanary.vcl.VclException;
@@ -26,8 +27,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public class CircleFeaturesController {
 
-    private static final int DEFAULT_FEATURE_PAGE_SIZE = 25;
-
     public record RevisionRequest(long expectedRevision, VclCircleRevision.Definition geometry) {}
 
     private final CircleFeatures circles;
@@ -48,7 +47,7 @@ public class CircleFeaturesController {
     public CircleFeatures.Page list(
         @RequestHeader HttpHeaders headers,
         @RequestParam(required = false) UUID after,
-        @RequestParam(defaultValue = "" + DEFAULT_FEATURE_PAGE_SIZE) int limit
+        @RequestParam(defaultValue = "" + CircleFeaturePolicy.DEFAULT_PAGE_SIZE) int limit
     ) {
         return circles.list(users.resolve(headers).id(), after, limit);
     }

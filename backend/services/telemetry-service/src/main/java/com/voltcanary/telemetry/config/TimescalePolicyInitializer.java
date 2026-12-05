@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -27,7 +28,7 @@ public class TimescalePolicyInitializer implements ApplicationRunner {
             (ConnectionCallback<String>) connection ->
                 connection.getMetaData().getDatabaseProductName()
         );
-        if (databaseProduct == null || !databaseProduct.toLowerCase().contains("postgres")) {
+        if (DatabaseDriver.fromProductName(databaseProduct) != DatabaseDriver.POSTGRESQL) {
             log.info("Skipping Timescale policy initialization for database={}", databaseProduct);
             return;
         }

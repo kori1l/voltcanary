@@ -7,6 +7,7 @@ import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
+import com.voltcanary.vcl.VclSourceFieldType;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.time.Duration;
@@ -186,7 +187,7 @@ public class NativeOwnerClient {
         // The owner can accept raw TEXT for a field whose published type reflects a previously applied conversion.
         require(sample.isBoolean() || sample.isTextual(), "NATIVE_MAPPING_SAMPLE_INVALID");
         var expectedLiteral = com.voltcanary.vcl.VclSourceMappingReview.convert(
-            sample.isBoolean() ? "BOOLEAN" : "TEXT",
+            sample.isBoolean() ? VclSourceFieldType.BOOLEAN : VclSourceFieldType.TEXT,
             conversion,
             sample
         );

@@ -12,6 +12,7 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceBindingDescription;
+import com.voltcanary.vcl.VclSourceMappingReview;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -128,7 +129,10 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
                 var mapping = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
                     source.getMappingJson()
                 );
-                for (String key : java.util.List.of("telemetryPolicy", "reviewedBooleanMappings")) {
+                for (String key : java.util.List.of(
+                    "telemetryPolicy",
+                    VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS
+                )) {
                     if (mapping.has(key)) payload.set(key, mapping.path(key));
                 }
             } catch (java.io.IOException failure) {

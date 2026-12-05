@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.nativeops;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.common.events.JsonIntegerRange;
+import com.voltcanary.vcl.VclCanonical;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -14,14 +15,15 @@ record ReviewedSourceMapping(
     JsonNode conversion,
     String digest
 ) {
+    private static final long MIN_SCHEMA_REVISION = 1L;
+
     ReviewedSourceMapping {
         Objects.requireNonNull(bindingId);
         Objects.requireNonNull(fieldId);
         if (
-            schemaRevision < 1 ||
+            schemaRevision < MIN_SCHEMA_REVISION ||
             schemaRevision > JsonIntegerRange.MAX_SAFE_INTEGER ||
-            digest == null ||
-            !digest.matches("[0-9a-f]{64}")
+            !VclCanonical.isSha256Digest(digest)
         ) {
             throw new IllegalArgumentException("NATIVE_MAPPING_REVIEW_CHANGED");
         }

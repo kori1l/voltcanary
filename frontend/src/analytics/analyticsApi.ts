@@ -1,3 +1,13 @@
+import type { FailureRiskBand, FailureRiskDriver } from "./predictionContract";
+import { t } from "../i18n";
+import {
+  PredictionFallbackReason,
+  PredictionPath,
+  PredictionStatus,
+  PredictionModelType,
+  parsePredictionMetadata,
+  predictionResponseSchema,
+} from "./predictionContract";
 import { z } from "zod";
 import { apiRequest } from "../api/client";
 
@@ -47,25 +57,25 @@ export interface PredictionResponse {
   modelFamily?: string | null;
   modelName: string;
   modelVersion: string;
-  modelType?: string;
+  modelType?: PredictionModelType;
   modelStatus?: string;
-  predictionStatus: string;
+  predictionStatus: PredictionStatus;
   policySource?: string | null;
   deploymentMode?: string | null;
   resolvedDeviceType?: string | null;
   canaryPercent?: number | null;
   canaryIncluded?: boolean | null;
-  predictionPath?: string | null;
-  fallbackReason?: string | null;
+  predictionPath?: PredictionPath | null;
+  fallbackReason?: PredictionFallbackReason | null;
   shadowPrediction?: boolean;
   anomalyScore: number;
   degradationScore: number;
   failureRiskScore?: number | null;
   failureHorizonDays?: number | null;
-  failureRiskBand?: string | null;
+  failureRiskBand?: FailureRiskBand | null;
   confidence: number;
   inputHash: string;
-  riskDrivers?: Array<Record<string, unknown>>;
+  riskDrivers?: FailureRiskDriver[];
   labelCoverage?: number | null;
   trainingDataWindow?: Record<string, unknown>;
   signals: Array<Record<string, unknown>>;
@@ -164,5 +174,10 @@ export function getDeviceRecommendations(deviceId: string) {
 }
 
 export function getLatestPrediction(deviceId: string) {
-  return apiRequest<PredictionResponse>(`/analytics/devices/${deviceId}/predictions/latest`);
+  return apiRequest<unknown>(`/analytics/devices/${deviceId}/predictions/latest`).then((value) => {
+    const prediction = parsePredictionMetadata(predictionResponseSchema, value);
+    if (prediction.deviceId !== deviceId)
+      throw new Error(t("analytics.predictionMetadataInvalidResponse"));
+    return prediction;
+  });
 }

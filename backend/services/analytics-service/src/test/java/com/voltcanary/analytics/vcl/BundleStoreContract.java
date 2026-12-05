@@ -20,6 +20,68 @@ abstract class BundleStoreContract {
     abstract DataSource dataSource();
 
     @Test
+    void dependencyScanUsesTypedKindsAndOnlyCurrentDiscoveryStates() {
+        var account = UUID.randomUUID();
+        var bundle = BundleFixtures.bundle(account, UUID.randomUUID(), "dependency-profile");
+        var store = new JdbcCompilationBundleStore(dataSource());
+        store.put(bundle);
+        var target = bundle
+            .dependencies()
+            .stream()
+            .filter(
+                dependency -> dependency.kind() == com.voltcanary.vcl.VclMetadata.Resource.DATASET
+            )
+            .findFirst()
+            .orElseThrow();
+        var reader = new com.voltcanary.analytics.vcl.adapter.NativeDatasetDependencies(
+            dataSource()
+        );
+        var before = reader.inspect(account, target.id(), target.revision()).path("dependencies");
+        assertEquals(1, before.size());
+        assertEquals("RULE_BUNDLE", before.get(0).path("kind").asText());
+        var deployment = new com.voltcanary.analytics.vcl.adapter.JdbcRuleDeployments(
+            dataSource(),
+            store
+        ).stage(UUID.randomUUID(), bundle, UUID.randomUUID());
+        var staged = reader.inspect(account, target.id(), target.revision()).path("dependencies");
+        assertEquals("RULE_DEPLOYMENT", staged.get(0).path("kind").asText());
+        assertEquals("STAGED", staged.get(0).path("state").asText());
+        assertEquals("0", staged.get(0).path("revision").asText());
+        var jdbc = new JdbcTemplate(dataSource());
+        jdbc.update(
+            "UPDATE vcl_rule_deployments SET state='ACTIVE',active_slot=1,revision=1 WHERE account_id=? AND deployment_epoch=?",
+            account,
+            deployment.epoch()
+        );
+        assertEquals(
+            "ACTIVE",
+            reader
+                .inspect(account, target.id(), target.revision())
+                .at("/dependencies/0/state")
+                .asText()
+        );
+        jdbc.update(
+            "UPDATE vcl_rule_deployments SET state='REVOKED',active_slot=NULL,revision=2 WHERE account_id=? AND deployment_epoch=?",
+            account,
+            deployment.epoch()
+        );
+        assertEquals(
+            "RULE_BUNDLE",
+            reader
+                .inspect(account, target.id(), target.revision())
+                .at("/dependencies/0/kind")
+                .asText()
+        );
+        assertEquals(
+            0,
+            reader
+                .inspect(UUID.randomUUID(), target.id(), target.revision())
+                .path("dependencies")
+                .size()
+        );
+    }
+
+    @Test
     void durableRoundTripAndSamePayloadReplayPreserveOriginalRow() {
         var account = UUID.randomUUID();
         var id = UUID.randomUUID();

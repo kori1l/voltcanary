@@ -9,23 +9,27 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @Getter
 public class AlertEscalationProperties {
 
+    private static final Duration DEFAULT_WARNING_DELAY = Duration.ofMinutes(30);
+    private static final Duration DEFAULT_HIGH_DELAY = Duration.ofMinutes(15);
+    private static final Duration DEFAULT_CRITICAL_DELAY = Duration.ofMinutes(5);
+
     @Setter
     private boolean enabled = true;
 
-    private Duration warningAfter = Duration.ofMinutes(30);
-    private Duration highAfter = Duration.ofMinutes(15);
-    private Duration criticalAfter = Duration.ofMinutes(5);
+    private Duration warningAfter = DEFAULT_WARNING_DELAY;
+    private Duration highAfter = DEFAULT_HIGH_DELAY;
+    private Duration criticalAfter = DEFAULT_CRITICAL_DELAY;
 
     public void setWarningAfter(Duration warningAfter) {
-        this.warningAfter = positiveOrDefault(warningAfter, Duration.ofMinutes(30));
+        this.warningAfter = positiveOrDefault(warningAfter, DEFAULT_WARNING_DELAY);
     }
 
     public void setHighAfter(Duration highAfter) {
-        this.highAfter = positiveOrDefault(highAfter, Duration.ofMinutes(15));
+        this.highAfter = positiveOrDefault(highAfter, DEFAULT_HIGH_DELAY);
     }
 
     public void setCriticalAfter(Duration criticalAfter) {
-        this.criticalAfter = positiveOrDefault(criticalAfter, Duration.ofMinutes(5));
+        this.criticalAfter = positiveOrDefault(criticalAfter, DEFAULT_CRITICAL_DELAY);
     }
 
     private Duration positiveOrDefault(Duration value, Duration defaultValue) {

@@ -13,7 +13,10 @@ import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.domain.MlDeploymentMode;
 import com.voltcanary.analytics.domain.MlDeploymentScope;
 import com.voltcanary.analytics.domain.MlModelFamily;
+import com.voltcanary.analytics.domain.MlModelOrigin;
 import com.voltcanary.analytics.domain.MlModelVersion;
+import com.voltcanary.analytics.domain.PredictionFallbackReason;
+import com.voltcanary.analytics.domain.PredictionStatus;
 import com.voltcanary.analytics.dto.MlFeatureSnapshotRequest;
 import com.voltcanary.analytics.dto.MlInternalDatasetRequest;
 import com.voltcanary.analytics.dto.MlModelVersionDto;
@@ -209,7 +212,7 @@ class MlLifecycleExtractionCollaboratorTest {
                 "washer",
                 "activePowerW"
             )
-        ).isEqualTo("INCOMPATIBLE_DEVICE_TYPE");
+        ).isEqualTo(PredictionFallbackReason.INCOMPATIBLE_DEVICE_TYPE);
     }
 
     @Test
@@ -234,17 +237,19 @@ class MlLifecycleExtractionCollaboratorTest {
             null,
             Instant.parse("2026-08-01T00:00:00Z"),
             "input-hash",
-            "UNAVAILABLE",
+            PredictionStatus.UNAVAILABLE,
             policy,
             false,
-            "ML_UNAVAILABLE_OR_BASELINE_FALLBACK",
+            PredictionFallbackReason.ML_UNAVAILABLE_OR_BASELINE_FALLBACK,
             "washer",
             true
         );
 
         assertThat(result.getDeviceId()).isEqualTo(deviceId);
         assertThat(result.getModelId()).isEqualTo(modelId);
-        assertThat(result.getFallbackReason()).isEqualTo("ML_UNAVAILABLE_OR_BASELINE_FALLBACK");
+        assertThat(result.getFallbackReason()).isEqualTo(
+            PredictionFallbackReason.ML_UNAVAILABLE_OR_BASELINE_FALLBACK
+        );
         assertThat(service.readJson(result.getPredictionJson()))
             .containsEntry("predictionPath", "FALLBACK")
             .containsEntry("inputHash", "input-hash");
@@ -289,7 +294,7 @@ class MlLifecycleExtractionCollaboratorTest {
             jsonStrings(deviceTypesJson),
             jsonStrings(metricsJson),
             java.util.Map.of(),
-            "TRAINED",
+            MlModelOrigin.TRAINED,
             false,
             false,
             null,

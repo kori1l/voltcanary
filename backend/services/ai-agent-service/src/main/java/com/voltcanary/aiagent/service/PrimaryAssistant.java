@@ -38,6 +38,14 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class PrimaryAssistant {
 
+    private static final java.time.Duration MIN_SESSION_REMAINING = java.time.Duration.ofMinutes(5);
+    private static final int MAX_CONTEXT_CORPUS_REFERENCES = 32;
+    private static final String PRIMARY_POLICY_PREFIX = "primary-";
+    private static final java.util.regex.Pattern SOURCE_BINDING_FORMAT =
+        java.util.regex.Pattern.compile(
+            "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:(?<revision>[1-9][0-9]{0,15})"
+        );
+
     public Map<String, Object> profile(AuthenticatedUser user, String authorization) {
         session(user, authorization);
         var profile = ports.properties().getProfile();
@@ -84,7 +92,10 @@ public class PrimaryAssistant {
     }
 
     private void requireEnabled() {
-        if (!enabled()) throw new IntentPlans.Rejected(503, "ASSISTANT_GENERATION_DISABLED");
+        if (!enabled()) throw new IntentPlans.Rejected(
+            org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE.value(),
+            "ASSISTANT_GENERATION_DISABLED"
+        );
     }
 
     @AssistantBoundary(operation = AssistantBoundary.Operation.PREPARE)
@@ -257,8 +268,11 @@ public class PrimaryAssistant {
         if (request.automatic()) throw IntentPlans.conflict("V2_REQUIRES_EXPLICIT_USER_INPUT");
         var old = ports.journal().turn(session.owner(), conversation, request.requestId());
         if (
-            old.isEmpty() && !user.expiresAfter(java.time.Instant.now().plusSeconds(300))
-        ) throw new IntentPlans.Rejected(401, "ASSISTANT_SESSION_REFRESH_REQUIRED");
+            old.isEmpty() && !user.expiresAfter(java.time.Instant.now().plus(MIN_SESSION_REMAINING))
+        ) throw new IntentPlans.Rejected(
+            org.springframework.http.HttpStatus.UNAUTHORIZED.value(),
+            "ASSISTANT_SESSION_REFRESH_REQUIRED"
+        );
         var selectedReview = request.parentPlanId();
         if (
             request.metadata() != null && request.metadata().baseReviewId() != null
@@ -281,8 +295,10 @@ public class PrimaryAssistant {
             )
         ) state = null;
         UUID modelId = request.modelConfigId();
-        if (state != null && state.policyId().startsWith("primary-")) {
-            UUID pinned = UUID.fromString(state.policyId().substring("primary-".length()));
+        if (state != null && state.policyId().startsWith(PRIMARY_POLICY_PREFIX)) {
+            UUID pinned = UUID.fromString(
+                state.policyId().substring(PRIMARY_POLICY_PREFIX.length())
+            );
             if (modelId != null && !modelId.equals(pinned)) throw IntentPlans.conflict(
                 "MODEL_CHANGE_REQUIRES_NEW_PLAN"
             );
@@ -301,16 +317,12 @@ public class PrimaryAssistant {
             )
         );
         if (supplied.containsKey("sourceBinding")) {
-            if (
-                !(supplied.get("sourceBinding") instanceof String binding) ||
-                !binding.matches(
-                    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[1-9][0-9]{0,15}"
-                ) ||
-                Long.parseLong(binding.substring(37)) > JsonIntegerRange.MAX_SAFE_INTEGER
-            ) {
-                throw IntentPlans.reject("SOURCE_CAPTURE_SELECTION_INVALID");
-            }
-            selection.add(new AssistantProtocol.TurnSubmitSelectionItem("sourceBinding", binding));
+            selection.add(
+                new AssistantProtocol.TurnSubmitSelectionItem(
+                    "sourceBinding",
+                    checkedSourceBinding(supplied.get("sourceBinding"))
+                )
+            );
         }
         if (supplied.get("deviceId") instanceof String id) selection.add(
             new AssistantProtocol.TurnSubmitSelectionItem(
@@ -327,7 +339,8 @@ public class PrimaryAssistant {
             );
         if (supplied.containsKey("knowledgeCorpusRefs")) {
             if (
-                !(supplied.get("knowledgeCorpusRefs") instanceof List<?> refs) || refs.size() > 32
+                !(supplied.get("knowledgeCorpusRefs") instanceof List<?> refs) ||
+                refs.size() > MAX_CONTEXT_CORPUS_REFERENCES
             ) {
                 throw IntentPlans.reject("INVALID_KNOWLEDGE_CORPUS_SCOPE");
             }
@@ -528,10 +541,12 @@ public class PrimaryAssistant {
             .map(step -> step.diagnostic().code())
             .findFirst()
             .orElse(state.status().name());
-        var selected = state.policyId().startsWith("primary-")
+        var selected = state.policyId().startsWith(PRIMARY_POLICY_PREFIX)
             ? ports
                   .configs()
-                  .findById(UUID.fromString(state.policyId().substring("primary-".length())))
+                  .findById(
+                      UUID.fromString(state.policyId().substring(PRIMARY_POLICY_PREFIX.length()))
+                  )
                   .orElse(null)
             : null;
         return new PlanResponse(
@@ -626,5 +641,19 @@ public class PrimaryAssistant {
     ) {
         var session = session(user, authorization);
         return ports.runtime().actions().control(session, plan, request);
+    }
+
+    private static String checkedSourceBinding(Object value) {
+        if (!(value instanceof String binding)) throw IntentPlans.reject(
+            "SOURCE_CAPTURE_SELECTION_INVALID"
+        );
+        var parsed = SOURCE_BINDING_FORMAT.matcher(binding);
+        if (
+            !parsed.matches() ||
+            Long.parseLong(parsed.group("revision")) > JsonIntegerRange.MAX_SAFE_INTEGER
+        ) {
+            throw IntentPlans.reject("SOURCE_CAPTURE_SELECTION_INVALID");
+        }
+        return binding;
     }
 }

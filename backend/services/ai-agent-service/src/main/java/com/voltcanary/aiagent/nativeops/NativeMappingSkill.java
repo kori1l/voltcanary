@@ -6,6 +6,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.vcl.VclBooleanTokens;
+import com.voltcanary.vcl.VclSourceMappingMethod;
+import com.voltcanary.vcl.VclSourceMappingReview;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,6 +17,7 @@ public final class NativeMappingSkill {
 
     public static final String INTENT = "APPLY_SOURCE_MAPPING";
     static final String COMMAND = INTENT + ":command:1";
+    private static final long MAX_CONTEXT_BYTES = 100_000L;
 
     private NativeMappingSkill() {}
 
@@ -47,7 +51,7 @@ public final class NativeMappingSkill {
                 true,
                 false,
                 "Sample",
-                512L,
+                (long) VclSourceMappingReview.MAX_SAMPLE_TEXT_CODE_POINTS,
                 List.of(),
                 "USER_ONLY"
             ),
@@ -81,7 +85,7 @@ public final class NativeMappingSkill {
             List.of(INTENT),
             List.of("SCOPED_DOMAIN_PREPARATION", "IMMUTABLE_REVIEW"),
             "primary",
-            100_000L,
+            MAX_CONTEXT_BYTES,
             new AssistantProtocol.ManifestInstructions(text, SkillRegistry.digest(text))
         );
         Map<String, JsonNode> schemas = Map.of(
@@ -107,12 +111,19 @@ public final class NativeMappingSkill {
         return (ObjectNode) validator.parse(
             """
             {"type":"object","additionalProperties":false,"required":["fieldId","sample","conversion"],
-             "properties":{"fieldId":{"type":"string","format":"uuid"},"sample":{"type":"string","minLength":1,"maxLength":512},
+             "properties":{"fieldId":{"type":"string","format":"uuid"},"sample":{"type":"string","minLength":1,"maxLength":%s},
              "conversion":{"type":"object","additionalProperties":false,"required":["method","trueTokens","falseTokens"],
-             "properties":{"method":{"const":"parse_boolean"},
-             "trueTokens":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"string","minLength":1,"maxLength":256}},
-             "falseTokens":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"string","minLength":1,"maxLength":256}}}}}}
-            """
+             "properties":{"method":{"const":"%s"},
+             "trueTokens":{"type":"array","minItems":1,"maxItems":%s,"items":{"type":"string","minLength":1,"maxLength":%s}},
+             "falseTokens":{"type":"array","minItems":1,"maxItems":%s,"items":{"type":"string","minLength":1,"maxLength":%s}}}}}}
+            """.formatted(
+                VclSourceMappingReview.MAX_SAMPLE_TEXT_CODE_POINTS,
+                VclSourceMappingMethod.PARSE_BOOLEAN.wireValue(),
+                VclBooleanTokens.MAX_TOKENS_PER_VALUE,
+                VclBooleanTokens.MAX_TOKEN_CODE_POINTS,
+                VclBooleanTokens.MAX_TOKENS_PER_VALUE,
+                VclBooleanTokens.MAX_TOKEN_CODE_POINTS
+            )
         );
     }
 }

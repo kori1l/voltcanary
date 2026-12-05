@@ -1,3 +1,5 @@
+import { nativeLiteralSchema, nativeRecordVersionSchema } from "./nativeLiteralContract";
+import { canonicalGuidSchema } from "../../shared/protocolSchemas";
 import { z } from "zod";
 
 export const NATIVE_QUERY_PAGE_ROWS = 25;
@@ -28,14 +30,11 @@ export const TemporalQueryMode = { POINT: "POINT", SPLIT: "SPLIT" } as const;
 export type TemporalQueryMode = (typeof TemporalQueryMode)[keyof typeof TemporalQueryMode];
 export const temporalQueryModeSchema = z.enum(TemporalQueryMode);
 
-const literalSchema = z
-  .object({ type: z.string(), value: z.unknown(), unit: z.string().optional() })
-  .passthrough();
 const rowSchema = z
   .object({
-    recordId: z.string(),
-    recordVersion: z.string(),
-    values: z.record(z.string(), literalSchema),
+    recordId: canonicalGuidSchema,
+    recordVersion: nativeRecordVersionSchema,
+    values: z.record(canonicalGuidSchema, nativeLiteralSchema),
   })
   .passthrough();
 const readManifestSchema = z

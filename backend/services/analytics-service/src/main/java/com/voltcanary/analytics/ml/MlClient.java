@@ -105,7 +105,9 @@ public class MlClient {
             log.warn(
                 "mlTrainingRequestFailed datasetVersionId={} reason={} phase=serialize runId={} correlationId={}",
                 request.datasetVersionId(),
-                MlRequestDiagnostics.causes(exception), request.trainingRunId(), correlationId
+                MlRequestDiagnostics.causes(exception),
+                request.trainingRunId(),
+                correlationId
             );
             return null;
         } catch (RestClientResponseException exception) {
@@ -126,7 +128,9 @@ public class MlClient {
             log.warn(
                 "mlTrainingRequestFailed datasetVersionId={} status={} phase=request runId={} correlationId={}",
                 request.datasetVersionId(),
-                exception.getStatusCode(), request.trainingRunId(), correlationId
+                exception.getStatusCode(),
+                request.trainingRunId(),
+                correlationId
             );
             return null;
         } catch (RestClientException exception) {
@@ -147,7 +151,9 @@ public class MlClient {
             log.warn(
                 "mlTrainingRequestFailed datasetVersionId={} reason={} phase=request runId={} correlationId={}",
                 request.datasetVersionId(),
-                MlRequestDiagnostics.causes(exception), request.trainingRunId(), correlationId
+                MlRequestDiagnostics.causes(exception),
+                request.trainingRunId(),
+                correlationId
             );
             return null;
         }
@@ -199,13 +205,18 @@ public class MlClient {
                 .body(body)
                 .retrieve()
                 .body(MlInferenceResponse.class);
+            if (response != null && !deviceId.equals(response.deviceId())) {
+                throw new RestClientException(
+                    "ML inference response device does not match request"
+                );
+            }
             sample.stop(
                 meterRegistry.timer(
                     "analytics.ml.inference.duration",
                     "status",
                     response == null || response.predictionStatus() == null
                         ? "success"
-                        : response.predictionStatus(),
+                        : response.predictionStatus().name(),
                     "modelVersionId",
                     modelVersionId(modelPreference, response)
                 )
@@ -233,7 +244,8 @@ public class MlClient {
             log.warn(
                 "mlInferenceFailed deviceId={} reason={} phase=serialize correlationId={}",
                 deviceId,
-                MlRequestDiagnostics.causes(exception), correlationId
+                MlRequestDiagnostics.causes(exception),
+                correlationId
             );
             return null;
         } catch (RestClientResponseException exception) {
@@ -258,7 +270,8 @@ public class MlClient {
             log.warn(
                 "mlInferenceFailed deviceId={} status={} phase=request correlationId={}",
                 deviceId,
-                exception.getStatusCode(), correlationId
+                exception.getStatusCode(),
+                correlationId
             );
             return null;
         } catch (RestClientException exception) {
@@ -283,7 +296,8 @@ public class MlClient {
             log.warn(
                 "mlInferenceFailed deviceId={} reason={} phase=request correlationId={}",
                 deviceId,
-                MlRequestDiagnostics.causes(exception), correlationId
+                MlRequestDiagnostics.causes(exception),
+                correlationId
             );
             return null;
         }

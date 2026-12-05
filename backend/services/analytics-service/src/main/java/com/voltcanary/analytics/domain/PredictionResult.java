@@ -39,8 +39,9 @@ public class PredictionResult {
     @Column(name = "risk_level")
     private String riskLevel;
 
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
     @Column(name = "status")
-    private String status;
+    private PredictionStatus status;
 
     @Column(name = "input_hash")
     private String inputHash;
@@ -54,8 +55,9 @@ public class PredictionResult {
     @Column(name = "feature_schema_hash")
     private String featureSchemaHash;
 
+    @jakarta.persistence.Convert(converter = PredictionFallbackReasonConverter.class)
     @Column(name = "fallback_reason")
-    private String fallbackReason;
+    private PredictionFallbackReason fallbackReason;
 
     @Column(name = "shadow_prediction", nullable = false)
     private boolean shadowPrediction;

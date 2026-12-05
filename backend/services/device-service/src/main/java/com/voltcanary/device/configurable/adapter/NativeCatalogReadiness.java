@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import org.springframework.boot.jdbc.DatabaseDriver;
 
 /** Checks real catalog state; an intended CREATE/INDEX statement is not readiness evidence. */
 final class NativeCatalogReadiness {
@@ -45,9 +46,11 @@ final class NativeCatalogReadiness {
     private NativeCatalogReadiness() {}
 
     static void verify(Connection connection, NativeSqlLayout layout) throws SQLException {
-        var physical = connection.getMetaData().getDatabaseProductName().equals("PostgreSQL")
-            ? postgres(connection, layout.table())
-            : jdbc(connection, layout.table());
+        var physical =
+            DatabaseDriver.fromProductName(connection.getMetaData().getDatabaseProductName()) ==
+            DatabaseDriver.POSTGRESQL
+                ? postgres(connection, layout.table())
+                : jdbc(connection, layout.table());
         verify(physical, layout);
     }
 

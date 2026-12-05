@@ -1,4 +1,7 @@
 package com.voltcanary.aiagent.service;
+import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
+import com.voltcanary.aiagent.domain.DashboardOperationLimits;
+import com.voltcanary.aiagent.domain.DashboardOperationValues;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.voltcanary.aiagent.domain.DashboardOperation;
@@ -19,6 +22,10 @@ public final class DashboardOperationSchema {
 
     private static Map<String, Object> enumeration(String... values) {
         return Map.of("type", "string", "enum", List.of(values));
+    }
+
+    private static Map<String, Object> domainValues(DashboardOperationValues.Value... values) {
+        return enumeration(java.util.Arrays.stream(values).map(DashboardOperationValues.Value::wireValue).toArray(String[]::new));
     }
 
     private static Map<String, Object> integer(int minimum, int maximum) {
@@ -84,7 +91,7 @@ public final class DashboardOperationSchema {
                             string(),
                             Map.of("type", "boolean"),
                             Map.of("type", "number"),
-                            array(string(), 50),
+                            array(string(), DashboardOperationLimits.MAX_FIELD_SET_ENTRIES),
                             Map.of("type", "null")
                         )
                     );
@@ -100,10 +107,10 @@ public final class DashboardOperationSchema {
                         "One explicitly requested change. Omit settings to preserve them. " +
                             "An empty list or null as a setting value changes or resets that setting."
                     );
-                    schema = array(setting, 32);
+                    schema = array(setting, DashboardOperationLimits.MAX_SETTING_PATCHES);
                 } else if (field.getType().equals(List.class)) {
                     var bounded = new LinkedHashMap<>(
-                        array(field.getName().equals("targets") ? reference : string(), 12)
+                        array(field.getName().equals("targets") ? reference : string(), DashboardCompositionLimits.MAX_WIDGETS)
                     );
                     if (
                         !(
@@ -130,7 +137,7 @@ public final class DashboardOperationSchema {
                                     "maxItems",
                                     1,
                                     "items",
-                                    enumeration("ALL")
+                                    enumeration(DashboardOperationLimits.ALL_TARGETS)
                                 )
                             )
                         );
@@ -145,24 +152,18 @@ public final class DashboardOperationSchema {
                         "type",
                         "string",
                         "pattern",
-                        "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                        "^" + DashboardOperationLimits.ID_PATTERN + "$"
                     );
-                    case "position" -> enumeration("TOP", "BOTTOM", "BEFORE", "AFTER");
-                    case "width" -> enumeration("FULL", "HALF", "THIRD");
-                    case "view" -> enumeration("line", "list", "area", "bar", "horizontal-bar");
-                    case "period" -> enumeration(
-                        "LAST_1_HOUR",
-                        "LAST_6_HOURS",
-                        "LAST_24_HOURS",
-                        "LAST_7_DAYS",
-                        "LAST_30_DAYS"
-                    );
-                    case "height" -> integer(1, 12);
-                    case "heightPercent" -> integer(1, 400);
-                    case "restoreSteps" -> integer(1, 30);
-                    case "title" -> Map.of("type", "string", "minLength", 1, "maxLength", 120);
-                    case "name" -> Map.of("type", "string", "minLength", 1, "maxLength", 80);
-                    case "text" -> Map.of("type", "string", "maxLength", 1000);
+                    case "position" -> domainValues(DashboardOperationValues.Position.values());
+                    case "width" -> domainValues(DashboardOperationValues.Width.values());
+                    case "view" -> domainValues(DashboardOperationValues.HistoryView.values());
+                    case "period" -> domainValues(DashboardOperationValues.Period.values());
+                    case "height" -> integer(DashboardCompositionLimits.MIN_HEIGHT_ROWS, DashboardCompositionLimits.MAX_HEIGHT_ROWS);
+                    case "heightPercent" -> integer(DashboardOperationLimits.MIN_HEIGHT_PERCENT, DashboardOperationLimits.MAX_HEIGHT_PERCENT);
+                    case "restoreSteps" -> integer(DashboardOperationLimits.MIN_RESTORE_STEPS, DashboardOperationLimits.MAX_RESTORE_STEPS);
+                    case "title" -> Map.of("type", "string", "minLength", 1, "maxLength", DashboardOperationLimits.MAX_TITLE_CHARACTERS);
+                    case "name" -> Map.of("type", "string", "minLength", 1, "maxLength", DashboardCompositionLimits.MAX_NAME_CHARACTERS);
+                    case "text" -> Map.of("type", "string", "maxLength", DashboardOperationLimits.MAX_NOTE_CHARACTERS);
                     case "dataRef" -> offered == null
                         ? string()
                         : Map.of("type", "string", "enum", offered);
@@ -263,7 +264,7 @@ public final class DashboardOperationSchema {
                     "minItems",
                     1,
                     "maxItems",
-                    24
+                    DashboardOperationLimits.MAX_OPERATIONS
                 )
             )
         );
@@ -278,7 +279,7 @@ public final class DashboardOperationSchema {
             "type",
             "string",
             "pattern",
-            "^@[A-Za-z][A-Za-z0-9_-]{0,39}$",
+            "^@" + DashboardOperationLimits.ID_PATTERN + "$",
             "description",
             "Only for a widget produced by an earlier operation in this response: " +
                 "prefix the exact producing operation id with @. Use the inventory key for an existing widget."
@@ -347,7 +348,7 @@ public final class DashboardOperationSchema {
         var clarification = object(
             Map.of(
                 "missingFields",
-                array(string(), 12),
+                array(string(), DashboardOperationLimits.MAX_CLARIFICATION_FIELDS),
                 "suggestedReply",
                 string(),
                 "suggestionLabel",

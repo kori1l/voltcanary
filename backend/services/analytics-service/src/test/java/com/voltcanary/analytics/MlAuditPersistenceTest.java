@@ -13,13 +13,18 @@ import com.voltcanary.analytics.domain.MlDeploymentMode;
 import com.voltcanary.analytics.domain.MlDeploymentScope;
 import com.voltcanary.analytics.domain.MlHorizonLabelGenerationJob;
 import com.voltcanary.analytics.domain.MlHorizonLabelGenerationStatus;
+import com.voltcanary.analytics.domain.MlLifecycleFilter;
 import com.voltcanary.analytics.domain.MlTrainingSplitStrategy;
+import com.voltcanary.analytics.domain.PredictionFallbackReason;
+import com.voltcanary.analytics.domain.PredictionResult;
+import com.voltcanary.analytics.domain.PredictionStatus;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyRequest;
 import com.voltcanary.analytics.repository.MlCanonicalMetricRowRepository;
 import com.voltcanary.analytics.repository.MlDatasetRepository;
 import com.voltcanary.analytics.repository.MlDatasetVersionRepository;
 import com.voltcanary.analytics.repository.MlHorizonLabelGenerationJobRepository;
 import com.voltcanary.analytics.repository.MlLabelRepository;
+import com.voltcanary.analytics.repository.PredictionResultRepository;
 import com.voltcanary.analytics.service.MlDatasetQueryService;
 import com.voltcanary.analytics.service.MlDeploymentPolicyService;
 import com.voltcanary.analytics.service.MlHorizonLabelGenerationService;
@@ -47,6 +52,60 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
     }
 )
 class MlAuditPersistenceTest {
+
+    @Autowired
+    private PredictionResultRepository predictions;
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test
+    void predictionFallbackEnumsPreserveStoredWireValuesAndRejectUnknownCodes() {
+        for (var reason : List.of(
+            PredictionFallbackReason.NONE,
+            PredictionFallbackReason.ML_DISABLED
+        )) {
+            var prediction = new PredictionResult();
+            prediction.setId(UUID.randomUUID());
+            prediction.setDeviceId(UUID.randomUUID());
+            prediction.setModelName("fallback-contract");
+            prediction.setPredictionJson("{}");
+            prediction.setCreatedAt(Instant.parse("2026-12-05T00:00:00Z"));
+            prediction.setFallbackReason(reason);
+            prediction.setStatus(PredictionStatus.TRAINED_MODEL);
+            predictions.saveAndFlush(prediction);
+            assertThat(
+                jdbc.queryForObject(
+                    "select status from prediction_results where id = ?",
+                    String.class,
+                    prediction.getId()
+                )
+            ).isEqualTo("TRAINED_MODEL");
+            assertThat(
+                predictions.findById(prediction.getId()).orElseThrow().getStatus()
+            ).isEqualTo(PredictionStatus.TRAINED_MODEL);
+            String stored = jdbc.queryForObject(
+                "select fallback_reason from prediction_results where id = ?",
+                String.class,
+                prediction.getId()
+            );
+            assertThat(stored).isEqualTo(
+                reason == PredictionFallbackReason.NONE ? "" : "ML_DISABLED"
+            );
+            assertThat(
+                predictions.findById(prediction.getId()).orElseThrow().getFallbackReason()
+            ).isEqualTo(reason);
+            jdbc.update(
+                "update prediction_results set fallback_reason = ? where id = ?",
+                "UNKNOWN",
+                prediction.getId()
+            );
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                predictions.findById(prediction.getId())
+            ).hasRootCauseInstanceOf(IllegalArgumentException.class);
+            jdbc.update("delete from prediction_results where id = ?", prediction.getId());
+        }
+    }
 
     @Autowired
     private MlDatasetRepository datasets;
@@ -83,8 +142,8 @@ class MlAuditPersistenceTest {
         var latest = version(first.getDatasetId(), account, 2, MlDatasetStatus.READY);
         var archived = version(first.getDatasetId(), account, 3, MlDatasetStatus.ARCHIVED);
         dataset(UUID.randomUUID(), "Other account");
-        var one = queries.list(account, "default", 0, 1);
-        var two = queries.list(account, "default", 1, 1);
+        var one = queries.list(account, MlLifecycleFilter.DEFAULT, 0, 1);
+        var two = queries.list(account, MlLifecycleFilter.DEFAULT, 1, 1);
         assertThat(one).hasSize(1);
         assertThat(two).hasSize(1);
         assertThat(
@@ -92,17 +151,17 @@ class MlAuditPersistenceTest {
                 .map(item -> item.datasetVersionId())
                 .toList()
         ).containsExactlyInAnyOrder(latest.getId(), second.getId());
-        assertThat(queries.list(account, "default", 2, 1)).isEmpty();
-        assertThat(queries.list(account, "archived", 0, 1))
+        assertThat(queries.list(account, MlLifecycleFilter.DEFAULT, 2, 1)).isEmpty();
+        assertThat(queries.list(account, MlLifecycleFilter.ARCHIVED, 0, 1))
             .extracting("datasetVersionId")
             .containsExactly(archived.getId());
-        assertThat(queries.list(account, "all", 0, 100)).hasSize(4);
+        assertThat(queries.list(account, MlLifecycleFilter.ALL, 0, 100)).hasSize(4);
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-            queries.list(account, "all", 0, 101)
+            queries.list(account, MlLifecycleFilter.ALL, 0, 101)
         ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-            queries.list(account, "unknown", 0, 10)
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+            MlLifecycleFilter.parse("unknown")
+        ).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -248,27 +307,27 @@ class MlAuditPersistenceTest {
         archived.setCreatedAt(archived.getCreatedAt().plusSeconds(1));
         trainingRuns.saveAllAndFlush(List.of(completed, failed, archived));
 
-        assertThat(training.list(account, "default", 0, 1))
+        assertThat(training.list(account, MlLifecycleFilter.DEFAULT, 0, 1))
             .extracting(com.voltcanary.analytics.dto.MlTrainingRunDto::id)
             .containsExactly(failed.getId());
-        assertThat(training.list(account, "active", 1, 1))
+        assertThat(training.list(account, MlLifecycleFilter.ACTIVE, 1, 1))
             .extracting(com.voltcanary.analytics.dto.MlTrainingRunDto::id)
             .containsExactly(completed.getId());
-        assertThat(training.list(account, "failed", 0, 1))
+        assertThat(training.list(account, MlLifecycleFilter.FAILED, 0, 1))
             .extracting(com.voltcanary.analytics.dto.MlTrainingRunDto::id)
             .containsExactly(failed.getId());
-        assertThat(training.list(account, "all", 0, 1))
+        assertThat(training.list(account, MlLifecycleFilter.ALL, 0, 1))
             .extracting(com.voltcanary.analytics.dto.MlTrainingRunDto::id)
             .containsExactly(archived.getId());
         assertThat(training.get(account, completed.getId()).id()).isEqualTo(completed.getId());
-        assertThat(training.list(UUID.randomUUID(), "all", 0, 100)).isEmpty();
+        assertThat(training.list(UUID.randomUUID(), MlLifecycleFilter.ALL, 0, 100)).isEmpty();
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             training.get(UUID.randomUUID(), completed.getId())
         ).isInstanceOfSatisfying(
             org.springframework.web.server.ResponseStatusException.class,
             failure -> assertThat(failure.getStatusCode().value()).isEqualTo(404)
         );
-        for (String filter : List.of("unknown", "default")) {
+        for (MlLifecycleFilter filter : MlLifecycleFilter.values()) {
             org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                 training.list(account, filter, -1, 100)
             ).isInstanceOfSatisfying(

@@ -1,3 +1,11 @@
+import { NativeStorageMode } from "./nativeFieldContract";
+import {
+  NativeDatasetAction,
+  nativeDatasetActionSchema,
+  capabilitiesMatchHead,
+} from "./nativeCapabilityContract";
+import { useNativeDatasetCapabilities } from "./useNativeDatasetCapabilities";
+import { NativeFieldKind } from "./nativeFieldKind";
 import { RowMutationOperation } from "./nativeRowMutationContract";
 import { QueryCompleteness } from "./nativeQueryContract";
 import { Trans, useTranslation } from "react-i18next";
@@ -48,8 +56,6 @@ export function NativeTablePane({
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [capabilities, setCapabilities] = useState<DatasetCapabilities | null>(null);
-  const [capabilityError, setCapabilityError] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ operation: RowIntent["operation"]; row?: Row } | null>(
     null,
   );
@@ -74,8 +80,6 @@ export function NativeTablePane({
     setError(null);
     setPage(null);
     setEditor(null);
-    setCapabilities(null);
-    setCapabilityError(null);
     void nativeDataApi
       .describe(id, controller.signal)
       .then(async (description) => {
@@ -83,38 +87,10 @@ export function NativeTablePane({
           throw new Error(t("features.liveReadingIsUnavailableForThisTable"));
         if (controller.signal.aborted) return;
         setDataset(description);
-        const [rows, operations] = await Promise.allSettled([
-          nativeDataApi.query(description, cursor, controller.signal, filter),
-          nativeDataApi.capabilities(id, controller.signal),
-        ]);
+        const result = await nativeDataApi.query(description, cursor, controller.signal, filter);
         if (controller.signal.aborted) return;
-        if (rows.status === "rejected") throw rows.reason;
-        const result = rows.value;
         setDataset({ ...description, dataVersion: result.readManifest.dataVersion });
         setPage(result);
-        if (operations.status === "rejected") {
-          setCapabilityError(t("features.tableCapabilitiesAreUnavailableRefreshRecordsToRetry"));
-          return;
-        }
-        const available = operations.value;
-        if (
-          available?.profile !== "dataset-actions-1" ||
-          available.datasetId !== description.id ||
-          available.schemaRevision !== description.schemaRevision ||
-          available.generation !== description.generation ||
-          !["NATIVE", "EXTERNAL", "PROJECTED"].includes(available.sourceMode) ||
-          !Array.isArray(available.actions) ||
-          !available.unavailableReasons ||
-          typeof available.unavailableReasons !== "object" ||
-          Array.isArray(available.unavailableReasons) ||
-          Object.values(available.unavailableReasons).some((reason) => typeof reason !== "string")
-        ) {
-          setCapabilityError(
-            t("features.tableCapabilitiesChangedOrAreUnsupportedRefreshRecordsTo"),
-          );
-          return;
-        }
-        setCapabilities(available);
       })
       .catch((error) => {
         if (!controller.signal.aborted) setError(error.message);
@@ -124,13 +100,24 @@ export function NativeTablePane({
       });
     return () => controller.abort();
   }, [id, cursor, refresh, filter]);
+  const { capabilities, error: capabilityError } = useNativeDatasetCapabilities(
+    dataset,
+    page !== null && !loading,
+    refresh,
+  );
   const editable = dataset?.definition.fields.every((field) => editableTypes.includes(field.type));
-  const can = (action: string) =>
-    !loading && capabilities?.datasetId === id && capabilities.actions.includes(action);
-  const sourceLabels: Record<string, string> = {
-    NATIVE: t("features.nativeTable"),
-    EXTERNAL: t("features.externalTable"),
-    PROJECTED: t("features.projectedTable"),
+  const can = (action: NativeDatasetAction) =>
+    !loading &&
+    page !== null &&
+    dataset !== null &&
+    dataset.id === id &&
+    capabilities !== null &&
+    capabilitiesMatchHead(capabilities, dataset) &&
+    capabilities.actions.includes(action);
+  const sourceLabels: Record<DatasetCapabilities["sourceMode"], string> = {
+    [NativeStorageMode.NATIVE]: t("features.nativeTable"),
+    [NativeStorageMode.EXTERNAL]: t("features.externalTable"),
+    [NativeStorageMode.PROJECTED]: t("features.projectedTable"),
   };
   return (
     <section className="panel native-table" aria-label={t("features.tableRecords")}>
@@ -150,7 +137,7 @@ export function NativeTablePane({
         <button
           type="button"
           className="primary-button"
-          disabled={!editable || !can("INSERT") || busyRecords || Boolean(editor)}
+          disabled={!editable || !can(NativeDatasetAction.INSERT) || busyRecords || Boolean(editor)}
           onClick={() => setEditor({ operation: RowMutationOperation.INSERT })}
         >
           {t("features.addRow")}
@@ -158,7 +145,7 @@ export function NativeTablePane({
         <button
           type="button"
           className="ghost-button"
-          disabled={!can("IMPORT") || busyRecords || Boolean(editor)}
+          disabled={!can(NativeDatasetAction.IMPORT) || busyRecords || Boolean(editor)}
           onClick={() => setImportOpen(true)}
         >
           {t("features.importRecords")}
@@ -166,7 +153,7 @@ export function NativeTablePane({
         <button
           type="button"
           className="ghost-button"
-          disabled={!can("MIGRATE") || busyRecords || Boolean(editor)}
+          disabled={!can(NativeDatasetAction.MIGRATE) || busyRecords || Boolean(editor)}
           onClick={() => setMigrationOpen(true)}
         >
           {t("features.changeSchema")}
@@ -174,7 +161,7 @@ export function NativeTablePane({
         <button
           type="button"
           className="ghost-button"
-          disabled={!can("SHARE") || busyRecords || Boolean(editor)}
+          disabled={!can(NativeDatasetAction.SHARE) || busyRecords || Boolean(editor)}
           onClick={() => setSharingOpen(true)}
         >
           {t("features.manageAccess")}
@@ -182,7 +169,7 @@ export function NativeTablePane({
         <button
           type="button"
           className="ghost-button"
-          disabled={!can("DASHBOARD") || busyRecords || Boolean(editor)}
+          disabled={!can(NativeDatasetAction.DASHBOARD) || busyRecords || Boolean(editor)}
           aria-expanded={dashboardOpen}
           onClick={() => setDashboardOpen((open) => !open)}
         >
@@ -191,17 +178,17 @@ export function NativeTablePane({
         <button
           type="button"
           className="ghost-button"
-          disabled={!can("HISTORY")}
+          disabled={!can(NativeDatasetAction.HISTORY)}
           aria-expanded={historyOpen}
           onClick={() => setHistoryOpen((open) => !open)}
         >
           {historyOpen ? t("features.hideHistory") : t("features.viewHistory")}
         </button>
-        {dataset?.definition.fields.some((field) => field.type === "INTERVAL") ? (
+        {dataset?.definition.fields.some((field) => field.type === NativeFieldKind.INTERVAL) ? (
           <button
             type="button"
             className="ghost-button"
-            disabled={!can("TEMPORAL_QUERY")}
+            disabled={!can(NativeDatasetAction.TEMPORAL_QUERY)}
             aria-expanded={temporalOpen}
             onClick={() => setTemporalOpen((open) => !open)}
           >
@@ -213,15 +200,16 @@ export function NativeTablePane({
       {error ? <p role="alert">{error}</p> : null}
       {capabilityError ? <p role="status">{capabilityError}</p> : null}
       {capabilities ? <p>{sourceLabels[capabilities.sourceMode]}</p> : null}
-      {capabilities &&
-      Object.entries(capabilities.unavailableReasons).some(
-        ([action]) => action !== "TEMPORAL_QUERY",
-      ) ? (
+      {capabilities ? (
         <ul>
-          {Object.entries(capabilities.unavailableReasons)
-            .filter(([action]) => action !== "TEMPORAL_QUERY")
-            .map(([action, reason]) => (
-              <li key={action}>{reason}</li>
+          {nativeDatasetActionSchema.options
+            .filter(
+              (action) =>
+                action !== NativeDatasetAction.TEMPORAL_QUERY &&
+                capabilities.unavailableReasons[action] !== undefined,
+            )
+            .map((action) => (
+              <li key={action}>{capabilities.unavailableReasons[action]}</li>
             ))}
         </ul>
       ) : null}
@@ -269,7 +257,12 @@ export function NativeTablePane({
                         <button
                           type="button"
                           className="ghost-button"
-                          disabled={!can("UPDATE") || busyRecords || !editable || Boolean(editor)}
+                          disabled={
+                            !can(NativeDatasetAction.UPDATE) ||
+                            busyRecords ||
+                            !editable ||
+                            Boolean(editor)
+                          }
                           onClick={() => setEditor({ operation: RowMutationOperation.UPDATE, row })}
                         >
                           {t("features.edit")}
@@ -277,7 +270,9 @@ export function NativeTablePane({
                         <button
                           type="button"
                           className="ghost-button"
-                          disabled={!can("DELETE") || busyRecords || Boolean(editor)}
+                          disabled={
+                            !can(NativeDatasetAction.DELETE) || busyRecords || Boolean(editor)
+                          }
                           onClick={() => setEditor({ operation: RowMutationOperation.DELETE, row })}
                         >
                           {t("devices.delete")}

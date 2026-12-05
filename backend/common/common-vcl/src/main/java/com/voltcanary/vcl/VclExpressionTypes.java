@@ -135,7 +135,7 @@ final class VclExpressionTypes {
                 require(a, VclType.Kind.POINT, path);
                 require(b, VclType.Kind.REF, path);
                 VclException.require(
-                    "RESOURCE:SPATIAL_FEATURE".equals(b.referenceTarget()),
+                    VclReferenceTarget.SPATIAL_FEATURE.equals(b.referenceTarget()),
                     "REF_TYPE_MISMATCH",
                     path
                 );

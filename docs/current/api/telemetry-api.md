@@ -213,6 +213,13 @@ total. Persisted retention is unchanged; missing retained boundary samples reduc
 coverage. API results contain bounded derived evidence, not persisted raw samples in
 dashboard definitions. Query profiles do not establish ingestion or storage capacity.
 
+The energy batch reader admits 1..64 intervals, keys up to 100 characters and
+up to 50 devices per interval, each spanning at most 31 elapsed days. Canonical
+SQL selection is bounded to 10,000 merged ranges. The published 500,000-sample cap
+shares its policy with the row counter and a bound SQL limit of cap plus one;
+that extra row detects overflow rather than returning a truncated total. The
+SQL timeout and overall owner budget are separate three-second policies.
+
 ## Vehicle positions
 
 - GET `/telemetry/devices/{deviceId}/positions/latest?sourceId=...&asOf=<UTC>`:

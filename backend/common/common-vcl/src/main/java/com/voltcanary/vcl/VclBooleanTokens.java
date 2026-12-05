@@ -7,9 +7,10 @@ import java.util.Set;
 /** Explicit, exact token matching for the VCL parse_boolean conversion. */
 public final class VclBooleanTokens {
 
+    public static final String METHOD = "parse_boolean";
     private static final int CONFIG_FIELD_COUNT = 3;
-    private static final int MAX_TOKENS_PER_VALUE = 8;
-    private static final int MAX_TOKEN_CODE_POINTS = 256;
+    public static final int MAX_TOKENS_PER_VALUE = 8;
+    public static final int MAX_TOKEN_CODE_POINTS = 256;
     private final Set<String> trueTokens;
     private final Set<String> falseTokens;
 
@@ -22,7 +23,7 @@ public final class VclBooleanTokens {
         if (
             !config.isObject() ||
             config.size() != CONFIG_FIELD_COUNT ||
-            !VclImportConversionMethod.PARSE_BOOLEAN.matches(config.path("method"))
+            !METHOD.equals(config.path("method").textValue())
         ) {
             throw new VclException("BOOLEAN_TOKEN_CONFIG_INVALID", path);
         }

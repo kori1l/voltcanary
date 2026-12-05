@@ -27,6 +27,19 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class MlDatasetCandidateWindows {
 
+    private static final Duration MAX_RECENT_WINDOW = Duration.ofDays(7);
+    private static final int SHORT_WINDOW_DIVISOR = 2;
+    private static final double MIN_COMPONENT_SCORE = 0.0;
+    private static final double MAX_COMPONENT_SCORE = 1.0;
+    private static final double REJECTED_ROW_QUALITY_SCORE = 0.25;
+    private static final double COVERAGE_WEIGHT = 0.30;
+    private static final double DENSITY_WEIGHT = 0.20;
+    private static final double GAP_WEIGHT = 0.15;
+    private static final double QUALITY_WEIGHT = 0.15;
+    private static final double LABEL_WEIGHT = 0.20;
+    private static final double SCORE_ROUNDING_SCALE = 100.0;
+    private static final int MIN_COVERAGE_DIMENSION = 1;
+
     private final MaintenanceOutcomeReadModelRepository maintenanceOutcomeRepository;
     private final MlDatasetValidationService validationService;
     private final MlDatasetLabelReadinessService labelReadinessService;
@@ -311,7 +324,9 @@ public class MlDatasetCandidateWindows {
     public Instant recentWindowStart(Instant from, Instant to) {
         Duration range = Duration.between(from, to);
         Duration recent =
-            range.compareTo(Duration.ofDays(7)) > 0 ? Duration.ofDays(7) : range.dividedBy(2);
+            range.compareTo(MAX_RECENT_WINDOW) > 0
+                ? MAX_RECENT_WINDOW
+                : range.dividedBy(SHORT_WINDOW_DIVISOR);
         return support.maxInstant(from, to.minus(recent));
     }
 
@@ -324,27 +339,36 @@ public class MlDatasetCandidateWindows {
         long maxGapSeconds
     ) {
         double coverageScore = coverageRatio(validation, deviceCount, metricCount);
-        long expectedRows = (long) Math.max(1, deviceCount) * Math.max(1, metricCount) * minSamples;
-        double densityScore = Math.min(1.0, (double) validation.acceptedRows() / expectedRows);
+        long expectedRows =
+            (long) Math.max(MIN_COVERAGE_DIMENSION, deviceCount) *
+            Math.max(MIN_COVERAGE_DIMENSION, metricCount) *
+            minSamples;
+        double densityScore = Math.min(
+            MAX_COMPONENT_SCORE,
+            (double) validation.acceptedRows() / expectedRows
+        );
         long gap = support.longQualityValue(validation.qualityProfile(), "maxSamplingGapSeconds");
         double gapScore =
-            gap <= maxGapSeconds || gap == 0 ? 1.0 : Math.max(0.0, (double) maxGapSeconds / gap);
-        double qualityScore = validation.rejectedRows() == 0 ? 1.0 : 0.25;
+            gap <= maxGapSeconds || gap == 0
+                ? MAX_COMPONENT_SCORE
+                : Math.max(MIN_COMPONENT_SCORE, (double) maxGapSeconds / gap);
+        double qualityScore =
+            validation.rejectedRows() == 0 ? MAX_COMPONENT_SCORE : REJECTED_ROW_QUALITY_SCORE;
         double labelScore =
             labelReadiness == null
-                ? 1.0
+                ? MAX_COMPONENT_SCORE
                 : labelReadiness.positiveLabels() > 0
-                  ? Math.min(1.0, labelReadiness.coverageRatio())
-                  : 0.0;
+                  ? Math.min(MAX_COMPONENT_SCORE, labelReadiness.coverageRatio())
+                  : MIN_COMPONENT_SCORE;
         return (
             Math.round(
-                (0.30 * coverageScore +
-                    0.20 * densityScore +
-                    0.15 * gapScore +
-                    0.15 * qualityScore +
-                    0.20 * labelScore) *
-                    100.0
-            ) / 100.0
+                (COVERAGE_WEIGHT * coverageScore +
+                    DENSITY_WEIGHT * densityScore +
+                    GAP_WEIGHT * gapScore +
+                    QUALITY_WEIGHT * qualityScore +
+                    LABEL_WEIGHT * labelScore) *
+                    SCORE_ROUNDING_SCALE
+            ) / SCORE_ROUNDING_SCALE
         );
     }
 
@@ -365,7 +389,10 @@ public class MlDatasetCandidateWindows {
             .stream()
             .filter(value -> value > 0)
             .count();
-        return Math.min(1.0, (double) coveredPairs / ((long) deviceCount * metricCount));
+        return Math.min(
+            MAX_COMPONENT_SCORE,
+            (double) coveredPairs / ((long) deviceCount * metricCount)
+        );
     }
 
     public record CandidateDraft(

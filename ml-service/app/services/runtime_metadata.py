@@ -6,13 +6,15 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.model_states import RuntimeModelType
+
 
 class ModelIdentity(BaseModel):
     model_config = ConfigDict(frozen=True, populate_by_name=True)
     name: str = Field(min_length=1)
     version: str = Field(min_length=1)
     status: str = Field(min_length=1)
-    model_type: str = Field(alias="modelType", min_length=1)
+    model_type: RuntimeModelType = Field(alias="modelType")
     model_version_id: str | None = Field(default=None, alias="modelVersionId")
     artifact_uri: str | None = Field(default=None, alias="artifactUri")
     manifest_uri: str | None = Field(default=None, alias="manifestUri")
@@ -26,9 +28,9 @@ class ArtifactMetadata(BaseModel):
     model_config = ConfigDict(frozen=True, populate_by_name=True)
     name: str = Field(min_length=1)
     version: str = Field(min_length=1)
-    model_type: Literal["trained_tabular_anomaly", "trained_failure_prediction"] = Field(
-        alias="modelType"
-    )
+    model_type: Literal[
+        RuntimeModelType.TRAINED_TABULAR_ANOMALY, RuntimeModelType.TRAINED_FAILURE_PREDICTION
+    ] = Field(alias="modelType")
     feature_columns: tuple[str, ...] = Field(default=(), alias="featureColumns")
     feature_schema_hash: str = Field(alias="featureSchemaHash", min_length=1)
 

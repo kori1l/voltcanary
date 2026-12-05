@@ -1,3 +1,5 @@
+import { nativePointInputSchema } from "./nativeCellDraft";
+import { nativeLiteralLimits } from "./nativeLiteralContract";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import type { Map as LibreMap, Marker } from "maplibre-gl";
@@ -5,15 +7,16 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { CellDraft } from "./nativeDocuments";
 
+const SELECTED_POINT_ZOOM = 13;
+const WORLD_ZOOM = 1;
+const DEFAULT_MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/bright";
+const WORLD_CENTER: Point = [0, 0];
+
 type Point = [longitude: number, latitude: number];
 
 function readPoint(longitude: string, latitude?: string): Point | null {
-  if (!longitude.trim() || !latitude?.trim()) return null;
-  const lng = Number(longitude);
-  const lat = Number(latitude);
-  return Number.isFinite(lng) && Math.abs(lng) <= 180 && Number.isFinite(lat) && Math.abs(lat) <= 90
-    ? [lng, lat]
-    : null;
+  const result = nativePointInputSchema.safeParse({ longitude, latitude });
+  return result.success ? [result.data.longitude, result.data.latitude] : null;
 }
 
 export function NativePointEditor({
@@ -31,22 +34,22 @@ export function NativePointEditor({
   return (
     <>
       <input
-        aria-label={`${label} longitude`}
+        aria-label={t("nativeEditor.fieldLongitude", { field: label })}
         required
         type="number"
-        min={-180}
-        max={180}
+        min={-nativeLiteralLimits.maximumLongitude}
+        max={nativeLiteralLimits.maximumLongitude}
         step="any"
         placeholder={t("features.longitude")}
         value={cell.value}
         onChange={(event) => onChange({ value: event.target.value })}
       />
       <input
-        aria-label={`${label} latitude`}
+        aria-label={t("nativeEditor.fieldLatitude", { field: label })}
         required
         type="number"
-        min={-90}
-        max={90}
+        min={-nativeLiteralLimits.maximumLatitude}
+        max={nativeLiteralLimits.maximumLatitude}
         step="any"
         placeholder={t("features.latitude")}
         value={cell.secondary ?? ""}
@@ -99,15 +102,18 @@ function PointMap({
         lib.setWorkerUrl(workerUrl);
         instance = new lib.Map({
           container: container.current,
-          style:
-            import.meta.env.VITE_MAP_STYLE_URL || "https://tiles.openfreemap.org/styles/bright",
-          center: initialPoint.current ?? [0, 0],
-          zoom: initialPoint.current ? 13 : 1,
+          style: import.meta.env.VITE_MAP_STYLE_URL || DEFAULT_MAP_STYLE_URL,
+          center: initialPoint.current ?? WORLD_CENTER,
+          zoom: initialPoint.current ? SELECTED_POINT_ZOOM : WORLD_ZOOM,
         });
         instance.addControl(new lib.NavigationControl({ showCompass: false }), "top-right");
         instance.on("click", ({ lngLat }) => {
           const { lng, lat } = lngLat.wrap();
-          if (Number.isFinite(lng) && Number.isFinite(lat) && Math.abs(lat) <= 90)
+          if (
+            Number.isFinite(lng) &&
+            Number.isFinite(lat) &&
+            Math.abs(lat) <= nativeLiteralLimits.maximumLatitude
+          )
             pick.current([lng, lat]);
         });
         instance.on("error", () => {
@@ -142,7 +148,7 @@ function PointMap({
   }, [map, longitude, latitude]);
 
   return (
-    <section aria-label={`${label} map`}>
+    <section aria-label={t("nativeEditor.fieldMap", { field: label })}>
       <p>{t("features.selectALocationOnTheMapOrEnterCoordinatesAbove")}</p>
       <div className="native-point-map" ref={container} />
       {error ? <p role="status">{t("features.someMapContentCouldNotLoadYouCanEnterThe")}</p> : null}

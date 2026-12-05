@@ -60,7 +60,7 @@ public class MlTrainingController {
         @RequestParam(
             value = "statusFilter",
             defaultValue = MlLifecycleFilter.DEFAULT_QUERY_VALUE
-        ) String statusFilter,
+        ) MlLifecycleFilter statusFilter,
         @RequestParam(defaultValue = "" + FIRST_PAGE_INDEX) int page,
         @RequestParam(defaultValue = "" + DEFAULT_TRAINING_PAGE_SIZE) int size
     ) {

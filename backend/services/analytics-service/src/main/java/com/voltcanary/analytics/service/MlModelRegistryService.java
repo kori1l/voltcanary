@@ -2,6 +2,7 @@ package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.domain.MlDeploymentScope;
 import com.voltcanary.analytics.domain.MlLifecycleAction;
+import com.voltcanary.analytics.domain.MlLifecycleFilter;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyDto;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyRequest;
 import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
@@ -27,7 +28,7 @@ public class MlModelRegistryService {
         return modelQueryService.listModels(accountId);
     }
 
-    public List<MlModelVersionDto> listModels(UUID accountId, String statusFilter) {
+    public List<MlModelVersionDto> listModels(UUID accountId, MlLifecycleFilter statusFilter) {
         return modelQueryService.listModels(accountId, statusFilter);
     }
 
@@ -143,7 +144,10 @@ public class MlModelRegistryService {
         return deploymentPolicyService.listPolicies(accountId);
     }
 
-    public List<MlDeploymentPolicyDto> listPolicies(UUID accountId, String statusFilter) {
+    public List<MlDeploymentPolicyDto> listPolicies(
+        UUID accountId,
+        MlLifecycleFilter statusFilter
+    ) {
         return deploymentPolicyService.listPolicies(accountId, statusFilter);
     }
 }

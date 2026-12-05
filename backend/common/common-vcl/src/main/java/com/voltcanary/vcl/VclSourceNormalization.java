@@ -28,7 +28,10 @@ public final class VclSourceNormalization {
                     mapping.get(TelemetryFieldPolicy.CONFIGURATION_KEY),
                     TelemetryFieldPolicy.class
                 );
-                var conversions = reviewedMappings(mapping.get("reviewedBooleanMappings"), policy);
+                var conversions = reviewedMappings(
+                    mapping.get(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS),
+                    policy
+                );
                 metrics = new LinkedHashMap<>(
                     policy.select(metrics, (field, value) -> {
                         var tokens = conversions.get(field.key());

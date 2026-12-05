@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.ml;
 
+import com.voltcanary.analytics.domain.MlRuntimeModelType;
 import lombok.Builder;
 
 /** Typed inference context shared by online prediction and training smoke inference. */
@@ -9,7 +10,7 @@ public record MlInferenceModelPreference(
     String modelVersionId,
     String modelFamily,
     String modelVersion,
-    String modelType,
+    MlRuntimeModelType modelType,
     String modelStatus,
     String artifactUri,
     String manifestUri,

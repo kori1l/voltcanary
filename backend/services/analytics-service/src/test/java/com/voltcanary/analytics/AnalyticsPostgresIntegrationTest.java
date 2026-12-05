@@ -5,6 +5,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.analytics.domain.MlInferenceRiskLevel;
+import com.voltcanary.analytics.domain.MlInferenceStatus;
+import com.voltcanary.analytics.domain.MlRuntimeModelType;
+import com.voltcanary.analytics.domain.PredictionStatus;
 import com.voltcanary.analytics.dto.PredictionResponse;
 import com.voltcanary.analytics.ml.MlClient;
 import com.voltcanary.analytics.ml.MlExcludedInterval;
@@ -214,12 +218,12 @@ class AnalyticsPostgresIntegrationTest extends SignedUserTest {
                 deviceId,
                 "voltcanary-baseline-heuristic",
                 "baseline-heuristic-v1",
-                "baseline_heuristic",
+                MlRuntimeModelType.BASELINE_HEURISTIC,
                 "READY_HEURISTIC",
-                "BASELINE_HEURISTIC",
+                MlInferenceStatus.BASELINE_HEURISTIC,
                 0.12,
                 0.08,
-                "LOW",
+                MlInferenceRiskLevel.LOW,
                 0.5,
                 List.of(Map.of("metric", "activePowerW", "score", 0.12)),
                 List.of("Mock"),
@@ -244,7 +248,9 @@ class AnalyticsPostgresIntegrationTest extends SignedUserTest {
         assertThat(prediction.getBody()).isNotNull();
         assertThat(prediction.getBody().modelName()).isEqualTo("voltcanary-baseline-heuristic");
         assertThat(prediction.getBody().modelVersion()).isEqualTo("baseline-heuristic-v1");
-        assertThat(prediction.getBody().predictionStatus()).isEqualTo("BASELINE_HEURISTIC");
+        assertThat(prediction.getBody().predictionStatus()).isEqualTo(
+            PredictionStatus.BASELINE_HEURISTIC
+        );
         assertThat(prediction.getBody().confidence()).isEqualTo(0.5);
         assertThat(prediction.getBody().inputHash()).isEqualTo("ml-input-hash");
     }

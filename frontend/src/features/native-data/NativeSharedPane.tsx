@@ -1,3 +1,4 @@
+import { NativeFieldKind } from "./nativeFieldKind";
 import { nativeReviewStatusLabels } from "./nativeReviewContract";
 import { RowMutationOperation } from "./nativeRowMutationContract";
 import { NativeAccessAction } from "./nativeSharingContract";
@@ -478,7 +479,7 @@ function SharedRecords({ workspace, table }: { workspace: string; table: SharedT
             {t("features.tableHistory")}
           </button>
         ) : null}
-        {description?.fields.some((field) => field.type === "INTERVAL") ? (
+        {description?.fields.some((field) => field.type === NativeFieldKind.INTERVAL) ? (
           <button
             type="button"
             className="ghost-button"

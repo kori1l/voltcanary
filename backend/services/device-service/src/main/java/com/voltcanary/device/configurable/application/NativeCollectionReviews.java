@@ -11,6 +11,7 @@ import com.voltcanary.device.configurable.port.NativeOwnerMetadata;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclReferenceTarget;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -63,8 +64,11 @@ public class NativeCollectionReviews {
             ownerMetadata.forActor(account, actor.id())
         );
         for (var field : schema.fields()) {
-            if (field.at("/target/kind").asText().equals("DATASET")) {
-                UUID target = UUID.fromString(field.at("/target/datasetId").asText());
+            if (
+                schema.type(UUID.fromString(field.path("id").asText())).referenceTarget() instanceof
+                    VclReferenceTarget.Dataset reference
+            ) {
+                UUID target = reference.datasetId();
                 if (
                     !target.equals(schema.id()) &&
                     catalog.ready(account, target, INITIAL_SCHEMA_REVISION).isEmpty()

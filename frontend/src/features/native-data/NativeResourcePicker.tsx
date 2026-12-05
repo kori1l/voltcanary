@@ -1,9 +1,13 @@
+import { ReferenceResourceKind, referenceResourceLabels } from "./nativeReferenceContract";
 import { DeviceStatus } from "../../devices/devicesApi";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { listDevices, listLocations } from "../../devices/devicesApi";
 
-export const BrowsableResource = { DEVICE: "DEVICE", LOCATION: "LOCATION" } as const;
+export const BrowsableResource = {
+  DEVICE: ReferenceResourceKind.DEVICE,
+  LOCATION: ReferenceResourceKind.LOCATION,
+} as const;
 export type BrowsableResource = (typeof BrowsableResource)[keyof typeof BrowsableResource];
 const pageSize = 25;
 
@@ -55,7 +59,7 @@ export function NativeResourcePicker({
     setRequest({ search: value, offset });
   }
 
-  const resource = kind === BrowsableResource.DEVICE ? "devices" : "locations";
+  const resource = t(referenceResourceLabels[kind]);
   if (!request)
     return (
       <button type="button" className="ghost-button" onClick={() => load(search, 0)}>

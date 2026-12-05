@@ -1,6 +1,7 @@
 from typing import Any, Final
 
 from app.models.failure_prediction_model import FailurePredictionModel
+from app.schemas.failure_states import FailureRiskBand
 from app.schemas.inference import InferenceRequest, InferenceResponse, PredictionSignal
 from app.schemas.inference_states import PredictionStatus, RiskLevel
 from app.services.inference_responses import InferenceResponseFactory
@@ -49,7 +50,8 @@ class FailureModelScorer:
     ) -> InferenceResponse:
         score = FailurePredictionModel.score_with_pipeline(pipeline, metric_values)
         failure_risk_score = round(float(score["failureRiskScore"]), SCORE_DECIMAL_PLACES)
-        failure_risk_band = str(score["failureRiskBand"])
+        failure_risk_band = FailureRiskBand(score["failureRiskBand"])
+        inference_risk_level = RiskLevel(failure_risk_band.value)
         risk_drivers = score["riskDrivers"]
         metrics = artifact.get("metrics") or {}
         algorithm = str(artifact.get("algorithm") or "supervised failure classifier")
@@ -67,7 +69,7 @@ class FailureModelScorer:
             failureRiskScore=failure_risk_score,
             failureHorizonDays=artifact.get("failureHorizonDays"),
             failureRiskBand=failure_risk_band,
-            riskLevel=failure_risk_band,
+            riskLevel=inference_risk_level,
             confidence=self._failure_confidence(artifact, metric_values),
             riskDrivers=risk_drivers,
             labelCoverage=metrics.get("labelCoverage"),
@@ -83,7 +85,7 @@ class FailureModelScorer:
                 PredictionSignal(
                     metric=driver["feature"],
                     score=min(1.0, abs(float(driver["contribution"]))),
-                    severity=failure_risk_band,
+                    severity=inference_risk_level,
                     explanation=f"{driver['feature']} contributed to {failure_risk_band} failure risk.",
                 )
                 for driver in risk_drivers[:MAX_RISK_DRIVERS]
@@ -91,7 +93,7 @@ class FailureModelScorer:
             explanations=[
                 f"Failure risk is estimated for the next {artifact.get('failureHorizonDays')} days using {algorithm}."
             ],
-            recommendedActions=recommended_actions(failure_risk_band, []),
+            recommendedActions=recommended_actions(inference_risk_level, []),
             inputHash=self.response_factory.input_hash(request),
         )
 

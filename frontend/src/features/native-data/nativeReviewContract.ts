@@ -1,3 +1,4 @@
+import { nativeLiteralSchema } from "./nativeLiteralContract";
 import { z } from "zod";
 import { t } from "../../i18n";
 import { canonicalGuidSchema, sha256DigestSchema } from "../../shared/protocolSchemas";
@@ -18,9 +19,7 @@ export type NativeReviewStatus = z.infer<typeof nativeReviewStatusSchema>;
 const reviewValuePairSchema = z
   .object({
     fieldId: canonicalGuidSchema,
-    literal: z
-      .object({ type: z.string(), value: z.json(), unit: z.string().optional() })
-      .passthrough(),
+    literal: nativeLiteralSchema,
   })
   .passthrough();
 export const nativeReviewSchema = z

@@ -1063,3 +1063,138 @@ synthetic canonical authoring parity independent of unused lifecycle metadata.
 Twelve added EN/RU keys bring the current English catalogue to 4,276 messages.
 New API and UI tests cover foreign selectors/structures, exact integer text,
 EN/RU presentation and inspect-only unknown outcomes; execution is deferred.
+
+JDBC metadata selection now uses Spring Boot DatabaseDriver in twenty-two
+classes across shared helpers, identity/device/telemetry/analytics/alert/assistant
+services. Nineteen direct vendor predicates plus transaction/clock switches and
+Timescale initialization use the library vocabulary. Raw product text remains
+only at the metadata/diagnostic boundary. The Timescale initializer selects a
+recognized PostgreSQL product rather than matching arbitrary names containing
+postgres. The qualified PostgreSQL/H2 profiles and each branch's SQL/failure
+policy remain the scope; the library's other enum values do not establish their
+runtime support. Fresh owner/execution clocks still reject unsupported drivers.
+
+common-web explicitly declares BOM-managed spring-boot-jdbc for this API; the
+platform stays on the existing Spring Boot 4.0.9. Inspection of current consumers
+found JDBC/JPA starters already present in all eight production services using
+common-web; the gateway uses the identity service only as a test dependency.
+The API/class location was checked against the actual 4.0.9 artifact, avoiding
+reliance on a different version present in the local cache.
+
+Telemetry insertion names its batch bound (512) and tuple width (9). Latest-result
+limit (1) and series cap (1,000) are SQL parameters; device/metric/time fences,
+ascending order, exact insert counts and the separate raw uncapped read remain.
+Key-state lock timeout uses one two-second Duration across PostgreSQL seconds and
+H2 milliseconds, independently of the existing five-second query timeout. The
+rendered timeout statements retain their prior values and SQL shape.
+
+Static validation checked all six fixed telemetry query binding lists and the
+nine-column batch stride. New H2/Postgres repository scenarios exercise a batch
+beyond the chunk boundary, duplicate delivery, latest reads, device isolation and
+capped versus raw series. Their minimal SQL fixture does not qualify Timescale
+schema migrations or policies. Owner/execution clock tests exercise actual H2
+statement time and reject recognized-but-unsupported/unknown drivers before SQL
+preparation. Tests compile; runtime SQL, clock, lock and application startup
+qualification remains deferred with the larger campaign.
+
+VCL reference types now carry a sealed VclReferenceTarget: Dataset(UUID) or
+Resource(VclReferenceResourceKind). The resource vocabulary matches the seven
+grammar kinds. Type checking, spatial eligibility, import resolution and native
+mutation authorization use these values. Collection creation and migration
+dependency checks use typed dataset identities, including canonical UUID casing.
+Scalar fields and unbound REF literals still have no target. Shared mutation
+access remains restricted to its existing dataset grants and DEVICE/SOURCE
+resource checks; source observations admit only SPATIAL_FEATURE references.
+
+The serialized VclType referenceTarget remains the canonical DATASET:<uuid> or
+RESOURCE:<kind> string. Document target objects retain their original shape.
+Tests cover grammar vocabulary alignment, stored type serialization, canonical
+UUID admission and incompatible reference identities; functional execution is
+deferred with the combined qualification campaign.
+
+The console uses nativeReferenceContract for the same target and resource
+vocabularies. Draft SELF stays outside wire targets. Form selection uses JSON
+and Zod admission instead of prefix lengths; registry extraction retains the
+advertised subset and order. Resource pickers retain their independent supported
+subsets. Resource and field labels and dataset-reference preview text use EN/RU
+resources. Collection preview display admission now uses Zod instead of a manual
+guard and unchecked cast. Shared description responses validate reference targets
+at their actual API boundary. Complete row literal value admission and query/action capability matrices
+remain separate qualification work.
+
+Native field metadata now uses nativeFieldContract's eleven kinds and exact
+variant schemas at current dataset, shared description and historical-schema
+API boundaries. NULL is excluded from field definitions. Reference targets and
+required numeric/text/enum metadata follow the published collection grammar;
+decimal scale cannot exceed precision, enum choices are unique, and Unicode
+bounds count code points. Form authoring and row editors use the typed kinds;
+creation choices come from validated registry structure without unchecked casts.
+
+nativeDatasetContract checks route and head/definition identity, field identity
+uniqueness, key/index scope and historical ranges. Shared historical projections
+may contain no visible fields. Display previews use the closed field-kind
+vocabulary while remaining separate from owner/compiler authority. Complete row
+literal value admission, query method/action matrices and exact long-version wire
+representation remain separate qualification work.
+
+Backend native decisions and generated type codes reuse VclType.Kind. Collection
+storage and history use VclStorageMode (NATIVE/EXTERNAL/PROJECTED) and
+VclHistoryMode (NONE/REVISIONS). External opaque text keys retain their original
+normalization profile in both spec and document inputs. SQL enum-column width
+and fractional timestamp precision are named policies; physical SQL type aliases
+remain a separate domain. New grammar/admission/normalization/API tests compile;
+functional execution remains deferred with the combined campaign.
+
+Native table capabilities retain NativeDatasetAction through owner decisions
+and DTO action/reason-map keys. Human-readable unavailable reasons use
+DeviceMessages EN/RU bundles. NativeQueryProfile supplies the eleven SQL methods,
+six ordered predicate kinds and three equality-only kinds to both metadata and
+SQL admission, independently of the complete VCL scalar registry. Unsupported
+methods still fail; enum membership alone establishes no runtime qualification.
+
+The console validates action snapshots and complete query profiles with
+nativeCapabilityContract at actual API boundaries. Single-field filters have
+their own seven-method schema and translated labels. The capability hook
+refreshes localized reasons separately on language changes, retaining row drafts
+and row pages. Capability/head pins are also checked while enabling controls.
+New signed API locale, metadata, API rejection and EN/RU editor/filter tests
+compile; functional execution remains deferred.
+
+Native literal admission now uses nativeLiteralContract's exact twelve variants
+at query/temporal row and reviewed value-pair boundaries. Positive record versions
+remain checked long strings. BigInt bounds do not change the wire representation;
+decimal validation counts significant digits and scale without Number coercion.
+UTC calendar/fractional precision and interval order are checked at microseconds,
+including open and equal endpoints. Point bounds and text/choice code-point limits
+are explicit. Cross-field projection/type/unit relations remain independent work.
+
+nativeCellDraft owns the separate three editor modes, boolean selection tokens
+and validated outbound cell conversion. Omission remains distinct from explicit
+NULL. Declared choice/text/decimal constraints are retained; reference entry may
+normalize a valid UUID's case before canonical wire admission. Response metadata
+continues to require canonical lowercase GUIDs. A prior reference test incorrectly
+expected uppercase response admission; that expectation is corrected without
+weakening the shared primitive guard.
+
+Editor accessibility labels, row/deletion captions and typed boolean/duration/
+point/interval presentation use EN/RU resources. Point UI bounds/zoom/style and
+circle editor revision/radius limits are named. Circle API geometry/dependency
+admission remains a separate audit. New boundary/precision/editor tests compile;
+runtime, browser and SQL qualification remains deferred.
+
+Circle geometry uses VclCircleGeometryPolicy's shared WGS84/radius bounds, with
+owner lifecycle limits in CircleFeaturePolicy and analytical snapshot limits
+kept separate. VCL_CIRCLE/1 geometry normalization and digest wires are preserved.
+Analytics dependency discovery emits RuleDependencyKind and binds its ACTIVE/
+STAGED states and scan bounds as SQL parameters. Its repeatable-read/account/
+bundle-integrity fences remain; deployment revision zero is a valid staged state.
+
+nativeCircleContract validates actual circle and dependency APIs. Radius bounds
+use BigInt-scaled decimal comparison and review normalization, preserving values
+one trillionth of a metre apart at the maximum. Requests reject blank/invalid
+coordinates; replies require canonical geometry, GUIDs and digest shapes. Page
+continuation, ID/revision pins and dependency tuples are checked. Review commands
+and kind/state presentation use typed values and EN/RU resources. UI digest-shape
+checks do not verify cryptographic authority. Added canonical digest/bounds,
+H2/Postgres discovery, actual API and locale/lost-response tests compile; all
+functional execution remains deferred.

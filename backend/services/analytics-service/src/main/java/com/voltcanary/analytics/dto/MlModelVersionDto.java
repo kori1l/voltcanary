@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.dto;
 
 import com.voltcanary.analytics.domain.MlModelFamily;
+import com.voltcanary.analytics.domain.MlModelOrigin;
 import com.voltcanary.analytics.domain.MlModelStatus;
 import java.time.Instant;
 import java.util.List;
@@ -25,7 +26,7 @@ public record MlModelVersionDto(
     List<String> compatibleDeviceTypes,
     List<String> supportedMetrics,
     Map<String, Object> evaluationMetrics,
-    String modelOrigin,
+    MlModelOrigin modelOrigin,
     boolean demoModel,
     boolean systemHeuristic,
     UUID approvedBy,

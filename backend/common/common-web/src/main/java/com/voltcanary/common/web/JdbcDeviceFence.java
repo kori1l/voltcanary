@@ -1,6 +1,7 @@
 package com.voltcanary.common.web;
 
 import java.util.UUID;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -15,7 +16,9 @@ public final class JdbcDeviceFence {
         h2 = Boolean.TRUE.equals(
             jdbc.execute(
                 (org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection ->
-                    connection.getMetaData().getDatabaseProductName().equalsIgnoreCase("H2")
+                    DatabaseDriver.fromProductName(
+                        connection.getMetaData().getDatabaseProductName()
+                    ) == DatabaseDriver.H2
             )
         );
     }

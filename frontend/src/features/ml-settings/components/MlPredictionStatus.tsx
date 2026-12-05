@@ -1,3 +1,9 @@
+import { failureRiskBandLabel } from "../model/predictionPresentation";
+import {
+  predictionModelTypeLabel,
+  predictionFallbackLabel,
+  predictionPathLabel,
+} from "../model/predictionPresentation";
 import { Trans, useTranslation } from "react-i18next";
 import { PredictionResponse } from "../../../analytics/analyticsApi";
 
@@ -13,6 +19,11 @@ import {
   formatDriverNumber,
   formatTrainingWindow,
 } from "../model/mlConsolePresentation";
+const PERCENT_SCALE = 100;
+const MIN_DRIVER_BAR_WIDTH_PERCENT = 6;
+const MIN_DRIVER_CONTRIBUTION_SCALE = 0.000001;
+const SIGNALS_JSON_INDENT = 2;
+
 export function MlStatus({
   prediction,
   error,
@@ -64,7 +75,7 @@ export function MlStatus({
           <dt>{t("features.familyType")}</dt>
           <dd>
             {prediction.modelFamily ?? t("aiAgent.unknown")} /{" "}
-            {prediction.modelType ?? t("aiAgent.unknown")}
+            {predictionModelTypeLabel(prediction.modelType)}
           </dd>
         </div>
         <div>
@@ -79,7 +90,7 @@ export function MlStatus({
         </div>
         <div>
           <dt>{t("features.predictionPath")}</dt>
-          <dd>{prediction.predictionPath ?? t("aiAgent.unknown")}</dd>
+          <dd>{predictionPathLabel(prediction.predictionPath)}</dd>
         </div>
         <div>
           <dt>{t("devices.deviceType")}</dt>
@@ -91,11 +102,11 @@ export function MlStatus({
         </div>
         <div>
           <dt>{t("features.fallback")}</dt>
-          <dd>{prediction.fallbackReason || t("features.none")}</dd>
+          <dd>{predictionFallbackLabel(prediction.fallbackReason)}</dd>
         </div>
         <div>
           <dt>{t("features.confidence")}</dt>
-          <dd>{Math.round(prediction.confidence * 100)}%</dd>
+          <dd>{Math.round(prediction.confidence * PERCENT_SCALE)}%</dd>
         </div>
         <div>
           <dt>{t("features.modelVersionId")}</dt>
@@ -122,7 +133,7 @@ export function MlStatus({
       </dl>
       <details className="ml-raw-details">
         <summary>{t("features.rawSignals")}</summary>
-        <pre>{JSON.stringify(prediction.signals ?? [], null, 2)}</pre>
+        <pre>{JSON.stringify(prediction.signals ?? [], null, SIGNALS_JSON_INDENT)}</pre>
       </details>
       <h3>{t("features.explanations")}</h3>
       <ul>
@@ -161,7 +172,7 @@ function FailureRiskDetail({
           <Trans
             i18nKey="features.confidence3"
             values={{
-              value0: prediction.failureRiskBand ?? t("features.unbanded"),
+              value0: failureRiskBandLabel(prediction.failureRiskBand),
               value1: formatPercentMetric(prediction.confidence),
             }}
           />
@@ -195,15 +206,15 @@ function RiskDriversList({ drivers }: { drivers: RiskDriverView[] }) {
   }
   const maxContribution = Math.max(
     ...drivers.map((driver) => Math.abs(driver.contribution)),
-    0.000001,
+    MIN_DRIVER_CONTRIBUTION_SCALE,
   );
   return (
     <div className="ml-risk-driver-list">
       <h3>{t("features.riskDrivers")}</h3>
       {drivers.map((driver) => {
         const width = Math.max(
-          6,
-          Math.round((Math.abs(driver.contribution) / maxContribution) * 100),
+          MIN_DRIVER_BAR_WIDTH_PERCENT,
+          Math.round((Math.abs(driver.contribution) / maxContribution) * PERCENT_SCALE),
         );
         return (
           <article className="ml-risk-driver-row" key={`${driver.feature}-${driver.contribution}`}>

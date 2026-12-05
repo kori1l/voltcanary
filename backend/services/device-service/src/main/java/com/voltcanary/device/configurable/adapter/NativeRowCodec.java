@@ -7,6 +7,7 @@ import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.device.configurable.domain.NativeSchema;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclType;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -19,6 +20,9 @@ import java.util.UUID;
 
 /** Exact typed wire/SQL boundary after common-vcl validation. No numeric double coercions. */
 final class NativeRowCodec {
+
+    private static final String DIMENSIONLESS_UNIT = "1";
+    private static final String KEY_TUPLE_PROFILE = "NATIVE_KEY/1";
 
     private NativeRowCodec() {}
 
@@ -35,7 +39,7 @@ final class NativeRowCodec {
     static List<Object> encode(NativeSchema schema, UUID id, JsonNode literal) {
         var kind = schema.type(id).kind();
         var values = new ArrayList<Object>();
-        if (literal.path("type").asText().equals("NULL")) {
+        if (VclType.from(literal).kind() == VclType.Kind.NULL) {
             values.add(null);
             if (
                 kind == com.voltcanary.vcl.VclType.Kind.POINT ||
@@ -88,7 +92,7 @@ final class NativeRowCodec {
                     id,
                     JsonNodeFactory.instance
                         .objectNode()
-                        .put("type", "REF")
+                        .put("type", VclType.Kind.REF.name())
                         .put("value", record.toString())
                 );
             } else {
@@ -112,10 +116,13 @@ final class NativeRowCodec {
         };
         if (row.getObject(first) == null) return JsonNodeFactory.instance
             .objectNode()
-            .put("type", "NULL")
+            .put("type", VclType.Kind.NULL.name())
             .putNull("value");
         var result = JsonNodeFactory.instance.objectNode().put("type", type.kind().name());
-        if (type.numeric() && !type.unit().equals("1")) result.put("unit", type.unit());
+        if (type.numeric() && !type.unit().equals(DIMENSIONLESS_UNIT)) result.put(
+            "unit",
+            type.unit()
+        );
         switch (type.kind()) {
             case BOOLEAN -> result.put("value", row.getBoolean(name));
             case INT64, DURATION -> result.put("value", Long.toString(row.getLong(name)));
@@ -152,7 +159,7 @@ final class NativeRowCodec {
     }
 
     static String keyTuple(NativeSchema schema, java.util.Map<UUID, JsonNode> values) {
-        var tuple = JsonNodeFactory.instance.arrayNode().add("NATIVE_KEY/1");
+        var tuple = JsonNodeFactory.instance.arrayNode().add(KEY_TUPLE_PROFILE);
         for (UUID key : schema.keys()) {
             var value = values.get(key);
             if (value == null || value.path("type").asText().equals("NULL")) throw new VclException(

@@ -4,6 +4,7 @@ import com.voltcanary.analytics.domain.MlDeploymentMode;
 import com.voltcanary.analytics.domain.MlDeploymentPolicy;
 import com.voltcanary.analytics.domain.MlDeploymentScope;
 import com.voltcanary.analytics.domain.MlLifecycleAction;
+import com.voltcanary.analytics.domain.MlLifecycleFilter;
 import com.voltcanary.analytics.domain.MlModelStatus;
 import com.voltcanary.analytics.domain.MlModelVersion;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyDto;
@@ -15,7 +16,6 @@ import com.voltcanary.analytics.repository.MlModelVersionRepository;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -288,15 +288,18 @@ public class MlDeploymentPolicyService {
     }
 
     public List<MlDeploymentPolicyDto> listPolicies(UUID accountId) {
-        return listPolicies(accountId, "default");
+        return listPolicies(accountId, MlLifecycleFilter.DEFAULT);
     }
 
-    public List<MlDeploymentPolicyDto> listPolicies(UUID accountId, String statusFilter) {
-        String filter = normalizedFilter(statusFilter);
+    public List<MlDeploymentPolicyDto> listPolicies(
+        UUID accountId,
+        MlLifecycleFilter statusFilter
+    ) {
+        MlLifecycleFilter filter = MlLifecycleFilter.orDefault(statusFilter);
         return policyRepository
             .findByAccountIdOrderByUpdatedAtDesc(accountId)
             .stream()
-            .filter(policy -> matchesPolicyFilter(policy, filter))
+            .filter(policy -> filter.matchesPolicy(policy))
             .map(mapper::policyResponse)
             .toList();
     }
@@ -310,25 +313,6 @@ public class MlDeploymentPolicyService {
         if (policy.getScope() == MlDeploymentScope.SYSTEM) fence.systemPolicy();
         fence.account(accountId);
         entityManager.refresh(policy);
-    }
-
-    private boolean matchesPolicyFilter(MlDeploymentPolicy policy, String filter) {
-        return switch (filter) {
-            case "all" -> true;
-            case "active", "current" -> policy.getDeletedAt() == null &&
-                policy.getMode() != MlDeploymentMode.DISABLED;
-            case "failed", "archived" -> policy.getDeletedAt() == null &&
-                policy.getMode() == MlDeploymentMode.DISABLED;
-            case "deleted" -> policy.getDeletedAt() != null;
-            default -> policy.getDeletedAt() == null;
-        };
-    }
-
-    private String normalizedFilter(String statusFilter) {
-        if (statusFilter == null || statusFilter.isBlank()) {
-            return "default";
-        }
-        return statusFilter.trim().toLowerCase(Locale.ROOT);
     }
 
     private MlDeploymentPolicy findOwnedPolicy(UUID accountId, UUID policyId) {

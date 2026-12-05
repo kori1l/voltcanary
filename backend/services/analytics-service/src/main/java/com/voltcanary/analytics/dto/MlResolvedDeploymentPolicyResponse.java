@@ -2,6 +2,7 @@ package com.voltcanary.analytics.dto;
 
 import com.voltcanary.analytics.domain.MlDeploymentMode;
 import com.voltcanary.analytics.domain.MlDeploymentScope;
+import com.voltcanary.analytics.domain.MlPolicyFallbackReason;
 import java.util.UUID;
 
 public record MlResolvedDeploymentPolicyResponse(
@@ -13,7 +14,7 @@ public record MlResolvedDeploymentPolicyResponse(
     Integer canaryPercent,
     Boolean canaryIncluded,
     boolean fallbackEnabled,
-    String fallbackReason
+    MlPolicyFallbackReason fallbackReason
 ) {
     public MlResolvedDeploymentPolicyResponse(
         MlDeploymentScope policySource,
@@ -21,7 +22,7 @@ public record MlResolvedDeploymentPolicyResponse(
         UUID modelVersionId,
         MlDeploymentMode mode,
         boolean fallbackEnabled,
-        String fallbackReason
+        MlPolicyFallbackReason fallbackReason
     ) {
         this(
             policySource,

@@ -9,6 +9,7 @@ from typing import Any
 
 from app.models.failure_prediction_model import FailurePredictionModel
 from app.models.tabular_anomaly_model import TabularAnomalyModel
+from app.schemas.model_states import RuntimeModelType
 from app.services.artifact_store import ArtifactStore
 from app.services.runtime_metadata import ArtifactMetadata, ModelIdentity, freeze_json
 
@@ -32,7 +33,7 @@ class ServingRuntimeArtifact:
     artifact: Mapping[str, Any]
     metadata: ArtifactMetadata
     pipeline: Any
-    model_type: str
+    model_type: RuntimeModelType
     feature_columns: tuple[str, ...]
     feature_schema_hash: str
     loaded_at: float
@@ -174,10 +175,10 @@ class ServingArtifactCache:
         pipeline_payload = bundle["files"].get("model.joblib")
         if not isinstance(pipeline_payload, bytes):
             raise ValueError("Selected model bundle does not contain a serialized runtime model.")
-        model_type = self._model_type(model, artifact)
+        model_type = self._model_type(model, metadata)
         pipeline = (
             FailurePredictionModel.load_pipeline(pipeline_payload)
-            if model_type == "trained_failure_prediction"
+            if model_type == RuntimeModelType.TRAINED_FAILURE_PREDICTION
             else TabularAnomalyModel.load_pipeline(pipeline_payload)
         )
         return ServingRuntimeArtifact(
@@ -202,13 +203,13 @@ class ServingArtifactCache:
             ),
         )
 
-    def _model_type(self, model: ModelIdentity, artifact: dict[str, Any]) -> str:
+    def _model_type(self, model: ModelIdentity, artifact: ArtifactMetadata) -> RuntimeModelType:
         if (
-            model.model_type == "trained_failure_prediction"
-            or artifact.get("modelType") == "trained_failure_prediction"
+            model.model_type == RuntimeModelType.TRAINED_FAILURE_PREDICTION
+            or artifact.model_type == RuntimeModelType.TRAINED_FAILURE_PREDICTION
         ):
-            return "trained_failure_prediction"
-        return str(artifact.get("modelType") or model.model_type or "trained_tabular_anomaly")
+            return RuntimeModelType.TRAINED_FAILURE_PREDICTION
+        return artifact.model_type
 
     def _expired(self, cached: ServingRuntimeArtifact, now: float) -> bool:
         return self.ttl_seconds > 0 and now - cached.loaded_at > self.ttl_seconds

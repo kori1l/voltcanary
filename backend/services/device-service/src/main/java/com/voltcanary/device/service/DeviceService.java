@@ -34,6 +34,16 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class DeviceService {
 
+    private static final int CSV_HEADER_ROW = 0;
+    private static final int CSV_NAME_COLUMN = 0;
+    private static final int CSV_TYPE_COLUMN = 1;
+    private static final int CSV_LOCATION_COLUMN = 2;
+    private static final int CSV_MANUFACTURER_COLUMN = 3;
+    private static final int CSV_MODEL_COLUMN = 4;
+    private static final int REQUIRED_CSV_COLUMNS = 2;
+    private static final int CSV_LINE_NUMBER_OFFSET = 1;
+    private static final int MAX_DEVICE_TEXT_LENGTH = 255;
+
     private final RegistryQueries queries;
     private final AccountService accountService;
     private final LocationService locationService;
@@ -96,25 +106,31 @@ public class DeviceService {
         for (int index = 0; index < rows.size(); index++) {
             String[] columns = rows.get(index);
             if (
-                index == 0 &&
-                columns.length >= 2 &&
-                "name".equalsIgnoreCase(columns[0].trim()) &&
-                "type".equalsIgnoreCase(columns[1].trim())
+                index == CSV_HEADER_ROW &&
+                columns.length >= REQUIRED_CSV_COLUMNS &&
+                "name".equalsIgnoreCase(columns[CSV_NAME_COLUMN].trim()) &&
+                "type".equalsIgnoreCase(columns[CSV_TYPE_COLUMN].trim())
             ) continue;
-            if (columns.length < 2) {
-                errors.add("line " + (index + 1) + ": expected at least name,type");
+            if (columns.length < REQUIRED_CSV_COLUMNS) {
+                errors.add(
+                    "line " + (index + CSV_LINE_NUMBER_OFFSET) + ": expected at least name,type"
+                );
                 continue;
             }
-            UUID locationId = parseOptionalUuid(column(columns, 2), index + 1, errors);
+            UUID locationId = parseOptionalUuid(
+                column(columns, CSV_LOCATION_COLUMN),
+                index + CSV_LINE_NUMBER_OFFSET,
+                errors
+            );
             DeviceRequest request = new DeviceRequest(
                 locationId,
-                column(columns, 0),
-                column(columns, 1),
-                column(columns, 3),
-                column(columns, 4),
+                column(columns, CSV_NAME_COLUMN),
+                column(columns, CSV_TYPE_COLUMN),
+                column(columns, CSV_MANUFACTURER_COLUMN),
+                column(columns, CSV_MODEL_COLUMN),
                 Map.of()
             );
-            validateImportRow(user, request, index + 1, errors);
+            validateImportRow(user, request, index + CSV_LINE_NUMBER_OFFSET, errors);
             requests.add(request);
         }
         if (!errors.isEmpty()) {
@@ -372,11 +388,12 @@ public class DeviceService {
             }
             normalizeRequired(request.name(), "name");
             if (
-                request.name().length() > 255 ||
-                (request.manufacturer() != null && request.manufacturer().length() > 255) ||
-                (request.model() != null && request.model().length() > 255)
+                request.name().length() > MAX_DEVICE_TEXT_LENGTH ||
+                (request.manufacturer() != null &&
+                    request.manufacturer().length() > MAX_DEVICE_TEXT_LENGTH) ||
+                (request.model() != null && request.model().length() > MAX_DEVICE_TEXT_LENGTH)
             ) throw new IllegalArgumentException(
-                "Device text fields must be at most 255 characters"
+                "Device text fields must be at most " + MAX_DEVICE_TEXT_LENGTH + " characters"
             );
         } catch (RuntimeException exception) {
             errors.add("line " + line + ": " + exception.getMessage());

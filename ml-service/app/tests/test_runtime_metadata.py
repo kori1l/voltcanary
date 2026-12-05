@@ -35,3 +35,22 @@ class RuntimeMetadataTest(unittest.TestCase):
         self.assertFalse(frozen["approvalGates"]["criteria"][0]["passed"])
         with self.assertRaises(TypeError):
             frozen["approvalGates"]["criteria"][0]["passed"] = True
+
+    def test_registry_rejects_unknown_runtime_type_before_registration(self):
+        registry = ModelRegistryService()
+        with self.assertRaises(ValidationError):
+            registry.register_model(
+                {"name": "model", "version": "1", "status": "READY", "modelType": "unknown"}
+            )
+        self.assertIsNone(registry.get_model("model"))
+
+    def test_trained_artifact_metadata_excludes_the_baseline_runtime(self):
+        with self.assertRaises(ValidationError):
+            ArtifactMetadata.model_validate(
+                {
+                    "name": "model",
+                    "version": "1",
+                    "modelType": "baseline_heuristic",
+                    "featureSchemaHash": "schema",
+                }
+            )

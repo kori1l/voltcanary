@@ -1,6 +1,7 @@
 from typing import Any
 
 from app.schemas.inference import InferenceRequest
+from app.schemas.model_states import RuntimeModelType
 from app.services.inference_values import MetricValueExtractor
 from app.services.model_registry_service import ModelRegistryService
 from app.services.runtime_metadata import ArtifactMetadata, ModelIdentity
@@ -23,7 +24,7 @@ class TrainedModelResolver:
                 {
                     "name": preference.model_name or f"model-{preference.model_version_id}",
                     "version": str(preference.model_version or preference.model_version_id),
-                    "modelType": preference.model_type or "trained_tabular_anomaly",
+                    "modelType": preference.model_type or RuntimeModelType.TRAINED_TABULAR_ANOMALY,
                     "status": preference.model_status or "READY",
                     "modelVersionId": preference.model_version_id,
                     "artifactUri": preference.artifact_uri,
@@ -41,7 +42,7 @@ class TrainedModelResolver:
         return feature_values or self.extractor.numeric_metrics(request.metrics)
 
     def apply_runtime_metadata(
-        self, model: ModelIdentity, artifact: ArtifactMetadata, model_type: str
+        self, model: ModelIdentity, artifact: ArtifactMetadata, model_type: RuntimeModelType
     ) -> ModelIdentity:
         return model.model_copy(
             update={

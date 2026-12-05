@@ -1,3 +1,4 @@
+import type { Row } from "./nativeDataApi";
 import { expect, it } from "vitest";
 import {
   collectionDocument,
@@ -6,6 +7,7 @@ import {
   publishedCreationTypes,
   newField,
   type CollectionDraft,
+  type FieldDraft,
 } from "./nativeDocuments";
 import type { Dataset, Review } from "./nativeDataApi";
 import nativeAuthoring from "../../../../backend/common/common-vcl/src/test/resources/native-authoring/native-table-authoring.json";
@@ -47,7 +49,13 @@ it("matches the shared UI/AI native authoring contract fixture for all eleven fi
 });
 it("uses reserved field identities, exact declared keys and optional storage features", () => {
   const a = { ...newField("name"), label: "Order", businessKey: true, nullable: true };
-  const b = { ...newField("amount"), label: "Amount", type: "DECIMAL", unit: "V", indexed: true };
+  const b: FieldDraft = {
+    ...newField("amount"),
+    label: "Amount",
+    type: "DECIMAL",
+    unit: "V",
+    indexed: true,
+  };
   expect(
     collectionDocument({ label: "Orders", fields: [a, b], history: true }, reserved).spec,
   ).toMatchObject({
@@ -72,7 +80,7 @@ it("keeps INT64/DECIMAL as strings and never rounds them through Number", () => 
   ).toEqual({ type: "DECIMAL", value: "999999999999999.999", unit: "V" });
 });
 it("preserves omission versus explicit NULL and exact row/generation preconditions", () => {
-  const row = {
+  const row: Row = {
     recordId: "row",
     recordVersion: "9223372036854775806",
     values: { "field-a": { type: "TEXT", value: "Original" } },

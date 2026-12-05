@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclReferenceTarget;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclScalarCompiler;
 import com.voltcanary.vcl.VclScalarProgram;
@@ -66,7 +67,9 @@ class VclSpatialKernelTest {
 
         public Optional<VclType> referenceType(UUID id) {
             return id.equals(FEATURE)
-                ? Optional.of(new VclType(VclType.Kind.REF, false, "1", "RESOURCE:SPATIAL_FEATURE"))
+                ? Optional.of(
+                      new VclType(VclType.Kind.REF, false, "1", VclReferenceTarget.SPATIAL_FEATURE)
+                  )
                 : Optional.empty();
         }
     };

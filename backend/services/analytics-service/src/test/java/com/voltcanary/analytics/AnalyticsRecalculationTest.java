@@ -9,14 +9,22 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.voltcanary.analytics.domain.AnalyticsJobStatus;
+import com.voltcanary.analytics.domain.FailureRiskBand;
+import com.voltcanary.analytics.domain.FailureRiskDriver;
 import com.voltcanary.analytics.domain.MaintenanceMlBehavior;
 import com.voltcanary.analytics.domain.MlDeploymentMode;
 import com.voltcanary.analytics.domain.MlDeploymentPolicy;
 import com.voltcanary.analytics.domain.MlDeploymentScope;
+import com.voltcanary.analytics.domain.MlInferenceRiskLevel;
+import com.voltcanary.analytics.domain.MlInferenceStatus;
 import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlModelStatus;
 import com.voltcanary.analytics.domain.MlModelVersion;
+import com.voltcanary.analytics.domain.MlRuntimeModelType;
+import com.voltcanary.analytics.domain.PredictionFallbackReason;
 import com.voltcanary.analytics.domain.PredictionMode;
+import com.voltcanary.analytics.domain.PredictionStatus;
+import com.voltcanary.analytics.domain.RiskDriverDirection;
 import com.voltcanary.analytics.dto.AnomalyResponse;
 import com.voltcanary.analytics.dto.BaselineResponse;
 import com.voltcanary.analytics.dto.FeatureSetResponse;
@@ -242,12 +250,12 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 deviceId,
                 "voltcanary-baseline-heuristic",
                 "baseline-heuristic-v1",
-                "baseline_heuristic",
+                MlRuntimeModelType.BASELINE_HEURISTIC,
                 "READY_HEURISTIC",
-                "BASELINE_HEURISTIC",
+                MlInferenceStatus.BASELINE_HEURISTIC,
                 0.12,
                 0.08,
-                "LOW",
+                MlInferenceRiskLevel.LOW,
                 0.5,
                 List.of(Map.of("metric", "activePowerW", "score", 0.12, "severity", "LOW")),
                 List.of("Mock inference result"),
@@ -345,7 +353,9 @@ class AnalyticsRecalculationTest extends SignedUserTest {
         assertThat(prediction.getBody()).isNotNull();
         assertThat(prediction.getBody().modelName()).isEqualTo("voltcanary-baseline-heuristic");
         assertThat(prediction.getBody().modelVersion()).isEqualTo("baseline-heuristic-v1");
-        assertThat(prediction.getBody().predictionStatus()).isEqualTo("BASELINE_HEURISTIC");
+        assertThat(prediction.getBody().predictionStatus()).isEqualTo(
+            PredictionStatus.BASELINE_HEURISTIC
+        );
         assertThat(prediction.getBody().confidence()).isEqualTo(0.5);
         assertThat(prediction.getBody().inputHash()).isEqualTo("ml-input-hash");
         assertThat(prediction.getBody().signals()).hasSize(1);
@@ -467,7 +477,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             predictionResultRepository.findFirstByDeviceIdOrderByCreatedAtDesc(deviceId)
         ).hasValueSatisfying(prediction -> {
             assertThat(prediction.getModelName()).isEqualTo("ml-unavailable");
-            assertThat(prediction.getStatus()).isEqualTo("UNAVAILABLE");
+            assertThat(prediction.getStatus()).isEqualTo(PredictionStatus.UNAVAILABLE);
             assertThat(prediction.getInputHash()).isNotBlank();
         });
     }
@@ -590,7 +600,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
         assertThat(
             predictionResultRepository.findFirstByDeviceIdOrderByCreatedAtDesc(deviceId)
         ).hasValueSatisfying(prediction ->
-            assertThat(prediction.getStatus()).isEqualTo("DISABLED")
+            assertThat(prediction.getStatus()).isEqualTo(PredictionStatus.DISABLED)
         );
     }
 
@@ -639,12 +649,12 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 deviceId,
                 "trained-model",
                 "v2",
-                "gradient_boosted_tree",
+                MlRuntimeModelType.TRAINED_TABULAR_ANOMALY,
                 "READY",
-                "MODEL",
+                MlInferenceStatus.TRAINED_MODEL,
                 0.2,
                 0.1,
-                "LOW",
+                MlInferenceRiskLevel.LOW,
                 0.9,
                 List.of(),
                 List.of(),
@@ -760,7 +770,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
         ).hasValueSatisfying(prediction -> {
             assertThat(prediction.getModelId()).isEqualTo(model.getId());
             assertThat(prediction.getPolicySource()).isEqualTo("DEVICE");
-            assertThat(prediction.getFallbackReason()).isBlank();
+            assertThat(prediction.getFallbackReason()).isEqualTo(PredictionFallbackReason.NONE);
             assertThat(prediction.isShadowPrediction()).isFalse();
             assertThat(prediction.getInputHash()).isEqualTo("trained-input-hash");
             assertThat(prediction.getPredictionJson()).contains("\"deploymentMode\":\"ACTIVE\"");
@@ -994,8 +1004,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
         assertThat(
             predictionResultRepository.findFirstByDeviceIdOrderByCreatedAtDesc(deviceId)
         ).hasValueSatisfying(prediction -> {
-            assertThat(prediction.getStatus()).isEqualTo("CANARY_NOT_INCLUDED");
-            assertThat(prediction.getFallbackReason()).isEqualTo("CANARY_NOT_INCLUDED");
+            assertThat(prediction.getStatus()).isEqualTo(PredictionStatus.CANARY_NOT_INCLUDED);
+            assertThat(prediction.getFallbackReason()).isEqualTo(
+                PredictionFallbackReason.CANARY_NOT_INCLUDED
+            );
             assertThat(prediction.getPredictionJson())
                 .contains("\"deploymentMode\":\"CANARY\"")
                 .contains("\"canaryPercent\":0")
@@ -1151,7 +1163,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             predictionResultRepository.findFirstByDeviceIdOrderByCreatedAtDesc(deviceId)
         ).hasValueSatisfying(prediction -> {
             assertThat(prediction.getModelId()).isEqualTo(model.getId());
-            assertThat(prediction.getStatus()).isEqualTo("MODEL");
+            assertThat(prediction.getStatus()).isEqualTo(PredictionStatus.TRAINED_MODEL);
             assertThat(prediction.getAnomalyScore()).isEqualTo(0.0);
             assertThat(prediction.getDegradationScore()).isEqualTo(0.0);
             assertThat(prediction.getPredictionJson())
@@ -1175,13 +1187,14 @@ class AnalyticsRecalculationTest extends SignedUserTest {
         assertThat(body.modelFamily()).isEqualTo("FAILURE_PREDICTION");
         assertThat(body.failureRiskScore()).isEqualTo(0.37);
         assertThat(body.failureHorizonDays()).isEqualTo(30);
-        assertThat(body.failureRiskBand()).isEqualTo("MEDIUM");
+        assertThat(body.failureRiskBand()).isEqualTo(FailureRiskBand.MEDIUM);
         assertThat(body.labelCoverage()).isEqualTo(0.86);
         assertThat(body.riskDrivers()).hasSize(2);
-        assertThat(body.riskDrivers().get(0))
-            .containsEntry("feature", "activePowerW_rolling_mean")
-            .containsEntry("direction", "increases_risk")
-            .containsEntry("contribution", 0.42);
+        assertThat(body.riskDrivers().get(0).feature()).isEqualTo("activePowerW_rolling_mean");
+        assertThat(body.riskDrivers().get(0).direction()).isEqualTo(
+            RiskDriverDirection.INCREASES_RISK
+        );
+        assertThat(body.riskDrivers().get(0).contribution()).isEqualTo(0.42);
         assertThat(body.trainingDataWindow())
             .containsEntry("datasetVersionId", "dataset-failure-known-outcomes-v1")
             .containsEntry("approvalStatus", "PASSED");
@@ -1246,7 +1259,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             .hasSize(2)
             .anySatisfy(prediction -> {
                 assertThat(prediction.isShadowPrediction()).isTrue();
-                assertThat(prediction.getStatus()).isEqualTo("SHADOW");
+                assertThat(prediction.getStatus()).isEqualTo(PredictionStatus.SHADOW);
                 assertThat(prediction.getInputHash()).isNotBlank();
                 assertThat(prediction.getPredictionJson()).contains("\"shadowPrediction\":true");
             })
@@ -1254,7 +1267,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 assertThat(prediction.isShadowPrediction()).isFalse();
                 assertThat(prediction.getModelName()).isEqualTo("ml-unavailable");
                 assertThat(prediction.getFallbackReason()).isEqualTo(
-                    "ML_UNAVAILABLE_OR_BASELINE_FALLBACK"
+                    PredictionFallbackReason.ML_UNAVAILABLE_OR_BASELINE_FALLBACK
                 );
                 assertThat(prediction.getPredictionJson()).contains(
                     "\"deploymentMode\":\"SHADOW\""
@@ -1345,7 +1358,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
         assertThat(
             predictionResultRepository.findFirstByDeviceIdOrderByCreatedAtDesc(deviceId)
         ).hasValueSatisfying(prediction ->
-            assertThat(prediction.getStatus()).isEqualTo("SUPPRESSED_MAINTENANCE")
+            assertThat(prediction.getStatus()).isEqualTo(PredictionStatus.SUPPRESSED_MAINTENANCE)
         );
     }
 
@@ -1471,7 +1484,9 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 prediction.getPolicySource() == null ? "" : prediction.getPolicySource()
             ).isEqualTo(policySource);
             assertThat(
-                prediction.getFallbackReason() == null ? "" : prediction.getFallbackReason()
+                prediction.getFallbackReason() == null
+                    ? ""
+                    : prediction.getFallbackReason().wireValue()
             ).isEqualTo(fallbackReason);
             assertThat(prediction.getPredictionJson())
                 .contains("\"deploymentMode\":\"" + deploymentMode + "\"")
@@ -1488,9 +1503,11 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             response.getBody().policySource() == null ? "" : response.getBody().policySource()
         ).isEqualTo(policySource);
         assertThat(response.getBody().deploymentMode()).isEqualTo(deploymentMode);
-        assertThat(response.getBody().predictionPath()).isEqualTo(predictionPath);
+        assertThat(response.getBody().predictionPath().name()).isEqualTo(predictionPath);
         assertThat(
-            response.getBody().fallbackReason() == null ? "" : response.getBody().fallbackReason()
+            response.getBody().fallbackReason() == null
+                ? ""
+                : response.getBody().fallbackReason().wireValue()
         ).isEqualTo(fallbackReason);
     }
 
@@ -1619,40 +1636,30 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             "FAILURE_PREDICTION",
             "failure-model",
             "v1",
-            "trained_failure_prediction",
+            MlRuntimeModelType.TRAINED_FAILURE_PREDICTION,
             "READY",
-            "MODEL",
+            MlInferenceStatus.TRAINED_MODEL,
             0.0,
             0.0,
             0.37,
             30,
-            "MEDIUM",
-            "MEDIUM",
+            FailureRiskBand.MEDIUM,
+            MlInferenceRiskLevel.MEDIUM,
             0.91,
             List.of(
-                Map.of(
-                    "feature",
+                new FailureRiskDriver(
                     "activePowerW_rolling_mean",
-                    "value",
                     212.4,
-                    "weight",
                     0.18,
-                    "contribution",
                     0.42,
-                    "direction",
-                    "increases_risk"
+                    RiskDriverDirection.INCREASES_RISK
                 ),
-                Map.of(
-                    "feature",
+                new FailureRiskDriver(
                     "voltageV_stddev",
-                    "value",
                     2.1,
-                    "weight",
                     -0.08,
-                    "contribution",
                     -0.16,
-                    "direction",
-                    "decreases_risk"
+                    RiskDriverDirection.DECREASES_RISK
                 )
             ),
             0.86,
@@ -1678,12 +1685,12 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             deviceId,
             "trained-model",
             "v2",
-            "gradient_boosted_tree",
+            MlRuntimeModelType.TRAINED_TABULAR_ANOMALY,
             "READY",
-            "MODEL",
+            MlInferenceStatus.TRAINED_MODEL,
             0.2,
             0.1,
-            "LOW",
+            MlInferenceRiskLevel.LOW,
             0.9,
             List.of(Map.of("metric", "activePowerW", "score", 0.2, "severity", "LOW")),
             List.of("Model explanation"),

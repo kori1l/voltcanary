@@ -1,3 +1,4 @@
+import { NativeFieldKind } from "./nativeFieldKind";
 import { parseNativeReview, NativeReviewStatus, type Review } from "./nativeReviewContract";
 export type { Review } from "./nativeReviewContract";
 import {
@@ -40,37 +41,18 @@ export type { Page, TemporalMatch, TemporalSegment } from "./nativeQueryContract
 import { HttpStatus } from "../../api/httpStatus";
 import { apiRequest, ApiError } from "../../api/client";
 
-export type ReferenceTarget =
-  { kind: "DATASET"; datasetId: string } | { kind: "RESOURCE"; resourceKind: string };
-export type Field = {
-  id: string;
-  label: string;
-  type: string;
-  nullable: boolean;
-  unit?: string;
-  values?: string[];
-  maxLength?: number;
-  precision?: number;
-  scale?: number;
-  target?: ReferenceTarget;
-};
-export type Literal = { type: string; value: unknown; unit?: string };
+import type { ReferenceTarget } from "./nativeReferenceContract";
+export type { ReferenceTarget } from "./nativeReferenceContract";
+import type { Field } from "./nativeFieldContract";
+export type { Field } from "./nativeFieldContract";
+import { parseDatasetDescription, parseHistoricalSchema } from "./nativeDatasetContract";
+import type { Literal } from "./nativeLiteralContract";
+export type { Literal } from "./nativeLiteralContract";
 export type Document = { language: "VCL/1"; kind: string; spec: Record<string, unknown> };
-export type QueryCapabilities = {
-  methods?: string[];
-  predicateFieldTypes?: string[];
-  equalityOnlyFieldTypes?: string[];
-};
-export type DatasetCapabilities = {
-  profile: string;
-  datasetId: string;
-  schemaRevision: number;
-  generation: string;
-  sourceMode: string;
-  actions: string[];
-  unavailableReasons: Record<string, string>;
-};
-export type RowFilter = { fieldId: string; method: string; literal?: Literal };
+import { parseDatasetCapabilities, type NativeFilterMethod } from "./nativeCapabilityContract";
+import type { QueryCapabilities } from "./nativeCapabilityContract";
+export type { QueryCapabilities, DatasetCapabilities } from "./nativeCapabilityContract";
+export type RowFilter = { fieldId: string; method: NativeFilterMethod; literal?: Literal };
 export type Dataset = {
   id: string;
   schemaRevision: number;
@@ -257,12 +239,14 @@ export const nativeDataApi = {
     }).then(nativeQueryPageSchema.parse);
   },
   language: (signal?: AbortSignal) => apiRequest<Language>("/data/language", { signal }),
-  describe: (id: string, signal?: AbortSignal) =>
-    apiRequest<Dataset>(`/data/datasets/${encodeURIComponent(id)}`, { signal }),
+  describe: (id: string, signal?: AbortSignal): Promise<Dataset> =>
+    apiRequest<unknown>(`/data/datasets/${encodeURIComponent(id)}`, { signal }).then((value) =>
+      parseDatasetDescription(value, id),
+    ),
   capabilities: (id: string, signal?: AbortSignal) =>
-    apiRequest<DatasetCapabilities>(`/data/datasets/${encodeURIComponent(id)}/capabilities`, {
+    apiRequest<unknown>(`/data/datasets/${encodeURIComponent(id)}/capabilities`, {
       signal,
-    }),
+    }).then((value) => parseDatasetCapabilities(value, id)),
   reserveCollection: (fieldKeys: string[], key: string) =>
     postReview("/data/review-reservations", {
       kind: "COLLECTION",
@@ -407,10 +391,10 @@ export const nativeDataApi = {
     signal?: AbortSignal,
     shared?: SharedTableContext,
   ) =>
-    apiRequest<HistoricalSchema>(
+    apiRequest<unknown>(
       tableRoute(id, `/history/generations/${encodeURIComponent(generation)}/schema`, shared),
       { signal },
-    ),
+    ).then((value) => parseHistoricalSchema(value, shared?.table.datasetId ?? id)),
   historyPage: (
     id: string,
     generation: string,
@@ -426,7 +410,7 @@ export const nativeDataApi = {
       spec: {
         target: { datasetId: id, schemaRevision: schema.definition.revision },
         select: schema.definition.fields.map((field) => field.id),
-        where: { op: "CONST", literal: { type: "BOOLEAN", value: true } },
+        where: { op: "CONST", literal: { type: NativeFieldKind.BOOLEAN, value: true } },
         order: [{ fieldId: schema.recordIdFieldId, direction: "ASC" }],
         limit: NATIVE_QUERY_PAGE_ROWS,
         cursor,
@@ -491,7 +475,7 @@ function queryDocument(
   };
 }
 function queryPredicate(filter?: RowFilter | null) {
-  if (!filter) return { op: "CONST", literal: { type: "BOOLEAN", value: true } };
+  if (!filter) return { op: "CONST", literal: { type: NativeFieldKind.BOOLEAN, value: true } };
   const field = { op: "FIELD", fieldId: filter.fieldId };
   return {
     op: "CALL",

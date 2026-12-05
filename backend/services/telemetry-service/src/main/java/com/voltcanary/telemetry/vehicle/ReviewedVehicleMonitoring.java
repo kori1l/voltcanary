@@ -7,6 +7,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.UUID;
+import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -50,7 +51,8 @@ public class ReviewedVehicleMonitoring {
         postgres = Boolean.TRUE.equals(
             jdbc.execute(
                 (org.springframework.jdbc.core.ConnectionCallback<Boolean>) c ->
-                    c.getMetaData().getDatabaseProductName().equals("PostgreSQL")
+                    DatabaseDriver.fromProductName(c.getMetaData().getDatabaseProductName()) ==
+                    DatabaseDriver.POSTGRESQL
             )
         );
     }

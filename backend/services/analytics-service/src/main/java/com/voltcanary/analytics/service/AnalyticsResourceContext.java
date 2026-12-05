@@ -2,6 +2,7 @@ package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.domain.MaintenanceWindowReadModel;
 import com.voltcanary.analytics.domain.MlDeploymentMode;
+import com.voltcanary.analytics.domain.MlPolicyFallbackReason;
 import com.voltcanary.analytics.dto.MlResolvedDeploymentPolicyResponse;
 import com.voltcanary.analytics.dto.MlSettingsResponse;
 import java.time.Instant;
@@ -53,7 +54,7 @@ public class AnalyticsResourceContext {
                       null,
                       MlDeploymentMode.DISABLED,
                       true,
-                      "ACCOUNT_UNKNOWN"
+                      MlPolicyFallbackReason.ACCOUNT_UNKNOWN
                   )
                 : models.resolvePolicy(account, device, type);
         return new Context(List.copyOf(windows), type, account, effective, policy);

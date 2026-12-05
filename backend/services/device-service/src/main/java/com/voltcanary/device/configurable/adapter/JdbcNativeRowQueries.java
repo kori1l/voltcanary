@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
+import com.voltcanary.device.configurable.domain.NativeQueryProfile;
 import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.device.configurable.port.NativeRowQueries;
 import com.voltcanary.vcl.VclCanonical;
@@ -17,7 +18,6 @@ import com.voltcanary.vcl.VclQueryConsistency;
 import com.voltcanary.vcl.VclQueryPageReason;
 import com.voltcanary.vcl.VclQueryReadMode;
 import com.voltcanary.vcl.VclRegistry;
-import com.voltcanary.vcl.VclScalarMethod;
 import com.voltcanary.vcl.VclUnits;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -34,6 +34,7 @@ import org.springframework.util.ConcurrentLruCache;
 public final class JdbcNativeRowQueries implements NativeRowQueries {
 
     private static final int QUERY_TIMEOUT_SECONDS = 2;
+    private static final String QUERY_CANCELLATION_SQL_STATE = "57014";
     private static final int COMPILED_QUERY_CACHE_ENTRIES = 128;
     private static final int MAX_CACHED_DOCUMENT_CHARACTERS = 16_384;
     private static final int OVERFLOW_PROBE_ROWS = 1;
@@ -529,7 +530,7 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
         } catch (java.sql.SQLException failure) {
             if (
                 failure instanceof java.sql.SQLTimeoutException ||
-                "57014".equals(failure.getSQLState())
+                QUERY_CANCELLATION_SQL_STATE.equals(failure.getSQLState())
             ) throw new VclException("QUERY_BUDGET_EXCEEDED", "");
             throw failure;
         }
@@ -539,8 +540,8 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
     public static com.fasterxml.jackson.databind.JsonNode capabilities() {
         var result = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
             .objectNode()
-            .put("profile", "native-live-sql-1")
-            .put("order", "SYSTEM_RECORD_ID")
+            .put("profile", NativeQueryProfile.PROFILE)
+            .put("order", NativeQueryProfile.RECORD_ORDER)
             .put("maxOrderFields", MAX_ORDER_FIELDS)
             .put("maxPageRows", MAX_QUERY_PAGE_ROWS)
             .put("filterIndexesRequired", true);
@@ -554,29 +555,11 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
             .put("maxBytes", NativeQuerySnapshots.MAX_BYTES)
             .put("ttlSeconds", NativeQuerySnapshots.TTL.toSeconds());
         var methods = result.putArray("methods");
-        java.util.stream.Stream.of(
-            VclScalarMethod.EQ,
-            VclScalarMethod.NE,
-            VclScalarMethod.LT,
-            VclScalarMethod.LE,
-            VclScalarMethod.GT,
-            VclScalarMethod.GE,
-            VclScalarMethod.AND,
-            VclScalarMethod.OR,
-            VclScalarMethod.NOT,
-            VclScalarMethod.IS_NULL,
-            VclScalarMethod.IS_KNOWN
-        ).forEach(method -> methods.add(method.wireValue()));
+        NativeQueryProfile.METHODS.forEach(method -> methods.add(method.wireValue()));
         var types = result.putArray("predicateFieldTypes");
-        java.util.stream.Stream.of(
-            "BOOLEAN",
-            "INT64",
-            "DECIMAL",
-            "DATE",
-            "INSTANT",
-            "DURATION"
-        ).forEach(types::add);
-        result.putArray("equalityOnlyFieldTypes").add("TEXT").add("ENUM").add("REF");
+        NativeQueryProfile.PREDICATE_TYPES.forEach(kind -> types.add(kind.name()));
+        var equalityTypes = result.putArray("equalityOnlyFieldTypes");
+        NativeQueryProfile.EQUALITY_TYPES.forEach(kind -> equalityTypes.add(kind.name()));
         result.put("referenceConstants", false);
         return result;
     }

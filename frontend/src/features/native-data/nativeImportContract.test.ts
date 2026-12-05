@@ -8,6 +8,24 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it.each(["NULL", "OTHER", "TEAM"])(
+  "rejects non-field source kinds in saved import columns: %s",
+  (sourceType) => {
+    expect(
+      nativeImportColumnsSchema.safeParse([
+        {
+          sourceColumn: "Value",
+          sourceType,
+          sourceUnit: null,
+          targetFieldId: "field",
+          emptyValue: "REJECT",
+          conversions: [],
+        },
+      ]).success,
+    ).toBe(false);
+  },
+);
+
 const capabilities = {
   modes: ["ATOMIC_INSERT"],
   formats: ["CSV"],

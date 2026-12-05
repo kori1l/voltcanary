@@ -1,4 +1,5 @@
 from app.schemas.inference import InferenceRequest, InferenceResponse
+from app.schemas.model_states import RuntimeModelType
 from app.services.anomaly_scoring import AnomalyModelScorer
 from app.services.artifact_store import ArtifactStore
 from app.services.baseline_scoring import BaselineHeuristicScorer
@@ -55,7 +56,7 @@ class InferenceService:
         model = self.model_resolver.apply_runtime_metadata(
             model, runtime.metadata, runtime.model_type
         )
-        if model.model_type == "trained_failure_prediction":
+        if model.model_type == RuntimeModelType.TRAINED_FAILURE_PREDICTION:
             return self.failure_scorer.predict(
                 request, model, artifact, runtime.pipeline, metric_values
             )

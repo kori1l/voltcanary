@@ -8,6 +8,7 @@ import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.UUID;
+import org.springframework.boot.jdbc.DatabaseDriver;
 
 final class NativeRowTransactions {
 
@@ -39,7 +40,10 @@ final class NativeRowTransactions {
         UUID datasetId,
         long revision
     ) throws SQLException {
-        if (connection.getMetaData().getDatabaseProductName().equals("PostgreSQL")) {
+        if (
+            DatabaseDriver.fromProductName(connection.getMetaData().getDatabaseProductName()) ==
+            DatabaseDriver.POSTGRESQL
+        ) {
             return JdbcNativeDatasetCatalog.lockReadyDefinition(
                 connection,
                 account,

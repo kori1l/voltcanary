@@ -19,6 +19,7 @@ import com.voltcanary.analytics.domain.MlDatasetSourceType;
 import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.domain.MlLifecycleAction;
+import com.voltcanary.analytics.domain.MlLifecycleFilter;
 import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlTrainingSplitStrategy;
 import com.voltcanary.analytics.domain.MlValidationReport;
@@ -892,7 +893,7 @@ class MlDatasetServiceTest {
         ).thenReturn(new org.springframework.data.domain.SliceImpl<>(List.of(version)));
 
         assertThat(service.list(accountId)).isEmpty();
-        assertThat(service.list(accountId, "archived"))
+        assertThat(service.list(accountId, MlLifecycleFilter.ARCHIVED))
             .singleElement()
             .satisfies(item -> assertThat(item.status()).isEqualTo(MlDatasetStatus.ARCHIVED));
     }

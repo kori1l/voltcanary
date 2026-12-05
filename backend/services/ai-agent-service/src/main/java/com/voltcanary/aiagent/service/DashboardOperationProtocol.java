@@ -1,4 +1,5 @@
 package com.voltcanary.aiagent.service;
+import com.voltcanary.aiagent.domain.DashboardOperationLimits;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,7 +13,7 @@ import java.util.Set;
 public final class DashboardOperationProtocol {
 
     public static final String VERSION = "dashboard-operations-v1";
-    public static final String DEFAULT_PERIOD = "LAST_24_HOURS";
+    public static final String DEFAULT_PERIOD = com.voltcanary.aiagent.domain.DashboardOperationValues.Period.LAST_24_HOURS.wireValue();
 
     public record Envelope(String protocol, List<DashboardOperation> operations) {}
 
@@ -32,6 +33,7 @@ public final class DashboardOperationProtocol {
             var envelope = strict
                 .readerFor(Envelope.class)
                 .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .with(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
                 .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
                 .without(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
                 .readValue(mapper.writeValueAsBytes(values));
@@ -39,7 +41,7 @@ public final class DashboardOperationProtocol {
             if (
                 result.operations() == null ||
                 result.operations().isEmpty() ||
-                result.operations().size() > 24
+                result.operations().size() > DashboardOperationLimits.MAX_OPERATIONS
             ) {
                 throw invalid("Choose 1–24 operations");
             }
@@ -48,7 +50,7 @@ public final class DashboardOperationProtocol {
                 if (
                     operation == null ||
                     operation.id() == null ||
-                    !operation.id().matches("[A-Za-z][A-Za-z0-9_-]{0,39}") ||
+                    !operation.id().matches(DashboardOperationLimits.ID_PATTERN) ||
                     !ids.add(operation.id())
                 ) throw invalid("Invalid or duplicate operation ID");
             }

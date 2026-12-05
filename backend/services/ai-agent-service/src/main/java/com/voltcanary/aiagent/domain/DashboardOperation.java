@@ -33,8 +33,8 @@ public sealed interface DashboardOperation {
         String id,
         String dataRef,
         String widgetKey,
-        String view,
-        String period
+        DashboardOperationValues.HistoryView view,
+        DashboardOperationValues.Period period
     ) implements DashboardOperation {}
 
     record AddNote(String id, String title, String text) implements DashboardOperation {}
@@ -42,14 +42,14 @@ public sealed interface DashboardOperation {
     record Place(
         String id,
         List<String> targets,
-        String position,
+        DashboardOperationValues.Position position,
         String anchor
     ) implements DashboardOperation {}
 
     record Resize(
         String id,
         List<String> targets,
-        String width,
+        DashboardOperationValues.Width width,
         Integer height,
         Integer heightPercent
     ) implements DashboardOperation {}
@@ -70,7 +70,7 @@ public sealed interface DashboardOperation {
 
     record RenameDashboard(String id, String name) implements DashboardOperation {}
 
-    record Period(String id, List<String> targets, String period) implements DashboardOperation {}
+    record Period(String id, List<String> targets, DashboardOperationValues.Period period) implements DashboardOperation {}
 
     record Restore(String id, Integer restoreSteps) implements DashboardOperation {}
 

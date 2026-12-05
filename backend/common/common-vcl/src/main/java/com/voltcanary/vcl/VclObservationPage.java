@@ -304,10 +304,13 @@ public record VclObservationPage(
             if (type == VclSourceFieldType.REF) {
                 var target = field.path("target");
                 fields(target, Set.of("kind", "resourceKind"));
-                if (
-                    !"RESOURCE".equals(target.path("kind").textValue()) ||
-                    !"SPATIAL_FEATURE".equals(target.path("resourceKind").textValue())
-                ) invalid();
+                try {
+                    if (
+                        !VclReferenceTarget.SPATIAL_FEATURE.equals(VclReferenceTarget.from(target))
+                    ) invalid();
+                } catch (IllegalArgumentException invalidTarget) {
+                    invalid();
+                }
             }
             VclObservationKnowledge knowledge = knowledge(field.path("knowledge"));
             if (knowledge == VclObservationKnowledge.UNKNOWN) {

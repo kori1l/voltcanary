@@ -2,9 +2,11 @@ import math
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator
 
+from app.schemas.failure_states import FailureRiskBand, RiskDriverDirection
 from app.schemas.inference_states import PredictionStatus, RiskLevel
+from app.schemas.model_states import RuntimeModelType
 
 
 class BaselineSummary(BaseModel):
@@ -33,7 +35,7 @@ class ModelPreference(BaseModel):
     model_version_id: str | None = Field(default=None, alias="modelVersionId")
     model_family: str | None = Field(default=None, alias="modelFamily")
     model_version: str | None = Field(default=None, alias="modelVersion")
-    model_type: str | None = Field(default=None, alias="modelType")
+    model_type: RuntimeModelType | None = Field(default=None, alias="modelType")
     model_status: str | None = Field(default=None, alias="modelStatus")
     artifact_uri: str | None = Field(default=None, alias="artifactUri")
     manifest_uri: str | None = Field(default=None, alias="manifestUri")
@@ -108,23 +110,39 @@ class InferenceRequest(BaseModel):
         return value
 
 
+class FailureRiskDriver(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    feature: str = Field(min_length=1)
+    value: FiniteFloat
+    weight: FiniteFloat
+    contribution: FiniteFloat
+    direction: RiskDriverDirection
+
+    @field_validator("feature")
+    @classmethod
+    def feature_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Risk driver feature must not be blank")
+        return value
+
+
 class InferenceResponse(BaseModel):
     device_id: str = Field(alias="deviceId")
     model_version_id: str | None = Field(default=None, alias="modelVersionId")
     model_family: str | None = Field(default=None, alias="modelFamily")
     model_name: str = Field(alias="modelName")
     model_version: str = Field(alias="modelVersion")
-    model_type: str = Field(alias="modelType")
+    model_type: RuntimeModelType = Field(alias="modelType")
     model_status: str = Field(alias="modelStatus")
     prediction_status: PredictionStatus = Field(alias="predictionStatus")
     anomaly_score: float = Field(alias="anomalyScore")
     degradation_score: float = Field(alias="degradationScore")
     failure_risk_score: float | None = Field(default=None, alias="failureRiskScore")
     failure_horizon_days: int | None = Field(default=None, alias="failureHorizonDays")
-    failure_risk_band: str | None = Field(default=None, alias="failureRiskBand")
+    failure_risk_band: FailureRiskBand | None = Field(default=None, alias="failureRiskBand")
     risk_level: RiskLevel = Field(alias="riskLevel")
     confidence: float
-    risk_drivers: list[dict[str, Any]] = Field(default_factory=list, alias="riskDrivers")
+    risk_drivers: list[FailureRiskDriver] = Field(default_factory=list, alias="riskDrivers")
     label_coverage: float | None = Field(default=None, alias="labelCoverage")
     training_data_window: dict[str, Any] = Field(default_factory=dict, alias="trainingDataWindow")
     signals: list[PredictionSignal]

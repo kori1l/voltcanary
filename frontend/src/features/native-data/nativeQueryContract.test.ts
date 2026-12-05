@@ -6,10 +6,14 @@ const manifest = { dataVersion: 4, consistency: "SNAPSHOT", snapshotId: "snapsho
 describe("native query wire admission", () => {
   it("keeps exact record versions and decimal strings in known snapshot results", () => {
     const row = {
-      recordId: "row",
+      recordId: "00000000-0000-0000-0000-000000000001",
       recordVersion: "9223372036854775806",
       values: {
-        amount: { type: "DECIMAL", value: "999999999999999.999", unit: "V" },
+        "00000000-0000-0000-0000-000000000002": {
+          type: "DECIMAL",
+          value: "999999999999999.999",
+          unit: "V",
+        },
       },
     };
     expect(
@@ -55,7 +59,7 @@ describe("native query wire admission", () => {
       nativeTemporalResultSchema.safeParse({
         status: "UNKNOWN",
         reason: "ASOF_MISSING",
-        row: { recordId: "row", recordVersion: "1", values: {} },
+        row: { recordId: "00000000-0000-0000-0000-000000000001", recordVersion: "1", values: {} },
         readManifest: manifest,
       }).success,
     ).toBe(false);

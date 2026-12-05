@@ -99,6 +99,23 @@ Sanitized boundary failures return:
 
 ## POST /inference
 
+`modelPreference.modelType` and response `modelType` use the closed runtime set
+`baseline_heuristic`, `trained_tabular_anomaly`, `trained_failure_prediction`.
+An omitted/null preference type retains automatic selection; unknown values are
+rejected by request validation. Model inventory and immutable runtime identity
+use the same set. Trained artifact metadata accepts only the two trained types;
+the baseline runtime is excluded from that artifact profile. Algorithm names do
+not become runtime model types. JSON/model bundle spellings remain unchanged.
+
+`failureRiskBand` is nullable and otherwise `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`.
+The failure model's inclusive probability thresholds are 0.35, 0.6 and 0.8;
+anomaly risk policy is separate. `riskDrivers` contains typed five-field records
+with nonblank feature names, finite numeric value/weight/contribution, and explicit
+`increases_risk`, `decreases_risk` or `model_importance` direction. Logistic
+direction is chosen before contribution rounding; negative zero must not cause
+clients to invent a positive effect. Forest importance is global. Non-finite
+model probabilities are rejected before score clamping.
+
 Runs deterministic predictive scoring for one device telemetry snapshot or
 aggregate feature set. Existing response fields remain present; new fields are
 additive.

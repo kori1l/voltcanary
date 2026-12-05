@@ -2,6 +2,7 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeQueryProfile;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclExpressionOperation;
 import com.voltcanary.vcl.VclScalarMethod;
@@ -12,6 +13,8 @@ import java.util.UUID;
 
 /** Bounded v1 SQL projection. Unsupported scalar pushdown never falls back to a scan/local evaluator. */
 final class NativeQuerySql {
+
+    private static final char NUL_CHARACTER = '\0';
 
     private final NativeDataset dataset;
     private final List<Object> parameters = new ArrayList<>();
@@ -43,6 +46,7 @@ final class NativeQuerySql {
             return field(field);
         }
         VclScalarMethod method = VclScalarMethod.parse(expression.path("method"), "");
+        if (!NativeQueryProfile.METHODS.contains(method)) throw unsupported();
         var args = expression.path("args");
         return switch (method) {
             case AND, OR -> "(" +
@@ -73,7 +77,8 @@ final class NativeQuerySql {
                     case LT -> "<";
                     case LE -> "<=";
                     case GT -> ">";
-                    default -> ">=";
+                    case GE -> ">=";
+                    default -> throw unsupported();
                 };
                 yield "(" + value(args.get(0)) + sql + value(args.get(1)) + ")";
             }
@@ -97,7 +102,10 @@ final class NativeQuerySql {
             case INSTANT -> java.time.OffsetDateTime.parse(literal.path("value").asText());
             case TEXT, ENUM -> {
                 String text = literal.path("value").asText();
-                if (text.indexOf(0) >= 0) throw new VclException("NATIVE_TEXT_UNSUPPORTED", "");
+                if (text.indexOf(NUL_CHARACTER) >= 0) throw new VclException(
+                    "NATIVE_TEXT_UNSUPPORTED",
+                    ""
+                );
                 yield text;
             }
             default -> throw unsupported();
@@ -109,9 +117,7 @@ final class NativeQuerySql {
     private String field(UUID id) {
         if (id.equals(dataset.recordIdFieldId())) return "record_id";
         var type = dataset.schema().type(id);
-        if (
-            List.of(VclType.Kind.POINT, VclType.Kind.INTERVAL).contains(type.kind())
-        ) throw unsupported();
+        if (!NativeQueryProfile.supportsField(type.kind())) throw unsupported();
         if (!dataset.schema().indexes().contains(id)) throw new VclException("INDEX_REQUIRED", "");
         return NativeSqlLayout.identifier(NativeSqlLayout.column(id));
     }
@@ -121,12 +127,10 @@ final class NativeQuerySql {
             UUID id = UUID.fromString(operand.path("fieldId").asText());
             return (
                 id.equals(dataset.recordIdFieldId()) ||
-                List.of(VclType.Kind.TEXT, VclType.Kind.ENUM, VclType.Kind.REF).contains(
-                    dataset.schema().type(id).kind()
-                )
+                NativeQueryProfile.EQUALITY_TYPES.contains(dataset.schema().type(id).kind())
             );
         }
-        return List.of(VclType.Kind.TEXT, VclType.Kind.ENUM, VclType.Kind.REF).contains(
+        return NativeQueryProfile.EQUALITY_TYPES.contains(
             VclType.Kind.valueOf(operand.at("/literal/type").textValue())
         );
     }

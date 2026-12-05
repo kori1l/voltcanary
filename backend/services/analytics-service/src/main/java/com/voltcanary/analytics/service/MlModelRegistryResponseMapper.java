@@ -3,6 +3,7 @@ package com.voltcanary.analytics.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.analytics.domain.MlDeploymentPolicy;
+import com.voltcanary.analytics.domain.MlModelOrigin;
 import com.voltcanary.analytics.domain.MlModelVersion;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyDto;
 import com.voltcanary.analytics.dto.MlModelVersionDto;
@@ -16,6 +17,10 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MlModelRegistryResponseMapper {
 
+    private static final String DEMO_MODEL_KEY_PREFIX = "demo-";
+    private static final String DEMO_ARTIFACT_PREFIX = "artifact://demo/";
+    private static final String SYSTEM_ARTIFACT_PREFIX = "artifact://system/";
+    private static final String HEURISTIC_ALGORITHM_MARKER = "heuristic";
     private final ObjectMapper mapper;
 
     public MlModelVersionDto modelResponse(MlModelVersion model) {
@@ -86,28 +91,28 @@ public class MlModelRegistryResponseMapper {
         );
     }
 
-    private String modelOrigin(MlModelVersion model) {
+    private MlModelOrigin modelOrigin(MlModelVersion model) {
         if (isDemoModel(model)) {
-            return "DEMO";
+            return MlModelOrigin.DEMO;
         }
         if (isSystemHeuristic(model)) {
-            return "SYSTEM_HEURISTIC";
+            return MlModelOrigin.SYSTEM_HEURISTIC;
         }
-        return "TRAINED";
+        return MlModelOrigin.TRAINED;
     }
 
     private boolean isDemoModel(MlModelVersion model) {
         return (
-            startsWith(model.getModelKey(), "demo-") ||
-            startsWith(model.getArtifactUri(), "artifact://demo/")
+            startsWith(model.getModelKey(), DEMO_MODEL_KEY_PREFIX) ||
+            startsWith(model.getArtifactUri(), DEMO_ARTIFACT_PREFIX)
         );
     }
 
     private boolean isSystemHeuristic(MlModelVersion model) {
         return (
             model.getAccountId() == null ||
-            startsWith(model.getArtifactUri(), "artifact://system/") ||
-            contains(model.getAlgorithm(), "heuristic")
+            startsWith(model.getArtifactUri(), SYSTEM_ARTIFACT_PREFIX) ||
+            contains(model.getAlgorithm(), HEURISTIC_ALGORITHM_MARKER)
         );
     }
 

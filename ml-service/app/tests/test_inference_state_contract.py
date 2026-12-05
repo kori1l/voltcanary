@@ -12,7 +12,7 @@ class InferenceStateContractTest(unittest.TestCase):
                 "deviceId": "device-1",
                 "modelName": "model",
                 "modelVersion": "1",
-                "modelType": "baseline",
+                "modelType": "baseline_heuristic",
                 "modelStatus": "ACTIVE",
                 "predictionStatus": "TRAINED_MODEL",
                 "anomalyScore": 0.0,
@@ -31,8 +31,37 @@ class InferenceStateContractTest(unittest.TestCase):
         payload = self.response().model_dump(mode="json", by_alias=True)
         self.assertEqual(payload["predictionStatus"], "TRAINED_MODEL")
         self.assertEqual(payload["riskLevel"], "LOW")
+        self.assertEqual(payload["modelType"], "baseline_heuristic")
 
     def test_invalid_prediction_or_risk_state_is_rejected(self):
-        for change in ({"predictionStatus": "TRAINED_MODLE"}, {"riskLevel": "URGENT"}):
+        for change in (
+            {"predictionStatus": "TRAINED_MODLE"},
+            {"riskLevel": "URGENT"},
+            {"modelType": "baseline"},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValidationError):
+                self.response(**change)
+
+    def test_driver_direction_and_failure_band_are_closed_wire_values(self):
+        driver = {
+            "feature": "power",
+            "value": 12.0,
+            "weight": -0.5,
+            "contribution": -0.0,
+            "direction": "decreases_risk",
+        }
+        payload = self.response(failureRiskBand="MEDIUM", riskDrivers=[driver]).model_dump(
+            mode="json", by_alias=True
+        )
+        self.assertEqual(payload["riskDrivers"], [driver])
+        self.assertEqual(payload["failureRiskBand"], "MEDIUM")
+        for change in [
+            {"failureRiskBand": "URGENT"},
+            {"failureRiskBand": 1},
+            {"riskDrivers": [{**driver, "direction": "decrease"}]},
+            {"riskDrivers": [{**driver, "contribution": float("nan")}]},
+            {"riskDrivers": [{**driver, "feature": " "}]},
+            {"riskDrivers": [{"feature": "power", "direction": "model_importance"}]},
+        ]:
             with self.subTest(change=change), self.assertRaises(ValidationError):
                 self.response(**change)
