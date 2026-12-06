@@ -5,11 +5,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
@@ -82,7 +84,7 @@ public final class PrimaryDomainPreparation
 
     @Override
     public String id() {
-        return "workflow.context";
+        return ContextLoaderIds.WORKFLOW_CONTEXT;
     }
 
     @Override
@@ -221,7 +223,7 @@ public final class PrimaryDomainPreparation
             id(),
             page.snapshotId(),
             page.asOf().toString(),
-            "COMPLETE",
+            com.voltcanary.aiagent.orchestration.contract.ContextCompleteness.COMPLETE,
             null,
             page.data()
         );
@@ -386,10 +388,10 @@ public final class PrimaryDomainPreparation
     /** Same trusted context/schema is used for model output validation and domain preparation. */
     public void validateProposal(IntentPlans.ModelInput input, JsonNode response) {
         String intent = input.state().step(step(input)).intentId();
-        String outcome = response.path("outcome").asText();
+        var outcome = StepOutcome.recognized(response.path("outcome").asText()).orElse(null);
         if (
             DashboardSkillContract.supports(intent) &&
-            outcome.equals("NO_CHANGE") &&
+            outcome == StepOutcome.NO_CHANGE &&
             DashboardTaskName.standaloneCommand(input.currentMessage().text()) != null
         ) {
             throw new com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected(
@@ -397,7 +399,7 @@ public final class PrimaryDomainPreparation
                 "DASHBOARD_NAME_BINDING_CHANGED: prepare rename_dashboard using the exact name in the current user message."
             );
         }
-        if (!outcome.equals("PREPARED")) return;
+        if (outcome != StepOutcome.PREPARED) return;
         if (AgentTool.CREATE_DATA_SOURCE.name().equals(intent)) {
             try {
                 PrimaryCommandPreparation.sourceDevice(

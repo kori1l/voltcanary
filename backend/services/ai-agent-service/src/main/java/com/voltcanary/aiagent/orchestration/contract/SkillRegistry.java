@@ -146,7 +146,9 @@ public final class SkillRegistry {
                 )
             )
             .toList();
-        if (summaries.size() > 32) reject("CATALOGUE_REQUIRES_PAGING");
+        if (summaries.size() > SkillRegistryLimits.MAX_CATALOGUE_INTENTS) reject(
+            "CATALOGUE_REQUIRES_PAGING"
+        );
         return summaries;
     }
 
@@ -169,7 +171,9 @@ public final class SkillRegistry {
         String description =
             entry.manifest().description() +
             (constraints.isEmpty() ? "" : " Input constraints: " + String.join("; ", constraints));
-        if (description.length() > 1000) reject("CATALOGUE_CONSTRAINTS_REQUIRE_NARROWING");
+        if (description.length() > SkillRegistryLimits.MAX_CATALOGUE_DESCRIPTION_CHARACTERS) reject(
+            "CATALOGUE_CONSTRAINTS_REQUIRE_NARROWING"
+        );
         return description;
     }
 
@@ -272,11 +276,12 @@ public final class SkillRegistry {
         Set<String> authorizedIntents,
         Set<String> capabilities
     ) {
-        if (
-            !Set.of("USER_EXPLICIT", "MODEL_PROPOSED", "USER_CONFIRMED", "DOMAIN_RECEIPT").contains(
-                origin
-            )
-        ) reject("PARAMETER_ORIGIN");
+        ParameterOrigin typedOrigin;
+        try {
+            typedOrigin = ParameterOrigin.fromWire(origin);
+        } catch (IllegalArgumentException | NullPointerException invalidOrigin) {
+            throw new IllegalArgumentException("PARAMETER_ORIGIN", invalidOrigin);
+        }
         var entry = entry(intent, authorizedIntents, capabilities);
         validator.validateRegistered(entry.schemas().get(entry.manifest().inputSchemaId()), values);
         var rules = entry.manifest().parameterRules();
@@ -299,11 +304,12 @@ public final class SkillRegistry {
                 !rule.allowedValues().contains(value)
             ) reject("PARAMETER_VALUE");
             if (
-                origin.equals("MODEL_PROPOSED") &&
-                !rule.proposalPolicy().equals("MODEL_MAY_PROPOSE")
+                typedOrigin == ParameterOrigin.MODEL_PROPOSED &&
+                rule.proposalPolicy() != ParameterProposalPolicy.MODEL_MAY_PROPOSE
             ) reject("PARAMETER_ORIGIN");
             if (
-                rule.proposalPolicy().equals("DOMAIN_ONLY") && !origin.equals("DOMAIN_RECEIPT")
+                rule.proposalPolicy() == ParameterProposalPolicy.DOMAIN_ONLY &&
+                typedOrigin != ParameterOrigin.DOMAIN_RECEIPT
             ) reject("PARAMETER_ORIGIN");
         });
         for (var rule : rules)
@@ -318,17 +324,17 @@ public final class SkillRegistry {
     ) {
         var manifest = validateStepRequest(request, authorizedIntents, capabilities);
         validator.validate("stepResponse", response);
+        var outcome = StepOutcome.valueOf(response.path("outcome").asText());
         var entry = entries.get(manifest.intentId());
-        var operations = "PREPARED".equals(response.path("outcome").asText())
-            ? response.at("/command/payload/operations")
-            : null;
+        var operations =
+            outcome == StepOutcome.PREPARED ? response.at("/command/payload/operations") : null;
         validator.validateOperationDocument(
             entry.schemas().get(manifest.outputSchemaId()),
             response,
             entry.schemas().get(manifest.commandSchemaId()),
             operations
         );
-        if (response.path("outcome").asText().equals("QUESTION")) {
+        if (outcome == StepOutcome.QUESTION) {
             for (var field : response.path("question").path("missingFields")) {
                 if (
                     manifest
@@ -347,7 +353,7 @@ public final class SkillRegistry {
                     ) reject("UNKNOWN_QUESTION_FIELD");
                 }
         }
-        if (response.path("outcome").asText().equals("PREPARED")) {
+        if (outcome == StepOutcome.PREPARED) {
             var command = response.path("command");
             if (
                 !command.path("schemaId").asText().equals(manifest.commandSchemaId()) ||
@@ -358,7 +364,7 @@ public final class SkillRegistry {
                 command.path("payload")
             );
         }
-        if (response.path("outcome").asText().equals("NEED_CONTEXT")) {
+        if (outcome == StepOutcome.NEED_CONTEXT) {
             for (var load : response.path("requests")) {
                 String id = load.path("argumentsSchemaId").asText();
                 if (

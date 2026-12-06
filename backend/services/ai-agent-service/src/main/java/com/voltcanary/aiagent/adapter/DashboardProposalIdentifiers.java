@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
@@ -12,7 +13,10 @@ public final class DashboardProposalIdentifiers {
     private DashboardProposalIdentifiers() {}
 
     public static JsonNode normalize(JsonNode proposal) {
-        if (!proposal.path("outcome").asText().equals("PREPARED")) return proposal;
+        if (
+            StepOutcome.recognized(proposal.path("outcome").asText()).orElse(null) !=
+            StepOutcome.PREPARED
+        ) return proposal;
         var operations = proposal.at("/command/payload/operations");
         if (!operations.isArray()) return proposal;
         var counts = new HashMap<String, Integer>();

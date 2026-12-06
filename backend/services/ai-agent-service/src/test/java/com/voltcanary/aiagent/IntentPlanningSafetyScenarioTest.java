@@ -896,7 +896,13 @@ class IntentPlanningSafetyScenarioTest {
             List.of(),
             List.of(),
             null,
-            new AssistantProtocol.Focus(null, null, null, null, "NONE"),
+            new AssistantProtocol.Focus(
+                null,
+                null,
+                null,
+                null,
+                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.NONE
+            ),
             Map.of(),
             Map.of(),
             Map.of(),
@@ -1094,10 +1100,10 @@ class IntentPlanningSafetyScenarioTest {
                 "proposed",
                 "deviceId",
                 f.mapper.valueToTree(UUID.randomUUID().toString()),
-                "MODEL_PROPOSED",
+                com.voltcanary.aiagent.orchestration.contract.ParameterOrigin.MODEL_PROPOSED,
                 source,
                 null,
-                "PROPOSED"
+                com.voltcanary.aiagent.orchestration.contract.FactConfirmation.PROPOSED
             ),
             "device-id",
             null

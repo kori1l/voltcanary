@@ -1,11 +1,11 @@
 package com.voltcanary.aiagent.service;
-import com.voltcanary.aiagent.domain.DashboardOperationValues;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.domain.DashboardOperation;
+import com.voltcanary.aiagent.domain.DashboardOperationValues;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.util.ArrayList;
@@ -22,7 +22,11 @@ class DashboardOperationCompilerTest {
     void explicitGlobalPeriodAndChartOverrideRemainIndependentDuringCompilation() {
         var result = compile(
             false,
-            new DashboardOperation.Period("global", null, DashboardOperationValues.Period.LAST_6_HOURS),
+            new DashboardOperation.Period(
+                "global",
+                null,
+                DashboardOperationValues.Period.LAST_6_HOURS
+            ),
             new DashboardOperation.ShowHistory(
                 "chart",
                 "data_speedKmh",
@@ -68,7 +72,13 @@ class DashboardOperationCompilerTest {
         );
         var operations = new DashboardOperationProtocol.Envelope(
             DashboardOperationProtocol.VERSION,
-            List.of(new DashboardOperation.Period("global", null, DashboardOperationValues.Period.LAST_6_HOURS))
+            List.of(
+                new DashboardOperation.Period(
+                    "global",
+                    null,
+                    DashboardOperationValues.Period.LAST_6_HOURS
+                )
+            )
         );
         java.util.function.Supplier<com.voltcanary.aiagent.model.AgentPlan> prepared = () ->
             new com.voltcanary.aiagent.model.AgentPlan(
@@ -403,13 +413,25 @@ class DashboardOperationCompilerTest {
     void aDifferentHistoryViewIsSeparateUnlessAnExistingTargetIsExplicit() {
         var added = compile(
             true,
-            new DashboardOperation.ShowHistory("list", "data_doors", null, DashboardOperationValues.HistoryView.LIST, null)
+            new DashboardOperation.ShowHistory(
+                "list",
+                "data_doors",
+                null,
+                DashboardOperationValues.HistoryView.LIST,
+                null
+            )
         );
         assertThat((List<?>) added.intent().get("widgets")).hasSize(6);
         assertThat(((List<?>) added.intent().get("widgets")).get(2)).isEqualTo(doorHistory);
         var changed = compile(
             true,
-            new DashboardOperation.ShowHistory("list", "data_doors", "door_history", DashboardOperationValues.HistoryView.LIST, null)
+            new DashboardOperation.ShowHistory(
+                "list",
+                "data_doors",
+                "door_history",
+                DashboardOperationValues.HistoryView.LIST,
+                null
+            )
         );
         assertThat((List<?>) changed.intent().get("widgets")).hasSize(5);
         assertThat(
@@ -437,7 +459,13 @@ class DashboardOperationCompilerTest {
             new DashboardOperationProtocol.Envelope(
                 DashboardOperationProtocol.VERSION,
                 List.of(
-                    new DashboardOperation.ShowHistory("list", "data_doors", null, DashboardOperationValues.HistoryView.LIST, null)
+                    new DashboardOperation.ShowHistory(
+                        "list",
+                        "data_doors",
+                        null,
+                        DashboardOperationValues.HistoryView.LIST,
+                        null
+                    )
                 )
             ),
             context,
@@ -448,7 +476,13 @@ class DashboardOperationCompilerTest {
             new DashboardOperationProtocol.Envelope(
                 DashboardOperationProtocol.VERSION,
                 List.of(
-                    new DashboardOperation.ShowHistory("line", "data_doors", null, DashboardOperationValues.HistoryView.LINE, null)
+                    new DashboardOperation.ShowHistory(
+                        "line",
+                        "data_doors",
+                        null,
+                        DashboardOperationValues.HistoryView.LINE,
+                        null
+                    )
                 )
             ),
             context,
@@ -933,8 +967,19 @@ class DashboardOperationCompilerTest {
             new DashboardOperation.ShowCurrent("s", "data_speedKmh", null),
             new DashboardOperation.ShowCurrent("n", "data_nextStop", null),
             new DashboardOperation.ShowCurrent("d", "data_doors", null),
-            new DashboardOperation.ShowHistory("h", "data_doors", null, DashboardOperationValues.HistoryView.LINE, null),
-            new DashboardOperation.Place("p", List.of("@s", "@n", "@d"), DashboardOperationValues.Position.TOP, null)
+            new DashboardOperation.ShowHistory(
+                "h",
+                "data_doors",
+                null,
+                DashboardOperationValues.HistoryView.LINE,
+                null
+            ),
+            new DashboardOperation.Place(
+                "p",
+                List.of("@s", "@n", "@d"),
+                DashboardOperationValues.Position.TOP,
+                null
+            )
         );
         var widgets = (List<?>) result.intent().get("widgets");
         assertThat(widgets).hasSize(6);
@@ -1027,18 +1072,63 @@ class DashboardOperationCompilerTest {
                     List.of(new DashboardOperation.SettingPatch("query", "sql"))
                 )
             ),
-            List.of(new DashboardOperation.Place("a", List.of("@later"), DashboardOperationValues.Position.TOP, null)),
-            List.of(new DashboardOperation.Place("a", List.of("map", "map"), DashboardOperationValues.Position.TOP, null)),
-            List.of(new DashboardOperation.Place("a", List.of("map"), DashboardOperationValues.Position.BEFORE, "map")),
+            List.of(
+                new DashboardOperation.Place(
+                    "a",
+                    List.of("@later"),
+                    DashboardOperationValues.Position.TOP,
+                    null
+                )
+            ),
+            List.of(
+                new DashboardOperation.Place(
+                    "a",
+                    List.of("map", "map"),
+                    DashboardOperationValues.Position.TOP,
+                    null
+                )
+            ),
+            List.of(
+                new DashboardOperation.Place(
+                    "a",
+                    List.of("map"),
+                    DashboardOperationValues.Position.BEFORE,
+                    "map"
+                )
+            ),
             List.of(
                 new DashboardOperation.Remove("a", List.of("map")),
                 new DashboardOperation.RenameWidget("b", "map", "b")
             ),
             List.of(new DashboardOperation.ShowCurrent("a", "foreign", null)),
-            List.of(new DashboardOperation.Resize("a", List.of("map"), DashboardOperationValues.Width.FULL, 0, null)),
-            List.of(new DashboardOperation.Resize("a", List.of("map"), DashboardOperationValues.Width.FULL, 2, 50)),
+            List.of(
+                new DashboardOperation.Resize(
+                    "a",
+                    List.of("map"),
+                    DashboardOperationValues.Width.FULL,
+                    0,
+                    null
+                )
+            ),
+            List.of(
+                new DashboardOperation.Resize(
+                    "a",
+                    List.of("map"),
+                    DashboardOperationValues.Width.FULL,
+                    2,
+                    50
+                )
+            ),
             List.of(new DashboardOperation.ShowCurrent("a", "data_doors", "door_history")),
-            List.of(new DashboardOperation.ShowHistory("a", "data_nextStop", null, DashboardOperationValues.HistoryView.LINE, null))
+            List.of(
+                new DashboardOperation.ShowHistory(
+                    "a",
+                    "data_nextStop",
+                    null,
+                    DashboardOperationValues.HistoryView.LINE,
+                    null
+                )
+            )
         );
         for (var operations : bad)
             assertThatThrownBy(() ->
@@ -1053,6 +1143,11 @@ class DashboardOperationCompilerTest {
             "[{\"op\":\"restore_review\",\"id\":\"a\",\"restoreSteps\":1},{\"op\":\"rename_dashboard\",\"id\":\"b\",\"name\":\"X\"}]",
             "[{\"op\":\"rename_dashboard\",\"id\":\"a\",\"name\":\"X\"},{\"op\":\"rename_dashboard\",\"id\":\"a\",\"name\":\"Y\"}]",
             "[{\"op\":\"resize_widgets\",\"id\":\"a\",\"targets\":[\"map\"],\"height\":1.5}]",
+            "[{\"op\":\"resize_widgets\",\"id\":\"a\",\"targets\":[\"map\"],\"width\":1}]",
+            "[{\"op\":\"resize_widgets\",\"id\":\"a\",\"targets\":[\"map\"],\"width\":\"FOURTH\"}]",
+            "[{\"op\":\"place_widgets\",\"id\":\"a\",\"targets\":[\"map\"],\"position\":\"MIDDLE\"}]",
+            "[{\"op\":\"show_history\",\"id\":\"a\",\"dataRef\":\"data_speed\",\"view\":\"pie\"}]",
+            "[{\"op\":\"set_period\",\"id\":\"a\",\"period\":\"LAST_2_HOURS\"}]",
             "[]"
         )) {
             Map<String, Object> values = mapper.readValue(
@@ -1078,8 +1173,18 @@ class DashboardOperationCompilerTest {
     void globalAndLocalPeriodsSizingAndRemovalAreScoped() {
         var result = compile(
             true,
-            new DashboardOperation.Resize("size", List.of("speed"), DashboardOperationValues.Width.THIRD, null, 50),
-            new DashboardOperation.Period("period", List.of("speed_history"), DashboardOperationValues.Period.LAST_6_HOURS),
+            new DashboardOperation.Resize(
+                "size",
+                List.of("speed"),
+                DashboardOperationValues.Width.THIRD,
+                null,
+                50
+            ),
+            new DashboardOperation.Period(
+                "period",
+                List.of("speed_history"),
+                DashboardOperationValues.Period.LAST_6_HOURS
+            ),
             new DashboardOperation.Remove("remove", List.of("stop"))
         );
         var panels = (List<?>) result.intent().get("widgets");
@@ -1123,7 +1228,13 @@ class DashboardOperationCompilerTest {
     void distinctPeriodsAreSeparateRolesAndAmbiguousMatchingRequiresAnExplicitTarget() {
         var result = compile(
             true,
-            new DashboardOperation.ShowHistory("six", "data_doors", null, DashboardOperationValues.HistoryView.LINE, DashboardOperationValues.Period.LAST_6_HOURS)
+            new DashboardOperation.ShowHistory(
+                "six",
+                "data_doors",
+                null,
+                DashboardOperationValues.HistoryView.LINE,
+                DashboardOperationValues.Period.LAST_6_HOURS
+            )
         );
         assertThat((List<?>) result.intent().get("widgets")).hasSize(6);
         var original = context(true);
@@ -1144,7 +1255,15 @@ class DashboardOperationCompilerTest {
         );
         var show = new DashboardOperationProtocol.Envelope(
             DashboardOperationProtocol.VERSION,
-            List.of(new DashboardOperation.ShowHistory("history", "data_doors", null, DashboardOperationValues.HistoryView.LINE, null))
+            List.of(
+                new DashboardOperation.ShowHistory(
+                    "history",
+                    "data_doors",
+                    null,
+                    DashboardOperationValues.HistoryView.LINE,
+                    null
+                )
+            )
         );
         assertThatThrownBy(() ->
             DashboardOperationCompiler.compile(show, ambiguous, "turn")
@@ -1190,7 +1309,11 @@ class DashboardOperationCompilerTest {
                     "DashboardOperationCompilerTest.sample12"
                 )
             ),
-            new DashboardOperation.Period("period", List.of(), DashboardOperationValues.Period.LAST_6_HOURS)
+            new DashboardOperation.Period(
+                "period",
+                List.of(),
+                DashboardOperationValues.Period.LAST_6_HOURS
+            )
         );
         assertThat(result.intent())
             .containsEntry(

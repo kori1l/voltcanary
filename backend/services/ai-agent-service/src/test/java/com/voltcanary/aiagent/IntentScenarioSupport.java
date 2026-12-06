@@ -23,6 +23,7 @@ import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.ParameterProposalPolicy;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
@@ -440,7 +441,7 @@ final class IntentScenarioSupport {
         return new AssistantProtocol.StepResponsePrepared(
             "assistant-v2",
             "step.response",
-            "PREPARED",
+            com.voltcanary.aiagent.orchestration.contract.StepOutcome.PREPARED,
             LanguageFixtures.text("ai-agent-service-ru-fixtures", "IntentScenarioSupport.sample3"),
             new AssistantProtocol.Command(skill.commandSchemaId(), skill.skillVersion(), payload)
         );
@@ -521,7 +522,7 @@ final class IntentScenarioSupport {
             field,
             255L,
             List.of(),
-            "MODEL_MAY_PROPOSE"
+            ParameterProposalPolicy.MODEL_MAY_PROPOSE
         );
     }
 }

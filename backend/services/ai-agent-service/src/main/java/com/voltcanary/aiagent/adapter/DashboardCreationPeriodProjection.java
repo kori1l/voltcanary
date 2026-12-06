@@ -3,6 +3,8 @@ package com.voltcanary.aiagent.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.domain.DashboardOperationLimits;
+import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import java.util.HashSet;
 
@@ -41,7 +43,10 @@ final class DashboardCreationPeriodProjection {
         ((ObjectNode) periodSchema).put("description", GUIDANCE);
         ((ObjectNode) payload.path("properties")).set("dashboardPeriod", periodSchema);
         payload.withArray("required").add("dashboardPeriod");
-        ((ObjectNode) payload.at("/properties/operations")).put("maxItems", 23);
+        ((ObjectNode) payload.at("/properties/operations")).put(
+            "maxItems",
+            DashboardOperationLimits.MAX_OPERATIONS - 1
+        );
         schema = projected;
     }
 
@@ -51,7 +56,8 @@ final class DashboardCreationPeriodProjection {
 
     JsonNode correction(JsonNode rejected) {
         if (
-            !rejected.path("outcome").asText().equals("PREPARED") ||
+            StepOutcome.recognized(rejected.path("outcome").asText()).orElse(null) !=
+                StepOutcome.PREPARED ||
             !rejected.at("/command/payload").isObject() ||
             rejected.at("/command/payload").has("dashboardPeriod")
         ) return rejected.deepCopy();
@@ -76,7 +82,10 @@ final class DashboardCreationPeriodProjection {
     }
 
     JsonNode normalize(JsonNode proposal) {
-        if (!proposal.path("outcome").asText().equals("PREPARED")) return proposal;
+        if (
+            StepOutcome.recognized(proposal.path("outcome").asText()).orElse(null) !=
+            StepOutcome.PREPARED
+        ) return proposal;
         var period = proposal.at("/command/payload/dashboardPeriod");
         boolean allowed = false;
         for (var candidate : periods) allowed |= candidate.equals(period);

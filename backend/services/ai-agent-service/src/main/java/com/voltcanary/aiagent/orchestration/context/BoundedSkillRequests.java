@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ContextCompleteness;
 import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
@@ -235,7 +236,9 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
             UUID.randomUUID().toString(),
             clock.instant().toString(),
             "bounded-context-v1",
-            dialogue.omittedMessageCount() == 0 ? "COMPLETE" : "PARTIAL",
+            dialogue.omittedMessageCount() == 0
+                ? ContextCompleteness.COMPLETE
+                : ContextCompleteness.PARTIAL,
             dialogue.omittedMessageCount() == 0 ? List.of() : List.of("dialogue.history"),
             facts(input, session),
             List.of(),
@@ -319,7 +322,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
                               "review.base",
                               base.digest(),
                               clock.instant().toString(),
-                              "COMPLETE",
+                              ContextCompleteness.COMPLETE,
                               null,
                               base.data()
                           )
@@ -374,7 +377,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
                         "repair.command",
                         SkillRegistry.digest(payload.toString()),
                         clock.instant().toString(),
-                        "COMPLETE",
+                        ContextCompleteness.COMPLETE,
                         null,
                         payload
                     )
@@ -440,8 +443,10 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
         }
         result.withObject("/context").set("contextRequests", mapper.valueToTree(requests));
         for (var loaded : results)
-            if (loaded.path("completeness").asText().equals("PARTIAL")) {
-                result.withObject("/context").put("completeness", "PARTIAL");
+            if (loaded.path("completeness").asText().equals(ContextCompleteness.PARTIAL.name())) {
+                result
+                    .withObject("/context")
+                    .put("completeness", ContextCompleteness.PARTIAL.name());
                 var omissions = result.withObject("/context").withArray("omittedSections");
                 String section = "loader:" + loaded.path("loaderId").asText();
                 boolean present = false;
@@ -518,14 +523,23 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
                 input.currentMessage().messageId().toString().equals(goal.sourceMessageId())
             ) continue;
             var source = messages.get(goal.sourceMessageId());
-            if (source == null || !"USER".equals(source.role())) throw IntentPlans.reject(
-                "PENDING_GOAL_SOURCE_UNAVAILABLE"
-            );
-        }
-        if (messages.size() > 12) throw IntentPlans.reject("MANDATORY_DIALOGUE_REQUIRES_NARROWING");
-        for (var message : history.recent(session, state.conversationId(), through, 6)) {
             if (
-                messages.size() < 12 &&
+                source == null ||
+                source.role() !=
+                    com.voltcanary.aiagent.orchestration.contract.DialogueMessageRole.USER
+            ) throw IntentPlans.reject("PENDING_GOAL_SOURCE_UNAVAILABLE");
+        }
+        if (
+            messages.size() > DialogueProjectionLimits.MAX_MANDATORY_MESSAGES
+        ) throw IntentPlans.reject("MANDATORY_DIALOGUE_REQUIRES_NARROWING");
+        for (var message : history.recent(
+            session,
+            state.conversationId(),
+            through,
+            DialogueProjectionLimits.RECENT_MESSAGE_CANDIDATES
+        )) {
+            if (
+                messages.size() < DialogueProjectionLimits.MAX_VISIBLE_MESSAGES &&
                 !message.messageId().equals(input.currentMessage().messageId().toString())
             ) messages.putIfAbsent(message.messageId(), message);
         }
@@ -541,7 +555,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
                           message.messageId(),
                           message.sequence(),
                           message.role(),
-                          "QUESTION",
+                          com.voltcanary.aiagent.orchestration.contract.DialogueMessageKind.QUESTION,
                           message.text(),
                           pending.stepId(),
                           message.reviewId(),
@@ -573,7 +587,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
                       input,
                       session,
                       stepId,
-                      mapper.createObjectNode().put("limit", 12),
+                      mapper.createObjectNode().put("limit", HistoryPagePolicy.DEFAULT_MESSAGES),
                       through
                   );
         return new AssistantProtocol.Dialogue(
@@ -581,7 +595,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
             pending,
             state.focus(),
             resourceEvents,
-            omitted == 0 ? "COMPLETE" : "PARTIAL",
+            omitted == 0 ? ContextCompleteness.COMPLETE : ContextCompleteness.PARTIAL,
             omitted,
             cursor
         );
@@ -643,7 +657,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
             if (remove < 0) throw IntentPlans.reject("CONTEXT_INSUFFICIENT_REQUIRES_NARROWING");
             messages.remove(remove);
             dialogue
-                .put("historyCompleteness", "PARTIAL")
+                .put("historyCompleteness", ContextCompleteness.PARTIAL.name())
                 .put("omittedMessageCount", dialogue.path("omittedMessageCount").asLong() + 1);
             if (!dialogue.hasNonNull("historyCursor")) dialogue.put(
                 "historyCursor",
@@ -651,12 +665,14 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
                     input,
                     session,
                     stepId,
-                    mapper.createObjectNode().put("limit", 12),
+                    mapper.createObjectNode().put("limit", HistoryPagePolicy.DEFAULT_MESSAGES),
                     history.through(session, input.state().conversationId())
                 )
             );
             if (!planner) {
-                var context = request.withObject("/context").put("completeness", "PARTIAL");
+                var context = request
+                    .withObject("/context")
+                    .put("completeness", ContextCompleteness.PARTIAL.name());
                 if (
                     !context.withArray("omittedSections").toString().contains("dialogue.history")
                 ) context.withArray("omittedSections").add("dialogue.history");

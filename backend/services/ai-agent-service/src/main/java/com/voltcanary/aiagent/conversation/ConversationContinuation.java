@@ -42,7 +42,10 @@ public final class ConversationContinuation {
                 "REFERENT",
                 "SUCCEEDED",
                 "USER_SELECTION",
-                Map.of("origin", "USER_EXPLICIT")
+                Map.of(
+                    "origin",
+                    com.voltcanary.aiagent.orchestration.contract.ParameterOrigin.USER_EXPLICIT.name()
+                )
             );
             return new Resolution(Map.copyOf(values), null);
         }

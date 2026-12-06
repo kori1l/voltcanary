@@ -3,7 +3,9 @@ package com.voltcanary.aiagent.nativeops;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ParameterProposalPolicy;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.vcl.VclParser;
@@ -56,7 +58,7 @@ public final class NativeTableSkill {
                 "label",
                 80L,
                 List.of(),
-                "MODEL_MAY_PROPOSE"
+                ParameterProposalPolicy.MODEL_MAY_PROPOSE
             ),
             new AssistantProtocol.ManifestParameterRulesItem(
                 "fields",
@@ -66,7 +68,7 @@ public final class NativeTableSkill {
                 "fields",
                 null,
                 List.of(),
-                "MODEL_MAY_PROPOSE"
+                ParameterProposalPolicy.MODEL_MAY_PROPOSE
             ),
             new AssistantProtocol.ManifestParameterRulesItem(
                 "history",
@@ -76,7 +78,7 @@ public final class NativeTableSkill {
                 "history",
                 null,
                 List.of(),
-                "MODEL_MAY_PROPOSE"
+                ParameterProposalPolicy.MODEL_MAY_PROPOSE
             )
         );
         var manifest = new AssistantProtocol.Manifest(
@@ -94,7 +96,7 @@ public final class NativeTableSkill {
             List.of(new AssistantProtocol.ManifestOutputsItem("datasetId", "dataset-id")),
             "MODEL",
             "REVIEW_REQUIRED",
-            List.of("workflow.context", "conversation.history"),
+            List.of(ContextLoaderIds.WORKFLOW_CONTEXT, ContextLoaderIds.CONVERSATION_HISTORY),
             List.of(INTENT),
             List.of("SCOPED_DOMAIN_PREPARATION", "IMMUTABLE_REVIEW"),
             "primary",
@@ -109,13 +111,13 @@ public final class NativeTableSkill {
         schemas.put(INTENT + ":command:1", command);
         schemas.put(INTENT + ":output:1", output);
         schemas.put(
-            "workflow.context:args:1",
+            ContextLoaderIds.WORKFLOW_ARGUMENTS_SCHEMA,
             mapper.valueToTree(
                 Map.of("type", "object", "properties", Map.of(), "additionalProperties", false)
             )
         );
         schemas.put(
-            "conversation.history:args:1",
+            ContextLoaderIds.CONVERSATION_ARGUMENTS_SCHEMA,
             mapper.valueToTree(
                 Map.of(
                     "type",
@@ -134,10 +136,10 @@ public final class NativeTableSkill {
             schemas,
             Set.of(CAPABILITY),
             Map.of(
-                "workflow.context",
-                "workflow.context:args:1",
-                "conversation.history",
-                "conversation.history:args:1"
+                ContextLoaderIds.WORKFLOW_CONTEXT,
+                ContextLoaderIds.WORKFLOW_ARGUMENTS_SCHEMA,
+                ContextLoaderIds.CONVERSATION_HISTORY,
+                ContextLoaderIds.CONVERSATION_ARGUMENTS_SCHEMA
             ),
             Set.of()
         );

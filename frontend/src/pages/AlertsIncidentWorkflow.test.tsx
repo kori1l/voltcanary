@@ -120,6 +120,7 @@ describe("ML alert incident UI workflows", () => {
             channelId: "channel-1",
             accountId: "account-1",
             channelType: "HTTP",
+            deliveryEventType: "ALERT_CREATED",
             status: "PENDING",
             retryCount: 0,
             lastErrorCode: null,

@@ -8,6 +8,7 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclGraphOutputKind;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclReducer;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
@@ -28,6 +29,7 @@ public final class VclWindowAggregateKernel {
 
     public static final String VERSION = "vcl-window-aggregate-1";
     public static final int MAX_INPUTS = 4096;
+    private static final int MAX_EVIDENCE_IDS = 128;
     private static final VclParser PARSER = new VclParser();
     private static final String REGISTRY_DIGEST = new VclRegistry(PARSER).digest();
 
@@ -71,7 +73,7 @@ public final class VclWindowAggregateKernel {
     /** Immutable projection of checked graph IR, including the predecessor's actual field type. */
     public static final class Plan {
 
-        private final String reducer;
+        private final VclReducer reducer;
         private final VclType inputType;
         private final VclType outputType;
         private final ScalarDecimalPolicy decimalPolicy;
@@ -90,12 +92,8 @@ public final class VclWindowAggregateKernel {
                 "WINDOW_OPERATOR_REQUIRED"
             );
             var config = node.config();
-            reducer = config.path("reducer").asText();
-            require(
-                Set.of("COUNT", "SUM", "MIN", "MAX", "AVG").contains(reducer),
-                "REDUCER_INVALID"
-            );
-            boolean count = reducer.equals("COUNT");
+            reducer = VclReducer.parse(config.path("reducer"), "");
+            boolean count = reducer == VclReducer.COUNT;
             require(
                 config.has("valueFieldId") && count == config.path("valueFieldId").isNull(),
                 "REDUCER_FIELD_MISMATCH"
@@ -105,7 +103,7 @@ public final class VclWindowAggregateKernel {
             decimalPolicy = Objects.requireNonNull(policy);
             VclType result = count ? new VclType(VclType.Kind.INT64, false, "1", null) : inputType;
             if (!count) {
-                if (Set.of("SUM", "AVG").contains(reducer)) {
+                if (Set.of(VclReducer.SUM, VclReducer.AVG).contains(reducer)) {
                     require(
                         inputType.numeric() || inputType.kind() == VclType.Kind.DURATION,
                         "TYPE_MISMATCH"
@@ -126,11 +124,11 @@ public final class VclWindowAggregateKernel {
                 if (inputType.numeric()) {
                     var unit = VclUnits.standard().require(inputType.unit(), "");
                     require(
-                        !reducer.equals("SUM") || !unit.absolute(),
+                        reducer != VclReducer.SUM || !unit.absolute(),
                         "UNIT_ARITHMETIC_UNSUPPORTED"
                     );
                 }
-                if (reducer.equals("AVG") && inputType.kind() == VclType.Kind.INT64) {
+                if (reducer == VclReducer.AVG && inputType.kind() == VclType.Kind.INT64) {
                     result = new VclType(
                         VclType.Kind.DECIMAL,
                         inputType.nullable(),
@@ -216,7 +214,7 @@ public final class VclWindowAggregateKernel {
                 sources.size() == 1 && sources.getFirst().outputKind() == VclGraphOutputKind.EVENT,
                 "AGGREGATE_INPUT_REQUIRED"
             );
-            VclType type = node.config().path("reducer").asText().equals("COUNT")
+            VclType type = VclReducer.COUNT.matches(node.config().path("reducer"))
                 ? null
                 : sources.getFirst().fields().get(node.config().path("valueFieldId").asText());
             return new Plan(node, type, policy, compilation);
@@ -287,7 +285,7 @@ public final class VclWindowAggregateKernel {
                 ScalarValue.Status.INVALID_INPUT,
                 "AGGREGATE_INPUT_DUPLICATE"
             );
-            if (plan.reducer.equals("COUNT") != (input.value() == null)) return failure(
+            if ((plan.reducer == VclReducer.COUNT) != (input.value() == null)) return failure(
                 ScalarValue.Status.INVALID_INPUT,
                 "REDUCER_FIELD_MISMATCH"
             );
@@ -304,28 +302,29 @@ public final class VclWindowAggregateKernel {
         try {
             for (var input : snapshot) {
                 VclWindowPlan.micros(input.eventTime());
-                JsonNode literal = plan.reducer.equals("COUNT")
-                    ? null
-                    : validate(input.value(), plan.inputType);
+                JsonNode literal =
+                    plan.reducer == VclReducer.COUNT
+                        ? null
+                        : validate(input.value(), plan.inputType);
                 if (!context.window().contains(input.eventTime())) continue;
                 count++;
-                if (plan.reducer.equals("COUNT")) continue;
+                if (plan.reducer == VclReducer.COUNT) continue;
                 if (literal == null) {
                     unknown = true;
                     evidence.add(input.observationId());
                     evidence.addAll(input.value().evidence());
-                    if (evidence.size() > 128) return failure(
+                    if (evidence.size() > MAX_EVIDENCE_IDS) return failure(
                         ScalarValue.Status.STATE_LIMIT,
                         "EVIDENCE_LIMIT"
                     );
                     continue;
                 }
-                if (Set.of("SUM", "AVG").contains(plan.reducer)) sum = sum.add(
+                if (Set.of(VclReducer.SUM, VclReducer.AVG).contains(plan.reducer)) sum = sum.add(
                     new BigDecimal(literal.path("value").asText())
                 );
                 else if (
                     extreme == null ||
-                    (plan.reducer.equals("MIN")
+                    (plan.reducer == VclReducer.MIN
                         ? compare(plan.inputType, literal, extreme) < 0
                         : compare(plan.inputType, literal, extreme) > 0)
                 ) extreme = literal;
@@ -334,14 +333,14 @@ public final class VclWindowAggregateKernel {
             return failure(ScalarValue.Status.INVALID_INPUT, error.code());
         }
         if (unknown) return ScalarValue.unknown("AGGREGATE_INPUT_UNKNOWN", List.copyOf(evidence));
-        if (plan.reducer.equals("COUNT")) return number(plan.outputType, Long.toString(count));
-        if (count == 0 && !plan.reducer.equals("SUM")) return ScalarValue.unknown(
+        if (plan.reducer == VclReducer.COUNT) return number(plan.outputType, Long.toString(count));
+        if (count == 0 && plan.reducer != VclReducer.SUM) return ScalarValue.unknown(
             "AGGREGATE_EMPTY",
             List.of()
         );
         if (extreme != null) return ScalarValue.known(extreme);
         try {
-            if (plan.reducer.equals("AVG")) {
+            if (plan.reducer == VclReducer.AVG) {
                 // DURATION retains exact integral microseconds; decimal rounding cannot invent elapsed time.
                 sum =
                     plan.outputType.kind() == VclType.Kind.DURATION

@@ -167,7 +167,9 @@ class DashboardAssessmentTest {
                         "assistant-v2",
                         "assessment.response",
                         data.path("candidateDigest").asText(),
-                        resolved,
+                        com.voltcanary.aiagent.orchestration.contract.AssessmentVerdict.fromWire(
+                            resolved
+                        ),
                         List.of(
                             new AssistantProtocol.AssessmentCheck(
                                 request.path("messageId").asText(),
@@ -175,7 +177,9 @@ class DashboardAssessmentTest {
                                     ? "invented requirement"
                                     : request.path("message").asText(),
                                 "Explicit request coverage",
-                                resolved,
+                                com.voltcanary.aiagent.orchestration.contract.AssessmentVerdict.fromWire(
+                                    resolved
+                                ),
                                 List.of("actual"),
                                 "Candidate configuration evidence"
                             )
@@ -355,7 +359,9 @@ class DashboardAssessmentTest {
             );
             boolean passed = verdict.equals("RECOVERED") || verdict.equals("SATISFIED");
             assertEquals(
-                passed ? "WAITING_CONFIRMATION" : "FAILED",
+                passed
+                    ? com.voltcanary.aiagent.orchestration.contract.PlanStatus.WAITING_CONFIRMATION
+                    : com.voltcanary.aiagent.orchestration.contract.PlanStatus.FAILED,
                 state.status(),
                 verdict + f.mapper.valueToTree(state).toString() + f.traceEvents.toString()
             );

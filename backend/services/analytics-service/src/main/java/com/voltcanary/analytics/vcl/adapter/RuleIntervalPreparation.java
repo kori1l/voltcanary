@@ -24,6 +24,7 @@ import com.voltcanary.vcl.VclLookupTemporalMode;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclWindowEmission;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,6 +36,7 @@ import java.util.UUID;
 final class RuleIntervalPreparation {
 
     private static final int REQUIRED_PROFILE_METHODS = 4;
+    private static final int JOURNAL_READ_PAGE_SIZE = 128;
 
     private final RuleCompilationSnapshot snapshot;
 
@@ -130,7 +132,9 @@ final class RuleIntervalPreparation {
         ) return;
         var operator = intervalOperator(compilation, nodeId);
         var input = intervalInput(compilation, operator, prepared);
-        int firstPrefix = "LOWER_BOUND_PROVEN".equals(operator.config().path("emit").textValue())
+        int firstPrefix = VclWindowEmission.LOWER_BOUND_PROVEN.matches(
+            operator.config().path("emit")
+        )
             ? 1
             : 0;
         if (
@@ -342,9 +346,7 @@ final class RuleIntervalPreparation {
                 )
             ) ||
             compilation.graph().size() != methods.size() + input.steps().size() ||
-            !java.util.Set.of("ON_CLOSE", "LOWER_BOUND_PROVEN").contains(
-                operator.config().path("emit").asText()
-            )
+            VclWindowEmission.recognized(operator.config().path("emit")).isEmpty()
         ) {
             throw new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "");
         }
@@ -470,8 +472,8 @@ final class RuleIntervalPreparation {
         Instant through
     ) {
         if (
-            !"LOWER_BOUND_PROVEN".equals(
-                intervalOperator(compilation, nodeId).config().path("emit").textValue()
+            !VclWindowEmission.LOWER_BOUND_PROVEN.matches(
+                intervalOperator(compilation, nodeId).config().path("emit")
             ) ||
             !through.isAfter(window.startInclusive()) ||
             !through.isBefore(window.endExclusive())
@@ -621,7 +623,12 @@ final class RuleIntervalPreparation {
         String after = journal.generationStartCheckpoint();
         VclObservationPage page;
         do {
-            page = journal.readPage(after, 128, window.startInclusive(), horizon);
+            page = journal.readPage(
+                after,
+                JOURNAL_READ_PAGE_SIZE,
+                window.startInclusive(),
+                horizon
+            );
             byteBudget -= page.bytes().length;
             if (byteBudget < 0) throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
             for (var event : page.observations()) {

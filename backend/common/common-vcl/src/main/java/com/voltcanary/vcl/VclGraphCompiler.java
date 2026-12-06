@@ -430,21 +430,26 @@ final class VclGraphCompiler {
             zone(c.path("timezone").asText(), path);
             measure = new VclType(VclType.Kind.DURATION, false, "1", null);
         } else {
-            String reducer = c.path("reducer").asText();
+            VclReducer reducer = VclReducer.parse(c.path("reducer"), path);
             VclException.require(
-                reducer.equals("COUNT") == c.path("valueFieldId").isNull(),
+                (reducer == VclReducer.COUNT) == c.path("valueFieldId").isNull(),
                 "REDUCER_FIELD_MISMATCH",
                 path
             );
-            measure = reducer.equals("COUNT")
-                ? new VclType(VclType.Kind.INT64, false, "1", null)
-                : VclExpressionTypes.field(input.fields(), c.path("valueFieldId").asText(), path);
-            if (Set.of("SUM", "AVG").contains(reducer)) VclException.require(
+            measure =
+                reducer == VclReducer.COUNT
+                    ? new VclType(VclType.Kind.INT64, false, "1", null)
+                    : VclExpressionTypes.field(
+                          input.fields(),
+                          c.path("valueFieldId").asText(),
+                          path
+                      );
+            if (Set.of(VclReducer.SUM, VclReducer.AVG).contains(reducer)) VclException.require(
                 measure.numeric() || measure.kind() == VclType.Kind.DURATION,
                 "TYPE_MISMATCH",
                 path
             );
-            if (reducer.equals("AVG") && measure.kind() == VclType.Kind.INT64) {
+            if (reducer == VclReducer.AVG && measure.kind() == VclType.Kind.INT64) {
                 measure = new VclType(
                     VclType.Kind.DECIMAL,
                     measure.nullable(),
@@ -452,12 +457,12 @@ final class VclGraphCompiler {
                     null
                 );
             }
-            if (reducer.equals("SUM") && measure.numeric()) VclException.require(
+            if (reducer == VclReducer.SUM && measure.numeric()) VclException.require(
                 !units.require(measure.unit(), path).absolute(),
                 "UNIT_ARITHMETIC_UNSUPPORTED",
                 path
             );
-            if (Set.of("MIN", "MAX").contains(reducer)) VclException.require(
+            if (Set.of(VclReducer.MIN, VclReducer.MAX).contains(reducer)) VclException.require(
                 Set.of(
                     VclType.Kind.INT64,
                     VclType.Kind.DECIMAL,
@@ -470,17 +475,16 @@ final class VclGraphCompiler {
                 path
             );
             var window = c.path("window");
-            if (window.path("kind").asText().equals("CALENDAR")) zone(
-                window.path("timezone").asText(),
-                path
-            );
+            VclWindowKind windowKind = VclWindowKind.parse(window.path("kind"), path);
+            if (windowKind == VclWindowKind.CALENDAR) zone(window.path("timezone").asText(), path);
             else {
                 long size = boundedDuration(window.path("sizeUs"), path);
                 VclValues.instant(window.path("alignment").asText(), path);
-                if (window.path("kind").asText().equals("ROLLING")) {
+                if (windowKind == VclWindowKind.ROLLING) {
                     long step = positive(window.path("stepUs"), path);
                     VclException.require(
-                        step <= size && (size + step - 1) / step <= 64,
+                        step <= size &&
+                            (size + step - 1) / step <= VclWindowLimits.MAX_ROLLING_FANOUT,
                         "WINDOW_FANOUT_LIMIT",
                         path
                     );
@@ -501,10 +505,10 @@ final class VclGraphCompiler {
     private void checkProofs() {
         for (var entry : nodes.entrySet()) {
             var config = entry.getValue().path("config");
-            if (!config.path("emit").asText().equals("LOWER_BOUND_PROVEN")) continue;
+            if (!VclWindowEmission.LOWER_BOUND_PROVEN.matches(config.path("emit"))) continue;
             VclException.require(
                 VclGraphMethod.INTERVAL_UNION_WINDOW.matches(entry.getValue().path("method")) ||
-                    config.path("reducer").asText().equals("COUNT"),
+                    VclReducer.COUNT.matches(config.path("reducer")),
                 "LOWER_BOUND_UNSUPPORTED",
                 "/spec/nodes"
             );

@@ -351,7 +351,7 @@ class PrimaryPromptProjectionTest {
     void plannerProjectsOnlyLiveCoveringStepsForPendingGoals() throws Exception {
         var request = mapper.readTree(
             """
-            {"planSummary":{"goals":[{"goalId":"keep","disposition":"PENDING"},{"goalId":"done","disposition":"SATISFIED"}],
+            {"planSummary":{"goals":[{"goalId":"keep","disposition":"PENDING"},{"goalId":"done","disposition":"VERIFIED"}],
              "steps":[{"stepId":"live","status":"PREPARING","goalIds":["keep"]},
                       {"stepId":"old","status":"SUPERSEDED","goalIds":["keep"],"dependsOn":["live"]},
                       {"stepId":"cancelled","status":"CANCELLED","goalIds":["keep"],"dependsOn":["old"]}]}}

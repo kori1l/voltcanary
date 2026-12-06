@@ -3,6 +3,8 @@ package com.voltcanary.device.business;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.OperatingSchedule;
 import com.voltcanary.common.business.OperationalFact;
+import com.voltcanary.common.business.OperationalFactCompleteness;
+import com.voltcanary.common.business.OperationalFactKind;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -47,8 +49,8 @@ public class OperationalRepository {
                     device,
                     r.getObject("source_id", UUID.class),
                     r.getString("source_event_id"),
-                    r.getString("kind"),
-                    r.getString("completeness"),
+                    OperationalFactKind.valueOf(r.getString("kind")),
+                    OperationalFactCompleteness.valueOf(r.getString("completeness")),
                     r.getTimestamp("start_at").toInstant(),
                     r.getTimestamp("end_at") == null ? null : r.getTimestamp("end_at").toInstant(),
                     r.getString("reason"),
@@ -71,8 +73,8 @@ public class OperationalRepository {
                     r.getObject("device_id", UUID.class),
                     source,
                     event,
-                    r.getString("kind"),
-                    r.getString("completeness"),
+                    OperationalFactKind.valueOf(r.getString("kind")),
+                    OperationalFactCompleteness.valueOf(r.getString("completeness")),
                     r.getTimestamp("start_at").toInstant(),
                     r.getTimestamp("end_at") == null ? null : r.getTimestamp("end_at").toInstant(),
                     r.getString("reason"),
@@ -94,8 +96,8 @@ public class OperationalRepository {
             fact.deviceId(),
             fact.sourceId(),
             fact.sourceEventId(),
-            fact.kind(),
-            fact.completeness(),
+            fact.kind().name(),
+            fact.completeness().name(),
             Timestamp.from(fact.startAt()),
             fact.endAt() == null ? null : Timestamp.from(fact.endAt()),
             fact.reason(),

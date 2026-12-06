@@ -262,7 +262,13 @@ class CollaborationStoreTest {
             List.of(goal),
             List.of(),
             null,
-            new AssistantProtocol.Focus(null, null, null, null, "NONE"),
+            new AssistantProtocol.Focus(
+                null,
+                null,
+                null,
+                null,
+                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.NONE
+            ),
             Map.of(),
             Map.of(),
             Map.of()
@@ -326,7 +332,13 @@ class CollaborationStoreTest {
             List.of(goal),
             List.of(),
             question,
-            new AssistantProtocol.Focus(null, null, null, null, "NONE"),
+            new AssistantProtocol.Focus(
+                null,
+                null,
+                null,
+                null,
+                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.NONE
+            ),
             Map.of(),
             Map.of(),
             Map.of()
@@ -491,7 +503,13 @@ class CollaborationStoreTest {
                 List.of(goal),
                 List.of(),
                 null,
-                new AssistantProtocol.Focus(null, null, null, null, "NONE"),
+                new AssistantProtocol.Focus(
+                    null,
+                    null,
+                    null,
+                    null,
+                    com.voltcanary.aiagent.orchestration.contract.FocusOrigin.NONE
+                ),
                 Map.of(),
                 Map.of("device", review),
                 Map.of()

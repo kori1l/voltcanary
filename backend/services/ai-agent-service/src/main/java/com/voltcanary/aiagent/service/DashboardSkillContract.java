@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import java.util.List;
 import java.util.Map;
@@ -243,6 +244,10 @@ public final class DashboardSkillContract {
     }
 
     public static Set<String> loaderIds() {
-        return Set.of("device.catalogue", "workflow.context", "conversation.history");
+        return Set.of(
+            com.voltcanary.aiagent.adapter.ScopedDomainLoaderId.DEVICE_CATALOGUE.wireValue(),
+            ContextLoaderIds.WORKFLOW_CONTEXT,
+            ContextLoaderIds.CONVERSATION_HISTORY
+        );
     }
 }

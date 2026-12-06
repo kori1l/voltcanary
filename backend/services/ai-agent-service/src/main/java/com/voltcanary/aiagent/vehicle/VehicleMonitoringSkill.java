@@ -3,7 +3,9 @@ package com.voltcanary.aiagent.vehicle;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ParameterProposalPolicy;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import java.util.LinkedHashMap;
@@ -101,7 +103,7 @@ public final class VehicleMonitoringSkill {
                 "deviceId",
                 null,
                 List.of(),
-                "USER_ONLY"
+                ParameterProposalPolicy.USER_ONLY
             ),
             new AssistantProtocol.ManifestParameterRulesItem(
                 "zoneEdits",
@@ -111,7 +113,7 @@ public final class VehicleMonitoringSkill {
                 "zoneEdits",
                 null,
                 List.of(),
-                "MODEL_MAY_PROPOSE"
+                ParameterProposalPolicy.MODEL_MAY_PROPOSE
             ),
             new AssistantProtocol.ManifestParameterRulesItem(
                 "sourceId",
@@ -121,7 +123,7 @@ public final class VehicleMonitoringSkill {
                 "sourceId",
                 null,
                 List.of(),
-                "USER_ONLY"
+                ParameterProposalPolicy.USER_ONLY
             )
         );
         var manifest = new AssistantProtocol.Manifest(
@@ -139,7 +141,7 @@ public final class VehicleMonitoringSkill {
             List.of(),
             "MODEL",
             "REVIEW_REQUIRED",
-            List.of("workflow.context", "conversation.history"),
+            List.of(ContextLoaderIds.WORKFLOW_CONTEXT, ContextLoaderIds.CONVERSATION_HISTORY),
             List.of(INTENT),
             List.of("SCOPED_DOMAIN_PREPARATION", "IMMUTABLE_REVIEW"),
             "primary",
@@ -158,11 +160,11 @@ public final class VehicleMonitoringSkill {
                 command,
                 INTENT + ":output:1",
                 output,
-                "workflow.context:args:1",
+                ContextLoaderIds.WORKFLOW_ARGUMENTS_SCHEMA,
                 mapper.valueToTree(
                     Map.of("type", "object", "properties", Map.of(), "additionalProperties", false)
                 ),
-                "conversation.history:args:1",
+                ContextLoaderIds.CONVERSATION_ARGUMENTS_SCHEMA,
                 mapper.valueToTree(
                     Map.of(
                         "type",
@@ -178,10 +180,10 @@ public final class VehicleMonitoringSkill {
             ),
             Set.of(),
             Map.of(
-                "workflow.context",
-                "workflow.context:args:1",
-                "conversation.history",
-                "conversation.history:args:1"
+                ContextLoaderIds.WORKFLOW_CONTEXT,
+                ContextLoaderIds.WORKFLOW_ARGUMENTS_SCHEMA,
+                ContextLoaderIds.CONVERSATION_HISTORY,
+                ContextLoaderIds.CONVERSATION_ARGUMENTS_SCHEMA
             ),
             Set.of("deviceId")
         );

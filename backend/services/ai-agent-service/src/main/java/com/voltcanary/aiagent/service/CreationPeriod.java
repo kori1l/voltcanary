@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.domain.DashboardOperationValues;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -25,12 +26,27 @@ public final class CreationPeriod {
     }
 
     public static String explicitOrProposed(String message, String proposed) {
-        Map<String, String> phrases = new LinkedHashMap<>();
-        phrases.put("LAST_24_HOURS", AssistantLanguage.PATTERN_LAST_DAY.value());
-        phrases.put("LAST_6_HOURS", AssistantLanguage.PATTERN_LAST_SIX_HOURS.value());
-        phrases.put("LAST_1_HOUR", AssistantLanguage.PATTERN_LAST_HOUR.value());
-        phrases.put("LAST_7_DAYS", AssistantLanguage.PATTERN_LAST_WEEK.value());
-        phrases.put("LAST_30_DAYS", AssistantLanguage.PATTERN_LAST_MONTH.value());
+        Map<DashboardOperationValues.Period, String> phrases = new LinkedHashMap<>();
+        phrases.put(
+            DashboardOperationValues.Period.LAST_24_HOURS,
+            AssistantLanguage.PATTERN_LAST_DAY.value()
+        );
+        phrases.put(
+            DashboardOperationValues.Period.LAST_6_HOURS,
+            AssistantLanguage.PATTERN_LAST_SIX_HOURS.value()
+        );
+        phrases.put(
+            DashboardOperationValues.Period.LAST_1_HOUR,
+            AssistantLanguage.PATTERN_LAST_HOUR.value()
+        );
+        phrases.put(
+            DashboardOperationValues.Period.LAST_7_DAYS,
+            AssistantLanguage.PATTERN_LAST_WEEK.value()
+        );
+        phrases.put(
+            DashboardOperationValues.Period.LAST_30_DAYS,
+            AssistantLanguage.PATTERN_LAST_MONTH.value()
+        );
         var selected = phrases
             .entrySet()
             .stream()
@@ -39,7 +55,7 @@ public final class CreationPeriod {
                     .matcher(message)
                     .find()
             )
-            .map(Map.Entry::getKey)
+            .map(entry -> entry.getKey().wireValue())
             .toList();
         if (selected.size() > 1) throw new IllegalArgumentException("Choose one relative period");
         return selected.isEmpty() ? proposed : selected.getFirst();

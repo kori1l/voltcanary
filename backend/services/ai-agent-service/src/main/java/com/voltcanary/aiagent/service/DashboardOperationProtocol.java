@@ -1,9 +1,9 @@
 package com.voltcanary.aiagent.service;
-import com.voltcanary.aiagent.domain.DashboardOperationLimits;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.domain.DashboardOperation;
+import com.voltcanary.aiagent.domain.DashboardOperationLimits;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -13,7 +13,8 @@ import java.util.Set;
 public final class DashboardOperationProtocol {
 
     public static final String VERSION = "dashboard-operations-v1";
-    public static final String DEFAULT_PERIOD = com.voltcanary.aiagent.domain.DashboardOperationValues.Period.LAST_24_HOURS.wireValue();
+    public static final String DEFAULT_PERIOD =
+        com.voltcanary.aiagent.domain.DashboardOperationValues.Period.LAST_24_HOURS.wireValue();
 
     public record Envelope(String protocol, List<DashboardOperation> operations) {}
 

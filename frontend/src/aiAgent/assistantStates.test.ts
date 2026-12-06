@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
+import i18n from "../i18n";
 import protocol from "../../../docs/target/ai-assistant-protocol.schema.json";
 import { PlanStatusSchema, StepStatusSchema, ControlActionSchema, AssistantConsultationSchema } from "./assistantStates";
 import { getConversation } from "./conversationApi";
@@ -19,7 +20,9 @@ describe("closed wire states", () => {
       conversation: { id: "conversation-1" },
       orchestration: { version: "assistant-v2", planId: "plan-1", revision: 1, status: "TYPO", steps: [] },
     }))));
-    await expect(getConversation("conversation-1")).rejects.toBeInstanceOf(ZodError);
+    await expect(getConversation("conversation-1")).rejects.toThrow(
+      i18n.t("aiAgent.unableToLoadConversationHistory"),
+    );
   });
 
   it("rejects unsupported identity roles and consultation states", async () => {

@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.orchestration.context;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.LoadedContext;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.LoaderRequest;
+import com.voltcanary.aiagent.orchestration.contract.ContextCompleteness;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
@@ -69,7 +70,7 @@ public final class ContextLoading {
             id + ".scope",
             page.snapshotId(),
             page.asOf().toString(),
-            "COMPLETE",
+            ContextCompleteness.COMPLETE,
             null,
             page.data().deepCopy()
         );
@@ -174,7 +175,7 @@ public final class ContextLoading {
                 request.loaderId(),
                 page.snapshotId(),
                 page.asOf().toString(),
-                cursor == null ? "COMPLETE" : "PARTIAL",
+                cursor == null ? ContextCompleteness.COMPLETE : ContextCompleteness.PARTIAL,
                 cursor,
                 page.data().deepCopy()
             );
@@ -183,7 +184,12 @@ public final class ContextLoading {
                 new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(result)
             );
             trace.success(
-                Map.of("snapshotId", page.snapshotId(), "completeness", result.completeness())
+                Map.of(
+                    "snapshotId",
+                    page.snapshotId(),
+                    "completeness",
+                    result.completeness().name()
+                )
             );
             return result;
         }
@@ -197,8 +203,8 @@ public final class ContextLoading {
         long through
     ) {
         return cursors.issue(
-            binding(input, session, stepId, "conversation.history", arguments),
-            new ContextSources.Position(0, through),
+            binding(input, session, stepId, ContextLoaderIds.CONVERSATION_HISTORY, arguments),
+            new ContextSources.Position(HistoryPagePolicy.INITIAL_AFTER_SEQUENCE, through),
             expiry(input)
         );
     }

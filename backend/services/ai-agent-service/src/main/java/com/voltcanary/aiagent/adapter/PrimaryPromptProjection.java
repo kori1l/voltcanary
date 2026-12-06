@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
@@ -86,7 +87,7 @@ public final class PrimaryPromptProjection {
         int loadedIndex = -1;
         for (var loaded : request.path("loadResults")) {
             loadedIndex++;
-            if (loaded.path("loaderId").asText().equals("workflow.context")) {
+            if (loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT)) {
                 var requestedName = loaded.at("/data/context/requestedDashboardName");
                 if (requestedName.isTextual()) change.set(
                     "requestedName",
@@ -149,7 +150,7 @@ public final class PrimaryPromptProjection {
     public static void workflowCatalogues(ObjectNode request) {
         for (var loaded : request.path("loadResults")) {
             if (
-                !loaded.path("loaderId").asText().equals("workflow.context") ||
+                !loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT) ||
                 !(loaded.at("/data/context") instanceof ObjectNode context) ||
                 context.has("dashboardViewSets")
             ) continue;
@@ -216,7 +217,7 @@ public final class PrimaryPromptProjection {
         if (!acceptedDefinition) return;
         for (var loaded : request.path("loadResults")) {
             if (
-                loaded.path("loaderId").asText().equals("workflow.context") &&
+                loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT) &&
                 loaded.at("/data/context") instanceof ObjectNode context
             ) {
                 context.remove("previousDashboardIntent");

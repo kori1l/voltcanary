@@ -441,7 +441,10 @@ public final class PrimaryRuntime {
                                     null
                                 )
                             );
-                        if (!"COMPLETE".equals(loaded.completeness())) return null;
+                        if (
+                            loaded.completeness() !=
+                            com.voltcanary.aiagent.orchestration.contract.ContextCompleteness.COMPLETE
+                        ) return null;
                         var result = ports
                             .mapper()
                             .createObjectNode()

@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -19,7 +20,7 @@ public final class WidgetCatalogueProjection {
         for (var loaded : request.path("loadResults")) {
             index++;
             if (
-                !loaded.path("loaderId").asText().equals("workflow.context") ||
+                !loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT) ||
                 !(loaded.at("/data/context") instanceof ObjectNode context)
             ) continue;
             compact(context, mapper);

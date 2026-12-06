@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.orchestration.collaboration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import java.nio.charset.StandardCharsets;
@@ -17,8 +18,8 @@ public final class NameConsultation {
     public static final String ROLE = "name-assessment";
     public static final String VERSION = "6";
     public static final String CHILD_ROLE = "name-readability";
-    public static final String LOADER = "workflow.context";
-    public static final String LOADER_SCHEMA = "workflow.context:args:1";
+    public static final String LOADER = ContextLoaderIds.WORKFLOW_CONTEXT;
+    public static final String LOADER_SCHEMA = ContextLoaderIds.WORKFLOW_ARGUMENTS_SCHEMA;
     private static final String RESULT = "name-assessment-v1";
     private final CollaborationStore store;
     private final ObjectMapper mapper;

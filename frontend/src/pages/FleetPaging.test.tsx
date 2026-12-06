@@ -78,6 +78,8 @@ it("continues maintenance beyond operation 201 without requiring it in the initi
               deviceId: "outside-roster",
               deviceName: "Device 121",
               deviceType: "FRIDGE",
+              windowId: `window-${offset + index + 1}`,
+              status: "SCHEDULED",
               locationId: null,
               locationName: null,
             },

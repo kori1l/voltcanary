@@ -70,7 +70,11 @@ public sealed interface DashboardOperation {
 
     record RenameDashboard(String id, String name) implements DashboardOperation {}
 
-    record Period(String id, List<String> targets, DashboardOperationValues.Period period) implements DashboardOperation {}
+    record Period(
+        String id,
+        List<String> targets,
+        DashboardOperationValues.Period period
+    ) implements DashboardOperation {}
 
     record Restore(String id, Integer restoreSteps) implements DashboardOperation {}
 

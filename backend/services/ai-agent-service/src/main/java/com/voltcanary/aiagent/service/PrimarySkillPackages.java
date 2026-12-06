@@ -3,10 +3,16 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.ScopedDomainContextLoaders;
+import com.voltcanary.aiagent.domain.DashboardOperationValues;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
+import com.voltcanary.aiagent.orchestration.context.HistoryPagePolicy;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ParameterProposalPolicy;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.common.events.alert.AlertRuleConditionType;
+import com.voltcanary.common.events.alert.AlertRuleType;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -69,44 +75,35 @@ public final class PrimarySkillPackages {
                     .put("type", type.endsWith("-id") ? "string" : type);
                 if (field.endsWith("Id")) schema.put("format", "uuid");
                 if (type.equals("array")) schema.putObject("items").put("type", "string");
-                if (field.equals("period")) schema
-                    .putArray("enum")
-                    .add("LAST_1_HOUR")
-                    .add("LAST_6_HOURS")
-                    .add("LAST_24_HOURS")
-                    .add("LAST_7_DAYS")
-                    .add("LAST_30_DAYS");
+                if (field.equals("period")) {
+                    var values = schema.putArray("enum");
+                    for (var period : DashboardOperationValues.Period.values())
+                        values.add(period.wireValue());
+                }
                 if (field.equals("name")) schema.put(
                     "maxLength",
                     tool == AgentTool.CREATE_DASHBOARD || tool == AgentTool.UPDATE_DASHBOARD_DRAFT
-                        ? 80
-                        : 255
+                        ? com.voltcanary.aiagent.domain.DashboardCompositionLimits.MAX_NAME_CHARACTERS
+                        : PrimarySkillLimits.MAX_GENERAL_NAME_CHARACTERS
                 );
                 if (
                     tool == AgentTool.CREATE_DEVICE &&
                     (field.equals("manufacturer") || field.equals("model"))
-                ) schema.put("maxLength", 255);
-                if (field.equals("ruleType")) schema
-                    .putArray("enum")
-                    .add("POWER_SPIKE")
-                    .add("CONSUMPTION_GROWTH")
-                    .add("LONG_CYCLE")
-                    .add("OFFLINE")
-                    .add("THRESHOLD")
-                    .add("CUSTOM");
-                if (field.equals("conditionType")) schema
-                    .putArray("enum")
-                    .add("ABOVE_THRESHOLD")
-                    .add("BELOW_THRESHOLD")
-                    .add("BASELINE_MULTIPLIER")
-                    .add("GROWTH_RATE")
-                    .add("MISSING_TELEMETRY")
-                    .add("LONG_HIGH_RUN");
+                ) schema.put("maxLength", PrimarySkillLimits.MAX_DEVICE_DETAILS_CHARACTERS);
+                if (field.equals("ruleType")) {
+                    var values = schema.putArray("enum");
+                    for (var ruleType : AlertRuleType.values()) values.add(ruleType.name());
+                }
+                if (field.equals("conditionType")) {
+                    var values = schema.putArray("enum");
+                    for (var conditionType : AlertRuleConditionType.values())
+                        values.add(conditionType.name());
+                }
                 boolean mandatory = required(tool).contains(field);
-                String policy =
+                ParameterProposalPolicy policy =
                     tool == AgentTool.CREATE_DEVICE && field.equals("type")
-                        ? "USER_ONLY"
-                        : "MODEL_MAY_PROPOSE";
+                        ? ParameterProposalPolicy.USER_ONLY
+                        : ParameterProposalPolicy.MODEL_MAY_PROPOSE;
                 rules.add(
                     new AssistantProtocol.ManifestParameterRulesItem(
                         field,
@@ -114,7 +111,9 @@ public final class PrimarySkillPackages {
                         mandatory,
                         false,
                         field,
-                        type.equals("string") ? 8000L : null,
+                        type.equals("string")
+                            ? PrimarySkillLimits.MAX_STRING_PARAMETER_CHARACTERS
+                            : null,
                         List.of(),
                         policy
                     )
@@ -150,23 +149,21 @@ public final class PrimarySkillPackages {
                     ).put("pattern", "^[0-9]{4}-[0-9]{5}$");
                 }
             }
-            String output = switch (tool) {
-                case CREATE_DEVICE, CREATE_DEMO_DEVICE -> "deviceId";
-                case CREATE_DASHBOARD, UPDATE_DASHBOARD_DRAFT -> "dashboardId";
-                case CREATE_DATA_SOURCE -> "dataSourceId";
-                case CREATE_ALERT_RULE -> "ruleId";
-                default -> null;
+            List<AssistantProtocol.ManifestOutputsItem> outputs = switch (tool) {
+                case CREATE_DEVICE, CREATE_DEMO_DEVICE -> List.of(
+                    new AssistantProtocol.ManifestOutputsItem("deviceId", "device-id")
+                );
+                case CREATE_DASHBOARD, UPDATE_DASHBOARD_DRAFT -> List.of(
+                    new AssistantProtocol.ManifestOutputsItem("dashboardId", "dashboard-id")
+                );
+                case CREATE_DATA_SOURCE -> List.of(
+                    new AssistantProtocol.ManifestOutputsItem("dataSourceId", "source-id")
+                );
+                case CREATE_ALERT_RULE -> List.of(
+                    new AssistantProtocol.ManifestOutputsItem("ruleId", "rule-id")
+                );
+                default -> List.of();
             };
-            String outputType =
-                output == null
-                    ? null
-                    : output.equals("deviceId")
-                      ? "device-id"
-                      : output.equals("dashboardId")
-                        ? "dashboard-id"
-                        : output.equals("dataSourceId")
-                          ? "source-id"
-                          : "rule-id";
             String instructions = dashboard
                 ? DashboardSkillGuide.render(mapper, id)
                 : PrimarySkillGuide.render(
@@ -229,9 +226,12 @@ public final class PrimarySkillPackages {
                     loaderSchemas.put(def.id(), def.argumentsSchemaId());
                     schemas.put(def.argumentsSchemaId(), def.argumentsSchema());
                 });
-            loaderSchemas.put("workflow.context", "workflow.context:args:1");
+            loaderSchemas.put(
+                ContextLoaderIds.WORKFLOW_CONTEXT,
+                ContextLoaderIds.WORKFLOW_ARGUMENTS_SCHEMA
+            );
             schemas.put(
-                "workflow.context:args:1",
+                ContextLoaderIds.WORKFLOW_ARGUMENTS_SCHEMA,
                 mapper.valueToTree(
                     Map.of(
                         "type",
@@ -243,7 +243,7 @@ public final class PrimarySkillPackages {
                                 "type",
                                 "array",
                                 "maxItems",
-                                20,
+                                PrimarySkillLimits.MAX_WORKFLOW_CONTEXT_DEVICES,
                                 "items",
                                 Map.of("type", "string", "format", "uuid")
                             )
@@ -253,15 +253,28 @@ public final class PrimarySkillPackages {
                     )
                 )
             );
-            loaderSchemas.put("conversation.history", "conversation.history:args:1");
+            loaderSchemas.put(
+                ContextLoaderIds.CONVERSATION_HISTORY,
+                ContextLoaderIds.CONVERSATION_ARGUMENTS_SCHEMA
+            );
             schemas.put(
-                "conversation.history:args:1",
+                ContextLoaderIds.CONVERSATION_ARGUMENTS_SCHEMA,
                 mapper.valueToTree(
                     Map.of(
                         "type",
                         "object",
                         "properties",
-                        Map.of("limit", Map.of("type", "integer", "minimum", 1, "maximum", 12)),
+                        Map.of(
+                            "limit",
+                            Map.of(
+                                "type",
+                                "integer",
+                                "minimum",
+                                HistoryPagePolicy.MIN_MESSAGES,
+                                "maximum",
+                                HistoryPagePolicy.MAX_MESSAGES
+                            )
+                        ),
                         "required",
                         List.of("limit"),
                         "additionalProperties",
@@ -281,16 +294,14 @@ public final class PrimarySkillPackages {
                 id + ":output:" + version,
                 id + ":command:" + version,
                 rules,
-                output == null
-                    ? List.of()
-                    : List.of(new AssistantProtocol.ManifestOutputsItem(output, outputType)),
+                outputs,
                 "MODEL",
                 "REVIEW_REQUIRED",
                 loaderSchemas.keySet().stream().sorted().toList(),
                 List.of(id),
                 List.of("SCOPED_DOMAIN_PREPARATION", "IMMUTABLE_REVIEW"),
                 "primary",
-                200_000L,
+                PrimarySkillLimits.MAX_CONTEXT_BYTES,
                 new AssistantProtocol.ManifestInstructions(
                     instructions,
                     SkillRegistry.digest(instructions)

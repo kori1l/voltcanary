@@ -2,6 +2,7 @@ package com.voltcanary.device.business;
 
 import com.voltcanary.common.business.OperatingSchedule;
 import com.voltcanary.common.business.OperationalFact;
+import com.voltcanary.common.business.OperationalFactCompleteness;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -93,16 +94,15 @@ public class OperationalFacts {
             request.sourceEventId() == null ||
             !request.sourceEventId().matches("[A-Za-z0-9_.:-]{1,160}") ||
             request.version() < 0 ||
-            !List.of("CYCLE", "DOWNTIME", "PLANNED_DOWNTIME", "OBSERVATION").contains(
-                request.kind()
-            ) ||
-            !List.of("COMPLETED", "ABORTED", "INCOMPLETE").contains(request.completeness()) ||
+            request.kind() == null ||
+            request.completeness() == null ||
             request.startAt() == null ||
             request.startAt().isAfter(Instant.now()) ||
             (request.endAt() != null &&
                 (!request.startAt().isBefore(request.endAt()) ||
                     request.endAt().isAfter(Instant.now()))) ||
-            ("COMPLETED".equals(request.completeness()) && request.endAt() == null) ||
+            (request.completeness() == OperationalFactCompleteness.COMPLETED &&
+                request.endAt() == null) ||
             request.reason() == null ||
             request.reason().isBlank() ||
             request.reason().length() > 500 ||

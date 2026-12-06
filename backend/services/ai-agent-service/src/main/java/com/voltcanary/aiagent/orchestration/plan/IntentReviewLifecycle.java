@@ -88,7 +88,7 @@ public final class IntentReviewLifecycle {
                 state.focus().dashboardRef(),
                 step.reviewId(),
                 stepId,
-                "ACTIVE_PLAN"
+                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.ACTIVE_PLAN
             ),
             next.skills(),
             reviews,
@@ -231,7 +231,9 @@ public final class IntentReviewLifecycle {
                 dashboard,
                 step.reviewId(),
                 stepId,
-                complete ? "RECENT_RESULT" : "ACTIVE_PLAN"
+                complete
+                    ? com.voltcanary.aiagent.orchestration.contract.FocusOrigin.RECENT_RESULT
+                    : com.voltcanary.aiagent.orchestration.contract.FocusOrigin.ACTIVE_PLAN
             ),
             next.skills(),
             next.reviews(),

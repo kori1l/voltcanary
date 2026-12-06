@@ -20,7 +20,7 @@ it.each(["en", "ru"])(
         onClose={vi.fn()}
       />,
     );
-    expect(screen.getByRole("heading")).toHaveTextContent(translate("features.editRow"));
+    expect(screen.getByRole("heading", { name: translate("features.editRow") })).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent(translate("nativeReview.prepared"));
     expect(screen.getByText("9223372036854775806")).toBeVisible();
     expect(screen.queryByText("PREPARED", { exact: true })).not.toBeInTheDocument();

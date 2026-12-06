@@ -6,8 +6,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.EnergyTariff;
 import com.voltcanary.common.business.OperatingSchedule;
 import com.voltcanary.common.business.OperationalFact;
+import com.voltcanary.common.business.OperationalFactCompleteness;
+import com.voltcanary.common.business.OperationalFactKind;
 import com.voltcanary.dashboard.contract.ComparisonIntervalBasis;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
+import com.voltcanary.dashboard.domain.DashboardCoverage;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.OperationalWindows;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ReadRequest;
@@ -23,6 +26,9 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class DashboardBusinessReads {
+
+    private static final int MAX_CYCLE_ENERGY_READS = 32;
+    private static final int ENERGY_PER_CYCLE_SCALE = 8;
 
     private final ObjectMapper mapper;
     private final OperationalWindows windows = new OperationalWindows();
@@ -116,8 +122,8 @@ public class DashboardBusinessReads {
                         baselineRequest.time().to()
                     )
                 ) &&
-                "COMPLETE".equals(current.path("coverage").asText()) &&
-                "COMPLETE".equals(previous.path("coverage").asText()) &&
+                DashboardCoverage.COMPLETE.matches(current.path("coverage")) &&
+                DashboardCoverage.COMPLETE.matches(previous.path("coverage")) &&
                 current.path("currency").equals(previous.path("currency"));
             result.set(
                 "comparison",
@@ -230,12 +236,19 @@ public class DashboardBusinessReads {
             currency = tariff.currency();
             total = total.add(amount);
             known = true;
-            partial |= !"COMPLETE".equals(period.path("coverage").asText());
+            partial |= !DashboardCoverage.COMPLETE.matches(period.path("coverage"));
             segment.put("amount", amount).put("state", period.path("coverage").asText());
         }
         estimate.put(
             "coverage",
-            mixed ? "MIXED_CURRENCY" : !known ? "UNKNOWN" : partial ? "PARTIAL" : "COMPLETE"
+            (mixed
+                ? DashboardCoverage.MIXED_CURRENCY
+                : !known
+                  ? DashboardCoverage.UNKNOWN
+                  : partial
+                    ? DashboardCoverage.PARTIAL
+                    : DashboardCoverage.COMPLETE
+            ).name()
         );
         if (mixed || !known) estimate.putNull("amount").putNull("currency");
         else {
@@ -287,13 +300,13 @@ public class DashboardBusinessReads {
             BigDecimal consumption = BigDecimal.ZERO;
             var cycles = item.putArray("cycles");
             for (var fact : facts)
-                if ("CYCLE".equals(fact.kind())) {
-                    if ("ABORTED".equals(fact.completeness())) {
+                if (fact.kind() == OperationalFactKind.CYCLE) {
+                    if (fact.completeness() == OperationalFactCompleteness.ABORTED) {
                         aborted++;
                         continue;
                     }
                     if (
-                        !"COMPLETED".equals(fact.completeness()) ||
+                        fact.completeness() != OperationalFactCompleteness.COMPLETED ||
                         fact.endAt() == null ||
                         fact.startAt().isBefore(request.time().from()) ||
                         fact.endAt().isAfter(request.time().to())
@@ -302,9 +315,9 @@ public class DashboardBusinessReads {
                         continue;
                     }
                     completed++;
-                    if (++energyReads > 32) throw new DashboardFailure(
+                    if (++energyReads > MAX_CYCLE_ENERGY_READS) throw new DashboardFailure(
                         "LIMIT_EXCEEDED",
-                        "Choose at most32 confirmed cycles per read"
+                        "Choose at most " + MAX_CYCLE_ENERGY_READS + " confirmed cycles per read"
                     );
                     var scoped = interval(request, fact.startAt(), fact.endAt());
                     var one = new ReadRequest(
@@ -327,7 +340,7 @@ public class DashboardBusinessReads {
                         .put("version", fact.version());
                     cycle.set("energy", period);
                     if (
-                        "COMPLETE".equals(period.path("coverage").asText()) &&
+                        DashboardCoverage.COMPLETE.matches(period.path("coverage")) &&
                         period.path("energyKWh").isNumber()
                     ) {
                         qualified++;
@@ -340,12 +353,21 @@ public class DashboardBusinessReads {
                 .put("qualifiedCycles", qualified);
             if (qualified > 0) item.put(
                 "energyPerCycleKWh",
-                consumption.divide(BigDecimal.valueOf(qualified), 8, RoundingMode.HALF_EVEN)
+                consumption.divide(
+                    BigDecimal.valueOf(qualified),
+                    ENERGY_PER_CYCLE_SCALE,
+                    RoundingMode.HALF_EVEN
+                )
             );
             else item.putNull("energyPerCycleKWh");
             item.put(
                 "cycleCoverage",
-                qualified == 0 ? "UNKNOWN" : qualified < completed ? "PARTIAL" : "COMPLETE"
+                (qualified == 0
+                    ? DashboardCoverage.UNKNOWN
+                    : qualified < completed
+                      ? DashboardCoverage.PARTIAL
+                      : DashboardCoverage.COMPLETE
+                ).name()
             );
         }
         result.put("factPolicy", "CONFIRMED_EVENTS_NO_SPIKE_OR_GAP_INFERENCE");

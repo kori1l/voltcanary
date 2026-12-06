@@ -1,11 +1,10 @@
 package com.voltcanary.aiagent.service;
-import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
-import org.springframework.http.HttpStatus;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
@@ -17,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -180,7 +180,8 @@ public final class DashboardCompositionCompiler {
             var responseStatus = invalid.getStatusCode();
             int status = responseStatus.value();
             String category =
-                responseStatus.isSameCodeAs(HttpStatus.UNAUTHORIZED) || responseStatus.isSameCodeAs(HttpStatus.FORBIDDEN)
+                responseStatus.isSameCodeAs(HttpStatus.UNAUTHORIZED) ||
+                responseStatus.isSameCodeAs(HttpStatus.FORBIDDEN)
                     ? "ACCESS"
                     : responseStatus.isSameCodeAs(HttpStatus.NOT_FOUND)
                       ? "RESOURCE"
@@ -193,7 +194,8 @@ public final class DashboardCompositionCompiler {
                 AssistantMessages.DOMAIN_PREPARATION_REJECTED_HTTP.text() +
                     status +
                     AssistantMessages.THE_PREVIOUS_VERSION_HAS_BEEN_PRESERVED.text(),
-                responseStatus.isSameCodeAs(HttpStatus.BAD_REQUEST) || responseStatus.isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)
+                responseStatus.isSameCodeAs(HttpStatus.BAD_REQUEST) ||
+                    responseStatus.isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)
             );
         } catch (RestClientException invalid) {
             throw new DashboardPreparationRejected(

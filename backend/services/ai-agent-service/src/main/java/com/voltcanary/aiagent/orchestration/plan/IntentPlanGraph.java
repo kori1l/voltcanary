@@ -161,7 +161,7 @@ public final class IntentPlanGraph {
                 focus.dashboardRef(),
                 focus.reviewId(),
                 null,
-                "ACTIVE_PLAN"
+                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.ACTIVE_PLAN
             );
         }
         var result = state.revise(

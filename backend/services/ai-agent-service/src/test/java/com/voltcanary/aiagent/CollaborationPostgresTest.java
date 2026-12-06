@@ -456,7 +456,13 @@ class CollaborationPostgresTest {
             ),
             List.of(),
             null,
-            new AssistantProtocol.Focus(null, null, null, null, "NONE"),
+            new AssistantProtocol.Focus(
+                null,
+                null,
+                null,
+                null,
+                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.NONE
+            ),
             java.util.Map.of(
                 "rule",
                 new com.voltcanary.aiagent.orchestration.plan.IntentPlans.Skill(

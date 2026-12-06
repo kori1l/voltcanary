@@ -39,7 +39,7 @@ public final class ConversationHistoryLoader implements ContextSources.Loader {
 
     @Override
     public String id() {
-        return "conversation.history";
+        return ContextLoaderIds.CONVERSATION_HISTORY;
     }
 
     @Override
@@ -54,14 +54,22 @@ public final class ConversationHistoryLoader implements ContextSources.Loader {
         JsonNode arguments,
         ContextSources.Position position
     ) {
-        int limit = arguments.path("limit").asInt(12);
-        if (limit < 1 || limit > 12) throw IntentPlans.reject("HISTORY_PAGE_LIMIT");
+        int limit = arguments.path("limit").asInt(HistoryPagePolicy.DEFAULT_MESSAGES);
+        if (
+            limit < HistoryPagePolicy.MIN_MESSAGES || limit > HistoryPagePolicy.MAX_MESSAGES
+        ) throw IntentPlans.reject("HISTORY_PAGE_LIMIT");
         long through =
             position == null
                 ? history.through(session, input.state().conversationId())
                 : position.through();
-        long after = position == null ? 0 : position.after();
-        var rows = history.page(session, input.state().conversationId(), through, after, limit + 1);
+        long after = position == null ? HistoryPagePolicy.INITIAL_AFTER_SEQUENCE : position.after();
+        var rows = history.page(
+            session,
+            input.state().conversationId(),
+            through,
+            after,
+            limit + HistoryPagePolicy.LOOKAHEAD_MESSAGES
+        );
         var items = rows.stream().limit(limit).toList();
         var next =
             rows.size() > limit

@@ -5,6 +5,8 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclWindowKind;
+import com.voltcanary.vcl.VclWindowLimits;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -22,18 +24,46 @@ public final class VclWindowPlan {
 
     public static final String VERSION = "vcl-window-assignment-1";
     private static final long DAY_US = 86_400_000_000L;
-    private static final long MAX_SIZE_US = 31 * DAY_US;
+    private static final int DAYS_PER_WEEK = 7;
+    private static final int MAX_DAYS_PER_MONTH = 31;
+    private static final int MAX_CALENDAR_SPAN_DAYS = 32;
+    private static final int MAX_TIMEZONE_LENGTH = 80;
+    private static final long MAX_SIZE_US = MAX_DAYS_PER_MONTH * DAY_US;
     private static final Instant MIN_TIME = Instant.parse("0001-01-01T00:00:00Z");
     private static final Instant MAX_TIME = Instant.parse("9999-12-31T23:59:59.999999Z");
-    private final String kind;
+    private final VclWindowKind kind;
     private final long sizeUs;
     private final long stepUs;
     private final long alignmentUs;
-    private final String calendarUnit;
+    private final CalendarUnit calendarUnit;
     private final ZoneId zone;
     private final int weekStartsOn;
     private final String timezoneRulesVersion;
     private final String digest;
+
+    private enum CalendarUnit {
+        DAY,
+        WEEK,
+        MONTH;
+
+        static CalendarUnit parse(JsonNode value) {
+            if (!value.isTextual()) throw new VclException("WINDOW_CONFIG_INVALID", "");
+            try {
+                return valueOf(value.textValue());
+            } catch (IllegalArgumentException failure) {
+                throw new VclException("WINDOW_CONFIG_INVALID", "");
+            }
+        }
+
+        static CalendarUnit fromIntervalUnion(String value) {
+            return switch (value) {
+                case "LOCAL_DAY" -> DAY;
+                case "LOCAL_WEEK" -> WEEK;
+                case "LOCAL_MONTH" -> MONTH;
+                default -> throw new VclException("WINDOW_CONFIG_INVALID", "");
+            };
+        }
+    }
 
     public record Window(Instant startInclusive, Instant endExclusive) {
         public Window {
@@ -50,20 +80,19 @@ public final class VclWindowPlan {
 
     private VclWindowPlan(JsonNode window) {
         require(window != null && window.isObject(), "WINDOW_CONFIG_INVALID");
-        kind = text(window, "kind");
-        if (kind.equals("CALENDAR")) {
+        kind = VclWindowKind.parse(window.path("kind"), "");
+        if (kind == VclWindowKind.CALENDAR) {
             keys(window, Set.of("kind", "unit", "timezone", "weekStartsOn"));
-            calendarUnit = text(window, "unit");
-            require(Set.of("DAY", "WEEK", "MONTH").contains(calendarUnit), "WINDOW_CONFIG_INVALID");
+            calendarUnit = CalendarUnit.parse(window.path("unit"));
             require(
                 window.path("weekStartsOn").isIntegralNumber() &&
                     window.path("weekStartsOn").canConvertToInt(),
                 "WINDOW_CONFIG_INVALID"
             );
             weekStartsOn = window.path("weekStartsOn").intValue();
-            require(weekStartsOn >= 1 && weekStartsOn <= 7, "WINDOW_CONFIG_INVALID");
+            require(weekStartsOn >= 1 && weekStartsOn <= DAYS_PER_WEEK, "WINDOW_CONFIG_INVALID");
             String timezone = text(window, "timezone");
-            require(timezone.length() <= 80, "WINDOW_CONFIG_INVALID");
+            require(timezone.length() <= MAX_TIMEZONE_LENGTH, "WINDOW_CONFIG_INVALID");
             try {
                 zone = ZoneId.of(timezone);
             } catch (DateTimeException error) {
@@ -74,18 +103,19 @@ public final class VclWindowPlan {
             stepUs = 0;
             alignmentUs = 0;
         } else {
-            require(kind.equals("FIXED") || kind.equals("ROLLING"), "WINDOW_CONFIG_INVALID");
             keys(
                 window,
-                kind.equals("FIXED")
+                kind == VclWindowKind.FIXED
                     ? Set.of("kind", "sizeUs", "alignment")
                     : Set.of("kind", "sizeUs", "stepUs", "alignment")
             );
             sizeUs = duration(window, "sizeUs");
             require(sizeUs > 0 && sizeUs <= MAX_SIZE_US, "WINDOW_LIMIT");
-            stepUs = kind.equals("FIXED") ? sizeUs : duration(window, "stepUs");
+            stepUs = kind == VclWindowKind.FIXED ? sizeUs : duration(window, "stepUs");
             require(
-                stepUs > 0 && stepUs <= sizeUs && 1 + (sizeUs - 1) / stepUs <= 64,
+                stepUs > 0 &&
+                    stepUs <= sizeUs &&
+                    1 + (sizeUs - 1) / stepUs <= VclWindowLimits.MAX_ROLLING_FANOUT,
                 "WINDOW_FANOUT_LIMIT"
             );
             try {
@@ -117,17 +147,12 @@ public final class VclWindowPlan {
             "WINDOW_OPERATOR_REQUIRED"
         );
         var config = node.config();
-        String unit = switch (config.path("window").asText()) {
-            case "LOCAL_DAY" -> "DAY";
-            case "LOCAL_WEEK" -> "WEEK";
-            case "LOCAL_MONTH" -> "MONTH";
-            default -> throw new VclException("WINDOW_CONFIG_INVALID", "");
-        };
+        CalendarUnit unit = CalendarUnit.fromIntervalUnion(config.path("window").asText());
         return new VclWindowPlan(
             com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
                 .objectNode()
-                .put("kind", "CALENDAR")
-                .put("unit", unit)
+                .put("kind", VclWindowKind.CALENDAR.name())
+                .put("unit", unit.name())
                 .put("timezone", config.path("timezone").textValue())
                 .put("weekStartsOn", config.path("weekStartsOn").asInt(1))
         );
@@ -157,10 +182,9 @@ public final class VclWindowPlan {
         });
         var range = offsets.stream().mapToInt(ZoneOffset::getTotalSeconds).summaryStatistics();
         long days = switch (calendarUnit) {
-            case "DAY" -> 1;
-            case "WEEK" -> 7;
-            case "MONTH" -> 31;
-            default -> throw new VclException("WINDOW_CONFIG_INVALID", "");
+            case DAY -> 1;
+            case WEEK -> DAYS_PER_WEEK;
+            case MONTH -> MAX_DAYS_PER_MONTH;
         };
         return days * DAY_US + (range.getMax() - range.getMin()) * 1_000_000L;
     }
@@ -200,25 +224,24 @@ public final class VclWindowPlan {
         try {
             LocalDate date = eventTime.atZone(zone).toLocalDate();
             LocalDate start = switch (calendarUnit) {
-                case "DAY" -> date;
-                case "WEEK" -> date.minusDays(
-                    Math.floorMod(date.getDayOfWeek().getValue() - weekStartsOn, 7)
+                case DAY -> date;
+                case WEEK -> date.minusDays(
+                    Math.floorMod(date.getDayOfWeek().getValue() - weekStartsOn, DAYS_PER_WEEK)
                 );
-                case "MONTH" -> date.withDayOfMonth(1);
-                default -> throw new VclException("WINDOW_CONFIG_INVALID", "");
+                case MONTH -> date.withDayOfMonth(1);
             };
             LocalDate end = switch (calendarUnit) {
-                case "DAY" -> start.plusDays(1);
-                case "WEEK" -> start.plusWeeks(1);
-                case "MONTH" -> start.plusMonths(1);
-                default -> throw new VclException("WINDOW_CONFIG_INVALID", "");
+                case DAY -> start.plusDays(1);
+                case WEEK -> start.plusWeeks(1);
+                case MONTH -> start.plusMonths(1);
             };
             var result = new Window(
                 start.atStartOfDay(zone).toInstant(),
                 end.atStartOfDay(zone).toInstant()
             );
             require(
-                micros(result.endExclusive()) - micros(result.startInclusive()) <= 32 * DAY_US,
+                micros(result.endExclusive()) - micros(result.startInclusive()) <=
+                    MAX_CALENDAR_SPAN_DAYS * DAY_US,
                 "WINDOW_LIMIT"
             );
             require(result.contains(eventTime), "WINDOW_RANGE");

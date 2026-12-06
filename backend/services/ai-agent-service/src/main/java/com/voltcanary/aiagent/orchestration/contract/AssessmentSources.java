@@ -15,7 +15,7 @@ public final class AssessmentSources {
         var ids = new TreeSet<String>();
         add(ids, request.path("messageId"));
         for (var goal : request.at("/context/goals")) {
-            if ("PENDING".equals(goal.path("disposition").asText())) add(
+            if (GoalDisposition.PENDING.name().equals(goal.path("disposition").asText())) add(
                 ids,
                 goal.path("sourceMessageId")
             );
@@ -26,7 +26,7 @@ public final class AssessmentSources {
     public static String violation(JsonNode request, JsonNode response) {
         var sources = new HashMap<String, String>();
         for (var message : request.at("/context/dialogue/messages")) {
-            if ("USER".equals(message.path("role").asText())) sources.put(
+            if (DialogueMessageRole.USER.name().equals(message.path("role").asText())) sources.put(
                 message.path("messageId").asText(),
                 message.path("text").asText()
             );
@@ -43,7 +43,7 @@ public final class AssessmentSources {
             cited.add(id);
         }
         if (
-            "SATISFIED".equals(response.path("verdict").asText()) &&
+            AssessmentVerdict.SATISFIED.name().equals(response.path("verdict").asText()) &&
             !cited.containsAll(required(request))
         ) return "ASSESSMENT_SOURCE_COVERAGE_INCOMPLETE";
         return null;

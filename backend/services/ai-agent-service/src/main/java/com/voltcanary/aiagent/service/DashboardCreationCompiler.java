@@ -1,10 +1,10 @@
 package com.voltcanary.aiagent.service;
-import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
@@ -29,7 +29,8 @@ public class DashboardCreationCompiler {
 
     private static final int SINGLE_RESOURCE_ACTION = 1;
     private static final int UNIQUE_RESOURCE_MATCH = 1;
-    private static final int MAX_DASHBOARD_NAME_CHARACTERS = DashboardCompositionLimits.MAX_NAME_CHARACTERS;
+    private static final int MAX_DASHBOARD_NAME_CHARACTERS =
+        DashboardCompositionLimits.MAX_NAME_CHARACTERS;
     private static final int MAX_SELECTED_DEVICES = DashboardCompositionLimits.MAX_DEVICES;
     private static final int MAX_SELECTED_SOURCES = DashboardCompositionLimits.MAX_SOURCES;
     private static final int MAX_SELECTED_METRICS = DashboardCompositionLimits.MAX_METRICS;

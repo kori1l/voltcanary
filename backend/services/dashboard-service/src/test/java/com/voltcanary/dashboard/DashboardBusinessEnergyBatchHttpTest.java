@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.OperationalFact;
+import com.voltcanary.common.business.OperationalFactCompleteness;
+import com.voltcanary.common.business.OperationalFactKind;
 import com.voltcanary.dashboard.adapter.HttpDashboardEvidenceReads;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.contract.ComparisonIntervalBasis;
@@ -54,8 +56,8 @@ class DashboardBusinessEnergyBatchHttpTest {
                         device,
                         source,
                         "cycle-" + i,
-                        "CYCLE",
-                        "COMPLETED",
+                        OperationalFactKind.CYCLE,
+                        OperationalFactCompleteness.COMPLETED,
                         from.plusSeconds(i * 100),
                         from.plusSeconds((i + 1) * 100),
                         "Confirmed",

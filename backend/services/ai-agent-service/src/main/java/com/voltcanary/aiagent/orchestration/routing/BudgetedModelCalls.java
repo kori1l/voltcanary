@@ -315,17 +315,9 @@ public final class BudgetedModelCalls {
         com.voltcanary.aiagent.orchestration.contract.PlannerDecision.recognized(
             proposal.path("decision").asText()
         ).ifPresent(decision -> result.put("decision", decision.name()));
-        String outcome = proposal.path("outcome").asText();
-        if (
-            java.util.Set.of(
-                "PREPARED",
-                "QUESTION",
-                "NEED_CONTEXT",
-                "REPLAN_REQUIRED",
-                "UNSUPPORTED",
-                "NO_CHANGE"
-            ).contains(outcome)
-        ) result.put("outcome", outcome);
+        com.voltcanary.aiagent.orchestration.contract.StepOutcome.recognized(
+            proposal.path("outcome").asText()
+        ).ifPresent(outcome -> result.put("outcome", outcome.name()));
         return result;
     }
 

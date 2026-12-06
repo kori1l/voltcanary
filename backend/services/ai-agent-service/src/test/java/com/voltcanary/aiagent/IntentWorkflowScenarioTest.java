@@ -152,7 +152,7 @@ class IntentWorkflowScenarioTest {
                     ) return new AssistantProtocol.StepResponseQuestion(
                         "assistant-v2",
                         "step.response",
-                        "QUESTION",
+                        com.voltcanary.aiagent.orchestration.contract.StepOutcome.QUESTION,
                         LanguageFixtures.text(
                             "ai-agent-service-ru-fixtures",
                             "IntentWorkflowScenarioTest.sample1"

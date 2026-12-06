@@ -1,10 +1,9 @@
 package com.voltcanary.dashboard.domain;
 
-import com.voltcanary.common.business.dashboard.WidgetSettingType;
-
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.dashboard.WidgetDataKind;
+import com.voltcanary.common.business.dashboard.WidgetSettingType;
 import com.voltcanary.dashboard.i18n.WidgetCatalogText;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

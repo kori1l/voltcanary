@@ -7,6 +7,8 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.voltcanary.common.business.EnergyTariff;
 import com.voltcanary.common.business.OperatingSchedule;
 import com.voltcanary.common.business.OperationalFact;
+import com.voltcanary.common.business.OperationalFactCompleteness;
+import com.voltcanary.common.business.OperationalFactKind;
 import com.voltcanary.dashboard.adapter.DashboardBusinessReads;
 import com.voltcanary.dashboard.contract.ComparisonIntervalBasis;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
@@ -122,7 +124,7 @@ class DashboardBusinessReadsTest {
         assertTrue(mixed.path("estimate").path("amount").isNull());
     }
 
-    OperationalFact fact(String kind, Instant start, Instant end) {
+    OperationalFact fact(OperationalFactKind kind, Instant start, Instant end) {
         return new OperationalFact(
             UUID.randomUUID(),
             1,
@@ -130,7 +132,7 @@ class DashboardBusinessReadsTest {
             source,
             UUID.randomUUID().toString(),
             kind,
-            "COMPLETED",
+            OperationalFactCompleteness.COMPLETED,
             start,
             end,
             "Confirmed",
@@ -141,13 +143,18 @@ class DashboardBusinessReadsTest {
     @Test
     void downtimeIsUnionedAndMissingObservationDoesNotInferAvailability() {
         var windows = new OperationalWindows();
-        var unknown = windows.calculate(List.of(fact("DOWNTIME", from, to)), List.of(), from, to);
+        var unknown = windows.calculate(
+            List.of(fact(OperationalFactKind.DOWNTIME, from, to)),
+            List.of(),
+            from,
+            to
+        );
         assertNull(unknown.uptimeRatio());
         var result = windows.calculate(
             List.of(
-                fact("OBSERVATION", from, to),
-                fact("DOWNTIME", from, from.plusSeconds(1200)),
-                fact("DOWNTIME", from.plusSeconds(600), from.plusSeconds(1800))
+                fact(OperationalFactKind.OBSERVATION, from, to),
+                fact(OperationalFactKind.DOWNTIME, from, from.plusSeconds(1200)),
+                fact(OperationalFactKind.DOWNTIME, from.plusSeconds(600), from.plusSeconds(1800))
             ),
             List.of(),
             from,
@@ -196,17 +203,17 @@ class DashboardBusinessReadsTest {
 
     @Test
     void onlyContainedCompleteCyclesWithQualifiedEnergyEnterTheDenominator() {
-        var completed = fact("CYCLE", from, from.plusSeconds(600));
-        var gap = fact("CYCLE", from.plusSeconds(600), from.plusSeconds(1200));
-        var crossing = fact("CYCLE", from.minusSeconds(60), from.plusSeconds(60));
+        var completed = fact(OperationalFactKind.CYCLE, from, from.plusSeconds(600));
+        var gap = fact(OperationalFactKind.CYCLE, from.plusSeconds(600), from.plusSeconds(1200));
+        var crossing = fact(OperationalFactKind.CYCLE, from.minusSeconds(60), from.plusSeconds(60));
         var incomplete = new OperationalFact(
             UUID.randomUUID(),
             1,
             device,
             source,
             "incomplete",
-            "CYCLE",
-            "INCOMPLETE",
+            OperationalFactKind.CYCLE,
+            OperationalFactCompleteness.INCOMPLETE,
             from,
             null,
             "Confirmed",
@@ -218,8 +225,8 @@ class DashboardBusinessReadsTest {
             device,
             source,
             "aborted",
-            "CYCLE",
-            "ABORTED",
+            OperationalFactKind.CYCLE,
+            OperationalFactCompleteness.ABORTED,
             from,
             from.plusSeconds(100),
             "Confirmed",

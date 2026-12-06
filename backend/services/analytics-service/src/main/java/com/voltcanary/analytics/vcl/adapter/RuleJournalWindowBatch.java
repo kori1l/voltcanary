@@ -20,8 +20,10 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclReducer;
 import com.voltcanary.vcl.VclSourceCoverage;
 import com.voltcanary.vcl.VclSourceEventTimeBasis;
+import com.voltcanary.vcl.VclWindowEmission;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -250,8 +252,8 @@ public final class RuleJournalWindowBatch {
     boolean usesCountPrefixes() {
         var config = aggregateNode.config();
         return (
-            "COUNT".equals(config.path("reducer").textValue()) &&
-            "LOWER_BOUND_PROVEN".equals(config.path("emit").textValue())
+            VclReducer.COUNT.matches(config.path("reducer")) &&
+            VclWindowEmission.LOWER_BOUND_PROVEN.matches(config.path("emit"))
         );
     }
 

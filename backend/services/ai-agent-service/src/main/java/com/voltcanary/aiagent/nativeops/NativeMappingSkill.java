@@ -3,7 +3,9 @@ package com.voltcanary.aiagent.nativeops;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ParameterProposalPolicy;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.vcl.VclBooleanTokens;
@@ -43,7 +45,7 @@ public final class NativeMappingSkill {
                 "Field",
                 null,
                 List.of(),
-                "USER_ONLY"
+                ParameterProposalPolicy.USER_ONLY
             ),
             new AssistantProtocol.ManifestParameterRulesItem(
                 "sample",
@@ -53,7 +55,7 @@ public final class NativeMappingSkill {
                 "Sample",
                 (long) VclSourceMappingReview.MAX_SAMPLE_TEXT_CODE_POINTS,
                 List.of(),
-                "USER_ONLY"
+                ParameterProposalPolicy.USER_ONLY
             ),
             new AssistantProtocol.ManifestParameterRulesItem(
                 "conversion",
@@ -63,7 +65,7 @@ public final class NativeMappingSkill {
                 "Boolean tokens",
                 null,
                 List.of(),
-                "USER_ONLY"
+                ParameterProposalPolicy.USER_ONLY
             )
         );
         var manifest = new AssistantProtocol.Manifest(
@@ -81,7 +83,7 @@ public final class NativeMappingSkill {
             List.of(),
             "MODEL",
             "REVIEW_REQUIRED",
-            List.of("workflow.context"),
+            List.of(ContextLoaderIds.WORKFLOW_CONTEXT),
             List.of(INTENT),
             List.of("SCOPED_DOMAIN_PREPARATION", "IMMUTABLE_REVIEW"),
             "primary",
@@ -95,14 +97,14 @@ public final class NativeMappingSkill {
             output,
             COMMAND,
             command,
-            "workflow.context:args:1",
+            ContextLoaderIds.WORKFLOW_ARGUMENTS_SCHEMA,
             mapper.createObjectNode().put("type", "object").put("additionalProperties", false)
         );
         return new SkillRegistry.Package(
             mapper.valueToTree(manifest),
             schemas,
             Set.of(NativeTableSkill.CAPABILITY),
-            Map.of("workflow.context", "workflow.context:args:1"),
+            Map.of(ContextLoaderIds.WORKFLOW_CONTEXT, ContextLoaderIds.WORKFLOW_ARGUMENTS_SCHEMA),
             Set.of()
         );
     }

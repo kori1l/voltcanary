@@ -1,10 +1,10 @@
 package com.voltcanary.aiagent.service;
-import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
-import com.voltcanary.aiagent.domain.DashboardOperationLimits;
-import com.voltcanary.aiagent.domain.DashboardOperationValues;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 import com.voltcanary.aiagent.domain.DashboardOperation;
+import com.voltcanary.aiagent.domain.DashboardOperationLimits;
+import com.voltcanary.aiagent.domain.DashboardOperationValues;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,7 +25,11 @@ public final class DashboardOperationSchema {
     }
 
     private static Map<String, Object> domainValues(DashboardOperationValues.Value... values) {
-        return enumeration(java.util.Arrays.stream(values).map(DashboardOperationValues.Value::wireValue).toArray(String[]::new));
+        return enumeration(
+            java.util.Arrays.stream(values)
+                .map(DashboardOperationValues.Value::wireValue)
+                .toArray(String[]::new)
+        );
     }
 
     private static Map<String, Object> integer(int minimum, int maximum) {
@@ -110,7 +114,10 @@ public final class DashboardOperationSchema {
                     schema = array(setting, DashboardOperationLimits.MAX_SETTING_PATCHES);
                 } else if (field.getType().equals(List.class)) {
                     var bounded = new LinkedHashMap<>(
-                        array(field.getName().equals("targets") ? reference : string(), DashboardCompositionLimits.MAX_WIDGETS)
+                        array(
+                            field.getName().equals("targets") ? reference : string(),
+                            DashboardCompositionLimits.MAX_WIDGETS
+                        )
                     );
                     if (
                         !(
@@ -158,12 +165,40 @@ public final class DashboardOperationSchema {
                     case "width" -> domainValues(DashboardOperationValues.Width.values());
                     case "view" -> domainValues(DashboardOperationValues.HistoryView.values());
                     case "period" -> domainValues(DashboardOperationValues.Period.values());
-                    case "height" -> integer(DashboardCompositionLimits.MIN_HEIGHT_ROWS, DashboardCompositionLimits.MAX_HEIGHT_ROWS);
-                    case "heightPercent" -> integer(DashboardOperationLimits.MIN_HEIGHT_PERCENT, DashboardOperationLimits.MAX_HEIGHT_PERCENT);
-                    case "restoreSteps" -> integer(DashboardOperationLimits.MIN_RESTORE_STEPS, DashboardOperationLimits.MAX_RESTORE_STEPS);
-                    case "title" -> Map.of("type", "string", "minLength", 1, "maxLength", DashboardOperationLimits.MAX_TITLE_CHARACTERS);
-                    case "name" -> Map.of("type", "string", "minLength", 1, "maxLength", DashboardCompositionLimits.MAX_NAME_CHARACTERS);
-                    case "text" -> Map.of("type", "string", "maxLength", DashboardOperationLimits.MAX_NOTE_CHARACTERS);
+                    case "height" -> integer(
+                        DashboardCompositionLimits.MIN_HEIGHT_ROWS,
+                        DashboardCompositionLimits.MAX_HEIGHT_ROWS
+                    );
+                    case "heightPercent" -> integer(
+                        DashboardOperationLimits.MIN_HEIGHT_PERCENT,
+                        DashboardOperationLimits.MAX_HEIGHT_PERCENT
+                    );
+                    case "restoreSteps" -> integer(
+                        DashboardOperationLimits.MIN_RESTORE_STEPS,
+                        DashboardOperationLimits.MAX_RESTORE_STEPS
+                    );
+                    case "title" -> Map.of(
+                        "type",
+                        "string",
+                        "minLength",
+                        1,
+                        "maxLength",
+                        DashboardOperationLimits.MAX_TITLE_CHARACTERS
+                    );
+                    case "name" -> Map.of(
+                        "type",
+                        "string",
+                        "minLength",
+                        1,
+                        "maxLength",
+                        DashboardCompositionLimits.MAX_NAME_CHARACTERS
+                    );
+                    case "text" -> Map.of(
+                        "type",
+                        "string",
+                        "maxLength",
+                        DashboardOperationLimits.MAX_NOTE_CHARACTERS
+                    );
                     case "dataRef" -> offered == null
                         ? string()
                         : Map.of("type", "string", "enum", offered);
@@ -194,7 +229,13 @@ public final class DashboardOperationSchema {
             }
             if (subtype.name().equals("place_widgets")) {
                 var edge = new LinkedHashMap<>(fields);
-                edge.put("position", enumeration("TOP", "BOTTOM"));
+                edge.put(
+                    "position",
+                    domainValues(
+                        DashboardOperationValues.Position.TOP,
+                        DashboardOperationValues.Position.BOTTOM
+                    )
+                );
                 edge.put("anchor", Map.of("type", "null"));
                 variants.add(
                     describedObject(
@@ -205,7 +246,13 @@ public final class DashboardOperationSchema {
                     )
                 );
                 var relative = new LinkedHashMap<>(fields);
-                relative.put("position", enumeration("BEFORE", "AFTER"));
+                relative.put(
+                    "position",
+                    domainValues(
+                        DashboardOperationValues.Position.BEFORE,
+                        DashboardOperationValues.Position.AFTER
+                    )
+                );
                 relative.put(
                     "anchor",
                     existingKeys == null ? Map.of("type", "string", "minLength", 1) : reference

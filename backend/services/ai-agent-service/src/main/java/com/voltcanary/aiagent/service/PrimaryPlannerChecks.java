@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
@@ -14,10 +15,11 @@ public final class PrimaryPlannerChecks {
     private PrimaryPlannerChecks() {}
 
     public static void validate(IntentPlans.ModelInput input, JsonNode proposal) {
-        if (Set.of("PLAN", "AMEND").contains(proposal.path("decision").asText())) {
+        var decision = PlannerDecision.recognized(proposal.path("decision").asText()).orElse(null);
+        if (decision == PlannerDecision.PLAN || decision == PlannerDecision.AMEND) {
             validateGoals(input, proposal);
         }
-        if (proposal.path("decision").asText().equals("ASK")) {
+        if (decision == PlannerDecision.ASK) {
             for (var field : proposal.at("/question/missingFields")) {
                 if (!Set.of("intent", "target").contains(field.asText())) {
                     reject(
@@ -28,7 +30,7 @@ public final class PrimaryPlannerChecks {
                 }
             }
         }
-        if (!proposal.path("decision").asText().equals("CONTINUE")) return;
+        if (decision != PlannerDecision.CONTINUE) return;
         var target = input
             .state()
             .steps()

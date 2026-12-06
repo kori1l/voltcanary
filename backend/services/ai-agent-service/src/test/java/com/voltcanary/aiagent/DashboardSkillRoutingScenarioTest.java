@@ -156,7 +156,7 @@ class DashboardSkillRoutingScenarioTest {
                 return new AssistantProtocol.StepResponsePrepared(
                     "assistant-v2",
                     "step.response",
-                    "PREPARED",
+                    com.voltcanary.aiagent.orchestration.contract.StepOutcome.PREPARED,
                     "Review",
                     new AssistantProtocol.Command(step.intentId() + ":command:2", "2", payload)
                 );

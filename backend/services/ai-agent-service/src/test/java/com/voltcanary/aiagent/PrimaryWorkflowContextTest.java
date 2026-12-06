@@ -180,7 +180,7 @@ class PrimaryWorkflowContextTest {
                     null,
                     saved.plan().id().toString(),
                     "dashboard",
-                    "ACTIVE_PLAN"
+                    com.voltcanary.aiagent.orchestration.contract.FocusOrigin.ACTIVE_PLAN
                 );
                 var ambient = new IntentPlans.ModelInput(
                     input.token(),

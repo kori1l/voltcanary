@@ -64,7 +64,7 @@ public final class NativePrimaryDomain implements PrimaryDomain {
             id(),
             page.snapshotId(),
             page.asOf().toString(),
-            "COMPLETE",
+            com.voltcanary.aiagent.orchestration.contract.ContextCompleteness.COMPLETE,
             null,
             page.data()
         );

@@ -21,11 +21,16 @@ public final class AssistantProtocol {
         String factId,
         String field,
         JsonNode value,
-        String origin,
+        ParameterOrigin origin,
         String sourceMessageId,
         String receiptId,
-        String confirmation
-    ) {}
+        FactConfirmation confirmation
+    ) {
+        public Fact {
+            java.util.Objects.requireNonNull(origin, "Fact origin is required");
+            java.util.Objects.requireNonNull(confirmation, "Fact confirmation is required");
+        }
+    }
 
     public record Choice(String ref, String kind, String label, JsonNode properties) {}
 
@@ -100,7 +105,7 @@ public final class AssistantProtocol {
         String snapshotId,
         String asOf,
         String projectionVersion,
-        String completeness,
+        ContextCompleteness completeness,
         List<String> omittedSections,
         List<Fact> facts,
         List<Choice> choices,
@@ -223,8 +228,12 @@ public final class AssistantProtocol {
         String description,
         Long maxLength,
         List<JsonNode> allowedValues,
-        String proposalPolicy
-    ) {}
+        ParameterProposalPolicy proposalPolicy
+    ) {
+        public ManifestParameterRulesItem {
+            java.util.Objects.requireNonNull(proposalPolicy, "Proposal policy is required");
+        }
+    }
 
     public record ManifestOutputsItem(String key, String type) {}
 
@@ -315,7 +324,7 @@ public final class AssistantProtocol {
         String loaderId,
         String snapshotId,
         String asOf,
-        String completeness,
+        ContextCompleteness completeness,
         String nextCursor,
         JsonNode data
     ) {}
@@ -323,7 +332,7 @@ public final class AssistantProtocol {
     public record StepResponsePrepared(
         String version,
         String kind,
-        String outcome,
+        StepOutcome outcome,
         String explanation,
         Command command
     ) implements StepResponse {}
@@ -331,7 +340,7 @@ public final class AssistantProtocol {
     public record StepResponseQuestion(
         String version,
         String kind,
-        String outcome,
+        StepOutcome outcome,
         String explanation,
         Question question
     ) implements StepResponse {}
@@ -339,7 +348,7 @@ public final class AssistantProtocol {
     public record StepResponseNeedContext(
         String version,
         String kind,
-        String outcome,
+        StepOutcome outcome,
         String explanation,
         List<LoaderRequest> requests
     ) implements StepResponse {}
@@ -347,7 +356,7 @@ public final class AssistantProtocol {
     public record StepResponseNoChange(
         String version,
         String kind,
-        String outcome,
+        StepOutcome outcome,
         String explanation,
         List<String> goalIds
     ) implements StepResponse {}
@@ -355,7 +364,7 @@ public final class AssistantProtocol {
     public record StepResponseUnsupported(
         String version,
         String kind,
-        String outcome,
+        StepOutcome outcome,
         String explanation,
         Diagnostic diagnostic
     ) implements StepResponse {}
@@ -363,7 +372,7 @@ public final class AssistantProtocol {
     public record StepResponseReplanRequired(
         String version,
         String kind,
-        String outcome,
+        StepOutcome outcome,
         String explanation
     ) implements StepResponse {}
 
@@ -559,14 +568,14 @@ public final class AssistantProtocol {
         String dashboardRef,
         String reviewId,
         String stepId,
-        String origin
+        FocusOrigin origin
     ) {}
 
     public record DialogueMessagesItem(
         String messageId,
         Long sequence,
-        String role,
-        String kind,
+        DialogueMessageRole role,
+        DialogueMessageKind kind,
         String text,
         String stepId,
         String reviewId,
@@ -590,7 +599,7 @@ public final class AssistantProtocol {
         PendingQuestion pendingQuestion,
         Focus focus,
         List<DialogueResourceEventsItem> resourceEvents,
-        String historyCompleteness,
+        ContextCompleteness historyCompleteness,
         Long omittedMessageCount,
         String historyCursor
     ) {}
@@ -637,7 +646,7 @@ public final class AssistantProtocol {
         String sourceMessageId,
         String sourceQuote,
         String criterion,
-        String verdict,
+        AssessmentVerdict verdict,
         List<String> widgetKeys,
         String evidence
     ) {}
@@ -646,7 +655,7 @@ public final class AssistantProtocol {
         String version,
         String kind,
         String candidateDigest,
-        String verdict,
+        AssessmentVerdict verdict,
         List<AssessmentCheck> checks
     ) {}
 }

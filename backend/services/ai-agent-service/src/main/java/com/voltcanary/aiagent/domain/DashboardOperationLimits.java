@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.domain;
 
 /** Admission and lowering policies shared by strict schema generation and operation compilation. */
 public final class DashboardOperationLimits {
+
     public static final int MIN_OPERATIONS = 1;
     public static final int MAX_OPERATIONS = 24;
     public static final int CURRENT_REVIEW_DISTANCE = 0;
@@ -22,5 +23,6 @@ public final class DashboardOperationLimits {
     public static final String ID_PATTERN = "[A-Za-z][A-Za-z0-9_-]{0,39}";
     public static final String FIELD_PATTERN = "[A-Za-z][A-Za-z0-9_.]{0,99}";
     public static final String ALL_TARGETS = "ALL";
+
     private DashboardOperationLimits() {}
 }

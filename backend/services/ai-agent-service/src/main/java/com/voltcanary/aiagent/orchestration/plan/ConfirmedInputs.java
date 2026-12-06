@@ -7,6 +7,8 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.BindingFa
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.BindingLiteral;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.BindingStepOutput;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Fact;
+import com.voltcanary.aiagent.orchestration.contract.FactConfirmation;
+import com.voltcanary.aiagent.orchestration.contract.ParameterOrigin;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,15 +43,13 @@ public final class ConfirmedInputs {
                     .filter(item -> item.fact().factId().equals(ref.factId()))
                     .findFirst()
                     .orElseThrow(() -> reject("FACT_UNAVAILABLE"));
-                if (!confirmed.fact().confirmation().equals("CONFIRMED")) throw reject(
+                if (confirmed.fact().confirmation() != FactConfirmation.CONFIRMED) throw reject(
                     "FACT_NOT_CONFIRMED"
                 );
                 if (confirmed.output() == null) {
-                    if (
-                        !List.of("USER_EXPLICIT", "USER_CONFIRMED").contains(
-                            confirmed.fact().origin()
-                        )
-                    ) throw reject("FACT_PROVENANCE_INVALID");
+                    if (!confirmed.fact().origin().confirmsWithoutReceipt()) throw reject(
+                        "FACT_PROVENANCE_INVALID"
+                    );
                     value = confirmed.fact().value().deepCopy();
                 } else value = receipts.output(confirmed.output(), session);
             } else if (input.binding() instanceof BindingStepOutput output) {
@@ -82,10 +82,10 @@ public final class ConfirmedInputs {
                 factId,
                 output.key(),
                 value,
-                "DOMAIN_RECEIPT",
+                ParameterOrigin.DOMAIN_RECEIPT,
                 sourceMessage,
                 output.reviewId() + ":" + output.actionId(),
-                "CONFIRMED"
+                FactConfirmation.CONFIRMED
             ),
             output.type(),
             output

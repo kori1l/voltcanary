@@ -718,7 +718,10 @@ public final class IntentOrchestration {
                 );
             }
         var focus = work.state.focus();
-        if (focus.origin().equals("NONE") && !events.isEmpty()) {
+        if (
+            focus.origin() == com.voltcanary.aiagent.orchestration.contract.FocusOrigin.NONE &&
+            !events.isEmpty()
+        ) {
             String device = null;
             String dashboard = null;
             for (var event : events) {
@@ -732,7 +735,7 @@ public final class IntentOrchestration {
                 dashboard,
                 null,
                 null,
-                "RECENT_RESULT"
+                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.RECENT_RESULT
             );
         }
         work.state = work.state.revise(
@@ -786,7 +789,13 @@ public final class IntentOrchestration {
             List.of(),
             List.of(),
             null,
-            new Focus(null, null, null, null, "NONE"),
+            new Focus(
+                null,
+                null,
+                null,
+                null,
+                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.NONE
+            ),
             Map.of(),
             Map.of(),
             Map.of(),

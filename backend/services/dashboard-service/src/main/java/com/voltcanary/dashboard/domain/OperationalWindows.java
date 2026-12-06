@@ -2,6 +2,8 @@ package com.voltcanary.dashboard.domain;
 
 import com.voltcanary.common.business.OperatingSchedule;
 import com.voltcanary.common.business.OperationalFact;
+import com.voltcanary.common.business.OperationalFactCompleteness;
+import com.voltcanary.common.business.OperationalFactKind;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -20,7 +22,7 @@ public final class OperationalWindows {
         double downtimeSeconds,
         double plannedSeconds,
         Double uptimeRatio,
-        String coverage,
+        DashboardCoverage coverage,
         String dstPolicy
     ) {}
 
@@ -135,33 +137,44 @@ public final class OperationalWindows {
     ) {
         List<Interval> window = List.of(new Interval(from, to));
         List<Interval> scheduled = scheduled(schedules, from, to);
-        List<Interval> observed = intersection(intervals(facts, "OBSERVATION"), window);
+        List<Interval> observed = intersection(
+            intervals(facts, OperationalFactKind.OBSERVATION),
+            window
+        );
         List<Interval> denominator = schedules.isEmpty()
             ? observed
             : intersection(observed, scheduled);
         double duration = seconds(denominator),
             expected = schedules.isEmpty() ? seconds(window) : seconds(scheduled);
-        double down = seconds(intersection(intervals(facts, "DOWNTIME"), denominator));
-        double planned = seconds(intersection(intervals(facts, "PLANNED_DOWNTIME"), denominator));
+        double down = seconds(
+            intersection(intervals(facts, OperationalFactKind.DOWNTIME), denominator)
+        );
+        double planned = seconds(
+            intersection(intervals(facts, OperationalFactKind.PLANNED_DOWNTIME), denominator)
+        );
         return new Result(
             seconds(scheduled),
             duration,
             down,
             planned,
             duration == 0 ? null : (duration - down) / duration,
-            duration == 0 ? "UNKNOWN" : duration < expected ? "PARTIAL" : "COMPLETE",
+            duration == 0
+                ? DashboardCoverage.UNKNOWN
+                : duration < expected
+                  ? DashboardCoverage.PARTIAL
+                  : DashboardCoverage.COMPLETE,
             "GAP_SHIFT_FORWARD_OVERLAP_EARLIER_OFFSET_HALF_OPEN"
         );
     }
 
-    private List<Interval> intervals(List<OperationalFact> facts, String kind) {
+    private List<Interval> intervals(List<OperationalFact> facts, OperationalFactKind kind) {
         return union(
             facts
                 .stream()
                 .filter(
                     f ->
-                        kind.equals(f.kind()) &&
-                        "COMPLETED".equals(f.completeness()) &&
+                        kind == f.kind() &&
+                        f.completeness() == OperationalFactCompleteness.COMPLETED &&
                         f.endAt() != null
                 )
                 .map(f -> new Interval(f.startAt(), f.endAt()))

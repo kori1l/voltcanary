@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
+import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
@@ -74,7 +75,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         }
         for (var loaded : request.path("loadResults")) {
             if (
-                !loaded.path("loaderId").asText().equals("workflow.context") ||
+                !loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT) ||
                 !(loaded.at("/data/context") instanceof
                     com.fasterxml.jackson.databind.node.ObjectNode context) ||
                 !context.path("dashboardWidgetTypes").isArray()
@@ -198,7 +199,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         ) {
             for (var loaded : request.path("loadResults")) {
                 if (
-                    loaded.path("loaderId").asText().equals("workflow.context") &&
+                    loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT) &&
                     loaded.at("/data/operationSchema").isObject() &&
                     selectedSchema.at("/$defs/command/properties").isObject()
                 ) {
@@ -332,7 +333,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             // The dynamic schema is already the sole command.payload schema above. Keep all context data.
             for (var loaded : object.path("loadResults"))
                 if (
-                    loaded.path("loaderId").asText().equals("workflow.context") &&
+                    loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT) &&
                     loaded.path("data") instanceof
                         com.fasterxml.jackson.databind.node.ObjectNode context
                 ) context.remove("operationSchema");

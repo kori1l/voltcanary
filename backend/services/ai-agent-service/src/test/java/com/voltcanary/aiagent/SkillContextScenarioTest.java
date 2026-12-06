@@ -331,7 +331,7 @@ class SkillContextScenarioTest {
                     response = new AssistantProtocol.StepResponseNeedContext(
                         "assistant-v2",
                         "step.response",
-                        "NEED_CONTEXT",
+                        com.voltcanary.aiagent.orchestration.contract.StepOutcome.NEED_CONTEXT,
                         LanguageFixtures.text(
                             "ai-agent-service-ru-fixtures",
                             "SkillContextScenarioTest.sample4"
@@ -1169,7 +1169,7 @@ class SkillContextScenarioTest {
         return new AssistantProtocol.StepResponseQuestion(
             "assistant-v2",
             "step.response",
-            "QUESTION",
+            com.voltcanary.aiagent.orchestration.contract.StepOutcome.QUESTION,
             text,
             new AssistantProtocol.Question(
                 text,

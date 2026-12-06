@@ -1,7 +1,13 @@
 package com.voltcanary.aiagent.adapter;
 
+import com.voltcanary.aiagent.conversation.ConversationMessageKind;
+import com.voltcanary.aiagent.conversation.ConversationMessageRole;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
+import com.voltcanary.aiagent.orchestration.context.DialogueProjectionLimits;
+import com.voltcanary.aiagent.orchestration.context.HistoryPagePolicy;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.DialogueMessagesItem;
+import com.voltcanary.aiagent.orchestration.contract.DialogueMessageKind;
+import com.voltcanary.aiagent.orchestration.contract.DialogueMessageRole;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import java.sql.ResultSet;
@@ -9,7 +15,6 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -67,7 +72,9 @@ public final class JdbcContextHistory implements ContextSources.History {
     ) {
         check(session, conversation);
         if (ids.isEmpty()) return List.of();
-        if (ids.size() > 12) throw IntentPlans.reject("MANDATORY_DIALOGUE_REQUIRES_NARROWING");
+        if (ids.size() > DialogueProjectionLimits.MAX_MANDATORY_MESSAGES) throw IntentPlans.reject(
+            "MANDATORY_DIALOGUE_REQUIRES_NARROWING"
+        );
         var args = new ArrayList<Object>(List.of(conversation, through));
         ids.forEach(id -> args.add(UUID.fromString(id)));
         String placeholders = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
@@ -121,21 +128,36 @@ public final class JdbcContextHistory implements ContextSources.History {
     }
 
     private static void limit(int limit) {
-        if (limit < 1 || limit > 13) throw IntentPlans.reject("HISTORY_PAGE_LIMIT");
+        if (
+            limit < HistoryPagePolicy.MIN_MESSAGES || limit > HistoryPagePolicy.MAX_DATABASE_ROWS
+        ) throw IntentPlans.reject("HISTORY_PAGE_LIMIT");
     }
 
     private DialogueMessagesItem message(ResultSet row) throws SQLException {
-        String kind = row.getString("kind");
-        kind = switch (kind) {
-            case "EXECUTION" -> "EXECUTION_RESULT";
-            case "CONFIRMATION", "CONTROL" -> "INPUT";
-            case "INPUT", "REPLY", "QUESTION", "EXECUTION_RESULT" -> kind;
-            default -> throw IntentPlans.reject("CONTEXT_HISTORY_KIND_UNSUPPORTED");
+        ConversationMessageKind storedKind;
+        ConversationMessageRole storedRole;
+        try {
+            storedKind = ConversationMessageKind.fromStored(row.getString("kind"));
+            storedRole = ConversationMessageRole.fromWire(row.getString("role"));
+        } catch (IllegalStateException | IllegalArgumentException invalid) {
+            throw IntentPlans.reject("CONTEXT_HISTORY_KIND_UNSUPPORTED");
+        }
+        if (storedKind.role() != storedRole) throw IntentPlans.reject(
+            "CONTEXT_HISTORY_KIND_UNSUPPORTED"
+        );
+        DialogueMessageKind kind = switch (storedKind) {
+            case EXECUTION -> DialogueMessageKind.EXECUTION_RESULT;
+            case CONFIRMATION, CONTROL, INPUT -> DialogueMessageKind.INPUT;
+            case REPLY -> DialogueMessageKind.REPLY;
+        };
+        DialogueMessageRole role = switch (storedRole) {
+            case USER -> DialogueMessageRole.USER;
+            case ASSISTANT -> DialogueMessageRole.ASSISTANT;
         };
         return new DialogueMessagesItem(
             row.getObject("id", UUID.class).toString(),
             row.getLong("sequence"),
-            row.getString("role").toUpperCase(Locale.ROOT),
+            role,
             kind,
             row.getString("display_text"),
             null,

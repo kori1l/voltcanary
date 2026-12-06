@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.orchestration.contract.AssessmentVerdict;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
@@ -20,6 +21,8 @@ import lombok.RequiredArgsConstructor;
 /** Optional application assessment; structural verification remains in the existing pure verifier. */
 @RequiredArgsConstructor
 public final class DashboardAssessment {
+
+    private static final long MAX_REPORTED_FAILED_CRITERIA = 4;
 
     private final ObjectMapper mapper;
     private final RoutedIntentModels models;
@@ -42,7 +45,7 @@ public final class DashboardAssessment {
         );
         var report = models.assess(input, session, call, candidate);
         validateEvidence(report, digest, definition);
-        boolean accepted = report.verdict().equals("SATISFIED");
+        boolean accepted = report.verdict() == AssessmentVerdict.SATISFIED;
         traces.append(
             new AssistantTraceRecorder.Correlation(
                 session.owner(),
@@ -60,7 +63,7 @@ public final class DashboardAssessment {
                 "candidateDigest",
                 digest,
                 "verdict",
-                report.verdict(),
+                report.verdict().name(),
                 "checks",
                 report.checks(),
                 "assessmentVersion",
@@ -75,12 +78,12 @@ public final class DashboardAssessment {
                     report
                         .checks()
                         .stream()
-                        .filter(check -> !check.verdict().equals("SATISFIED"))
+                        .filter(check -> check.verdict() != AssessmentVerdict.SATISFIED)
                         .map(AssistantProtocol.AssessmentCheck::criterion)
-                        .limit(4)
+                        .limit(MAX_REPORTED_FAILED_CRITERIA)
                         .collect(java.util.stream.Collectors.joining("; ")),
                 java.util.List.of(),
-                report.verdict().equals("REJECTED")
+                report.verdict() == AssessmentVerdict.REJECTED
             )
         );
     }
@@ -101,15 +104,16 @@ public final class DashboardAssessment {
                 .stream()
                 .anyMatch(check -> !keys.containsAll(check.widgetKeys()))
         ) throw IntentPlans.reject("ASSESSMENT_WIDGET_EVIDENCE_INVALID");
-        String verdict = "SATISFIED";
+        AssessmentVerdict verdict = AssessmentVerdict.SATISFIED;
         for (var check : report.checks()) {
-            if (check.verdict().equals("REJECTED")) {
-                verdict = "REJECTED";
+            if (check.verdict() == AssessmentVerdict.REJECTED) {
+                verdict = AssessmentVerdict.REJECTED;
                 break;
             }
-            if (check.verdict().equals("UNCERTAIN")) verdict = "UNCERTAIN";
+            if (check.verdict() == AssessmentVerdict.UNCERTAIN) verdict =
+                AssessmentVerdict.UNCERTAIN;
         }
-        if (!report.verdict().equals(verdict)) throw IntentPlans.reject(
+        if (report.verdict() != verdict) throw IntentPlans.reject(
             "ASSESSMENT_VERDICT_INCONSISTENT"
         );
     }

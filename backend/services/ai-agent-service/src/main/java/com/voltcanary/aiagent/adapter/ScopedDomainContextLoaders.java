@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.domain.DashboardOperationValues;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
@@ -16,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -58,40 +60,68 @@ public final class ScopedDomainContextLoaders {
 
     public List<Definition> definitions() {
         return List.of(
-            definition("device.catalogue", Map.of("search", string(120)), List.of()),
-            definition("device.types", Map.of(), List.of()),
-            definition("location.catalogue", Map.of("search", string(120)), List.of()),
-            definition("device.read", Map.of("deviceId", uuid()), List.of("deviceId")),
-            definition("source.list", Map.of("deviceId", uuid()), List.of("deviceId")),
-            definition("dashboard.read", Map.of("dashboardId", uuid()), List.of("dashboardId")),
-            definition("dashboard.widgetTypes", Map.of(), List.of()),
             definition(
-                "dashboard.capabilities",
+                ScopedDomainLoaderId.DEVICE_CATALOGUE,
+                Map.of("search", string(ScopedDomainLoaderLimits.MAX_SEARCH_CHARACTERS)),
+                List.of()
+            ),
+            definition(ScopedDomainLoaderId.DEVICE_TYPES, Map.of(), List.of()),
+            definition(
+                ScopedDomainLoaderId.LOCATION_CATALOGUE,
+                Map.of("search", string(ScopedDomainLoaderLimits.MAX_SEARCH_CHARACTERS)),
+                List.of()
+            ),
+            definition(
+                ScopedDomainLoaderId.DEVICE_READ,
+                Map.of("deviceId", uuid()),
+                List.of("deviceId")
+            ),
+            definition(
+                ScopedDomainLoaderId.SOURCE_LIST,
+                Map.of("deviceId", uuid()),
+                List.of("deviceId")
+            ),
+            definition(
+                ScopedDomainLoaderId.DASHBOARD_READ,
+                Map.of("dashboardId", uuid()),
+                List.of("dashboardId")
+            ),
+            definition(ScopedDomainLoaderId.DASHBOARD_WIDGET_TYPES, Map.of(), List.of()),
+            definition(
+                ScopedDomainLoaderId.DASHBOARD_CAPABILITIES,
                 Map.of(
                     "deviceIds",
-                    ((ObjectNode) array(uuid(), 20)).put("minItems", 1).put("uniqueItems", true),
+                    ((ObjectNode) array(uuid(), ScopedDomainLoaderLimits.MAX_CAPABILITY_DEVICES))
+                        .put("minItems", ScopedDomainLoaderLimits.MIN_CAPABILITY_DEVICES)
+                        .put("uniqueItems", true),
                     "period",
                     enumeration(
-                        "LAST_1_HOUR",
-                        "LAST_6_HOURS",
-                        "LAST_24_HOURS",
-                        "LAST_7_DAYS",
-                        "LAST_30_DAYS"
+                        java.util.Arrays.stream(DashboardOperationValues.Period.values())
+                            .map(DashboardOperationValues.Period::wireValue)
+                            .toArray(String[]::new)
                     ),
                     "purpose",
-                    enumeration("CURRENT", "HISTORY", "MAP", "DOMAIN")
+                    enumeration(
+                        java.util.Arrays.stream(ScopedDashboardPurpose.values())
+                            .map(ScopedDashboardPurpose::wireValue)
+                            .toArray(String[]::new)
+                    )
                 ),
                 List.of("deviceIds")
             )
         );
     }
 
-    private Definition definition(String id, Map<String, JsonNode> fields, List<String> required) {
+    private Definition definition(
+        ScopedDomainLoaderId id,
+        Map<String, JsonNode> fields,
+        List<String> required
+    ) {
         JsonNode argumentsSchema = object(fields, required);
         var resultSchema = resultSchema(id);
         var loader = new ContextSources.Loader() {
             public String id() {
-                return id;
+                return id.wireValue();
             }
 
             public JsonNode resultSchema() {
@@ -109,7 +139,10 @@ public final class ScopedDomainContextLoaders {
                     !session
                         .owner()
                         .equals(authority.scope(session.user(), session.authorization()))
-                ) throw new IntentPlans.Rejected(403, "CONTEXT_SCOPE_CHANGED");
+                ) throw new IntentPlans.Rejected(
+                    HttpStatus.FORBIDDEN.value(),
+                    "CONTEXT_SCOPE_CHANGED"
+                );
                 validator.validateRegistered(argumentsSchema, arguments);
                 var data = fetch(id, arguments, session);
                 validator.validateRegistered(resultSchema, data);
@@ -121,67 +154,68 @@ public final class ScopedDomainContextLoaders {
                 );
             }
         };
-        return new Definition(id, id + ":args:v1", argumentsSchema, loader);
+        return new Definition(id.wireValue(), id.wireValue() + ":args:v1", argumentsSchema, loader);
     }
 
-    private JsonNode fetch(String id, JsonNode args, Session session) {
-        JsonNode response;
-        if (id.equals("dashboard.capabilities")) response = read(
-            dashboards,
-            "/dashboards/composition/capabilities",
-            args,
-            session
-        );
-        else if (id.equals("dashboard.widgetTypes")) response = read(
-            dashboards,
-            "/dashboards/composition/widget-types",
-            null,
-            session
-        );
-        else if (id.equals("dashboard.read")) response = read(
-            dashboards,
-            "/dashboards/" + UUID.fromString(args.path("dashboardId").asText()),
-            null,
-            session
-        );
-        else if (id.equals("source.list")) response = read(
-            devices,
-            "/devices/" + UUID.fromString(args.path("deviceId").asText()) + "/data-sources",
-            null,
-            session
-        );
-        else if (id.equals("device.read")) response = read(
-            devices,
-            "/devices/" + UUID.fromString(args.path("deviceId").asText()),
-            null,
-            session
-        );
-        else if (id.equals("device.types")) response = read(
-            devices,
-            "/device-types",
-            null,
-            session
-        );
-        else {
-            String path = id.equals("device.catalogue") ? "/devices" : "/locations";
-            String query = org.springframework.web.util.UriComponentsBuilder.fromPath(path)
-                .queryParam("limit", 101)
-                .queryParamIfPresent(
-                    "search",
-                    java.util.Optional.ofNullable(
-                        args.has("search") ? args.path("search").asText() : null
+    private JsonNode fetch(ScopedDomainLoaderId id, JsonNode args, Session session) {
+        JsonNode response = switch (id) {
+            case DASHBOARD_CAPABILITIES -> read(
+                dashboards,
+                "/dashboards/composition/capabilities",
+                args,
+                session
+            );
+            case DASHBOARD_WIDGET_TYPES -> read(
+                dashboards,
+                "/dashboards/composition/widget-types",
+                null,
+                session
+            );
+            case DASHBOARD_READ -> read(
+                dashboards,
+                "/dashboards/" + UUID.fromString(args.path("dashboardId").asText()),
+                null,
+                session
+            );
+            case SOURCE_LIST -> read(
+                devices,
+                "/devices/" + UUID.fromString(args.path("deviceId").asText()) + "/data-sources",
+                null,
+                session
+            );
+            case DEVICE_READ -> read(
+                devices,
+                "/devices/" + UUID.fromString(args.path("deviceId").asText()),
+                null,
+                session
+            );
+            case DEVICE_TYPES -> read(devices, "/device-types", null, session);
+            case DEVICE_CATALOGUE, LOCATION_CATALOGUE -> {
+                String path =
+                    id == ScopedDomainLoaderId.DEVICE_CATALOGUE ? "/devices" : "/locations";
+                String query = org.springframework.web.util.UriComponentsBuilder.fromPath(path)
+                    .queryParam(
+                        "limit",
+                        ScopedDomainLoaderLimits.MAX_CHOICES +
+                            ScopedDomainLoaderLimits.CATALOGUE_OVERFLOW_LOOKAHEAD
                     )
-                )
-                .build()
-                .encode()
-                .toUriString();
-            response = read(devices, query, null, session);
-        }
+                    .queryParamIfPresent(
+                        "search",
+                        java.util.Optional.ofNullable(
+                            args.has("search") ? args.path("search").asText() : null
+                        )
+                    )
+                    .build()
+                    .encode()
+                    .toUriString();
+                yield read(devices, query, null, session);
+            }
+        };
         var result = mapper.createObjectNode();
         var items = result.putArray("items");
         var diagnostics = result.putArray("diagnostics");
         JsonNode values;
-        if (id.equals("dashboard.capabilities")) {
+        if (id == ScopedDomainLoaderId.DASHBOARD_CAPABILITIES) {
             if (
                 !response.path("snapshotId").isTextual() || !response.path("diagnostics").isArray()
             ) throw unavailable();
@@ -190,15 +224,18 @@ public final class ScopedDomainContextLoaders {
                 diagnostics.add(
                     select(diagnostic, List.of("code", "message", "deviceId", "key", "choiceIds"))
                 );
-        } else if (id.endsWith(".read")) values = mapper.createArrayNode().add(response);
+        } else if (id.readsSingleResource()) values = mapper.createArrayNode().add(response);
         else values = response;
         if (!values.isArray()) throw unavailable();
-        if (values.size() > 100) throw IntentPlans.reject("CONTEXT_CANDIDATES_REQUIRE_NARROWING");
+        if (values.size() > ScopedDomainLoaderLimits.MAX_CHOICES) throw IntentPlans.reject(
+            "CONTEXT_CANDIDATES_REQUIRE_NARROWING"
+        );
         for (var value : values) {
             var properties = select(value, fields(id));
-            String identity = id.equals("dashboard.read")
-                ? value.at("/dashboard/id").asText()
-                : value.path(identityField(id)).asText();
+            String identity =
+                id == ScopedDomainLoaderId.DASHBOARD_READ
+                    ? value.at("/dashboard/id").asText()
+                    : value.path(identityField(id)).asText();
             if (identity.isBlank()) throw unavailable();
             String label = value
                 .path("name")
@@ -207,8 +244,8 @@ public final class ScopedDomainContextLoaders {
             // Reference is an identity hint, never access authority. Every use must reauthorize.
             var choice = items
                 .addObject()
-                .put("ref", SkillRegistry.digest(id + ":" + identity))
-                .put("kind", id)
+                .put("ref", SkillRegistry.digest(id.wireValue() + ":" + identity))
+                .put("kind", id.wireValue())
                 .put("label", label);
             choice.set("properties", properties);
         }
@@ -236,21 +273,26 @@ public final class ScopedDomainContextLoaders {
             validator.parse(response.toString());
             return response;
         } catch (RestClientResponseException failure) {
-            int status = failure.getStatusCode().value();
-            if (status == 404 || status == 403) throw new IntentPlans.Rejected(
-                404,
+            var status = failure.getStatusCode();
+            if (
+                status.isSameCodeAs(HttpStatus.NOT_FOUND) ||
+                status.isSameCodeAs(HttpStatus.FORBIDDEN)
+            ) throw new IntentPlans.Rejected(
+                HttpStatus.NOT_FOUND.value(),
                 "CONTEXT_RESOURCE_UNAVAILABLE"
             );
-            if (status == 422) throw IntentPlans.reject("CONTEXT_CANDIDATES_REQUIRE_NARROWING");
+            if (status.isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)) throw IntentPlans.reject(
+                "CONTEXT_CANDIDATES_REQUIRE_NARROWING"
+            );
             throw unavailable();
         } catch (RestClientException failure) {
             throw unavailable();
         }
     }
 
-    private List<String> fields(String id) {
+    private List<String> fields(ScopedDomainLoaderId id) {
         return switch (id) {
-            case "source.list" -> List.of(
+            case SOURCE_LIST -> List.of(
                 "id",
                 "deviceId",
                 "sourceType",
@@ -258,9 +300,9 @@ public final class ScopedDomainContextLoaders {
                 "externalId",
                 "homeRegion"
             );
-            case "device.types" -> List.of("code", "name", "displayName", "description");
-            case "location.catalogue" -> List.of("id", "name", "description", "parentId");
-            case "dashboard.read" -> List.of(
+            case DEVICE_TYPES -> List.of("code", "name", "displayName", "description");
+            case LOCATION_CATALOGUE -> List.of("id", "name", "description", "parentId");
+            case DASHBOARD_READ -> List.of(
                 "dashboard",
                 "definition",
                 "revision",
@@ -268,7 +310,7 @@ public final class ScopedDomainContextLoaders {
                 "permissions",
                 "unsupportedWidgetIds"
             );
-            case "dashboard.widgetTypes" -> List.of(
+            case DASHBOARD_WIDGET_TYPES -> List.of(
                 "type",
                 "typeVersion",
                 "title",
@@ -276,7 +318,7 @@ public final class ScopedDomainContextLoaders {
                 "visualizations",
                 "capabilities"
             );
-            case "dashboard.capabilities" -> List.of(
+            case DASHBOARD_CAPABILITIES -> List.of(
                 "choiceId",
                 "deviceId",
                 "sourceId",
@@ -292,7 +334,7 @@ public final class ScopedDomainContextLoaders {
                 "recordedAt",
                 "views"
             );
-            default -> List.of(
+            case DEVICE_CATALOGUE, DEVICE_READ -> List.of(
                 "id",
                 "name",
                 "type",
@@ -304,12 +346,17 @@ public final class ScopedDomainContextLoaders {
         };
     }
 
-    private String identityField(String id) {
+    private String identityField(ScopedDomainLoaderId id) {
         return switch (id) {
-            case "device.types" -> "code";
-            case "dashboard.widgetTypes" -> "type";
-            case "dashboard.capabilities" -> "choiceId";
-            default -> "id";
+            case DEVICE_TYPES -> "code";
+            case DASHBOARD_WIDGET_TYPES -> "type";
+            case DASHBOARD_CAPABILITIES -> "choiceId";
+            case
+                DEVICE_CATALOGUE,
+                LOCATION_CATALOGUE,
+                DEVICE_READ,
+                SOURCE_LIST,
+                DASHBOARD_READ -> "id";
         };
     }
 
@@ -322,17 +369,17 @@ public final class ScopedDomainContextLoaders {
         return result;
     }
 
-    private JsonNode resultSchema(String id) {
+    private JsonNode resultSchema(ScopedDomainLoaderId id) {
         var properties = new LinkedHashMap<String, JsonNode>();
         for (String field : fields(id)) properties.put(field, mapper.createObjectNode());
         var choice = object(
             Map.of(
                 "ref",
-                string(160),
+                string(ScopedDomainLoaderLimits.MAX_REFERENCE_CHARACTERS),
                 "kind",
-                string(40),
+                string(ScopedDomainLoaderLimits.MAX_KIND_CHARACTERS),
                 "label",
-                string(255),
+                string(ScopedDomainLoaderLimits.MAX_LABEL_CHARACTERS),
                 "properties",
                 object(properties, List.of())
             ),
@@ -341,20 +388,28 @@ public final class ScopedDomainContextLoaders {
         var diagnostic = object(
             Map.of(
                 "code",
-                string(160),
+                string(ScopedDomainLoaderLimits.MAX_DIAGNOSTIC_CODE_CHARACTERS),
                 "message",
-                string(2000),
+                string(ScopedDomainLoaderLimits.MAX_DIAGNOSTIC_MESSAGE_CHARACTERS),
                 "deviceId",
                 mapper.createObjectNode(),
                 "key",
                 mapper.createObjectNode(),
                 "choiceIds",
-                array(string(160), 100)
+                array(
+                    string(ScopedDomainLoaderLimits.MAX_REFERENCE_CHARACTERS),
+                    ScopedDomainLoaderLimits.MAX_DIAGNOSTIC_CHOICE_IDS
+                )
             ),
             List.of("code", "message")
         );
         return object(
-            Map.of("items", array(choice, 100), "diagnostics", array(diagnostic, 100)),
+            Map.of(
+                "items",
+                array(choice, ScopedDomainLoaderLimits.MAX_CHOICES),
+                "diagnostics",
+                array(diagnostic, ScopedDomainLoaderLimits.MAX_DIAGNOSTICS)
+            ),
             List.of("items", "diagnostics")
         );
     }
@@ -375,7 +430,7 @@ public final class ScopedDomainContextLoaders {
         return mapper
             .createObjectNode()
             .put("type", "string")
-            .put("minLength", 1)
+            .put("minLength", ScopedDomainLoaderLimits.MIN_TEXT_CHARACTERS)
             .put("maxLength", max);
     }
 
@@ -397,6 +452,9 @@ public final class ScopedDomainContextLoaders {
     }
 
     private static IntentPlans.Rejected unavailable() {
-        return new IntentPlans.Rejected(503, "CONTEXT_DEPENDENCY_UNAVAILABLE");
+        return new IntentPlans.Rejected(
+            HttpStatus.SERVICE_UNAVAILABLE.value(),
+            "CONTEXT_DEPENDENCY_UNAVAILABLE"
+        );
     }
 }

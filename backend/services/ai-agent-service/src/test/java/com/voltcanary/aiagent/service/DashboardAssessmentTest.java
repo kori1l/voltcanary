@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.orchestration.contract.AssessmentSources;
+import com.voltcanary.aiagent.orchestration.contract.AssessmentVerdict;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.AssessmentCheck;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.AssessmentResponse;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
@@ -50,7 +51,7 @@ class DashboardAssessmentTest {
             "source",
             "title",
             "Title",
-            "UNCERTAIN",
+            AssessmentVerdict.UNCERTAIN,
             List.of(),
             "Insufficient evidence"
         );
@@ -58,7 +59,7 @@ class DashboardAssessmentTest {
             "source",
             "title",
             "Title",
-            "REJECTED",
+            AssessmentVerdict.REJECTED,
             List.of(),
             "Title missing"
         );
@@ -90,7 +91,7 @@ class DashboardAssessmentTest {
             "assistant-v2",
             "assessment.response",
             "candidate",
-            verdict,
+            AssessmentVerdict.fromWire(verdict),
             List.of(checks)
         );
     }

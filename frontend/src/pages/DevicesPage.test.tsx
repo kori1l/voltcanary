@@ -158,6 +158,11 @@ it("does not request simulation presets during normal inventory browsing", async
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const path = new URL(String(input)).pathname;
     requests.push(path);
+    if (path === "/accounts/current")
+      return new Response(
+        JSON.stringify({ id: "account-1", userId: "user-1", name: "Test", status: "ACTIVE" }),
+        { status: 200 },
+      );
     return new Response(JSON.stringify([]), { status: 200 });
   });
   render(
