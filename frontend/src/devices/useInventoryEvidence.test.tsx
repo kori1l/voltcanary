@@ -7,6 +7,51 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 const devices = Array.from({ length: 12 }, (_, index) => ({ id: `device-${index}` }) as Device);
+
+it("treats missing telemetry as empty while preserving service and access failures", async () => {
+  let status = 404;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const latest = String(input).endsWith("/latest");
+    return new Response(
+      JSON.stringify(
+        latest
+          ? status === 200
+            ? { readings: { activePowerW: 10 }, timestamp: "2026-12-07T00:00:00Z" }
+            : { message: "No telemetry for device" }
+          : { level: "LOW", score: 10 },
+      ),
+      { status: latest ? status : 200 },
+    );
+  });
+  const { result } = renderHook(() => useInventoryEvidence("owned-telemetry-page"));
+  await act(async () => {
+    expect(await result.current.load([devices[0]])).toBe(true);
+  });
+  expect(result.current.telemetry["device-0"].status).toBe("empty");
+  expect(result.current.telemetry["device-0"].error).toBeNull();
+  expect(result.current.latestByDevice["device-0"]).toBeNull();
+  for (const [code, expected] of [
+    [500, "error"],
+    [403, "no-access"],
+  ] as const) {
+    status = code;
+    await act(async () => {
+      expect(await result.current.reloadTelemetry("device-0")).toBe(false);
+    });
+    expect(result.current.telemetry["device-0"].status).toBe(expected);
+  }
+  status = 200;
+  await act(async () => {
+    expect(await result.current.reloadTelemetry("device-0")).toBe(true);
+  });
+  expect(result.current.latestByDevice["device-0"]?.readings).toEqual({ activePowerW: 10 });
+  status = 404;
+  await act(async () => {
+    expect(await result.current.reloadTelemetry("device-0")).toBe(true);
+  });
+  expect(result.current.telemetry["device-0"].status).toBe("empty");
+  expect(result.current.latestByDevice["device-0"]).toBeNull();
+});
 it("treats absent risk as empty evidence while retaining real service and access failures", async () => {
   let status = 404;
   vi.spyOn(globalThis, "fetch").mockImplementation(

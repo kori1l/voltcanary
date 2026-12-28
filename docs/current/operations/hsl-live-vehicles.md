@@ -25,8 +25,11 @@ within its five-second loop. The root filesystem stays read-only; the ignored
 private config directory is writable for provisioning and must be protected as
 device credentials. No provisioning commands or arbitrary URLs come from the model.
 
-An identity reservation is saved before creation so competing tasks cannot bind
-the same bus or exceed the 20-vehicle limit. Failed setup retains the reservation
+An identity reservation is saved before creation. A duplicate reservation or
+binding conflicts within the same account. Different accounts can follow the
+same public vehicle with separate device IDs, source credentials and delivery
+state. The connector subscribes once per public vehicle and maintains a
+deployment limit of 20 bindings and outstanding reservations. Failed setup retains the reservation
 for explicit reconciliation with the same reviewed creation key. Waiting for an
 inactive/nighttime vehicle reports WAITING_FOR_DATA, without simulation or
 fabricated GPS. Use the assistant's status check to verify subsequent fresh data.
@@ -123,7 +126,7 @@ If basemap loading fails, vehicle measurements remain available as text.
 ## Verification
 
 ```powershell
-docker run --rm voltcanary-hsl-connector python -m unittest -v test_hsl
+docker run --rm voltcanary-hsl-connector python -m unittest discover -v
 ./scripts/verify-hsl-vehicles.ps1 -Email $ownerCredential.UserName -Password $ownerCredential.GetNetworkCredential().Password -ExerciseOutage
 ```
 

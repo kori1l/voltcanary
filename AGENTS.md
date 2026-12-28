@@ -25,6 +25,32 @@ For an implementation request, complete the agreed change's features first,
 then run its systematic tests and qualification together. Do not restart broad
 verification campaigns after each small implementation slice.
 
+## Mandatory Domain Values and Constants
+
+These rules apply to every newly authored or changed source file, helper, adapter,
+test and operational script. New files have no exemption.
+
+- Closed sets of states, statuses, roles, modes, kinds, actions and outcomes MUST
+  use the owning enum or existing typed enum contract. Search for it first; if
+  missing, define the appropriate domain type before implementing consumers.
+  Use Java `enum`, Python `Enum`/`StrEnum`, and TypeScript `enum` or the project's
+  existing validated const-object contract with a derived closed type.
+- A named string constant is NOT a substitute for an enum. Do not declare domain
+  state as `String`/`str`/`string`, compare enum names to literals, or bypass the
+  type with casts. Keep the type through decisions and method/DTO boundaries;
+  serialize or parse only at external boundaries.
+- Extract meaningful text tokens and numeric policy values into purpose-named
+  constants or typed configuration, including single-use thresholds, limits,
+  retry counts and durations. Names include meaning and units; avoid generic
+  constants bags and names such as `NUMBER_100`.
+- Human-facing text belongs in the owning localization resources. Open-ended
+  device/metric names and external identifiers remain strings; do not turn them
+  into a fixed platform enum. Ordinary arithmetic identities and independent
+  wire-format test fixtures may remain literal.
+- Before completion, inspect both the diff and new/untracked source files for
+  raw domain strings and unexplained constants with `rg`. Fix violations in the
+  current change; do not defer them to a follow-up or rely on compilation alone.
+
 ## Project Skills
 
 Project-local skills live under `.codex/skills/`. Load only the skills relevant
@@ -38,6 +64,7 @@ to the task:
 - `$voltcanary-docs-guidelines` - docs, ADRs, API/event contracts, guidelines.
 - `$voltcanary-load-testing` - capacity profiles, load/soak/storage/scaling/recovery runs.
 - `$voltcanary-load-test-analysis` - performance evidence, bottlenecks, claim-level verdicts.
+- `$voltcanary-ai-chat-verification` - canonical live-model AI chat corpus, run evidence, and outcome grading.
 
 For cross-service or product-facing work, start with `$voltcanary-openspec`,
 then load the surface-specific skills needed for implementation.

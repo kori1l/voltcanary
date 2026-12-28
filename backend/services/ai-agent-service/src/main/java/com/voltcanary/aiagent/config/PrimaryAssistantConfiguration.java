@@ -128,6 +128,9 @@ public class PrimaryAssistantConfiguration {
                 properties.getServices().getDashboardBaseUrl(),
                 mapper,
                 reviews
+            ),
+            new com.voltcanary.aiagent.adapter.PrimaryTelemetryHttpReads(
+                builder.clone().baseUrl(properties.getServices().getTelemetryBaseUrl()).build()
             )
         );
     }

@@ -317,7 +317,9 @@ it("retries capability discovery and uses the published format, operation and li
   vi.mocked(nativeDataApi.prepareImport).mockResolvedValue(importReview);
   vi.mocked(nativeDataApi.inspectImport).mockResolvedValue(importReview);
   mount("/data?datasetId=table");
-  fireEvent.click(await screen.findByRole("button", { name: "Import records" }));
+  const importButton = await screen.findByRole("button", { name: "Import records" });
+  await waitFor(() => expect(importButton).toBeEnabled());
+  fireEvent.click(importButton);
   expect(await screen.findByText("Import capabilities are unavailable.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Validate file" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Retry loading import capabilities" }));
@@ -419,7 +421,9 @@ it("selects an authorized row from the declared reference table by business key"
 
   mount("/data?datasetId=table");
   await screen.findByText("Original");
-  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  const editButton = screen.getByRole("button", { name: "Edit" });
+  await waitFor(() => expect(editButton).toBeEnabled());
+  fireEvent.click(editButton);
   fireEvent.change(screen.getByLabelText("Depot action"), { target: { value: "VALUE" } });
   fireEvent.click(screen.getByRole("button", { name: "Browse records" }));
   fireEvent.click(await screen.findByRole("button", { name: "North depot" }));
@@ -535,7 +539,9 @@ it("reserves identities and requires explicit confirmation of the stored collect
 it("submits NULL separately from unchanged values and recovers a lost acknowledgement without redispatch", async () => {
   mount("/data?datasetId=table");
   await screen.findByText("999999999999999.999 V");
-  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  const editButton = screen.getByRole("button", { name: "Edit" });
+  await waitFor(() => expect(editButton).toBeEnabled());
+  fireEvent.click(editButton);
   fireEvent.change(screen.getByLabelText("Amount action"), { target: { value: "NULL" } });
   fireEvent.click(screen.getByRole("button", { name: "Review row" }));
   const confirm = await screen.findByRole("button", { name: "Confirm and save" });

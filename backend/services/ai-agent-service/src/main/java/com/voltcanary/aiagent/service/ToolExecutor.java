@@ -20,6 +20,8 @@ public class ToolExecutor {
     private final DashboardCreationExecutor dashboardCreation;
     private final ActionExecutionBoundary boundary;
     private final DeviceSetupExecutor deviceSetup;
+    private final com.voltcanary.aiagent.port.PrimaryTelemetryReads telemetry;
+    private final LatestTelemetryRead latestTelemetry;
 
     public ToolExecutor(
         RestClient.Builder restClientBuilder,
@@ -64,6 +66,13 @@ public class ToolExecutor {
             .clone()
             .baseUrl(properties.getServices().getDeviceBaseUrl())
             .build();
+        this.telemetry = new com.voltcanary.aiagent.adapter.PrimaryTelemetryHttpReads(
+            restClientBuilder
+                .clone()
+                .baseUrl(properties.getServices().getTelemetryBaseUrl())
+                .build()
+        );
+        this.latestTelemetry = new LatestTelemetryRead(telemetry, java.time.Clock.systemUTC());
         this.legacyAlerts = new LegacyAlertOperations(
             restClientBuilder.clone().baseUrl(properties.getServices().getAlertBaseUrl()).build()
         );
@@ -129,7 +138,20 @@ public class ToolExecutor {
                     case UPDATE_ALERT_RULE -> legacyAlerts.updateAlertRule(action, authorization);
                     case TEST_ALERT_RULE -> legacyAlerts.testAlertRule(action, authorization);
                     case EXPLAIN_ALERT -> legacyAlerts.explainAlert(action, authorization);
-                    case OPEN_TELEMETRY_WINDOW -> legacyAlerts.openTelemetryWindow(action);
+                    case OPEN_TELEMETRY_WINDOW -> {
+                        var deviceId = UUID.fromString(
+                            String.valueOf(action.parameters().get("deviceId"))
+                        );
+                        var choices = TelemetryWindowMetrics.choices(
+                            telemetry.metrics(deviceId, authorization)
+                        );
+                        TelemetryWindowMetrics.require(action.parameters().get("metric"), choices);
+                        yield legacyAlerts.openTelemetryWindow(action);
+                    }
+                    case READ_LATEST_TELEMETRY -> latestTelemetry.read(
+                        action.parameters(),
+                        authorization
+                    );
                     case CREATE_DEMO_DEVICE -> createDemoDevice(action, authorization, userId);
                     case START_SIMULATION -> startSimulation(
                         action,

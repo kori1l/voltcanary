@@ -44,6 +44,191 @@ class PrimaryPlannerProjectionTest {
     private static final String DEVICE = "231e4e65-b376-4d1b-90c1-e14cd566742b";
     private static final String MESSAGE = "ebf0078a-49f3-41c6-9bd5-fb9c35f0d779";
 
+    @Test
+    void factBindingsUseOwningTypesRatherThanUuidShapeOrFieldNameGuesses() throws Exception {
+        var request = request();
+        var facts = request.putArray("facts");
+        facts
+            .addObject()
+            .put("factId", "created-dashboard")
+            .put("field", "dashboardId")
+            .put("value", DEVICE);
+        facts
+            .addObject()
+            .put("factId", "created-device")
+            .put("field", "deviceId")
+            .put("value", DEVICE);
+        facts
+            .addObject()
+            .put("factId", "created-source")
+            .put("field", "dataSourceId")
+            .put("value", DEVICE);
+        facts
+            .addObject()
+            .put("factId", "selected-devices")
+            .put("field", "deviceIds")
+            .putArray("value")
+            .add(DEVICE);
+        var scope = new com.voltcanary.aiagent.adapter.PlannerBindingScope(
+            java.util.Map.of(
+                "CREATE_DASHBOARD",
+                java.util.Map.of(
+                    "deviceId",
+                    "device-id",
+                    "deviceIds",
+                    "array",
+                    "sourceId",
+                    "source-id"
+                )
+            ),
+            java.util.Map.of(
+                "created-dashboard",
+                "dashboard-id",
+                "created-device",
+                "device-id",
+                "created-source",
+                "source-id",
+                "selected-devices",
+                "array"
+            )
+        );
+        var projection = new PrimaryPlannerProjection(
+            mapper,
+            request,
+            validator.projection("plannerResponse"),
+            scope
+        );
+        var wire = response();
+        var input = wire.withObject("/steps/0/inputs/0");
+        var binding = input
+            .putObject("binding")
+            .put("kind", "fact_ref")
+            .put("factId", "created-dashboard");
+        var mismatch = assertThrows(ModelProposalRejected.class, () ->
+            projection.normalize(wire, validator)
+        );
+        assertTrue(mismatch.diagnostic().contains("requires device-id"));
+        assertTrue(mismatch.diagnostic().contains("type dashboard-id"));
+        assertThrows(ProtocolValidator.RegisteredViolation.class, () ->
+            validator.validateRegistered(projection.schema(), wire)
+        );
+        binding.put("factId", "created-device");
+        assertDoesNotThrow(() -> validator.validateRegistered(projection.schema(), wire));
+        input.put("field", "deviceIds");
+        assertThrows(ProtocolValidator.RegisteredViolation.class, () ->
+            validator.validateRegistered(projection.schema(), wire)
+        );
+        binding.put("factId", "selected-devices");
+        assertDoesNotThrow(() -> validator.validateRegistered(projection.schema(), wire));
+        input.put("field", "sourceId");
+        binding.put("factId", "created-source");
+        assertDoesNotThrow(() -> validator.validateRegistered(projection.schema(), wire));
+        assertEquals(
+            "source-id",
+            projection.request().at("/inputBindingTypes/CREATE_DASHBOARD/sourceId").asText()
+        );
+        assertEquals(
+            "dashboard-id",
+            projection.request().at("/factBindingTypes/created-dashboard").asText()
+        );
+    }
+
+    @Test
+    void strictAndNativeProviderWiresRejectAReceiptOfTheWrongOwningType() throws Exception {
+        var request = request();
+        request
+            .putArray("facts")
+            .addObject()
+            .put("factId", "created-dashboard")
+            .put("field", "dashboardId")
+            .put("value", DEVICE);
+        request
+            .withArray("facts")
+            .addObject()
+            .put("factId", "created-device")
+            .put("field", "deviceId")
+            .put("value", DEVICE);
+        var scope = new com.voltcanary.aiagent.adapter.PlannerBindingScope(
+            java.util.Map.of(
+                "CREATE_DASHBOARD",
+                java.util.Map.of(
+                    "deviceId",
+                    "device-id",
+                    "deviceIds",
+                    "array",
+                    "sourceId",
+                    "source-id"
+                )
+            ),
+            java.util.Map.of("created-dashboard", "dashboard-id", "created-device", "device-id")
+        );
+        var config = new AiModelConfig();
+        config.setModelId("pinned-fixture");
+        var transport = new PrimaryModelTransport(
+            mapper,
+            new AiResolvedModel(null, config, "fixture"),
+            null,
+            null
+        ).withPlannerBindings(scope);
+        for (var mode : List.of(ModelOutputMode.STRICT_JSON, ModelOutputMode.NATIVE_TOOLS)) {
+            String serialized = transport.serialize(
+                request,
+                validator.projection("plannerResponse"),
+                mode
+            );
+            var body = mapper.readTree(serialized);
+            var schema = body.at(
+                mode == ModelOutputMode.STRICT_JSON ? "/text/format/schema" : "/tools/0/parameters"
+            );
+            var proposal = response();
+            var binding = proposal
+                .withObject("/steps/0/inputs/0")
+                .putObject("binding")
+                .put("kind", "fact_ref")
+                .put("factId", "created-dashboard");
+            var envelope = mapper.createObjectNode().set("proposal", proposal);
+            assertThrows(ProtocolValidator.RegisteredViolation.class, () ->
+                validator.validateRegistered(schema, envelope)
+            );
+            binding.put("factId", "created-device");
+            assertDoesNotThrow(() -> validator.validateRegistered(schema, envelope));
+        }
+    }
+
+    @Test
+    void factBindingsAreScopedToActualReceiptFactsAndDisappearForANewConversation() throws Exception {
+        var request = request();
+        request.putArray("facts").addObject().put("factId", "confirmed-device");
+        var scoped = new PrimaryPlannerProjection(
+            mapper,
+            request,
+            validator.projection("plannerResponse")
+        );
+        var wire = response();
+        var binding = wire
+            .withObject("/steps/0/inputs/0")
+            .putObject("binding")
+            .put("kind", "fact_ref")
+            .put("factId", "confirmed-device");
+        assertDoesNotThrow(() -> validator.validateRegistered(scoped.schema(), wire));
+        binding.put("factId", DEVICE);
+        assertThrows(ProtocolValidator.RegisteredViolation.class, () ->
+            validator.validateRegistered(scoped.schema(), wire)
+        );
+        binding.put("factId", "confirmed-device");
+        request.putArray("facts");
+        var empty = new PrimaryPlannerProjection(
+            mapper,
+            request,
+            validator.projection("plannerResponse")
+        );
+        assertThrows(ProtocolValidator.RegisteredViolation.class, () ->
+            validator.validateRegistered(empty.schema(), wire)
+        );
+        wire.withObject("/steps/0").putArray("inputs");
+        assertDoesNotThrow(() -> validator.validateRegistered(empty.schema(), wire));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "JSON_TEXT", "STRICT_JSON", "NATIVE_TOOLS" })
     void springAiExchangeReservesBeforeNetworkAndReplaysCanonicalOutputFromDurableLedger(
@@ -720,6 +905,86 @@ class PrimaryPlannerProjectionTest {
     }
 
     @Test
+    void freshGraphCannotSupersedeAStepFromCompletedConversationHistory() throws Exception {
+        var request = request();
+        request.withObject("/planSummary").putArray("steps");
+        var projection = new PrimaryPlannerProjection(
+            mapper,
+            request,
+            validator.projection("plannerResponse")
+        );
+        var wire = response();
+        assertDoesNotThrow(() -> validator.validateRegistered(projection.schema(), wire));
+        wire.putArray("supersedesStepIds").add("historical-creation");
+        assertThrows(ProtocolValidator.RegisteredViolation.class, () ->
+            validator.validateRegistered(projection.schema(), wire)
+        );
+        assertTrue(projection.request().path("supersedableStepIds").isEmpty());
+    }
+
+    @Test
+    void completedCreationIsRetainedWhileANewEditCanDependOnIt() throws Exception {
+        var request = request();
+        request.withObject("/catalogue/0").put("intentId", "UPDATE_DASHBOARD_DRAFT");
+        var steps = request.withObject("/planSummary").putArray("steps");
+        steps
+            .addObject()
+            .put("stepId", "created")
+            .put("intentId", "CREATE_DASHBOARD")
+            .put("status", "SUCCEEDED")
+            .put("receiptId", "created-receipt");
+        var projection = new PrimaryPlannerProjection(
+            mapper,
+            request,
+            validator.projection("plannerResponse")
+        );
+        var wire = response().put("decision", "AMEND");
+        wire.withObject("/steps/0")
+            .put("intentId", "UPDATE_DASHBOARD_DRAFT")
+            .putArray("dependsOn")
+            .add("created");
+        assertDoesNotThrow(() -> validator.validateRegistered(projection.schema(), wire));
+        assertEquals(
+            mapper.createArrayNode().add("created"),
+            projection.request().path("existingPrerequisiteStepIds")
+        );
+        assertTrue(projection.request().path("supersedableStepIds").isEmpty());
+        wire.putArray("supersedesStepIds").add("created");
+        assertThrows(ProtocolValidator.RegisteredViolation.class, () ->
+            validator.validateRegistered(projection.schema(), wire)
+        );
+    }
+
+    @Test
+    void pendingAncestorsOfExecutedStepsCannotBeOfferedForReplacement() {
+        var request = request();
+        var steps = request.withObject("/planSummary").putArray("steps");
+        steps.addObject().put("stepId", "ancestor").put("status", "READY");
+        steps
+            .addObject()
+            .put("stepId", "executed")
+            .put("status", "SUCCEEDED")
+            .putArray("dependsOn")
+            .add("ancestor");
+        steps.addObject().put("stepId", "pending").put("status", "WAITING_INPUT");
+        steps.addObject().put("stepId", "running").put("status", "EXECUTING");
+        steps.addObject().put("stepId", "uncertain").put("status", "UNKNOWN");
+        var projection = new PrimaryPlannerProjection(
+            mapper,
+            request,
+            validator.projection("plannerResponse")
+        );
+        assertEquals(
+            mapper.createArrayNode().add("pending"),
+            projection.request().path("supersedableStepIds")
+        );
+        assertEquals(
+            mapper.createArrayNode().add("pending"),
+            projection.schema().at("/$defs/plannerResponse/properties/supersedesStepIds/items/enum")
+        );
+    }
+
+    @Test
     void plannerContextListsOnlyAvailableExistingPrerequisites() throws Exception {
         var request = request();
         var steps = request.withObject("/planSummary").putArray("steps");
@@ -824,6 +1089,7 @@ class PrimaryPlannerProjectionTest {
             .put("ref", "second-device")
             .put("kind", "device");
         second.putObject("properties").put("deviceId", "07e80f08-2756-46cb-974a-151fe700e7bc");
+        request.putArray("facts").addObject().put("factId", "confirmed-device");
         var multiple = new PrimaryPlannerProjection(
             mapper,
             request,

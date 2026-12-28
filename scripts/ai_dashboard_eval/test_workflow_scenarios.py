@@ -35,6 +35,31 @@ class WorkflowScenariosTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             scenario_set(["undo", "widget-edit"])
 
+    def test_latest_read_loads_explicit_device_without_a_ui_selection(self):
+        server = Provider(0, 3)
+        try:
+            device = "15c44024-3aa4-4fad-a6d1-2c7f0879f637"
+            server.simulator_command = ("READ_LATEST_TELEMETRY", {"deviceId": device, "metric": "activePowerW"})
+            def exchange(value):
+                return server.proposal({"messages": [{"content": json.dumps(value)}]})
+            server.expect("plan_latest", "latest_context", "simulator")
+            plan = exchange({"kind": "planner.request", "resourceChoices": []})
+            self.assertEqual(plan["steps"][0]["inputs"], [])
+            needed = exchange({"kind": "step.request"})
+            self.assertEqual(needed["outcome"], "NEED_CONTEXT")
+            self.assertEqual(needed["requests"][0]["arguments"], {"deviceIds": [device]})
+            prepared = exchange({"kind": "step.request", "intentId": "READ_LATEST_TELEMETRY", "loadResults": [
+                {"loaderId": "workflow.context", "data": {"context": {}}},
+                {"loaderId": "workflow.context", "data": {"context": {"telemetryDeviceId": device,
+                    "telemetryMetricChoices": [{"name": "activePowerW", "unit": "W"}]}}}
+            ]})
+            self.assertEqual(prepared["command"]["payload"]["deviceId"], device)
+            self.assertEqual(call_budget(scenario_set(["latest-read"])), 25)
+            self.assertEqual(call_budget(scenario_set(["dashboard-discovery"])), 27)
+            self.assertFalse(server.expected)
+        finally:
+            server.server_close()
+
     def test_fixture_server_closes_on_failure(self):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):

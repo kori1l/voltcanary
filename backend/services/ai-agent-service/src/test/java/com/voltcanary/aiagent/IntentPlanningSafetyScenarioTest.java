@@ -2,6 +2,7 @@ package com.voltcanary.aiagent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -36,6 +37,113 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class IntentPlanningSafetyScenarioTest {
+
+    @Test
+    void existingOwnedDeviceStopsTheGraphBeforeReviewAndSurvivesReload() throws Exception {
+        var f = new IntentScenarioSupport();
+        var existing = new AssistantProtocol.ExistingDevice(UUID.randomUUID(), "Existing bus");
+        var models = org.mockito.Mockito.mock(OrchestrationPorts.Models.class);
+        org.mockito.Mockito.when(models.plan(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(f.session),
+            org.mockito.ArgumentMatchers.any()
+        )).thenAnswer(call -> f.plan(
+            call.getArgument(0), List.of(proposal("device", "CREATE_DEVICE", List.of(), List.of(), "g"))
+        ));
+        org.mockito.Mockito.when(models.step(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(f.session),
+            org.mockito.ArgumentMatchers.any()
+        )).thenReturn(f.prepared("CREATE_DEVICE", f.mapper.valueToTree(Map.of("name", "Requested bus"))));
+        var runtime = new com.voltcanary.aiagent.orchestration.plan.IntentOrchestration(
+            f.store, f.graph, models, (input, skill, command, session) -> {
+                throw new com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked(
+                    com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked.Reason.EXISTING_DEVICE,
+                    List.of(existing)
+                );
+            },
+            f.receipts, new com.voltcanary.aiagent.orchestration.plan.IntentOrchestration.Runtime(
+                f.mapper, f.validator, f.clock, java.time.Duration.ofMinutes(30),
+                f.traces, new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner()
+            )
+        );
+        var state = f.send(runtime, null, "Add a bus");
+        assertEquals(PlanStatus.PAUSED, state.status());
+        assertEquals(StepStatus.WAITING_INPUT, state.step("device").status());
+        assertNull(state.step("device").reviewId());
+        assertTrue(state.reviews().isEmpty());
+        assertTrue(f.mutations.isEmpty());
+        f.restart();
+        var restored = f.store.read(f.session.owner(), state.planId());
+        assertEquals(List.of(existing), restored.step("device").existingDevices());
+        assertTrue(restored.reviews().isEmpty());
+    }
+
+    @Test
+    void greetingCompletesWithoutSchedulingOrExposingAPlan() throws Exception {
+        final int messageLimit = 10;
+        var f = new IntentScenarioSupport();
+        var greeting = LanguageFixtures.text("ai-agent-service-ru-fixtures", "greeting.user");
+        var reply = LanguageFixtures.text("ai-agent-service-ru-fixtures", "greeting.assistant");
+        var models = org.mockito.Mockito.mock(OrchestrationPorts.Models.class);
+        var response = new AssistantProtocol.PlannerResponse(
+            AssistantProtocol.VERSION,
+            "planner.response",
+            PlannerDecision.GREETING,
+            reply,
+            null,
+            List.of(),
+            null,
+            List.of(),
+            List.of(),
+            List.of()
+        );
+        org.mockito.Mockito.when(
+            models.plan(
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq(f.session),
+                org.mockito.ArgumentMatchers.any()
+            )
+        ).thenReturn(response);
+
+        var runtime = f.orchestration(models);
+        var state = f.send(runtime, null, greeting);
+        assertEquals(PlanStatus.SUCCEEDED, state.status());
+        assertTrue(state.steps().isEmpty());
+        assertTrue(state.goals().isEmpty());
+        assertTrue(state.reviews().isEmpty());
+        assertTrue(f.mutations.isEmpty());
+
+        var conversations = new com.voltcanary.aiagent.conversation.ConversationStore(
+            f.jdbc,
+            f.transactions,
+            new com.voltcanary.aiagent.config.ConversationProperties(),
+            f.mapper
+        );
+        var journal = org.mockito.Mockito.mock(
+            com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal.class
+        );
+        org.mockito.Mockito.when(journal.current(f.session.owner(), f.conversation)).thenReturn(
+            java.util.Optional.of(f.store.read(f.session.owner(), state.planId()))
+        );
+        var primary = new com.voltcanary.aiagent.service.PrimaryAssistant(
+            new com.voltcanary.aiagent.service.PrimaryAssistant.Ports(
+                null, journal, f.store, conversations, null, null, null, f.contexts, f.mapper, null, null
+            )
+        );
+        var detail = primary.detail(f.session.user(), f.conversation, f.session.authorization());
+        assertEquals(ConversationRequestStatus.COMPLETED, detail.pendingStatus());
+        assertNull(detail.plan());
+        assertTrue(
+            conversations.messages(f.session.owner(), f.conversation, 0, messageLimit).items().stream()
+                .anyMatch(message -> reply.equals(message.text()))
+        );
+
+        var invalid = f.mapper.<com.fasterxml.jackson.databind.node.ObjectNode>valueToTree(response);
+        invalid.put("targetStepId", "existing-step");
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> f.validator.validate("plannerResponse", invalid)
+        );
+    }
 
     @Test
     void invalidPlannerReferencesReceiveOneCorrectionInsideTheOriginalBudget() throws Exception {

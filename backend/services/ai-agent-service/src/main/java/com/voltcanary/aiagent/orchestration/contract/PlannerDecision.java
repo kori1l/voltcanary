@@ -10,6 +10,8 @@ public enum PlannerDecision {
     AMEND,
     CONTINUE,
     ASK,
+    GREETING,
+    TARGET_UNRESOLVED,
     UNSUPPORTED;
 
     /** Recognize untrusted diagnostic metadata without replacing mandatory schema admission. */

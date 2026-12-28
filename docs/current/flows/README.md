@@ -13,6 +13,7 @@ manual or agent-driven runs.
 
 | Topic | Document |
 | --- | --- |
+| Canonical real-model AI-chat verification | [ai-chat-verification.md](ai-chat-verification.md) |
 | AI reviewed creation, LangGraph Docker lifecycle, isolation and small-model acceptance | [ai-creation-verification.md](ai-creation-verification.md) |
 | Automobile GPS emulation and map acceptance | [vehicle-gps-verification.md](vehicle-gps-verification.md) |
 | Fleet, trips, playback, zones and vehicle simulation | [vehicle-monitoring-verification.md](vehicle-monitoring-verification.md) |

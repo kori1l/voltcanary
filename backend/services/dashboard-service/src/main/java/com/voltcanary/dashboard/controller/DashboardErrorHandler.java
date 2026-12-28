@@ -63,10 +63,15 @@ public class DashboardErrorHandler {
         );
     }
 
-    @ExceptionHandler({
-        HttpMessageNotReadableException.class,
-        MethodArgumentTypeMismatchException.class,
-    })
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> invalidBody(
+        HttpMessageNotReadableException ignored,
+        HttpServletRequest request
+    ) {
+        return ResponseEntity.badRequest().body(invalid(ignored, request).getBody());
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> invalid(Exception ignored, HttpServletRequest request) {
         return domain(
             new DashboardFailure(

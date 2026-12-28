@@ -1,3 +1,9 @@
+## Proposed device naming improvement — 2026-12-16
+
+[`suggest-device-names-from-inventory`](suggest-device-names-from-inventory/proposal.md)
+captures a future enhancement to suggest names using comparable devices in the
+user's authorized inventory. Implementation and qualification are pending.
+
 ## Proposed ingestion transport change — 2026-11-19
 
 [`adopt-netty-multiprotocol-ingestion`](adopt-netty-multiprotocol-ingestion/proposal.md)

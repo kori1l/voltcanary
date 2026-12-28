@@ -1,5 +1,9 @@
 # Dashboard conversation evaluation tooling
 
+New live-model assistant acceptance starts with the
+[canonical AI chat verification runbook](../../docs/current/flows/ai-chat-verification.md).
+The runners and fixtures below support focused diagnostics and product contract checks.
+
 This is a local evaluation harness, not a production planner or a new API route.
 The `offline-reliability-v1` driver renews near-expiry tokens before bounded AI
 submissions, initializes a foreign actor's account before scope checks, and uses

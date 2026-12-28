@@ -40,10 +40,12 @@ public final class DashboardSkillContract {
     }
 
     public static JsonNode schema(ObjectMapper mapper, String intent, Map<String, Object> context) {
+        var scoped = new java.util.LinkedHashMap<>(context);
+        scoped.putIfAbsent("dashboardDataChoices", List.of());
         var schema = project(
             mapper,
             intent,
-            mapper.valueToTree(DashboardOperationSchema.envelope(context))
+            mapper.valueToTree(DashboardOperationSchema.envelope(scoped))
         );
         if (context.get("requestedDashboardName") instanceof String name) {
             for (var variant : schema.at("/properties/operations/items/anyOf")) {
@@ -163,6 +165,31 @@ public final class DashboardSkillContract {
         JsonNode payload,
         Map<String, Object> context
     ) {
+        if (CREATE.equals(intent) && !(context.get("dashboardDataChoices") instanceof List<?>)) {
+            throw new IllegalArgumentException(
+                "DASHBOARD_DISCOVERY_REQUIRED: return NEED_CONTEXT with workflow.context:args:1 and arguments.deviceIds containing the requested device UUIDs (or [] when none is known). Omit command until discovery completes; a note is not a substitute for missing data context."
+            );
+        }
+        var dataRefs = new java.util.HashSet<String>();
+        if (context.get("dashboardDataChoices") instanceof List<?> choices) {
+            for (var choice : choices) {
+                if (
+                    choice instanceof Map<?, ?> value && value.get("dataRef") instanceof String ref
+                ) {
+                    dataRefs.add(ref);
+                }
+            }
+        }
+        for (var operation : payload.path("operations")) {
+            if (
+                operation.hasNonNull("dataRef") &&
+                !dataRefs.contains(operation.path("dataRef").asText())
+            ) {
+                throw new IllegalArgumentException(
+                    "DASHBOARD_DATA_CONTEXT_REQUIRED: return outcome NEED_CONTEXT (omit command), requests=[{loaderId:'workflow.context',argumentsSchemaId:'workflow.context:args:1',arguments:{deviceIds:[<requested device UUIDs>]},cursor:null}]. After the load, use exact dashboardDataChoices[].dataRef; never invent a data reference."
+                );
+            }
+        }
         WidgetDataCompatibility.validateReplacements(payload, context);
         var scopedSchema = schema(mapper, intent, context);
         validator.validateOperationDocument(

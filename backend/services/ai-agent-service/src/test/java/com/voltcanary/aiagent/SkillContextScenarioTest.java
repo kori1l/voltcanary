@@ -202,6 +202,7 @@ class SkillContextScenarioTest {
             .put("loaderId", "workflow.context")
             .putObject("data");
         loadedContract.set("operationSchema", concrete);
+        loadedContract.putObject("context").putArray("dashboardDataChoices");
         var serialized = transport.serialize(
             wireRequest,
             primaryRegistry.responseProjection("CREATE_DASHBOARD", allTools, Set.of()),

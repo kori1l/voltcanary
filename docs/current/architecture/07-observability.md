@@ -54,6 +54,12 @@ For the local Docker Compose stack, `docker-compose.yml` starts Prometheus,
 Grafana, Loki, Promtail and the following Prometheus scrape targets when the
 `observability` profile is enabled:
 
+Start infrastructure and monitoring together with
+`docker compose --profile infra --profile observability up -d`; exporters need
+the database services even if their containers were started previously.
+cAdvisor is exposed on `127.0.0.1:8091` by default (`CADVISOR_PORT`), separately
+from dashboard-service on port 8089.
+
 | Job | Target | Purpose |
 | --- | --- | --- |
 | `voltcanary-apps` | Java service `/actuator/prometheus` endpoints | application counters, gauges, summaries and histogram buckets |
@@ -196,6 +202,17 @@ If a local rollout appears stuck, check:
 - memory pressure on Docker Desktop
 - missing CPU requests for HPA
 - broken port-forward sessions after pods are replaced
+
+## Analytics Job Metrics
+
+The `analytics.jobs.completed` counter uses the `status` tag consistently for
+completed, skipped and failed jobs. Failure exception classes appear in the
+sanitized job failure log; adding a different tag set to failed outcomes would
+cause Prometheus to reject those series.
+
+The optional `voltcanary.assistant.boundary` observation also initializes its
+`operation` and `outcome` tags before start. Both successful and rejected calls
+remain visible in the same Prometheus timer without changing dispatch behavior.
 
 ## Current Limitations
 

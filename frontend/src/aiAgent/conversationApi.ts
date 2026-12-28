@@ -18,7 +18,7 @@ import {
 } from "./assistantStates";
 export type { OrchestrationProgress, AssistantConsultation } from "./assistantStates";
 import { t } from "../i18n";
-import { apiRequest, prepareAiSession } from "../api/client";
+import { apiRequest, apiResponseRequest, prepareAiSession } from "../api/client";
 import type { AgentPlan, DashboardTurnMetadata } from "./aiAgentApi";
 
 export interface SavedConversation {
@@ -163,7 +163,7 @@ export async function controlOrchestration(
   action: ControlAction,
   stepId: string | null = null,
 ) {
-  return apiRequest(`/ai-agent/orchestrations/${encodeURIComponent(plan.planId)}/control`, {
+  return apiResponseRequest(`/ai-agent/orchestrations/${encodeURIComponent(plan.planId)}/control`, {
     method: "POST",
     body: JSON.stringify({
       version: "assistant-v2",

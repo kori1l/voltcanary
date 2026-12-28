@@ -99,13 +99,42 @@ public class TelemetryQueryService {
     }
 
     public Optional<TelemetryLatestResponse> latestMeasurements(UUID deviceId) {
-        return measurementRepository.latestTimestamp(deviceId).map(timestamp -> {
+        return latestMeasurements(deviceId, null);
+    }
+
+    public Optional<TelemetryLatestResponse> latestMeasurements(UUID deviceId, String metric) {
+        var latest =
+            metric == null
+                ? measurementRepository.latestTimestamp(deviceId)
+                : measurementRepository.latestTimestamp(deviceId, metric);
+        return latest.map(timestamp -> {
             Map<String, Double> readings = new LinkedHashMap<>();
-            measurementRepository
+            var measurements = measurementRepository
                 .findByDeviceIdAndTimestamp(deviceId, timestamp)
-                .forEach(measurement ->
-                    readings.put(measurement.metricName(), measurement.metricValue())
+                .stream()
+                .filter(measurement -> metric == null || metric.equals(measurement.metricName()))
+                .toList();
+            if (
+                metric != null &&
+                measurements
+                    .stream()
+                    .map(measurement ->
+                        java.util.Map.entry(
+                            measurement.metricValue(),
+                            java.util.Objects.toString(measurement.unit(), "")
+                        )
+                    )
+                    .distinct()
+                    .count() > 1
+            ) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT,
+                    "Latest metric has conflicting source observations"
                 );
+            }
+            measurements.forEach(measurement ->
+                readings.put(measurement.metricName(), measurement.metricValue())
+            );
             return new TelemetryLatestResponse(deviceId, readings, timestamp);
         });
     }

@@ -143,6 +143,7 @@ public class TelemetryController {
     @GetMapping("/latest")
     public TelemetryLatestResponse latest(
         @PathVariable("deviceId") UUID deviceId,
+        @RequestParam(value = "metric", required = false) String metric,
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-User-Role", required = false) String role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
@@ -158,8 +159,11 @@ public class TelemetryController {
             correlationId,
             internalServiceToken
         );
+        if (metric != null && metric.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Metric must not be blank");
+        }
         return telemetryQueryService
-            .latestMeasurements(deviceId)
+            .latestMeasurements(deviceId, metric)
             .orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "No telemetry for device")
             );

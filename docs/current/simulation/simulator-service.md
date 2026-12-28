@@ -37,6 +37,11 @@ query and does not load history.
 configuration. The frontend uses it to replace the editor contents from a
 server-side template while keeping save/start as explicit user actions.
 
+Save requests use textual profile/protocol names such as `FRIDGE` and `HTTP`.
+Unknown names, numeric enum ordinals, booleans and missing/null required values
+return HTTP 400 before configuration persistence. Responses retain named enum
+values; JSON numbers never select a profile or transport by its declaration order.
+
 Target direction: simulator remains a telemetry producer used for local demos,
 verification, and repeatable fixtures. It should not become a second ingestion
 or telemetry storage boundary.

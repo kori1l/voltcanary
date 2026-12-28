@@ -14,9 +14,11 @@ import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DataSourceResponse;
 import com.voltcanary.device.dto.InternalDataSourceResponse;
 import com.voltcanary.device.dto.SourceTokenResponse;
+import com.voltcanary.device.dto.SourceConnectionMatch;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
 import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.exception.AccountInactiveException;
 import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceRepository;
@@ -31,13 +33,17 @@ import java.util.Base64;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -49,6 +55,8 @@ public class DataSourceService {
     private static final int PROTOCOL_COLUMN = 2;
     private static final int FIRST_DATA_ROW = 1;
     private static final int MAX_IDENTIFIER_CHARACTERS = 128;
+    private static final String ACCOUNT_SETUP_REQUIRED = "ACCOUNT_SETUP_REQUIRED";
+    private static final String SOURCE_CONNECTION_ALREADY_BOUND = "SOURCE_CONNECTION_ALREADY_BOUND";
 
     private final DeviceService deviceService;
     private final AccountRepository accountRepository;
@@ -76,6 +84,49 @@ public class DataSourceService {
         return toResponse(findOwnedDataSource(device, dataSourceId));
     }
 
+    @Transactional(readOnly = true)
+    public List<SourceConnectionMatch> findConnections(
+        AuthenticatedUser user, DataSourceProtocol protocol, Map<String, Object> adapterConfig
+    ) {
+        var account = accountRepository.findByUserId(user.id()).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.CONFLICT, ACCOUNT_SETUP_REQUIRED)
+        );
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            throw new AccountInactiveException("Active account required");
+        }
+        return ConnectorTarget.from(protocol, adapterConfig)
+            .map(target -> connectionMatches(account.getId(), target))
+            .orElseGet(List::of);
+    }
+
+    private List<SourceConnectionMatch> connectionMatches(UUID accountId, ConnectorTarget target) {
+        return dataSourceRepository
+            .connectionCandidates(accountId, target.protocol(), DeviceStatus.DECOMMISSIONED)
+            .stream()
+            .filter(candidate -> ConnectorTarget.from(
+                target.protocol(), runtimeMappings.objectMap(candidate.getAdapterConfig())
+            ).filter(target::equals).isPresent())
+            .map(candidate -> new SourceConnectionMatch(
+                candidate.getDeviceId(), candidate.getDeviceName(), candidate.getDataSourceId(), target.kind()
+            ))
+            .toList();
+    }
+
+    /** Source writes already hold the account lock through lockSourceOwner. */
+    private void checkNewConnection(Device device, DataSourceRequest request, DataSource previous) {
+        var target = ConnectorTarget.from(request.protocol(), request.adapterConfig())
+            .filter(value -> value.kind() == SourceConnectionMatch.Kind.SAME_TARGET);
+        if (target.isEmpty()) return;
+        if (previous != null && target.equals(ConnectorTarget.from(
+            previous.getProtocol(), runtimeMappings.objectMap(previous.getAdapterConfigJson())
+        ))) return;
+        UUID previousId = previous == null ? null : previous.getId();
+        if (connectionMatches(device.getAccountId(), target.get()).stream()
+            .anyMatch(match -> !Objects.equals(previousId, match.dataSourceId()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, SOURCE_CONNECTION_ALREADY_BOUND);
+        }
+    }
+
     @Transactional
     public DataSourceResponse create(
         AuthenticatedUser user,
@@ -84,6 +135,7 @@ public class DataSourceService {
     ) {
         Device device = deviceService.lockSourceOwner(user, deviceId);
 
+        checkNewConnection(device, request, null);
         Instant now = Instant.now();
         DataSource dataSource = new DataSource();
         dataSource.setId(UUID.randomUUID());
@@ -317,6 +369,7 @@ public class DataSourceService {
     ) {
         Device device = deviceService.lockSourceOwner(user, deviceId);
         DataSource dataSource = lockOwnedDataSource(device, dataSourceId);
+        checkNewConnection(device, request, dataSource);
         dataSource.setType(request.sourceType());
         dataSource.setSourceType(request.sourceType());
         dataSource.setProtocol(request.protocol());

@@ -46,6 +46,7 @@ independent worker wakeup and durable scheduler acceptance.
 - [ ] 100.1 Implement typed requirement slots, source-message bindings, conflict/stale propagation and one root question arbiter; verify AI01/AI02/AI04.
 - [ ] 100.2 Implement consultation registry/DTOs and bounded nested consultation semantics through the single qualified LangGraph4j runtime, replay/cancel/revision fences and shared CHAT/EMBED/RERANK reservations; verify AI03/AI05/AI06. Graph/checkpoint mechanics are owned by adopt-langgraph4j-agent-orchestration/2.4, not a second scheduler.
 - [ ] 100.3 Implement opt-in versioned knowledge ingestion, hybrid retrieval, ACL-before-hydration/egress, owner metric resolution and AI07-AI14; retain simple no-RAG/no-delegation paths.
+- [ ] 100.4 Stage the versioned platform and integration documentation corpus independently of vector generation. Qualify documentation evidence and exact device capabilities separately before enabling retrieval.
 
 ## 101. Second audit: accuracy and unambiguous execution
 

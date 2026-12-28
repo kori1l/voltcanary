@@ -1,0 +1,12 @@
+{
+  "corpusVersion": "voltcanary-ai-chat-v5",
+  "areas": {
+    "conversation": ["CHAT-01", "ASK-01", "CTX-01"],
+    "context": ["CTX-01", "ASK-02", "READ-01", "HSL-01"],
+    "planner": ["HSL-02", "PLAN-01", "DEVICE-01"],
+    "device": ["DEVICE-01", "DEVICE-04", "CONF-01"],
+    "dashboard": ["DASH-01", "DASH-02", "HSL-01"],
+    "execution": ["CONF-01", "DEVICE-02", "DEVICE-04"],
+    "retry": ["HSL-02", "DEVICE-01", "CHAT-01"]
+  }
+}

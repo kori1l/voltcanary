@@ -67,8 +67,10 @@ def run(args, server, report):
     chain_dashboard = None
     switched_dashboard = None
     paired_dashboard = None
+    discovery_dashboard = None
     switch_fixture = None
     created_devices = []
+    hsl_devices = set()
     location = None
     running_simulator = None
     created_rule = None
@@ -110,9 +112,19 @@ def run(args, server, report):
         require(not server.expected and not server.errors, "UNCONSUMED_OR_REJECTED_PROVIDER_PHASE")
         return result, body
 
-    def execute(plan):
+    def execute(plan, confirmed=True):
         return client.call("POST", f"/ai-agent/plans/{plan['planId']}/execute",
-                           {"confirmed": True, "expectedVersion": plan["version"], "payloadDigest": plan["payloadDigest"]})
+                           {"confirmed": confirmed, "expectedVersion": plan["version"], "payloadDigest": plan["payloadDigest"]})
+
+    def release_hsl_device(device_id):
+        # Retirement alone retains the connector binding and consumes its capacity.
+        receipt = client.call("POST", f"/devices/{device_id}/deletion", {"deleteHistory": False})
+        deadline = time.monotonic() + 120
+        while receipt["status"] != "COMPLETED" and time.monotonic() < deadline:
+            time.sleep(2)
+            receipt = client.call("GET", f"/devices/{device_id}/deletion")
+        require(receipt["status"] == "COMPLETED", "HSL_FIXTURE_CLEANUP_INCOMPLETE")
+        hsl_devices.discard(device_id)
 
     try:
         fixture.create()
@@ -258,7 +270,8 @@ def run(args, server, report):
         if args.restart_service:
             restart()
         restored = client.call("GET", "/ai-agent/conversations/" + chat)
-        check("question_survives_restart", restored["orchestration"]["pendingQuestion"] == asked["orchestration"]["pendingQuestion"])
+        check("question_survives_restart" if args.restart_service else "question_survives_reload",
+              restored["orchestration"]["pendingQuestion"] == asked["orchestration"]["pendingQuestion"])
         plan_id = restored["orchestration"]["planId"]
         requirements = client.call("GET", f"/ai-agent/plans/{plan_id}/requirements")
         check("typed_question_matches_root", requirements["question"]["id"] ==
@@ -334,7 +347,8 @@ def run(args, server, report):
         check("exact_create_readback", client.call("GET", f"/dashboards/{dashboard}/draft")["definition"] == reviewed)
         if args.restart_service:
             restart()
-        check("receipt_reuse_after_restart", execute(plan)["actions"][0]["result"]["dashboardId"] == dashboard and server.calls == calls)
+        check("receipt_reuse_after_restart" if args.restart_service else "receipt_reuse_after_reload",
+              execute(plan)["actions"][0]["result"]["dashboardId"] == dashboard and server.calls == calls)
         failed, _ = turn(conversation(), "Переименуй созданный дашборд.", ["plan_edit", "fail"], plan["planId"])
         check("partial_failure_retains_created_draft", failed["pendingStatus"] == "FAILED"
               and client.call("GET", f"/dashboards/{dashboard}/draft")["definition"] == reviewed)
@@ -381,6 +395,78 @@ def run(args, server, report):
         page = client.call("GET", "/dashboards?limit=100&status=ALL")
         check("one_dashboard_only", not page.get("hasNext") and [x["id"] for x in page["items"]] == [dashboard])
         report["reviewedDefinition"], report["updatedDefinition"] = reviewed, expected
+        if Scenario.DASHBOARD_DISCOVERY in args.scenarios:
+            device_id = fixture.devices[0]
+            original_name = server.created_name
+            original_edited_name = server.edited_name
+            server.created_name = marker + " discovery"
+            server.simulator_command = ("CREATE_DASHBOARD", {"deviceId": device_id})
+            try:
+                discovery_chat = conversation()
+                opened, _ = turn(discovery_chat,
+                    f"Prepare a dashboard named {server.created_name} for device {device_id}, with current speed and a test note.",
+                    ["plan_latest", "latest_context", "create"])
+                review = opened["plan"]
+                check("global_dashboard_discovery_review_ready", review["planningStatus"] == "READY")
+                proposed = definition(review)
+                check("global_dashboard_discovery_pins_requested_device", proposed["defaultContext"]["scope"]["deviceIds"] == [device_id])
+                result = execute(review)
+                require(result["status"] == "SUCCESS", "GLOBAL_DISCOVERY_EXECUTION_FAILED")
+                discovery_dashboard = result["actions"][0]["result"]["dashboardId"]
+                check("global_dashboard_discovery_exact_owner_readback",
+                      client.call("GET", f"/dashboards/{discovery_dashboard}/draft")["definition"] == proposed)
+                check("global_dashboard_discovery_receipt_replay", execute(review) == result)
+                report["discoveryDefinition"] = proposed
+                server.edited_name = server.created_name + " edited"
+                edited, _ = turn(discovery_chat,
+                    f"Rename the dashboard just created to {server.edited_name}. Preserve its ID and all other settings.",
+                    ["plan_chat_edit", "edit"], base=review["planId"])
+                rename = edited["plan"]
+                check("same_conversation_edit_review_ready", rename["planningStatus"] == "READY")
+                expected_rename = json.loads(json.dumps(proposed))
+                expected_rename["name"] = server.edited_name
+                check("same_conversation_edit_preserves_definition", definition(rename) == expected_rename)
+                changed = execute(rename)
+                check("same_conversation_edit_preserves_id", changed["status"] == "SUCCESS"
+                      and changed["actions"][0]["result"]["dashboardId"] == discovery_dashboard)
+                check("same_conversation_edit_exact_owner_readback",
+                      client.call("GET", f"/dashboards/{discovery_dashboard}/draft")["definition"] == expected_rename)
+                check("same_conversation_edit_receipt_replay", execute(rename) == changed)
+                check("same_conversation_creation_receipt_retained", execute(review) == result)
+                check("creation_replay_does_not_revert_later_edit",
+                      client.call("GET", f"/dashboards/{discovery_dashboard}/draft")["definition"] == expected_rename)
+            finally:
+                server.created_name = original_name
+                server.edited_name = original_edited_name
+        if Scenario.LATEST_READ in args.scenarios:
+            device_id = fixture.devices[0]
+            metric = "speedKmh"
+            observation = client.call("GET", f"/telemetry/devices/{device_id}/latest?metric={metric}")
+            metadata = client.call("GET", f"/telemetry/devices/{device_id}/metrics")
+            unit = next(item["unit"] for item in metadata if item["name"] == metric)
+            server.simulator_command = ("READ_LATEST_TELEMETRY", {"deviceId": device_id, "metric": metric})
+            read_chat = conversation()
+            opened, _ = turn(read_chat, f"Read the latest measured speed for device {device_id}, with its unit, timestamp and freshness.",
+                             ["plan_latest", "latest_context", "simulator"])
+            review = opened["plan"]
+            require(review["planningStatus"] == "READY", "LATEST_TELEMETRY_REVIEW_NOT_READY")
+            check("latest_read_needs_no_mutation_confirmation", not review["confirmationRequired"])
+            result = execute(review, confirmed=False)
+            require(result["status"] == "SUCCESS", "LATEST_TELEMETRY_READ_FAILED")
+            action = result["actions"][0]["result"]
+            evidence = action["latestTelemetry"]
+            check("latest_read_exact_owner_evidence", evidence["deviceId"] == device_id
+                  and evidence["status"] == "AVAILABLE" and evidence["metric"] == metric
+                  and evidence["value"] == observation["readings"][metric] and evidence["unit"] == unit
+                  and evidence["observedAt"] == observation["timestamp"])
+            check("latest_read_measured_zero_retained", evidence["value"] == 0)
+            check("latest_read_has_freshness_and_asof", evidence["freshness"] == "FRESH"
+                  and evidence["ageSeconds"] >= 0 and bool(evidence["asOf"]))
+            history = client.call("GET", f"/ai-agent/conversations/{read_chat}/messages?after=0")
+            check("latest_read_human_answer_persisted", any(action["summary"] in message.get("text", "")
+                  for message in history["items"]))
+            check("latest_read_replay_keeps_original_evidence", execute(review, confirmed=False) == result)
+            report["latestTelemetry"] = evidence
         if (Scenario.READ_ONLY in args.scenarios):
             device_id = fixture.devices[0]
             parameters = {"deviceId": device_id, "metric": "speedKmh",
@@ -526,6 +612,7 @@ def run(args, server, report):
             device_id = device_result["actions"][0]["result"]["deviceId"]
             created_devices.append(device_id)
             source_review, _ = turn(chain, "Prepare the source step.", ["source"], continue_step="source", context={})
+            hsl_devices.add(device_id)
             source_result = execute(source_review["plan"])
             require(source_result["status"] == "SUCCESS", "CHAIN_SOURCE_FAILED")
             source_receipt = source_result["actions"][0]["result"]
@@ -541,6 +628,10 @@ def run(args, server, report):
             chain_dashboard = result["actions"][0]["result"]["dashboardId"]
             check("chain_dashboard_exact_readback",
                   client.call("GET", f"/dashboards/{chain_dashboard}/draft")["definition"] == definition(chain_review))
+            archive_dashboard(client, chain_dashboard)
+            chain_dashboard = None
+            release_hsl_device(device_id)
+            created_devices.remove(device_id)
         if (Scenario.DEVICE in args.scenarios):
             location = client.call("POST", "/locations", {"name": "Workshop " + marker})["id"]
             catalogue = sorted({entry["code"] for entry in client.call("GET", "/device-types")})
@@ -573,6 +664,7 @@ def run(args, server, report):
                     source_review = result["plan"]
                     check("source_waits_for_confirmation", source_review["planningStatus"] == "READY"
                           and not client.call("GET", source_path))
+                    hsl_devices.add(device_id)
                     execution = execute(source_review)
                     check("source_confirmed", execution["status"] == "SUCCESS")
                     receipt = execution["actions"][0]["result"]
@@ -597,15 +689,18 @@ def run(args, server, report):
                 failures.append({"resource": "simulation_run", "status": error.status})
         for device_id in created_devices:
             try:
-                client.call("POST", f"/devices/{device_id}/decommission")
-            except ApiError as error:
-                failures.append({"resource": "reviewed_device", "status": error.status})
+                if device_id in hsl_devices:
+                    release_hsl_device(device_id)
+                else:
+                    client.call("POST", f"/devices/{device_id}/decommission")
+            except (ApiError, AssertionError) as error:
+                failures.append({"resource": "reviewed_device", "status": error.status if isinstance(error, ApiError) else 0})
         if location:
             try:
                 client.call("DELETE", f"/locations/{location}")
             except ApiError as error:
                 failures.append({"resource": "reviewed_location", "status": error.status})
-        for saved_dashboard in filter(None, (dashboard, chain_dashboard, paired_dashboard, switched_dashboard)):
+        for saved_dashboard in filter(None, (dashboard, chain_dashboard, paired_dashboard, switched_dashboard, discovery_dashboard)):
             try:
                 archive_dashboard(client, saved_dashboard)
             except ApiError as error:

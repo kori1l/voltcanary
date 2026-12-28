@@ -91,6 +91,7 @@
   "aiAgent.checkingOutcome": "Проверка результата",
   "aiAgent.supersededByANewStep": "Заменён новым шагом",
   "aiAgent.creatingDevice": "Создание устройства",
+  "aiAgent.openExistingDevice": "Открыть «{{name}}»",
   "aiAgent.preparingDashboard": "Подготовка дашборда",
   "aiAgent.updatingDashboardDraft": "Изменение черновика дашборда",
   "aiAgent.connectingSource": "Подключение источника",

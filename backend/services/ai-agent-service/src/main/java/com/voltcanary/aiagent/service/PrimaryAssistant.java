@@ -451,7 +451,14 @@ public class PrimaryAssistant {
         boolean interruptedOrPending =
             requestStatus == ConversationRequestStatus.PENDING ||
             requestStatus == ConversationRequestStatus.UNKNOWN;
-        if (interruptedOrPending) response = null;
+        boolean completedWithoutPlan =
+            response == null &&
+            state.status() == PlanStatus.SUCCEEDED &&
+            state.steps().isEmpty() &&
+            state.pendingQuestion() == null;
+        boolean offeringExistingDevice = state.status() == PlanStatus.PAUSED &&
+            state.steps().stream().anyMatch(step -> !step.existingDevices().isEmpty());
+        if (interruptedOrPending || completedWithoutPlan || offeringExistingDevice) response = null;
         else if (
             state.pendingQuestion() != null ||
             state.status() == PlanStatus.FAILED ||
@@ -511,7 +518,8 @@ public class PrimaryAssistant {
                   ? ConversationRequestStatus.FAILED
                   : ConversationRequestStatus.COMPLETED,
             wire,
-            accepted != null && (response == null || !response.planId().equals(accepted.planId()))
+            !offeringExistingDevice && accepted != null &&
+                (response == null || !response.planId().equals(accepted.planId()))
                 ? accepted
                 : null
         );
@@ -591,12 +599,15 @@ public class PrimaryAssistant {
         String digest,
         String authorization
     ) {
-        if (!confirmed) throw IntentPlans.conflict("CONFIRMATION_REQUIRED");
         var session = session(user, authorization);
         var binding = ports
             .journal()
             .review(session.owner(), review)
             .orElseThrow(() -> IntentPlans.reject("REVIEW_UNAVAILABLE"));
+        if (
+            !confirmed &&
+            ports.reviews().getPlan(user, review, authorization).confirmationRequired()
+        ) throw IntentPlans.conflict("CONFIRMATION_REQUIRED");
         var state = ports.plans().read(session.owner(), binding.planId());
         UUID requestId = UUID.nameUUIDFromBytes(
             ("confirm:" + review + ":" + version + ":" + digest).getBytes(StandardCharsets.UTF_8)

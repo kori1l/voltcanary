@@ -310,7 +310,7 @@ services:
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
     ports:
-      - "127.0.0.1:${CADVISOR_PORT:-8089}:8080"
+      - "127.0.0.1:${CADVISOR_PORT:-8091}:8080"
 
   loki:
     image: grafana/loki:3.3.2
@@ -674,9 +674,11 @@ services:
     profiles:
       - app
     working_dir: /workspace/frontend
-    command: sh -c "test -d node_modules/.vite || npm ci; npm run dev -- --host 0.0.0.0"
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
     environment:
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
+      CHOKIDAR_USEPOLLING: ${FRONTEND_USE_POLLING:-true}
+      CHOKIDAR_INTERVAL: ${FRONTEND_WATCH_INTERVAL_MS:-1000}
       VITE_MAP_STYLE_URL: ${VITE_MAP_STYLE_URL:-https://tiles.openfreemap.org/styles/bright}
     ports:
       - "${FRONTEND_PORT:-3000}:3000"

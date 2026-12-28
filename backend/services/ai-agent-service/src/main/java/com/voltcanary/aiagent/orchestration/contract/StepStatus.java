@@ -17,6 +17,10 @@ public enum StepStatus {
     SUPERSEDED,
     CANCELLED;
 
+    public boolean hasImmutableExecution() {
+        return this == SUCCEEDED || this == EXECUTING || this == UNKNOWN;
+    }
+
     @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
     public static StepStatus fromWire(String value) {
         return valueOf(value);

@@ -30,6 +30,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
     private final Map<String, JsonNode> catalogueHints =
         new java.util.concurrent.ConcurrentHashMap<>();
     private final com.voltcanary.aiagent.orchestration.contract.ProtocolValidator validator;
+    private final PlannerBindingScope plannerBindings;
     private final Map<String, StrictOutputProjection> projections =
         new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<String, PrimaryPlannerProjection> plannerProjections =
@@ -151,6 +152,27 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         com.voltcanary.aiagent.service.WidgetCatalogueSearch catalogueSearch,
         io.micrometer.observation.ObservationRegistry observations
     ) {
+        this(
+            mapper,
+            model,
+            user,
+            runs,
+            catalogueSearch,
+            observations,
+            PlannerBindingScope.unscoped()
+        );
+    }
+
+    private PrimaryModelTransport(
+        ObjectMapper mapper,
+        AiResolvedModel model,
+        AuthenticatedUser user,
+        AiAgentModelRunRecorder runs,
+        com.voltcanary.aiagent.service.WidgetCatalogueSearch catalogueSearch,
+        io.micrometer.observation.ObservationRegistry observations,
+        PlannerBindingScope plannerBindings
+    ) {
+        this.plannerBindings = plannerBindings;
         this.mapper = mapper;
         this.observations = observations;
         this.model = model;
@@ -159,6 +181,18 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         this.catalogueSearch = catalogueSearch;
         this.validator = new com.voltcanary.aiagent.orchestration.contract.ProtocolValidator(
             mapper
+        );
+    }
+
+    public PrimaryModelTransport withPlannerBindings(PlannerBindingScope scope) {
+        return new PrimaryModelTransport(
+            mapper,
+            model,
+            user,
+            runs,
+            catalogueSearch,
+            observations,
+            scope
         );
     }
 
@@ -192,6 +226,30 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         }
         var data = request.deepCopy();
         var selectedSchema = schema.deepCopy();
+        JsonNode latestWorkflowContext = mapper.createObjectNode();
+        for (var loaded : request.path("loadResults")) {
+            if (
+                loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT)
+            ) latestWorkflowContext = loaded.at("/data/context");
+        }
+        boolean dashboardDiscoveryRequired =
+            com.voltcanary.aiagent.service.DashboardSkillContract.CREATE.equals(
+                request.path("intentId").asText()
+            ) &&
+            selectedSchema.at("/$defs/stepResponse/oneOf").isArray() &&
+            !latestWorkflowContext.path("dashboardDataChoices").isArray();
+        if (dashboardDiscoveryRequired) {
+            var outcomes = (com.fasterxml.jackson.databind.node.ArrayNode) selectedSchema.at(
+                "/$defs/stepResponse/oneOf"
+            );
+            for (int index = outcomes.size() - 1; index >= 0; index--) {
+                if (
+                    !"NEED_CONTEXT".equals(
+                        outcomes.get(index).at("/properties/outcome/const").asText()
+                    )
+                ) outcomes.remove(index);
+            }
+        }
         if (
             com.voltcanary.aiagent.service.DashboardSkillContract.supports(
                 request.path("intentId").asText()
@@ -213,7 +271,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         }
         boolean planner = request.path("kind").asText().equals("planner.request");
         var plannerProjection = planner
-            ? new PrimaryPlannerProjection(mapper, request, selectedSchema)
+            ? new PrimaryPlannerProjection(mapper, request, selectedSchema, plannerBindings)
             : null;
         if (plannerProjection != null) {
             selectedSchema = plannerProjection.schema();
@@ -233,6 +291,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         var creationProjection =
             !assessing &&
             !planner &&
+            !dashboardDiscoveryRequired &&
             request
                 .path("intentId")
                 .asText()
@@ -267,6 +326,8 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             instructions +=
                 "\n" +
                 PrimaryPlannerProjection.GUIDANCE +
+                "\n" +
+                com.voltcanary.aiagent.i18n.AssistantLanguage.PROMPT_DASHBOARD_TARGET_LOOKUP.value() +
                 "\n" +
                 com.voltcanary.aiagent.service.PrimaryPlannerGuide.text() +
                 "\nInclude all required fields, including empty arrays and nulls. Response root fields: " +
@@ -420,6 +481,8 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         }
         if (creationProjection != null) instructions +=
             "\n" + DashboardCreationPeriodProjection.GUIDANCE;
+        if (dashboardDiscoveryRequired) instructions +=
+            "\nInitial dashboard discovery is incomplete. Return only NEED_CONTEXT, without command, using workflow.context, argumentsSchemaId=workflow.context:args:1 and arguments.deviceIds=[the exact requested device UUIDs]. Use [] only when no device is known, then ask using actual available choices. No PREPARED, NO_CHANGE or preview note before this load.";
         var body = mapper
             .createObjectNode()
             .put("model", model.modelConfig().getModelId())

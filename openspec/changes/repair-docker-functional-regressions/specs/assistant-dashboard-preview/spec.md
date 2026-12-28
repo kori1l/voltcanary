@@ -1,0 +1,59 @@
+## ADDED Requirements
+
+### Requirement: Selected review lifecycle scopes planner operations
+The dashboard owner SHALL advertise unavailable intents for the selected review.
+The planner provider catalogue and response schema SHALL exclude those intents
+for the active subject. Executed creation uses UPDATE_DASHBOARD_DRAFT; an
+unexecuted creation review uses REFINE_DASHBOARD_REVIEW. Explicitly selected
+reviews SHALL also exclude new creation, preserving the existing domain fence.
+Other workflows and a new creation without an explicit selected base remain available.
+
+#### Scenario: Rename after an executed creation
+- **GIVEN** the caller explicitly selected a successful creation review
+- **WHEN** the planner selects its dashboard workflow
+- **THEN** UPDATE_DASHBOARD_DRAFT is available and REFINE_DASHBOARD_REVIEW is not
+- **AND** CREATE_DASHBOARD cannot replace editing that selected base
+
+#### Scenario: User refines an unexecuted creation preview
+- **WHEN** the active selected review is an unexecuted creation preview
+- **THEN** REFINE_DASHBOARD_REVIEW remains available
+- **AND** editing an already-created draft is not advertised for that preview
+
+### Requirement: Plan control refreshes authoritative state
+Successful plan controls SHALL reload durable conversation state even when the
+HTTP success response has no body. A client SHALL NOT report a JSON parse failure
+after a successfully persisted cancellation. Conflict handling SHALL retain its
+existing refresh behavior and exact displayed plan revision fence.
+
+#### Scenario: Cancel returns an empty success response
+- **WHEN** the displayed plan is cancelled with HTTP 200 and an empty body
+- **THEN** the conversation refresh shows the saved cancellation without a parse error
+
+### Requirement: Executed creation remains immutable during later editing
+The planner's scoped provider schema SHALL exclude executed steps and ancestors
+of executed dependents from supersession choices. A subsequent edit SHALL retain
+the successful creation receipt. After a terminal plan it SHALL start a new graph
+using the selected executed review, without dependencies on historical step IDs.
+
+#### Scenario: Rename after successful creation
+- **WHEN** a user asks to rename the dashboard just created in the same conversation
+- **THEN** the planner adds a new edit step without superseding creation history
+- **AND** confirmation updates the same dashboard ID preserving unrelated settings
+
+### Requirement: Owner discovery precedes a new dashboard proposal
+A new dashboard skill SHALL complete explicit owner discovery before proposing
+creation. An absent dashboardDataChoices catalogue SHALL mean uninitialized
+discovery, distinct from an explicitly loaded empty catalogue. While discovery
+is uninitialized, its provider response schema SHALL admit only NEED_CONTEXT.
+The caller's existing owner checks SHALL authorize any requested deviceIds.
+
+#### Scenario: A new global request names an existing device
+- **WHEN** a new creation step has no resolved device selection or loaded data choices
+- **THEN** the model requests workflow.context with the exact requested deviceIds
+- **AND** it cannot propose a note as a substitute for missing data discovery
+- **AND** data-bound operations are offered only for discovered compatible dataRef values
+
+#### Scenario: A requested note does not require fabricated telemetry
+- **WHEN** explicit owner discovery completes with an empty catalogue
+- **THEN** note-only creation remains available through the ordinary immutable review
+- **AND** no metric or data reference is invented to satisfy that review

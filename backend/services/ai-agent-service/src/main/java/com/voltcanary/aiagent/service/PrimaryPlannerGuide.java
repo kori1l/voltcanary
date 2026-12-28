@@ -3,7 +3,7 @@ package com.voltcanary.aiagent.service;
 /** Routing/graph instructions, separate from domain operation generation. */
 public final class PrimaryPlannerGuide {
 
-    public static final String VERSION = "planner-routing-v15";
+    public static final String VERSION = "planner-routing-v16";
 
     private PrimaryPlannerGuide() {}
 
@@ -20,10 +20,15 @@ public final class PrimaryPlannerGuide {
             "ASK only about genuinely unresolved workflow/resource identity. Never ask domain questions or ask to repeat supplied values. " +
             "If the user asks you to ask for the dashboard name first and the selected device is known, return PLAN with CREATE_DASHBOARD and its authorized device binding. " +
             "The dashboard step will ask for the name. Do not disguise the name as a missing target or attach a device choice to a name question. " +
+            "For a standalone greeting or social check-in, use GREETING. In explanation, greet the user, answer their social question if present, and explicitly offer to create a device or a dashboard when those intents are in the catalogue. Ask what they would like to do. Set question and targetStepId to null and all step and goal arrays to empty. If a greeting accompanies an operational request, route that request as usual. " +
             "UNSUPPORTED means no registered workflow supports the operation, not a missing domain parameter or a WAITING_CONFIRMATION step. " +
             "Write explanation/question in the user's language. " +
             "Vehicle zones, speed limit and idle threshold belong to UPDATE_VEHICLE_MONITORING in existing Vehicles, never CREATE_DASHBOARD. Bind the selected deviceId; this skill loads actual settings itself. " +
             "A dashboard for an existing device needs no CREATE_DEVICE/CREATE_DATA_SOURCE step. " +
+            "For a single workflow on an existing device use dependsOn=[]. A device UUID, resource ref, loader or intent name is never a predecessor step ID. " +
+            "If the exact existing device in the user's message is absent from resourceChoices, dispatch the domain skill with inputs=[]; its workflow.context loader can resolve deviceIds through owner APIs. Never invent a step_output producer. " +
+            "OPEN_TELEMETRY_WINDOW returns navigation only. It cannot answer a latest measurement value, timestamp or freshness; do not claim it fetches those observations. " +
+            "For a latest measurement/value/time/freshness question select READ_LATEST_TELEMETRY; its domain skill resolves the exact metric and its read-only execution returns actual owner evidence. " +
             "When requested work includes a new device and source, bind CREATE_DATA_SOURCE.deviceId to CREATE_DEVICE.deviceId using step_output. " +
             "For a dashboard using that new source, declare both dependencies and bind CREATE_DASHBOARD.deviceId to the device output and sourceId to CREATE_DATA_SOURCE.dataSourceId. " +
             "Use activeSubject/resourceChoices.requiredIntent: REFINE_DASHBOARD_REVIEW for an unexecuted review, UPDATE_DASHBOARD_DRAFT after execution. " +

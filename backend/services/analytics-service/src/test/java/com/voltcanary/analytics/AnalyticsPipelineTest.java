@@ -236,6 +236,54 @@ class AnalyticsPipelineTest {
     }
 
     @Test
+    void metricDiscoveryCarriesTheCalculationWindowAndInternalIdentity() {
+        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var client = new TelemetryClient(
+            builder,
+            new AnalyticsDownstreamProperties(),
+            new AnalyticsInternalProperties(),
+            new SimpleMeterRegistry()
+        );
+        var device = UUID.randomUUID();
+        var from = Instant.parse("2026-12-07T12:00:00Z");
+        var to = Instant.parse("2026-12-08T12:00:00Z");
+        server
+            .expect(
+                requestTo(
+                    "http://localhost:8084/internal/telemetry/devices/" +
+                        device +
+                        "/metrics?from=" +
+                        from +
+                        "&to=" +
+                        to
+                )
+            )
+            .andExpect(
+                org.springframework.test.web.client.match.MockRestRequestMatchers.header(
+                    "X-Source-Service",
+                    "analytics-service"
+                )
+            )
+            .andExpect(
+                org.springframework.test.web.client.match.MockRestRequestMatchers.header(
+                    "X-Internal-Service-Token",
+                    "dev-internal-token"
+                )
+            )
+            .andRespond(
+                org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(
+                    "[{\"name\":\"speedKmh\",\"unit\":\"km/h\",\"type\":\"number\",\"min\":0,\"max\":200,\"displayName\":\"Speed\"}]",
+                    org.springframework.http.MediaType.APPLICATION_JSON
+                )
+            );
+        assertThat(client.metrics(device, from, to))
+            .extracting(com.voltcanary.analytics.telemetry.TelemetryMetricResponse::name)
+            .containsExactly("speedKmh");
+        server.verify();
+    }
+
+    @Test
     void mlClientReturnsNullWhenInferenceIsUnavailable() {
         RestClient.Builder builder = com.voltcanary.common.web.JacksonRestClients.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();

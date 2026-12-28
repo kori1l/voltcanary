@@ -7,7 +7,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 
 from buffer import LatestPositions
-from main import forward, load_bindings
+from main import deliver_positions, delivery_queues, forward, load_bindings, offer_position
 from mapping import map_position
 
 NOW = datetime(2026, 10, 11, 19, 0, tzinfo=timezone.utc)
@@ -118,6 +118,29 @@ class BoundaryTests(unittest.TestCase):
                 path.write_text(json.dumps({"vehicles": values}))
                 with self.assertRaises(ValueError):
                     load_bindings(path)
+
+    def test_public_vehicle_fans_out_to_owned_bindings_and_only_retries_failed_delivery(self):
+        base = {"key": "0040-00442", "sourceId": "hsl-tram-0040-00442"}
+        first = dict(base, accountId="account-a", deviceId="46637ddc-06e0-4983-9bdd-d6c09da3e902",
+                     sourceToken="source-token-a")
+        second = dict(base, accountId="account-b", deviceId="97046837-6df6-4a92-9f60-fcc52d9d9934",
+                      sourceToken="source-token-b")
+        point = map_position(TOPIC, sample(), NOW)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            path.write_text(json.dumps({"vehicles": [first, second]}))
+            bindings = load_bindings(path)
+        self.assertEqual([point.binding_key], list(bindings))
+        queues = delivery_queues(bindings)
+        offer_position(queues, point)
+        with patch("main.forward", side_effect=(True, False, True)) as forward_call:
+            self.assertEqual(1, deliver_positions("http://ingress/readings", queues, NOW))
+            queues = delivery_queues(bindings, queues)
+            self.assertEqual(1, deliver_positions("http://ingress/readings", queues, NOW))
+            self.assertEqual(
+                ["source-token-a", "source-token-b", "source-token-b"],
+                [call.args[1]["sourceToken"] for call in forward_call.call_args_list]
+            )
 
     def test_http_forward_uses_source_auth_and_preserves_observation(self):
         binding = {"deviceId": "device", "sourceId": "source", "sourceToken": "test-only"}

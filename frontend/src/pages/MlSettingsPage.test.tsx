@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MlSettingsPage } from "./MlSettingsPage";
 
 const accountSettings = {
-  accountId: "account-1",
+  accountId: "00000000-0000-0000-0000-000000000101",
   deviceId: null,
   mlEnabled: true,
   predictionMode: "MODEL_OR_BASELINE_HEURISTIC",
@@ -18,7 +18,7 @@ const accountSettings = {
 beforeEach(() => {
   localStorage.setItem(
     "voltcanary.accessToken",
-    `${btoa("{}")}\.${btoa(JSON.stringify({ sub: "account-1" }))}.fixture`,
+    `${btoa("{}")}\.${btoa(JSON.stringify({ sub: "00000000-0000-0000-0000-000000000101" }))}.fixture`,
   );
 });
 
@@ -47,7 +47,7 @@ const readyPrediction = {
   fallbackReason: "",
   shadowPrediction: false,
   deviceId: "00000000-0000-0000-0000-000000000001",
-  modelVersionId: "model-version-1",
+  modelVersionId: "00000000-0000-0000-0000-000000000103",
   modelName: "trained-model",
   modelVersion: "v2",
   modelType: "trained_failure_prediction",
@@ -95,7 +95,7 @@ const testDevice = {
 };
 const datasetSummary = {
   datasetId: "dataset-1",
-  datasetVersionId: "dataset-version-1",
+  datasetVersionId: "00000000-0000-0000-0000-000000000108",
   name: "Washer July",
   description: "Internal telemetry",
   sourceType: "INTERNAL_TELEMETRY",
@@ -110,7 +110,8 @@ const datasetSummary = {
   failureReason: null,
   artifactUri: null,
   artifactHash: null,
-  immutableRowReference: "ml_canonical_metric_rows:dataset_version_id=dataset-version-1",
+  immutableRowReference:
+    "ml_canonical_metric_rows:dataset_version_id=00000000-0000-0000-0000-000000000108",
   dataHash: "sha256:data",
 };
 const importedDatasetSummary = {
@@ -130,7 +131,7 @@ const datasetDetail = {
   validationReports: [
     {
       id: "report-1",
-      datasetVersionId: "dataset-version-1",
+      datasetVersionId: "00000000-0000-0000-0000-000000000108",
       importedFileId: null,
       acceptedRows: 120,
       rejectedRows: 0,
@@ -145,7 +146,7 @@ const datasetDetail = {
   lineage: [
     {
       id: "lineage-1",
-      datasetVersionId: "dataset-version-1",
+      datasetVersionId: "00000000-0000-0000-0000-000000000108",
       sourceType: "INTERNAL_TELEMETRY",
       sourceReference: "telemetry-service:/telemetry/devices/{deviceId}/readings",
       filterJson: "{}",
@@ -299,16 +300,19 @@ const workbenchPreview = {
   },
 };
 const modelVersion = {
-  id: "model-1",
-  accountId: "account-1",
+  modelOrigin: "TRAINED",
+  demoModel: false,
+  systemHeuristic: false,
+  id: "00000000-0000-0000-0000-000000000106",
+  accountId: "00000000-0000-0000-0000-000000000101",
   modelKey: "washer-anomaly",
   version: 2,
   family: "ANOMALY_DETECTION",
   algorithm: "baseline-statistical-anomaly-v1",
   status: "APPROVED",
-  trainingRunId: "run-1",
-  datasetVersionId: "dataset-version-1",
-  featureSnapshotId: "feature-1",
+  trainingRunId: "00000000-0000-0000-0000-000000000107",
+  datasetVersionId: "00000000-0000-0000-0000-000000000108",
+  featureSnapshotId: "00000000-0000-0000-0000-000000000112",
   featureSchemaHash: "sha256:feature",
   artifactUri: "s3://model",
   artifactManifestUri: "s3://model/manifest.json",
@@ -317,13 +321,13 @@ const modelVersion = {
   compatibleDeviceTypes: ["washer"],
   supportedMetrics: ["activePowerW"],
   evaluationMetrics: { auc: 0.93 },
-  approvedBy: "user-1",
+  approvedBy: "00000000-0000-0000-0000-000000000102",
   approvedAt: "2026-07-10T00:00:00Z",
   createdAt: "2026-07-10T00:00:00Z",
 };
 const failureModelVersion = {
   ...modelVersion,
-  id: "model-failure-1",
+  id: "00000000-0000-0000-0000-000000000105",
   modelKey: "washer-failure",
   version: 1,
   family: "FAILURE_PREDICTION",
@@ -365,7 +369,7 @@ const failureModelVersion = {
 };
 const blockedFailureModelVersion = {
   ...failureModelVersion,
-  id: "model-failure-blocked",
+  id: "00000000-0000-0000-0000-000000000104",
   modelKey: "washer-failure-low-labels",
   artifactUri: null,
   artifactManifestUri: null,
@@ -407,8 +411,8 @@ const blockedFailureModelVersion = {
 };
 const labelItem = {
   id: "label-1",
-  accountId: "account-1",
-  datasetVersionId: "dataset-version-1",
+  accountId: "00000000-0000-0000-0000-000000000101",
+  datasetVersionId: "00000000-0000-0000-0000-000000000108",
   deviceId: null,
   externalDeviceKey: "external-00000000-0000-0000-0000-000000000001",
   metricName: "activePowerW",
@@ -416,14 +420,14 @@ const labelItem = {
   labelEndAt: "2026-07-01T01:00:00Z",
   label: "ANOMALY",
   source: "MANUAL",
-  createdBy: "user-1",
+  createdBy: "00000000-0000-0000-0000-000000000102",
   createdAt: "2026-07-10T00:00:00Z",
   reason: "Operator review",
 };
 const featureSnapshot = {
-  id: "feature-1",
-  accountId: "account-1",
-  datasetVersionId: "dataset-version-1",
+  id: "00000000-0000-0000-0000-000000000112",
+  accountId: "00000000-0000-0000-0000-000000000101",
+  datasetVersionId: "00000000-0000-0000-0000-000000000108",
   featureSetVersion: "feature-set-v1",
   codeConfigVersion: "analytics-feature-pipeline-v1",
   featureSchemaHash: "sha256:feature",
@@ -432,7 +436,7 @@ const featureSnapshot = {
   rowCount: 120,
   rejectedRowCount: 0,
   artifactUri: "db://feature",
-  immutableRowReference: "ml_feature_rows:feature_snapshot_id=feature-1",
+  immutableRowReference: "ml_feature_rows:feature_snapshot_id=00000000-0000-0000-0000-000000000112",
   modelFamily: "ANOMALY_DETECTION",
   horizonDays: null,
   featureTemplateId: "generic-appliance",
@@ -442,15 +446,15 @@ const featureSnapshot = {
 };
 const failureFeatureSnapshot = {
   ...featureSnapshot,
-  id: "feature-failure-1",
+  id: "00000000-0000-0000-0000-000000000111",
   modelFamily: "FAILURE_PREDICTION",
   horizonDays: 30,
 };
 const failedTrainingRun = {
   id: "run-failed-1",
-  accountId: "account-1",
-  datasetVersionId: "dataset-version-1",
-  featureSnapshotId: "feature-1",
+  accountId: "00000000-0000-0000-0000-000000000101",
+  datasetVersionId: "00000000-0000-0000-0000-000000000108",
+  featureSnapshotId: "00000000-0000-0000-0000-000000000112",
   modelFamily: "ANOMALY_DETECTION",
   algorithm: "baseline-statistical-anomaly-v1",
   status: "FAILED",
@@ -465,7 +469,7 @@ const failedTrainingRun = {
 };
 const disabledPolicy = {
   id: "policy-1",
-  accountId: "account-1",
+  accountId: "00000000-0000-0000-0000-000000000101",
   scope: "ACCOUNT",
   deviceId: null,
   deviceType: null,
@@ -473,7 +477,7 @@ const disabledPolicy = {
   mode: "DISABLED",
   canaryPercent: null,
   fallbackEnabled: true,
-  updatedBy: "user-1",
+  updatedBy: "00000000-0000-0000-0000-000000000102",
   updatedAt: "2026-07-10T00:00:00Z",
 };
 
@@ -635,9 +639,9 @@ describe("MlSettingsPage", () => {
       if (url.endsWith("/analytics/ml/training-runs") && init?.method === "POST")
         return json({
           id: "run-failure-1",
-          accountId: "account-1",
-          datasetVersionId: "dataset-version-1",
-          featureSnapshotId: "feature-1",
+          accountId: "00000000-0000-0000-0000-000000000101",
+          datasetVersionId: "00000000-0000-0000-0000-000000000108",
+          featureSnapshotId: "00000000-0000-0000-0000-000000000112",
           modelFamily: "FAILURE_PREDICTION",
           algorithm: "sklearn-logistic-regression-failure-v1",
           status: "QUEUED",
@@ -715,7 +719,7 @@ describe("MlSettingsPage", () => {
     const requests: Request[] = [];
     const olderFailureSnapshot = {
       ...failureFeatureSnapshot,
-      id: "feature-failure-older",
+      id: "00000000-0000-0000-0000-000000000109",
       rowCount: 88,
       featureSchemaHash: "sha256:older-failure-schema",
       featureDataHash: "sha256:older-failure-data",
@@ -723,7 +727,7 @@ describe("MlSettingsPage", () => {
     };
     const newerFailureSnapshot = {
       ...failureFeatureSnapshot,
-      id: "feature-failure-newer",
+      id: "00000000-0000-0000-0000-000000000110",
       horizonDays: 14,
       rowCount: 144,
       featureSchemaHash: "sha256:newer-failure-schema",
@@ -736,15 +740,18 @@ describe("MlSettingsPage", () => {
       if (url.endsWith("/analytics/ml/datasets/feature-snapshots") && init?.method !== "POST") {
         return json([newerFailureSnapshot, olderFailureSnapshot, featureSnapshot]);
       }
-      if (url.endsWith("/analytics/ml/datasets/versions/dataset-version-1"))
+      if (url.endsWith("/analytics/ml/datasets/versions/00000000-0000-0000-0000-000000000108"))
         return json(datasetDetail);
-      if (url.includes("/analytics/ml/labels?datasetVersionId=dataset-version-1")) return json([]);
+      if (
+        url.includes("/analytics/ml/labels?datasetVersionId=00000000-0000-0000-0000-000000000108")
+      )
+        return json([]);
       if (url.endsWith("/analytics/ml/training-runs") && init?.method === "POST") {
         return json({
           id: "run-failure-older",
-          accountId: "account-1",
-          datasetVersionId: "dataset-version-1",
-          featureSnapshotId: "feature-failure-older",
+          accountId: "00000000-0000-0000-0000-000000000101",
+          datasetVersionId: "00000000-0000-0000-0000-000000000108",
+          featureSnapshotId: "00000000-0000-0000-0000-000000000109",
           modelFamily: "FAILURE_PREDICTION",
           algorithm: "sklearn-logistic-regression-failure-v1",
           status: "QUEUED",
@@ -776,7 +783,7 @@ describe("MlSettingsPage", () => {
 
     await userEvent.selectOptions(
       screen.getByLabelText(/Feature snapshot/i),
-      "feature-failure-older",
+      "00000000-0000-0000-0000-000000000109",
     );
     await userEvent.clear(screen.getByLabelText(/Prediction horizon/i));
     await userEvent.type(screen.getByLabelText(/Prediction horizon/i), "30");
@@ -799,8 +806,8 @@ describe("MlSettingsPage", () => {
     );
     expect(trainingRequest).toBeDefined();
     expect(await trainingRequest!.json()).toMatchObject({
-      datasetVersionId: "dataset-version-1",
-      featureSnapshotId: "feature-failure-older",
+      datasetVersionId: "00000000-0000-0000-0000-000000000108",
+      featureSnapshotId: "00000000-0000-0000-0000-000000000109",
       modelFamily: "FAILURE_PREDICTION",
       failureHorizonDays: 30,
       minimumPositiveLabels: 4,
@@ -818,12 +825,15 @@ describe("MlSettingsPage", () => {
         return json(inheritedSettings);
       if (url.includes("/analytics/ml/datasets?")) return json([]);
       if (url.endsWith("/analytics/ml/training-runs")) return json([]);
-      if (url.endsWith("/analytics/ml/models/model-failure-1/approve") && init?.method === "POST") {
+      if (
+        url.endsWith("/analytics/ml/models/00000000-0000-0000-0000-000000000105/approve") &&
+        init?.method === "POST"
+      ) {
         return errorJson(400, {
           timestamp: "2026-08-03T00:42:56.614+00:00",
           status: 400,
           error: "Bad Request",
-          path: "/analytics/ml/models/model-failure-1/approve",
+          path: "/analytics/ml/models/00000000-0000-0000-0000-000000000105/approve",
         });
       }
       if (url.endsWith("/analytics/ml/models")) return json([failureModelVersion]);
@@ -852,7 +862,7 @@ describe("MlSettingsPage", () => {
 
   it("restores unsaved dataset drafts for the current account", async () => {
     localStorage.setItem(
-      "voltcanary.ml.account-1.datasets.ANOMALY_DETECTION.internal-dataset",
+      "voltcanary.ml.00000000-0000-0000-0000-000000000101.datasets.ANOMALY_DETECTION.internal-dataset",
       JSON.stringify({
         name: "Restored washer draft",
         deviceIds: [testDevice.id],
@@ -974,7 +984,7 @@ describe("MlSettingsPage", () => {
 
   it("blocks stale restored metrics until the preview selection is corrected", async () => {
     localStorage.setItem(
-      "voltcanary.ml.account-1.datasets.ANOMALY_DETECTION.internal-dataset",
+      "voltcanary.ml.00000000-0000-0000-0000-000000000101.datasets.ANOMALY_DETECTION.internal-dataset",
       JSON.stringify({
         name: "Stale metric draft",
         deviceIds: [testDevice.id],
@@ -1131,9 +1141,13 @@ describe("MlSettingsPage", () => {
       if (url.includes("/analytics/ml/datasets?statusFilter=archived"))
         return json([{ ...datasetSummary, status: "ARCHIVED" }]);
       if (url.includes("/analytics/ml/datasets?")) return json([datasetSummary]);
-      if (url.endsWith("/analytics/ml/datasets/versions/dataset-version-1"))
+      if (url.endsWith("/analytics/ml/datasets/versions/00000000-0000-0000-0000-000000000108"))
         return json(datasetDetail);
-      if (url.includes("/analytics/ml/datasets/versions/dataset-version-1/lifecycle-impact"))
+      if (
+        url.includes(
+          "/analytics/ml/datasets/versions/00000000-0000-0000-0000-000000000108/lifecycle-impact",
+        )
+      )
         return json(
           impact("archive", "Dataset version action is allowed", {
             labels: 0,
@@ -1143,13 +1157,19 @@ describe("MlSettingsPage", () => {
           }),
         );
       if (
-        url.endsWith("/analytics/ml/datasets/versions/dataset-version-1/archive") &&
+        url.endsWith(
+          "/analytics/ml/datasets/versions/00000000-0000-0000-0000-000000000108/archive",
+        ) &&
         init?.method === "POST"
       )
         return json({ ...datasetSummary, status: "ARCHIVED" });
       if (url.endsWith("/analytics/ml/datasets/feature-snapshots") && init?.method === "POST")
         return json(featureSnapshot);
-      if (url.includes("/analytics/ml/datasets/feature-snapshots/feature-1/lifecycle-impact"))
+      if (
+        url.includes(
+          "/analytics/ml/datasets/feature-snapshots/00000000-0000-0000-0000-000000000112/lifecycle-impact",
+        )
+      )
         return json(
           impact("delete", "Feature snapshot action is allowed", {
             trainingRuns: 0,
@@ -1157,11 +1177,15 @@ describe("MlSettingsPage", () => {
           }),
         );
       if (
-        url.endsWith("/analytics/ml/datasets/feature-snapshots/feature-1/delete") &&
+        url.endsWith(
+          "/analytics/ml/datasets/feature-snapshots/00000000-0000-0000-0000-000000000112/delete",
+        ) &&
         init?.method === "POST"
       )
         return json({ ...featureSnapshot, lifecycleStatus: "DELETED" });
-      if (url.includes("/analytics/ml/labels?datasetVersionId=dataset-version-1"))
+      if (
+        url.includes("/analytics/ml/labels?datasetVersionId=00000000-0000-0000-0000-000000000108")
+      )
         return json(labelsVisible ? [labelItem] : []);
       if (url.includes("/analytics/ml/labels/label-1/lifecycle-impact"))
         return json(impact("delete", "Manual label deletion is allowed", { source: "MANUAL" }));
@@ -1186,9 +1210,14 @@ describe("MlSettingsPage", () => {
       if (url.endsWith("/analytics/ml/training-runs")) return json([failedTrainingRun]);
       if (url.includes("/analytics/ml/models?statusFilter=failed"))
         return json([failureModelVersion]);
-      if (url.includes("/analytics/ml/models/model-failure-1/lifecycle-impact"))
+      if (
+        url.includes("/analytics/ml/models/00000000-0000-0000-0000-000000000105/lifecycle-impact")
+      )
         return json(impact("delete", "Model action is allowed", { count: 0 }));
-      if (url.endsWith("/analytics/ml/models/model-failure-1/delete") && init?.method === "POST")
+      if (
+        url.endsWith("/analytics/ml/models/00000000-0000-0000-0000-000000000105/delete") &&
+        init?.method === "POST"
+      )
         return json({ ...failureModelVersion, status: "DELETED" });
       if (url.endsWith("/analytics/ml/models")) return json([failureModelVersion]);
       if (url.includes("/analytics/ml/deployment-policies?statusFilter=deleted"))
@@ -1256,11 +1285,11 @@ describe("MlSettingsPage", () => {
     );
     expect(lifecycleRequests.map((request) => new URL(request.url).pathname)).toEqual(
       expect.arrayContaining([
-        "/analytics/ml/datasets/versions/dataset-version-1/archive",
-        "/analytics/ml/datasets/feature-snapshots/feature-1/delete",
+        "/analytics/ml/datasets/versions/00000000-0000-0000-0000-000000000108/archive",
+        "/analytics/ml/datasets/feature-snapshots/00000000-0000-0000-0000-000000000112/delete",
         "/analytics/ml/labels/label-1/delete",
         "/analytics/ml/training-runs/run-failed-1/delete",
-        "/analytics/ml/models/model-failure-1/delete",
+        "/analytics/ml/models/00000000-0000-0000-0000-000000000105/delete",
         "/analytics/ml/deployment-policies/policy-1/delete",
       ]),
     );
@@ -1296,9 +1325,13 @@ describe("MlSettingsPage", () => {
       requests.push(new Request(url, init));
       if (url.endsWith("/analytics/ml-settings")) return json(accountSettings);
       if (url.includes("/analytics/ml/datasets?")) return json([datasetSummary]);
-      if (url.endsWith("/analytics/ml/datasets/versions/dataset-version-1"))
+      if (url.endsWith("/analytics/ml/datasets/versions/00000000-0000-0000-0000-000000000108"))
         return json({ ...datasetDetail, dataset: { ...datasetSummary, status: "FAILED" } });
-      if (url.includes("/analytics/ml/datasets/versions/dataset-version-1/lifecycle-impact")) {
+      if (
+        url.includes(
+          "/analytics/ml/datasets/versions/00000000-0000-0000-0000-000000000108/lifecycle-impact",
+        )
+      ) {
         return json(
           impact(
             "delete",
@@ -1326,7 +1359,9 @@ describe("MlSettingsPage", () => {
     ).toBeInTheDocument();
     expect(
       requests.some((request) =>
-        request.url.endsWith("/analytics/ml/datasets/versions/dataset-version-1/delete"),
+        request.url.endsWith(
+          "/analytics/ml/datasets/versions/00000000-0000-0000-0000-000000000108/delete",
+        ),
       ),
     ).toBe(false);
   });
@@ -1346,7 +1381,7 @@ describe("MlSettingsPage", () => {
         return json(
           importedDatasetVisible ? [importedDatasetSummary, datasetSummary] : [datasetSummary],
         );
-      if (url.endsWith("/analytics/ml/datasets/versions/dataset-version-1"))
+      if (url.endsWith("/analytics/ml/datasets/versions/00000000-0000-0000-0000-000000000108"))
         return json(datasetDetail);
       if (
         url.endsWith("/analytics/ml/datasets/internal-telemetry/preview") &&
@@ -1356,8 +1391,8 @@ describe("MlSettingsPage", () => {
       if (url.endsWith("/analytics/ml/datasets/internal-telemetry") && init?.method === "POST")
         return json({
           datasetId: "dataset-1",
-          datasetVersionId: "dataset-version-1",
-          accountId: "account-1",
+          datasetVersionId: "00000000-0000-0000-0000-000000000108",
+          accountId: "00000000-0000-0000-0000-000000000101",
           version: 1,
           status: "READY",
           splitStrategy: "TIME_BASED",
@@ -1373,7 +1408,10 @@ describe("MlSettingsPage", () => {
           modelFamily?: string;
           horizonDays?: number | null;
         };
-        const id = body.modelFamily === "FAILURE_PREDICTION" ? "feature-failure-1" : "feature-1";
+        const id =
+          body.modelFamily === "FAILURE_PREDICTION"
+            ? "00000000-0000-0000-0000-000000000111"
+            : "00000000-0000-0000-0000-000000000112";
         return json({
           ...featureSnapshot,
           id,
@@ -1398,12 +1436,14 @@ describe("MlSettingsPage", () => {
           importedAt: "2026-07-10T00:00:00Z",
         });
       }
-      if (url.includes("/analytics/ml/labels?datasetVersionId=dataset-version-1"))
+      if (
+        url.includes("/analytics/ml/labels?datasetVersionId=00000000-0000-0000-0000-000000000108")
+      )
         return json([labelItem]);
       if (url.endsWith("/analytics/ml/datasets/horizon-labels") && init?.method === "POST")
         return json({
           jobId: "label-job-1",
-          datasetVersionId: "dataset-version-1",
+          datasetVersionId: "00000000-0000-0000-0000-000000000108",
           status: "COMPLETED",
           submittedAt: "2026-07-10T00:00:00Z",
           startedAt: "2026-07-10T00:00:01Z",
@@ -1435,17 +1475,17 @@ describe("MlSettingsPage", () => {
             labelId: "label-1",
             previousLabel: "ANOMALY",
             newLabel: "NORMAL",
-            editedBy: "user-1",
+            editedBy: "00000000-0000-0000-0000-000000000102",
             editedAt: "2026-07-10T00:10:00Z",
             reason: "Corrected during label review",
           },
         ]);
       if (url.endsWith("/analytics/ml/training-runs") && init?.method === "POST")
         return json({
-          id: "run-1",
-          accountId: "account-1",
-          datasetVersionId: "dataset-version-1",
-          featureSnapshotId: "feature-1",
+          id: "00000000-0000-0000-0000-000000000107",
+          accountId: "00000000-0000-0000-0000-000000000101",
+          datasetVersionId: "00000000-0000-0000-0000-000000000108",
+          featureSnapshotId: "00000000-0000-0000-0000-000000000112",
           modelFamily: "ANOMALY_DETECTION",
           algorithm: "baseline-statistical-anomaly-v1",
           status: "QUEUED",
@@ -1459,37 +1499,37 @@ describe("MlSettingsPage", () => {
           completedAt: null,
         });
       if (url.endsWith("/analytics/ml/training-runs")) return json([]);
-      if (url.endsWith("/analytics/ml/models/model-1/reject"))
+      if (url.endsWith("/analytics/ml/models/00000000-0000-0000-0000-000000000106/reject"))
         return json({ ...modelVersion, status: "REJECTED" });
       if (url.endsWith("/analytics/ml/models"))
         return json([modelVersion, failureModelVersion, blockedFailureModelVersion]);
       if (url.endsWith("/analytics/ml/deployment-policies") && init?.method === "POST")
         return json({
           id: "policy-1",
-          accountId: "account-1",
+          accountId: "00000000-0000-0000-0000-000000000101",
           scope: "ACCOUNT",
           deviceId: null,
           deviceType: null,
-          modelVersionId: "model-1",
+          modelVersionId: "00000000-0000-0000-0000-000000000106",
           mode: "SHADOW",
           canaryPercent: null,
           fallbackEnabled: true,
-          updatedBy: "user-1",
+          updatedBy: "00000000-0000-0000-0000-000000000102",
           updatedAt: "2026-07-10T00:00:00Z",
         });
       if (url.endsWith("/analytics/ml/deployment-policies"))
         return json([
           {
             id: "policy-1",
-            accountId: "account-1",
+            accountId: "00000000-0000-0000-0000-000000000101",
             scope: "ACCOUNT",
             deviceId: null,
             deviceType: null,
-            modelVersionId: "model-1",
+            modelVersionId: "00000000-0000-0000-0000-000000000106",
             mode: "SHADOW",
             canaryPercent: null,
             fallbackEnabled: true,
-            updatedBy: "user-1",
+            updatedBy: "00000000-0000-0000-0000-000000000102",
             updatedAt: "2026-07-10T00:00:00Z",
           },
         ]);
@@ -1497,7 +1537,7 @@ describe("MlSettingsPage", () => {
         return json({
           policySource: "ACCOUNT",
           policyId: "policy-1",
-          modelVersionId: "model-1",
+          modelVersionId: "00000000-0000-0000-0000-000000000106",
           mode: "SHADOW",
           fallbackEnabled: true,
           fallbackReason: null,
@@ -1521,7 +1561,9 @@ describe("MlSettingsPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("sha256:data")).toBeInTheDocument();
     expect(
-      screen.getByText("ml_canonical_metric_rows:dataset_version_id=dataset-version-1"),
+      screen.getByText(
+        "ml_canonical_metric_rows:dataset_version_id=00000000-0000-0000-0000-000000000108",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText("Row count")).toBeInTheDocument();
     expect(screen.getByText("Device count")).toBeInTheDocument();
@@ -1589,7 +1631,10 @@ describe("MlSettingsPage", () => {
     await selectMlTab("Training");
     const failureTrainingButtons = screen.getAllByRole("button", { name: /Failure prediction/i });
     await userEvent.click(failureTrainingButtons[failureTrainingButtons.length - 1]);
-    await userEvent.selectOptions(screen.getByLabelText(/Feature snapshot/i), "feature-failure-1");
+    await userEvent.selectOptions(
+      screen.getByLabelText(/Feature snapshot/i),
+      "00000000-0000-0000-0000-000000000111",
+    );
     await userEvent.clear(screen.getByLabelText(/Prediction horizon/i));
     await userEvent.type(screen.getByLabelText(/Prediction horizon/i), "30");
     await userEvent.clear(screen.getByLabelText(/Minimum positive labels/i));
@@ -1680,7 +1725,7 @@ describe("MlSettingsPage", () => {
     );
     expect(featureSnapshotRequests).toHaveLength(2);
     expect(await featureSnapshotRequests[0].json()).toMatchObject({
-      datasetVersionId: "dataset-version-1",
+      datasetVersionId: "00000000-0000-0000-0000-000000000108",
       rollingWindowSize: 3,
       featureTemplateId: "fridge-freezer",
       featureTemplateVersion: "template-v1",
@@ -1695,7 +1740,7 @@ describe("MlSettingsPage", () => {
       horizonDays: null,
     });
     expect(await featureSnapshotRequests[1].json()).toMatchObject({
-      datasetVersionId: "dataset-version-1",
+      datasetVersionId: "00000000-0000-0000-0000-000000000108",
       modelFamily: "FAILURE_PREDICTION",
       horizonDays: 30,
       enabledFeatureFamilies: [
@@ -1712,14 +1757,14 @@ describe("MlSettingsPage", () => {
     );
     expect(trainingRequests).toHaveLength(2);
     expect(await trainingRequests[0].json()).toMatchObject({
-      datasetVersionId: "dataset-version-1",
-      featureSnapshotId: "feature-1",
+      datasetVersionId: "00000000-0000-0000-0000-000000000108",
+      featureSnapshotId: "00000000-0000-0000-0000-000000000112",
       modelFamily: "ANOMALY_DETECTION",
       algorithm: "baseline-statistical-anomaly-v1",
     });
     expect(await trainingRequests[1].json()).toMatchObject({
-      datasetVersionId: "dataset-version-1",
-      featureSnapshotId: "feature-failure-1",
+      datasetVersionId: "00000000-0000-0000-0000-000000000108",
+      featureSnapshotId: "00000000-0000-0000-0000-000000000111",
       modelFamily: "FAILURE_PREDICTION",
       algorithm: "sklearn-logistic-regression-failure-v1",
       failureHorizonDays: 30,
@@ -1738,7 +1783,7 @@ describe("MlSettingsPage", () => {
     );
     expect(horizonLabelRequest).toBeDefined();
     expect(await horizonLabelRequest!.json()).toMatchObject({
-      datasetVersionId: "dataset-version-1",
+      datasetVersionId: "00000000-0000-0000-0000-000000000108",
       horizonDays: 30,
       generationVersion: "failure-outcome-v1",
       includePreventiveMaintenance: false,
@@ -1750,7 +1795,10 @@ describe("MlSettingsPage", () => {
     mockFetch((url, init) => {
       requests.push(new Request(url, init));
       if (url.includes("/analytics/ml/datasets?")) return json([datasetSummary]);
-      if (url.includes("/analytics/ml/labels?datasetVersionId=dataset-version-1")) return json([]);
+      if (
+        url.includes("/analytics/ml/labels?datasetVersionId=00000000-0000-0000-0000-000000000108")
+      )
+        return json([]);
       if (url.endsWith("/analytics/ml/datasets/horizon-labels") && init?.method === "POST") {
         return errorJson(504, {
           error: "Gateway Timeout",
@@ -1787,12 +1835,14 @@ describe("MlSettingsPage", () => {
     mockFetch((url, init) => {
       requests.push(new Request(url, init));
       if (url.includes("/analytics/ml/datasets?")) return json([datasetSummary]);
-      if (url.includes("/analytics/ml/labels?datasetVersionId=dataset-version-1"))
+      if (
+        url.includes("/analytics/ml/labels?datasetVersionId=00000000-0000-0000-0000-000000000108")
+      )
         return json([labelItem]);
       if (url.endsWith("/analytics/ml/datasets/horizon-labels") && init?.method === "POST")
         return json({
           jobId: "label-job-1",
-          datasetVersionId: "dataset-version-1",
+          datasetVersionId: "00000000-0000-0000-0000-000000000108",
           status: "RUNNING",
           submittedAt: "2026-07-10T00:00:00Z",
           startedAt: "2026-07-10T00:00:01Z",
@@ -1809,7 +1859,7 @@ describe("MlSettingsPage", () => {
       if (url.endsWith("/analytics/ml/datasets/horizon-labels/label-job-1"))
         return json({
           jobId: "label-job-1",
-          datasetVersionId: "dataset-version-1",
+          datasetVersionId: "00000000-0000-0000-0000-000000000108",
           status: "COMPLETED",
           submittedAt: "2026-07-10T00:00:00Z",
           startedAt: "2026-07-10T00:00:01Z",
@@ -1856,10 +1906,10 @@ describe("MlSettingsPage", () => {
 
   it("recovers the last active horizon label job after page refresh", async () => {
     localStorage.setItem(
-      "voltcanary.horizonLabelJob.dataset-version-1.30.failure-outcome-v1.false",
+      "voltcanary.horizonLabelJob.00000000-0000-0000-0000-000000000108.30.failure-outcome-v1.false",
       JSON.stringify({
         jobId: "label-job-1",
-        datasetVersionId: "dataset-version-1",
+        datasetVersionId: "00000000-0000-0000-0000-000000000108",
         status: "RUNNING",
         submittedAt: "2026-07-10T00:00:00Z",
         startedAt: "2026-07-10T00:00:01Z",
@@ -1878,12 +1928,14 @@ describe("MlSettingsPage", () => {
     mockFetch((url) => {
       requests.push(new Request(url));
       if (url.includes("/analytics/ml/datasets?")) return json([datasetSummary]);
-      if (url.includes("/analytics/ml/labels?datasetVersionId=dataset-version-1"))
+      if (
+        url.includes("/analytics/ml/labels?datasetVersionId=00000000-0000-0000-0000-000000000108")
+      )
         return json([labelItem]);
       if (url.endsWith("/analytics/ml/datasets/horizon-labels/label-job-1"))
         return json({
           jobId: "label-job-1",
-          datasetVersionId: "dataset-version-1",
+          datasetVersionId: "00000000-0000-0000-0000-000000000108",
           status: "COMPLETED",
           submittedAt: "2026-07-10T00:00:00Z",
           startedAt: "2026-07-10T00:00:01Z",

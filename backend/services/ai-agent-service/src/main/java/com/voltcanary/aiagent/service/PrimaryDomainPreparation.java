@@ -25,9 +25,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
-/** Typed preparation only: no natural-language parsers, provider calls, retries or domain mutations. */
+/** Typed preparation and authorized resource reads, without provider calls or domain mutations. */
 public final class PrimaryDomainPreparation
     implements PrimaryDomain, OrchestrationPorts.CommandReviews
 {
@@ -42,6 +43,7 @@ public final class PrimaryDomainPreparation
     private final PrimaryReviewBindings journal;
     private final WorkflowContextStore contexts;
     private final PrimaryDeviceReads devices;
+    private final com.voltcanary.aiagent.port.PrimaryTelemetryReads telemetry;
     private final DashboardDraftTarget draftTarget;
     private final PrimaryCommandPreparation commands;
 
@@ -56,7 +58,8 @@ public final class PrimaryDomainPreparation
         PrimaryReviewBindings journal,
         WorkflowContextStore contexts,
         PrimaryDeviceReads devices,
-        DashboardDraftTarget draftTarget
+        DashboardDraftTarget draftTarget,
+        com.voltcanary.aiagent.port.PrimaryTelemetryReads telemetry
     ) {
         this.mapper = mapper;
         this.validator = validator;
@@ -68,6 +71,7 @@ public final class PrimaryDomainPreparation
         this.journal = journal;
         this.contexts = contexts;
         this.devices = devices;
+        this.telemetry = telemetry;
         this.draftTarget = draftTarget;
         this.commands = new PrimaryCommandPreparation(
             mapper,
@@ -99,6 +103,8 @@ public final class PrimaryDomainPreparation
     ) {
         var selected = selectedDevices(input, session);
         var result = new ArrayList<AssistantProtocol.Choice>();
+        authority.dashboardLookup(input.currentMessage().text(), session.authorization())
+            .ifPresent(lookup -> result.add(lookup.evidence(mapper)));
         for (String id : selected) {
             var device = devices.device(UUID.fromString(id), session.authorization());
             var properties = mapper
@@ -146,8 +152,19 @@ public final class PrimaryDomainPreparation
                         "draftTarget",
                         mapper.valueToTree(draftTarget.load(base, session.authorization()))
                     );
-                    properties.put("requiredIntent", "UPDATE_DASHBOARD_DRAFT");
-                } else properties.put("requiredIntent", DashboardSkillContract.REFINE);
+                    properties.put("requiredIntent", DashboardSkillContract.UPDATE);
+                    properties.putArray("unavailableIntents").add(DashboardSkillContract.REFINE);
+                } else {
+                    properties.put("requiredIntent", DashboardSkillContract.REFINE);
+                    properties.putArray("unavailableIntents").add(DashboardSkillContract.UPDATE);
+                }
+                if (properties.path("explicitBase").asBoolean()) {
+                    (
+                        (com.fasterxml.jackson.databind.node.ArrayNode) properties.path(
+                            "unavailableIntents"
+                        )
+                    ).add(DashboardSkillContract.CREATE);
+                }
                 result.add(
                     new AssistantProtocol.Choice(
                         base.plan().id().toString(),
@@ -351,6 +368,7 @@ public final class PrimaryDomainPreparation
                 session.authorization()
             );
             var compact = new LinkedHashMap<>(context.context());
+            if (arguments.has("deviceIds")) compact.putIfAbsent("dashboardDataChoices", List.of());
             DashboardOperationContext.compact(compact);
             String requestedName = DashboardTaskName.standaloneCommand(
                 input.currentMessage().text()
@@ -366,12 +384,34 @@ public final class PrimaryDomainPreparation
             );
         }
         if (selected.size() == 1) values.putIfAbsent("deviceId", selected.getFirst());
-        return authority.prepare(
+        var prepared = authority.prepare(
             session.user(),
             session.authorization(),
             input.currentMessage().text(),
             values
         );
+        if (
+            Set.of(
+                AgentTool.OPEN_TELEMETRY_WINDOW.name(),
+                AgentTool.READ_LATEST_TELEMETRY.name()
+            ).contains(intent) &&
+            selected.size() == 1
+        ) {
+            var context = new LinkedHashMap<>(prepared.context());
+            context.put("telemetryDeviceId", selected.getFirst());
+            context.put(
+                "telemetryMetricChoices",
+                TelemetryWindowMetrics.choices(
+                    telemetry.metrics(UUID.fromString(selected.getFirst()), session.authorization())
+                )
+            );
+            return new AuthorizedPlanningContext.Prepared(
+                prepared.scope(),
+                Map.copyOf(context),
+                prepared.refs()
+            );
+        }
+        return prepared;
     }
 
     private boolean dashboardBase(PlanStore.Stored base) {
@@ -400,6 +440,36 @@ public final class PrimaryDomainPreparation
             );
         }
         if (outcome != StepOutcome.PREPARED) return;
+        if (AgentTool.OPEN_TELEMETRY_WINDOW.name().equals(intent)) {
+            try {
+                var context = cached(input);
+                TelemetryWindowMetrics.requirePrepared(
+                    response.at("/command/payload"),
+                    context == null ? Map.of() : context.context()
+                );
+            } catch (IllegalArgumentException invalid) {
+                throw new com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected(
+                    response,
+                    invalid.getMessage()
+                );
+            }
+            return;
+        }
+        if (AgentTool.READ_LATEST_TELEMETRY.name().equals(intent)) {
+            try {
+                var context = cached(input);
+                TelemetryWindowMetrics.requireLatestPrepared(
+                    response.at("/command/payload"),
+                    context == null ? Map.of() : context.context()
+                );
+            } catch (IllegalArgumentException invalid) {
+                throw new com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected(
+                    response,
+                    invalid.getMessage()
+                );
+            }
+            return;
+        }
         if (AgentTool.CREATE_DATA_SOURCE.name().equals(intent)) {
             try {
                 PrimaryCommandPreparation.sourceDevice(

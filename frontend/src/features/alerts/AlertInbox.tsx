@@ -260,27 +260,13 @@ function formatAlertDescription(alert: AlertResponse) {
 function telemetryLink(alert: AlertResponse, rule?: AlertRule | null) {
   const params = new URLSearchParams();
   params.set("tab", "telemetry");
-  params.set("metric", rule?.metric || inferAlertMetric(alert));
+  if (rule?.metric) params.set("metric", rule.metric);
   params.set("alertId", alert.id);
   const windowStart = alert.calculationWindowStart ?? offsetIso(alert.createdAt, -15);
   const windowEnd = alert.calculationWindowEnd ?? offsetIso(alert.createdAt, 15);
   params.set("from", windowStart);
   params.set("to", windowEnd);
   return `/devices/${alert.deviceId}?${params.toString()}`;
-}
-
-function inferAlertMetric(alert: AlertResponse) {
-  const value = `${alert.alertType} ${alert.title} ${alert.description}`.toLowerCase();
-  if (value.includes("voltage")) {
-    return "voltageV";
-  }
-  if (value.includes("current")) {
-    return "currentA";
-  }
-  if (value.includes("energy") || value.includes("consumption")) {
-    return "energyWh";
-  }
-  return "activePowerW";
 }
 
 function offsetIso(value: string, minutes: number) {

@@ -1,6 +1,7 @@
 package com.voltcanary.device.repository;
 
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.domain.DataSourceProtocol;
 import java.util.List;
@@ -9,6 +10,26 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface DataSourceRepository extends JpaRepository<DataSource, UUID> {
+    interface ConnectionCandidate {
+        UUID getDeviceId();
+        String getDeviceName();
+        UUID getDataSourceId();
+        String getAdapterConfig();
+    }
+
+    @org.springframework.data.jpa.repository.Query("""
+        select device.id as deviceId, device.name as deviceName, source.id as dataSourceId,
+               source.adapterConfigJson as adapterConfig
+        from DataSource source join Device device on device.id = source.deviceId
+        where device.accountId = :accountId and device.deletedAt is null
+          and device.status <> :excludedStatus
+          and source.protocol = :protocol and source.adapterConfigJson is not null
+        order by device.id, source.id
+        """)
+    List<ConnectionCandidate> connectionCandidates(
+        UUID accountId, DataSourceProtocol protocol, DeviceStatus excludedStatus
+    );
+
     @org.springframework.data.jpa.repository.Lock(
         jakarta.persistence.LockModeType.PESSIMISTIC_WRITE
     )

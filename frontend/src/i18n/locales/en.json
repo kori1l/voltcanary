@@ -91,6 +91,7 @@
   "aiAgent.checkingOutcome": "Checking outcome",
   "aiAgent.supersededByANewStep": "Superseded by a new step",
   "aiAgent.creatingDevice": "Creating device",
+  "aiAgent.openExistingDevice": "Open {{name}}",
   "aiAgent.preparingDashboard": "Preparing dashboard",
   "aiAgent.updatingDashboardDraft": "Updating dashboard draft",
   "aiAgent.connectingSource": "Connecting source",

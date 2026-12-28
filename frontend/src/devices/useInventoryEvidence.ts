@@ -7,8 +7,10 @@ import { useEffect, useRef } from "react";
 import { ReadLimiter } from "../components/ReadLimiter";
 import { ApiError } from "../api/client";
 
+const MAX_CONCURRENT_INVENTORY_READS = 6;
+
 export function useInventoryEvidence(scope: string) {
-  const limiter = useRef(new ReadLimiter(6));
+  const limiter = useRef(new ReadLimiter(MAX_CONCURRENT_INVENTORY_READS));
   const request = useRef<{ scope: string; controller: AbortController } | null>(null);
   useEffect(() => () => request.current?.controller.abort(), [scope]);
   function signal() {
@@ -22,15 +24,30 @@ export function useInventoryEvidence(scope: string) {
     }
     return request.current.controller.signal;
   }
-  const telemetry = useEntityResources<Awaited<ReturnType<typeof getLatestTelemetry>>>(scope);
+  const telemetry = useEntityResources<Awaited<ReturnType<typeof getLatestTelemetry>> | null>(
+    scope,
+  );
   const risk = useEntityResources<Awaited<ReturnType<typeof getDeviceRisk>> | null>(scope);
-  const reloadTelemetry = (id: string) => {
+  const reloadTelemetry = async (id: string) => {
     const current = signal();
-    return telemetry.load(
+    let absent = false;
+    const value = await telemetry.load(
       id,
-      () => limiter.current.run(() => getLatestTelemetry(id, current), current),
-      (data) => !Object.keys(data.readings).length,
+      () =>
+        limiter.current.run(async () => {
+          try {
+            return await getLatestTelemetry(id, current);
+          } catch (error) {
+            if (error instanceof ApiError && error.status === HttpStatus.NOT_FOUND) {
+              absent = true;
+              return null;
+            }
+            throw error;
+          }
+        }, current),
+      (data) => data === null || !Object.keys(data.readings).length,
     );
+    return !current.aborted && (value !== null || absent);
   };
   const reloadRisk = async (id: string) => {
     const current = signal();

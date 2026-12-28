@@ -99,11 +99,7 @@ public final class IntentPlanGraph {
         );
         for (String id : superseded) {
             var existing = state.step(id);
-            if (
-                Set.of(StepStatus.SUCCEEDED, StepStatus.EXECUTING, StepStatus.UNKNOWN).contains(
-                    existing.status()
-                )
-            ) throw reject("PERFORMED_STEP_IMMUTABLE");
+            if (existing.status().hasImmutableExecution()) throw reject("PERFORMED_STEP_IMMUTABLE");
         }
         // Every affected downstream pending review is invalidated, but actual receipts are never erased.
         var dependencies = new LinkedHashMap<String, List<String>>();
@@ -111,11 +107,9 @@ public final class IntentPlanGraph {
         var affected = supersessionClosure(superseded, dependencies);
         for (var step : steps) {
             if (affected.contains(step.stepId()) && !superseded.contains(step.stepId())) {
-                if (
-                    Set.of(StepStatus.SUCCEEDED, StepStatus.EXECUTING, StepStatus.UNKNOWN).contains(
-                        step.status()
-                    )
-                ) throw reject("PERFORMED_DEPENDENT_IMMUTABLE");
+                if (step.status().hasImmutableExecution()) throw reject(
+                    "PERFORMED_DEPENDENT_IMMUTABLE"
+                );
             }
         }
         superseded.addAll(affected);

@@ -165,25 +165,25 @@ class AlertServiceAuthorizationTest extends SignedUserTest {
     void actionsRejectForeignDeviceAlerts() {
         AlertResponse foreign = createAlert(foreignDeviceId, "LONG_CYCLE");
 
-        ResponseEntity<AlertResponse> getResponse = restTemplate.exchange(
+        ResponseEntity<String> getResponse = restTemplate.exchange(
             "/alerts/{id}",
             HttpMethod.GET,
             userEntity(null),
-            AlertResponse.class,
+            String.class,
             foreign.id()
         );
-        ResponseEntity<AlertActionResponse> ackResponse = restTemplate.exchange(
+        ResponseEntity<String> ackResponse = restTemplate.exchange(
             "/alerts/{id}/ack",
             HttpMethod.POST,
             userEntity(null),
-            AlertActionResponse.class,
+            String.class,
             foreign.id()
         );
-        ResponseEntity<AlertActionResponse> resolveResponse = restTemplate.exchange(
+        ResponseEntity<String> resolveResponse = restTemplate.exchange(
             "/alerts/{id}/resolve",
             HttpMethod.POST,
             userEntity(Map.of("reason", "foreign")),
-            AlertActionResponse.class,
+            String.class,
             foreign.id()
         );
 

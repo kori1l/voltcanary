@@ -11,7 +11,7 @@ import java.util.List;
 /** Focused, versioned skill instructions. Examples are complete responses validated in offline tests. */
 public final class DashboardSkillGuide {
 
-    public static final String VERSION = "dashboard-skills-v16";
+    public static final String VERSION = "dashboard-skills-v18";
 
     private DashboardSkillGuide() {}
 
@@ -54,7 +54,7 @@ public final class DashboardSkillGuide {
                 "If workflow.context.requestedDashboardName is present, copy it verbatim to rename_dashboard.name. It is the new name from the current user message.\n"
         );
         text.append(
-            "Context: exact pending question/options and mandatory history, receipt-backed facts; workflow.context supplies devices, sources, dataRef choices/views and supported settings. "
+            "Context: actual history, pending question/options and receipts. If requested device/dataRef is absent, return NEED_CONTEXT, omit command. requests=[{loaderId:'workflow.context',argumentsSchemaId:'workflow.context:args:1',arguments:{deviceIds:[<requested UUIDs>]},cursor:null}]. After loading, copy supplied dataRef/views/settings; never derive dataRef from metric keys or names.\n"
         );
         text.append(
             creation
@@ -106,10 +106,7 @@ public final class DashboardSkillGuide {
             .append(intent)
             .append(":command:2', command.schemaVersion='2'. Emit exactly one outcome.\n");
         text.append(
-            "Within operations, choose the schema variant for each op and include only that variant's properties. " +
-                "Allocate a unique id to every operation, including placement, renaming and presentation operations. " +
-                "For example, show_current id=add_speed and rename_widget id=title_speed are different operations; " +
-                "the rename targets @add_speed. Before returning, check that no two operations share an id.\n"
+            "Use only each op's schema properties. Every operation has a unique id: show_current id=add_speed; rename_widget id=title_speed targets @add_speed.\n"
         );
         text.append(
             "Examples: these input/dataRef/key names are illustrative only; actual responses must use the current snapshot.\n"

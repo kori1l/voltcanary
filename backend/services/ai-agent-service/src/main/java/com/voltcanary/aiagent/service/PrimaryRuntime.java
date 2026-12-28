@@ -303,7 +303,11 @@ public final class PrimaryRuntime {
                     skills.authorized(),
                     skills.capabilities(),
                     availability,
-                    transport,
+                    phase == ModelCallPhase.PLANNER
+                        ? transport.withPlannerBindings(
+                              PrimaryPlannerBindings.scope(registry, input, skills)
+                          )
+                        : transport,
                     proposal -> {
                         if (phase == ModelCallPhase.VERIFY) return;
                         if (phase != ModelCallPhase.PLANNER) {

@@ -179,7 +179,7 @@ public final class IntentPlanActions {
                 "execute",
                 () -> {
                     work.dispatched = true;
-                    receipts.execute(work.review, session);
+                    work.executed = receipts.execute(work.review, session);
                     return "readback";
                 },
                 Set.of("readback")
@@ -235,8 +235,10 @@ public final class IntentPlanActions {
                         work.token,
                         work.state,
                         terminal
-                            ? AssistantMessages.STEP_RESULT.text() +
-                                  work.state.step(request.stepId()).status()
+                            ? ExecutionReply.render(
+                                  work.state.step(request.stepId()).status(),
+                                  work.executed
+                              )
                             : null,
                         terminal
                     );
@@ -251,6 +253,7 @@ public final class IntentPlanActions {
         private IntentPlans.Token token;
         private IntentPlans.State state;
         private IntentPlans.Review review;
+        private IntentPlans.Receipt executed;
         private boolean dispatched;
 
         private ConfirmationWork(IntentPlans.Token token, IntentPlans.State state) {

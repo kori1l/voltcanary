@@ -220,6 +220,15 @@ class DashboardCreationPeriodWireTest {
                 .createObjectNode()
                 .put("kind", "step.request")
                 .put("intentId", DashboardSkillContract.CREATE);
+            request
+                .putArray("loadResults")
+                .addObject()
+                .put("loaderId", "workflow.context")
+                .putObject("data")
+                .putObject("context")
+                .putArray("dashboardDataChoices")
+                .addObject()
+                .put("dataRef", "speed_ref");
             String body = transport.serialize(request, schema, mode);
             if (mode != ModelOutputMode.JSON_TEXT) {
                 var wireSchema = mapper

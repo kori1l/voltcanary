@@ -1,7 +1,6 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonKey;
 import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Arrays;
@@ -43,7 +42,6 @@ public enum VclScalarMethod {
     }
 
     @JsonValue
-    @JsonKey
     public String wireValue() {
         return wireValue;
     }

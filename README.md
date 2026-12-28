@@ -208,13 +208,21 @@ Redpanda is exposed on `localhost:9092`, Redis on `localhost:6379`, MinIO on
 Start observability:
 
 ```bash
-docker compose --profile observability up -d
+docker compose --profile infra --profile observability up -d
 ```
 
 Prometheus is available at `http://localhost:9090`, Grafana at
 `http://localhost:3001` with `admin` / `admin` by default.
 Loki is available at `http://localhost:3100` and is provisioned as a Grafana
 datasource for local container logs.
+
+The frontend container installs the exact lockfile dependencies with `npm ci`
+on startup before launching Vite. This refreshes persisted node_modules volumes
+after dependency changes; an installation failure stops frontend startup.
+Local container source watching uses polling so Windows-mounted edits invalidate
+Vite's module cache. Compose settings are `FRONTEND_USE_POLLING` (default true)
+and `FRONTEND_WATCH_INTERVAL_MS` (default 1000 ms); local Kubernetes uses the same
+one-second interval.
 
 View logs in Grafana:
 

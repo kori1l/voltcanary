@@ -49,7 +49,7 @@ app:
         retry-delay: ${ANALYTICS_OUTBOX_RECONCILIATION_RETRY_DELAY:30s}
         batch-size: ${ANALYTICS_OUTBOX_RECONCILIATION_BATCH_SIZE:100}
     metrics:
-      default-metrics: ${ANALYTICS_DEFAULT_METRICS:activePowerW}
+      default-metrics: ${ANALYTICS_DEFAULT_METRICS:}
       default-window: ${ANALYTICS_DEFAULT_WINDOW:24h}
       period-label: ${ANALYTICS_PERIOD_LABEL:last_24h}
     dlq:

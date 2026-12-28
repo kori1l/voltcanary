@@ -185,6 +185,18 @@ class AnalyticsPostgresIntegrationTest extends SignedUserTest {
     @Test
     void recalculatePersistsPredictionResultInPostgres() {
         UUID deviceId = UUID.randomUUID();
+        when(telemetryClient.metrics(eq(deviceId), any(), any())).thenReturn(
+            List.of(
+                new com.voltcanary.analytics.telemetry.TelemetryMetricResponse(
+                    "activePowerW",
+                    "W",
+                    "number",
+                    0,
+                    10000,
+                    "Power"
+                )
+            )
+        );
         Instant start = Instant.parse("2026-05-13T00:00:00Z");
         when(
             telemetryClient.readings(

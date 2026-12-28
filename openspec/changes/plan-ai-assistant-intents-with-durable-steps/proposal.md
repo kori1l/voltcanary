@@ -10,6 +10,7 @@ A message may create a device, connect its source and request a dashboard. Phras
 
 ## What Changes
 - Replace semantic routing with model decisions over compact supported-intent summaries and durable state.
+- Accept standalone greetings as conversational turns and offer available creation actions.
 - Persist typed plans, dependent steps, retained goals, facts and receipt references; validate plans before scheduling.
 - Persist pending question payload/identity and resource focus/chronology; retain scoped created-resource links across completed plans and reload without model calls.
 - Implement continuation, amendment, clarification and controls without repeating completed mutations or bypassing review confirmation.
@@ -28,7 +29,7 @@ Authoritative order and delegation: [orchestration program](../README.md#ai-assi
 
 ## Design and impact
 See [target architecture](../../../docs/target/ai-assistant-orchestration.md) and its canonical JSON schemas/examples.
-PLAN/CONTINUE/AMEND/ASK/UNSUPPORTED are validated against the current catalogue. The application checks DAG/type invariants and resolves typed step_output/fact_ref bindings. The model selects the intended authorized fact/resource; the server establishes its identity and provenance from receipts, not regex pronouns. Persist accepted input before remote work. Plan and immutable review are distinct. A failed or UNKNOWN dependency blocks downstream use; partial successes remain visible. Updating a plan never erases performed actions or grants future blanket confirmation.
+PLAN/CONTINUE/AMEND/ASK/GREETING/UNSUPPORTED are validated against the current catalogue. The application checks DAG/type invariants and resolves typed step_output/fact_ref bindings. The model selects the intended authorized fact/resource; the server establishes its identity and provenance from receipts, not regex pronouns. Persist accepted input before remote work. Plan and immutable review are distinct. A failed or UNKNOWN dependency blocks downstream use; partial successes remain visible. Updating a plan never erases performed actions or grants future blanket confirmation.
 
 Changes affect ai-agent-service application/domain/adapters, existing conversation/provider settings/UI boundaries where relevant, and their contracts. Owning domain services retain authority. Existing history/traces/receipts are reused.
 

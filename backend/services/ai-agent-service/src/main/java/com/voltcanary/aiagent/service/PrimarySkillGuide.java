@@ -6,7 +6,7 @@ import com.voltcanary.aiagent.model.AgentTool;
 /** Versioned package sections selected by registered intent, never by user prose. */
 final class PrimarySkillGuide {
 
-    static final String VERSION = "2";
+    static final String VERSION = "3";
 
     private PrimarySkillGuide() {}
 
@@ -55,6 +55,14 @@ final class PrimarySkillGuide {
                 AssistantLanguage.PROMPT_LOCATION_REPLY_EXAMPLE.value();
             case CREATE_DATA_SOURCE -> AssistantLanguage.PROMPT_CONNECT_SOURCE_EXAMPLE.value() +
                 "A connector missing from that contract -> UNSUPPORTED, never an invented protocol or credential request.\n";
+            case OPEN_TELEMETRY_WINDOW -> "Load workflow.context with the exact deviceId in deviceIds when telemetryMetricChoices are absent. " +
+                "Copy metric from telemetryMetricChoices[].name exactly, including case; never invent ACTIVE_POWER or another enum alias. " +
+                "An empty time window does not rename a supported persisted metric. This action returns navigation only, not latest values or freshness.\n";
+            case READ_LATEST_TELEMETRY -> "Before PREPARED, workflow.context.context.telemetryDeviceId must equal the requested deviceId and telemetryMetricChoices must be present. " +
+                "Otherwise return outcome NEED_CONTEXT, not a command. Example requests: [{\"loaderId\":\"workflow.context\",\"argumentsSchemaId\":\"workflow.context:args:1\",\"arguments\":{\"deviceIds\":[\"<requested-device-uuid>\"]},\"cursor\":null}]. " +
+                "After that load completes, copy the requested metric from telemetryMetricChoices[].name exactly; never use an enum alias. " +
+                "If the catalogue is empty, omit metric to return NO_DATA. If metrics exist but the user's choice is ambiguous, ask about metric using those actual choices. " +
+                "Execution reads the owner and returns measured value/unit/time/freshness in the conversation. Never put observations in the command or claim readings before execution.\n";
             default -> "Examples: a request within this registered purpose uses the current authorized resource and command parameters. " +
                 "A short answer binds only the exact pending field; unavailable evidence uses NEED_CONTEXT, never invented IDs or readings.\n";
         };

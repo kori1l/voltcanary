@@ -35,7 +35,7 @@ class VclConformanceTest {
     void mutationOperationIsRetainedAcrossSnapshotCompilerAndCanonicalWire() {
         var expectedDigests = Map.of(
             "INSERT",
-            "e7f1cf17abac3b080f96a45773ccce7e37fc3b74c29e6dc1d4a9c80105766c27",
+            "bb847624576d21dbfb461e8805b19ea1e7bd268a50f2bda0926b50de0df4b3d5",
             "UPDATE",
             "79829e7970e0e3c3d33b077188b4e48f4b7328e85b1a96a24fb8be6b8146bbe5",
             "DELETE",
@@ -45,7 +45,15 @@ class VclConformanceTest {
             var value = (ObjectNode) examples.at("/documents/9").deepCopy();
             var spec = (ObjectNode) value.path("spec");
             spec.put("operation", operation);
-            if (operation.equals("INSERT")) spec.putNull("expectedRowVersion");
+            if (operation.equals("INSERT")) {
+                spec.putNull("expectedRowVersion");
+                ((ArrayNode) spec.path("values"))
+                    .addObject()
+                    .put("fieldId", "00000000-0000-4000-8000-000000000074")
+                    .putObject("literal")
+                    .put("type", "BOOLEAN")
+                    .put("value", false);
+            }
             if (operation.equals("DELETE")) spec.putArray("values");
             var document = parser.parse(value.toString());
             assertEquals(operation, document.mutationOperation().name());

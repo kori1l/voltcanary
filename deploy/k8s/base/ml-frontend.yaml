@@ -95,7 +95,12 @@ spec:
           image: node:22-alpine
           workingDir: /workspace/frontend
           command: ["/bin/sh", "-c"]
-          args: ["test -d node_modules/.vite || npm ci; npm run dev -- --host 0.0.0.0"]
+          args: ["npm ci && npm run dev -- --host 0.0.0.0"]
+          env:
+            - name: CHOKIDAR_USEPOLLING
+              value: "true"
+            - name: CHOKIDAR_INTERVAL
+              value: "1000"
           envFrom:
             - configMapRef:
                 name: voltcanary-config

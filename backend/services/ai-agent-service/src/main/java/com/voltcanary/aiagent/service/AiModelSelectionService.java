@@ -40,7 +40,7 @@ public class AiModelSelectionService {
         UUID providerId,
         CreateModelConfigRequest request
     ) {
-        requireProvider(user, providerId);
+        lockProvider(user, providerId);
         Instant now = Instant.now();
         AiModelConfig model = new AiModelConfig();
         model.setId(UUID.randomUUID());
@@ -62,7 +62,7 @@ public class AiModelSelectionService {
         model.setCreatedAt(now);
         model.setUpdatedAt(now);
         if (model.isDefaultModel()) {
-            unsetDefaultModels(providerId);
+            clearDefaultModel(providerId, now);
         }
         return AiProviderMapper.model(modelRepository.save(model));
     }
@@ -74,7 +74,7 @@ public class AiModelSelectionService {
         UUID modelConfigId,
         UpdateModelConfigRequest request
     ) {
-        requireProvider(user, providerId);
+        lockProvider(user, providerId);
         AiModelConfig model = modelRepository
             .findByIdAndProviderId(modelConfigId, providerId)
             .orElseThrow(() ->
@@ -96,7 +96,7 @@ public class AiModelSelectionService {
 
     @Transactional
     public void delete(AuthenticatedUser user, UUID providerId, UUID modelConfigId) {
-        requireProvider(user, providerId);
+        lockProvider(user, providerId);
         AiModelConfig model = modelRepository
             .findByIdAndProviderId(modelConfigId, providerId)
             .orElseThrow(() ->
@@ -111,7 +111,7 @@ public class AiModelSelectionService {
         UUID providerId,
         UUID modelConfigId
     ) {
-        requireProvider(user, providerId);
+        lockProvider(user, providerId);
         AiModelConfig model = modelRepository
             .findByIdAndProviderId(modelConfigId, providerId)
             .orElseThrow(() ->
@@ -123,9 +123,13 @@ public class AiModelSelectionService {
                 "Disabled model cannot be default"
             );
         }
-        unsetDefaultModels(providerId);
+        if (model.isDefaultModel()) {
+            return AiProviderMapper.model(model);
+        }
+        Instant now = Instant.now();
+        clearDefaultModel(providerId, now);
         model.setDefaultModel(true);
-        model.setUpdatedAt(Instant.now());
+        model.setUpdatedAt(now);
         return AiProviderMapper.model(modelRepository.save(model));
     }
 
@@ -137,15 +141,19 @@ public class AiModelSelectionService {
             );
     }
 
-    private void unsetDefaultModels(UUID providerId) {
-        for (AiModelConfig existing : modelRepository.findByProviderIdOrderByCreatedAtAsc(
-            providerId
-        )) {
-            if (existing.isDefaultModel()) {
-                existing.setDefaultModel(false);
-                existing.setUpdatedAt(Instant.now());
-                modelRepository.save(existing);
-            }
-        }
+    private void lockProvider(AuthenticatedUser user, UUID providerId) {
+        providerRepository.findForUpdateByIdAndAccountId(providerId, user.accountId())
+            .orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Model provider not found")
+            );
+    }
+
+    private void clearDefaultModel(UUID providerId, Instant now) {
+        modelRepository.findByProviderIdAndDefaultModelTrue(providerId).ifPresent(existing -> {
+            existing.setDefaultModel(false);
+            existing.setUpdatedAt(now);
+            // PostgreSQL checks the partial unique index on each write.
+            modelRepository.saveAndFlush(existing);
+        });
     }
 }

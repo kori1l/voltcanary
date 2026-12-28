@@ -1,11 +1,16 @@
 # AI creation verification — 2026-10-20
 
+For new live-model AI chat acceptance, start from the
+[canonical AI chat verification runbook](ai-chat-verification.md).
+The results and procedures below document earlier verification and focused
+diagnostics.
+
 ## LangGraph ordinary-API Docker lifecycle — 2026-11-12
 
 Run the application and observability profiles without removing volumes:
 
 ```powershell
-docker compose -f docker-compose.yml -f deploy/docker-compose/hsl.yml --profile app --profile observability up -d
+docker compose --profile infra --profile app --profile observability up -d
 python scripts/ai-langgraph-workflow-docker-smoke.py --restart-service --output artifacts/langgraph4j-workflow-run/summary.json
 ```
 
@@ -37,6 +42,30 @@ IDs, typed failures and check outcomes. No raw provider payload or credentials
 are written. A fixture contract correction must not be counted as AI recovery or
 erase the earlier failed run. This qualifies integration only; existing A5/A6
 semantic, native-tool model-quality, UI and rollout gates remain open.
+
+Optional `--scenario chain` and `--scenario source` require the enabled HSL
+setup adapter, the actual HSL overlay service and at least one free connector
+binding slot. Build/start it with
+`docker compose -f docker-compose.yml -f deploy/docker-compose/hsl.yml --profile hsl up -d --build --no-deps hsl-connector`.
+The smoke releases only its own HSL devices through the ordinary deletion
+receipt with `deleteHistory=false`, including between chain and standalone
+source scenarios. Decommission alone retains connector bindings. Existing
+bindings and the 20-vehicle limit are preserved. Without `--restart-service`,
+the report labels reload checks as reload; restart durability is not claimed.
+
+Optional `--scenario latest-read` verifies `READ_LATEST_TELEMETRY` against actual
+fixture owner observations, including measured zero, unit, observation time,
+freshness/asOf, durable human-readable history and unchanged receipt replay.
+`--scenario read-only` separately checks telemetry-window navigation and foreign
+account denial. They run within the same real application stack. Latest-read adds
+three local exchanges, including an explicit NEED_CONTEXT device load without UI
+selection; read-only adds two. Neither qualifies cloud model quality.
+Optional `--scenario dashboard-discovery` adds five local exchanges for a new
+dashboard from the global assistant without UI device selection: explicit
+workflow-context discovery, exact selected-device review, owner creation/readback
+and receipt replay, followed by a rename in the same conversation that retains
+the completed creation receipt, dashboard ID and all unrelated definition fields.
+Cleanup archives this additional synthetic dashboard.
 
 ## A5 first-pass diagnostic checkpoint
 

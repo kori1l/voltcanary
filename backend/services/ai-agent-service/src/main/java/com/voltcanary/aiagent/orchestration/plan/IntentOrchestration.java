@@ -292,7 +292,26 @@ public final class IntentOrchestration {
                 );
                 work.reply = decision.question().text();
             }
-            case UNSUPPORTED -> {
+            case GREETING -> {
+                if (
+                    work.state.steps().isEmpty() &&
+                    work.state.goals().isEmpty() &&
+                    work.state.pendingQuestion() == null
+                ) work.state = work.state.revise(
+                    work.state.revision(),
+                    PlanStatus.SUCCEEDED,
+                    work.state.steps(),
+                    work.state.goals(),
+                    work.state.facts(),
+                    null,
+                    work.state.focus(),
+                    work.state.skills(),
+                    work.state.reviews(),
+                    work.state.outputs()
+                );
+                work.reply = decision.explanation();
+            }
+            case TARGET_UNRESOLVED, UNSUPPORTED -> {
                 work.state = work.state.revise(
                     work.state.revision(),
                     PlanStatus.FAILED,
@@ -619,6 +638,8 @@ public final class IntentOrchestration {
                 prepared.command(),
                 work.session
             );
+        } catch (DeviceReviewBlocked blocked) {
+            return blockDeviceReview(work, blocked);
         } catch (StepPreparationFailure failure) {
             if (
                 work.repaired || !models.automaticCorrections() || !failure.diagnostic().retriable()
@@ -652,6 +673,43 @@ public final class IntentOrchestration {
         ensureCurrent(work);
         work.state = lifecycle.attach(work.state, work.selectedStep, skill, review, work.session);
         work.reply = prepared.explanation();
+        return "finish";
+    }
+
+    private String blockDeviceReview(Work work, DeviceReviewBlocked blocked) {
+        ensureCurrent(work);
+        var current = work.state.step(work.selectedStep);
+        var reviews = new java.util.HashMap<>(work.state.reviews());
+        var replaced = reviews.remove(current.stepId());
+        if (replaced != null) receipts.invalidate(replaced, work.session);
+        var outputs = new java.util.HashMap<>(work.state.outputs());
+        outputs.remove(current.stepId());
+        work.reply = blocked.reply();
+        var diagnostic = new AssistantProtocol.Diagnostic(
+            DeviceReviewBlocked.DIAGNOSTIC_CATEGORY, blocked.reason().name(), work.reply, List.of(), false
+        );
+        AssistantTrace.event("PREPARATION", "OBSERVED", blocked.reason().name(),
+            Map.of("stepId", current.stepId(), "existingDeviceCount", blocked.devices().size()));
+        var step = new AssistantProtocol.StepState(
+            current.stepId(), current.intentId(), current.skillVersion(), current.schemaVersion(),
+            current.revision() + 1, current.dependsOn(), current.inputs(), current.goalIds(),
+            StepStatus.WAITING_INPUT, null, null, diagnostic, blocked.devices()
+        );
+        var pending = blocked.devices().isEmpty()
+            ? question(work, current.stepId(), new AssistantProtocol.Question(
+                work.reply, List.of(DeviceReviewBlocked.VEHICLE_QUESTION_FIELD), List.of()
+            ))
+            : null;
+        var status = pending == null ? PlanStatus.PAUSED : PlanStatus.WAITING_INPUT;
+        var next = IntentPlans.replace(work.state, step, status, pending);
+        var focus = next.focus();
+        if (current.stepId().equals(focus.stepId())) {
+            focus = new Focus(focus.deviceRef(), focus.dashboardRef(), null, null, focus.origin());
+        }
+        work.state = next.revise(
+            next.revision(), next.status(), next.steps(), next.goals(), next.facts(), pending,
+            focus, next.skills(), reviews, outputs
+        );
         return "finish";
     }
 

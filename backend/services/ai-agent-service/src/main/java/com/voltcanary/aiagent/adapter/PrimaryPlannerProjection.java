@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlanSummary;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
 import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
@@ -28,14 +29,16 @@ public final class PrimaryPlannerProjection {
     private static final int SINGLE_SELECTED_DEVICE = 1;
     private static final int EMPTY_PARAMETER_COUNT = 0;
 
-    public static final String VERSION = "planner-references-v14";
+    public static final String VERSION = "planner-references-v18";
     public static final String GUIDANCE =
         "Planner wire contract " +
         VERSION +
         ": resource bindings use " +
         "{kind:resource_refs,refs:[resource1,...]} with exact resourceChoices[].ref values. " +
-        "Use multiple refs only for deviceIds. Never output literal resource UUIDs. fact_ref and step_output remain unchanged. " +
+        "Use multiple refs only for deviceIds. Never output literal resource UUIDs. fact_ref uses only offered facts[].factId; a device UUID is not a fact ID. No facts means no fact_ref. step_output keeps its canonical shape. " +
+        "Match factBindingTypes to the exact intent/field in inputBindingTypes. A dashboard-id fact cannot bind a device-id or array input. With an activeSubject, editing may use inputs:[]. " +
         "Each resource advertises bindingFields; an active dashboard review is the work subject, not a deviceId/sourceId binding. " +
+        "The catalogue excludes unavailableIntents of the active subject. Use its requiredIntent for dashboard edits; an executed creation needs draft editing, not unexecuted-preview refinement. " +
         "For each step use only inputKeys from that exact intent's catalogue entry. Use inputs:[] when no routing binding is needed. " +
         "New proposedGoals contain goalId and text only; the server attaches the current messageId. " +
         "Every step needs nonempty goalIds referencing retained goals or proposedGoals. " +
@@ -43,12 +46,15 @@ public final class PrimaryPlannerProjection {
         "A newly proposed goal cannot cover an existing pending goal by itself; use the exact existing goalId. " +
         "pendingGoalCoverage lists the existing covering steps for each pending goal. When superseding all covering steps, preserve that goalId on a replacement unless the user explicitly withdraws it. " +
         "supersessionImpact lists downstream steps that would also be superseded. Account for their pending goals and never replace a step if that would invalidate a performed dependent. " +
+        "Executed steps and receipts remain immutable. In an active graph, AMEND can add a new step retaining executed prerequisites. With planSummary.steps empty use PLAN, supersedesStepIds:[] and dependsOn:[]; step IDs mentioned only in dialogue belong to historical plans. " +
         "ASK.missingFields may contain only intent or target for routing ambiguity. " +
         "Names, widget settings and other domain parameters belong to the selected skill, not planner questions.";
     private final ObjectMapper mapper;
     private final JsonNode request;
     private final JsonNode schema;
     private final PlanSummary planSummary;
+    private final PlannerBindingScope bindingScope;
+    private final boolean unresolvedDashboardTarget;
     private final Map<String, JsonNode> resources = new LinkedHashMap<>();
 
     public PrimaryPlannerProjection(
@@ -56,7 +62,17 @@ public final class PrimaryPlannerProjection {
         JsonNode request,
         JsonNode canonicalSchema
     ) {
+        this(mapper, request, canonicalSchema, PlannerBindingScope.unscoped());
+    }
+
+    public PrimaryPlannerProjection(
+        ObjectMapper mapper,
+        JsonNode request,
+        JsonNode canonicalSchema,
+        PlannerBindingScope bindingScope
+    ) {
         this.mapper = mapper;
+        this.bindingScope = bindingScope;
         this.request = request.deepCopy();
         var summary = request.path("planSummary");
         PlanSummary parsedSummary = summary.isObject()
@@ -75,6 +91,8 @@ public final class PrimaryPlannerProjection {
         int index = 0;
         for (var choice : request.path("resourceChoices"))
             resources.put("resource" + ++index, choice.deepCopy());
+        this.unresolvedDashboardTarget = resources.values().stream()
+            .anyMatch(ExplicitDashboardLookup::isEvidence);
         var projected = canonicalSchema.<ObjectNode>deepCopy();
         var bindings = (ArrayNode) projected.at("/$defs/binding/oneOf");
         // Canonical literal is free JSON; planner resource identities must instead come from the scoped snapshot.
@@ -82,10 +100,20 @@ public final class PrimaryPlannerProjection {
             var branch = (ObjectNode) bindings.get(i);
             switch (BindingKind.fromWire(branch.at("/properties/kind/const").asText())) {
                 case LITERAL -> bindings.remove(i);
-                case FACT_REF -> branch.put(
-                    "description",
-                    "Bind a fact already present in facts. Include only kind and the exact factId."
-                );
+                case FACT_REF -> {
+                    var ids = mapper.createArrayNode();
+                    for (var fact : request.path("facts")) {
+                        if (fact.path("factId").isTextual()) ids.add(fact.path("factId"));
+                    }
+                    if (ids.isEmpty()) bindings.remove(i);
+                    else {
+                        branch.put(
+                            "description",
+                            "Bind an existing receipt-backed fact using its exact offered factId; never a device UUID."
+                        );
+                        ((ObjectNode) branch.at("/properties/factId")).set("enum", ids);
+                    }
+                }
                 case STEP_OUTPUT -> branch.put(
                     "description",
                     "Bind a named output of a prerequisite step. Include only kind, stepId and outputKey. " +
@@ -175,6 +203,16 @@ public final class PrimaryPlannerProjection {
             );
         }
         if (request.at("/planSummary/steps").isArray()) {
+            var supersedes = (ObjectNode) projected.at(
+                "/$defs/plannerResponse/properties/supersedesStepIds"
+            );
+            var allowed = supersedableStepIds();
+            supersedes.put(
+                "description",
+                "Replace only offered supersedableStepIds. Executed history is immutable; add a new step after completed creation."
+            );
+            if (allowed.isEmpty()) supersedes.put("maxItems", EMPTY_PARAMETER_COUNT);
+            else ((ObjectNode) supersedes.path("items")).set("enum", allowed);
             var decisions = (
                 (ObjectNode) projected.at("/$defs/plannerResponse/properties/decision")
             ).putArray("enum");
@@ -182,7 +220,11 @@ public final class PrimaryPlannerProjection {
                 PlannerDecision.PLAN.name()
             );
             else decisions.add(PlannerDecision.AMEND.name()).add(PlannerDecision.CONTINUE.name());
-            decisions.add(PlannerDecision.ASK.name()).add(PlannerDecision.UNSUPPORTED.name());
+            decisions
+                .add(PlannerDecision.ASK.name())
+                .add(PlannerDecision.GREETING.name())
+                .add(PlannerDecision.UNSUPPORTED.name());
+            if (unresolvedDashboardTarget) decisions.add(PlannerDecision.TARGET_UNRESOLVED.name());
         }
         this.schema = projected;
     }
@@ -193,6 +235,14 @@ public final class PrimaryPlannerProjection {
 
     public JsonNode request() {
         var result = request.<ObjectNode>deepCopy();
+        if (!bindingScope.inputs().isEmpty()) {
+            result.set("inputBindingTypes", mapper.valueToTree(bindingScope.inputs()));
+            result.set("factBindingTypes", mapper.valueToTree(bindingScope.facts()));
+        }
+        if (request.at("/planSummary/steps").isArray()) result.set(
+            "supersedableStepIds",
+            supersedableStepIds()
+        );
         var existingPrerequisites = mapper.createArrayNode();
         for (var step : planSummary.steps()) {
             if (
@@ -275,6 +325,12 @@ public final class PrimaryPlannerProjection {
                     result
                         .withObject("/activeSubject")
                         .set("requiredIntent", properties.path("requiredIntent").deepCopy());
+                    result
+                        .withObject("/activeSubject")
+                        .set(
+                            "unavailableIntents",
+                            properties.path("unavailableIntents").deepCopy()
+                        );
                 }
                 properties.remove(List.of("deviceId", "sourceId"));
             }
@@ -285,7 +341,57 @@ public final class PrimaryPlannerProjection {
                 choice.path("properties") instanceof ObjectNode properties
             ) properties.put("role", "CONTEXT_RESOURCE");
         }
+        var unavailable = new java.util.HashSet<String>();
+        result
+            .at("/activeSubject/unavailableIntents")
+            .forEach(intent -> unavailable.add(intent.asText()));
+        if (!unavailable.isEmpty()) {
+            var catalogue = (ArrayNode) result.path("catalogue");
+            for (int i = catalogue.size() - 1; i >= 0; i--) {
+                if (
+                    unavailable.contains(catalogue.get(i).path("intentId").asText())
+                ) catalogue.remove(i);
+            }
+            if (result.path("inputBindingTypes") instanceof ObjectNode types) types.remove(
+                unavailable
+            );
+        }
         return result;
+    }
+
+    private ArrayNode supersedableStepIds() {
+        var allowed = mapper.createArrayNode();
+        var dependencies = new LinkedHashMap<String, List<String>>();
+        for (var step : planSummary.steps())
+            dependencies.put(
+                step.stepId(),
+                step.dependsOn() == null ? List.of() : step.dependsOn()
+            );
+        for (var step : planSummary.steps()) {
+            if (
+                step.stepId() == null ||
+                step.status() == null ||
+                step.status().hasImmutableExecution()
+            ) continue;
+            var affected =
+                com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph.supersessionClosure(
+                    java.util.Set.of(step.stepId()),
+                    dependencies
+                );
+            if (
+                planSummary
+                    .steps()
+                    .stream()
+                    .anyMatch(
+                        dependent ->
+                            affected.contains(dependent.stepId()) &&
+                            dependent.status() != null &&
+                            dependent.status().hasImmutableExecution()
+                    )
+            ) continue;
+            allowed.add(step.stepId());
+        }
+        return allowed;
     }
 
     private List<String> bindingFields(JsonNode choice) {
@@ -298,7 +404,7 @@ public final class PrimaryPlannerProjection {
 
     private void restrictInputReferences(ObjectNode projected) {
         var fields = new java.util.TreeSet<String>();
-        for (var intent : request.path("catalogue"))
+        for (var intent : request().path("catalogue"))
             for (var field : intent.path("inputKeys")) fields.add(field.asText());
         if (fields.isEmpty()) return;
         JsonNode original = projected.at("/$defs/input").deepCopy();
@@ -332,12 +438,22 @@ public final class PrimaryPlannerProjection {
     }
 
     private void restrictStepInputs(ObjectNode projected) {
-        var groups = new LinkedHashMap<List<String>, List<String>>();
-        for (var intent : request.path("catalogue")) {
+        var groups = new LinkedHashMap<Map<String, String>, List<String>>();
+        for (var intent : request().path("catalogue")) {
             var fields = new java.util.TreeSet<String>();
             intent.path("inputKeys").forEach(field -> fields.add(field.asText()));
+            var types = new LinkedHashMap<String, String>();
+            fields.forEach(field ->
+                types.put(
+                    field,
+                    java.util.Objects.requireNonNullElse(
+                        bindingScope.inputType(intent.path("intentId").asText(), field),
+                        ""
+                    )
+                )
+            );
             groups
-                .computeIfAbsent(List.copyOf(fields), ignored -> new java.util.ArrayList<>())
+                .computeIfAbsent(Map.copyOf(types), ignored -> new java.util.ArrayList<>())
                 .add(intent.path("intentId").asText());
         }
         if (groups.isEmpty()) return;
@@ -355,8 +471,14 @@ public final class PrimaryPlannerProjection {
             } else {
                 var allowed = inputs.putObject("items").putArray("oneOf");
                 for (var input : definitions.at("/input/oneOf")) {
-                    if (fields.contains(input.at("/properties/field/const").asText())) allowed.add(
-                        input.deepCopy()
+                    String field = input.at("/properties/field/const").asText();
+                    if (fields.containsKey(field)) allowed.add(
+                        bindingScope.projectInput(
+                            mapper,
+                            input,
+                            fields.get(field),
+                            request.path("facts")
+                        )
                     );
                 }
             }
@@ -367,6 +489,29 @@ public final class PrimaryPlannerProjection {
     }
 
     public JsonNode normalize(JsonNode wire, ProtocolValidator validator) {
+        if (
+            PlannerDecision.recognized(wire.path("decision").asText())
+                .filter(PlannerDecision.TARGET_UNRESOLVED::equals)
+                .isPresent() &&
+            !unresolvedDashboardTarget
+        ) throw new ModelProposalRejected(
+            wire,
+            "TARGET_UNRESOLVED requires an owner lookup outcome in the current resource choices."
+        );
+        bindingScope.validate(wire);
+        var unavailable = request().at("/activeSubject/unavailableIntents");
+        for (var step : wire.path("steps"))
+            for (var intent : unavailable) {
+                if (intent.equals(step.path("intentId"))) throw new ModelProposalRejected(
+                    wire,
+                    "PLANNER_INTENT_UNAVAILABLE_FOR_SUBJECT: " +
+                        intent.asText() +
+                        " is unavailable for the selected review. " +
+                        "Its requiredIntent is " +
+                        request().at("/activeSubject/requiredIntent").asText() +
+                        ". Preserve the selected subject and choose its available lifecycle workflow; do not substitute creation or unexecuted-preview refinement."
+                );
+            }
         for (var step : wire.path("steps")) checkReferences(step.path("inputs"), wire);
         for (var choice : wire.at("/question/choices"))
             checkReferences(choice.path("bindings"), wire);

@@ -880,6 +880,12 @@ convert_unit does not merge scalar and import contracts. Empty-value, decimal
 rounding/separator, timestamp format and DST selection use separate enum policies.
 Their existing wire names and authored mapping snapshots remain unchanged.
 
+Scalar methods, import conversions, decimal separators and instant formats use
+their explicit `JsonValue` accessor for both JSON values and map keys. Do not
+combine `JsonKey` with that accessor: the current Jackson enum serializer then
+falls back to Java names for ordinary values. Qualification pins both JSON
+shapes, including `add`, `parse_decimal`, `,` and `YYYY-MM-DD HH:mm:ss`.
+
 Unknown policy values no longer select preserve-empty, HALF_EVEN, local-time
 parsing or an earlier offset by falling through. REJECT rounding maps explicitly
 to UNNECESSARY; HALF_EVEN uses its JDK mode. RFC3339 offset input still needs no

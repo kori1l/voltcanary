@@ -49,6 +49,18 @@ class AnalyticsPerformanceTest {
 
     @org.junit.jupiter.api.BeforeEach
     void provideAnAvailableEmptyRuleSnapshot() {
+        when(telemetryClient.metrics(any(), any(), any())).thenReturn(
+            List.of(
+                new com.voltcanary.analytics.telemetry.TelemetryMetricResponse(
+                    "activePowerW",
+                    "W",
+                    "number",
+                    0,
+                    10000,
+                    "Power"
+                )
+            )
+        );
         when(alertRuleClient.effectiveRules(any(), any())).thenReturn(List.of());
     }
 

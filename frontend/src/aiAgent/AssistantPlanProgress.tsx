@@ -6,6 +6,7 @@ import {
 } from "./assistantStates";
 import type { MessageKey } from "../i18n";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import type { OrchestrationProgress } from "./conversationApi";
 
 const labels: Record<StepStatus, MessageKey> = {
@@ -34,6 +35,7 @@ const intents: Partial<Record<string, MessageKey>> = {
   TEST_ALERT_RULE: "aiAgent.testingRule",
   EXPLAIN_ALERT: "aiAgent.explainingAlert",
   OPEN_TELEMETRY_WINDOW: "aiAgent.viewingTelemetry",
+  READ_LATEST_TELEMETRY: "aiAgent.viewingTelemetry",
   CREATE_DEMO_DEVICE: "aiAgent.creatingDemoDevice",
   START_SIMULATION: "aiAgent.startingSimulation",
   STOP_SIMULATION: "aiAgent.stoppingSimulation",
@@ -60,7 +62,17 @@ export function AssistantPlanProgress({
             <span>
               {t(intents[step.intentId] ?? "aiAgent.action")}: {t(labels[step.status])}
             </span>
-            {step.diagnostic ? <p role="status">{step.diagnostic.message}</p> : null}
+            {step.existingDevices?.length ? (
+              <ul>
+                {step.existingDevices.map((device) => (
+                  <li key={device.deviceId}>
+                    <Link to={`/devices/${encodeURIComponent(device.deviceId)}`}>
+                      {t("aiAgent.openExistingDevice", { name: device.name })}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : step.diagnostic ? <p role="status">{step.diagnostic.message}</p> : null}
             {onContinue && plan.status === PlanStatus.ACTIVE && step.status === StepStatus.READY ? (
               <button type="button" disabled={busy} onClick={() => onContinue(step.stepId)}>
                 {t("aiAgent.continuePreparation")}

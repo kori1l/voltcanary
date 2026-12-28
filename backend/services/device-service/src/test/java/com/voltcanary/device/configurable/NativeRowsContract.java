@@ -1588,8 +1588,10 @@ abstract class NativeRowsContract {
             assertEquals("REVOKED", revoked.path("status").asText());
             assertEquals(2, revoked.path("revision").asLong());
             assertEquals(
-                revoked,
-                sharing.revoke(f.account(), f.actor(), dataset, grant, 1, revokedKey)
+                com.voltcanary.vcl.VclCanonical.encode(revoked),
+                com.voltcanary.vcl.VclCanonical.encode(
+                    sharing.revoke(f.account(), f.actor(), dataset, grant, 1, revokedKey)
+                )
             );
             assertTrue(sharing.list(f.account(), f.actor(), dataset).isEmpty());
             assertTrue(shared.discover(workspace, recipient, null, 10).items().isEmpty());
@@ -1600,6 +1602,7 @@ abstract class NativeRowsContract {
     @Test
     void typedMutationOperationsRetainReceiptWiresAndOneHeadAdvancePerWrite() throws Exception {
         var f = fixture(true);
+        long initialDataVersion = head(f).dataVersion();
         var inserted = insert(f, "operation-contract");
         var update = reserve(f);
         var edit = mutation(f, update, "UPDATE", "operation-contract", "1");
@@ -1633,9 +1636,9 @@ abstract class NativeRowsContract {
         );
         var result = NativeFixtures.MAPPER.readTree(deleted.resultJson());
         assertEquals("3", result.path("recordVersion").asText());
-        assertEquals(3, result.path("dataVersion").asLong());
+        assertEquals(initialDataVersion + 3, result.path("dataVersion").asLong());
         assertTrue(result.path("deleted").booleanValue());
-        assertEquals(3, head(f).dataVersion());
+        assertEquals(initialDataVersion + 3, head(f).dataVersion());
         var layout = new NativeSqlLayout(head(f));
         assertEquals(
             0,

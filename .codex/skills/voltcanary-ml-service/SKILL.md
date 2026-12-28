@@ -78,9 +78,20 @@ aligned.
 
 ## Domain Values and Numeric Policy
 
+Mandatory preflight and completion gate: apply the repository's
+[domain values and constants rules](../../../AGENTS.md#mandatory-domain-values-and-constants)
+to new files as well as edits, including model/runtime helpers and tests. Reuse
+the owning `Enum`/`StrEnum`; define it before consumers when the closed type is
+missing. `str` annotations, named string constants and casts do not replace it.
+Retain the enum through Pydantic models and business decisions; parse/serialize
+at external boundaries. Extract meaningful text tokens and numeric policy into
+purpose-named constants or typed settings. Inspect the diff AND new/untracked
+files with `rg` before completion; fix violations in this change, not a follow-up.
+Independent wire-format fixtures may retain literal expected values.
+
 When writing or changing code, replace the legacy stringly typed style in the
 changed flow; do not copy it into new code. Closed states, roles, modes, kinds,
-and outcomes use the owning domain enum or a const object with a derived type.
+and outcomes use the owning Python Enum/StrEnum.
 Reuse existing definitions. Never add a global enum combining unrelated domains,
 compare `"RUNNING".equals(entity.getStatus())`, call `.name()` to compare an enum
 to a literal, or bypass the type with casts. Carry the type through entities,

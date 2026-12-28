@@ -90,6 +90,18 @@ class AnalyticsRecalculationTest extends SignedUserTest {
 
     @org.junit.jupiter.api.BeforeEach
     void authenticateUserReads() {
+        when(telemetryClient.metrics(any(), any(), any())).thenReturn(
+            List.of(
+                new com.voltcanary.analytics.telemetry.TelemetryMetricResponse(
+                    "activePowerW",
+                    "W",
+                    "number",
+                    0,
+                    10000,
+                    "Power"
+                )
+            )
+        );
         when(alertRuleClient.effectiveRules(any(), any())).thenReturn(List.of());
         restTemplate.getRestTemplate().setInterceptors(
             java.util.List.of((request, body, execution) -> {
@@ -195,6 +207,52 @@ class AnalyticsRecalculationTest extends SignedUserTest {
 
     @Autowired
     private MaintenanceWindowProjectionService maintenanceWindowProjectionService;
+
+    @Test
+    void repeatedTelemetryWindowUpdatesDeterministicResultsWithoutDuplicateEvents() {
+        UUID device = UUID.randomUUID();
+        Instant start = Instant.parse("2026-05-13T00:00:00Z");
+        var points = java.util.stream.IntStream.range(0, 10)
+            .mapToObj(index -> point(start.plusSeconds(index * 60L), index == 9 ? 400 : 100))
+            .toList();
+        when(telemetryClient.readings(eq(device), eq("activePowerW"), any(), any())).thenReturn(
+            new TelemetryChartResponse(device, "activePowerW", points)
+        );
+        Instant eventTime = start.plusSeconds(600);
+        assertThat(jobService.enqueueRecalculation(device, eventTime).status()).isEqualTo(
+            AnalyticsJobStatus.COMPLETED
+        );
+        var originalAnomalies = anomalyRepository.findTop100ByDeviceIdOrderByDetectedAtDesc(device);
+        assertThat(originalAnomalies).isNotEmpty();
+        var risk = riskRepository.findFirstByDeviceIdOrderByCalculatedAtDesc(device).orElseThrow();
+        long eventCount = outboxRepository.count();
+
+        assertThat(jobService.enqueueRecalculation(device, eventTime).status()).isEqualTo(
+            AnalyticsJobStatus.COMPLETED
+        );
+
+        assertThat(anomalyRepository.findTop100ByDeviceIdOrderByDetectedAtDesc(device))
+            .extracting(com.voltcanary.analytics.domain.Anomaly::getId)
+            .containsExactlyInAnyOrderElementsOf(
+                originalAnomalies
+                    .stream()
+                    .map(com.voltcanary.analytics.domain.Anomaly::getId)
+                    .toList()
+            );
+        assertThat(
+            anomalyRepository.findTop100ByDeviceIdAndStatusOrderByDetectedAtDesc(device, "ACTIVE")
+        ).hasSize(originalAnomalies.size());
+        assertThat(
+            riskRepository.findFirstByDeviceIdOrderByCalculatedAtDesc(device).orElseThrow().getId()
+        ).isEqualTo(risk.getId());
+        assertThat(outboxRepository.count()).isEqualTo(eventCount);
+    }
+
+    @Autowired
+    private com.voltcanary.analytics.repository.RiskScoreRepository riskRepository;
+
+    @Autowired
+    private com.voltcanary.analytics.repository.AnalyticsEventOutboxRepository outboxRepository;
 
     @Test
     void recalculateCreatesBaselineAnomaliesRiskAndRecommendations() {

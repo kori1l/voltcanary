@@ -15,7 +15,12 @@ class ApplicationIsolationTest(MlTestCase):
                 "modelPreference": {"modelType": "gradient_boosted_tree"},
             },
         )
-        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["detail"][0]["loc"],
+            ["body", "modelPreference", "modelType"],
+        )
+        self.assertEqual(response.json()["detail"][0]["type"], "enum")
 
     def test_injected_cache_settings_reach_every_inference_runtime(self):
         self.settings.ml_serving_cache_max_entries = 3

@@ -148,6 +148,7 @@ public class LlmPlanSanitizer {
             )
         );
         ALLOWED_PARAMETERS.put(AgentTool.EXPLAIN_ALERT, Set.of("alertId"));
+        ALLOWED_PARAMETERS.put(AgentTool.READ_LATEST_TELEMETRY, Set.of("deviceId", "metric"));
         ALLOWED_PARAMETERS.put(
             AgentTool.OPEN_TELEMETRY_WINDOW,
             Set.of("deviceId", "metric", "from", "to", "alertId")
@@ -349,6 +350,7 @@ public class LlmPlanSanitizer {
             case TEST_ALERT_RULE -> "Test alert rule";
             case EXPLAIN_ALERT -> "Explain alert";
             case OPEN_TELEMETRY_WINDOW -> "Open telemetry window";
+            case READ_LATEST_TELEMETRY -> "Read latest telemetry measurement";
             case CREATE_DEMO_DEVICE -> "Create demo device";
             case START_SIMULATION -> "Start simulation";
             case STOP_SIMULATION -> "Stop simulation";
@@ -371,6 +373,7 @@ public class LlmPlanSanitizer {
             case TEST_ALERT_RULE -> "Test an alert rule against recent telemetry without saving it.";
             case EXPLAIN_ALERT -> "Load alert and rule details and return an operator-focused explanation.";
             case OPEN_TELEMETRY_WINDOW -> "Return a route to the relevant device telemetry window.";
+            case READ_LATEST_TELEMETRY -> "Return the latest actual owner metric value, unit, time and freshness without changing data.";
             case CREATE_DEMO_DEVICE -> "Create a demo device, simulator source, and simulator configuration.";
             case START_SIMULATION -> "Start simulator telemetry for the target device.";
             case STOP_SIMULATION -> "Stop simulator telemetry for the target device.";
@@ -383,7 +386,8 @@ public class LlmPlanSanitizer {
                 VALIDATE_SIMULATOR_YAML,
                 TEST_ALERT_RULE,
                 EXPLAIN_ALERT,
-                OPEN_TELEMETRY_WINDOW -> false;
+                OPEN_TELEMETRY_WINDOW,
+                READ_LATEST_TELEMETRY -> false;
             default -> true;
         };
     }

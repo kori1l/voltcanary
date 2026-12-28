@@ -34,9 +34,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it.each([200, 409])(
-  "controls only the displayed plan revision and refreshes on HTTP %s",
-  async (status) => {
+it.each([
+  [200, false],
+  [409, false],
+  [200, true],
+] as const)(
+  "controls only the displayed plan revision and refreshes on HTTP %s (empty=%s)",
+  async (status, emptyBody) => {
     login();
     mockAssistantFetch().mockResolvedValue(new Response(JSON.stringify(response)));
     const route = vi.mocked(globalThis.fetch).getMockImplementation()!;
@@ -46,7 +50,7 @@ it.each([200, 409])(
       const url = String(input);
       if (url.endsWith("/control")) {
         writes.push({ url, body: JSON.parse(String(options?.body)) });
-        return Response.json({}, { status });
+        return emptyBody ? new Response(null, { status }) : Response.json({}, { status });
       }
       const result = await route(input, options);
       if ((options?.method ?? "GET") === "GET" && url.includes("/ai-agent/conversations/")) {
@@ -80,6 +84,7 @@ it.each([200, 409])(
     ]);
     expect(hook.result.current.conversation.orchestration?.planId).toBe("new-plan");
     if (status === 409) expect(hook.result.current.error).toContain("Plan status updated");
+    else expect(hook.result.current.error).toBeNull();
   },
 );
 

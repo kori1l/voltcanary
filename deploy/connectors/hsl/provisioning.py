@@ -11,6 +11,9 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import UUID
 
+MAX_BINDINGS = 20
+LEGACY_RESERVATION_SEPARATORS = 1
+
 
 class SetupError(Exception):
     def __init__(self, status):
@@ -42,7 +45,15 @@ class Provisioning:
             raise SetupError(503) from None
 
     def read(self):
-        return json.loads(self.path.read_text(encoding="utf-8-sig"))
+        config = json.loads(self.path.read_text(encoding="utf-8-sig"))
+        if "setupReservations" in config:
+            config["setupReservations"] = {
+                self.owner_identity(reservation["accountId"], key)
+                if key.count(":") == LEGACY_RESERVATION_SEPARATORS and reservation.get("accountId") else key:
+                reservation
+                for key, reservation in config["setupReservations"].items()
+            }
+        return config
 
     def save(self, value):
         temporary = self.path.with_suffix(".provisioning.tmp")
@@ -61,29 +72,51 @@ class Provisioning:
             raise SetupError(400)
         return body["mode"] + ":" + body["vehicleKey"]
 
+    @staticmethod
+    def owner_identity(account_id, identity):
+        return f"{account_id}:{identity}"
+
+    @staticmethod
+    def owned_binding(vehicles, account_id, identity):
+        return next((binding for binding in vehicles
+                     if binding.get("accountId") == account_id
+                     and binding.get("mode", "tram") + ":" + binding["key"] == identity), None)
+
+    @staticmethod
+    def adapter_config(body):
+        return {"provider": "HSL_HFP", "transportMode": body["mode"],
+                "externalVehicleId": body["vehicleKey"], "attribution": "HSL HFP open data"}
+
     def reserve(self, body, authorization):
         if set(body) != {"mode", "vehicleKey", "creationKey"}:
             raise SetupError(400)
         identity = self.identity(body)
         account = self.api(self.device_url, "GET", "/accounts/current/scope", authorization)
+        owner_key = self.owner_identity(account["id"], identity)
         with self.lock:
             config = self.read()
             vehicles = config.get("vehicles", [])
-            for binding in vehicles:
-                if binding.get("mode", "tram") + ":" + binding["key"] == identity:
-                    if binding.get("creationKey") != body["creationKey"] or binding.get("accountId") != account["id"]:
-                        raise SetupError(409)
-                    # Renew current device/source authorization before replay.
-                    self.api(self.device_url, "GET", f'/devices/{binding["deviceId"]}/data-sources/{binding["dataSourceId"]}', authorization)
-                    return {"available": True}
+            binding = self.owned_binding(vehicles, account["id"], identity)
+            if binding:
+                if binding.get("creationKey") != body["creationKey"]:
+                    raise SetupError(409)
+                # Renew current device/source authorization before replay.
+                self.api(self.device_url, "GET", f'/devices/{binding["deviceId"]}/data-sources/{binding["dataSourceId"]}', authorization)
+                return {"available": True}
             reservations = config.setdefault("setupReservations", {})
-            existing = reservations.get(identity)
+            existing = reservations.get(owner_key)
             owner = {"creationKey": body["creationKey"], "accountId": account["id"]}
             if existing is not None and existing != owner:
                 raise SetupError(409)
-            if existing is None and len(vehicles) + len(reservations) >= 20:
-                raise SetupError(409)
-            reservations[identity] = owner
+            if existing is None:
+                if len(vehicles) + len(reservations) >= MAX_BINDINGS:
+                    raise SetupError(409)
+                matches = self.api(self.device_url, "POST", "/devices/data-source-matches",
+                                   authorization, {"protocol": "REST",
+                                                   "adapterConfig": self.adapter_config(body)})
+                if matches:
+                    raise SetupError(409)
+            reservations[owner_key] = owner
             self.save(config)
         return {"available": True}
 
@@ -96,16 +129,17 @@ class Provisioning:
         if device["type"] != "VEHICLE" or device["status"] != "ACTIVE":
             raise SetupError(409)
         account = self.api(self.device_url, "GET", "/accounts/current/scope", authorization)
+        owner_key = self.owner_identity(account["id"], identity)
         with self.lock:
             config = self.read()
             vehicles = config.get("vehicles", [])
-            existing = next((v for v in vehicles if v.get("mode", "tram") + ":" + v["key"] == identity), None)
+            existing = self.owned_binding(vehicles, account["id"], identity)
             if existing:
                 if existing["deviceId"] != device_id or existing.get("creationKey") != body["creationKey"]:
                     raise SetupError(409)
                 return self.status(device_id, authorization)
-            reservation = config.get("setupReservations", {}).get(identity)
-            if reservation != {"creationKey": body["creationKey"], "accountId": account["id"]} or len(vehicles) >= 20:
+            reservation = config.get("setupReservations", {}).get(owner_key)
+            if reservation != {"creationKey": body["creationKey"], "accountId": account["id"]} or len(vehicles) >= MAX_BINDINGS:
                 raise SetupError(409)
             source_id = f'hsl-{body["mode"]}-{body["vehicleKey"]}'
             prefix = f"/devices/{device_id}/data-sources"
@@ -115,7 +149,7 @@ class Provisioning:
                 raise SetupError(409)
             source = matches[0] if matches else self.api(self.device_url, "POST", prefix, authorization, {
                 "sourceType": "API", "protocol": "REST", "externalId": source_id,
-                "adapterConfig": {"provider": "HSL_HFP", "transportMode": body["mode"], "externalVehicleId": body["vehicleKey"], "attribution": "HSL HFP open data"}})
+                "adapterConfig": self.adapter_config(body)})
             if source["protocol"] != "REST" or source["sourceType"] != "API" or source.get("enabled") is False:
                 raise SetupError(409)
             templates = self.api(self.device_url, "GET", "/devices/telemetry-templates", authorization)
@@ -133,7 +167,7 @@ class Provisioning:
                              "dataSourceId": source["id"], "sourceId": source_id, "sourceToken": token,
                              "creationKey": body["creationKey"], "accountId": account["id"]})
             config["vehicles"] = vehicles
-            config["setupReservations"].pop(identity)
+            config["setupReservations"].pop(owner_key)
             self.save(config)
         return self.status(device_id, authorization)
 
@@ -156,7 +190,10 @@ class Provisioning:
             removed = [v for v in config.get("vehicles", []) if v["deviceId"] == device_id]
             config["vehicles"] = [v for v in config.get("vehicles", []) if v["deviceId"] != device_id]
             for binding in removed:
-                config.get("setupReservations", {}).pop(binding.get("mode", "tram") + ":" + binding["key"], None)
+                account_id = binding.get("accountId")
+                if account_id:
+                    identity = binding.get("mode", "tram") + ":" + binding["key"]
+                    config.get("setupReservations", {}).pop(self.owner_identity(account_id, identity), None)
             self.save(config)
         return {"status": "COMPLETED"}
 

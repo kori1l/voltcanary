@@ -79,6 +79,36 @@ abstract class TelemetryMeasurementSqlContract {
             start.plusSeconds(SOURCE_ROWS - 1),
             repository.latestTimestamp(device).orElseThrow()
         );
+        transaction.executeWithoutResult(ignored ->
+            repository.insertAll(
+                List.of(
+                    new TelemetryMeasurement(
+                        device,
+                        "source",
+                        start.plusSeconds(SOURCE_ROWS + 10),
+                        "voltage",
+                        230,
+                        "V",
+                        QualityFlag.OK,
+                        start,
+                        start
+                    )
+                )
+            )
+        );
+        assertEquals(
+            start.plusSeconds(SOURCE_ROWS + 10),
+            repository.latestTimestamp(device).orElseThrow()
+        );
+        assertEquals(
+            start.plusSeconds(SOURCE_ROWS - 1),
+            repository.latestTimestamp(device, "power").orElseThrow()
+        );
+        assertEquals(
+            start.plusSeconds(SOURCE_ROWS + 10),
+            repository.latestTimestamp(device, "voltage").orElseThrow()
+        );
+        assertEquals(java.util.Optional.empty(), repository.latestTimestamp(device, "invented"));
         var series = repository.findSeries(
             device,
             "power",

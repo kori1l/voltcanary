@@ -23,6 +23,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.ByteArrayHttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -107,7 +108,10 @@ class SourceCoverageHttpContractTest {
         properties.setServiceToken("internal");
         properties.setCoverageAttestorToken("attestor");
         return MockMvcBuilders.standaloneSetup(new SourceCoverageController(owner, properties))
-            .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
+            .setMessageConverters(
+                new ByteArrayHttpMessageConverter(),
+                new MappingJackson2HttpMessageConverter(mapper)
+            )
             .build();
     }
 

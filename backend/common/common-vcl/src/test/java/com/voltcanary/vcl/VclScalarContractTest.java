@@ -23,6 +23,30 @@ class VclScalarContractTest {
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Test
+    void enumWireValuesRemainExactAsJsonValuesAndMapKeys() throws Exception {
+        var values = Map.of(
+            VclScalarMethod.ADD,
+            "add",
+            VclImportConversionMethod.PARSE_DECIMAL,
+            "parse_decimal",
+            VclImportDecimalSeparator.COMMA,
+            ",",
+            VclImportInstantFormat.LOCAL_DATE_TIME,
+            "YYYY-MM-DD HH:mm:ss"
+        );
+        for (var entry : values.entrySet()) {
+            assertEquals(entry.getValue(), mapper.valueToTree(entry.getKey()).textValue());
+            assertEquals(
+                "value",
+                mapper
+                    .valueToTree(Map.of(entry.getKey(), "value"))
+                    .path(entry.getValue())
+                    .textValue()
+            );
+        }
+    }
+
+    @Test
     void actualCompilerKeepsCallMethodSeparateFromFieldAndConstantNodes() {
         var parser = new VclParser();
         var compiler = new VclScalarCompiler(parser, new VclRegistry(parser), VclUnits.standard());

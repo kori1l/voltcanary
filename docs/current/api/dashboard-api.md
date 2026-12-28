@@ -40,6 +40,12 @@ is no silent overwrite. Rollback first loads an authorized historical definition
 into a new draft based on the current publication, then Publish appends history.
 PostgreSQL also rejects UPDATE/DELETE of published revisions.
 
+Malformed JSON and unsupported typed names in request bodies return sanitized
+HTTP 400 with `code=VALIDATION_ERROR`, before owner reads or writes. Invalid
+query filters and domain validation after successful binding retain HTTP 422.
+Widget setting type/section metadata
+accepts named textual values only; numeric enum ordinals are rejected.
+
 Create/publish/copy keys are actor/account/route/body-bound for24h; exact retries
 reuse the canonical result. Different bodies with that key return409. Authorization
 is renewed before replay and private resource access is rechecked. Expired keys

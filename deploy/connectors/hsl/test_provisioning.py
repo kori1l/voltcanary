@@ -47,6 +47,8 @@ class ProvisioningTests(unittest.TestCase):
             raise SetupError(404)
         if path == "/accounts/current/scope":
             return {"id": "account"}
+        if path == "/devices/data-source-matches":
+            return [{"kind": "SAME_TARGET"}] if self.source else []
         if path == "/devices/telemetry-templates":
             return [{"id": "template", "name": "HSL transport", "deviceType": "VEHICLE", "policy": Provisioning.default_policy()}]
         if path == "/devices/telemetry-templates/assign":
@@ -89,6 +91,68 @@ class ProvisioningTests(unittest.TestCase):
         with self.assertRaises(SetupError) as error:
             self.service.reserve({**self.body, "creationKey": "another-task"}, "Bearer owner")
         self.assertEqual(409, error.exception.status)
+
+    def test_same_vehicle_reserves_and_binds_independently_in_two_accounts(self):
+        first_account = str(uuid4())
+        second_account = str(uuid4())
+        second_device = str(uuid4())
+        owners = {"Bearer owner": (first_account, self.device), "Bearer second": (second_account, second_device)}
+        sources = {}
+
+        def owner_api(base, method, path, auth, body=None):
+            account_id, device_id = owners[auth]
+            if path == "/accounts/current/scope":
+                return {"id": account_id}
+            if path == "/devices/data-source-matches":
+                return [{"kind": "SAME_TARGET"}] if account_id in sources else []
+            if path == f"/devices/{device_id}":
+                return {"id": device_id, "type": "VEHICLE", "status": "ACTIVE"}
+            if path == f"/devices/{device_id}/data-sources":
+                if method == "POST":
+                    sources[account_id] = {"id": str(uuid4()), **body}
+                return sources[account_id] if method == "POST" else [sources[account_id]] if account_id in sources else []
+            owned_source = sources.get(account_id, {}).get("id")
+            source_path = f"/devices/{device_id}/data-sources/{owned_source}"
+            if path == source_path:
+                return sources[account_id]
+            if path == source_path + "/token":
+                return {"token": f"ingestion-{account_id}"}
+            if path.startswith(f"/telemetry/devices/{device_id}/positions/latest"):
+                return {"freshness": "NO_DATA"}
+            if path == "/devices/telemetry-templates":
+                return [{"id": "template", "name": "HSL transport", "deviceType": "VEHICLE",
+                         "policy": Provisioning.default_policy()}]
+            if path == "/devices/telemetry-templates/assign":
+                return None
+            raise SetupError(404)
+
+        self.service.api = owner_api
+        second_request = {**self.body, "creationKey": "independent-review"}
+        self.service.reserve(self.body, "Bearer owner")
+        self.service.reserve(second_request, "Bearer second")
+        receipt_a = self.service.bind({**self.body, "deviceId": self.device}, "Bearer owner")
+        receipt_b = self.service.bind({**second_request, "deviceId": second_device}, "Bearer second")
+        self.assertEqual((self.device, second_device), (receipt_a["deviceId"], receipt_b["deviceId"]))
+        self.assertNotEqual(receipt_a["dataSourceId"], receipt_b["dataSourceId"])
+        self.assertNotIn(first_account, json.dumps(receipt_b))
+        with self.assertRaises(SetupError) as error:
+            self.service.status(self.device, "Bearer second")
+        self.assertEqual(404, error.exception.status)
+
+    def test_old_reservation_is_migrated_into_its_owner_scope_on_replay(self):
+        self.path.write_text(json.dumps({"vehicles": [], "setupReservations": {
+            "bus:0012-02512": {"creationKey": self.body["creationKey"], "accountId": "account"}
+        }}))
+        self.service.reserve(self.body, "Bearer owner")
+        self.assertEqual({"account:bus:0012-02512"}, set(self.service.read()["setupReservations"]))
+        self.assertEqual(self.device, self.bind()["deviceId"])
+
+    def test_reservation_rejects_target_already_in_owner_registry_without_connector_binding(self):
+        self.source = {"id": str(uuid4())}
+        with self.assertRaises(SetupError) as error:
+            self.service.reserve(self.body, "Bearer owner")
+        self.assertEqual(409, error.exception.status)
+        self.assertEqual({"vehicles": []}, self.service.read())
 
     def test_foreign_authorization_cannot_read_or_mutate_binding(self):
         self.service.reserve(self.body, "Bearer owner")

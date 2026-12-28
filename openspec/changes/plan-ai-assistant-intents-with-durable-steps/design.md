@@ -15,9 +15,11 @@ rules are in [the target architecture](../../../docs/target/ai-assistant-orchest
 rather than copying provider-specific variants into this change.
 
 ## Specific implementation boundary
-PLAN/CONTINUE/AMEND/ASK/UNSUPPORTED are validated against the current catalogue. The application checks DAG/type invariants and resolves typed step_output/fact_ref bindings. The model selects the intended authorized fact/resource; the server establishes its identity and provenance from receipts, not regex pronouns. Persist accepted input before remote work. Plan and immutable review are distinct. A failed or UNKNOWN dependency blocks downstream use; partial successes remain visible. Updating a plan never erases performed actions or grants future blanket confirmation.
+PLAN/CONTINUE/AMEND/ASK/GREETING/UNSUPPORTED are validated against the current catalogue. The application checks DAG/type invariants and resolves typed step_output/fact_ref bindings. The model selects the intended authorized fact/resource; the server establishes its identity and provenance from receipts, not regex pronouns. Persist accepted input before remote work. Plan and immutable review are distinct. A failed or UNKNOWN dependency blocks downstream use; partial successes remain visible. Updating a plan never erases performed actions or grants future blanket confirmation.
 
 ## Conversational continuation
+
+The planner can return `GREETING` with a reply and an empty workflow payload. A fresh greeting completes the journaled turn without an actionable plan, review or owner mutation. The reply offers the device and dashboard creation capabilities that the catalogue exposes.
 
 Persist pending question identity, exact question payload and its step/revision together with focus and chronological resource links. Completed plans do not erase conversation resource receipts. Reload is a storage read with no model call; subsequent model requests receive the relevant actual dialogue and authorized results.
 

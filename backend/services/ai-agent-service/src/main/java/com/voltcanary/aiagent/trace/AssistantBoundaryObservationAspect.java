@@ -25,10 +25,9 @@ public class AssistantBoundaryObservationAspect {
         Observation observation = Observation.NOOP;
         Observation.Scope scope = Observation.Scope.NOOP;
         try {
-            observation = Observation.createNotStarted(NAME, observations).lowCardinalityKeyValue(
-                "operation",
-                boundary.operation().name()
-            );
+            observation = Observation.createNotStarted(NAME, observations)
+                .lowCardinalityKeyValue("operation", boundary.operation().name())
+                .lowCardinalityKeyValue("outcome", "success");
             observation.start();
             scope = observation.openScope();
         } catch (RuntimeException ignored) {

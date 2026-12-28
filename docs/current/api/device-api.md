@@ -138,6 +138,10 @@ BOM. Malformed quoting rejects the import before any rows are created.
 
 ## Data Sources
 
+- `POST /devices/data-source-matches` reads connector matches in the authenticated
+  owner's account. Takes `protocol` and `adapterConfig` and returns matching
+  `deviceId`, `deviceName`, `dataSourceId` and `kind`. It opens no connection and
+  returns no raw configuration or credentials.
 - `GET /devices/{deviceId}/data-sources`: list data sources for an owned
   device.
 - `GET /devices/{deviceId}/data-sources/{dataSourceId}`: read one data source
@@ -164,6 +168,19 @@ BOM. Malformed quoting rejects the import before any rows are created.
 The database stores explicit `source_id`, `source_type`, `protocol`,
 `connection_ref`, `enabled`, `status`, `last_seen_at`, and `credentials_ref`
 fields. `source_id` is unique per device.
+
+`SAME_TARGET` compares Modbus TCP host, port and unit ID (defaults 502 and 1),
+or HSL HFP transport mode and external vehicle ID. The owner lock serializes
+source creation and target changes. A second exact binding inside the account
+returns 409. Disabled sources still reserve their configured identity while
+their devices remain in the inventory. A source can retain its current identity
+when other fields change.
+
+`SHARED_ENDPOINT` compares the HTTP polling URL and method, or the OPC UA
+endpoint URL. Matches are advisory because one endpoint can serve multiple
+resources. Unsupported protocols and incomplete parameters return no match
+until a typed identity is available. Device names and source labels do not enter
+these comparisons.
 
 `externalId` is normalized by trimming whitespace and must be at most 128
 characters using only letters, numbers, `.`, `_`, `:`, and `-`.

@@ -201,6 +201,18 @@ when changing the workbench state flow.
 
 ## Domain Values and Numeric Policy
 
+Mandatory preflight and completion gate: apply the repository's
+[domain values and constants rules](../../../AGENTS.md#mandatory-domain-values-and-constants)
+to new files as well as edits, including hooks, API clients and tests. Reuse the
+owning enum/typed enum contract; define the closed type before its consumers when
+absent. A string constant, `status: string`, `as any` or a cast of a literal to
+the state type does not satisfy this rule. Parse external values with the owning
+schema and retain the type through state and decisions. Extract meaningful text
+tokens and numeric policy into named constants/configuration; presentation uses
+locale resources. Inspect the diff AND new/untracked files with `rg` before
+completion; fix violations now rather than leaving a cleanup TODO. Independent
+wire-format fixtures may retain literal expected values.
+
 Native import selection and mapping contracts live in `nativeImportContract`.
 Durable progress has its own five-state schema; reject review-only PREPARED or
 EXPIRED there. Require response status/outcome to match supplied durable

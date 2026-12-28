@@ -9,7 +9,36 @@ See [system verification report](../../../docs/current/flows/system-verification
 for verified results, retained first-pass failures and environment limitations.
 The change is not archived while task 2.3 remains open.
 
+## 3. Enum refactoring qualification — 2026-12-07
+
+- [x] 3.1 Run repository, complete backend, frontend and Python 3.12 suites; repair enum wire and workflow regressions without weakening current contracts.
+- [x] 3.2 Start the Docker application stack, exercise authenticated owner, telemetry, dashboard and ML lifecycle workflows, and inspect runtime failures.
+- [x] 3.3 Record repeat verification results and remaining limitations in the current system verification report.
+- [x] 3.4 Repair duplicate-window deterministic result persistence and completed-job metric tags found in final runtime logs; qualify affected analytics tests and the real Docker flow.
+- [x] 3.5 Qualify enabled AI workflows with the local deterministic provider and real owner services; repair boundary metric tag drift and restore the required HSL runtime dependency without treating this as cloud model acceptance.
+
+## 4. Real model acceptance — 2026-12-08
+
+- [x] 4.13 Repair PostgreSQL default-model replacement for existing and newly created model configs, test concurrent writers, and verify retirement recovery through the authenticated Docker Gateway.
+
+- [x] 4.1 Run the two real-model checks in the supplied account without saving a dashboard; retain their failed outcomes and recorded model/trace evidence without credentials.
+- [x] 4.2 Reject invented telemetry-window metrics using current owner discovery at preparation/execution and expose actual choices to the workflow.
+- [ ] 4.3 Add exact graph dependency correction feedback without weakening validation; qualify the collected batch and record real-model repeat results and remaining capability limits.
+- [x] 4.4 Reject dashboard dataRef proposals before domain compilation when current owner choices are missing; preserve NEED_CONTEXT as the route to actual data choices and replay the recorded invented-reference regression.
+- [x] 4.5 Implement the missing registered latest-reading workflow and exact owner per-metric read, including measured zero, stale/future/empty evidence, access denial and durable human-readable results; qualify together before the Docker/live repeats.
+- [x] 4.6 Repair read-only review/HTTP confirmation consistency and scope provider fact references to actual receipt facts; qualify mutation fences and the real UI read button without fabricating bindings or increasing model retries.
+- [x] 4.7 Require explicit discovery before creation and treat loaded empty owner choices distinctly in the context-scoped provider operation schema; verify strict/native wire output and qualify the real dashboard preview before creation.
+
 ## 1. Collected regression repairs
+
+- [ ] 4.12 Scope planner intents using owner-provided review lifecycle availability; qualify executed edit versus unexecuted refinement and preserve other workflows without adding retries.
+
+- [ ] 4.11 Scope planner fact bindings per registered input type using actual stored receipt types, retain differently named compatible outputs, and repeat real dashboard editing without weakening graph admission.
+
+- [x] 4.10 Consume successful orchestration controls without assuming a JSON response body, then reload durable conversation state; qualify empty HTTP 200 and existing conflict refresh behavior.
+
+- [ ] 4.8 Scope planner supersession to mutable steps and preserve completed creation receipts when adding a later edit in the same conversation; qualify the executed-create-to-edit transition without weakening canonical graph checks.
+- [x] 4.9 Replace generic analytics' implicit power selection with window-scoped owner numeric discovery, preserve explicit selections and empty/error distinctions, and remove text-derived metric guesses from alert navigation; qualify vehicle/custom-field coverage together.
 
 - [x] 1.1 Preserve owner configuration revisions in internal source recovery and atomic cache replacement; cover delayed events and just-rotated credentials.
 - [x] 1.2 Restore REVOKED sources on token replacement while preserving disabled-source/device/account fences.

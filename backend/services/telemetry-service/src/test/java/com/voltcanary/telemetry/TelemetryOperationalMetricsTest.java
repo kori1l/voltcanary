@@ -21,9 +21,9 @@ class TelemetryOperationalMetricsTest {
         when(jdbc.queryForObject(anyString(), eq(Long.class), any(Object[].class))).thenThrow(
             new DataAccessResourceFailureException("Database unavailable")
         );
-        when(jdbc.queryForObject(anyString(), eq(java.sql.Timestamp.class))).thenThrow(
-            new DataAccessResourceFailureException("Database unavailable")
-        );
+        when(
+            jdbc.queryForObject(anyString(), eq(java.sql.Timestamp.class), any(Object[].class))
+        ).thenThrow(new DataAccessResourceFailureException("Database unavailable"));
         var registry = new SimpleMeterRegistry();
         new TelemetryOperationalMetrics(jdbc, registry);
         assertThat(

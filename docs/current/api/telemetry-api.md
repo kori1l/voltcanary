@@ -22,6 +22,19 @@ device unless telemetry authorization is disabled for local tests.
 
 Returns the latest persisted metric values for the device.
 
+Optional `metric` selects an exact persisted metric name, for example
+`activePowerW`. Its latest timestamp is sought independently of other metrics;
+a newer voltage-only batch does not hide an older power observation. The filtered
+response contains only the selected metric and its actual observation timestamp.
+Blank metric names return HTTP 400, absent observations HTTP 404, and conflicting
+values or units from different sources at the same latest timestamp HTTP 409.
+Without `metric`, the device-wide latest batch contract is unchanged.
+
+After device read authorization, no stored measurements return HTTP 404.
+Inventory and device details present this as empty evidence (`No measurements`),
+without an unavailable-service warning or retained stale values. Access failures
+and server/transport failures remain distinct error states.
+
 ## GET /telemetry/devices/{deviceId}/readings
 
 Returns chart-oriented points for one metric.

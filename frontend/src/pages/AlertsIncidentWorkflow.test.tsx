@@ -75,6 +75,32 @@ afterEach(() => {
 });
 
 describe("ML alert incident UI workflows", () => {
+  it.each([null, "speedKmh"])(
+    "uses only the actual rule metric in telemetry navigation (%s)",
+    async (metric) => {
+      mockFetch((url) => {
+        const path = new URL(url, "http://localhost").pathname;
+        if (path === "/alerts/page") return json(page([mlAlert]));
+        if (path === "/alert-rules") return json(metric ? [{ ...rule, metric }] : []);
+        return defaultJson(url);
+      });
+      render(
+        <MemoryRouter initialEntries={["/alerts"]}>
+          <AlertsPage />
+        </MemoryRouter>,
+      );
+      await screen.findAllByText("Power spike detected");
+      await waitFor(() => {
+        const link = screen.getByRole("link", { name: "Telemetry" });
+        const target = new URL(link.getAttribute("href")!, "http://localhost");
+        expect(target.searchParams.get("metric")).toBe(metric);
+        expect(target.searchParams.get("from")).toBe("2026-08-19T10:00:00Z");
+        expect(target.searchParams.get("to")).toBe("2026-08-19T11:00:00Z");
+        expect(target.searchParams.get("alertId")).toBe("alert-ml-1");
+      });
+    },
+  );
+
   it("does not claim absent attempts after failure and retries only that alert history", async () => {
     let failed = true;
     const histories: string[] = [];

@@ -34,6 +34,11 @@ id and current status. `GET /jobs` lists recent jobs for the device.
 `GET /jobs/{jobId}` returns one job only when it belongs to the path device;
 otherwise the service returns `404`.
 
+Repeated event-driven recalculation for the same telemetry window retains
+deterministic anomaly/risk identities and deduplicates their outbox events.
+Prediction policy is evaluated again; unchanged telemetry does not skip current
+deployment or inference decisions. Results commit under the device write fence.
+
 ## Rule Evaluation
 
 ```http
@@ -236,3 +241,12 @@ of anomaly risk levels. Each risk driver contains `feature`, finite numeric
 global rather than a signed per-observation effect. The console validates and
 translates this metadata without inferring missing direction from a sign or text.
 Enum status/risk inputs reject numeric ordinals as well as unknown string codes.
+
+## Metric selection
+
+Generic recalculation has no implicit `activePowerW` requirement. When
+`app.analytics.metrics.default-metrics` / `ANALYTICS_DEFAULT_METRICS` is empty,
+analytics discovers the telemetry owner's numeric metrics for the exact device
+and calculation window. Boolean fields are not numeric baseline inputs. Empty
+discovery stays empty and discovery failures fail the job. An explicitly supplied
+list preserves its names and order. Built-in electrical profiles are optional.

@@ -151,6 +151,19 @@ public class TelemetryMeasurementRepository {
         );
     }
 
+    public Optional<Instant> latestTimestamp(UUID deviceId, String metric) {
+        return jdbcTemplate
+            .query(
+                "select recorded_at from telemetry.measurements where device_id = ? and metric_name = ? order by recorded_at desc limit ?",
+                (rs, rowNum) -> toInstant(rs, "recorded_at"),
+                deviceId,
+                metric,
+                LATEST_RESULT_ROWS
+            )
+            .stream()
+            .findFirst();
+    }
+
     public List<TelemetryMeasurement> findSeries(
         UUID deviceId,
         String metricName,

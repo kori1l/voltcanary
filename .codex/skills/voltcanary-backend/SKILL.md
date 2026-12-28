@@ -296,9 +296,21 @@ with topic names, versions, and compatibility expectations.
 
 ## Domain Values and Numeric Policy
 
+Mandatory preflight and completion gate: apply the repository's
+[domain values and constants rules](../../../AGENTS.md#mandatory-domain-values-and-constants)
+to new files as well as edits, including helpers, adapters and tests. Find the
+owning enum before writing a closed-set field or branch; define it first when
+absent. A `String` constant, `Set<String>` or cast does not replace an enum.
+Extract meaningful textual tokens and numeric policy values into named constants
+or typed configuration; localized presentation stays in message resources.
+Inspect the diff AND new/untracked files with `rg` before declaring completion.
+Do not ship new violations with a TODO for later cleanup. Literal wire fixtures
+remain valid for independent serialization and rejection assertions.
+
 When writing or changing code, replace the legacy stringly typed style in the
 changed flow; do not copy it into new code. Closed states, roles, modes, kinds,
-and outcomes use the owning domain enum or a const object with a derived type.
+and outcomes use the owning Java enum. A const-object alternative applies to
+TypeScript contracts, not Java domain values.
 Reuse existing definitions. Never add a global enum combining unrelated domains,
 compare `"RUNNING".equals(entity.getStatus())`, call `.name()` to compare an enum
 to a literal, or bypass the type with casts. Carry the type through entities,

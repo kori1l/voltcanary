@@ -25,9 +25,21 @@ The assistant SHALL interpret user intent and continuation through model decisio
 - **WHEN** the user refers to an earlier created resource using a different natural-language phrasing
 - **THEN** the model can select a provided confirmed fact without adding a phrase matcher
 
+#### Scenario: Standalone greeting
+- **WHEN** the model identifies a standalone greeting or social check-in
+- **THEN** it returns GREETING with a reply in the user's language and offers the available device and dashboard creation options
+- **AND** the server saves the reply with empty steps and goals, no review or owner mutation, and completes a fresh turn successfully
+- **AND** a greeting with an operational request follows normal intent planning
+
 #### Scenario: Known-step follow-up
 - **WHEN** one persisted step is awaiting the user's reply or refinement
 - **THEN** its skill may interpret that reply directly without a mandatory extra planner call, and model-returned REPLAN_REQUIRED triggers explicit replanning under the same budget if the meaning leaves the skill's scope
+
+#### Scenario: Candidate selection for a growing catalogue
+- **WHEN** intent retrieval is enabled for a user turn
+- **THEN** the server derives candidates from registered skills and applies current access and capabilities, preserving active steps and necessary dependencies
+- **AND** the candidate catalogue and planner output schema describe the same allowed intent IDs
+- **AND** an incomplete search uses bounded catalogue expansion or clarification before concluding that a workflow is unsupported
 
 ### Requirement: Durable dependency and receipt state
 Plans SHALL preserve revisions, retained goals, explicit amendments, confirmed facts and completed receipts across turns and restart; downstream steps SHALL require successful typed dependencies and current access.

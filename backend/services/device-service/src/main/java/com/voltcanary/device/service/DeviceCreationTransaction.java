@@ -2,6 +2,7 @@ package com.voltcanary.device.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -23,6 +24,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @RequiredArgsConstructor
 public class DeviceCreationTransaction {
+
+    private static final Duration CREATION_RECEIPT_RETENTION = Duration.ofDays(31);
 
     private record Receipt(String digest, UUID deviceId) {}
 
@@ -58,7 +61,7 @@ public class DeviceCreationTransaction {
                 "Idempotency key payload conflict"
             );
             DeviceResponse existing = devices.get(actor, receipt.deviceId());
-            if ("DECOMMISSIONED".equals(existing.status())) {
+            if (existing.status() == DeviceStatus.DECOMMISSIONED) {
                 throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Created device was decommissioned; it will not be recreated"
@@ -78,7 +81,7 @@ public class DeviceCreationTransaction {
             digest,
             created.id(),
             Timestamp.from(now),
-            Timestamp.from(now.plus(Duration.ofDays(31)))
+            Timestamp.from(now.plus(CREATION_RECEIPT_RETENTION))
         );
         return created;
     }

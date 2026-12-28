@@ -129,11 +129,20 @@ public class TelemetryClient {
     }
 
     public List<TelemetryMetricResponse> metrics(UUID deviceId) {
+        return metrics(deviceId, null, null);
+    }
+
+    public List<TelemetryMetricResponse> metrics(UUID deviceId, Instant from, Instant to) {
         Timer.Sample sample = Timer.start(meterRegistry);
         try {
             List<TelemetryMetricResponse> metrics = restClient
                 .get()
-                .uri("/internal/telemetry/devices/{deviceId}/metrics", deviceId)
+                .uri(uri -> {
+                    var path = uri.path("/internal/telemetry/devices/{deviceId}/metrics");
+                    if (from != null) path.queryParam("from", from);
+                    if (to != null) path.queryParam("to", to);
+                    return path.build(deviceId);
+                })
                 .headers(headers -> {
                     headers.set("X-Source-Service", internalServiceName);
                     if (!internalServiceToken.isBlank()) {

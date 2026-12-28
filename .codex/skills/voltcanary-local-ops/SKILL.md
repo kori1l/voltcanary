@@ -26,17 +26,27 @@ Use profiles intentionally:
 
 ```powershell
 docker compose --profile infra up -d
-docker compose --profile observability up -d
+docker compose --profile infra --profile observability up -d
 docker compose --profile app up
 ```
 
 Default local ports:
+
+The frontend runs `npm ci` before starting Vite in Compose and the local
+Kubernetes manifest. A persisted `.vite` directory does not prove that the
+node_modules volume matches package-lock.json. Preserve the `&&` startup fence
+so installation failures do not launch a stale dependency tree.
+Local container source watches use Chokidar polling for Windows bind mounts;
+Compose exposes FRONTEND_USE_POLLING and FRONTEND_WATCH_INTERVAL_MS (1000 ms).
+Keep local Kubernetes aligned and verify that the served module changes after
+a host edit, rather than treating a browser reload as cache invalidation.
 
 - Frontend: `3000`
 - API Gateway: `8080`
 - Java services: `8081` through `8086`
 - Simulator: `8087`; AI Agent: `8088`; private dashboard domain: `8089`
 - ML service: `8090`
+- cAdvisor: `8091`
 - PostgreSQL: `5432`
 - TimescaleDB: `5433`
 - Redpanda: `9092`
@@ -61,6 +71,15 @@ Keep local manifests aligned with `docs/current/operations/k8s-local.md` and Hel
 behavior is shared.
 
 ## Script Values
+
+The [mandatory domain values and constants rules](../../../AGENTS.md#mandatory-domain-values-and-constants)
+also apply to every NEW script and helper. Identify closed internal states before
+implementation and reuse or define their enum/typed contract; named string
+constants are not a replacement. Extract meaningful text tokens and numeric
+policy into purpose-named constants or typed settings, even for a single use.
+Parse external CLI/HTTP text at its boundary, then use typed internal decisions.
+Before completion inspect the diff AND new/untracked scripts with `rg`; fix raw
+state literals and unexplained constants now, without a cleanup TODO.
 
 When writing or changing operational scripts, replace repeated or unexplained
 ports, timeout durations, polling delays, retry counts and batch limits in the
@@ -106,6 +125,16 @@ receipt replay and cleanup. Docker must reach host.docker.internal:8128.
 Do not point real accounts at the fixture or treat its pass as model quality.
 Preserve failed outputs; choose a fresh output directory for each run. See the
 [runbook](../../../docs/current/flows/ai-creation-verification.md#langgraph-ordinary-api-docker-lifecycle--2026-11-12).
+
+The optional `chain`/`source` scenarios also require the HSL overlay service and
+one free connector binding slot. The smoke releases its own HSL devices through
+the ordinary deletion receipt with history retained, including between chained
+and standalone provisioning; decommission alone retains connector capacity.
+Never clear existing bindings or raise the limit to make the smoke pass.
+
+Use `--scenario dashboard-discovery` for creation without UI selection and
+`--scenario latest-read` for owner evidence/history/read-only replay. Both request
+the exact device through workflow.context; see the same Docker lifecycle runbook.
 
 ## ML Docker Smoke
 

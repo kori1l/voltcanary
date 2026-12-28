@@ -139,9 +139,18 @@ public final class SpringAiModels {
                 OPENROUTER,
                 OLLAMA_LOCAL -> {
                 // These registered providers expose the Chat Completions contract.
+                var http = SpringAiOpenAiHttpClient.builder().timeout(timeout);
+                if (
+                    selected.provider().getProviderType() ==
+                    com.voltcanary.aiagent.domain.AiModelProviderType.OPENAI
+                ) {
+                    com.voltcanary.aiagent.trace.LocalModelCapture.current().ifPresent(capture ->
+                        http.interceptor(capture.interceptor())
+                    );
+                }
                 var client = new com.openai.client.OpenAIClientImpl(
                     com.openai.core.ClientOptions.builder()
-                        .httpClient(SpringAiOpenAiHttpClient.builder().timeout(timeout).build())
+                        .httpClient(http.build())
                         .apiKey(selected.apiKey().isBlank() ? "local" : selected.apiKey())
                         .baseUrl(base)
                         .timeout(timeout)

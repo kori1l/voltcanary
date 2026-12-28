@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @Getter
 public class AnalyticsMetricProperties {
 
-    private List<String> defaultMetrics = new ArrayList<>(List.of("activePowerW"));
+    private List<String> defaultMetrics = new ArrayList<>();
 
     @Setter
     private Duration defaultWindow = Duration.ofHours(24);
@@ -23,8 +23,6 @@ public class AnalyticsMetricProperties {
 
     public void setDefaultMetrics(List<String> defaultMetrics) {
         this.defaultMetrics =
-            defaultMetrics == null || defaultMetrics.isEmpty()
-                ? new ArrayList<>(List.of("activePowerW"))
-                : defaultMetrics;
+            defaultMetrics == null ? new ArrayList<>() : new ArrayList<>(defaultMetrics);
     }
 }

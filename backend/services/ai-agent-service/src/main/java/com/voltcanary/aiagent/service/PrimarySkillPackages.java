@@ -126,6 +126,18 @@ public final class PrimarySkillPackages {
                     "required"
                 );
                 required(tool).forEach(required::add);
+                if (tool == AgentTool.CREATE_DEVICE || tool == AgentTool.CREATE_DATA_SOURCE) {
+                    var commandFields = command.path("properties");
+                    String modeField = tool == AgentTool.CREATE_DEVICE
+                        ? HslReviewTarget.CREATE_MODE_FIELD : HslReviewTarget.SOURCE_MODE_FIELD;
+                    String keyField = tool == AgentTool.CREATE_DEVICE
+                        ? HslReviewTarget.CREATE_KEY_FIELD : HslReviewTarget.SOURCE_KEY_FIELD;
+                    var modes = ((com.fasterxml.jackson.databind.node.ObjectNode) commandFields.path(modeField))
+                        .putArray("enum");
+                    for (var mode : HslReviewTarget.Mode.values()) modes.add(mode.wireValue());
+                    ((com.fasterxml.jackson.databind.node.ObjectNode) commandFields.path(keyField))
+                        .put("pattern", HslReviewTarget.VEHICLE_KEY_PATTERN);
+                }
                 if (tool == AgentTool.CREATE_DATA_SOURCE) {
                     (
                         (com.fasterxml.jackson.databind.node.ObjectNode) command
@@ -133,20 +145,7 @@ public final class PrimarySkillPackages {
                             .path("provider")
                     )
                         .putArray("enum")
-                        .add("HSL_HFP");
-                    (
-                        (com.fasterxml.jackson.databind.node.ObjectNode) command
-                            .path("properties")
-                            .path("mode")
-                    )
-                        .putArray("enum")
-                        .add("bus")
-                        .add("tram");
-                    (
-                        (com.fasterxml.jackson.databind.node.ObjectNode) command
-                            .path("properties")
-                            .path("vehicleKey")
-                    ).put("pattern", "^[0-9]{4}-[0-9]{5}$");
+                        .add(HslReviewTarget.PROVIDER);
                 }
             }
             List<AssistantProtocol.ManifestOutputsItem> outputs = switch (tool) {
@@ -182,10 +181,21 @@ public final class PrimarySkillPackages {
                           "Use the exact current message, mandatory history/question/options and confirmed facts. " +
                           "Optional fields remain optional; propose a suitable name rather than asking for optional metadata. " +
                           (tool == AgentTool.CREATE_DEVICE
-                              ? "For an explicitly selected location, set locationId to its exact ref from the current locations catalogue. "
+                              ? "For an explicitly selected location, set locationId to its exact ref from the current locations catalogue. " +
+                                "Bus, tram and car, including «автобус», «трамвай» and «машина», are the catalogue type VEHICLE when available. " +
+                                "If the user supplies one of those vehicle descriptions, type is resolved, even if VEHICLE is displayed as Automobile or «Автомобиль». " +
+                                "For example, «Добавь автобус «Северный»» supplies name=Северный and type=VEHICLE; return PREPARED, with no type question. " +
+                                "When the user identifies a real HSL bus or tram by its exact vehicle key, put that key in hslVehicleKey " +
+                                "and the transport mode in hslMode (bus or tram), even if a later step connects the feed. " +
+                                "These fields are used to check whether the device already exists before confirmation. " +
+                                "For example, a request to add HSL bus 0012-02512 uses hslMode=bus and hslVehicleKey=0012-02512. " +
+                                "The vehicle key does not belong in manufacturer or model. Omit the two HSL fields for ordinary devices. "
                               : "") +
                           (tool == AgentTool.CREATE_DATA_SOURCE
-                              ? "If contract.resolvedInputs contains deviceId, copy that exact deviceId to the command. "
+                              ? "If contract.resolvedInputs contains deviceId, copy that exact deviceId to the command. " +
+                                com.voltcanary.aiagent.i18n.AssistantLanguage.PROMPT_VALIDATE_HSL_VEHICLE_KEY
+                                    .value().formatted(HslReviewTarget.VEHICLE_KEY_PATTERN) + " " +
+                                com.voltcanary.aiagent.i18n.AssistantLanguage.PROMPT_HANDLE_SOURCE_FOLLOW_UP.value() + " "
                               : "") +
                           "USER_ONLY fields must be resolved from the current message, prior user answers or confirmed facts; catalogue membership alone is not a user choice. Ask when their meaning remains missing. " +
                           "QUESTION.missingFields uses declared parameterRules only; missing domain data uses a registered loader. " +
@@ -363,6 +373,7 @@ public final class PrimarySkillPackages {
             case TEST_ALERT_RULE -> "Test an alert rule against a telemetry interval without creating a new rule.";
             case EXPLAIN_ALERT -> "Explain a specified existing alert using authorized alert evidence.";
             case OPEN_TELEMETRY_WINDOW -> "Open a read-only telemetry window for a specified existing device, metric and interval.";
+            case READ_LATEST_TELEMETRY -> "Read the latest persisted measurement of a requested numeric metric for an existing device. Return exact owner value, unit, observation/as-of time and freshness in the conversation. Use this for latest-reading questions; OPEN_TELEMETRY_WINDOW is navigation only. No data mutation.";
             case CREATE_DEMO_DEVICE -> "Create a NEW demonstration device, optional simulation setup, only when demonstration data is requested.";
             case START_SIMULATION -> "Start an existing device's configured simulation, only when requested.";
             case STOP_SIMULATION -> "Stop an existing device's simulation, only when requested.";
@@ -374,7 +385,11 @@ public final class PrimarySkillPackages {
             case CREATE_DEVICE, CREATE_DEMO_DEVICE -> List.of("name", "type");
             case CREATE_DATA_SOURCE -> List.of("deviceId", "provider", "mode", "vehicleKey");
             case CREATE_SIMULATOR_CONFIG -> List.of("deviceId", "dataSourceId");
-            case START_SIMULATION, STOP_SIMULATION, OPEN_TELEMETRY_WINDOW -> List.of("deviceId");
+            case
+                START_SIMULATION,
+                STOP_SIMULATION,
+                OPEN_TELEMETRY_WINDOW,
+                READ_LATEST_TELEMETRY -> List.of("deviceId");
             case VALIDATE_SIMULATOR_YAML -> List.of("yamlConfig");
             case EXPLAIN_ALERT -> List.of("alertId");
             case UPDATE_ALERT_RULE -> List.of("ruleId");
@@ -400,6 +415,8 @@ public final class PrimarySkillPackages {
                 "locationId",
                 "manufacturer",
                 "model",
+                HslReviewTarget.CREATE_MODE_FIELD,
+                HslReviewTarget.CREATE_KEY_FIELD,
             };
             case CREATE_DASHBOARD, UPDATE_DASHBOARD_DRAFT -> new String[] {
                 "deviceId",
@@ -459,6 +476,7 @@ public final class PrimarySkillPackages {
             };
             case EXPLAIN_ALERT -> new String[] { "alertId" };
             case OPEN_TELEMETRY_WINDOW -> new String[] { "deviceId", "metric", "from", "to" };
+            case READ_LATEST_TELEMETRY -> new String[] { "deviceId", "metric" };
             case CREATE_DEMO_DEVICE -> new String[] {
                 "name",
                 "type",

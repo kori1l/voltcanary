@@ -83,8 +83,10 @@ explicitly instead of implying readiness.
 
 ## Agent Guidelines
 
-Keep `AGENTS.md` short: project snapshot, skill routing, OpenSpec trigger rule,
-and validation baselines only.
+Keep `AGENTS.md` short: project snapshot, mandatory cross-cutting coding rules,
+skill routing, OpenSpec trigger rule, and validation baselines. Preserve the
+mandatory enum/constants rule and its application to newly authored files when
+maintaining skills; do not weaken it into optional advice or a later cleanup.
 
 Put detailed agent workflow in the most specific project skill. Add a new skill
 only when a task family repeats and needs project-specific context that would be

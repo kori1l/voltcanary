@@ -50,6 +50,22 @@ class DashboardNativeToolsTest {
                 .put("intentId", intent);
             request.set("instructions", skill.manifest().path("instructions"));
             request.set("contract", mapper.createObjectNode());
+            var choices = request
+                .putArray("loadResults")
+                .addObject()
+                .put("loaderId", "workflow.context")
+                .putObject("data")
+                .putObject("context")
+                .putArray("dashboardDataChoices");
+            var refs = new java.util.LinkedHashSet<String>();
+            for (var example : DashboardSkillGuide.examples(mapper, intent)) {
+                for (var operation : example.at("/response/command/payload/operations")) {
+                    if (operation.hasNonNull("dataRef")) refs.add(
+                        operation.path("dataRef").asText()
+                    );
+                }
+            }
+            refs.forEach(ref -> choices.addObject().put("dataRef", ref));
             var original = request.deepCopy();
             String serialized = transport.serialize(request, schema, ModelOutputMode.NATIVE_TOOLS);
             var body = mapper.readTree(serialized);

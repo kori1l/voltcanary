@@ -3,7 +3,11 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.adapter.PlanningContextRead;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
+import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
 import com.voltcanary.aiagent.port.DeviceIntegration;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.common.events.identity.AccountStatus;
@@ -11,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -25,6 +30,9 @@ public class AuthorizedPlanningContext {
     private static final int MAX_CATALOGUE_CHOICES = 100;
     private static final int MAX_RESOURCE_LABEL_CHARACTERS = 255;
     private static final int DUPLICATE_NAME_SEARCH_LIMIT = 100;
+    private static final int MAX_EXISTING_DEVICE_OPTIONS = 5;
+    private static final String DEVICE_IDENTITY_LOOKUP_UNAVAILABLE = "DEVICE_IDENTITY_LOOKUP_UNAVAILABLE";
+    private static final String DASHBOARD_RESOURCE_PATH = "/dashboards/";
     private static final List<PlanningResourceKind> SELECTABLE_RESOURCE_KINDS = List.of(
         PlanningResourceKind.DEVICE,
         PlanningResourceKind.LOCATION,
@@ -75,6 +83,25 @@ public class AuthorizedPlanningContext {
 
     public boolean hslSourceAvailable() {
         return hslInstalled && properties.isDeviceSetupEnabled();
+    }
+
+    Optional<ExplicitDashboardLookup> dashboardLookup(String message, String authorization) {
+        return ExplicitDashboardLookup.referenceIn(message).flatMap(id -> {
+            try {
+                var dashboard = PlanningContextRead.read(
+                    dashboards, DASHBOARD_RESOURCE_PATH + id, authorization, false
+                );
+                if (dashboard != null && id.toString().equals(dashboard.at("/dashboard/id").asText())) {
+                    return Optional.empty();
+                }
+                return Optional.of(new ExplicitDashboardLookup(id, ExplicitDashboardLookup.Outcome.UNVERIFIED));
+            } catch (ResponseStatusException failure) {
+                var outcome = failure.getStatusCode() == HttpStatus.NOT_FOUND
+                    ? ExplicitDashboardLookup.Outcome.UNAVAILABLE
+                    : ExplicitDashboardLookup.Outcome.UNVERIFIED;
+                return Optional.of(new ExplicitDashboardLookup(id, outcome));
+            }
+        });
     }
 
     public Scope scope(AuthenticatedUser user, String authorization) {
@@ -415,6 +442,84 @@ public class AuthorizedPlanningContext {
         for (JsonNode device : matches)
             if (name.equalsIgnoreCase(device.path("name").asText())) return true;
         return false;
+    }
+
+    List<AssistantProtocol.ExistingDevice> existingDevices(
+        String name, String deviceType, String authorization
+    ) {
+        var found = new ArrayList<AssistantProtocol.ExistingDevice>();
+        int offset = 0;
+        try {
+            while (found.size() < MAX_EXISTING_DEVICE_OPTIONS) {
+                int pageOffset = offset;
+                var page = devices.get().uri(uri -> uri.path("/devices")
+                    .queryParam("search", "{name}")
+                    .queryParam("type", "{type}")
+                    .queryParam("limit", DUPLICATE_NAME_SEARCH_LIMIT)
+                    .queryParam("offset", pageOffset)
+                    .build(name, deviceType))
+                    .header("Authorization", authorization).retrieve().body(JsonNode.class);
+                requireDeviceMatches(page);
+                for (var device : page) {
+                    if (
+                        name.strip().equalsIgnoreCase(device.path("name").asText().strip()) &&
+                        deviceType.equals(device.path("type").asText()) &&
+                        com.voltcanary.common.events.device.DeviceStatus.valueOf(
+                            device.path("status").asText()
+                        ) != com.voltcanary.common.events.device.DeviceStatus.DECOMMISSIONED
+                    ) {
+                        found.add(existingDevice(device, "id", "name"));
+                        if (found.size() == MAX_EXISTING_DEVICE_OPTIONS) return List.copyOf(found);
+                    }
+                }
+                if (page.size() < DUPLICATE_NAME_SEARCH_LIMIT) break;
+                offset += DUPLICATE_NAME_SEARCH_LIMIT;
+            }
+        } catch (RestClientException | IllegalArgumentException failure) {
+            throw unavailableDeviceLookup();
+        }
+        return List.copyOf(found);
+    }
+
+    List<AssistantProtocol.ExistingDevice> existingDevices(HslReviewTarget target, String authorization) {
+        try (
+            var lookup = com.voltcanary.aiagent.trace.AssistantTrace.start(
+                "CONTEXT_READ", Map.of("path", "/devices/data-source-matches")
+            )
+        ) {
+            var page = devices.post().uri("/devices/data-source-matches").header("Authorization", authorization)
+                .body(target.ownerLookup()).retrieve().body(JsonNode.class);
+            requireDeviceMatches(page);
+            var found = new LinkedHashMap<UUID, AssistantProtocol.ExistingDevice>();
+            for (var device : page) {
+                var option = existingDevice(device, "deviceId", "deviceName");
+                found.putIfAbsent(option.deviceId(), option);
+                if (found.size() == MAX_EXISTING_DEVICE_OPTIONS) break;
+            }
+            lookup.success(Map.of("matchCount", found.size()));
+            return List.copyOf(found.values());
+        } catch (RestClientException | IllegalArgumentException failure) {
+            throw unavailableDeviceLookup();
+        }
+    }
+
+    private static AssistantProtocol.ExistingDevice existingDevice(JsonNode value, String id, String name) {
+        String label = value.path(name).asText().strip();
+        if (label.isEmpty() || label.length() > MAX_RESOURCE_LABEL_CHARACTERS) {
+            throw unavailableDeviceLookup();
+        }
+        return new AssistantProtocol.ExistingDevice(UUID.fromString(value.path(id).asText()), label);
+    }
+
+    private static void requireDeviceMatches(JsonNode page) {
+        if (page == null || !page.isArray()) throw unavailableDeviceLookup();
+    }
+
+    private static StepPreparationFailure unavailableDeviceLookup() {
+        return new StepPreparationFailure(new AssistantProtocol.Diagnostic(
+            "DEPENDENCY", DEVICE_IDENTITY_LOOKUP_UNAVAILABLE,
+            AssistantMessages.DEVICE_IDENTITY_LOOKUP_UNAVAILABLE.text(), List.of(), false
+        ));
     }
 
     public void revalidateCreatedDevices(

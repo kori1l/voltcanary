@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -44,6 +45,7 @@ final class PrimaryCommandPreparation {
     private final PrimaryReviewBindings journal;
     private final PrimaryDeviceReads devices;
     private final DashboardDraftTarget draftTarget;
+    private final PrimaryDeviceReviewGuard deviceReviewGuard;
 
     PrimaryCommandPreparation(
         ObjectMapper mapper,
@@ -64,6 +66,7 @@ final class PrimaryCommandPreparation {
         this.journal = journal;
         this.devices = devices;
         this.draftTarget = draftTarget;
+        this.deviceReviewGuard = new PrimaryDeviceReviewGuard(authority, reviews);
         this.dashboards = new PrimaryDashboardReviews(
             mapper,
             validator,
@@ -97,10 +100,19 @@ final class PrimaryCommandPreparation {
             new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
         );
         new PlanningInputGuard().inspect(payload);
+        Optional<HslReviewTarget> checkedHsl = Optional.empty();
+        if (tool == AgentTool.OPEN_TELEMETRY_WINDOW) {
+            TelemetryWindowMetrics.requirePrepared(command.payload(), context.context());
+        }
+        if (tool == AgentTool.READ_LATEST_TELEMETRY) {
+            TelemetryWindowMetrics.requireLatestPrepared(command.payload(), context.context());
+        }
         if (tool == AgentTool.CREATE_DEVICE) {
-            payload = new PrimaryDeviceProposal(payload, context.refs()).reviewPayload(
+            var device = new PrimaryDeviceProposal(payload, context.refs()).reviewPayload(
                 (String) context.context().get("locationId")
             );
+            checkedHsl = deviceReviewGuard.checkDevice(input, step, payload, device, session);
+            payload = device;
         } else if (
             tool == AgentTool.CREATE_ALERT_RULE ||
             tool == AgentTool.UPDATE_ALERT_RULE ||
@@ -142,9 +154,11 @@ final class PrimaryCommandPreparation {
         var action = new AgentAction(
             UUID.randomUUID(),
             tool,
-            skill.intentId(),
+            tool == AgentTool.READ_LATEST_TELEMETRY
+                ? AssistantMessages.READ_LATEST_MEASUREMENT.text()
+                : skill.intentId(),
             AssistantMessages.REVIEW_THE_PREPARED_ACTION.text(),
-            true,
+            tool != AgentTool.READ_LATEST_TELEMETRY,
             payload
         );
         var plan = new AgentPlan(
@@ -196,6 +210,7 @@ final class PrimaryCommandPreparation {
                 !installed.contains("HSL_HFP") ||
                 !"HSL_HFP".equals(payload.get("provider"))
             ) throw IntentPlans.reject("SOURCE_INTEGRATION_UNAVAILABLE");
+            deviceReviewGuard.checkSource(input, step, payload, session);
             String deviceId = sourceDevice(
                 input.resolvedInputs().get("deviceId"),
                 command.payload().path("deviceId")
@@ -245,6 +260,10 @@ final class PrimaryCommandPreparation {
             !draftTarget.load(prior, session.authorization()).equals(pinnedDraftTarget)
         ) throw IntentPlans.conflict("DASHBOARD_DRAFT_VERSION_CHANGED");
         var metadata = new LinkedHashMap<>(context.context());
+        checkedHsl.ifPresent(target -> {
+            metadata.put(HslReviewTarget.CREATE_MODE_FIELD, target.mode().wireValue());
+            metadata.put(HslReviewTarget.CREATE_KEY_FIELD, target.vehicleKey());
+        });
         if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) metadata.put(
             "dashboardDraftTarget",
             pinnedDraftTarget
@@ -264,7 +283,7 @@ final class PrimaryCommandPreparation {
             saved.version(),
             saved.digest(),
             List.of(saved.plan().actions().getFirst().id()),
-            true
+            saved.plan().actions().stream().anyMatch(AgentAction::requiresConfirmation)
         );
         var outputs = skill
             .outputs()

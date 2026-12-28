@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 /** Typed wire shapes of the canonical assistant-v2 schema. Use ProtocolValidator before binding. */
 public final class AssistantProtocol {
@@ -376,6 +377,8 @@ public final class AssistantProtocol {
         String explanation
     ) implements StepResponse {}
 
+    public record ExistingDevice(UUID deviceId, String name) {}
+
     public record StepState(
         String stepId,
         String intentId,
@@ -388,8 +391,22 @@ public final class AssistantProtocol {
         StepStatus status,
         String reviewId,
         String receiptId,
-        Diagnostic diagnostic
-    ) {}
+        Diagnostic diagnostic,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ExistingDevice> existingDevices
+    ) {
+        public StepState {
+            existingDevices = existingDevices == null ? List.of() : List.copyOf(existingDevices);
+        }
+
+        public StepState(
+            String stepId, String intentId, String skillVersion, String schemaVersion,
+            Long revision, List<String> dependsOn, List<Input> inputs, List<String> goalIds,
+            StepStatus status, String reviewId, String receiptId, Diagnostic diagnostic
+        ) {
+            this(stepId, intentId, skillVersion, schemaVersion, revision, dependsOn, inputs, goalIds,
+                status, reviewId, receiptId, diagnostic, List.of());
+        }
+    }
 
     public record PlanState(
         String version,

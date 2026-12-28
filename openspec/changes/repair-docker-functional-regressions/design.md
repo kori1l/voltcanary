@@ -14,6 +14,83 @@ localhost mail probe. Webhook adapters supplied no configuration validation.
 
 ## Decisions
 
+December 8 real-model acceptance produced an OPEN_TELEMETRY_WINDOW command with
+invented ACTIVE_POWER and a successful but empty route; persisted telemetry
+actually contains activePowerW. The second request failed planner dependency
+validation twice before any dashboard preview. Retain these failures. Read
+metric discovery through the caller's telemetry owner API, supply exact names
+in workflow context, reject unsupported names before an immutable review, and
+repeat the owner check before returning a navigation result. Do not add aliases
+or turn the navigation workflow into an unimplemented latest-value answer.
+For graph feedback, retain strict dependency validation and expose only bounded
+step IDs/allowed predecessors to the existing correction call. Do not repair
+or silently remove model dependencies and do not add retries or change providers.
+Also reject a proposed dashboard dataRef against current owner choices even when
+the choice catalogue is absent/empty. The prior recorded f47bdb_power failure
+must reach bounded format feedback with explicit workflow.context guidance,
+before bulk domain revalidation/recovery can consume the trace event limit.
+
+The latest-reading acceptance requires an actual answer, not navigation. Register
+READ_LATEST_TELEMETRY through the same catalogue, workflow loader, model budget,
+review and execution receipt. Its numeric metric is owner-discovered; execution
+reads GET /telemetry/devices/{id}/latest?metric=<exact-name>. The telemetry owner
+must seek the latest timestamp for that metric rather than choose the device's
+newest batch containing another metric. No raw SQL or observation fabrication in
+the assistant. Empty metric discovery returns NO_DATA; authorization, transport,
+identity and malformed-evidence errors remain failures. A result records the
+owner timestamp and asOf, numeric value/unit and signed age. Freshness uses the
+console's existing ten-minute threshold, with explicit FUTURE for clock skew;
+replayed receipts retain their original asOf and are never presented as a new read.
+The existing execution summary is persisted in conversation history and rendered
+in the ordinary assistant UI. No second model call is needed to phrase measured
+values, no background mutation or notification is introduced.
+
+The combined repeat exposed two confirmation representations: the immutable
+action was read-only but its orchestration review was hardcoded to require
+confirmation. Derive that flag from saved actions. The primary HTTP bridge must
+also accept confirmed=false only when the actual authorized review requires no
+mutation confirmation, while preserving the same graph, owner, version, digest
+and receipt checks. Mutation reviews still reject false before dispatch.
+The UI reproduction remains independent from a fixture sending confirmed=true.
+
+Model repeats also substituted device UUIDs for receipt-backed fact IDs. Scope
+the planner's provider schema to offered facts[].factId and omit fact_ref when
+the list is empty. Keep canonical reference shapes, model-selected meaning and
+strict graph validation. Context-dependent commands must explicitly request
+NEED_CONTEXT with the declared workflow loader and requested deviceIds before
+PREPARED, including a request made from the global assistant without UI selection.
+The live dashboard repeat showed that an absent data-choice key still generated
+an unscoped provider operation schema. In the context-scoped skill projection,
+default absence to an empty catalogue, removing data-bound operations until
+discovery. Retain the general registered protocol shape and supported note-only
+operations. Verify the actual STRICT_JSON and NATIVE_TOOLS wire schemas as well
+as post-proposal validation; instructions alone did not prevent invented refs.
+Removing data operations alone allowed the model to substitute a preview note.
+Until a creation's catalogue is explicitly initialized, project only the
+NEED_CONTEXT outcome and reject PREPARED at admission. An explicit workflow load
+with deviceIds records an empty catalogue when no data choices exist, preserving
+supported note-only operations after discovery. Do not increase the trace limit
+or weaken owner revalidation to accept an uninitialized proposal.
+
+The final December runtime log scan found a second job for the same telemetry
+window failing with EntityExistsException. Risk and anomaly IDs are deterministic;
+persist cannot insert them again, including when the previous-risk query already
+loaded that identity. Merge these results under the existing device write fence,
+retaining the current recalculation, supersession and outbox deduplication rules.
+Do not skip prediction re-evaluation merely because telemetry is unchanged.
+The completed-job counter must use the same status tag for all outcomes;
+exception class stays in the bounded failure log, not a second metric schema.
+Qualify duplicate-window persistence and mixed outcomes with a real Prometheus
+registry, then repeat the ordinary simulator flow on the full Docker stack.
+
+The deterministic AI campaign also exposed optional boundary observation tag
+drift: rejected calls added outcome while successful calls omitted it. Initialize
+outcome before starting the observation, preserving optional-exporter isolation
+and the original application exception. Exercise the real AOP proxy with the
+Prometheus registry. The enabled HSL setup adapter needs the HSL Compose overlay;
+an absent connector must not be mistaken for model/planner failure. Its live-feed
+freshness remains separate from synthetic-identity provisioning acceptance.
+
 Use the owner's existing nanosecond-comparable updated-at revision in both
 runtime events and internal source snapshots. Require a positive revision for
 HTTP recovery, preserve it in the cache, and serialize revision check and
@@ -41,6 +118,40 @@ Webhook adapters validate absolute HTTP(S) URLs with a host before persistence,
 through the existing provider validation boundary. Keep local fixture URLs valid.
 
 ## Validation
+
+## Enum qualification resume — 2026-12-07
+
+Run all repository, Java reactor, frontend and Python 3.12 suites, including
+native PostgreSQL tests, then exercise the ordinary Docker API workflows.
+Preserve failures and repeat the affected checks after repairs.
+
+Jackson's enum key annotation overrides the value accessor in the current
+serializer: removing redundant `JsonKey` keeps the explicit `JsonValue` for
+both map keys and ordinary values. Pin both shapes in a wire regression test.
+Widget setting types from the Jackson-free business module use an explicit
+text-only HTTP deserializer. Dashboard body binding errors return sanitized
+HTTP 400; query filters, domain validation and quota errors retain HTTP 422.
+
+Device creation receipt replay must compare DeviceStatus directly. A retained
+receipt for a decommissioned device returns conflict, preserving the existing
+no-recreation boundary. Test persisted maintenance records against their first
+read, since SQL timestamps have microsecond precision; compare native receipt
+replay through canonical JSON, independent of Jackson integer node width.
+Mutation tests must advance from the actual provisioned head version.
+
+The real Compose pass also found two independent runtime failures. A retained
+frontend node_modules volume lacked newly added dependencies because startup
+used the presence of `.vite` as an installation sentinel. Always run `npm ci`
+and launch Vite only after success in Compose and the local Kubernetes manifest.
+The simulator's default enum binding accepted numeric protocol/profile ordinals.
+Use text-only creators on those owning enums and test the actual controller
+boundary before persistence, then repeat the real producer-to-telemetry flow.
+The Windows bind-mounted frontend also served an old transformed module after
+a host source edit. Enable one-second Chokidar polling for local container
+source watching, preserving explicit Compose overrides and Kubernetes parity.
+Inventory telemetry 404 is the existing no-measurements result; project it as
+empty evidence just as device details already do. Preserve 403/500 errors and
+clear retained readings on a confirmed empty response.
 
 ## Resume findings — 2026-11-24
 
@@ -94,3 +205,45 @@ fences, webhook create/update and optional/configured mail health. Repeat import
 simulator UI navigation, ML failure lifecycle, scoped access and enabled AI
 workflows. Retain first-pass failures and distinguish unconfigured mail/external
 AI credentials and default-off features from qualified behavior.
+## Executed creation followed by an edit
+
+After fact typing, the real planner succeeded structurally but selected
+REFINE_DASHBOARD_REVIEW for an executed creation, causing the existing owner
+UNEXECUTED_DASHBOARD_REVIEW_REQUIRED fence before another model call. The owner
+now advertises unavailableIntents on its review choice. Projection removes only
+those intents from the active subject's catalogue/schema and provides exact
+lifecycle correction feedback. Explicit selected bases also exclude creation,
+matching existing owner admission. Ambient history without explicit selection
+does not remove new creation. Other workflows remain available.
+
+The subsequent real planner failure had a single retained dashboardId fact of
+owning type dashboard-id. Its UUID shape did not make it a device-id or array.
+PrimaryRuntime now supplies immutable registered parameter/confirmed fact types
+to the planner transport. The provider's per-intent input alternatives admit only
+type-compatible fact IDs. This is independent of output field spelling: a
+dataSourceId receipt may still bind sourceId when both own type source-id.
+Canonical graph validation remains authoritative; projection rejection reports
+the exact expected/actual types and supports empty optional routing inputs.
+
+Generic analytics uses window-scoped numeric owner metadata when its configured
+metric list is empty. A supplied list remains an explicit ordered profile.
+Discovery errors propagate and an empty catalogue stays empty. Built-in energy
+profiles remain optional; they do not define generic device capabilities.
+Alert navigation uses a rule's metric only, never interpretation of prose.
+
+Real-model creation succeeded, but the following rename tried to supersede the
+completed creation step while also depending on it. Project supersession choices
+from actual step state, excluding immutable execution and ancestors whose
+replacement would invalidate executed dependents. Keep the canonical graph
+fence, reject immutable replacement before generic dependency diagnostics, and
+add edits as new steps retaining creation receipts. Terminal plans remain closed:
+the next message creates a fresh graph, with the selected executed review as its
+subject and no dependency on step IDs from the previous plan. Qualify this transition in
+the same conversation, separately from new-conversation draft editing.
+
+PostgreSQL enforces the single model default with an immediate partial unique
+index. Hibernate may write the replacement before clearing the previous default.
+Acquire the account's provider row lock before reading or writing its model
+configuration. Flush the previous default before promoting or inserting its
+replacement in the same transaction. Returning the already-selected model is
+idempotent. The existing index continues to enforce uniqueness.

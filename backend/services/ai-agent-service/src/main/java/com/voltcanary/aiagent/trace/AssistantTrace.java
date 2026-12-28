@@ -29,6 +29,13 @@ public final class AssistantTrace {
         if (session != null) session.lastModelAttempt = attempt;
     }
 
+    public static java.util.Optional<UUID> modelAttemptForAccount(UUID accountId) {
+        var session = CURRENT.get();
+        return session != null && accountId.equals(session.correlation.owner().accountId())
+            ? java.util.Optional.ofNullable(session.lastModelAttempt)
+            : java.util.Optional.empty();
+    }
+
     public static void event(
         String stage,
         String status,

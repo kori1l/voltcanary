@@ -1045,6 +1045,8 @@
             "CONTINUE",
             "AMEND",
             "ASK",
+            "GREETING",
+            "TARGET_UNRESOLVED",
             "UNSUPPORTED"
           ]
         },
@@ -1245,7 +1247,7 @@
           "if": {
             "properties": {
               "decision": {
-                "const": "UNSUPPORTED"
+                "enum": ["GREETING", "TARGET_UNRESOLVED", "UNSUPPORTED"]
               }
             },
             "required": [
@@ -1926,6 +1928,19 @@
               "type": "null"
             }
           ]
+        },
+        "existingDevices": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "properties": {
+              "deviceId": { "type": "string", "format": "uuid" },
+              "name": { "type": "string", "minLength": 1, "maxLength": 255 }
+            },
+            "required": ["deviceId", "name"],
+            "additionalProperties": false
+          }
         }
       },
       "required": [

@@ -54,7 +54,17 @@ public class AnalyticsInputReader {
             .stream()
             .filter(MaintenanceWindowReadModel::isExcludeFromAnalytics)
             .toList();
-        List<String> metrics = List.copyOf(properties.getDefaultMetrics());
+        List<String> metrics = properties.getDefaultMetrics().isEmpty()
+            ? telemetry
+                  .metrics(device, from, end)
+                  .stream()
+                  .filter(metric -> "number".equals(metric.type()))
+                  .map(com.voltcanary.analytics.telemetry.TelemetryMetricResponse::name)
+                  .filter(name -> name != null && !name.isBlank())
+                  .distinct()
+                  .sorted()
+                  .toList()
+            : List.copyOf(properties.getDefaultMetrics());
         var charts = new ArrayList<TelemetryChartResponse>();
         var byMetric = new HashMap<String, TelemetryChartResponse>();
         int excluded = 0;

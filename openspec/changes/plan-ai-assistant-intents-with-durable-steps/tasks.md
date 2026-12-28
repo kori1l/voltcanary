@@ -47,6 +47,15 @@ aligned, but PostgreSQL and frontend recovery integration/acceptance still need
 verification. Do not archive A3 or claim end-to-end v2 completion/default enable.
 No AGENTS or skill change is needed for these internal boundaries.
 
+## 2. Conversational greetings
+
+- [x] 2.1 Verify the typed greeting decision through contract checks, persisted conversation behavior and the authorized CHAT-01 repeat. On 2026-12-15, the two targeted Maven suites passed all five tests. Docker with GPT-6 Luna and embeddings disabled returned GREETING on the first call, completed the turn and preserved the owner inventory.
+
 ## 99. Configurable-platform contract alignment
 
 - [ ] 99.1 Apply the added generic-resource requirement to pending implementation/integration; verify exact VCL/schema/source/receipt contracts and preserve original checked-task evidence and quality gates.
+
+## 100. Catalogue growth
+
+- [ ] 100.1 Prepare a versioned candidate corpus from registered intent manifests. Measure the catalogue and generated response schema separately.
+- [ ] 100.2 Add opt-in candidate selection and narrower response schemas. Qualify recall for compound requests, authorized continuations and missing candidates with retrieval enabled and disabled.

@@ -7,6 +7,7 @@ import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import com.voltcanary.aiagent.trace.LocalModelCapture;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -157,6 +158,7 @@ public final class BudgetedModelCalls {
         }
         long started = System.nanoTime();
         com.voltcanary.aiagent.trace.AssistantTrace.modelAttempt(attempt.callId());
+        var localCapture = LocalModelCapture.current();
         Usage actual = null;
         boolean finished = false;
         try {
@@ -211,6 +213,11 @@ public final class BudgetedModelCalls {
             }
             try {
                 proposal = exchange.normalize(proposal, completeSerializedBody);
+                if (localCapture.isPresent()) {
+                    localCapture
+                        .get()
+                        .write(LocalModelCapture.Part.VALIDATOR_INPUT, proposal.toString());
+                }
                 validator.validate(responseDefinition, proposal);
                 registeredContractCheck.accept(proposal);
             } catch (IllegalArgumentException invalid) {
@@ -262,6 +269,12 @@ public final class BudgetedModelCalls {
                     actual == null || actual.costMicros() == null ? "UNKNOWN" : "PRICED"
                 );
                 if (failure instanceof ModelProposalRejected rejected) {
+                    localCapture.ifPresent(capture ->
+                        capture.write(
+                            LocalModelCapture.Part.VALIDATION_REJECTION,
+                            rejected.diagnostic()
+                        )
+                    );
                     failedDetails.put("validation", rejected.diagnostic());
                     failedDetails.put("proposalShape", proposalShape(rejected.proposal()));
                 }

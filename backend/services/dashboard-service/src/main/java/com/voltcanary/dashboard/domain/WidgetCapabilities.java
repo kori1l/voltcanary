@@ -38,6 +38,9 @@ public final class WidgetCapabilities {
 
     public record Setting(
         String key,
+        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
+            using = com.voltcanary.common.web.WidgetSettingTypeJsonDeserializer.class
+        )
         WidgetSettingType type,
         WidgetSettingSection section,
         String group,

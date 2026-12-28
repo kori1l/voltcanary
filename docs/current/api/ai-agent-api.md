@@ -254,7 +254,46 @@ dialogue/capability context):
 | CREATE_SIMULATOR_CONFIG, VALIDATE_SIMULATOR_YAML | ActionPlanner/ToolExecutor; existing simulator YAML validation and review |
 | CREATE_ALERT_RULE, UPDATE_ALERT_RULE, TEST_ALERT_RULE, EXPLAIN_ALERT | ActionPlanner/ToolExecutor; existing rule access, testing and execution fixtures |
 | OPEN_TELEMETRY_WINDOW | ActionPlanner/ToolExecutor; read-only scoped window |
+| READ_LATEST_TELEMETRY | Registered read-only owner measurement and freshness evidence |
 | CREATE_DEMO_DEVICE, START_SIMULATION, STOP_SIMULATION | ActionPlanner/ToolExecutor; existing reviewed demo/simulation commands |
+
+`READ_LATEST_TELEMETRY` uses a structured device selection and current caller-scoped
+`workflow.context` metric choices. Its command contains `deviceId` and an exact
+metric name, never a proposed observation. Execution rechecks owner discovery and
+reads `/telemetry/devices/{deviceId}/latest?metric=...`. The receipt's
+`latestTelemetry` contains typed `status` (`AVAILABLE`/`NO_DATA`), metric, measured
+value, unit, `observedAt`, execution `asOf`, signed `ageSeconds`, and `freshness`
+(`FRESH`/`STALE`/`FUTURE`). Age strictly greater than ten minutes is stale;
+future observations are explicit. Measured zero is retained. An empty accessible
+catalogue produces `NO_DATA` with no invented value or observation timestamp;
+authorization/transport failures remain failures. The localized owner summary is
+persisted in the execution reply. Receipt replay retains the original evidence
+and `asOf`; it does not remeasure or call a model. This action is read-only and
+does not require mutation confirmation.
+
+`OPEN_TELEMETRY_WINDOW` remains navigation. Preparation and execution reject metric
+names absent from current owner discovery rather than returning a successful route
+to an invented enum name. Dashboard operation data references similarly require
+current owner-provided `dashboardDataChoices`; missing context returns actionable
+`workflow.context` diagnostics before composition. Planner dependency rejection
+identifies unavailable step IDs and allowed producers within the existing bounded
+correction policy; it never silently removes dependencies.
+The planner's provider schema also restricts `fact_ref.factId` to the actual
+offered receipt-backed facts and removes that alternative when no facts exist.
+User-provided device UUIDs remain domain context arguments, never fabricated
+fact IDs. Read-only reviews execute with `confirmed=false` through the same
+version/digest, ownership and graph checks; mutation reviews still require
+explicit confirmation.
+The context-scoped dashboard operation schema treats an absent choice catalogue
+as empty. It does not advertise `show_map`, `show_current`, `show_history` or
+`set_data` until compatible owner choices are supplied. The general registered
+protocol schema remains available for examples and validation of its wire shape;
+it is not an authorization snapshot for a model command.
+For new creation, an absent catalogue also restricts the provider response to
+`NEED_CONTEXT` until explicit `workflow.context` discovery completes. Supplying
+`deviceIds` completes that discovery; an explicitly empty list can retain an
+empty catalogue and existing note-only operations. This does not infer device
+identities from prose or silently replace a requested chart with a note.
 
 Semantic decisions requiring removal from v2, all owned by A5: ActionPlanner's
 keyword/tool routing; DeviceTaskContext's create/name/type/referent extraction;
@@ -658,6 +697,18 @@ Metadata: `id`, `title`, `revision`, `lastPlanId`, `createdAt`, `updatedAt`,
 the reviewed plan's existing durable receipt/action IDs. Each append advances
 the conversation revision; previous replies are never overwritten.
 
+For a standalone greeting in a fresh conversation, a validated `GREETING` decision
+persists a `REPLY` and returns `pendingStatus=COMPLETED` with `plan=null`.
+The reply offers available creation actions, with no review or domain write.
+
+Before offering device creation, Assistant v2 checks the proposal against the
+authenticated owner's inventory. A typed HSL target uses transport mode and
+vehicle key through the owner service. A plain device request uses the
+prepared name and catalogue type. A match completes the turn with `plan=null`
+and pauses the orchestration. The matching step includes `existingDevices`
+with owner-authorized `deviceId` and `name` for device navigation. Missing
+HSL parameters require clarification before a review is saved.
+
 Pending status: `PENDING`, `COMPLETED`, `FAILED`, `UNKNOWN`. Preparation failures
 are retained as replies without raw provider errors. A ten-minute interrupted
 lease becomes UNKNOWN on recovery; reads never replay providers/tools. Receipts
@@ -777,6 +828,11 @@ return502 with safe code/message fields, retaining the parent review.
 
 Provider secrets are write-only after submission or rotation. Responses must
 not expose API keys or provider credentials.
+
+Setting an enabled model as default atomically replaces the previous default
+for its provider. Creating a model with `makeDefault: true` uses the same
+replacement rule. Both model configurations remain available after a switch.
+Repeating the selection of the current default succeeds.
 
 Encrypted provider credentials retain their encryption key version. Decryption
 selects that stored version from `app.ai-agent.secrets.previous-keys` or the
@@ -1757,3 +1813,21 @@ live/summary.json and usage-ledger-evidence.json. Remaining A5/V/R/A3/UI/A6 gate
 stay open. Next: examine/compare planner conversation representation and routing
 using the exact failure, plus separate STEP completeness. Installing an agent
 framework or adding more instructions is not itself evidence of quality.
+
+## Completed creation and later edits
+
+The planner's provider schema offers only supersedable step IDs from the current
+graph. Executed steps and ancestors of executed dependents are excluded. A later
+edit retains the creation receipt; it must not replace successful history. A
+terminal plan stays closed: its next conversation turn starts a new PLAN using
+the selected executed review, without a dependency on historical step IDs.
+Within an active graph, AMEND may add an edit after retained completed steps.
+Canonical graph admission remains authoritative.
+
+Planner provider requests additionally expose `inputBindingTypes` from registered
+parameter rules and `factBindingTypes` from confirmed receipt metadata. Per-intent
+fact_ref alternatives admit only matching owning types; UUID shape and similar
+field names do not establish compatibility. Scalar device-id, array and
+dashboard-id remain distinct. This does not alter the canonical facts or receipts.
+Plan-control callers treat a successful empty HTTP response as success and reload
+durable conversation state instead of parsing an assumed JSON body.

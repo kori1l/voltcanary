@@ -23,12 +23,143 @@ class DashboardSkillContractTest {
     );
 
     @Test
+    void strictAndNativeProviderSchemasDoNotAdvertiseDataOperationsBeforeOwnerDiscovery() throws Exception {
+        var registry = new SkillRegistry(
+            validator,
+            PrimarySkillPackages.build(mapper, validator, List.of())
+        );
+        var config = new com.voltcanary.aiagent.domain.AiModelConfig();
+        config.setModelId("fixture");
+        var transport = new com.voltcanary.aiagent.adapter.PrimaryModelTransport(
+            mapper,
+            new com.voltcanary.aiagent.llm.adapter.AiResolvedModel(null, config, "fixture"),
+            null,
+            null
+        );
+        var request = mapper
+            .createObjectNode()
+            .put("kind", "step.request")
+            .put("intentId", DashboardSkillContract.CREATE);
+        var data = request
+            .putArray("loadResults")
+            .addObject()
+            .put("loaderId", "workflow.context")
+            .putObject("data");
+        data.putObject("context");
+        data.set(
+            "operationSchema",
+            DashboardSkillContract.schema(mapper, DashboardSkillContract.CREATE, Map.of())
+        );
+        for (var mode : List.of(
+            com.voltcanary.aiagent.orchestration.contract.ModelOutputMode.STRICT_JSON,
+            com.voltcanary.aiagent.orchestration.contract.ModelOutputMode.NATIVE_TOOLS
+        )) {
+            var body = mapper.readTree(
+                transport.serialize(
+                    request,
+                    registry.responseProjection(DashboardSkillContract.CREATE, intents, Set.of()),
+                    mode
+                )
+            );
+            var wire =
+                mode == com.voltcanary.aiagent.orchestration.contract.ModelOutputMode.NATIVE_TOOLS
+                    ? body.at("/tools/0/parameters")
+                    : body.at("/text/format/schema");
+            assertFalse(wire.toString().contains("\"show_history\""));
+            assertFalse(wire.toString().contains("\"dataRef\""));
+            assertTrue(wire.toString().contains("NEED_CONTEXT"));
+            assertFalse(wire.toString().contains("\"PREPARED\""));
+        }
+        ((ObjectNode) data.path("context")).putArray("dashboardDataChoices");
+        var loaded = mapper.readTree(
+            transport.serialize(
+                request,
+                registry.responseProjection(DashboardSkillContract.CREATE, intents, Set.of()),
+                com.voltcanary.aiagent.orchestration.contract.ModelOutputMode.NATIVE_TOOLS
+            )
+        );
+        assertTrue(loaded.at("/tools/0/parameters").toString().contains("\"PREPARED\""));
+        assertTrue(loaded.at("/tools/0/parameters").toString().contains("\"add_note\""));
+    }
+
+    @Test
+    void noteOnlyCreationRequiresDiscoveryButRemainsSupportedForAnExplicitlyEmptyCatalogue() throws Exception {
+        var note = mapper.readTree(
+            "{\"protocol\":\"dashboard-operations-v1\",\"operations\":[{\"op\":\"rename_dashboard\",\"id\":\"name\",\"name\":\"Notes\"},{\"op\":\"add_note\",\"id\":\"note\",\"title\":\"Context\",\"text\":\"Actual requested note\"}]}"
+        );
+        assertTrue(
+            assertThrows(IllegalArgumentException.class, () ->
+                DashboardSkillContract.validate(
+                    mapper,
+                    validator,
+                    DashboardSkillContract.CREATE,
+                    note,
+                    Map.of()
+                )
+            )
+                .getMessage()
+                .contains("NEED_CONTEXT")
+        );
+        assertDoesNotThrow(() ->
+            DashboardSkillContract.validate(
+                mapper,
+                validator,
+                DashboardSkillContract.CREATE,
+                note,
+                Map.of("dashboardDataChoices", List.of())
+            )
+        );
+    }
+
+    @Test
+    void recordedInventedDataReferenceRequiresOwnerContextEvenWhenNoEnumWasProjected() throws Exception {
+        var payload = mapper.readTree(
+            """
+            {"protocol":"dashboard-operations-v1","operations":[
+            {"op":"rename_dashboard","id":"name","name":"Qualification"},
+            {"op":"show_history","id":"power","dataRef":"f47bdb_power","view":"line","period":"LAST_1_HOUR"}]}
+            """
+        );
+        for (var context : List.of(
+            Map.<String, Object>of(),
+            Map.<String, Object>of("dashboardDataChoices", List.of())
+        )) {
+            for (var variant : DashboardSkillContract.schema(
+                mapper,
+                DashboardSkillContract.CREATE,
+                context
+            ).at("/properties/operations/items/anyOf")) {
+                assertFalse(variant.at("/properties/op/enum/0").asText().startsWith("show_"));
+            }
+            var failure = assertThrows(IllegalArgumentException.class, () ->
+                DashboardSkillContract.validate(
+                    mapper,
+                    validator,
+                    DashboardSkillContract.CREATE,
+                    payload,
+                    context
+                )
+            );
+            assertTrue(failure.getMessage().contains("workflow.context"));
+        }
+    }
+
+    @Test
     void scopedRenameSchemaRejectsAnOldTitleInAllDashboardSkills() {
         for (String intent : intents) {
             var schema = DashboardSkillContract.schema(
                 mapper,
                 intent,
                 Map.of(
+                    "dashboardDataChoices",
+                    List.of(
+                        Map.of(
+                            "dataRef",
+                            "current_ref",
+                            "views",
+                            List.of(Map.of("widgetType", "latest-value"))
+                        )
+                    ),
                     "requestedDashboardName",
                     LanguageFixtures.text(
                         "ai-agent-service-ru-fixtures",
@@ -103,12 +234,32 @@ class DashboardSkillContractTest {
         var payload = DashboardSkillGuide.examples(mapper, DashboardSkillContract.CREATE)
             .get(1)
             .at("/response/command/payload");
+        var context = Map.<String, Object>of(
+            "dashboardDataChoices",
+            List.of(
+                Map.of(
+                    "dataRef",
+                    "speed_ref",
+                    "views",
+                    List.of(
+                        Map.of("widgetType", "vehicle-value"),
+                        Map.of("widgetType", "vehicle-timeline")
+                    )
+                ),
+                Map.of(
+                    "dataRef",
+                    "position_ref",
+                    "views",
+                    List.of(Map.of("widgetType", "vehicle-map"))
+                )
+            )
+        );
         DashboardSkillContract.validate(
             mapper,
             validator,
             DashboardSkillContract.CREATE,
             payload,
-            Map.of()
+            context
         );
         for (var value : List.of(mapper.nullNode(), mapper.valueToTree("CURRENT_SPEED"))) {
             var invalid = payload.deepCopy();
@@ -150,7 +301,7 @@ class DashboardSkillContractTest {
                     validator,
                     DashboardSkillContract.CREATE,
                     forward,
-                    Map.of()
+                    context
                 )
             ).getMessage()
         );
@@ -231,6 +382,24 @@ class DashboardSkillContractTest {
     @Test
     void creationExamplesLowerThroughExistingCompilerWithIndependentRoleAndOrderAssertions() throws Exception {
         var context = new DashboardOperationCompilerTest().context(false);
+        var modelContext = new java.util.LinkedHashMap<>(context.context());
+        modelContext.put(
+            "dashboardDataChoices",
+            context
+                .refs()
+                .stream()
+                .filter(
+                    ref ->
+                        ref.kind() ==
+                        com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind.DASHBOARD_DATA
+                )
+                .map(ref -> {
+                    var choice = new java.util.LinkedHashMap<>(ref.summary());
+                    choice.put("dataRef", ref.ref());
+                    return choice;
+                })
+                .toList()
+        );
         for (var example : DashboardSkillGuide.examples(mapper, DashboardSkillContract.CREATE)) {
             var payload = mapper.readTree(
                 example
@@ -244,7 +413,7 @@ class DashboardSkillContractTest {
                 validator,
                 DashboardSkillContract.CREATE,
                 payload,
-                context.context()
+                modelContext
             );
             var envelope = DashboardOperationProtocol.parse(
                 DashboardSkillContract.domainPayload(

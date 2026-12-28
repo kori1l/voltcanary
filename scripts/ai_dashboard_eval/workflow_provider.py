@@ -81,6 +81,23 @@ class Provider(ThreadingHTTPServer):
         if phase.startswith("plan"):
             assert current["kind"] == "planner.request"
             goal_id = f"fixture-goal-{self.calls}"
+            if phase == "plan_chat_edit":
+                # A terminal creation plan is retained in history; editing starts a fresh graph.
+                assert current["planSummary"]["steps"] == []
+                assert current["supersedableStepIds"] == []
+                assert current["activeSubject"]["requiredIntent"] == "UPDATE_DASHBOARD_DRAFT"
+                available = {intent["intentId"] for intent in current["catalogue"]}
+                assert "UPDATE_DASHBOARD_DRAFT" in available
+                assert not {"REFINE_DASHBOARD_REVIEW", "CREATE_DASHBOARD"} & available
+                assert current["inputBindingTypes"]["UPDATE_DASHBOARD_DRAFT"]["deviceId"] == "device-id"
+                assert current["inputBindingTypes"]["UPDATE_DASHBOARD_DRAFT"]["deviceIds"] == "array"
+                dashboard_facts = [fact["factId"] for fact in current["facts"] if fact["field"] == "dashboardId"]
+                assert dashboard_facts and all(current["factBindingTypes"][identifier] == "dashboard-id" for identifier in dashboard_facts)
+                return {**root, "kind": "planner.response", "decision": "PLAN", "explanation": "Edit the retained created dashboard",
+                        "targetStepId": None, "supersedesStepIds": [], "question": None, "supersedesGoalIds": [],
+                        "proposedGoals": [{"goalId": goal_id, "text": "Rename the created dashboard"}],
+                        "steps": [{"stepId": "rename", "intentId": "UPDATE_DASHBOARD_DRAFT",
+                                   "dependsOn": [], "inputs": [], "goalIds": [goal_id]}]}
             if phase in ("plan_mapping", "plan_table"):
                 intent, goal = {
                     "plan_mapping": ("APPLY_SOURCE_MAPPING", "Map the selected Boolean field"),
@@ -91,15 +108,15 @@ class Provider(ThreadingHTTPServer):
                         "proposedGoals": [{"goalId": goal_id, "text": goal}],
                         "steps": [{"stepId": "resource", "intentId": intent, "dependsOn": [],
                                    "inputs": [], "goalIds": [goal_id]}]}
-            if phase == "plan_simulator":
+            if phase in ("plan_simulator", "plan_latest"):
                 intent, payload = self.simulator_command
                 inputs = []
-                if "deviceId" in payload:
+                if "deviceId" in payload and phase != "plan_latest":
                     selected, = [choice["ref"] for choice in current["resourceChoices"] if choice["kind"] == "device"]
                     inputs.append({"field": "deviceId", "binding": {"kind": "resource_refs", "refs": [selected]}})
-                return {**root, "kind": "planner.response", "decision": "PLAN", "explanation": "Prepare simulator action",
+                return {**root, "kind": "planner.response", "decision": "PLAN", "explanation": "Prepare the requested fixture workflow",
                         "targetStepId": None, "supersedesStepIds": [], "question": None, "supersedesGoalIds": [],
-                        "proposedGoals": [{"goalId": goal_id, "text": "Perform the requested simulator action"}],
+                        "proposedGoals": [{"goalId": goal_id, "text": "Perform the requested fixture workflow"}],
                         "steps": [{"stepId": "simulator", "intentId": intent, "dependsOn": [],
                                    "inputs": inputs,
                                    "goalIds": [goal_id]}]}
@@ -129,6 +146,10 @@ class Provider(ThreadingHTTPServer):
             intent = {"plan_create": "CREATE_DASHBOARD", "plan_pair": "CREATE_DASHBOARD",
                       "plan_switch": "CREATE_DASHBOARD", "plan_refine": "REFINE_DASHBOARD_REVIEW",
                       "plan_edit": "UPDATE_DASHBOARD_DRAFT"}[phase]
+            if phase == "plan_refine":
+                available = {item["intentId"] for item in current["catalogue"]}
+                assert "REFINE_DASHBOARD_REVIEW" in available
+                assert not {"UPDATE_DASHBOARD_DRAFT", "CREATE_DASHBOARD"} & available
             selected = [x["ref"] for x in current["resourceChoices"] if x["kind"] == "device"]
             assert selected, "Actual authorized device choices required"
             if phase in ("plan_switch", "plan_pair"):
@@ -161,9 +182,19 @@ class Provider(ThreadingHTTPServer):
             assert self.mapping_command["fieldId"] in {field["id"] for field in workflow["fields"]}
             return {**root, "outcome": "PREPARED", "command": {"schemaId": "APPLY_SOURCE_MAPPING:command:1",
                     "schemaVersion": "1", "payload": self.mapping_command}}
+        if phase == "latest_context":
+            return {**root, "outcome": "NEED_CONTEXT", "explanation": "Load the explicitly requested device before preparing the workflow",
+                    "requests": [{"loaderId": "workflow.context", "argumentsSchemaId": "workflow.context:args:1",
+                                  "arguments": {"deviceIds": [self.simulator_command[1]["deviceId"]]}, "cursor": None}]}
         if phase == "simulator":
             intent, payload = self.simulator_command
             assert current["intentId"] == intent
+            if intent == "READ_LATEST_TELEMETRY":
+                workflow = next(item["data"]["context"] for item in current["loadResults"]
+                                if item["loaderId"] == "workflow.context"
+                                and item["data"]["context"].get("telemetryDeviceId") == payload["deviceId"])
+                assert workflow["telemetryDeviceId"] == payload["deviceId"]
+                assert payload["metric"] in {item["name"] for item in workflow["telemetryMetricChoices"]}
             return {**root, "outcome": "PREPARED", "command": {"schemaId": intent + ":command:1",
                     "schemaVersion": "1", "payload": payload}}
         if phase == "source":
@@ -237,7 +268,7 @@ class Provider(ThreadingHTTPServer):
             assert intent == "CREATE_DASHBOARD"
             if phase == "typed_create":
                 assert current["contract"]["resolvedInputs"]["name"] == self.created_name
-            workflow = next(x["data"]["context"] for x in current["loadResults"] if x["loaderId"] == "workflow.context")
+            workflow = next(x["data"]["context"] for x in reversed(current["loadResults"]) if x["loaderId"] == "workflow.context")
             speed = next(x for x in workflow["dashboardDataChoices"] if x.get("key") == "speedKmh")
             operations.extend([{"id": "speed", "op": "show_current", "dataRef": speed["dataRef"]},
                                {"id": "note", "op": "add_note", "title": "Synthetic fixture", "text": "Recorded test observations"}])

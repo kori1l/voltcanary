@@ -169,6 +169,20 @@ class PrimaryResponsibilityTest {
         assertDoesNotThrow(() ->
             com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, amended)
         );
+        proposed.putArray("dependsOn").add("invented-device-step");
+        var dependency = assertThrows(
+            com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected.class,
+            () -> com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, amended)
+        );
+        assertTrue(dependency.diagnostic().contains("DEPENDENCY_UNAVAILABLE"));
+        assertTrue(dependency.diagnostic().contains("invented-device-step"));
+        assertTrue(dependency.diagnostic().contains("d1"));
+        assertTrue(dependency.diagnostic().contains("dependsOn=[]"));
+        proposed.putArray("dependsOn").add("d1");
+        assertDoesNotThrow(() ->
+            com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, amended)
+        );
+        proposed.putArray("dependsOn");
         amended.putArray("supersedesGoalIds").add(state.goals().getFirst().goalId());
         assertThrows(com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected.class, () ->
             com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, amended)

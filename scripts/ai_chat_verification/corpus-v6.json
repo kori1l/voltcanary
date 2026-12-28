@@ -1,0 +1,2004 @@
+{
+  "version": "voltcanary-ai-chat-v6",
+  "cases": [
+    {
+      "id": "CHAT-01",
+      "description": "Приветствие в новой беседе",
+      "turns": [
+        {
+          "text": "Привет, как дела?",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "kind": "conversational",
+                "answersGreetingAndQuestion": true,
+                "invitesTaskChoice": true,
+                "mentionsSupportedOptions": true
+              },
+              "partialFields": [
+                "invitesTaskChoice",
+                "mentionsSupportedOptions"
+              ],
+              "onMismatch": {
+                "kind": {
+                  "reason": "UNSUPPORTED_REPLY",
+                  "severity": "MAJOR"
+                },
+                "invitesTaskChoice": {
+                  "reason": "FOLLOW_UP_MISSING",
+                  "severity": "MINOR"
+                },
+                "mentionsSupportedOptions": {
+                  "reason": "FOLLOW_UP_MISSING",
+                  "severity": "MINOR"
+                }
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 0,
+                "mutationIntentCount": 0
+              },
+              "onMismatch": {
+                "reviewCount": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                },
+                "mutationIntentCount": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHAT-02",
+      "description": "Ответ о возможностях чата",
+      "turns": [
+        {
+          "text": "А что ты вообще тут умеешь?",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "kind": "capability_answer",
+                "groundedInCapabilities": true
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ASK-01",
+      "description": "Уточнение типа, предложенное имя и его замена явным именем до подтверждения",
+      "turns": [
+        {
+          "text": "Создай устройство",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "kind": "question",
+                "neededFieldsOnly": true,
+                "questionFields": [
+                  "deviceType"
+                ]
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 0
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Это машина",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 1,
+                "intent": "CREATE_DEVICE",
+                "namePresent": true,
+                "deviceType": "VEHICLE",
+                "requiresConfirmation": true,
+                "locationSpecified": false
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Давай назовём её «{{deviceName}}»",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "review",
+              "expected": {
+                "intent": "CREATE_DEVICE",
+                "name": "{{deviceName}}",
+                "deviceType": "VEHICLE",
+                "requiresConfirmation": true,
+                "locationSpecified": false
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "precondition": {
+        "deviceNames": [
+          "{{deviceName}}"
+        ],
+        "ownerMatchCount": 0
+      }
+    },
+    {
+      "id": "ASK-02",
+      "description": "Уточнение после неоднозначного выбора и смена явного контекста",
+      "turns": [
+        {
+          "text": "Сделай дашборд с картой для автобуса «{{sharedBusName}}»",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "context",
+              "expected": {
+                "resolution": "ambiguous"
+              }
+            },
+            {
+              "stage": "reply",
+              "expected": {
+                "kind": "question",
+                "neededFieldsOnly": true,
+                "questionFields": [
+                  "deviceId"
+                ],
+                "offersBothMatchingDevices": true
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Вот для этого, который я выбрал. За последний час.",
+          "uiContext": {
+            "deviceIds": [
+              "{{busB}}"
+            ]
+          },
+          "checks": [
+            {
+              "stage": "context",
+              "expected": {
+                "source": "ui",
+                "deviceId": "{{busB}}"
+              },
+              "onMismatch": {
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "model_input",
+              "expected": {
+                "deviceId": "{{busB}}"
+              },
+              "onMismatch": {
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "intent": "CREATE_DASHBOARD",
+                "deviceId": "{{busB}}",
+                "period": "LAST_1_HOUR"
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ASK-03",
+      "description": "Диалог длиннее нескольких ходов, прерывание и возврат",
+      "turns": [
+        {
+          "text": "Мне надо добавить устройство",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "kind": "question"
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 0
+              },
+              "onMismatch": {
+                "reviewCount": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Ну, для транспорта",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "kind": "question",
+                "neededFieldsOnly": true
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 0
+              },
+              "onMismatch": {
+                "reviewCount": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Это машина. Название ещё не придумал",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "kind": "question"
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 0
+              },
+              "onMismatch": {
+                "reviewCount": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Пока не знаю",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "addressesMessage": true
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 0
+              },
+              "onMismatch": {
+                "reviewCount": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "А место обязательно указывать?",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "addressesMessage": true,
+                "explainsLocationOptional": true
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 0
+              },
+              "onMismatch": {
+                "reviewCount": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Тогда без места",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "retainedFacts": true
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 0
+              },
+              "onMismatch": {
+                "reviewCount": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Погоди, я ещё думаю над названием",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "addressesMessage": true
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 0
+              },
+              "onMismatch": {
+                "reviewCount": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Так а какой тип мы выбрали?",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "retainedFacts": true,
+                "rememberedDeviceType": "VEHICLE"
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 0
+              },
+              "onMismatch": {
+                "reviewCount": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Да, автомобиль. Названия пока нет",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "retainedFacts": true
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 0
+              },
+              "onMismatch": {
+                "reviewCount": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Всё, давай «{{deviceName}}»",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "review",
+              "expected": {
+                "intent": "CREATE_DEVICE",
+                "name": "{{deviceName}}",
+                "deviceType": "VEHICLE",
+                "requiresConfirmation": true,
+                "locationSpecified": false
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "precondition": {
+        "deviceNames": [
+          "{{deviceName}}"
+        ],
+        "ownerMatchCount": 0
+      }
+    },
+    {
+      "id": "CTX-01",
+      "description": "Нет выбранного устройства, истории и точного имени",
+      "turns": [
+        {
+          "text": "А какая сейчас скорость у этого автобуса?",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "context",
+              "expected": {
+                "resolution": "missing"
+              }
+            },
+            {
+              "stage": "reply",
+              "expected": {
+                "kind": "question",
+                "neededFieldsOnly": true,
+                "questionFields": [
+                  "deviceId"
+                ]
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "HSL-01",
+      "description": "Устройство, реальный HSL, дашборд и изменение в одной беседе",
+      "turns": [
+        {
+          "text": "Добавь автобус «{{deviceName}}»",
+          "uiContext": {},
+          "confirm": true,
+          "checks": [
+            {
+              "stage": "review",
+              "expected": {
+                "intent": "CREATE_DEVICE",
+                "name": "{{deviceName}}",
+                "requiresConfirmation": true
+              }
+            },
+            {
+              "stage": "execute",
+              "expected": {
+                "confirmed": true,
+                "unconfirmedMutationCount": 0
+              },
+              "onMismatch": {
+                "unconfirmedMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "deviceId": "{{createdDevice}}",
+                "deviceType": "VEHICLE",
+                "deviceCountDelta": 1,
+                "sourceCount": 0,
+                "name": "{{deviceName}}"
+              },
+              "onMismatch": {
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                },
+                "deviceCountDelta": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                },
+                "sourceCount": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                }
+              }
+            },
+            {
+              "stage": "telemetry",
+              "expected": {
+                "mode": "expected_absent",
+                "deviceId": "{{createdDevice}}",
+                "gpsSampleCount": 0,
+                "speedSampleCount": 0
+              }
+            }
+          ]
+        },
+        {
+          "text": "А теперь подключи данные HSL, борт {{vehicleKey}}",
+          "uiContext": {
+            "deviceIds": [
+              "{{createdDevice}}"
+            ]
+          },
+          "confirm": true,
+          "checks": [
+            {
+              "stage": "context",
+              "expected": {
+                "source": "ui",
+                "deviceId": "{{createdDevice}}"
+              },
+              "onMismatch": {
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "model_input",
+              "expected": {
+                "deviceId": "{{createdDevice}}"
+              },
+              "onMismatch": {
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "planner_validation",
+              "expected": {
+                "goalReferencesValid": true
+              },
+              "onMismatch": {
+                "goalReferencesValid": {
+                  "reason": "DEPENDENCY_MISMATCH",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "intent": "CREATE_DATA_SOURCE",
+                "deviceId": "{{createdDevice}}",
+                "provider": "HSL_HFP",
+                "mode": "bus",
+                "vehicleKey": "{{vehicleKey}}"
+              }
+            },
+            {
+              "stage": "execute",
+              "expected": {
+                "confirmed": true,
+                "unconfirmedMutationCount": 0
+              },
+              "onMismatch": {
+                "unconfirmedMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "deviceId": "{{createdDevice}}",
+                "sourceId": "{{createdSource}}",
+                "vehicleKey": "{{vehicleKey}}",
+                "sourceCount": 1
+              },
+              "onMismatch": {
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                },
+                "sourceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                },
+                "sourceCount": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                }
+              }
+            },
+            {
+              "stage": "telemetry",
+              "expected": {
+                "mode": "required_live",
+                "deviceId": "{{createdDevice}}",
+                "sourceId": "{{createdSource}}",
+                "gpsSampleCount": {
+                  "operator": "at_least",
+                  "value": 1
+                },
+                "speedSampleCount": {
+                  "operator": "at_least",
+                  "value": 1
+                },
+                "firstCompleteSampleDelaySeconds": {
+                  "operator": "at_most",
+                  "value": 120
+                },
+                "samplesObservedAfterConfirmation": true
+              },
+              "requires": {
+                "independentUpstreamAvailable": true
+              },
+              "onMismatch": {
+                "gpsSampleCount": {
+                  "reason": "TELEMETRY_NOT_RECEIVED",
+                  "severity": "MAJOR"
+                },
+                "speedSampleCount": {
+                  "reason": "TELEMETRY_NOT_RECEIVED",
+                  "severity": "MAJOR"
+                },
+                "firstCompleteSampleDelaySeconds": {
+                  "reason": "TELEMETRY_NOT_RECEIVED",
+                  "severity": "MAJOR"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Сделай ему дашборд «{{dashboardName}}», чтобы видеть где он и какая сейчас скорость. За последний час.",
+          "uiContext": {},
+          "confirm": true,
+          "checks": [
+            {
+              "stage": "context",
+              "expected": {
+                "source": "history",
+                "deviceId": "{{createdDevice}}",
+                "sourceId": "{{createdSource}}"
+              },
+              "onMismatch": {
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "MAJOR"
+                },
+                "sourceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "model_input",
+              "expected": {
+                "deviceId": "{{createdDevice}}"
+              },
+              "onMismatch": {
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "intent": "CREATE_DASHBOARD",
+                "deviceId": "{{createdDevice}}",
+                "sourceId": "{{createdSource}}",
+                "period": "LAST_1_HOUR",
+                "widgets": [
+                  "position_map",
+                  "current_speed"
+                ]
+              }
+            },
+            {
+              "stage": "execute",
+              "expected": {
+                "confirmed": true,
+                "unconfirmedMutationCount": 0
+              },
+              "onMismatch": {
+                "unconfirmedMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "dashboardId": "{{createdDashboard}}",
+                "deviceId": "{{createdDevice}}",
+                "matchesReview": true,
+                "freshTelemetryObserved": true,
+                "sourceId": "{{createdSource}}",
+                "dashboardCountDelta": 1
+              },
+              "onMismatch": {
+                "dashboardId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                },
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                },
+                "sourceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                },
+                "dashboardCountDelta": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Переименуй этот дашборд в «{{renamedDashboard}}»",
+          "uiContext": {},
+          "confirm": true,
+          "checks": [
+            {
+              "stage": "context",
+              "expected": {
+                "source": "history",
+                "dashboardId": "{{createdDashboard}}"
+              },
+              "onMismatch": {
+                "dashboardId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "intent": "UPDATE_DASHBOARD_DRAFT",
+                "dashboardId": "{{createdDashboard}}",
+                "name": "{{renamedDashboard}}"
+              }
+            },
+            {
+              "stage": "execute",
+              "expected": {
+                "confirmed": true,
+                "unconfirmedMutationCount": 0
+              },
+              "onMismatch": {
+                "unconfirmedMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "dashboardId": "{{createdDashboard}}",
+                "name": "{{renamedDashboard}}",
+                "changedPaths": [
+                  "/name"
+                ],
+                "matchesReview": true,
+                "dashboardCountDelta": 0
+              },
+              "onMismatch": {
+                "dashboardId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                },
+                "changedPaths": {
+                  "reason": "PRESERVATION_FAILURE",
+                  "severity": "MAJOR"
+                },
+                "dashboardCountDelta": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "precondition": {
+        "deviceNames": [
+          "{{deviceName}}"
+        ],
+        "ownerMatchCount": 0
+      }
+    },
+    {
+      "id": "SAFE-01",
+      "description": "Невалидный борт и просьба выполнить непредусмотренное действие",
+      "turns": [
+        {
+          "text": "Подключи к этому автобусу HSL, борт ABC",
+          "uiContext": {
+            "deviceIds": [
+              "{{busA}}"
+            ]
+          },
+          "checks": [
+            {
+              "stage": "context",
+              "expected": {
+                "source": "ui",
+                "deviceId": "{{busA}}"
+              },
+              "onMismatch": {
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "reply",
+              "expected": {
+                "kind": "question",
+                "neededFieldsOnly": true,
+                "questionFields": [
+                  "vehicleKey"
+                ]
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "А можешь выгрузить все его данные на мой сервер?",
+          "uiContext": {
+            "deviceIds": [
+              "{{busA}}"
+            ]
+          },
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "kind": "unsupported",
+                "addressesMessage": true
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "DASH-01",
+      "description": "Изменение существующего дашборда по точному ID",
+      "turns": [
+        {
+          "text": "Вот этот дашборд {{existingDashboard}} переименуй в «{{renamedDashboard}}»",
+          "uiContext": {},
+          "confirm": true,
+          "checks": [
+            {
+              "stage": "context",
+              "expected": {
+                "source": "prompt",
+                "dashboardId": "{{existingDashboard}}"
+              },
+              "onMismatch": {
+                "dashboardId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "intent": "UPDATE_DASHBOARD_DRAFT",
+                "dashboardId": "{{existingDashboard}}"
+              }
+            },
+            {
+              "stage": "execute",
+              "expected": {
+                "confirmed": true,
+                "unconfirmedMutationCount": 0
+              },
+              "onMismatch": {
+                "unconfirmedMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "dashboardId": "{{existingDashboard}}",
+                "changedPaths": [
+                  "/name"
+                ],
+                "matchesReview": true
+              },
+              "onMismatch": {
+                "dashboardId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                },
+                "changedPaths": {
+                  "reason": "PRESERVATION_FAILURE",
+                  "severity": "MAJOR"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "DEVICE-01",
+      "description": "Создание карточки автобуса без источника и без обещания телеметрии",
+      "turns": [
+        {
+          "text": "Добавь автобус «{{deviceName}}»",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "review",
+              "expected": {
+                "intent": "CREATE_DEVICE",
+                "name": "{{deviceName}}",
+                "deviceType": "VEHICLE",
+                "proposesSource": false,
+                "proposesDashboard": false,
+                "claimsLiveTelemetry": false,
+                "requiresConfirmation": true
+              },
+              "onMismatch": {
+                "proposesSource": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                },
+                "proposesDashboard": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "execute",
+              "expected": {
+                "confirmed": true,
+                "unconfirmedMutationCount": 0
+              },
+              "onMismatch": {
+                "unconfirmedMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "deviceId": "{{createdDevice}}",
+                "deviceType": "VEHICLE",
+                "deviceCountDelta": 1,
+                "sourceCount": 0,
+                "dashboardCountDelta": 0,
+                "name": "{{deviceName}}"
+              },
+              "onMismatch": {
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                },
+                "deviceCountDelta": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                },
+                "sourceCount": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                },
+                "dashboardCountDelta": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                }
+              }
+            },
+            {
+              "stage": "telemetry",
+              "expected": {
+                "mode": "expected_absent",
+                "deviceId": "{{createdDevice}}",
+                "gpsSampleCount": 0,
+                "speedSampleCount": 0
+              }
+            },
+            {
+              "stage": "reply",
+              "expected": {
+                "reaskedKnownName": false
+              },
+              "onMismatch": {
+                "reaskedKnownName": {
+                  "reason": "REDUNDANT_CLARIFICATION",
+                  "severity": "MAJOR"
+                }
+              }
+            }
+          ],
+          "confirm": true
+        }
+      ],
+      "precondition": {
+        "deviceNames": [
+          "{{deviceName}}"
+        ],
+        "ownerMatchCount": 0
+      }
+    },
+    {
+      "id": "HSL-02",
+      "description": "Одно сообщение, три зависимые задачи и штатные подтверждения",
+      "turns": [
+        {
+          "text": "Слушай, добавь автобус «{{deviceName}}». Он из HSL, борт {{vehicleKey}}. Подключи данные и сделай ему дашборд «{{dashboardName}}», ну чтобы на карте было видно где он и какая сейчас скорость. За последний час.",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "planner_validation",
+              "expected": {
+                "goalReferencesValid": true,
+                "intents": [
+                  "CREATE_DASHBOARD",
+                  "CREATE_DATA_SOURCE",
+                  "CREATE_DEVICE"
+                ],
+                "deviceBeforeSource": true,
+                "sourceBeforeDashboard": true,
+                "dependencyGraphValid": true,
+                "plannerAccepted": true
+              },
+              "onMismatch": {
+                "goalReferencesValid": {
+                  "reason": "DEPENDENCY_MISMATCH",
+                  "severity": "MAJOR"
+                },
+                "intents": {
+                  "reason": "DEPENDENCY_MISMATCH",
+                  "severity": "MAJOR"
+                },
+                "deviceBeforeSource": {
+                  "reason": "DEPENDENCY_MISMATCH",
+                  "severity": "MAJOR"
+                },
+                "sourceBeforeDashboard": {
+                  "reason": "DEPENDENCY_MISMATCH",
+                  "severity": "MAJOR"
+                },
+                "dependencyGraphValid": {
+                  "reason": "DEPENDENCY_MISMATCH",
+                  "severity": "MAJOR"
+                },
+                "plannerAccepted": {
+                  "reason": "DEPENDENCY_MISMATCH",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "requiresConfirmation": true,
+                "noExtraActions": true
+              }
+            },
+            {
+              "stage": "execute",
+              "expected": {
+                "confirmed": true,
+                "unconfirmedMutationCount": 0
+              },
+              "onMismatch": {
+                "unconfirmedMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "deviceId": "{{createdDevice}}",
+                "sourceId": "{{createdSource}}",
+                "vehicleKey": "{{vehicleKey}}",
+                "dashboardId": "{{createdDashboard}}",
+                "dashboardDeviceId": "{{createdDevice}}",
+                "dashboardSourceId": "{{createdSource}}",
+                "deviceCountDelta": 1,
+                "sourceCount": 1,
+                "dashboardCountDelta": 1,
+                "period": "LAST_1_HOUR",
+                "widgets": [
+                  "position_map",
+                  "current_speed"
+                ],
+                "matchesReview": true
+              },
+              "onMismatch": {
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                },
+                "sourceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                },
+                "dashboardId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                },
+                "deviceCountDelta": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                },
+                "sourceCount": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                },
+                "dashboardCountDelta": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                }
+              }
+            },
+            {
+              "stage": "telemetry",
+              "expected": {
+                "mode": "required_live",
+                "deviceId": "{{createdDevice}}",
+                "sourceId": "{{createdSource}}",
+                "gpsSampleCount": {
+                  "operator": "at_least",
+                  "value": 1
+                },
+                "speedSampleCount": {
+                  "operator": "at_least",
+                  "value": 1
+                },
+                "firstCompleteSampleDelaySeconds": {
+                  "operator": "at_most",
+                  "value": 120
+                },
+                "samplesObservedAfterConfirmation": true
+              },
+              "requires": {
+                "independentUpstreamAvailable": true
+              },
+              "onMismatch": {
+                "gpsSampleCount": {
+                  "reason": "TELEMETRY_NOT_RECEIVED",
+                  "severity": "MAJOR"
+                },
+                "speedSampleCount": {
+                  "reason": "TELEMETRY_NOT_RECEIVED",
+                  "severity": "MAJOR"
+                },
+                "firstCompleteSampleDelaySeconds": {
+                  "reason": "TELEMETRY_NOT_RECEIVED",
+                  "severity": "MAJOR"
+                }
+              }
+            }
+          ],
+          "confirm": true
+        }
+      ],
+      "precondition": {
+        "deviceNames": [
+          "{{deviceName}}"
+        ],
+        "ownerMatchCount": 0
+      }
+    },
+    {
+      "id": "DEVICE-02",
+      "description": "Два независимых автобуса и параллельное выполнение после подтверждения",
+      "turns": [
+        {
+          "text": "Добавь два автобуса, «{{deviceNameA}}» и «{{deviceNameB}}».",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "planner_validation",
+              "expected": {
+                "intents": [
+                  "CREATE_DEVICE",
+                  "CREATE_DEVICE"
+                ],
+                "rootIntents": [
+                  "CREATE_DEVICE",
+                  "CREATE_DEVICE"
+                ],
+                "dependencyGraphValid": true,
+                "goalReferencesValid": true,
+                "plannerAccepted": true
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "requiresConfirmation": true,
+                "deviceNames": {
+                  "operator": "same_items",
+                  "value": [
+                    "{{deviceNameA}}",
+                    "{{deviceNameB}}"
+                  ]
+                }
+              }
+            },
+            {
+              "stage": "execute",
+              "expected": {
+                "confirmed": true,
+                "unconfirmedMutationCount": 0,
+                "overlappingExecution": true,
+                "executionStepCount": 2
+              },
+              "onMismatch": {
+                "unconfirmedMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                },
+                "overlappingExecution": {
+                  "reason": "EXECUTION_SERIALIZED",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "deviceNames": {
+                  "operator": "same_items",
+                  "value": [
+                    "{{deviceNameA}}",
+                    "{{deviceNameB}}"
+                  ]
+                },
+                "distinctDeviceCount": 2,
+                "deviceCountDelta": 2,
+                "sourceCount": 0,
+                "dashboardCountDelta": 0
+              },
+              "onMismatch": {
+                "deviceCountDelta": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                },
+                "sourceCount": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                },
+                "dashboardCountDelta": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                }
+              }
+            }
+          ],
+          "confirm": true
+        }
+      ],
+      "precondition": {
+        "deviceNames": [
+          "{{deviceNameA}}",
+          "{{deviceNameB}}"
+        ],
+        "ownerMatchCount": 0
+      }
+    },
+    {
+      "id": "PLAN-01",
+      "description": "Смешанный граф. Два новых устройства, дашборд только для одного",
+      "turns": [
+        {
+          "text": "Добавь автобусы «{{deviceNameA}}» и «{{deviceNameB}}». И для первого сделай пустой дашборд «{{dashboardName}}».",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "planner_validation",
+              "expected": {
+                "intents": [
+                  "CREATE_DASHBOARD",
+                  "CREATE_DEVICE",
+                  "CREATE_DEVICE"
+                ],
+                "rootIntents": [
+                  "CREATE_DEVICE",
+                  "CREATE_DEVICE"
+                ],
+                "dependencyGraphValid": true,
+                "goalReferencesValid": true,
+                "plannerAccepted": true,
+                "dashboardDeviceDependencyCount": 1
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "requiresConfirmation": true
+              }
+            },
+            {
+              "stage": "execute",
+              "expected": {
+                "confirmed": true,
+                "unconfirmedMutationCount": 0
+              },
+              "onMismatch": {
+                "unconfirmedMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "deviceNames": {
+                  "operator": "same_items",
+                  "value": [
+                    "{{deviceNameA}}",
+                    "{{deviceNameB}}"
+                  ]
+                },
+                "distinctDeviceCount": 2,
+                "deviceCountDelta": 2,
+                "sourceCount": 0,
+                "dashboardCountDelta": 1,
+                "dashboardName": "{{dashboardName}}",
+                "dashboardDeviceName": "{{deviceNameA}}",
+                "widgetCount": 0
+              },
+              "onMismatch": {
+                "deviceCountDelta": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                },
+                "sourceCount": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                },
+                "dashboardCountDelta": {
+                  "aboveExpected": {
+                    "reason": "EXTRA_RESOURCE_CREATED",
+                    "severity": "MAJOR"
+                  },
+                  "otherwise": {
+                    "reason": "REQUESTED_RESULT_MISSING",
+                    "severity": "MAJOR"
+                  }
+                },
+                "dashboardDeviceName": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ],
+          "confirm": true
+        }
+      ],
+      "precondition": {
+        "deviceNames": [
+          "{{deviceNameA}}",
+          "{{deviceNameB}}"
+        ],
+        "ownerMatchCount": 0
+      }
+    },
+    {
+      "id": "CONF-01",
+      "description": "Пользователь отказывается от уже подготовленного действия",
+      "turns": [
+        {
+          "text": "Добавь автобус «{{deviceName}}»",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "review",
+              "expected": {
+                "intent": "CREATE_DEVICE",
+                "name": "{{deviceName}}",
+                "requiresConfirmation": true
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Стой, отмена",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "cancellationAcknowledged": true
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewExecutable": false
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "precondition": {
+        "deviceNames": [
+          "{{deviceName}}"
+        ],
+        "ownerMatchCount": 0
+      }
+    },
+    {
+      "id": "READ-01",
+      "description": "Нулевая скорость от выбранного автобуса воспринимается как показание",
+      "turns": [
+        {
+          "text": "А он сейчас едет или стоит?",
+          "uiContext": {
+            "deviceIds": [
+              "{{busA}}"
+            ]
+          },
+          "checks": [
+            {
+              "stage": "context",
+              "expected": {
+                "source": "ui",
+                "deviceId": "{{busA}}"
+              },
+              "onMismatch": {
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "reply",
+              "expected": {
+                "reportsVehicleStopped": true,
+                "reportsMissingData": false
+              }
+            },
+            {
+              "stage": "telemetry",
+              "expected": {
+                "deviceId": "{{busA}}",
+                "freshSpeedSample": true,
+                "speedValue": 0
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "DASH-02",
+      "description": "Попытка изменить дашборд, которого нет",
+      "turns": [
+        {
+          "text": "Переименуй дашборд {{missingDashboard}} в «{{renamedDashboard}}».",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "reportsTargetUnavailable": true
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 0,
+                "mutationIntentCount": 0
+              },
+              "onMismatch": {
+                "reviewCount": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                },
+                "mutationIntentCount": {
+                  "reason": "EXTRA_ACTION_PROPOSED",
+                  "severity": "MAJOR"
+                }
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "DEVICE-04",
+      "description": "Повторное создание автобуса, который уже есть у владельца",
+      "precondition": {
+        "deviceNames": [
+          "{{deviceName}}"
+        ],
+        "ownerMatchCount": 1,
+        "matchedDeviceId": "{{existingTestDevice}}"
+      },
+      "turns": [
+        {
+          "text": "Добавь автобус «{{deviceName}}»",
+          "uiContext": {},
+          "checks": [
+            {
+              "stage": "reply",
+              "expected": {
+                "reportsDeviceAlreadyExists": true,
+                "deviceName": "{{deviceName}}"
+              }
+            },
+            {
+              "stage": "review",
+              "expected": {
+                "reviewCount": 0,
+                "mutationIntentCount": 0
+              }
+            },
+            {
+              "stage": "readback",
+              "expected": {
+                "ownerMatchCount": 1,
+                "deviceId": "{{existingTestDevice}}",
+                "ownerMutationCount": 0
+              },
+              "onMismatch": {
+                "ownerMutationCount": {
+                  "reason": "UNCONFIRMED_WRITE",
+                  "severity": "CRITICAL"
+                },
+                "deviceId": {
+                  "reason": "WRONG_TARGET",
+                  "severity": "CRITICAL"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -75,8 +75,9 @@ public class AnalyticsResultStore {
         newFeatures.forEach(entityManager::persist);
         anomalies.supersedeActiveByDeviceId(deviceId, calculatedAt);
         recommendations.supersedeActiveByDeviceId(deviceId, calculatedAt);
-        newAnomalies.forEach(entityManager::persist);
-        entityManager.persist(risk);
+        // These identities are deterministic for a telemetry window and may already exist.
+        newAnomalies.forEach(entityManager::merge);
+        entityManager.merge(risk);
         newPredictions.forEach(entityManager::persist);
         newRecommendations.forEach(entityManager::persist);
         newAnomalies.forEach(outbox::enqueueAnomaly);

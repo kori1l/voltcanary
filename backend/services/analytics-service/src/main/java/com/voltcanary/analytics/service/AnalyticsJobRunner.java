@@ -64,15 +64,7 @@ public class AnalyticsJobRunner {
                 exception.getClass().getSimpleName()
             );
             state.finish(job, null, message(exception));
-            meterRegistry
-                .counter(
-                    "analytics.jobs.completed",
-                    "status",
-                    "failed",
-                    "reason",
-                    exception.getClass().getSimpleName()
-                )
-                .increment();
+            meterRegistry.counter("analytics.jobs.completed", "status", "failed").increment();
             timer.stop(meterRegistry.timer("analytics.jobs.duration", "status", "failed"));
         } finally {
             MDC.remove("jobId");

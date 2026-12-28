@@ -78,6 +78,90 @@ class TelemetryPipelineTest extends SignedUserTest {
     @Autowired
     private com.voltcanary.telemetry.service.DeviceHistoryDeletion historyDeletion;
 
+    @Autowired
+    private com.voltcanary.telemetry.repository.TelemetryMeasurementRepository measurements;
+
+    @Test
+    void latestMetricHttpReadRetainsItsOwnOlderTimestampAndRejectsConflictingTies() {
+        UUID device = UUID.randomUUID();
+        Instant observed = Instant.now().truncatedTo(ChronoUnit.MILLIS).minusSeconds(120);
+        measurements.insertAll(
+            java.util.List.of(
+                new com.voltcanary.telemetry.domain.TelemetryMeasurement(
+                    device,
+                    "power-source",
+                    observed,
+                    "activePowerW",
+                    0,
+                    "W",
+                    com.voltcanary.telemetry.domain.QualityFlag.OK,
+                    observed,
+                    observed
+                ),
+                new com.voltcanary.telemetry.domain.TelemetryMeasurement(
+                    device,
+                    "voltage-source",
+                    observed.plusSeconds(60),
+                    "voltageV",
+                    230,
+                    "V",
+                    com.voltcanary.telemetry.domain.QualityFlag.OK,
+                    observed,
+                    observed
+                )
+            )
+        );
+        var latest = restTemplate.getForEntity(
+            "/telemetry/devices/{device}/latest?metric=activePowerW",
+            com.voltcanary.telemetry.dto.TelemetryLatestResponse.class,
+            device
+        );
+        assertThat(latest.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(latest.getBody().timestamp()).isEqualTo(observed);
+        assertThat(latest.getBody().readings()).containsExactlyEntriesOf(
+            Map.of("activePowerW", 0.0)
+        );
+        var deviceLatest = restTemplate.getForEntity(
+            "/telemetry/devices/{device}/latest",
+            com.voltcanary.telemetry.dto.TelemetryLatestResponse.class,
+            device
+        );
+        assertThat(deviceLatest.getBody().timestamp()).isEqualTo(observed.plusSeconds(60));
+        assertThat(
+            restTemplate
+                .getForEntity(
+                    "/telemetry/devices/{device}/latest?metric=not_a_metric",
+                    String.class,
+                    device
+                )
+                .getStatusCode()
+        ).isEqualTo(HttpStatus.NOT_FOUND);
+        measurements.insertAll(
+            java.util.List.of(
+                new com.voltcanary.telemetry.domain.TelemetryMeasurement(
+                    device,
+                    "conflicting-source",
+                    observed,
+                    "activePowerW",
+                    10,
+                    "W",
+                    com.voltcanary.telemetry.domain.QualityFlag.OK,
+                    observed,
+                    observed
+                )
+            )
+        );
+        assertThat(
+            restTemplate
+                .getForEntity(
+                    "/telemetry/devices/{device}/latest?metric=activePowerW",
+                    String.class,
+                    device
+                )
+                .getStatusCode()
+        ).isEqualTo(HttpStatus.CONFLICT);
+    }
+
     @Test
     void deletingHistoryPurgesRowsAndFencesLateAndReplayedEvents() {
         UUID device = UUID.randomUUID();
@@ -375,16 +459,21 @@ class TelemetryPipelineTest extends SignedUserTest {
     void latestSelectsNewestSourceTimestampAndPreservesEmptyDeviceResponse() {
         UUID device = UUID.randomUUID();
         var empty = restTemplate.getForEntity(
-            "/telemetry/devices/{deviceId}/latest", String.class, device
+            "/telemetry/devices/{deviceId}/latest",
+            String.class,
+            device
         );
         assertThat(empty.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         Instant newest = recentTimestamp(30);
         telemetryEventProcessor.process(event(device, "source-new", newest));
         telemetryEventProcessor.process(event(device, "source-old", newest.minusSeconds(60)));
-        telemetryEventProcessor.process(event(UUID.randomUUID(), "other-device", newest.plusSeconds(10)));
+        telemetryEventProcessor.process(
+            event(UUID.randomUUID(), "other-device", newest.plusSeconds(10))
+        );
         var latest = restTemplate.getForEntity(
             "/telemetry/devices/{deviceId}/latest",
-            com.voltcanary.telemetry.dto.TelemetryLatestResponse.class, device
+            com.voltcanary.telemetry.dto.TelemetryLatestResponse.class,
+            device
         );
         assertThat(latest.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(latest.getBody().timestamp()).isEqualTo(newest);

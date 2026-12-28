@@ -39,10 +39,14 @@ function Invoke-HslApi([string]$Method, [string]$Path, $Body = $null, [hashtable
 $login = Invoke-HslApi POST "/auth/login" @{ email = $Email; password = $Password }
 if (!$login.accessToken) { throw "Login did not return an access token" }
 $script:hslHeaders = @{ Authorization = "Bearer $($login.accessToken)" }
+$account = Invoke-HslApi GET "/accounts/current/scope"
 $null = New-Item -ItemType Directory -Force -Path $privateDir
 $previous = $null
 if (Test-Path -LiteralPath $configPath) {
     $previous = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+    if (@($previous.vehicles | Where-Object { $_.accountId -and $_.accountId -ne $account.id }).Count -gt 0) {
+        throw "Use reviewed provisioning for a shared HSL connector"
+    }
     $previousTrams = @($previous.vehicles | Where-Object { !$_.mode -or $_.mode -eq "tram" })
     $previousBuses = @($previous.vehicles | Where-Object { $_.mode -eq "bus" })
     if (!$PSBoundParameters.ContainsKey("Count")) { $Count = $previousTrams.Count }
@@ -107,9 +111,12 @@ foreach ($vehicle in $selected) {
     $sourceToken = $saved.sourceToken
     if (!$sourceToken) { $sourceToken = (Invoke-HslApi POST "/devices/$($device.id)/data-sources/$($source.id)/token").token }
     if (!$sourceToken) { throw "Source token issuance failed" }
-    $bindings += @{ key = $key; mode = $mode; deviceId = $device.id; dataSourceId = $source.id; sourceId = $sourceId; sourceToken = $sourceToken; line = $vehicle.line }
+    $binding = @{ key = $key; mode = $mode; deviceId = $device.id; dataSourceId = $source.id; sourceId = $sourceId; sourceToken = $sourceToken; line = $vehicle.line; accountId = $account.id }
+    if ($saved.creationKey) { $binding.creationKey = $saved.creationKey }
+    $bindings += $binding
 }
 $privateConfig = @{ ownerEmail = $Email; vehicles = $bindings }
+if ($previous.setupReservations) { $privateConfig.setupReservations = $previous.setupReservations }
 $temporaryPath = "$configPath.tmp"
 [IO.File]::WriteAllText($temporaryPath, ($privateConfig | ConvertTo-Json -Depth 8), (New-Object System.Text.UTF8Encoding($false)))
 Move-Item -LiteralPath $temporaryPath -Destination $configPath -Force
