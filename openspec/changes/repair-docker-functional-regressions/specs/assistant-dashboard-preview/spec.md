@@ -7,6 +7,14 @@ for the active subject. Executed creation uses UPDATE_DASHBOARD_DRAFT; an
 unexecuted creation review uses REFINE_DASHBOARD_REVIEW. Explicitly selected
 reviews SHALL also exclude new creation, preserving the existing domain fence.
 Other workflows and a new creation without an explicit selected base remain available.
+Planner choices and preparation SHALL use one lifecycle policy. A creation review
+that is neither unexecuted nor successful SHALL advertise no edit intent.
+
+#### Scenario: Creation review has no editable result
+- **GIVEN** a creation review expired, failed, is running or has an unknown result
+- **WHEN** the planner receives that review as its subject
+- **THEN** no edit intent is required or offered for it
+- **AND** rejection feedback does not demand an unavailable intent
 
 #### Scenario: Rename after an executed creation
 - **GIVEN** the caller explicitly selected a successful creation review
@@ -34,11 +42,38 @@ The planner's scoped provider schema SHALL exclude executed steps and ancestors
 of executed dependents from supersession choices. A subsequent edit SHALL retain
 the successful creation receipt. After a terminal plan it SHALL start a new graph
 using the selected executed review, without dependencies on historical step IDs.
+Without a selection, the latest dashboard receipt in the conversation SHALL supply
+the subject of a draft edit. That recent result SHALL NOT become the review of the
+new plan, a base of other workflows or a reason to refuse another target question.
+A failed step whose receipt contains a successful action SHALL stay in history.
 
 #### Scenario: Rename after successful creation
 - **WHEN** a user asks to rename the dashboard just created in the same conversation
 - **THEN** the planner adds a new edit step without superseding creation history
 - **AND** confirmation updates the same dashboard ID preserving unrelated settings
+
+#### Scenario: Next message has no selected review
+- **GIVEN** a dashboard creation was confirmed and saved and its plan is terminal
+- **WHEN** the next message asks for a change without a selected review
+- **THEN** the new plan edits that dashboard through UPDATE_DASHBOARD_DRAFT
+- **AND** the creation review, digest and receipt stay unchanged
+
+#### Scenario: Saved draft changed elsewhere
+- **GIVEN** the saved dashboard no longer matches its latest receipt
+- **WHEN** the next message requests another workflow
+- **THEN** that workflow remains available
+- **AND** a draft edit still reports the owner's exact conflict without a mutation
+
+### Requirement: Graph corrections name exact plan references
+Planner feedback SHALL use the code that canonical graph admission uses and name
+the exact step, goal and output IDs for unavailable dependencies, cycles, protected
+dependents, uncovered goals and output types. It SHALL NOT accept a graph that
+canonical admission rejects, repair a proposal silently or add a model retry.
+
+#### Scenario: Replacement depends on an invalidated step
+- **WHEN** a proposal replaces a step and depends on one of its dependents
+- **THEN** feedback names that dependency as invalidated by the same proposal
+- **AND** it lists the retained and proposed step IDs that remain available
 
 ### Requirement: Owner discovery precedes a new dashboard proposal
 A new dashboard skill SHALL complete explicit owner discovery before proposing

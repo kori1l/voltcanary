@@ -1824,6 +1824,30 @@ the selected executed review, without a dependency on historical step IDs.
 Within an active graph, AMEND may add an edit after retained completed steps.
 Canonical graph admission remains authoritative.
 
+The console does not send a parent review after a successful execution. The latest
+dashboard receipt in the conversation then supplies `activeSubject` with
+`origin=RECENT_RESULT` and `requiredIntent=UPDATE_DASHBOARD_DRAFT`. The plan focus
+has no `reviewId` until the new plan prepares its own review. Creation and other
+workflows remain available, and only a draft edit step loads that receipt's review.
+If the draft changed elsewhere, the planner receives no recent subject; an edit
+returns 409 `DASHBOARD_BASE_CHANGED_REVIEW_CURRENT_DRAFT` without a mutation.
+
+One lifecycle policy serves planner choices and preparation:
+
+| Dashboard review | Edit intent |
+| --- | --- |
+| Creation in READY or SUPERSEDED | `REFINE_DASHBOARD_REVIEW` |
+| Creation in SUCCESS | `UPDATE_DASHBOARD_DRAFT` |
+| Creation in any other status | None; `requiredIntent` is absent |
+| Draft update | `UPDATE_DASHBOARD_DRAFT`, fenced by the draft version |
+
+A failed step with a successful action in its receipt cannot be superseded.
+Planner corrections use canonical graph codes and name the exact IDs:
+`DEPENDENCY_UNAVAILABLE`, `DEPENDENCY_CYCLE`, `PERFORMED_STEP_IMMUTABLE`,
+`PERFORMED_DEPENDENT_IMMUTABLE`, `UNCOVERED_RETAINED_GOAL` and `UNKNOWN_OUTPUT_KEY`.
+`OUTPUT_BINDING_TYPE_MISMATCH` and `FACT_BINDING_TYPE_MISMATCH` name the expected
+and actual types. The number of model corrections does not change.
+
 Planner provider requests additionally expose `inputBindingTypes` from registered
 parameter rules and `factBindingTypes` from confirmed receipt metadata. Per-intent
 fact_ref alternatives admit only matching owning types; UUID shape and similar
