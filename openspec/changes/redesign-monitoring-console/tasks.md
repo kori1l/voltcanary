@@ -13,7 +13,7 @@
 
 1.2 · [Desktop Home review and open decisions](design.md#desktop-home-review) · [Б2 с виджетами](http://localhost:3000/first-visit.html?home=templates). Desktop Home review paused at the four-template prototype. The other workflows and tablet review remain open.
 
-1.2 · [Desktop device comparison](http://localhost:3000/devices-review.html) · [Review notes](design.md#desktop-devices-review). Owner retained all three list views, approved compact navigation and selected Г for the customizable device overview. [Fixed sections and simulator](baseline.md#вкладки-карточки-и-симулятор) are ready for review. Default list view, chart detail acceptance, group review and tablet acceptance remain open.
+1.2 · [Desktop device comparison](http://localhost:3000/devices-review.html) · [Review notes](design.md#desktop-devices-review). Owner retained all three list views, approved compact navigation and selected Г for the customizable device overview. [Fixed sections and simulator](baseline.md#вкладки-карточки-и-симулятор) are ready for review. Owner selected [detail layout А](design.md#desktop-device-detail-review) with measurements below the chart. Aligned signals are experimental. Default list view, group review and tablet acceptance remain open. See the [platform UX plan](design.md#план-uxui-всей-платформы).
 
 ## 2. Build shared navigation, compact filters, accessible dialogs, tables and chart layout. Include loading, denied, empty and error states.
 

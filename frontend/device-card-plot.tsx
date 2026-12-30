@@ -441,6 +441,7 @@ export function Plot(props: PlotProps) {
     const url = new URL(parent.location.href);
     url.searchParams.delete("detail");
     url.searchParams.delete("signal");
+    url.searchParams.delete("compare");
     parent.history.replaceState(null, "", url);
   };
   const [markers, toggle] = useState(true);

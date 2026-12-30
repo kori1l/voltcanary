@@ -22,6 +22,17 @@ import r from "./device-card.ru.json";
 import t from "./device-card-tabs.ru.json";
 import l from "./device-detail.ru.json";
 import "./device-detail.css";
+import {
+  AlignedCharts,
+  ExtraSignal,
+  comparisonLimit,
+  initialSignals,
+  matchKey,
+  type SignalData,
+  doorsMetric,
+  displaySample,
+  lastDoorOpening,
+} from "./device-aligned";
 export enum Layout {
   Original = "original",
   Bottom = "bottom",
@@ -34,8 +45,7 @@ enum Pane {
   Advice = "advice",
 }
 const headingMetric = "headingDeg",
-  directionMetric = "transport.direction",
-  doorsMetric = "transport.doorsOpen";
+  directionMetric = "transport.direction";
 const canAverage = (metric: string) =>
   ![headingMetric, directionMetric, doorsMetric].includes(metric);
 const shortIdLength = 8,
@@ -113,6 +123,8 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
   const actor = useSyncExternalStore(subscribeSession, sessionIdentityRevision);
   const cache = useMemo(() => new Map<string, Batch>(), [actor, plot.id]);
   const [metric, select] = useState(plot.metric);
+  const [extra, setExtra] = useState(() => (layout === Layout.Bottom ? initialSignals(plot) : []));
+  const available = plot.choices.filter((k) => k !== metric && !extra.includes(k));
   const [history, setHistory] = useState<WindowRange[]>([{ from: plot.from, to: plot.to }]);
   const range = history[history.length - 1];
   const [pane, show] = useState(Pane.Values),
@@ -157,6 +169,7 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
   }, [id, plot.baseline]);
   const zoom = (next: WindowRange) => setHistory((old) => [...old, next]);
   const change = (key: string) => {
+    setExtra((old) => old.map((k) => (k === key ? metric : k)));
     select(key);
     filter(undefined);
     show(Pane.Values);
@@ -226,14 +239,49 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
             </option>
           ))}
         </select>
+        {layout === Layout.Bottom && (
+          <>
+            {extra.map((k) => (
+              <button
+                key={k}
+                aria-label={l.removeSignal + " · " + label(k)}
+                onClick={() => setExtra(extra.filter((v) => v !== k))}
+              >
+                {label(k)} {unit(k)} <X />
+              </button>
+            ))}
+            {extra.length < comparisonLimit && available.length > 0 && (
+              <select
+                className="da-add"
+                aria-label={l.addSignal}
+                value=""
+                onChange={(e) => setExtra([...extra, e.target.value])}
+              >
+                <option disabled value="">
+                  ＋ {l.addSignal}
+                </option>
+                {available.map((k) => (
+                  <option key={k} value={k}>
+                    {label(k)} {unit(k)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </>
+        )}
         <i />
-        <div className="dc-seg">
+        <select
+          className="da-layout"
+          aria-label={l.layout}
+          value={layout}
+          onChange={(e) => choose(z.nativeEnum(Layout).parse(e.target.value))}
+        >
           {Object.values(Layout).map((v) => (
-            <button key={v} aria-pressed={layout === v} onClick={() => choose(v)}>
+            <option key={v} value={v}>
               {l.layouts[v]}
-            </button>
+            </option>
           ))}
-        </div>
+        </select>
         <button onClick={close} aria-label={l.close}>
           <X />
         </button>
@@ -354,11 +402,16 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
     </>
   );
   return (
-    <section className="dd" data-layout={layout}>
+    <section
+      className="dd"
+      data-layout={layout}
+      data-aligned={layout === Layout.Bottom && extra.length > 0}
+    >
       {tools}
       <Workspace
         key={JSON.stringify([actor, metric, range])}
         cache={cache}
+        extra={layout === Layout.Bottom ? extra : []}
         {...{
           id,
           metric,
@@ -409,6 +462,7 @@ function Switch({
 }
 
 type WorkspaceProps = Omit<React.ComponentProps<typeof Trace>, "groups" | "pick" | "selected"> & {
+  extra: string[];
   cache: Map<string, Batch>;
   id: string;
   metric: string;
@@ -422,6 +476,7 @@ type WorkspaceProps = Omit<React.ComponentProps<typeof Trace>, "groups" | "pick"
 const allSources = "*",
   fileName = "measurements";
 function Workspace({
+  extra,
   cache,
   id,
   metric,
@@ -447,6 +502,11 @@ function Workspace({
     [source, rows],
   );
   const groups = useMemo(() => groupSamples(visible), [visible]);
+  const [signals, updateSignals] = useState<Map<string, SignalData>>(() => new Map());
+  const aligned = extra.map((key) => ({ key, data: signals.get(key) }));
+  const [unmatched, setUnmatched] = useState<Sample>();
+  const doors = aligned.find((s) => s.key === doorsMetric)?.data;
+  const opening = doors && lastDoorOpening(doors.groups);
   const [selected, pin] = useState<Sample>(),
     [page, go] = useState(0);
   const row = useRef<HTMLTableRowElement>(null);
@@ -454,6 +514,7 @@ function Workspace({
     if (pane === Pane.Values) row.current?.scrollIntoView({ block: "nearest" });
   }, [selected, page, pane]);
   const pick = (point: Sample) => {
+    setUnmatched(undefined);
     pin(point);
     show(Pane.Values);
     go(Math.floor(visible.indexOf(point) / rowsPerPage));
@@ -465,7 +526,14 @@ function Workspace({
   const low = visible.reduce((a, b) => Math.min(a, b.value), Infinity);
   const mean = visible.reduce((sum, p) => sum + p.value, 0) / visible.length;
   const last = visible[visible.length - 1];
-  const head = [l.local, l.utc, r.fieldValue + " " + trace.suffix, r.sourceFilter, l.quality];
+  const head = [
+    l.local,
+    l.utc,
+    (extra.length ? label(metric) : r.fieldValue) + " " + trace.suffix,
+    r.sourceFilter,
+    l.quality,
+    ...extra.map((key) => label(key) + " " + unit(key)),
+  ];
   const cells = (p: Sample) => [
     new Date(p.at).toLocaleString("ru", {
       year: "numeric",
@@ -480,6 +548,7 @@ function Workspace({
     p.value,
     p.sourceId ?? l.missing,
     p.quality ?? l.unknown,
+    ...aligned.map((s) => s.data?.index.get(matchKey(p))?.value ?? null),
   ];
   const slice = visible.slice(page * rowsPerPage, (page + 1) * rowsPerPage);
   const state = pending
@@ -492,8 +561,21 @@ function Workspace({
         ? l.emptySource
         : l.noValues;
   const pages = Math.ceil(visible.length / rowsPerPage);
+  const locate = (point: Sample) => {
+    const main = visible.find(
+      (v) => v === point || (!!point.sourceId && matchKey(v) === matchKey(point)),
+    );
+    if (main) pick(main);
+    else {
+      pin(undefined);
+      setUnmatched(point);
+    }
+  };
   return (
     <>
+      {extra.map((key) => (
+        <ExtraSignal key={key} metric={key} {...{ id, range, source, cache, updateSignals }} />
+      ))}
       <div className="dc-inline dd-tools">
         <select
           aria-label={r.sourceFilter}
@@ -501,6 +583,7 @@ function Workspace({
           onChange={(e) => {
             filter(e.target.value === allSources ? undefined : e.target.value);
             pin(undefined);
+            setUnmatched(undefined);
             go(0);
           }}
         >
@@ -520,6 +603,15 @@ function Workspace({
         {(cursor || failed) && (
           <button disabled={pending} onClick={load}>
             {failed ? l.retry : l.more}
+          </button>
+        )}
+        {doors && (
+          <button
+            disabled={!opening}
+            title={opening ? l.lastOpening : l.noOpening}
+            onClick={() => opening && locate(opening)}
+          >
+            {l.lastOpening}
           </button>
         )}
         <button disabled={!peak} onClick={() => peak && pick(peak)}>
@@ -546,11 +638,19 @@ function Workspace({
               </b>
             ))}
           </div>
-          {peak ? (
+          {extra.length ? (
+            <AlignedCharts
+              {...trace}
+              {...{ range, groups, metric, aligned }}
+              selected={unmatched ?? selected}
+              pick={locate}
+            />
+          ) : peak ? (
             <Trace {...trace} range={range} groups={groups} selected={selected} pick={pick} />
           ) : (
             <div className="dc-empty">{state}</div>
           )}
+          {unmatched && extra.length > 0 && <small>{l.unmatched}</small>}
           {peak && (
             <div className="dd-stats">
               {[
@@ -584,6 +684,7 @@ function Workspace({
           </div>
           {pane === Pane.Values && (
             <div className="dc-inline dd-page">
+              {extra.length > 0 && <small title={l.alignmentHint}>{l.aligned}</small>}
               <small>
                 {l.samples} · {visible.length}
               </small>
@@ -641,6 +742,14 @@ function Workspace({
                           </td>
                           <td title={String(key)}>{shortSource(String(key))}</td>
                           <td>{quality}</td>
+                          {aligned.map(({ key, data }) => {
+                            const pair = data?.index.get(matchKey(p));
+                            return (
+                              <td key={key} title={pair?.quality ?? l.noPair}>
+                                {pair ? displaySample(key, pair) : "—"}
+                              </td>
+                            );
+                          })}
                         </tr>
                       );
                     })}

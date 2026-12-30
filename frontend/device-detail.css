@@ -272,3 +272,76 @@
 .dd .dd-trace text {
   font-variant-numeric: tabular-nums;
 }
+
+.dd .dd-head .da-layout {
+  font-size: 13px;
+  color: var(--sub);
+  font-weight: 500;
+}
+.dd .dd-head .da-add {
+  font-size: 14px;
+  background: #f5f6ff;
+  border-color: #c7caf7;
+}
+.dd[data-aligned="true"] .dd-body {
+  grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
+}
+.dd[data-aligned="true"] .dd-stats {
+  align-items: baseline;
+  gap: 12px;
+  padding-top: 6px;
+}
+.dd[data-aligned="true"] .dd-stats b {
+  display: inline;
+  margin-left: 6px;
+  font-size: 14px;
+}
+.da-stack {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.da-lane {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: stretch;
+  min-height: 0;
+  flex: 1;
+  align-content: stretch;
+  padding: 5px 0;
+}
+.da-lane:last-child {
+  flex-basis: 26px;
+}
+.da-lane + .da-lane {
+  border-top: 1px solid var(--rule);
+}
+.da-name {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+  font-size: 14px;
+  gap: 3px;
+  overflow: auto;
+}
+.da-name b {
+  font-size: 17px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.da-name button {
+  min-height: 26px;
+  padding: 3px 9px;
+}
+.da-lane > small {
+  align-self: center;
+  text-align: center;
+}
+.da-lane .dd-trace {
+  min-width: 0;
+}
+.dd[data-aligned="true"] .dd-page {
+  font-size: 12px;
+}

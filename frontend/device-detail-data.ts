@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "./src/api/client";
 import { HttpStatus } from "./src/api/httpStatus";
 import {
@@ -14,7 +14,7 @@ const exportPageSize = 1000,
   pagesPerBatch = 4;
 type Cursor = { stamp: string; source?: string };
 export type Batch = { rows: Sample[]; cursor?: Cursor };
-const retainedWindows = 4;
+const retainedWindows = 6;
 export const iso = (at: number) => new Date(at).toISOString();
 export function useSamples(
   id: string,
@@ -95,11 +95,11 @@ export function useSamples(
     pending,
     failed,
     limited,
-    load: () => {
+    load: useCallback(() => {
       setFailed(false);
       setPending(true);
       run({ ...batch });
-    },
+    }, [batch]),
   };
 }
 const gapMultiplier = 3,

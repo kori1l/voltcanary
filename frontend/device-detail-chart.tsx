@@ -24,6 +24,7 @@ const ticks = Array.from({ length: gridSteps + 1 }, (_, i) => i / gridSteps);
 export const clock = (at: number) => new Date(at).toLocaleTimeString("ru");
 export type Guide = { name: string; value: number; color: string };
 type Props = {
+  sync?: { move: (p?: Sample) => void; at?: number; last: boolean; binary: boolean };
   groups: ReturnType<typeof groupSamples>;
   range: WindowRange;
   guides: Guide[];
@@ -46,6 +47,7 @@ export function Trace({
   pick,
   zoom,
   suffix,
+  sync,
 }: Props) {
   const ref = useRef<SVGSVGElement>(null);
   const [{ width, height }, resize] = useState({ width: defaultWidth, height: defaultHeight });
@@ -63,12 +65,20 @@ export function Trace({
     min = Math.min(min, p.value);
     max = Math.max(max, p.value);
   }
-  const pad = (max - min || Math.abs(max) || 1) * paddingRatio;
+  if (sync?.binary) {
+    min = 0;
+    max = 1;
+  }
+  const pad = sync?.binary ? 0 : (max - min || Math.abs(max) || 1) * paddingRatio;
+  const floor = min === 0 ? 0 : min - pad;
+  const extent = max + pad - floor;
+  const inset = sync ? markerRadius + 1 : top;
+  const footer = sync && !sync.last ? inset : bottom;
   const { from, to } = range,
     w = width - left - right,
-    h = height - top - bottom;
+    h = Math.max(1, height - inset - footer);
   const x = (at: number) => left + (w * (at - from)) / (to - from),
-    y = (v: number) => top + (h * (max + pad - v)) / (max - min + 2 * pad);
+    y = (v: number) => inset + (h * (max + pad - v)) / extent;
   const pointer = (e: PointerEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     return (
@@ -79,7 +89,8 @@ export function Trace({
   };
   const nearest = (at: number) =>
     rows.reduce((a, b) => (Math.abs(a.at - at) <= Math.abs(b.at - at) ? a : b));
-  const active = hover === undefined ? selected : nearest(hover);
+  const active = sync || hover === undefined ? selected : nearest(hover);
+  const crosshair = sync ? sync.at : active?.at;
 
   const axisTime = (at: number) =>
     new Date(from).toDateString() === new Date(to).toDateString()
@@ -92,19 +103,21 @@ export function Trace({
         });
   return (
     <div className="dd-trace">
-      <div className="dc-inline dd-readout">
-        {active ? (
-          <>
-            <span>{l.sameTime}</span>
-            <b>
-              {axisTime(active.at)} · {fmt(active.value)} {suffix}
-            </b>
-            <small>{active.sourceId ?? l.missing}</small>
-          </>
-        ) : (
-          <small>{l.hint}</small>
-        )}
-      </div>
+      {!sync && (
+        <div className="dc-inline dd-readout">
+          {active ? (
+            <>
+              <span>{l.sameTime}</span>
+              <b>
+                {axisTime(active.at)} · {fmt(active.value)} {suffix}
+              </b>
+              <small>{active.sourceId ?? l.missing}</small>
+            </>
+          ) : (
+            <small>{l.hint}</small>
+          )}
+        </div>
+      )}
       <svg
         aria-label={l.range}
         ref={ref}
@@ -113,9 +126,16 @@ export function Trace({
           e.currentTarget.setPointerCapture(e.pointerId);
           setStart(pointer(e));
         }}
-        onPointerMove={(e) => move(pointer(e))}
+        onPointerMove={(e) => {
+          const at = pointer(e);
+          move(at);
+          sync?.move(nearest(at));
+        }}
         onPointerCancel={() => setStart(undefined)}
-        onPointerLeave={() => move(undefined)}
+        onPointerLeave={() => {
+          move(undefined);
+          sync?.move(undefined);
+        }}
         onPointerUp={(e) => {
           if (start === undefined) return;
           const at = pointer(e);
@@ -126,26 +146,41 @@ export function Trace({
           else pick(nearest(at));
         }}
       >
-        {ticks.map((f) => (
+        {(sync ? [0, 1] : ticks).map((f) => (
           <g key={f}>
-            <line x1={left} x2={width - right} y1={top + h * f} y2={top + h * f} stroke="#dfe6f1" />
-            <text x={left - labelOffset} y={top + h * f} dominantBaseline="middle" textAnchor="end">
-              {fmt(max + pad - (max - min + 2 * pad) * f)}
-            </text>
+            <line
+              x1={left}
+              x2={width - right}
+              y1={inset + h * f}
+              y2={inset + h * f}
+              stroke="#dfe6f1"
+            />
             <text
+              x={left - labelOffset}
+              y={inset + h * f}
+              dominantBaseline="middle"
+              textAnchor="end"
+            >
+              {sync?.binary ? (f === 0 ? l.opened : l.closed) : fmt(max + pad - extent * f)}
+            </text>
+          </g>
+        ))}
+        {(!sync || sync.last) &&
+          ticks.map((f) => (
+            <text
+              key={f}
               x={left + w * f}
               y={height - labelOffset}
               textAnchor={f === 0 ? "start" : f === 1 ? "end" : "middle"}
             >
               {axisTime(from + f * (to - from))}
             </text>
-          </g>
-        ))}
+          ))}
         {work.map((v, i) => (
           <rect
             key={i}
             x={x(Math.max(from, v.from))}
-            y={top}
+            y={inset}
             width={x(Math.min(to, v.to)) - x(Math.max(from, v.from))}
             height={h}
             fill="#cbe6e5"
@@ -181,7 +216,11 @@ export function Trace({
                 stroke={color}
                 strokeWidth={lineWidth}
                 d={points
-                  .map((p, j) => (joins(j) ? "L" : "M") + x(p.at) + "," + y(p.value))
+                  .map((p, j) =>
+                    sync?.binary && joins(j)
+                      ? "H" + x(p.at) + "V" + y(p.value)
+                      : (joins(j) ? "L" : "M") + x(p.at) + "," + y(p.value),
+                  )
                   .join(" ")}
               />
               {points.map(
@@ -204,31 +243,33 @@ export function Trace({
             <line
               x1={x(m.at)}
               x2={x(m.at)}
-              y1={top}
-              y2={top + h}
+              y1={inset}
+              y2={inset + h}
               stroke="#c57510"
               strokeDasharray="4 3"
             />
-            <circle cx={x(m.at)} cy={top} r={markerRadius} fill="#c57510" />
+            <circle cx={x(m.at)} cy={inset} r={markerRadius} fill="#c57510" />
           </g>
         ))}
-        {active && (
+        {crosshair !== undefined && (
           <g pointerEvents="none">
-            <line x1={x(active.at)} x2={x(active.at)} y1={top} y2={top + h} stroke="#617287" />
-            <circle
-              cx={x(active.at)}
-              cy={y(active.value)}
-              r={selectedRadius}
-              fill="#222675"
-              stroke="white"
-            />
+            <line x1={x(crosshair)} x2={x(crosshair)} y1={inset} y2={inset + h} stroke="#617287" />
+            {active && (
+              <circle
+                cx={x(active.at)}
+                cy={y(active.value)}
+                r={selectedRadius}
+                fill="#222675"
+                stroke="white"
+              />
+            )}
           </g>
         )}
         {start !== undefined && hover !== undefined && (
           <rect
             x={x(Math.min(start, hover))}
             width={Math.abs(x(start) - x(hover))}
-            y={top}
+            y={inset}
             height={h}
             fill="#5154ca"
             opacity=".15"
