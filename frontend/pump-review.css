@@ -1,0 +1,211 @@
+.pc {
+  max-width: 1410px;
+  margin: 24px auto 0;
+  padding-bottom: 0;
+}
+.pc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 334px;
+  gap: 20px;
+}
+.pc section {
+  gap: 14px;
+  padding: 20px 23px;
+}
+.pc .pair {
+  align-items: center;
+}
+.pc-sticky {
+  position: sticky;
+  top: 12px;
+}
+.pc-status,
+.pc-reading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+}
+.pc-status {
+  background: #e6f7ef;
+  color: #0b6547;
+  padding: 12px;
+  border-radius: 9px;
+  font-weight: 600;
+}
+.pc-warn {
+  color: #904108;
+  background: #fff2da;
+  padding: 7px;
+  border-radius: 6px;
+}
+.pc-reading {
+  justify-content: space-between;
+  border-top: 1px solid #e4eaf1;
+  padding-top: 10px;
+}
+.pc-reading b {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pc-grid,
+.pc-values {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, 1fr);
+  align-items: center;
+  margin: 14px 0;
+}
+.pc-values {
+  grid-template-columns: 2fr repeat(4, 1fr);
+}
+.pc-find {
+  max-width: 240px;
+}
+.pc-scroll {
+  overflow: auto;
+}
+.pc-map {
+  min-width: 685px;
+}
+.pc-tr {
+  display: grid;
+  grid-template-columns: 65px minmax(202px, 1.8fr) minmax(100px, 1fr) 80px 1fr 68px;
+  gap: 6px;
+  align-items: center;
+  min-height: 49px;
+  border-bottom: 1px solid #e5edf6;
+  font-size: 14px;
+}
+.pc-tr input,
+.pc .tick input {
+  width: 17px;
+  height: 17px;
+  min-height: 17px;
+  justify-self: center;
+  accent-color: var(--blue);
+}
+.pc-tr button {
+  justify-content: flex-start;
+  text-align: left;
+  padding: 5px;
+  background: transparent;
+  font-size: 14px;
+}
+.pc-tr svg {
+  width: 15px;
+  color: #7394b9;
+}
+.pc-th,
+.pc th {
+  background: #f3f6fa;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pc-th span:first-child,
+.pc-th span:last-child {
+  text-align: center;
+}
+.pc-detail,
+.pc-open {
+  background: #edf5ff;
+}
+.pc-detail {
+  padding: 14px;
+}
+.pc details .pc-detail {
+  margin-top: 12px;
+  background: white;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pc table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  min-width: 815px;
+  font-size: 15px;
+}
+.pc td,
+.pc th {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.pc td button {
+  min-height: 34px;
+  padding: 6px 9px;
+  background: transparent;
+}
+.pc td input {
+  max-width: 212px;
+  min-height: 38px;
+  padding: 7px;
+}
+.pc-list {
+  max-height: 410px;
+}
+.pc th {
+  position: sticky;
+  top: 0;
+}
+.pc footer {
+  justify-content: space-between;
+  z-index: 2;
+  bottom: 0;
+}
+.pc details .tick {
+  margin: 10px 0;
+}
+.pc summary {
+  font-weight: 600;
+}
+@media (max-width: 1180px) {
+  .pc-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pc-sticky {
+    position: static;
+  }
+  .pc-grid,
+  .pc-values {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 650px) {
+  .pc {
+    padding: 0 10px;
+  }
+  .pc section {
+    padding: 14px;
+  }
+  .pc footer {
+    position: sticky;
+  }
+  .pc h1 {
+    font-size: 24px;
+  }
+}
+.pc-picks[open] {
+  max-height: 220px;
+  overflow: auto;
+}
+.pc-picks summary {
+  position: sticky;
+  top: 0;
+  background: white;
+  padding: 5px 0;
+}
+.pc-sticky {
+  max-height: calc(100vh - 110px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+@media (max-width: 1180px) {
+  .pc-sticky {
+    max-height: none;
+  }
+}
