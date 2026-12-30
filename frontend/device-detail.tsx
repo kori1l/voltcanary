@@ -6,7 +6,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
-  ChevronsRight,
+  ArrowRight,
   Undo2,
   ArrowUpRight,
   LocateFixed,
@@ -642,19 +642,20 @@ function Workspace({
       </div>
       {cursor && <strong className="dd-warning">{l.partial}</strong>}
       <div className="dd-body">
+        {layout === Layout.Side && (
+          <button
+            className="dd-panel-toggle"
+            aria-expanded={!panelHidden}
+            aria-controls={panelId}
+            aria-label={panelHidden ? l.showPanel : l.hidePanel}
+            title={panelHidden ? l.showPanel : l.hidePanel}
+            onClick={togglePanel}
+          >
+            <ArrowRight aria-hidden="true" />
+            {panelHidden && <span>{l.tabs[pane]}</span>}
+          </button>
+        )}
         <div className="dd-main">
-          {layout === Layout.Side && (
-            <button
-              className="dd-panel-toggle"
-              aria-expanded={!panelHidden}
-              aria-controls={panelId}
-              aria-label={panelHidden ? l.showPanel : l.hidePanel}
-              title={panelHidden ? l.showPanel : l.hidePanel}
-              onClick={togglePanel}
-            >
-              <ChevronsRight aria-hidden="true" />
-            </button>
-          )}
           <div className="dc-inline dd-legend" title={l.sourceHint}>
             {groups.map((g, i) => (
               <span
