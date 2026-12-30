@@ -11,6 +11,8 @@
 
 1.2 · [Desktop Home review and open decisions](design.md#desktop-home-review) · [Б2 с виджетами](http://localhost:3000/first-visit.html?home=templates). Desktop Home review paused at the four-template prototype. The other workflows and tablet review remain open.
 
+1.2 · [Desktop device comparison](http://localhost:3000/devices-review.html) · [Review notes](design.md#desktop-devices-review). Owner selection, chart detail, group review and tablet acceptance remain open.
+
 ## 2. Build shared navigation, compact filters, accessible dialogs, tables and chart layout. Include loading, denied, empty and error states.
 
 - [ ] 2.1 Build responsive navigation and shared page layout with workspace and quota context. Verify keyboard focus, back navigation and accessible errors.
