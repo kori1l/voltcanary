@@ -11,6 +11,9 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
 $vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
 $variableProject = "voltcanary-variable-smoke"
+$fixtureBroker = "brokers=localhost:9093"
+$topicPartitionCount = 3
+$topicReplicationFactor = 1
 try {
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $artifactRoot = Join-Path $root "artifacts"
@@ -106,7 +109,7 @@ try {
     foreach ($topic in @("source.runtime-config.v1","source.binding-schema.v1","source.processing-config.v1","telemetry.raw.v1","telemetry.validated.v1",
             "telemetry.measurements.accepted.v1","anomaly.detected.v1","risk-score.changed.v1","device-registry.changed.v1",
             "source.processing-config.dlq.v1","analytics.variable-measurements.dlq.v1")) {
-        $topicArguments = @("compose","-p",$variableProject,"-f",$composeFile,"exec","-T","redpanda","rpk","topic","create",$topic,"-X","brokers=localhost:9093","-p","3","-r","1")
+        $topicArguments = @("compose","-p",$variableProject,"-f",$composeFile,"exec","-T","redpanda","rpk","topic","create",$topic,"-X",$fixtureBroker,"-p",$topicPartitionCount,"-r",$topicReplicationFactor)
         if ($topic -in @("source.runtime-config.v1","source.binding-schema.v1","source.processing-config.v1")) { $topicArguments += @("-c","cleanup.policy=compact") }
         & docker @topicArguments *> (Join-Path $artifactRoot "variable-smoke-topics.log")
     }

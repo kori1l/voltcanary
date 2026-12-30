@@ -39,10 +39,9 @@ export default defineConfig(({ mode, command }) => {
               target: gateway,
               changeOrigin: true,
               rewrite: (path) => path.slice(prefix.length),
-              configure(proxy) {
-                proxy.on("proxyReq", (request, incoming) => {
-                  if (incoming.headers.origin === origin) request.setHeader("Origin", gateway);
-                });
+              bypass(request) {
+                if (request.headers.origin && request.headers.origin !== origin) return false;
+                if (request.headers.origin === origin) request.headers.origin = gateway;
               },
             },
           },

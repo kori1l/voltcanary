@@ -6,6 +6,7 @@ import i18n from "../i18n";
 import { withSessionRefreshLock } from "./sessionRefreshLock";
 import { RequestDeadlineError, withRequestDeadline } from "./requestDeadline";
 
+const BASE64_BLOCK_LENGTH = 4;
 const MAX_SAFE_ERROR_MESSAGE_LENGTH = 500;
 const MILLISECONDS_PER_SECOND = 1000;
 const SESSION_PREPARATION_REFRESH_WINDOW_MS = 300_000;
@@ -169,7 +170,14 @@ export async function prepareAiSession() {
   try {
     const payload = token.split(".")[1];
     const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
-    expiry = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="))).exp;
+    expiry = JSON.parse(
+      atob(
+        normalized.padEnd(
+          Math.ceil(normalized.length / BASE64_BLOCK_LENGTH) * BASE64_BLOCK_LENGTH,
+          "=",
+        ),
+      ),
+    ).exp;
   } catch {
     return;
   }
