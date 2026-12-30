@@ -289,7 +289,21 @@ export function usePark(version: number, enabled: boolean, small: boolean) {
     setLimited(false);
     const entries = new Map<string, Signals>();
     let last = 0;
-    inventory(signal)
+    async function startInventory() {
+      while (!signal.aborted) {
+        try {
+          return await inventory(signal);
+        } catch (error) {
+          if (!(error instanceof ApiError && error.status === HttpStatus.TOO_MANY_REQUESTS))
+            throw error;
+          setLimited(true);
+          await pause(minuteMs);
+          if (!signal.aborted) setLimited(false);
+        }
+      }
+      throw signal.reason;
+    }
+    startInventory()
       .then(async (result) => {
         if (signal.aborted) return;
         setEvidence(new Map());
@@ -305,6 +319,10 @@ export function usePark(version: number, enabled: boolean, small: boolean) {
         );
         async function worker() {
           while (!signal.aborted && queue.size) {
+            if (document.hidden && entries.size >= firstBatch) {
+              await pause(backgroundPairMs * concurrency);
+              continue;
+            }
             const id = priority.current.find((id) => queue.has(id)) ?? queue.values().next().value;
             if (!id) return;
             queue.delete(id);

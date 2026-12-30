@@ -16,6 +16,7 @@ import {
 } from "react-router-dom";
 import {
   Search,
+  Menu,
   SlidersHorizontal,
   RefreshCw,
   Plus,
@@ -73,6 +74,35 @@ const width = 1920,
   periods = { [Interval.Off]: 0, [Interval.Minute]: minuteMs, [Interval.Five]: 5 * minuteMs };
 const params = new URL(outer.location.href).searchParams;
 const Slot = createContext<React.ReactNode>(null);
+enum MenuWidth {
+  Full = "full",
+  Compact = "compact",
+}
+function ReviewMenu({ width, onToggle }: { width: MenuWidth; onToggle: () => void }) {
+  const [heading, setHeading] = useState<Element | null>(null);
+  React.useLayoutEffect(() => {
+    setHeading(document.querySelector("#console-sidebar .sidebar-heading"));
+  }, []);
+  const full = width === MenuWidth.Full;
+  const label = full ? r.collapseMenu : r.expandMenu;
+  return (
+    heading &&
+    createPortal(
+      <button
+        type="button"
+        className="dr-menu"
+        aria-expanded={full}
+        aria-controls="console-sidebar"
+        aria-label={label}
+        title={label}
+        onClick={onToggle}
+      >
+        <Menu size={21} aria-hidden="true" />
+      </button>,
+      heading,
+    )
+  );
+}
 function Inventory() {
   return useContext(Slot);
 }
@@ -118,6 +148,9 @@ function Root() {
   return <Lab key={key} />;
 }
 function Lab() {
+  const [menu, setMenu] = useState(
+    z.nativeEnum(MenuWidth).catch(MenuWidth.Full).parse(params.get("menu")),
+  );
   const [view, setView] = useState(z.nativeEnum(View).catch(View.Table).parse(params.get("view")));
   const [scene, setScene] = useState(
     z.nativeEnum(Scene).catch(Scene.Fleet).parse(params.get("scene")),
@@ -184,10 +217,11 @@ function Lab() {
     const url = new URL(outer.location.href);
     url.searchParams.set("view", view);
     url.searchParams.set("scene", scene);
+    url.searchParams.set("menu", menu);
     if (q) url.searchParams.set("q", q);
     else url.searchParams.delete("q");
     outer.history.replaceState(null, "", url);
-  }, [view, scene, q]);
+  }, [view, scene, q, menu]);
   const total = expanded ? rows.length : Math.min(smallSize, rows.length);
   const complete = state === Load.Ready && done === total;
   useEffect(() => {
@@ -491,6 +525,10 @@ function Lab() {
     <Native action={native} clear={() => setNative(undefined)} />
   ) : (
     <section className="dr" data-split={split}>
+      <ReviewMenu
+        width={menu}
+        onToggle={() => setMenu(menu === MenuWidth.Full ? MenuWidth.Compact : MenuWidth.Full)}
+      />
       <header className="dr-line">
         <h1>{r.title}</h1>
         <i />
@@ -539,7 +577,17 @@ function Lab() {
       {denied || failed || empty || !base || state === Load.Loading ? (
         <div className="dr-blank">
           <Inbox />
-          <h2>{denied ? r.denied : failed ? r.error : empty ? r.emptyTitle : r.loading}</h2>
+          <h2>
+            {denied
+              ? r.denied
+              : failed
+                ? r.error
+                : empty
+                  ? r.emptyTitle
+                  : limited
+                    ? r.pause
+                    : r.loading}
+          </h2>
           {denied ? (
             <p>{r.deniedText}</p>
           ) : failed ? (

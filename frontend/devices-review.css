@@ -7,6 +7,113 @@
   top: 22px;
   left: 28px;
 }
+@media (min-width: 768px) {
+  .app-shell:has(.sidebar:not([hidden]) .dr-menu) .navigation-restore {
+    display: none;
+  }
+  .app-shell:has(.sidebar:not([hidden]) .dr-menu) .dr header {
+    padding-left: 0;
+  }
+  .sidebar:has(.dr-menu) {
+    padding: 20px 12px;
+    scrollbar-width: thin;
+    scrollbar-gutter: auto;
+  }
+  .sidebar-heading:has(.dr-menu) {
+    gap: 8px;
+    justify-content: flex-start;
+    margin-bottom: 22px;
+  }
+  .sidebar-heading:has(.dr-menu) .brand-lockup {
+    --brand-mark-size: 40px;
+    --brand-word-size: 18px;
+    margin: 0;
+    gap: 5px;
+  }
+  .sidebar .dr-menu {
+    order: -1;
+    cursor: pointer;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    color: #41536b;
+    background: transparent;
+  }
+  .sidebar .dr-menu:hover,
+  .sidebar .dr-menu:focus-visible {
+    color: #4446be;
+    background: #edf0ff;
+  }
+  .app-shell:has(.dr-menu[aria-expanded="false"]) {
+    grid-template-columns: 70px minmax(0, 1fr);
+  }
+  .sidebar:has(.dr-menu[aria-expanded="false"]) {
+    z-index: 5;
+    scrollbar-width: none;
+    .sidebar-heading {
+      flex-direction: column;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .brand-wordmark,
+    .organization-switcher,
+    .dashboard-sidebar-items,
+    .nav-group-label,
+    .language-picker,
+    .sidebar-logout {
+      display: none;
+    }
+    .nav {
+      gap: 10px;
+      overflow: visible;
+    }
+    .nav-group {
+      border-top: 1px solid var(--border-soft);
+      padding-top: 10px;
+      gap: 6px;
+    }
+    .nav-link {
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      justify-content: center;
+      border-radius: 10px;
+    }
+    .nav-link svg {
+      width: 20px;
+      height: 20px;
+      color: #53637b;
+    }
+    .nav-link:is(.active, :hover, :focus-visible) {
+      background: #eceeff;
+    }
+    .nav-link:is(.active, :hover, :focus-visible) svg {
+      color: #484ad1;
+    }
+    .nav-link > span {
+      position: fixed;
+      left: 78px;
+      z-index: 6;
+      opacity: 0;
+      pointer-events: none;
+      white-space: nowrap;
+      padding: 7px 11px;
+      background: #1c2b44;
+      color: white;
+      border-radius: 7px;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .nav-link:is(:hover, :focus-visible) > span {
+      opacity: 1;
+    }
+  }
+}
 .dr {
   height: calc(100dvh - 38px);
   display: flex;
