@@ -56,4 +56,6 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    from docker_lease import lease
+    with lease("ai-dashboard-source-choice-smoke"):
+        raise SystemExit(main())

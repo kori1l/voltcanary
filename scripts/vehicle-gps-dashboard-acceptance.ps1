@@ -6,6 +6,9 @@ param(
     [string]$SummaryPath='artifacts/vehicle-gps-dashboard-summary.json'
 )
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 $a=Get-Content -LiteralPath $AccountPath -Raw -Encoding UTF8|ConvertFrom-Json
 $f=Get-Content -LiteralPath $FixturePath -Raw -Encoding UTF8|ConvertFrom-Json
 $login=Invoke-RestMethod "$Gateway/auth/login" -Method Post -ContentType application/json -Body (@{email=$a.email;password=$Password}|ConvertTo-Json)
@@ -38,3 +41,6 @@ try {
 $evidence.copyCleanupCompleted=$true
 $evidence|ConvertTo-Json|Set-Content -LiteralPath $SummaryPath -Encoding utf8
 Write-Host 'PASSED: isolated map limit, historical cutoff and ordinary copy/layout preservation'
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

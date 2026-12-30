@@ -270,7 +270,7 @@ def run(args):
             "fixtureAccountId": account, "fixtureDeviceId": device["id"], "fixtureDatasetId": dataset_id}
 
 
-if __name__ == "__main__":
+def run_guarded_cli():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gateway", default="http://127.0.0.1:8080")
     parser.add_argument("--timeout", type=int, default=600)
@@ -284,3 +284,9 @@ if __name__ == "__main__":
     write_json(args.summary, summary)
     print(json.dumps(summary, ensure_ascii=False))
     raise SystemExit(0 if summary["status"] == "PASS" else 1)
+
+
+if __name__ == "__main__":
+    from docker_lease import lease
+    with lease("configurable-owner-docker-smoke"):
+        run_guarded_cli()

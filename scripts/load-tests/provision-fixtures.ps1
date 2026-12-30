@@ -20,6 +20,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "../local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 if ($CiMode) {
     $ProgressPreference = "SilentlyContinue"
 }
@@ -58,4 +61,7 @@ Write-Host "State: $($result.statePath)"
 Write-Host "Summary: $($result.summaryPath)"
 if ($null -ne $result.secretPath) {
     Write-Host "Secrets: $($result.secretPath)"
+}
+} finally {
+    Exit-VoltCanaryLease $vcLease
 }

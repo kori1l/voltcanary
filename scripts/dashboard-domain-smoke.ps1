@@ -1,5 +1,8 @@
 param([string]$Gateway = 'http://127.0.0.1:8080', [string]$SummaryPath = 'artifacts/dashboard-domain-smoke-summary.json')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 Add-Type -AssemblyName System.Net.Http
 $taskClient = [System.Net.Http.HttpClient]::new()
 $taskClient.Timeout = [TimeSpan]::FromSeconds(15)
@@ -68,3 +71,6 @@ try {
     $taskSummary | ConvertTo-Json | Set-Content -LiteralPath $SummaryPath -Encoding UTF8
     Write-Output 'Dashboard domain smoke passed (credentials and tokens were not saved).'
 } finally { $taskClient.Dispose() }
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

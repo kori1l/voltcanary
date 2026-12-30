@@ -102,4 +102,7 @@ CROSS JOIN LATERAL (VALUES ('activePowerW',power,'W'),('temperatureC',temperatur
     Path("artifacts/demo-rich-dashboard-evidence.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps({"widgets":len(widgets),"measurements":len(devices)*721*4,"panels":[{"id":p["widgetId"],"status":p["status"],"error":p.get("explanation")} for p in result["panels"]]},ensure_ascii=False,indent=2))
 
-if __name__=="__main__":main()
+if __name__=="__main__":
+    from docker_lease import lease
+    with lease("enrich-demo-dashboard"):
+        main()

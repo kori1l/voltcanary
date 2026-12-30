@@ -6,6 +6,9 @@ param(
     [string]$SummaryPath='artifacts/ai-device-execution-docker-summary.json'
 )
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 $a=Get-Content -LiteralPath $AccountPath -Raw | ConvertFrom-Json
 $login=Invoke-RestMethod "$Gateway/auth/login" -Method Post -ContentType 'application/json' -Body (@{email=$a.email;password=$Password}|ConvertTo-Json)
 $headers=@{Authorization="Bearer $($login.accessToken)"}
@@ -36,3 +39,6 @@ try {
     @{status='PASSED';planId=$PlanId;deviceId=$deviceId;parallelRequests=6;sourceCount=0;replaySameDevice=$true;recordedAt=[DateTime]::UtcNow.ToString('o')}|ConvertTo-Json|Set-Content -LiteralPath $SummaryPath -Encoding utf8
     Write-Host 'PASSED: concurrent execute, persisted result, stable replay and no implicit source'
 } finally { $jobs|Remove-Job -Force }
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

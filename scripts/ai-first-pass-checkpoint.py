@@ -229,4 +229,6 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    from docker_lease import lease
+    with lease("ai-first-pass-checkpoint"):
+        sys.exit(main())

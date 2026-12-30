@@ -8,6 +8,10 @@ param(
     [string]$SummaryPath = "artifacts/device-variables-smoke-summary.json"
 )
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+$variableProject = "voltcanary-variable-smoke"
+try {
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $artifactRoot = Join-Path $root "artifacts"
 $composeFile = Join-Path $root "deploy/docker-compose/device-variables-smoke.yml"
@@ -27,7 +31,7 @@ function Stop-SmokeProcesses {
 }
 if ($Stop) {
     Stop-SmokeProcesses
-    & docker compose -f $composeFile --profile applications down --volumes --remove-orphans
+    & docker compose -p $variableProject -f $composeFile --profile applications down --volumes --remove-orphans
     if ($LASTEXITCODE -ne 0) { throw "Fixture cleanup failed" }
     return
 }
@@ -61,7 +65,7 @@ function Start-ServiceProcess([string]$Service, [string]$MainClass, [int]$Port, 
         $javaArguments = @("java", "-Xmx384m", "-cp", "/workspace/backend/services/$Service/target/classes:/workspace/backend/services/$Service/target/variable-smoke-lib/*", $MainClass,
             "--server.port=$Port", "--spring.kafka.bootstrap-servers=redpanda:9093", "--app.internal.service-token=variable-smoke-internal",
             "--spring.jpa.hibernate.ddl-auto=none", "--management.health.redis.enabled=false") + $runtimeOptions
-        & docker compose -f $composeFile run -d --service-ports --use-aliases --name ("voltcanary-variable-smoke-" + $Service) $Service @javaArguments | Out-Null
+        & docker compose -p $variableProject -f $composeFile run -d --service-ports --use-aliases --name ("voltcanary-variable-smoke-" + $Service) $Service @javaArguments | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "Could not launch Docker $Service" }
         $script:ownedProcesses += [pscustomobject]@{ProcessId=0;MainClass=$MainClass;Service=$Service;Port=$Port}
         ConvertTo-Json -InputObject @($script:ownedProcesses) | Set-Content -LiteralPath $pidFile
@@ -89,20 +93,20 @@ try {
         $ownedProcesses = Get-Content -LiteralPath $pidFile -Raw | ConvertFrom-Json
     } else {
     if ($StartStack) {
-        & docker compose -f $composeFile up -d --wait
+        & docker compose -p $variableProject -f $composeFile up -d --wait
         if ($LASTEXITCODE -ne 0) { throw "Fixture infrastructure failed" }
     }
     foreach ($database in @("analytics", "alerts", "identity", "dashboard")) {
-        $exists = & docker compose -f $composeFile exec -T postgres psql -U variable -d device -tAc ("select 1 from pg_database where datname='" + $database + "'")
+        $exists = & docker compose -p $variableProject -f $composeFile exec -T postgres psql -U variable -d device -tAc ("select 1 from pg_database where datname='" + $database + "'")
         if ("$exists" -notmatch '\b1\b') {
-            & docker compose -f $composeFile exec -T postgres psql -U variable -d device -c ("CREATE DATABASE " + $database) | Out-Null
+            & docker compose -p $variableProject -f $composeFile exec -T postgres psql -U variable -d device -c ("CREATE DATABASE " + $database) | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Could not initialize $database" }
         }
     }
     foreach ($topic in @("source.runtime-config.v1","source.binding-schema.v1","source.processing-config.v1","telemetry.raw.v1","telemetry.validated.v1",
             "telemetry.measurements.accepted.v1","anomaly.detected.v1","risk-score.changed.v1","device-registry.changed.v1",
             "source.processing-config.dlq.v1","analytics.variable-measurements.dlq.v1")) {
-        $topicArguments = @("compose","-f",$composeFile,"exec","-T","redpanda","rpk","topic","create",$topic,"-X","brokers=localhost:9093","-p","3","-r","1")
+        $topicArguments = @("compose","-p",$variableProject,"-f",$composeFile,"exec","-T","redpanda","rpk","topic","create",$topic,"-X","brokers=localhost:9093","-p","3","-r","1")
         if ($topic -in @("source.runtime-config.v1","source.binding-schema.v1","source.processing-config.v1")) { $topicArguments += @("-c","cleanup.policy=compact") }
         & docker @topicArguments *> (Join-Path $artifactRoot "variable-smoke-topics.log")
     }
@@ -217,7 +221,7 @@ try {
             $ErrorActionPreference = "Stop"
             if ($LASTEXITCODE -ne 0) { throw "Docker console build failed" }
         } finally { Pop-Location; $env:VITE_API_BASE_URL = $previousApiBase }
-        & docker compose -f $composeFile --profile applications up -d frontend
+        & docker compose -p $variableProject -f $composeFile --profile applications up -d frontend
         if ($LASTEXITCODE -ne 0) { throw "Docker console startup failed" }
     }
     $summary = [ordered]@{status="passed";dockerServices=[bool]$DockerServices;fixture="isolated real PostgreSQL/Timescale/Redpanda";ownerId=$owner;email=$email;accountId=$account.id;deviceIds=@($devices.id);sourceIds=@($sources.id);variableId=$variableId;preview=$preview.value;stored=$latest.points[0].value;secondStored=$secondLatest.points[0].value;ruleId=$rule.id;alertCount=@($alerts).Count;duplicateCount=$duplicate.duplicateCount;recordedAt=[DateTime]::UtcNow.ToString("o")}
@@ -233,6 +237,9 @@ try {
     }
     if (-not $KeepRunning) {
         Stop-SmokeProcesses
-        if ($StartStack) { & docker compose -f $composeFile --profile applications down --volumes --remove-orphans | Out-Null }
+        if ($StartStack) { & docker compose -p $variableProject -f $composeFile --profile applications down --volumes --remove-orphans | Out-Null }
     }
+}
+} finally {
+    Exit-VoltCanaryLease $vcLease
 }

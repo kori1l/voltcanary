@@ -4,6 +4,9 @@ param(
     [string]$SummaryPath = 'artifacts/ai-assistant-trace-docker-summary.json'
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 function Api($method,$path,$body,$headers) {
     $taskParameters=@{Uri="$Gateway$path";Method=$method;Headers=$headers;ContentType='application/json';TimeoutSec=120}
     if($null -ne $body){$taskParameters.Body=$body|ConvertTo-Json -Depth 30 -Compress}
@@ -64,3 +67,6 @@ $taskSummary|ConvertTo-Json -Depth 12|Set-Content -LiteralPath $SummaryPath -Enc
 $taskRejectedEvents|ConvertTo-Json -Depth 40|Set-Content artifacts/ai-assistant-rejected-field-trace.json -Encoding UTF8
 $taskMissingEvents|ConvertTo-Json -Depth 40|Set-Content artifacts/ai-assistant-missing-context-trace.json -Encoding UTF8
 $taskSummary|ConvertTo-Json -Depth 12
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

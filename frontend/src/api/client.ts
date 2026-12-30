@@ -18,7 +18,10 @@ export interface ApiRequestOptions extends RequestInit {
   timeoutMs?: number;
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+const API_BASE_URL =
+  (import.meta.env.DEV ? import.meta.env.VITE_REVIEW_API : undefined) ??
+  import.meta.env.VITE_API_BASE_URL ??
+  "http://localhost:8080";
 const ACCESS_TOKEN_KEY = "voltcanary.accessToken";
 const BROWSER_SESSION_KEY = "voltcanary.browserSessionId";
 const SESSION_REVISION_KEY = "voltcanary.sessionRevision";

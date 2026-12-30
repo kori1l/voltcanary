@@ -5,6 +5,8 @@ description: VoltCanary React TypeScript frontend workflow for the Vite web cons
 
 # VoltCanary Frontend
 
+Use dev:design on 3002 for offline prototypes and dev:live on 3003 for an explicit Gateway session. Reserve shared writes through the Docker lease. See [parallel development](../../../docs/current/operations/parallel-development.md).
+
 ## Before Editing
 
 Use `$voltcanary-openspec` first for frontend workflows backed by backend or ML

@@ -6,6 +6,9 @@ param(
     [string]$SummaryPath='artifacts/vehicle-gps-acceptance-summary.json'
 )
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 function Api($Method,$Path,$Body,$Headers) {
     $arguments=@{Uri="$Gateway$Path";Method=$Method;Headers=$Headers;UseBasicParsing=$true;TimeoutSec=30}
     if($null -ne $Body){$arguments.ContentType='application/json; charset=utf-8';$arguments.Body=[Text.Encoding]::UTF8.GetBytes(($Body|ConvertTo-Json -Depth 35))}
@@ -91,3 +94,6 @@ try {
 $evidence.applianceCleanupCompleted=$true
 $evidence|ConvertTo-Json -Depth 12|Set-Content -LiteralPath $SummaryPath -Encoding utf8
 Write-Host 'PASSED: GPS acceptance and appliance regression; GPS demo remains running'
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

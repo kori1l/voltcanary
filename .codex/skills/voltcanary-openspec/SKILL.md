@@ -5,6 +5,8 @@ description: VoltCanary OpenSpec workflow for non-trivial product, architecture,
 
 # VoltCanary OpenSpec
 
+Assign one chat per scoped change in a linked checkout. Record exact commits and pending checks. Only the integrator owns joint release evidence. See [parallel development](../../../docs/current/operations/parallel-development.md).
+
 ## Decision
 
 Use OpenSpec before implementation when the work affects product behavior,

@@ -101,10 +101,11 @@ const firstBatch = 24,
   backgroundPairMs = 380,
   searchDelayMs = 350;
 const pause = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+export const offlineReview = import.meta.env.VITE_REVIEW_OFFLINE === true;
 export function useDeviceSearch(q: string) {
   const [result, setResult] = useState<{ query: string; ids: Set<string> | null }>();
   useEffect(() => {
-    if (!q) return;
+    if (!q || offlineReview) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       pages((offset) => listDevices({ search: q, limit: pageSize, offset }, controller.signal))
@@ -148,6 +149,7 @@ async function read<T>(promise: Promise<T>) {
   }
 }
 async function signals(id: string, signal: AbortSignal) {
+  if (offlineReview) return demoSignals(id);
   const [latest, risk] = await Promise.all([
     read(getLatestTelemetry(id, signal)),
     read(getDeviceRisk(id, signal)),
@@ -169,6 +171,7 @@ function freshness(latest: LatestTelemetry | null | undefined, at: number) {
 async function inventory(signal: AbortSignal) {
   const at = Date.now(),
     status = AlertResponseStatus.OPEN;
+  if (offlineReview) return demoInventory(at);
   const [devices, places, open, critical, jobs] = await Promise.all([
     pages((offset) => listDevices({ offset, limit: pageSize }, signal)),
     pages((offset) => listLocations({ offset, limit: pageSize }, signal)).catch(() => null),
@@ -207,6 +210,28 @@ async function inventory(signal: AbortSignal) {
     workUnavailable: !jobs,
     partial: !open || !critical || !places || !jobs,
   };
+}
+const demoFleetSize = 20;
+const offlinePump = 4;
+const alertPump = 2;
+const pumpPowerWatts = 120;
+const demoPumpId = (index: number) => "MAGNA3-" + (index + 1);
+function demoInventory(at: number) {
+  const rows = Array.from({ length: demoFleetSize }, (_, index) => ({
+    id: demoPumpId(index), index, name: demoPumpId(index), type: "pump",
+    manufacturer: "Grundfos", model: "MAGNA3", locationId: null, place: ru.unassigned,
+    status: index === offlinePump ? DeviceStatus.OFFLINE : DeviceStatus.ACTIVE,
+    alerts: index === alertPump ? 1 : 0, critical: 0, job: null,
+  }));
+  return { rows, at, locations: new Map<string, string>(), criticalUnavailable: false,
+    workUnavailable: false, partial: false };
+}
+function demoSignals(deviceId: string) {
+  const latest: LatestTelemetry | null = deviceId === demoPumpId(offlinePump) ? null : {
+    deviceId, timestamp: new Date(Date.now() - minuteMs).toISOString(),
+    readings: { activePowerW: pumpPowerWatts },
+  };
+  return { latest, risk: null };
 }
 type Base = Awaited<ReturnType<typeof inventory>>;
 function enrich(row: Base["rows"][number], at: number, data?: Signals) {
@@ -371,6 +396,7 @@ export function usePark(version: number, enabled: boolean, small: boolean) {
 }
 export async function linkedBoards(id: string, signal: AbortSignal) {
   const found: DashboardMetadata[] = [];
+  if (offlineReview) return { found, partial: false };
   let cursor: string | undefined,
     partial = false;
   do {

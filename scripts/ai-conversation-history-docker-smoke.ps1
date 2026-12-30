@@ -5,6 +5,9 @@ param(
     [string]$SummaryPath = 'artifacts/ai-conversation-history-docker-summary.json'
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 function Api($method, $path, $body, $headers) {
     $taskParameters = @{Uri="$Gateway$path";Method=$method;Headers=$headers;ContentType='application/json';TimeoutSec=120}
     if ($null -ne $body) { $taskParameters.Body = $body | ConvertTo-Json -Depth 30 -Compress }
@@ -69,3 +72,6 @@ $taskSummary = @{checkedAt=[DateTime]::UtcNow.ToString('o');conversationId=$task
     redaction=$true;restart=[bool]$RestartService;executionInvocations=0}
 $taskSummary | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $SummaryPath -Encoding UTF8
 $taskSummary | ConvertTo-Json -Depth 10
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

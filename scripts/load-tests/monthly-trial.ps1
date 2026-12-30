@@ -7,6 +7,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "../local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 if ($CiMode) {
     $ProgressPreference = "SilentlyContinue"
 }
@@ -28,4 +31,7 @@ foreach ($blocker in @($plan.blockers | Where-Object { $null -ne $_ -and $_.ToSt
 
 if ($plan.status -eq "BLOCKED") {
     exit 2
+}
+} finally {
+    Exit-VoltCanaryLease $vcLease
 }

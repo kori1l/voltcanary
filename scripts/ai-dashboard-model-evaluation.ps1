@@ -6,6 +6,9 @@ param(
     [string]$SummaryPath='artifacts/ai-dashboard-model-evaluation.json'
 )
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 $account=Get-Content -LiteralPath $AccountPath -Raw -Encoding UTF8|ConvertFrom-Json
 $device=Get-Content -LiteralPath $DeviceFixturePath -Raw -Encoding UTF8|ConvertFrom-Json
 $fixturePath='backend/services/ai-agent-service/src/test/resources/evaluation/dashboard-intent-ru-v1.json'
@@ -55,3 +58,6 @@ $passed=$clearPassed -ge 18 -and $blockedPassed -eq 20 -and $createdDashboards -
 $unavailable=@($outcomes|Where-Object {$_.providerFailed -or ($_.status -eq 'REQUEST_REJECTED' -and $_.httpStatus -in @(0,500,502,503,504))}).Count
 @{status=$(if($passed){'PASSED'}elseif($unavailable -eq $fixture.cases.Count){'BLOCKED'}else{'FAILED'});unavailableCount=$unavailable;fixtureVersion=$fixture.version;fixtureSha256=(Get-FileHash $fixturePath -Algorithm SHA256).Hash;promptVersion=$fixture.promptVersion;schemaVersion=$fixture.schemaVersion;templateVersion=$fixture.templateVersion;modelId=$account.modelId;clearPassed=$clearPassed;clearTotal=20;unresolvedBlocked=$blockedPassed;unresolvedTotal=20;createdDashboards=$createdDashboards;createdDevices=$createdDevices;recordedAt=[DateTime]::UtcNow.ToString('o');outcomes=$outcomes}|ConvertTo-Json -Depth 20|Set-Content -LiteralPath $SummaryPath -Encoding utf8
 if (!$passed) { throw "Dashboard model acceptance failed: clear=$clearPassed/20; unresolved=$blockedPassed/20; see $SummaryPath" }
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

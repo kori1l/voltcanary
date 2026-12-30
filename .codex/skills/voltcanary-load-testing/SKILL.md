@@ -5,6 +5,8 @@ description: Prepare and run VoltCanary telemetry load, soak, storage-volume, sc
 
 # VoltCanary Load Testing
 
+Hold one outer Docker lease across the entire campaign including fixture preparation and recovery. Schedule a quiet host before measuring capacity. See [parallel development](../../../docs/current/operations/parallel-development.md).
+
 Use the repository-local [test plan](../../../docs/target/load-testing.md) as the
 authoritative workload and evidence contract. Resolve paths from this skill.
 

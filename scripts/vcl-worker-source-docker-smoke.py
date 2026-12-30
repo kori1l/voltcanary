@@ -198,8 +198,10 @@ def run():
 
 
 if __name__ == "__main__":
-    try:
-        run()
-    except Exception as failure:
-        print("worker source smoke failed: " + str(failure), file=sys.stderr)
-        sys.exit(1)
+    from docker_lease import lease
+    with lease("vcl-worker-source-docker-smoke"):
+        try:
+            run()
+        except Exception as failure:
+            print("worker source smoke failed: " + str(failure), file=sys.stderr)
+            sys.exit(1)

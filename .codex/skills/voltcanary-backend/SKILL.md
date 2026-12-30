@@ -5,6 +5,8 @@ description: VoltCanary Java backend workflow for Spring Boot services, Maven mo
 
 # VoltCanary Backend
 
+Use local Maven tests independently with isolated containers and random ports. Reserve shared services, migrations and fixed-port checks through the Docker lease. See [parallel development](../../../docs/current/operations/parallel-development.md).
+
 ## Before Editing
 
 Use `$voltcanary-openspec` first for non-trivial API, event, database,

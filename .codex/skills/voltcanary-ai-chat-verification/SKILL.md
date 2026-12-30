@@ -5,6 +5,8 @@ description: Use for VoltCanary live-model AI-chat verification, reproducing mod
 
 # VoltCanary AI Chat Verification
 
+Hold the Docker lease across shared fixture setup, execution, readback and cleanup. Preserve the separate account lock and live-run authorization. See [parallel development](../../../docs/current/operations/parallel-development.md).
+
 Start with [the canonical runbook](../../../docs/current/flows/ai-chat-verification.md).
 Use its versioned corpus, evidence collection and per-turn criteria. Select cases by ID and label any
 single-case diagnosis separately from campaign acceptance. Never substitute a

@@ -1,5 +1,9 @@
 param([string]$FixturePath = "artifacts/device-variables-smoke-summary.json", [switch]$UseRestartedService)
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+$variableProject = "voltcanary-variable-smoke"
+try {
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $compose = Join-Path $root "deploy/docker-compose/device-variables-smoke.yml"
 $fixture = Get-Content -LiteralPath (Join-Path $root $FixturePath) -Raw | ConvertFrom-Json
@@ -25,7 +29,7 @@ function Await([scriptblock]$Action, [scriptblock]$Accept, [string]$Description)
 }
 function Scalar([string]$Database, [string]$Sql) {
     $service = if ($Database -eq "telemetry") {"timescale"} else {"postgres"}
-    $result = & docker compose -f $compose exec -T $service psql -U variable -d $Database -tAc $Sql
+    $result = & docker compose -p $variableProject -f $compose exec -T $service psql -U variable -d $Database -tAc $Sql
     if ($LASTEXITCODE -ne 0) { throw "Fixture SQL failed" }
     return ("$result").Trim()
 }
@@ -43,7 +47,7 @@ if (-not $UseRestartedService) {
 }
 $null = Await {Request 18084 "GET" "/actuator/health"} {param($value) $value.status -eq "UP"} "telemetry restart"
 $rawJson = ConvertTo-Json -InputObject $original -Depth 30 -Compress
-$rawJson | & docker compose -f $compose exec -T redpanda rpk topic produce telemetry.raw.v1 -X brokers=localhost:9093 -k $firstDevice | Out-Null
+$rawJson | & docker compose -p $variableProject -f $compose exec -T redpanda rpk topic produce telemetry.raw.v1 -X brokers=localhost:9093 -k $firstDevice | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Kafka replay failed" }
 $current = Request 18082 "GET" "/device-types/FRIDGE/variables/$variable"
 $expression = @{op="SUBTRACT";left=@{op="MULTIPLY";left=@{op="INPUT";alias="x"};right=@{op="CONSTANT";value=0.1}};right=@{op="CONSTANT";value=1.8}}
@@ -69,7 +73,7 @@ Check ($replayRows -eq "1") "Restart replay duplicated original lineage"
 $original.eventId = [guid]::NewGuid().ToString()
 $original.timestamp = ([DateTime]::Parse($original.timestamp).ToUniversalTime().AddSeconds(-10)).ToString("o")
 $original.occurredAt = $original.timestamp
-(ConvertTo-Json -InputObject $original -Depth 30 -Compress) | & docker compose -f $compose exec -T redpanda rpk topic produce telemetry.raw.v1 -X brokers=localhost:9093 -k $firstDevice | Out-Null
+(ConvertTo-Json -InputObject $original -Depth 30 -Compress) | & docker compose -p $variableProject -f $compose exec -T redpanda rpk topic produce telemetry.raw.v1 -X brokers=localhost:9093 -k $firstDevice | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Delayed historical generation delivery failed" }
 $null = Await {Scalar "telemetry" ("select revision from variable_measurement_lineage where source_event_id='" + ([guid]$original.eventId).ToString() + "'")} {param($value) $value -eq "1"} "historical pinned generation"
 $latest = Request 18084 "GET" "/telemetry/devices/$firstDevice/latest?variableId=$variable&sourceId=$firstSource"
@@ -118,3 +122,6 @@ Check ($query.panels[0].status -eq "ready") ("Typed dashboard variable query fai
 $result = @{status="passed";restartReplay=$true;oldGeneration=$true;newRevision=$true;lateLatestProtected=$true;freshBackfillExcluded=$true;maintenanceExcluded=$true;typedDashboard=$true;dashboardId=$dashboardId;recordedAt=[DateTime]::UtcNow.ToString("o")}
 $result | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root "artifacts/device-variable-recovery-summary.json")
 Write-Output "Docker restart, replay, pinned revisions, backfill, maintenance and typed dashboard passed."
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

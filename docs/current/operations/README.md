@@ -8,6 +8,7 @@ not product plans.
 
 | Topic | Document |
 | --- | --- |
+| Parallel chats, worktrees, Docker and Vite | [parallel-development.md](parallel-development.md) |
 | Pilot and public trial decisions, recovery and rollback | [commercial-launch.md](commercial-launch.md) |
 | Assistant task recovery, uncertain outcomes and evaluation | [ai-reviewed-tasks.md](ai-reviewed-tasks.md) |
 | Local Kubernetes setup | [k8s-local.md](k8s-local.md) |

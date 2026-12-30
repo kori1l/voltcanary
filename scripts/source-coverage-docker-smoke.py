@@ -802,7 +802,7 @@ def wait_capture_schema(owner_token, binding):
     raise RuntimeError("SOURCE_SCHEMA_NOT_READY")
 
 
-if __name__ == "__main__":
+def run_guarded_cli():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--execute-zone", action="store_true", help="Exercise reviewed zone deployment with VCL workers enabled")
     cli.add_argument("--verify-alert-effects", action="store_true", help="Verify alert creation and retraction for the zone deployment")
@@ -835,3 +835,9 @@ if __name__ == "__main__":
                     failure = error
     if failure is not None:
         sys.exit(1)
+
+
+if __name__ == "__main__":
+    from docker_lease import lease
+    with lease("source-coverage-docker-smoke"):
+        run_guarded_cli()

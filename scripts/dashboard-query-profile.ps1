@@ -1,5 +1,8 @@
 param([string]$Gateway = 'http://127.0.0.1:8080', [string]$SummaryPath = 'artifacts/dashboard-query-profile.json', [switch]$FailureProfile)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 Add-Type -AssemblyName System.Net.Http
 $taskClient = [System.Net.Http.HttpClient]::new()
 $taskClient.Timeout = [TimeSpan]::FromSeconds(20)
@@ -104,4 +107,7 @@ FROM (VALUES $idSql) d(id) CROSS JOIN generate_series('$fromText'::timestamp,'$t
 } finally {
     if ($taskTelemetryStopped) { docker compose --profile app up -d --no-deps telemetry-service | Out-Null }
     $taskClient.Dispose()
+}
+} finally {
+    Exit-VoltCanaryLease $vcLease
 }

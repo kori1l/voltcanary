@@ -51,4 +51,6 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    from docker_lease import lease
+    with lease("ai-device-setup-smoke"):
+        raise SystemExit(main())

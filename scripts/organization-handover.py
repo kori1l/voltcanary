@@ -287,4 +287,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    from docker_lease import lease
+    with lease("organization-handover"):
+        main()

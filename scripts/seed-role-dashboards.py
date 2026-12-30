@@ -238,4 +238,6 @@ FROM generate_series('{iso(training_start)}'::timestamp,'{iso(training_end)}'::t
 
 
 if __name__=="__main__":
-    main()
+    from docker_lease import lease
+    with lease("seed-role-dashboards"):
+        main()

@@ -6,6 +6,9 @@ param(
     [string]$SummaryPath='artifacts/vehicle-monitoring-docker-summary.json'
 )
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 function Api($Method,$Path,$Body,$Headers) {
     $arguments=@{Uri="$Gateway$Path";Method=$Method;Headers=$Headers;UseBasicParsing=$true;TimeoutSec=30}
     if($null -ne $Body){$arguments.ContentType='application/json; charset=utf-8';$arguments.Body=[Text.Encoding]::UTF8.GetBytes(($Body|ConvertTo-Json -Depth 30))}
@@ -89,3 +92,6 @@ try {
 $evidence.disposableDevicesCleaned=$true
 $evidence|ConvertTo-Json -Depth 12|Set-Content -LiteralPath $SummaryPath -Encoding utf8
 Write-Host 'PASSED: monitoring API, custom-route evidence, cursor boundaries and scoped cleanup'
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

@@ -32,6 +32,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "../local-ops/DockerLease.ps1")
+$vcLease = if ($Execute) { Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name }
+try {
 if ($CiMode) {
     $ProgressPreference = "SilentlyContinue"
 }
@@ -104,4 +107,7 @@ if ($Phase -ne "preflight") {
     if ($RunnerPhase -eq "generate" -and -not $Execute) {
         Write-Host "Dry-run only. Re-run with -Execute after fixture provisioning and readiness checks to collect observed generation evidence."
     }
+}
+} finally {
+    Exit-VoltCanaryLease $vcLease
 }

@@ -5,6 +5,8 @@ description: VoltCanary local operations workflow for Docker Compose, local Kube
 
 # VoltCanary Local Ops
 
+For concurrent work, wrap the Compose examples below with the Docker lease. Always check checkout ownership. Never switch another active stack implicitly. See [parallel development](../../../docs/current/operations/parallel-development.md).
+
 ## Before Editing
 
 Use `$voltcanary-openspec` first for deployment, security, environment,

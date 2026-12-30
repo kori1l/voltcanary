@@ -131,4 +131,6 @@ WHERE NOT EXISTS (SELECT 1 FROM telemetry.measurements existing WHERE existing.a
 
 
 if __name__ == "__main__":
-    main()
+    from docker_lease import lease
+    with lease("seed-demo-dashboard"):
+        main()

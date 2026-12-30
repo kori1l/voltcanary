@@ -9,6 +9,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 $repoRoot = (Resolve-Path "$PSScriptRoot/..").Path
 $privateDir = Join-Path $repoRoot "docker-data/hsl"
 $configPath = Join-Path $privateDir "config.json"
@@ -176,3 +179,6 @@ if ($LASTEXITCODE -ne 0) { throw "HSL connector start failed" }
     fleetUrl = "http://localhost:3000/vehicles"
     devices = @($bindings | ForEach-Object { @{ key = $_.key; deviceId = $_.deviceId; sourceId = $_.sourceId } })
 } | ConvertTo-Json -Depth 6
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

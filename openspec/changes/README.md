@@ -2,6 +2,8 @@
 
 <a id="commercial-launch"></a>
 
+[Parallel worktree assignments and coordination](../../docs/current/operations/parallel-development.md) apply across the queue. Keep scoped prerequisites and joint acceptance intact.
+
 ## Commercial launch
 
 For a fresh start use **[console redesign, task 1.1](redesign-monitoring-console/tasks.md)**. On continuation, read the last evidence and take the next unfinished dependency in the table. An explicit user scope takes priority. CLI list order is modification time. Only this index sets priority. [Product direction](../../docs/target/product-vision.md) · [Journeys](../../docs/target/user-journeys.md) · [Baseline audit](../../docs/current/product-audit.md#plan).

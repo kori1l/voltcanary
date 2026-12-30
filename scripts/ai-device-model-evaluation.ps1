@@ -5,6 +5,9 @@ param(
     [string]$SummaryPath = 'artifacts/ai-device-model-evaluation.json'
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 $account = Get-Content -LiteralPath $AccountPath -Raw | ConvertFrom-Json
 $fixturePath = 'backend/services/ai-agent-service/src/test/resources/evaluation/device-intent-ru-v1.json'
 $fixture = Get-Content -LiteralPath $fixturePath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -46,3 +49,6 @@ $blockedPassed = @($outcomes | Where-Object { $_.group -ne 'clear' -and $_.corre
 $passed = $clearPassed -ge 18 -and $blockedPassed -eq 20 -and $before -eq $after
 @{ status=$(if ($passed) {'PASSED'} else {'FAILED'}); fixtureVersion=$fixture.version; fixtureSha256=(Get-FileHash $fixturePath -Algorithm SHA256).Hash; promptVersion=$fixture.promptVersion; schemaVersion=$fixture.schemaVersion; provider='GEMINI'; modelId=$account.modelId; clearPassed=$clearPassed; clearTotal=20; unresolvedBlocked=$blockedPassed; unresolvedTotal=20; preparationCreatedDevices=($after-$before); recordedAt=[DateTime]::UtcNow.ToString('o'); outcomes=$outcomes } | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $SummaryPath -Encoding utf8
 if (!$passed) { throw "Model acceptance failed: clear=$clearPassed/20; unresolved=$blockedPassed/20; see $SummaryPath" }
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

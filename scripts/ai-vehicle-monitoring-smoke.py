@@ -114,7 +114,7 @@ def run(args, report):
             server.shutdown()
 
 
-if __name__ == "__main__":
+def run_guarded_cli():
     parser = argparse.ArgumentParser()
     parser.add_argument("--gateway", default="http://localhost:8080")
     parser.add_argument("--fixture-port", type=int, default=8128)
@@ -127,3 +127,9 @@ if __name__ == "__main__":
     finally:
         write_json(args.output, report)
     print(json.dumps({"passed": report["passed"], "mode": report["mode"]}))
+
+
+if __name__ == "__main__":
+    from docker_lease import lease
+    with lease("ai-vehicle-monitoring-smoke"):
+        run_guarded_cli()

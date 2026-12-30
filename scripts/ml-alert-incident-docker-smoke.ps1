@@ -10,6 +10,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 if ($CiMode) { $ProgressPreference = "SilentlyContinue" }
 . "$PSScriptRoot/ml-verification-fixtures.ps1"
 
@@ -191,3 +194,6 @@ $reopenedAlert = @($reopenedAlert | Select-Object -First 1)[0]
 Write-Step "Alert incident smoke passed"
 $summary = Finish-Summary -Status "PASSED"
 $summary | ConvertTo-Json -Depth 80
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

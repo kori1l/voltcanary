@@ -7,6 +7,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 function Invoke-VehicleApi([string]$Method, [string]$Path, $Body = $null, [hashtable]$ExtraHeaders = @{}) {
     $requestHeaders = @{}
     if ($script:vehicleHeaders) { foreach ($key in $script:vehicleHeaders.Keys) { $requestHeaders[$key] = $script:vehicleHeaders[$key] } }
@@ -68,3 +71,6 @@ if ($view.dashboard.publishedRevision -eq 0 -or $view.publishedRevision -eq 0 -o
     $null = Invoke-VehicleApi POST "/dashboards/$($dashboard.id)/publish" @{ draftEtag = $draft.etag } @{ "If-Match" = "`"$($draft.etag)`""; "Idempotency-Key" = [guid]::NewGuid().ToString() }
 }
 [pscustomobject]@{ deviceId = $car.id; sourceId = $sourceId; dashboardId = $dashboard.id; runtime = $status.status; deviceUrl = "http://localhost:3000/devices/$($car.id)?tab=movement"; dashboardUrl = "http://localhost:3000/dashboards/$($dashboard.id)" } | ConvertTo-Json
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

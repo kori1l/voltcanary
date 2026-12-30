@@ -480,7 +480,9 @@ def main():
     elif args.action == "collect":
         index = load(args.index)
         ids = request_ids(index)
-        write_new(args.out, collect(index, args.wire, fetch(ids, args.compose_file)))
+        from scripts.docker_lease import lease
+        with lease("ai-chat-collect"):
+            write_new(args.out, collect(index, args.wire, fetch(ids, args.compose_file)))
     elif args.action == "report":
         evidence = load(args.evidence)
         evidence["manifest"] = load(args.manifest)

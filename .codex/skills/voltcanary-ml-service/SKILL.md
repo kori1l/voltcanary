@@ -5,6 +5,8 @@ description: VoltCanary Python FastAPI ML-service workflow for training, inferen
 
 # VoltCanary ML Service
 
+Use the guarded smoke entrypoints. Hold the same Docker lease for manual setup and cleanup around them. See [parallel development](../../../docs/current/operations/parallel-development.md).
+
 ## Before Editing
 
 Use `$voltcanary-openspec` first for ML semantics, API compatibility, dataset

@@ -11,6 +11,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 if ($CiMode) {
     $ProgressPreference = "SilentlyContinue"
 }
@@ -780,3 +783,6 @@ if ($env:GITHUB_STEP_SUMMARY) {
     ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
 }
 $summaryJson
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

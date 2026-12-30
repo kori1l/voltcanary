@@ -125,4 +125,9 @@ async def run():
 
 
 if __name__ == "__main__":
-    raise SystemExit(asyncio.run(run()))
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from docker_lease import lease
+    with lease("secure_mqtt"):
+        raise SystemExit(asyncio.run(run()))

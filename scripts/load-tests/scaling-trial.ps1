@@ -6,6 +6,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "../local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 if ($CiMode) {
     $ProgressPreference = "SilentlyContinue"
 }
@@ -21,3 +24,6 @@ $written = Write-CapacityScalingTrialPlan -Plan $plan -RunDirectory $RunDirector
 Write-Host "Scaling trial $($plan.status): $($written.scalingTrialPath)"
 Write-Host "Fixed-replica runs: $(@($plan.fixedReplicaRuns).Count)"
 Write-Host "HPA timeline: $($plan.hpaTimeline.status)"
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

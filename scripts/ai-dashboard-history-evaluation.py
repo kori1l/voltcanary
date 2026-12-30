@@ -89,4 +89,6 @@ def failure_analysis(results, diagnostics):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    from docker_lease import lease
+    with lease("ai-dashboard-history-evaluation"):
+        sys.exit(main())

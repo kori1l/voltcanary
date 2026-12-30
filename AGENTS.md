@@ -25,6 +25,16 @@ For an implementation request, complete the agreed change's features first,
 then run its systematic tests and qualification together. Do not restart broad
 verification campaigns after each small implementation slice.
 
+## Parallel worktrees
+
+Read [parallel local development](docs/current/operations/parallel-development.md).
+Stay in the assigned checkout. Coordinate shared Docker writes and integration
+through `python scripts/docker_lease.py run -- ...` or guarded entrypoints.
+Hold one lease through setup, test and cleanup. Do not pause another stack,
+merge branches, reset data or start paid runs without explicit scope.
+Use independent local tests while busy. Design uses `npm.cmd run dev:design`
+in frontend on port 3002 without the Docker lease.
+
 ## Mandatory Domain Values and Constants
 
 These rules apply to every newly authored or changed source file, helper, adapter,

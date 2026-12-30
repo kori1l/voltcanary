@@ -348,7 +348,7 @@ def run(args):
             "inputData": "SYNTHETIC", "liveModelCalls": 0}
 
 
-if __name__ == "__main__":
+def run_guarded_cli():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gateway", default="http://127.0.0.1:8080")
     parser.add_argument("--dashboard-port", type=int, default=8089)
@@ -362,3 +362,9 @@ if __name__ == "__main__":
     write_json(args.summary, summary)
     print(json.dumps(summary))
     raise SystemExit(0 if summary["status"] == "PASS" else 1)
+
+
+if __name__ == "__main__":
+    from docker_lease import lease
+    with lease("native-import-docker-smoke"):
+        run_guarded_cli()

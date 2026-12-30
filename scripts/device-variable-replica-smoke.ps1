@@ -1,4 +1,8 @@
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+$variableProject = "voltcanary-variable-smoke"
+try {
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $compose = Join-Path $root "deploy/docker-compose/device-variables-smoke.yml"
 $fixture = Get-Content -LiteralPath (Join-Path $root "artifacts/device-variables-smoke-summary.json") -Raw | ConvertFrom-Json
@@ -22,7 +26,7 @@ function Await-Fixture([scriptblock]$Read, [scriptblock]$Accept, [string]$Descri
     throw "Timed out waiting for $Description. $failure"
 }
 function Sql([string]$Text) {
-    $value = & docker compose -f $compose exec -T timescale psql -U variable -d telemetry -tAc $Text
+    $value = & docker compose -p $variableProject -f $compose exec -T timescale psql -U variable -d telemetry -tAc $Text
     if ($LASTEXITCODE -ne 0) {throw "Fixture query failed"}
     return ("$value").Trim()
 }
@@ -32,13 +36,13 @@ $credential = Invoke-Fixture 18082 "/devices/$device/data-sources/$sourceId/toke
 $sourceHeaders = @{Authorization=("Bearer " + $credential.token)}
 $ingestionCommand = docker inspect --format '{{json .Config.Cmd}}' voltcanary-variable-smoke-ingestion-service | ConvertFrom-Json
 $sharedCommand = @($ingestionCommand | ForEach-Object {$_.Replace("--app.ingestion.multi-replica-mode=false","--app.ingestion.multi-replica-mode=true").Replace("--app.idempotency.redis-enabled=false","--app.idempotency.redis-enabled=true").Replace("--app.ingestion.redis-rate-limit-enabled=false","--app.ingestion.redis-rate-limit-enabled=true").Replace("--app.ingestion.local-correctness-state-enabled=true","--app.ingestion.local-correctness-state-enabled=false")}) + @("--spring.data.redis.host=redis")
-& docker compose -f $compose up -d --wait redis
+& docker compose -p $variableProject -f $compose up -d --wait redis
 if ($LASTEXITCODE -ne 0) {throw "Shared Redis failed"}
 & docker rm -f voltcanary-variable-smoke-ingestion-service | Out-Null
 if ($LASTEXITCODE -ne 0) {throw "Could not replace owned ingestion fixture"}
-& docker compose -f $compose run -d --service-ports --use-aliases --name voltcanary-variable-smoke-ingestion-service ingestion-service @sharedCommand | Out-Null
+& docker compose -p $variableProject -f $compose run -d --service-ports --use-aliases --name voltcanary-variable-smoke-ingestion-service ingestion-service @sharedCommand | Out-Null
 if ($LASTEXITCODE -ne 0) {throw "Shared-state primary ingestion failed"}
-& docker compose -f $compose run -d -p 18093:18083 --name voltcanary-variable-smoke-ingestion-replica ingestion-service @sharedCommand | Out-Null
+& docker compose -p $variableProject -f $compose run -d -p 18093:18083 --name voltcanary-variable-smoke-ingestion-replica ingestion-service @sharedCommand | Out-Null
 if ($LASTEXITCODE -ne 0) {throw "Second ingestion replica failed"}
 foreach ($port in @(18083,18093)) {
     $null=Await-Fixture {Invoke-Fixture $port "/actuator/health"} {param($value) $value.status -eq "UP"} "ingestion replica health"
@@ -77,7 +81,7 @@ $telemetryCommand = docker inspect --format '{{json .Config.Cmd}}' voltcanary-va
 $disabledCommand = @($telemetryCommand | ForEach-Object {$_.Replace("--app.variables.enabled=true","--app.variables.enabled=false")})
 & docker stop voltcanary-variable-smoke-telemetry-service | Out-Null
 if ($LASTEXITCODE -ne 0) {throw "Could not stop primary telemetry fixture"}
-& docker compose -f $compose run -d -p 18094:18084 --name voltcanary-variable-smoke-telemetry-replica telemetry-service @disabledCommand | Out-Null
+& docker compose -p $variableProject -f $compose run -d -p 18094:18084 --name voltcanary-variable-smoke-telemetry-replica telemetry-service @disabledCommand | Out-Null
 if ($LASTEXITCODE -ne 0) {throw "Rollback telemetry replica failed"}
 $null=Await-Fixture {Invoke-Fixture 18094 "/actuator/health"} {param($value) $value.status -eq "UP"} "rollback telemetry health"
 $rollbackReading=@{deviceId=$device;sourceId=$source.externalId;timestamp=[DateTime]::UtcNow.ToString("o");metrics=@{sensorTemperatureRaw=235}}
@@ -92,3 +96,6 @@ $null=Await-Fixture {Sql "select status from variable_pending_events where event
 Require ((Sql "select count(*) from variable_measurement_lineage where source_event_id='$parkedId' and variable_id='$variable' and revision=2 and status='OK'") -eq "1") "Recovered event lost its pinned revision"
 @{status="passed";independentReplicaProjections=$true;sharedDeduplication=$true;primaryFailover=$true;disabledProcessingParked=$true;restoredPinnedEvent=$true;recordedAt=[DateTime]::UtcNow.ToString("o")} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root "artifacts/device-variable-replica-summary.json")
 Write-Output "Two Docker ingestion replicas, shared deduplication, failover and durable processing rollback/recovery passed."
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

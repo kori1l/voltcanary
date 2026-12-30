@@ -94,4 +94,6 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    from docker_lease import lease
+    with lease("ai-langgraph-live-consultation"):
+        raise SystemExit(main())

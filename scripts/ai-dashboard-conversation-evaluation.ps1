@@ -8,6 +8,9 @@ param(
     [switch]$ObserveDisposableProvider
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 $arguments = @(
     (Join-Path $PSScriptRoot 'ai-dashboard-conversation-evaluation.py'),
     '--gateway', $Gateway, '--account', $AccountPath, '--output', $OutputPath,
@@ -20,3 +23,6 @@ $env:PYTHONUTF8 = '1'
 # never accepted as command-line values or written to fixture metadata.
 & python @arguments
 exit $LASTEXITCODE
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

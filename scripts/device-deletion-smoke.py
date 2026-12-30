@@ -134,4 +134,6 @@ with urlopen(Request('http://localhost:8091'+request['path'],data=raw,headers={'
 
 
 if __name__ == "__main__":
-    main()
+    from docker_lease import lease
+    with lease("device-deletion-smoke"):
+        main()

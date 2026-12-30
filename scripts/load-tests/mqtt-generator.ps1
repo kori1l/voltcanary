@@ -16,6 +16,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "../local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 Import-Module (Join-Path $PSScriptRoot "CapacityHarness.psm1") -Force
 
 if ($ConnectionCount -lt 1) {
@@ -314,3 +317,6 @@ if ($DryRun) {
 }
 Write-CapacityGenerationResult -RunDirectory $RunDirectory -Result $result | Out-Null
 Write-Host "MQTT generation $($result.status): $RunDirectory"
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

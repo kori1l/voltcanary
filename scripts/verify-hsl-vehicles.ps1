@@ -5,6 +5,9 @@ param(
     [ValidateSet("ALL", "tram", "bus")][string]$Mode = "ALL"
 )
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 $repoRoot = (Resolve-Path "$PSScriptRoot/..").Path
 $privateConfig = Get-Content (Join-Path $repoRoot "docker-data/hsl/config.json") -Raw | ConvertFrom-Json
 if ($privateConfig.ownerEmail -ne $Email) { throw "Wrong verification owner" }
@@ -49,3 +52,6 @@ $summary = @{ checkedAt = [datetimeoffset]::UtcNow.ToString("o"); advanced = $tr
 $null = New-Item -ItemType Directory -Force (Join-Path $repoRoot "artifacts")
 $summary | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $repoRoot "artifacts/hsl-live-summary.json") -Encoding utf8
 $summary | ConvertTo-Json -Depth 6
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

@@ -49,6 +49,7 @@ import {
   Level,
   Load,
   Interval,
+  offlineReview,
   smallSize,
   useDeviceSearch,
   typeName,
@@ -122,8 +123,8 @@ const detailsRoute = routes
   .flatMap((item) => item.children ?? [])
   .find((item) => item.path === cardRoute)!;
 detailsRoute.element = <CardOutlet />;
-const entry = initialDevice(params) ?? route;
-const router = createMemoryRouter(routes, { initialEntries: [entry] });
+const entry = offlineReview ? route : initialDevice(params) ?? route;
+const router = createMemoryRouter(offlineReview ? [inventoryRoute, { path: "*", element: <Inventory /> }] : routes, { initialEntries: [entry] });
 enum Action {
   Add,
   Import,
@@ -167,7 +168,10 @@ function Lab() {
   const [menu, setMenu] = useState(
     z.nativeEnum(MenuWidth).catch(MenuWidth.Full).parse(params.get("menu")),
   );
-  const [view, setView] = useState(z.nativeEnum(View).catch(View.Table).parse(params.get("view")));
+  const [view, setView] = useState(() => {
+    const initial = z.nativeEnum(View).catch(View.Table).parse(params.get("view"));
+    return offlineReview && initial === View.Current ? View.Table : initial;
+  });
   const [scene, setScene] = useState(
     z.nativeEnum(Scene).catch(Scene.Fleet).parse(params.get("scene")),
   );
@@ -212,12 +216,21 @@ function Lab() {
     searchIds = useDeviceSearch(term);
   const { base, state, rows, done, priority, limited } = usePark(
     version,
-    started && isAuthenticated() && (expanded || !simulated),
+    started && (offlineReview || isAuthenticated()) && (expanded || !simulated),
     !expanded,
   );
   useEffect(
     () =>
       router.subscribe((s) => {
+        if (offlineReview && s.location.pathname !== route) {
+          const id = s.location.pathname.slice(route.length + 1);
+          if (id) {
+            setPicked(id);
+            setView(View.Split);
+          }
+          void router.navigate(route, { replace: true });
+          return;
+        }
         setAway(s.location.pathname !== route);
         setOnCard(s.matches.some((m) => m.route.path === cardRoute));
         if (s.location.pathname === route && !current) setStarted(true);
@@ -300,6 +313,7 @@ function Lab() {
     setNative(undefined);
   }
   function action(next: Action) {
+    if (offlineReview) { outer.location.href = "/onboarding-review.html"; return; }
     changeView(View.Current);
     setNative(next);
   }
@@ -522,8 +536,8 @@ function Lab() {
     failed = scene === Scene.Error || (!simulated && state === Load.Error);
   const toolbar = createPortal(
     <>
-      <strong>{r.review}</strong>
-      {Object.values(View).map((v) => (
+      <strong>{offlineReview ? r.offlineReview : r.review}</strong>
+      {Object.values(View).filter((v) => !offlineReview || v !== View.Current).map((v) => (
         <button key={v} aria-pressed={!away && v === view} onClick={() => changeView(v)}>
           {r.views[v]}
         </button>
@@ -547,7 +561,7 @@ function Lab() {
         {r.fit}
       </label>
       <button onClick={() => setModal(Modal.Guide)}>{r.about}</button>
-      <a href={route}>{r.live}</a>
+      {!offlineReview && <a href={route}>{r.live}</a>}
     </>,
     bar,
   );
@@ -578,9 +592,9 @@ function Lab() {
               <Ellipsis />
             </summary>
             <div className="dr-stack">
-              <button onClick={() => action(Action.Import)}>{r.import}</button>
-              <button onClick={() => action(Action.Export)}>{r.export}</button>
-              <Link to="/devices/deletions">{r.deleted}</Link>
+              {!offlineReview && <button onClick={() => action(Action.Import)}>{r.import}</button>}
+              {!offlineReview && <button onClick={() => action(Action.Export)}>{r.export}</button>}
+              {!offlineReview && <Link to="/devices/deletions">{r.deleted}</Link>}
               <label>
                 {r.refresh}
                 <select
@@ -644,7 +658,7 @@ function Lab() {
                   <button className="dr-primary" onClick={() => action(Action.Add)}>
                     {r.connect}
                   </button>
-                  <button onClick={() => action(Action.Import)}>{r.import}</button>
+                  {!offlineReview && <button onClick={() => action(Action.Import)}>{r.import}</button>}
                 </div>
                 <div className="dr-line">
                   <button onClick={assistant}>{r.ai}</button>

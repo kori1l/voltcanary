@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { getTelemetryEnvelope, type TelemetryChart } from "./src/telemetry/telemetryApi";
-import { Fresh, Level, Tab, dayMs, linkedBoards, stamp, type Row } from "./devices-review-model";
+import { Fresh, Level, Tab, offlineReview, dayMs, linkedBoards, stamp, type Row } from "./devices-review-model";
 import r from "./devices-review.ru.json";
 import { DeviceStatus } from "./src/devices/devicesApi";
 import { typeName } from "./devices-review-model";
@@ -79,6 +79,16 @@ function Trend({ id, metric, at }: { id: string; metric: string; at: string }) {
   const [chart, setChart] = useState<TelemetryChart | null>();
   useEffect(() => {
     const c = new AbortController();
+    if (offlineReview) {
+      const samplesPerDay = 24;
+      const watts = 120, variationWatts = 8;
+      const points = Array.from({ length: samplesPerDay }, (_, index) => ({
+        timestamp: new Date(Date.parse(at) - dayMs + index * dayMs / samplesPerDay).toISOString(),
+        value: watts + Math.sin(index) * variationWatts,
+      }));
+      setChart({ deviceId: id, metric, points });
+      return;
+    }
     getTelemetryEnvelope(id, metric, new Date(Date.parse(at) - dayMs).toISOString(), at, c.signal)
       .then((value) => {
         if (!c.signal.aborted) setChart(value);

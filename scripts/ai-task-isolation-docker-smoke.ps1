@@ -6,6 +6,9 @@ param(
     [string]$SummaryPath='artifacts/ai-task-isolation-docker-summary.json'
 )
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 $a=Get-Content -LiteralPath $AccountPath -Raw | ConvertFrom-Json
 $login=Invoke-RestMethod "$Gateway/auth/login" -Method Post -ContentType 'application/json' -Body (@{email=$a.email;password=$Password}|ConvertTo-Json)
 $owner=@{Authorization="Bearer $($login.accessToken)"}
@@ -45,3 +48,6 @@ $after=Invoke-RestMethod "$Gateway/ai-agent/plans/$PlanId" -Headers $owner
 if ($after.executionStatus -ne 'READY') { throw 'Rejected and cancelled requests changed task execution state' }
 @{status='PASSED';planId=$PlanId;checkCount=$checks.Count;checks=$checks;recordedAt=[DateTime]::UtcNow.ToString('o')}|ConvertTo-Json -Depth 10|Set-Content -LiteralPath $SummaryPath -Encoding utf8
 Write-Host "PASSED: $($checks.Count) authenticated isolation checks"
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

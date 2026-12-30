@@ -3,6 +3,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 $hadKey = Test-Path Env:APP_VCL_WORKER_HMAC_KEY
 $originalKey = if ($hadKey) { $env:APP_VCL_WORKER_HMAC_KEY } else { $null }
 $hadKeyId = Test-Path Env:APP_VCL_WORKER_KEY_ID
@@ -65,3 +68,6 @@ try {
 }
 
 if ($failed) { exit 1 }
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

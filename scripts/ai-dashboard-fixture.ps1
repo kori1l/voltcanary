@@ -5,6 +5,9 @@ param(
     [string]$FixturePath='artifacts/ai-dashboard-fixture.json'
 )
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 $account=Get-Content -LiteralPath $AccountPath -Raw -Encoding UTF8|ConvertFrom-Json
 function Api($Method,$Path,$Body,$Headers) {
     $arguments=@{Uri="$Gateway$Path";Method=$Method;Headers=$Headers;UseBasicParsing=$true;TimeoutSec=30}
@@ -55,3 +58,6 @@ for ($attempt=0;$attempt -lt 30;$attempt++) {
 }
 if (!$ready) { throw 'Accepted synthetic metrics did not become queryable' }
 Write-Host 'PASSED: dedicated synthetic fixture has accepted zero power and temperature; no credential persisted'
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

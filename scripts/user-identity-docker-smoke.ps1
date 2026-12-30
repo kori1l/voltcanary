@@ -8,6 +8,9 @@ param(
     [string]$SummaryPath = "artifacts/user-identity-smoke-summary.json"
 )
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $checks = 0
 $cleanup = @()
@@ -118,3 +121,6 @@ $summary.checks=$checks
 $summary.cleanup="tracked devices deleted and private drafts archived"
 $summary | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $root $SummaryPath)
 Write-Output "User identity Docker smoke passed: $checks checks, two accounts, gateway and direct ports, scoped cleanup."
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}

@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "vite",
+    "dev:design": "vite --config vite.review.ts --mode offline",
+    "dev:live": "vite --config vite.review.ts --mode live",
     "build": "vite build",
     "test": "vitest run",
     "preview": "vite preview",

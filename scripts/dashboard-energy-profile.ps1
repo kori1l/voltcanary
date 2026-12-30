@@ -5,6 +5,9 @@ param(
     [string]$FixturePassword = ''
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot "local-ops/DockerLease.ps1")
+$vcLease = Enter-VoltCanaryLease -Purpose $MyInvocation.MyCommand.Name
+try {
 if ($Gateway -notmatch '^http://(localhost|127\.0\.0\.1):[0-9]+$') { throw 'This synthetic profile is local-only.' }
 if (!$FixtureEmail) { $FixtureEmail = "dashboard-energy-$([Guid]::NewGuid().ToString('N'))@example.invalid" }
 if ($FixtureEmail -notmatch '^dashboard-energy-[A-Za-z0-9-]+@example\.invalid$') { throw 'Use a reserved isolated fixture identity.' }
@@ -96,3 +99,6 @@ FROM generate_series('$taskZeroFrom'::timestamp,'$taskToText'::timestamp,interva
     $taskSummary | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $SummaryPath
     $taskSummary | ConvertTo-Json -Depth 10
 } finally { $taskClient.Dispose() }
+} finally {
+    Exit-VoltCanaryLease $vcLease
+}
