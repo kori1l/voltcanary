@@ -1678,6 +1678,10 @@ function App() {
         );
     }
   };
+  const afterConnection =
+    view === View.B && fault !== Fault.Other && fault !== Fault.Offline
+      ? Stage.Metrics
+      : Stage.Wait;
   const actions = () => {
     switch (stage) {
       case Stage.Basic:
@@ -1764,7 +1768,7 @@ function App() {
                 }),
               )
             : next(ru.ui_proverit_pervoe_ustroystvo, () =>
-                go(Stage.Wait, {
+                go(afterConnection, {
                   name: nodes[s.completed[0]],
                   goal: Goal.New,
                   mode: groupModes[s.integration],
@@ -1785,16 +1789,25 @@ function App() {
             )
           : demo && !s.started
             ? next(ru.ui_zapustit_simulyator, () =>
-                go(fault === Fault.Launch ? Stage.Error : Stage.Wait, {
+                go(fault === Fault.Launch ? Stage.Error : afterConnection, {
                   started: fault !== Fault.Launch,
                   history: [],
                 }),
               )
-            : next(manual ? ru.ui_nastroit_otpravitel_ : ru.ui_proverit_dannye, () =>
-                finish(manual ? Stage.Check : Stage.Wait),
+            : next(
+                manual
+                  ? ru.ui_nastroit_otpravitel_
+                  : view === View.B
+                    ? ru.metricsNow
+                    : ru.ui_proverit_dannye,
+                () => finish(manual ? Stage.Check : afterConnection),
               );
       case Stage.Check:
-        return next(ru.ui_k_pokazaniyam, () => finish(Stage.Wait), mode === Mode.Rest && !s.issued);
+        return next(
+          view === View.B ? ru.metricsNow : ru.ui_k_pokazaniyam,
+          () => finish(afterConnection),
+          mode === Mode.Rest && !s.issued,
+        );
       case Stage.Wait:
         return fault === Fault.Other || fault === Fault.Offline
           ? next(ru.ui_povtorit_bez_sboya, () => patch({ fault: Fault.Normal, paused: false }))
@@ -1824,7 +1837,7 @@ function App() {
               fault === Fault.Lost
                 ? Stage.Result
                 : s.configured
-                  ? Stage.Wait
+                  ? afterConnection
                   : s.registered
                     ? Stage.Settings
                     : Stage.Review,
@@ -1883,7 +1896,7 @@ function App() {
         workspace={workspace}
         signal={signal}
         onExit={() => reset()}
-        onBack={() => finish(Stage.Wait)}
+        onBack={() => finish(manual && !s.completed.length ? Stage.Check : Stage.Result)}
         onAdd={addition}
       />
     );

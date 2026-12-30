@@ -26,6 +26,7 @@ import {
 } from "./src/telemetry/telemetryFieldContract";
 import "./metric-review.css";
 enum Variant {
+  Quick = "quick",
   Guide = "guide",
   Table = "table",
   Match = "match",
@@ -61,7 +62,7 @@ enum Problem {
   Wrong,
 }
 const variants = Object.values(Variant);
-const variantNames = [r.ui_b1_rekomendatsii, r.ui_b2_tablitsa, r.ui_b3_po_shablonu];
+const variantNames = [r.quick, r.ui_b1_rekomendatsii, r.ui_b2_tablitsa, r.ui_b3_po_shablonu];
 const samples = [
   r.ui_holodil_nik_7_poley,
   r.ui_nasos_50_poley,
@@ -301,7 +302,7 @@ export function MetricReview(p: Props) {
       ? { ...f, path: p.signal, key: p.signal, label: p.signal, uncertain: true }
       : f,
   );
-  const variant = variants.find((v) => v === variantParam) ?? Variant.Guide;
+  const variant = variants.find((v) => v === variantParam) ?? Variant.Quick;
   const basicCount = 3;
   const initialTemplate: Template = {
     name: presets[sample],
@@ -318,26 +319,48 @@ export function MetricReview(p: Props) {
       name: r.minimal + " · " + defaults[sample],
       rules: selected(source).slice(0, basicCount).map(asRule),
     },
+    { name: defaults[sample], rules: selected(source).map(asRule) },
     ...saved,
   ];
-  const key = "vc-metrics-draft-3:" + p.name + ":" + p.source + ":" + p.signal;
+  const key = "vc-metrics-draft-4:" + p.name + ":" + p.source + ":" + p.signal;
+  const defaultIndex = templates.length - saved.length - 1;
+  const noBase = -1;
+  const checkDelayMs = 1200;
+  const suitable = (t: Template) =>
+    t.rules.every((rule) =>
+      source.some((f) => f.path === rule.path && f.type === rule.type && !f.uncertain),
+    );
+  const lastMatch = templates.reduce(
+    (best, t, i) => (i > defaultIndex && suitable(t) ? i : best),
+    suitable(templates[defaultIndex]) ? defaultIndex : noBase,
+  );
+  function paired(t: Template) {
+    return source.map((f) => {
+      const rule = t.rules.find((x) => x.path === f.path);
+      return rule
+        ? { ...f, ...rule, uncertain: f.uncertain && rule.label === f.label }
+        : { ...f, store: false, display: false };
+    });
+  }
   function prepare(v: Variant) {
     const chosen = initialTemplate.rules.map((f) => f.path);
     return {
       v,
-      step: Step.Sample,
+      step: v === Variant.Quick ? Step.Fields : Step.Sample,
       rows:
-        v === Variant.Match
-          ? source.map((f) =>
-              chosen.includes(f.path) ? f : { ...f, store: false, display: false },
-            )
-          : source,
-      name: saved.some((t) => t.name === defaults[sample])
+        v === Variant.Quick && lastMatch !== noBase
+          ? paired(templates[lastMatch])
+          : v === Variant.Match
+            ? source.map((f) =>
+                chosen.includes(f.path) ? f : { ...f, store: false, display: false },
+              )
+            : source,
+      name: templates.some((t) => t.name === defaults[sample])
         ? defaults[sample] + " · " + r.copy + " " + (saved.length + 1)
         : defaults[sample],
       reused: false,
       confirmedAt: "",
-      base: 0,
+      base: v === Variant.Quick ? lastMatch : 0,
       problem: Problem.None,
       stamp: new Date().toLocaleTimeString("ru"),
       assign: false,
@@ -348,7 +371,7 @@ export function MetricReview(p: Props) {
       return (
         (!variantParam && JSON.parse(sessionStorage.getItem(key) ?? "null")) || {
           ...prepare(variant),
-          step: directFields ? Step.Fields : Step.Sample,
+          step: variant === Variant.Quick || directFields ? Step.Fields : Step.Sample,
         }
       );
     } catch {
@@ -362,7 +385,8 @@ export function MetricReview(p: Props) {
     [all, expand] = useState(false),
     [pause, hold] = useState(false);
   const { v, step, rows, problem } = s;
-  const table = v === Variant.Table,
+  const quick = v === Variant.Quick;
+  const table = quick || v === Variant.Table,
     guide = v === Variant.Guide;
   const base = templates[s.base] ?? initialTemplate;
   const missing = base.rules.filter((x) => !source.some((f) => f.path === x.path));
@@ -385,7 +409,7 @@ export function MetricReview(p: Props) {
   }, [s, key]);
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [step, v, pause]);
+  }, [quick ? Step.Fields : step, v, pause]);
   const edit = (i: number, part: Partial<Row>) =>
     patch({ rows: rows.map((f, n) => (n === i ? { ...f, ...part } : f)) });
   const chosen = selected(rows),
@@ -398,7 +422,7 @@ export function MetricReview(p: Props) {
         ? r.ui_vyberite_hotya_by_odno_pole
         : errors.find(Boolean);
   const same =
-    v === Variant.Match &&
+    (v === Variant.Match || (quick && s.base !== noBase)) &&
     !error &&
     chosen.length === base.rules.length &&
     chosen.every((f) =>
@@ -431,6 +455,16 @@ export function MetricReview(p: Props) {
       ),
     });
   const switchTemplate = (base: number) => {
+    if (quick) {
+      patch({
+        base,
+        rows: base === noBase ? source : paired(templates[base]),
+        step: Step.Fields,
+        confirmedAt: "",
+      });
+      clear();
+      return;
+    }
     const template = templates[base];
     patch({
       base,
@@ -536,7 +570,7 @@ export function MetricReview(p: Props) {
         )}
         {action(
           [r.ui_proverit_rekomendatsii, r.ui_otkryt_tablitsu, r.ui_podobrat_shablon][
-            variants.indexOf(v)
+            variants.indexOf(v) - variants.indexOf(Variant.Guide)
           ],
           () => go(Step.Fields),
         )}
@@ -752,7 +786,7 @@ export function MetricReview(p: Props) {
               </h2>
               <button
                 onClick={() => {
-                  patch({ rows: source });
+                  patch({ rows: source, ...(quick ? { base: noBase } : {}) });
                   clear();
                 }}
               >
@@ -797,7 +831,7 @@ export function MetricReview(p: Props) {
         )}
       </section>
       <aside>
-        {same && (
+        {!quick && same && (
           <section>
             <p>{r.same}</p>
             {action(r.use, () => {
@@ -1005,6 +1039,171 @@ export function MetricReview(p: Props) {
       </div>
     </section>
   );
+  const fingerprint = JSON.stringify(chosen.map(asRule));
+  const [receipt, record] = useState(fingerprint);
+  const current = receipt === fingerprint && same;
+  const checking = quick && step === Step.Applied && current;
+  useEffect(() => {
+    if (!checking || noProof || denied) return;
+    const timeout = window.setTimeout(
+      () => patch({ step: Step.Confirmed, confirmedAt: new Date().toLocaleTimeString("ru") }),
+      checkDelayMs,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [checking, noProof, denied, fingerprint]);
+  const applyInline = (apply: boolean) => {
+    if (error || (!same && nameError) || (apply && denied)) return;
+    let baseIndex = s.base;
+    if (!same) {
+      const next = [...saved, { name: s.name.trim(), rules: chosen.map(asRule) }];
+      sessionStorage.setItem(libraryKey, JSON.stringify(next));
+      save(next);
+      baseIndex = templates.length;
+    }
+    record(fingerprint);
+    patch({
+      step: apply ? Step.Applied : Step.Saved,
+      base: baseIndex,
+      confirmedAt: "",
+      name: !same ? defaults[sample] + " · " + r.copy + " " + (saved.length + 2) : s.name,
+    });
+    focus(-1);
+  };
+  const doneInline = step === Step.Confirmed && current;
+  const leave = (fn: () => void) => {
+    sessionStorage.removeItem(key);
+    fn();
+  };
+  const quickForm = (
+    <>
+      <div className="line">
+        <h1>{r.ui_nastroyka_pokazateley}</h1>
+        <button onClick={p.onBack}>
+          <ArrowLeft />
+          {r.ui_nazad}
+        </button>
+      </div>
+      {context}
+      {raw && sampleJson}
+      <section className="mq-template">
+        <div className="mq-options">
+          <label>
+            {r.from}
+            <select value={s.base} onChange={(e) => switchTemplate(+e.target.value)}>
+              <option value={noBase}>{r.noBase}</option>
+              {templates.map((t, i) => (
+                <option key={i} value={i}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!same ? (
+            <label>
+              {s.base === noBase ? r.ui_nazvanie_shablona : r.newCopy}
+              <input
+                maxLength={maxName}
+                value={s.name}
+                onChange={(e) => patch({ name: e.target.value })}
+              />
+            </label>
+          ) : (
+            <span className="badge">
+              <Check />
+              {r.exact}
+            </span>
+          )}
+          <div>
+            <b>
+              {r.sampleFields} · {source.length}
+            </b>
+            <small>
+              {s.base === noBase
+                ? r.noBase
+                : [
+                    r.matched + " " + (base.rules.length - missing.length),
+                    r.notPresent + " " + missing.length,
+                    r.newFields + " " + source.filter((x) => !inBase(x)).length,
+                  ].join(" · ")}
+            </small>
+          </div>
+        </div>
+        {s.base !== noBase &&
+          missing.length > 0 &&
+          alert(r.noSample + " " + missing.map((x) => x.path).join(", "))}
+        {!same && s.base !== noBase && (
+          <small>
+            {r.changed}{" "}
+            <button className="link" onClick={() => switchTemplate(s.base)}>
+              {r.undo}
+            </button>
+          </small>
+        )}
+        {!same && nameError && alert(nameError)}
+      </section>
+      {fields}
+      <footer className="mq-footer">
+        <div className="line">
+          {summary}
+          <small>
+            {r.onlySource} <b>{p.source}</b>
+          </small>
+        </div>
+        <div className="line">
+          <div
+            role="status"
+            className={
+              doneInline ? "mq-ok" : error || denied || (checking && noProof) ? "mx-red" : ""
+            }
+          >
+            {error ||
+              (!same && nameError) ||
+              (doneInline
+                ? r.applied + " · " + s.confirmedAt
+                : denied
+                  ? problem === Problem.Denied
+                    ? r.noRights
+                    : r.stale
+                  : checking
+                    ? noProof
+                      ? problem === Problem.Wrong
+                        ? r.other
+                        : r.empty
+                      : r.pending
+                    : step === Step.Saved && current
+                      ? r.savedOnly
+                      : r.notRecorded + " " + r.automatic)}
+          </div>
+          <div className="actions">
+            {doneInline ? (
+              <>
+                <button onClick={() => leave(p.onExit)}>{r.goList}</button>
+                <button onClick={() => applyInline(true)}>{r.recheck}</button>
+                {action(r.addNext, () => leave(p.onAdd))}
+              </>
+            ) : (
+              <>
+                {!same && (
+                  <button disabled={!!error || !!nameError} onClick={() => applyInline(false)}>
+                    {r.only}
+                  </button>
+                )}
+                {denied || (checking && noProof) ? (
+                  <button onClick={() => patch({ problem: Problem.None })}>{r.tryAgain}</button>
+                ) : (
+                  action(
+                    same ? r.useNow : r.saveNow,
+                    () => applyInline(true),
+                    !!error || (!same && !!nameError) || checking,
+                  )
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </footer>
+    </>
+  );
   const saveTemplate = () => {
     if (nameError || error) return;
     const libraryNext = [...saved, { name: s.name.trim(), rules: chosen.map(asRule) }];
@@ -1025,7 +1224,12 @@ export function MetricReview(p: Props) {
               set({
                 ...prepare(x),
                 stamp: s.stamp,
-                step: step === Step.Sample ? Step.Sample : Step.Fields,
+                step:
+                  x === Variant.Quick
+                    ? Step.Fields
+                    : step === Step.Sample
+                      ? Step.Sample
+                      : Step.Fields,
               });
             }}
           >
@@ -1080,72 +1284,78 @@ export function MetricReview(p: Props) {
           </span>
           <span>{r.ui_maket_uchebnye_soobscheniya_bez_zapisi_na_server}</span>
         </div>
-        <article>
-          <div className="line">
-            <h1>
-              {
-                [
-                  r.ui_pervoe_soobschenie,
-                  r.ui_nastroyka_pokazateley,
-                  r.ui_proverka_shablona,
-                  r.ui_naznachenie_shablona,
-                  r.ui_proverka_zapisi,
-                  r.ui_monitoring_nastroen,
-                ][step]
-              }
-            </h1>
-            <button onClick={() => hold(!pause)}>
-              {pause ? r.ui_prodolzhit_ : r.ui_otlozhit_}
-            </button>
-          </div>
-          <div className="progress">
-            {steps.map((name, i) => (
-              <span key={i} className={i < step ? "passed" : i === step ? "here" : ""}>
-                <em>{i < step ? <Check /> : i + 1}</em>
-                {name}
-              </span>
-            ))}
-          </div>
-          {pause ? (
-            <section>
-              <h2>{r.ui_nastroyka_otlozhena}</h2>
-              <p>{r.ui_chernovik_hranitsya_v_etoy_vkladke_smena_varianta_}</p>
-              {action(r.ui_vernut_sya_k_nastroyke, () => hold(false))}
-            </section>
+        <article className={quick ? "mq" : ""}>
+          {quick ? (
+            quickForm
           ) : (
             <>
-              {context}
-              {raw && sampleJson}
-              {[sampleView, fields, review, savedView, applied, confirmed][step]}
-              {step <= Step.Review ? (
-                <footer>
-                  <button
-                    onClick={() =>
-                      step === Step.Sample
-                        ? p.onBack()
-                        : go(step === Step.Fields ? Step.Sample : Step.Fields)
-                    }
-                  >
-                    <ArrowLeft />
-                    {r.ui_nazad}
-                  </button>
-                  {step === Step.Sample ? (
-                    <small>{r.ui_pri_smene_varianta_ili_primera_vybor_poley_sbrasyv}</small>
-                  ) : (
-                    <>
-                      {summary}
-                      <div className="push" />
-                      {error && <b className="mx-red">{error}</b>}
-                      {step === Step.Fields
-                        ? action(r.ui_k_shablonu, () => go(Step.Review), !!error)
-                        : action(r.ui_sohranit_shablon, saveTemplate, !!error || !!nameError)}
-                    </>
-                  )}
-                </footer>
+              <div className="line">
+                <h1>
+                  {
+                    [
+                      r.ui_pervoe_soobschenie,
+                      r.ui_nastroyka_pokazateley,
+                      r.ui_proverka_shablona,
+                      r.ui_naznachenie_shablona,
+                      r.ui_proverka_zapisi,
+                      r.ui_monitoring_nastroen,
+                    ][step]
+                  }
+                </h1>
+                <button onClick={() => hold(!pause)}>
+                  {pause ? r.ui_prodolzhit_ : r.ui_otlozhit_}
+                </button>
+              </div>
+              <div className="progress">
+                {steps.map((name, i) => (
+                  <span key={i} className={i < step ? "passed" : i === step ? "here" : ""}>
+                    <em>{i < step ? <Check /> : i + 1}</em>
+                    {name}
+                  </span>
+                ))}
+              </div>
+              {pause ? (
+                <section>
+                  <h2>{r.ui_nastroyka_otlozhena}</h2>
+                  <p>{r.ui_chernovik_hranitsya_v_etoy_vkladke_smena_varianta_}</p>
+                  {action(r.ui_vernut_sya_k_nastroyke, () => hold(false))}
+                </section>
               ) : (
-                step !== Step.Confirmed && (
-                  <button onClick={p.onExit}>{r.ui_zavershit_primer}</button>
-                )
+                <>
+                  {context}
+                  {raw && sampleJson}
+                  {[sampleView, fields, review, savedView, applied, confirmed][step]}
+                  {step <= Step.Review ? (
+                    <footer>
+                      <button
+                        onClick={() =>
+                          step === Step.Sample
+                            ? p.onBack()
+                            : go(step === Step.Fields ? Step.Sample : Step.Fields)
+                        }
+                      >
+                        <ArrowLeft />
+                        {r.ui_nazad}
+                      </button>
+                      {step === Step.Sample ? (
+                        <small>{r.ui_pri_smene_varianta_ili_primera_vybor_poley_sbrasyv}</small>
+                      ) : (
+                        <>
+                          {summary}
+                          <div className="push" />
+                          {error && <b className="mx-red">{error}</b>}
+                          {step === Step.Fields
+                            ? action(r.ui_k_shablonu, () => go(Step.Review), !!error)
+                            : action(r.ui_sohranit_shablon, saveTemplate, !!error || !!nameError)}
+                        </>
+                      )}
+                    </footer>
+                  ) : (
+                    step !== Step.Confirmed && (
+                      <button onClick={p.onExit}>{r.ui_zavershit_primer}</button>
+                    )
+                  )}
+                </>
               )}
             </>
           )}
