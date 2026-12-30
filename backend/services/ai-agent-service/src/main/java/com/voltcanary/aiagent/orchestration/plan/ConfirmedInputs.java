@@ -18,6 +18,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class ConfirmedInputs {
 
+    /** A fact names its receipt as the review followed by the action that produced it. */
+    public static final String RECEIPT_ACTION_SEPARATOR = ":";
+
     private final OrchestrationPorts.Receipts receipts;
 
     public Map<String, JsonNode> resolve(
@@ -84,7 +87,7 @@ public final class ConfirmedInputs {
                 value,
                 ParameterOrigin.DOMAIN_RECEIPT,
                 sourceMessage,
-                output.reviewId() + ":" + output.actionId(),
+                output.reviewId() + RECEIPT_ACTION_SEPARATOR + output.actionId(),
                 FactConfirmation.CONFIRMED
             ),
             output.type(),

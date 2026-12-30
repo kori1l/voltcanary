@@ -184,6 +184,11 @@ final class IntentScenarioSupport {
                     "deviceId",
                     action.parameters().get("deviceId")
                 );
+                // An update keeps the identity of the draft it was reviewed against.
+                if (action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT) result.put(
+                    key,
+                    action.parameters().get("dashboardId")
+                );
                 if (action.parameters().containsKey("name")) result.put(
                     "name",
                     action.parameters().get("name")

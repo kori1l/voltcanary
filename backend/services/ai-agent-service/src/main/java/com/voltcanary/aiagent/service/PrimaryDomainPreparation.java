@@ -5,10 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
-import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
@@ -22,14 +22,17 @@ import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
 import com.voltcanary.aiagent.port.PrimaryReviewBindings;
 import com.voltcanary.aiagent.port.WorkflowContextStore;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.web.server.ResponseStatusException;
 
 /** Typed preparation and authorized resource reads, without provider calls or domain mutations. */
 public final class PrimaryDomainPreparation
@@ -111,7 +114,8 @@ public final class PrimaryDomainPreparation
     ) {
         var selected = selectedDevices(input, session);
         var result = new ArrayList<AssistantProtocol.Choice>();
-        authority.dashboardLookup(input.currentMessage().text(), session.authorization())
+        authority
+            .dashboardLookup(input.currentMessage().text(), session.authorization())
             .ifPresent(lookup -> result.add(lookup.evidence(mapper)));
         for (String id : selected) {
             var device = devices.device(UUID.fromString(id), session.authorization());
@@ -123,67 +127,67 @@ public final class PrimaryDomainPreparation
             if (name.length() > 255) throw IntentPlans.reject("RESOURCE_LABEL_EXCEEDS_LIMIT");
             result.add(new AssistantProtocol.Choice(id, "device", name, properties));
         }
-        var base = base(input, session);
-        if (base != null && base.plan().actions().size() == DashboardReviewPolicy.ACTION_COUNT) {
-            var action = base.plan().actions().getFirst();
-            if (
-                List.of(AgentTool.CREATE_DASHBOARD, AgentTool.UPDATE_DASHBOARD_DRAFT).contains(
-                    action.tool()
-                )
-            ) {
-                String dashboardName = mapper
-                    .valueToTree(action.parameters())
-                    .at("/definition/name")
-                    .asText();
-                var properties = mapper
-                    .createObjectNode()
-                    .put("reviewId", base.plan().id().toString())
-                    .put("reviewStatus", base.status().name())
-                    .put("resourceType", "DASHBOARD")
-                    .put("name", dashboardName);
-                var turn = validator.parse(
-                    plans.request(
-                        session.owner(),
-                        input.state().planId(),
-                        input.token().requestId()
-                    )
-                );
-                properties.put(
-                    "explicitBase",
-                    base.plan().id().toString().equals(turn.path("selectedReviewId").asText())
-                );
-                if (
-                    base.status() == ReviewedPlanStatus.SUCCESS ||
-                    action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT
-                ) {
-                    properties.set(
-                        "draftTarget",
-                        mapper.valueToTree(draftTarget.load(base, session.authorization()))
-                    );
-                    properties.put("requiredIntent", DashboardSkillContract.UPDATE);
-                    properties.putArray("unavailableIntents").add(DashboardSkillContract.REFINE);
-                } else {
-                    properties.put("requiredIntent", DashboardSkillContract.REFINE);
-                    properties.putArray("unavailableIntents").add(DashboardSkillContract.UPDATE);
-                }
-                if (properties.path("explicitBase").asBoolean()) {
-                    (
-                        (com.fasterxml.jackson.databind.node.ArrayNode) properties.path(
-                            "unavailableIntents"
-                        )
-                    ).add(DashboardSkillContract.CREATE);
-                }
-                result.add(
-                    new AssistantProtocol.Choice(
-                        base.plan().id().toString(),
-                        "dashboard-review",
-                        dashboardName.isBlank() ? "Selected dashboard review" : dashboardName,
-                        properties
-                    )
-                );
-            }
-        }
+        dashboardSubject(input, session).ifPresent(result::add);
         return List.copyOf(result);
+    }
+
+    private Optional<AssistantProtocol.Choice> dashboardSubject(
+        IntentPlans.ModelInput input,
+        Session session
+    ) {
+        String selectedReviewId = selectedReviewId(input, session);
+        var subject = ReviewSubject.forPlanner(selectedReviewId, input.state()).orElse(null);
+        if (subject == null) return Optional.empty();
+        try {
+            var review = review(subject, session);
+            if (!dashboardReview(review)) return Optional.empty();
+            return Optional.of(dashboardChoice(review, subject, session));
+        } catch (IntentPlans.Rejected | ResponseStatusException unavailable) {
+            // Nobody selected this result, so its drift must not block another workflow. A draft edit
+            // still reads the same base during preparation and reports the owner's exact conflict.
+            if (subject.origin() != FocusOrigin.RECENT_RESULT) throw unavailable;
+            AssistantTrace.event(
+                "SELECTION",
+                "OBSERVED",
+                "RECENT_DASHBOARD_UNAVAILABLE",
+                Map.of("reviewId", subject.reviewId().toString())
+            );
+            return Optional.empty();
+        }
+    }
+
+    private AssistantProtocol.Choice dashboardChoice(
+        PlanStore.Stored review,
+        ReviewSubject subject,
+        Session session
+    ) {
+        var action = review.plan().actions().getFirst();
+        String id = review.plan().id().toString();
+        String name = mapper.valueToTree(action.parameters()).at("/definition/name").asText();
+        boolean explicitBase = subject.origin() == FocusOrigin.USER_SELECTION;
+        var availability = DashboardEditAvailability.of(action.tool(), review.status());
+        var properties = mapper
+            .createObjectNode()
+            .put("reviewId", id)
+            .put("reviewStatus", review.status().name())
+            .put("resourceType", "DASHBOARD")
+            .put("name", name)
+            .put("explicitBase", explicitBase)
+            .put("subjectOrigin", subject.origin().name());
+        if (availability == DashboardEditAvailability.DRAFT_UPDATE) properties.set(
+            "draftTarget",
+            mapper.valueToTree(draftTarget.load(review, session.authorization()))
+        );
+        availability.requiredIntent().ifPresent(intent -> properties.put("requiredIntent", intent));
+        var unavailable = properties.putArray("unavailableIntents");
+        availability.unavailableIntents().forEach(unavailable::add);
+        if (explicitBase) unavailable.add(DashboardSkillContract.CREATE);
+        return new AssistantProtocol.Choice(
+            id,
+            "dashboard-review",
+            name.isBlank() ? "Selected dashboard review" : name,
+            properties
+        );
     }
 
     private List<String> selectedDevices(IntentPlans.ModelInput input, Session session) {
@@ -357,12 +361,10 @@ public final class PrimaryDomainPreparation
         } else if (arguments.has("deviceIds")) {
             selected.clear();
             var requested = new LinkedHashSet<String>();
-            arguments
-                .path("deviceIds")
-                .forEach(value -> {
-                    String device = UUID.fromString(value.asText()).toString();
-                    requested.add(issued.getOrDefault(device, device));
-                });
+            arguments.path("deviceIds").forEach(value -> {
+                String device = UUID.fromString(value.asText()).toString();
+                requested.add(issued.getOrDefault(device, device));
+            });
             var loaded = new LinkedHashSet<String>();
             if (DashboardSkillContract.supports(intent) && devicesLoaded(input)) loaded.addAll(
                 issued.values()
@@ -388,10 +390,10 @@ public final class PrimaryDomainPreparation
             if (
                 intent.equals(DashboardSkillContract.REFINE) &&
                 (!dashboardBase ||
-                    base.plan().actions().getFirst().tool() != AgentTool.CREATE_DASHBOARD ||
-                    !List.of(ReviewedPlanStatus.READY, ReviewedPlanStatus.SUPERSEDED).contains(
+                    DashboardEditAvailability.of(
+                        base.plan().actions().getFirst().tool(),
                         base.status()
-                    ))
+                    ) != DashboardEditAvailability.PREVIEW_REFINEMENT)
             ) throw IntentPlans.reject("UNEXECUTED_DASHBOARD_REVIEW_REQUIRED");
             Map<String, Object> target = intent.equals("UPDATE_DASHBOARD_DRAFT")
                 ? draftTarget.load(base, session.authorization())
@@ -478,11 +480,17 @@ public final class PrimaryDomainPreparation
     private boolean dashboardBase(PlanStore.Stored base) {
         return (
             base != null &&
-            base.plan().actions().size() == DashboardReviewPolicy.ACTION_COUNT &&
-            List.of(AgentTool.CREATE_DASHBOARD, AgentTool.UPDATE_DASHBOARD_DRAFT).contains(
-                base.plan().actions().getFirst().tool()
-            ) &&
+            dashboardReview(base) &&
             base.plan().actions().getFirst().parameters().containsKey("prepareIntent")
+        );
+    }
+
+    private boolean dashboardReview(PlanStore.Stored review) {
+        return (
+            review.plan().actions().size() == DashboardReviewPolicy.ACTION_COUNT &&
+            List.of(AgentTool.CREATE_DASHBOARD, AgentTool.UPDATE_DASHBOARD_DRAFT).contains(
+                review.plan().actions().getFirst().tool()
+            )
         );
     }
 
@@ -598,14 +606,24 @@ public final class PrimaryDomainPreparation
     }
 
     private PlanStore.Stored base(IntentPlans.ModelInput input, Session session) {
-        var request = validator.parse(
-            plans.request(session.owner(), input.state().planId(), input.token().requestId())
-        );
-        String id = request.path("selectedReviewId").asText(input.state().focus().reviewId());
-        if (id == null) return null;
-        var value = reviews.find(UUID.fromString(id), session.owner());
+        return ReviewSubject.forStep(selectedReviewId(input, session), input.state())
+            .map(subject -> review(subject, session))
+            .orElse(null);
+    }
+
+    private PlanStore.Stored review(ReviewSubject subject, Session session) {
+        var value = reviews.find(subject.reviewId(), session.owner());
         authority.revalidate(value.refs(), session.authorization());
         return value;
+    }
+
+    private String selectedReviewId(IntentPlans.ModelInput input, Session session) {
+        return validator
+            .parse(
+                plans.request(session.owner(), input.state().planId(), input.token().requestId())
+            )
+            .path("selectedReviewId")
+            .asText(null);
     }
 
     @Override
