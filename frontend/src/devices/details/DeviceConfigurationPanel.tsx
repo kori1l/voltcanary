@@ -1,3 +1,12 @@
+import { ConnectorSetup } from "./ConnectorSetup";
+import {
+  Connector,
+  connectorSchema,
+  SourceKind,
+  SourceProtocol,
+  sourceProtocolSchema,
+  sourceKindSchema,
+} from "../sourceConnection";
 import { useTranslation } from "react-i18next";
 import { TelemetryTemplatePanel } from "./TelemetryTemplatePanel";
 import { formatEnum } from "./deviceDetailsFormatting";
@@ -55,6 +64,7 @@ export function DeviceConfigurationPanel({
     removeSensor,
     saveAnalyticsConfig,
   } = registry;
+  const selected = connectorSchema.safeParse(dataSourceProtocol);
   const lastSourceToken = registry.lastSourceToken ?? sourceToken;
   return (
     <section className="registry-grid">
@@ -101,24 +111,24 @@ export function DeviceConfigurationPanel({
               {t("devices.sourceType")}{" "}
               <select
                 value={dataSourceType}
-                onChange={(event) => setDataSourceType(event.target.value)}
+                onChange={(event) => setDataSourceType(sourceKindSchema.parse(event.target.value))}
               >
-                {["SMART_PLUG", "SENSOR", "SIMULATOR", "MQTT", "API", "CSV", "CUSTOM"].map(
-                  (value) => (
-                    <option value={value} key={value}>
-                      {formatEnum(value)}
-                    </option>
-                  ),
-                )}
+                {Object.values(SourceKind).map((value) => (
+                  <option value={value} key={value}>
+                    {formatEnum(value)}
+                  </option>
+                ))}
               </select>
             </label>
             <label>
               {t("devices.protocol")}{" "}
               <select
                 value={dataSourceProtocol}
-                onChange={(event) => setDataSourceProtocol(event.target.value)}
+                onChange={(event) =>
+                  setDataSourceProtocol(sourceProtocolSchema.parse(event.target.value))
+                }
               >
-                {["REST", "MQTT", "CSV", "HTTP_POLLING", "WEBHOOK", "VENDOR_API"].map((value) => (
+                {[...Object.values(SourceProtocol), ...Object.values(Connector)].map((value) => (
                   <option value={value} key={value}>
                     {formatEnum(value)}
                   </option>
@@ -126,14 +136,23 @@ export function DeviceConfigurationPanel({
               </select>
             </label>
           </div>
-          <button
-            className="primary-button"
-            type="button"
-            onClick={() => void addDataSource()}
-            disabled={isRegistryBusy || !dataSourceExternalId.trim()}
-          >
-            {t("devices.addSource")}
-          </button>
+          {selected.success ? (
+            <ConnectorSetup
+              key={selected.data}
+              protocol={selected.data}
+              busy={isRegistryBusy || !dataSourceExternalId.trim()}
+              save={addDataSource}
+            />
+          ) : (
+            <button
+              className="primary-button"
+              type="button"
+              onClick={() => void addDataSource()}
+              disabled={isRegistryBusy || !dataSourceExternalId.trim()}
+            >
+              {t("devices.addSource")}
+            </button>
+          )}
         </div>
         <div className="registry-list">
           {dataSources.map((source) => (
@@ -143,6 +162,15 @@ export function DeviceConfigurationPanel({
                 <span>
                   {formatEnum(source.sourceType)} - {formatEnum(source.protocol)}
                 </span>
+                {connectorSchema.safeParse(source.protocol).success && (
+                  <ConnectorSetup
+                    key={source.configVersion}
+                    protocol={connectorSchema.parse(source.protocol)}
+                    source={source}
+                    busy={isRegistryBusy}
+                    save={(profile) => registry.completeSource(source, profile)}
+                  />
+                )}
               </div>
               <div className="action-row">
                 <Link

@@ -104,13 +104,16 @@ public class DataSourceController {
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("dataSourceId") UUID dataSourceId,
+        @org.springframework.web.bind.annotation.RequestParam(value = "expectedConfigVersion", required = false)
+        Long expectedConfigVersion,
         @Valid @RequestBody DataSourceRequest request
     ) {
         return dataSourceService.update(
             userResolver.resolve(headers, OrganizationCapability.SOURCES),
             deviceId,
             dataSourceId,
-            request
+            request,
+            expectedConfigVersion
         );
     }
 

@@ -315,9 +315,22 @@ retaining the created device. Failed recovery reads block further setup writes.
 Registration/source configuration, waiting for a reading and simulator run state
 remain separate. First measurement reads run at most once per five seconds for
 one minute, pause while hidden, time out after ten seconds, and never create or
-start anything. A zero-valued reading counts as observed. Latest telemetry is
-device scoped, so it cannot prove the selected source supplied the sample.
-The activation URL survives reload and session return.
+start anything. Activation reloads the selected source and queries
+[its evidence](../api/telemetry-api.md#get-telemetrydevicesdeviceidsourcesdatasourceidevidence)
+only when active. A zero value counts. Device, source and revision must match.
+Readings over ten minutes old show as stale. Future timestamps, another
+source's measurements and simulator run status cannot confirm a connection.
+Simulated readings have a separate label. The activation URL survives reload
+and session return.
+
+In Configuration, save the HTTP polling, Modbus TCP or OPC UA endpoint first,
+or open an endpoint draft created from a reviewed list. Complete one metric
+using a JSON path, register or node ID and the interval in seconds. The form
+leaves existing mappings alone. HTTP header references require HTTPS in the
+form. OPC UA username and certificate profiles require the application and trust
+references too. Ask the operator to provision grants with the source UUID.
+Keep secrets out of chat, addresses and form fields. Open activation after saving
+and compare the metric, unit and timestamp with the sender.
 
 Verification: frontend full suite passed 52 files / 158 tests with two workers,
 including reconciliation after reload when Review already has no error. Typecheck/build pass.

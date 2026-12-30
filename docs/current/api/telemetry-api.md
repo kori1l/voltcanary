@@ -42,7 +42,12 @@ The result is bounded by measurement retention.
 ## GET /telemetry/devices/{deviceId}/sources/{dataSourceId}/evidence
 
 Requires device read permission and `configVersion` from the current data
-source response. Returns the latest live measurement of each metric stored for
+source response. The envelope includes `deviceId`, `dataSourceId`,
+`configVersion` (decimal string), `evaluatedAt` and `readings`. Compare all three
+identifiers with the selected owner profile. The version echoes the requested
+filter and does not establish that the profile is still current.
+
+Returns the latest live measurement of each metric stored for
 that exact device, source and configuration version: `metric`, `value`, `unit`,
 `recordedAt`, `receivedAt` and `clock` (the origin of the observation time).
 An empty `readings` list means that no reading has arrived. Readings from

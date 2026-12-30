@@ -1,8 +1,11 @@
 import { useTranslation } from "react-i18next";
+import { SourceKind, SourceProtocol, type Connector } from "../sourceConnection";
 import { useState } from "react";
 import {
   AnalyticsConfig,
   createDataSource,
+  updateDataSource,
+  type SourceProfile,
   createDataSourceToken,
   createSensor,
   DataSource,
@@ -36,8 +39,10 @@ export function useDeviceRegistryActions({
     '{\n  "baselineWindowDays": 14\n}',
   );
   const [dataSourceExternalId, setDataSourceExternalId] = useState("");
-  const [dataSourceType, setDataSourceType] = useState("SMART_PLUG");
-  const [dataSourceProtocol, setDataSourceProtocol] = useState("REST");
+  const [dataSourceType, setDataSourceType] = useState<SourceKind>(SourceKind.SmartPlug);
+  const [dataSourceProtocol, setDataSourceProtocol] = useState<SourceProtocol | Connector>(
+    SourceProtocol.Rest,
+  );
   const [sourceCsvText, setSourceCsvText] = useState("externalId,sourceType,protocol\n");
   const [sourceCsvMessage, setSourceCsvMessage] = useState<string | null>(null);
   const [lastSourceToken, setLastSourceToken] = useState<string | null>(null);
@@ -79,7 +84,7 @@ export function useDeviceRegistryActions({
       );
   }
 
-  async function addDataSource() {
+  async function addDataSource(profile: SourceProfile = {}) {
     if (!deviceId) return;
     setIsRegistryBusy(true);
     setError(null);
@@ -88,6 +93,7 @@ export function useDeviceRegistryActions({
         externalId: dataSourceExternalId,
         sourceType: dataSourceType,
         protocol: dataSourceProtocol,
+        ...profile,
       });
       setDataSourceExternalId("");
       await loadRegistry(deviceId);
@@ -97,6 +103,33 @@ export function useDeviceRegistryActions({
           ? requestError.message
           : t("devices.failedToCreateDataSource"),
       );
+    } finally {
+      setIsRegistryBusy(false);
+    }
+  }
+
+  async function completeSource(source: DataSource, profile: SourceProfile) {
+    if (!deviceId || source.deviceId !== deviceId) return;
+    setIsRegistryBusy(true);
+    setError(null);
+    try {
+      if (!source.configVersion) throw new Error(t("devices.sourceConfirmationIsIncomplete"));
+      const updated = await updateDataSource(
+        deviceId,
+        source.id,
+        {
+          sourceType: source.sourceType,
+          protocol: source.protocol,
+          externalId: source.externalId,
+          ...profile,
+        },
+        source.configVersion,
+      );
+      if (updated.deviceId !== deviceId || updated.id !== source.id || !updated.configVersion)
+        throw new Error(t("devices.sourceConfirmationIsIncomplete"));
+      setDataSources((current) => current.map((item) => (item.id === source.id ? updated : item)));
+    } catch {
+      setError(t("devices.invalidProfile"));
     } finally {
       setIsRegistryBusy(false);
     }
@@ -347,6 +380,7 @@ export function useDeviceRegistryActions({
     setError,
     loadRegistry,
     addDataSource,
+    completeSource,
     rotateSourceToken,
     revokeSourceToken,
     disableSource,

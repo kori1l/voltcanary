@@ -107,6 +107,16 @@ class ConnectionCheckTest {
         );
     }
 
+    @Test
+    void rejectsPreviousRevisionAndDoesNotConfirmFutureObservations() {
+        source("API", "ACTIVE");
+        evidence(device, source, reading(RECENT, ObservationClock.POLL), "2");
+        source("API", "ACTIVE");
+        evidence(device, source, reading(RECENT.negated(), ObservationClock.POLL));
+        assertThatThrownBy(() -> check.read(device, AUTHORIZATION)).isInstanceOf(IllegalStateException.class);
+        assertThat(state(check.read(device, AUTHORIZATION))).isEqualTo(ConnectionState.WAITING_FOR_READING.name());
+    }
+
     @SuppressWarnings("unchecked")
     private static Object state(Map<String, Object> result) {
         return ((List<Map<String, Object>>) result.get("connections")).getFirst().get("state");
@@ -126,6 +136,10 @@ class ConnectionCheckTest {
     }
 
     private void evidence(UUID owner, UUID origin, String readings) {
+        evidence(owner, origin, readings, "3");
+    }
+
+    private void evidence(UUID owner, UUID origin, String readings, String version) {
         server
             .expect(
                 requestTo(
@@ -138,9 +152,10 @@ class ConnectionCheckTest {
             )
             .andRespond(
                 withSuccess(
-                    "{\"deviceId\":\"%s\",\"dataSourceId\":\"%s\",\"readings\":%s}".formatted(
+                    "{\"deviceId\":\"%s\",\"dataSourceId\":\"%s\",\"configVersion\":\"%s\",\"readings\":%s}".formatted(
                         owner,
                         origin,
+                        version,
                         readings
                     ),
                     MediaType.APPLICATION_JSON
