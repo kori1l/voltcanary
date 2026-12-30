@@ -2,7 +2,7 @@
 
 Cover the React console, shared layout, localization, dashboard viewing and AI review components. Reuse the existing dashboard preview work.
 
-First measure the current workflows and review prototypes with the owner. Following owner feedback, review the [live Harbor comparison](../../../frontend/harbor-review.html) at 1920×1080 first (see [review instructions](baseline.md)), then adapt the agreed direction to the [tablet and phone prototypes](review.html). Retain both tablet orientations in acceptance. Use progressive disclosure for advanced filters and preserve visible active constraints. Keep the manual path independent of model availability.
+First measure the current workflows and review prototypes with the owner. Following owner feedback, review the [live Harbor comparison](../../../frontend/harbor-review.html) at 1920×1080 first (see [review instructions](baseline.md)). Adapt the [tablet prototypes](review.html) in the final stage once every platform form is ready. Review both orientations with the owner. Use progressive disclosure for advanced filters and preserve visible active constraints. Keep the manual path independent of model availability.
 
 Launch scope covers all reachable customer routes. Assess transport map placement and advanced ML separately. Keep unfinished optional modules outside the launch navigation with explicit feature controls and preserve supported deployments.
 
@@ -24,7 +24,7 @@ Start before backend work with fixtures. Define layout decisions with the produc
 
 - Оценить синхронные ряды. По результату решить, нужны ли сравнение равных интервалов одного источника, тепловая карта с покрытием и привязка курсора к маршруту. Это эксперименты.
 - Пройти групповую проверку списка с пропусками, повторами, нехваткой прав и квоты. Проверить исправление строк, исключение, отмену, одно подтверждение и восстановление после частичного результата. До интеграции моделировать запись локально.
-- Выбрать исходный вид устройств. Согласовать видимость пространства, меню, размеры текста, отступы, плотность, фильтры и расположение карты. Показать сценарии на планшете в обеих ориентациях. Согласовать с владельцем до массового внедрения.
+- Выбрать исходный вид устройств. Согласовать видимость пространства, меню, размеры текста, отступы, плотность, фильтры и расположение карты. Согласовать с владельцем до массового внедрения.
 
 ### 2. Общие компоненты и навигация
 
@@ -46,7 +46,9 @@ Start before backend work with fixtures. Define layout decisions with the produc
 | Данные, транспорт и ML | Проверяет таблицы, строки и связи, маршруты, позиции и зоны, наборы данных, задания и модели. По дополнительным модулям отдельно решить, что оставить, переработать или скрыть в конкретной поставке с сохранением поддержки действующих установок. |
 | Аккаунт, организация и поддержка | Настраивает профиль, безопасность, сессии и каналы, приглашает участников, проверяет права, лимиты и передачу владения. Администратор управляет пользователями и настройками AI. Для ошибок предусмотреть путь к помощи. |
 
-### 5. Приёмка и выпуск
+### 5. Планшеты, приёмка и выпуск
+
+К адаптации под планшеты приступаем только после готовности всех форм платформы. Проверяем все разделы в книжной и альбомной ориентациях и согласуем результат с владельцем.
 
 Для каждого открытого маршрута проверить 1920×1080, 1440×900, 1024×768, 768×1024, 390×844, русский и английский, длинные значения, масштабирование, клавиатуру и сенсорный ввод. Проверить фокус после отмены, сохранение контекста, горизонтальное переполнение и доступность главного действия при открытой клавиатуре. Сопоставить шаги и результат с 1.1, приложить скриншоты, тесты и ограничения. Перед выпуском пройти сквозные сценарии на интегрированной версии, выполнить проверки типов, тесты и сборку, обновить пользовательские потоки. Зависимости коммерческого запуска перечислены в [общем плане](../README.md#commercial-launch).
 
@@ -81,7 +83,7 @@ Start before backend work with fixtures. Define layout decisions with the produc
 1. Как совместить Главную, выбранный стартовый дашборд и возврат по прямой ссылке. Когда менять стартовый шаблон после подключения первого устройства.
 2. Кто задаёт шаблон пространства, какие изменения личные и как сохранять их между устройствами.
 3. Как учитывать подтверждённые тревоги. Б2 считает OPEN, штатный виджет активных инцидентов включает также ACKNOWLEDGED. Как показывать неполные или устаревшие данные, отсутствие прав и недоступность помощника.
-4. Для завершения 1.2 отдельно обсудить список устройств, просмотр графика и проверку группы перед подтверждением. На планшете проверить обе ориентации и согласовать навигацию, размеры текста, интервалы и место карты.
+4. Для завершения 1.2 отдельно обсудить список устройств, просмотр графика и проверку группы перед подтверждением. Согласовать навигацию, размеры текста, интервалы и место карты.
 
 ## Desktop Devices review
 

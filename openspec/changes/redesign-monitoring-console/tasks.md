@@ -2,18 +2,18 @@
 
 [Queue and completion rules](../README.md#execution) · [Design and test data](design.md)
 
-## 1. Inventory routes and baseline task completion, overflow and visible table space. Review representative tablet prototypes with the owner before widespread changes.
+## 1. Inventory routes and baseline task completion, overflow and visible table space. Review desktop prototypes with the owner before widespread changes.
 
 [Промпт для продолжения проектирования в новом чате](design-handoff.md)
 
 - [x] 1.1 List reachable routes, roles, data sources and visible launch actions. Record screenshots, current task steps and defects by viewport.
-- [ ] 1.2 Prototype agent entry, device list, chart detail and group review. Obtain owner feedback on tablet layouts and document navigation, typography, spacing and map placement.
+- [ ] 1.2 Prototype agent entry, device list, chart detail and group review. Obtain owner feedback on desktop layouts and document navigation, typography, spacing and map placement.
 
 2026-12-29 · [Route inventory, Chrome fixture evidence and proposed decisions](baseline.md) · [Interactive prototype](review.html). Next open item is 1.2, pending owner feedback before section 2.
 
-1.2 · [Desktop Home review and open decisions](design.md#desktop-home-review) · [Б2 с виджетами](http://localhost:3000/first-visit.html?home=templates). Desktop Home review paused at the four-template prototype. The other workflows and tablet review remain open.
+1.2 · [Desktop Home review and open decisions](design.md#desktop-home-review) · [Б2 с виджетами](http://localhost:3000/first-visit.html?home=templates). Desktop Home review paused at the four-template prototype. The other desktop workflows remain open.
 
-1.2 · [Desktop device comparison](http://localhost:3000/devices-review.html) · [Review notes](design.md#desktop-devices-review). Owner retained all three list views, approved compact navigation and selected Г for the customizable device overview. [Fixed sections and simulator](baseline.md#вкладки-карточки-и-симулятор) are ready for review. Owner selected [detail layout А](design.md#desktop-device-detail-review) with measurements below the chart. Aligned signals are experimental. Default list view, group review and tablet acceptance remain open. See the [platform UX plan](design.md#план-uxui-всей-платформы).
+1.2 · [Desktop device comparison](http://localhost:3000/devices-review.html) · [Review notes](design.md#desktop-devices-review). Owner retained all three list views, approved compact navigation and selected Г for the customizable device overview. [Fixed sections and simulator](baseline.md#вкладки-карточки-и-симулятор) are ready for review. Owner selected [detail layout А](design.md#desktop-device-detail-review) with measurements below the chart. Aligned signals are experimental. Default list view and group review remain open. See the [platform UX plan](design.md#план-uxui-всей-платформы).
 
 ## 2. Build shared navigation, compact filters, accessible dialogs, tables and chart layout. Include loading, denied, empty and error states.
 
@@ -34,5 +34,6 @@
 
 ## 5. Verify keyboard, touch, zoom, long localized names, portrait and landscape with browser tests and screenshots. Record task results and update user flows.
 
-- [ ] 5.1 Run browser journeys across the fixture matrix and compare before and after evidence. Fix inaccessible controls, hidden values and accidental overflow.
-- [ ] 5.2 Run frontend typecheck, tests and build. Document supported tasks, remaining exclusions and owner design decisions.
+- [ ] 5.1 Once all platform forms are ready, adapt them for tablets and review portrait and landscape layouts with the owner.
+- [ ] 5.2 Run browser journeys across the fixture matrix and compare before and after evidence. Fix inaccessible controls, hidden values and accidental overflow.
+- [ ] 5.3 Run frontend typecheck, tests and build. Document supported tasks, remaining exclusions and owner design decisions.
