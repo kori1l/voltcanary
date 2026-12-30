@@ -3,6 +3,7 @@ import { fmt } from "./device-card-model";
 import type { WindowRange } from "./device-card-tools";
 import { type Sample, groupSamples } from "./device-detail-data";
 import l from "./device-detail.ru.json";
+import periodText from "./device-periods.ru.json";
 export const colors = ["#484aca", "#008578", "#b95320", "#994ba8", "#387399"];
 const gridSteps = 4,
   left = 78,
@@ -24,6 +25,7 @@ const ticks = Array.from({ length: gridSteps + 1 }, (_, i) => i / gridSteps);
 export const clock = (at: number) => new Date(at).toLocaleTimeString("ru");
 export type Guide = { name: string; value: number; color: string };
 type Props = {
+  comparison?: { offset: number; binary: boolean };
   sync?: { move: (p?: Sample) => void; at?: number; last: boolean; binary: boolean };
   groups: ReturnType<typeof groupSamples>;
   range: WindowRange;
@@ -37,6 +39,7 @@ type Props = {
   suffix: string;
 };
 export function Trace({
+  comparison,
   groups,
   range,
   guides,
@@ -65,11 +68,12 @@ export function Trace({
     min = Math.min(min, p.value);
     max = Math.max(max, p.value);
   }
-  if (sync?.binary) {
+  const binary = sync?.binary || comparison?.binary;
+  if (binary) {
     min = 0;
     max = 1;
   }
-  const pad = sync?.binary ? 0 : (max - min || Math.abs(max) || 1) * paddingRatio;
+  const pad = binary ? 0 : (max - min || Math.abs(max) || 1) * paddingRatio;
   const floor = min === 0 ? 0 : min - pad;
   const extent = max + pad - floor;
   const inset = sync ? markerRadius + 1 : top;
@@ -89,7 +93,14 @@ export function Trace({
   };
   const nearest = (at: number) =>
     rows.reduce((a, b) => (Math.abs(a.at - at) <= Math.abs(b.at - at) ? a : b));
-  const active = sync || hover === undefined ? selected : nearest(hover);
+  const [hit, setHit] = useState<Sample>();
+  const hitTest = (e: PointerEvent<SVGSVGElement>, at: number) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const py = ((e.clientY - rect.top) * height) / rect.height;
+    const distance = (p: Sample) => Math.hypot(x(p.at) - x(at), y(p.value) - py);
+    return rows.reduce((a, b) => (distance(a) <= distance(b) ? a : b));
+  };
+  const active = sync || hover === undefined ? selected : comparison ? hit : nearest(hover);
   const crosshair = sync ? sync.at : active?.at;
 
   const axisTime = (at: number) =>
@@ -107,9 +118,16 @@ export function Trace({
         <div className="dc-inline dd-readout">
           {active ? (
             <>
-              <span>{l.sameTime}</span>
+              <span>
+                {comparison
+                  ? active.at === Date.parse(active.timestamp)
+                    ? periodText.main
+                    : periodText.before
+                  : l.sameTime}
+              </span>
               <b>
-                {axisTime(active.at)} · {fmt(active.value)} {suffix}
+                {comparison ? new Date(active.timestamp).toLocaleString("ru") : axisTime(active.at)}{" "}
+                · {fmt(active.value)} {suffix}
               </b>
               <small>{active.sourceId ?? l.missing}</small>
             </>
@@ -129,6 +147,7 @@ export function Trace({
         onPointerMove={(e) => {
           const at = pointer(e);
           move(at);
+          if (comparison) setHit(hitTest(e, at));
           sync?.move(nearest(at));
         }}
         onPointerCancel={() => setStart(undefined)}
@@ -143,10 +162,12 @@ export function Trace({
           move(undefined);
           if (Math.abs(x(at) - x(start)) >= dragPixels)
             zoom({ from: Math.floor(Math.min(at, start)), to: Math.ceil(Math.max(at, start)) });
-          else pick(nearest(at));
+          else if (comparison) {
+            pick(hitTest(e, at));
+          } else pick(nearest(at));
         }}
       >
-        {(sync ? [0, 1] : ticks).map((f) => (
+        {(sync || binary ? [0, 1] : ticks).map((f) => (
           <g key={f}>
             <line
               x1={left}
@@ -161,7 +182,7 @@ export function Trace({
               dominantBaseline="middle"
               textAnchor="end"
             >
-              {sync?.binary ? (f === 0 ? l.opened : l.closed) : fmt(max + pad - extent * f)}
+              {binary ? (f === 0 ? l.opened : l.closed) : fmt(max + pad - extent * f)}
             </text>
           </g>
         ))}
@@ -210,14 +231,15 @@ export function Trace({
             points[j].at > points[j - 1].at &&
             points[j].at - points[j - 1].at <= limit;
           return (
-            <g key={source} fill={color}>
+            <g key={JSON.stringify([source, i])} fill={color}>
               <path
                 fill="none"
                 stroke={color}
+                strokeDasharray={comparison && i ? "7 4" : undefined}
                 strokeWidth={lineWidth}
                 d={points
                   .map((p, j) =>
-                    sync?.binary && joins(j)
+                    binary && joins(j)
                       ? "H" + x(p.at) + "V" + y(p.value)
                       : (joins(j) ? "L" : "M") + x(p.at) + "," + y(p.value),
                   )

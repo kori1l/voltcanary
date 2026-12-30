@@ -1,5 +1,6 @@
 import { createPortal } from "react-dom";
 import { Detail, initialLayout, Layout } from "./device-detail";
+import { initialSignals } from "./device-aligned";
 import type { Snapshot } from "./device-card-model";
 import { Maximize2, Minimize2 } from "lucide-react";
 import type { BaselineResponse } from "./src/analytics/analyticsApi";
@@ -60,7 +61,9 @@ type SeriesProps = {
   inspect: (a: AlertResponse) => void;
 };
 function Zoom({ series, close }: { series: SeriesProps; close: () => void }) {
-  const [layout, choose] = useState(initialLayout() ?? Layout.Bottom);
+  const [layout, choose] = useState(
+    () => initialLayout() ?? (initialSignals(series.plot).length ? Layout.Side : Layout.Bottom),
+  );
   const modal = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = modal.current!;
@@ -442,6 +445,7 @@ export function Plot(props: PlotProps) {
     url.searchParams.delete("detail");
     url.searchParams.delete("signal");
     url.searchParams.delete("compare");
+    url.searchParams.delete("offset");
     parent.history.replaceState(null, "", url);
   };
   const [markers, toggle] = useState(true);

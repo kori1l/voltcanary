@@ -1,0 +1,75 @@
+.dd .dp-legend {
+  font-size: 14px;
+  gap: 10px 22px;
+}
+.dp-legend b::before {
+  content: "";
+  display: inline-block;
+  width: 28px;
+  border-top: 3px solid currentColor;
+  vertical-align: middle;
+  margin-right: 8px;
+}
+.dp-legend b + b::before {
+  border-top-style: dashed;
+}
+.dp-body .dp-note {
+  color: #865111;
+  background: #fff8e9;
+  padding: 7px 12px;
+  border-radius: 6px;
+}
+.dp-body .dd-main {
+  gap: 10px;
+}
+.dp-panel .dd-tabs {
+  min-height: 48px;
+  align-items: center;
+}
+.dp-panel .dp-content {
+  background: white;
+  overflow: auto;
+  flex: none;
+  max-height: 45%;
+}
+.dp-content td:not(:first-child),
+.dp-content th:not(:first-child) {
+  text-align: right;
+}
+.dp-content td:last-child {
+  font-weight: 650;
+}
+.dp-content small {
+  padding: 9px 12px;
+}
+.dp-content tbody tr {
+  cursor: default;
+}
+.dp-records {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.dd[data-layout="side"] .dp-records .dd-scroll > table :is(th, td):nth-child(2) {
+  display: table-cell;
+}
+.dd[data-layout="bottom"] .dp-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  gap: 20px;
+}
+.dd[data-layout="bottom"] .dp-panel .dd-tabs {
+  display: none;
+}
+.dd[data-layout="bottom"] .dp-content {
+  max-height: none;
+}
+.dd[data-layout="bottom"] .dp-records .dd-page {
+  position: static;
+}
+.dd[data-layout="bottom"] .dp-body {
+  grid-template-rows: minmax(0, 1.55fr) minmax(0, 1fr);
+}

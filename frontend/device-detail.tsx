@@ -30,6 +30,8 @@ import r from "./device-card.ru.json";
 import t from "./device-card-tabs.ru.json";
 import l from "./device-detail.ru.json";
 import "./device-detail.css";
+import { Periods, Offset, initialOffset, offsetMs } from "./device-periods";
+import periodText from "./device-periods.ru.json";
 import {
   AlignedCharts,
   ExtraSignal,
@@ -136,8 +138,13 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
   const panelId = useId();
   const panelHidden = layout === Layout.Side && collapsed;
   const available = plot.choices.filter((k) => k !== metric && !extra.includes(k));
-  const [history, setHistory] = useState<WindowRange[]>([{ from: plot.from, to: plot.to }]);
-  const range = history[history.length - 1];
+  const [history, setHistory] = useState<{ window: WindowRange; offset?: number }[]>([
+    { window: { from: plot.from, to: plot.to } },
+  ]);
+  const current = history[history.length - 1];
+  const range = current.window;
+  const [comparison, compare] = useState(initialOffset);
+  const [periodSource, chooseSource] = useState<string>();
   const [pane, show] = useState(Pane.Values),
     [source, filter] = useState<string>(),
     [dots, toggleDots] = useState(true),
@@ -178,8 +185,14 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
       live = false;
     };
   }, [id, plot.baseline]);
-  const zoom = (next: WindowRange) => setHistory((old) => [...old, next]);
+  const zoom = (next: WindowRange) => setHistory((old) => [...old, { window: next }]);
+  const effectiveOffset =
+    comparison === Offset.Day && range.to - range.from > durations[Span.Day]
+      ? Offset.Previous
+      : comparison;
+  const shift = offsetMs(effectiveOffset, range, current.offset);
   const change = (key: string) => {
+    chooseSource(undefined);
     setExtra((old) => old.map((k) => (k === key ? metric : k)));
     select(key);
     filter(undefined);
@@ -251,16 +264,17 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
             </option>
           ))}
         </select>
-        {extra.map((k) => (
-          <button
-            key={k}
-            aria-label={l.removeSignal + " · " + label(k)}
-            onClick={() => setExtra(extra.filter((v) => v !== k))}
-          >
-            {label(k)} {unit(k)} <X />
-          </button>
-        ))}
-        {extra.length < comparisonLimit && available.length > 0 && (
+        {comparison === Offset.Off &&
+          extra.map((k) => (
+            <button
+              key={k}
+              aria-label={l.removeSignal + " · " + label(k)}
+              onClick={() => setExtra(extra.filter((v) => v !== k))}
+            >
+              {label(k)} {unit(k)} <X />
+            </button>
+          ))}
+        {comparison === Offset.Off && extra.length < comparisonLimit && available.length > 0 && (
           <select
             className="da-add"
             aria-label={l.addSignal}
@@ -278,6 +292,19 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
           </select>
         )}
         <i />
+        <div className="dc-seg">
+          <button aria-pressed={comparison === Offset.Off} onClick={() => compare(Offset.Off)}>
+            {periodText.signals}
+          </button>
+          <button
+            aria-pressed={comparison !== Offset.Off}
+            onClick={() => {
+              if (comparison === Offset.Off) compare(Offset.Previous);
+            }}
+          >
+            {periodText.compare}
+          </button>
+        </div>
         <select
           className="da-layout"
           aria-label={l.layout}
@@ -413,13 +440,23 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
     <section
       className="dd"
       data-layout={layout}
-      data-aligned={extra.length > 0}
+      data-aligned={!shift && extra.length > 0}
       data-collapsed={panelHidden}
     >
       {tools}
       <Workspace
         key={JSON.stringify([actor, metric, range])}
         cache={cache}
+        comparison={effectiveOffset}
+        shift={shift}
+        setOffset={(mode) => {
+          compare(mode);
+          setHistory((old) => [...old.slice(0, -1), { window: range }]);
+        }}
+        zoomPair={(next) => setHistory((old) => [...old, { window: next, offset: shift }])}
+        averageAllowed={canAverage(metric)}
+        periodSource={periodSource}
+        chooseSource={chooseSource}
         extra={extra}
         panelId={panelId}
         panelHidden={panelHidden}
@@ -474,7 +511,17 @@ function Switch({
   );
 }
 
-type WorkspaceProps = Omit<React.ComponentProps<typeof Trace>, "groups" | "pick" | "selected"> & {
+type WorkspaceProps = Omit<
+  React.ComponentProps<typeof Trace>,
+  "groups" | "pick" | "selected" | "comparison"
+> & {
+  comparison: Offset;
+  shift: number;
+  setOffset: (v: Offset) => void;
+  zoomPair: (next: WindowRange) => void;
+  averageAllowed: boolean;
+  periodSource?: string;
+  chooseSource: (value: string) => void;
   panelId: string;
   panelHidden: boolean;
   togglePanel: () => void;
@@ -493,6 +540,13 @@ type WorkspaceProps = Omit<React.ComponentProps<typeof Trace>, "groups" | "pick"
 const allSources = "*",
   fileName = "measurements";
 function Workspace({
+  comparison,
+  shift,
+  setOffset,
+  zoomPair,
+  averageAllowed,
+  periodSource,
+  chooseSource,
   panelId,
   panelHidden,
   togglePanel,
@@ -582,6 +636,43 @@ function Workspace({
         ? l.emptySource
         : l.noValues;
   const pages = Math.ceil(visible.length / rowsPerPage);
+  const panelControl = layout === Layout.Side && (
+    <button
+      className="dd-panel-toggle"
+      aria-expanded={!panelHidden}
+      aria-controls={panelId}
+      aria-label={panelHidden ? l.showPanel : l.hidePanel}
+      title={panelHidden ? l.showPanel : l.hidePanel}
+      onClick={togglePanel}
+    >
+      <ArrowRight aria-hidden="true" />
+      {panelHidden && <span>{shift ? periodText.summary : l.tabs[pane]}</span>}
+    </button>
+  );
+  if (shift)
+    return (
+      <Periods
+        key={shift}
+        {...{
+          id,
+          metric,
+          range,
+          cache,
+          comparison,
+          shift,
+          setOffset,
+          averageAllowed,
+          panelControl,
+          panelId,
+          panelHidden,
+          chooseSource,
+        }}
+        source={periodSource ?? source}
+        current={{ rows, cursor, pending, failed, limited, load }}
+        zoom={zoomPair}
+        suffix={trace.suffix}
+      />
+    );
   const locate = (point: Sample) => {
     const main = visible.find(
       (v) => v === point || (!!point.sourceId && matchKey(v) === matchKey(point)),
@@ -642,19 +733,7 @@ function Workspace({
       </div>
       {cursor && <strong className="dd-warning">{l.partial}</strong>}
       <div className="dd-body">
-        {layout === Layout.Side && (
-          <button
-            className="dd-panel-toggle"
-            aria-expanded={!panelHidden}
-            aria-controls={panelId}
-            aria-label={panelHidden ? l.showPanel : l.hidePanel}
-            title={panelHidden ? l.showPanel : l.hidePanel}
-            onClick={togglePanel}
-          >
-            <ArrowRight aria-hidden="true" />
-            {panelHidden && <span>{l.tabs[pane]}</span>}
-          </button>
-        )}
+        {panelControl}
         <div className="dd-main">
           <div className="dc-inline dd-legend" title={l.sourceHint}>
             {groups.map((g, i) => (
