@@ -16,8 +16,6 @@ import lombok.RequiredArgsConstructor;
 public final class IntervalExplanation {
 
     private static final String INVALID_INTERVAL = "TELEMETRY_INTERVAL_INVALID";
-    private static final int MAX_CAUSES = 3;
-    private static final int MAX_CAUSE_CHARACTERS = 200;
     private static final String LINE = "\n";
 
     private final TelemetryEvidenceReads telemetry;
@@ -27,8 +25,7 @@ public final class IntervalExplanation {
         String metric,
         Instant from,
         Instant to,
-        Double threshold,
-        List<String> causes
+        Double threshold
     ) {
         static Request from(Map<String, Object> parameters) {
             var from = instant(parameters.get("from"));
@@ -39,8 +36,7 @@ public final class IntervalExplanation {
                 parameters.get("metric").toString(),
                 from,
                 to,
-                parameters.get("threshold") instanceof Number limit ? limit.doubleValue() : null,
-                causes(parameters.get("possibleCauses"))
+                parameters.get("threshold") instanceof Number limit ? limit.doubleValue() : null
             );
         }
 
@@ -50,17 +46,6 @@ public final class IntervalExplanation {
             } catch (java.time.format.DateTimeParseException invalid) {
                 throw new IllegalArgumentException(INVALID_INTERVAL, invalid);
             }
-        }
-
-        private static List<String> causes(Object value) {
-            if (!(value instanceof List<?> proposed)) return List.of();
-            return proposed
-                .stream()
-                .map(String::valueOf)
-                .map(cause -> cause.replaceAll("\\s+", " ").trim())
-                .filter(cause -> !cause.isEmpty() && cause.length() <= MAX_CAUSE_CHARACTERS)
-                .limit(MAX_CAUSES)
-                .toList();
         }
     }
 
@@ -82,6 +67,9 @@ public final class IntervalExplanation {
             evidence == null ||
             !request.device().toString().equals(evidence.path("deviceId").asText()) ||
             !request.metric().equals(evidence.path("metric").asText()) ||
+            !request.from().equals(Instant.parse(evidence.path("from").asText())) ||
+            Instant.parse(evidence.path("to").asText()).isAfter(request.to()) ||
+            Instant.parse(evidence.path("to").asText()).isBefore(request.from()) ||
             !evidence.path("series").isArray()
         ) throw new IllegalStateException("Interval evidence does not match the request");
         return Map.of("intervalEvidence", evidence, "summary", describe(request, evidence));
@@ -112,11 +100,8 @@ public final class IntervalExplanation {
             AssistantMessages.INTERVAL_TRUNCATED.text()
         );
         text.add(AssistantMessages.INTERVAL_CAUSE_UNKNOWN.text());
-        if (!request.causes().isEmpty()) text.add(
-            AssistantMessages.INTERVAL_POSSIBLE_CAUSES.text().formatted(
-                String.join("; ", request.causes())
-            )
-        );
+        // Free-form model suggestions can contain unsupported diagnoses or forecasts.
+        text.add(AssistantMessages.INTERVAL_POSSIBLE_CAUSES.text());
         return String.join(LINE, text);
     }
 

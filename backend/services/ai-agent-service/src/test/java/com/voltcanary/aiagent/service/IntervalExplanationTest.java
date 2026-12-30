@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 class IntervalExplanationTest {
 
     private static final String AUTHORIZATION = "Bearer fixture";
-    private static final String CAUSE = "Door left open";
+    private static final String CAUSE = "Compressor failure tomorrow, 99% certain";
     private static final Instant FROM = Instant.parse("2026-12-30T10:00:00Z");
     private static final Instant TO = FROM.plusSeconds(180);
     private static final double THRESHOLD = 8;
@@ -44,7 +44,8 @@ class IntervalExplanationTest {
                     "2026-12-30T10:01:00Z"
                 )
             );
-        assertThat(summary.indexOf(CAUSE)).isGreaterThan(
+        assertThat(summary).doesNotContain(CAUSE);
+        assertThat(summary.indexOf(AssistantMessages.INTERVAL_POSSIBLE_CAUSES.text())).isGreaterThan(
             summary.indexOf(AssistantMessages.INTERVAL_CAUSE_UNKNOWN.text())
         );
     }
@@ -69,7 +70,7 @@ class IntervalExplanationTest {
 
     @Test
     void rejectsForeignEvidenceAndInvalidPeriods() throws Exception {
-        answer(UUID.randomUUID(), "[]");
+        answer(UUID.randomUUID(), "[" + series("foreign-source", "C", 11) + "]");
         assertThatThrownBy(this::summary).isInstanceOf(IllegalStateException.class);
         var untouched = mock(TelemetryEvidenceReads.class);
         var reversed = new HashMap<>(parameters());
@@ -78,6 +79,12 @@ class IntervalExplanationTest {
             new IntervalExplanation(untouched).read(reversed, AUTHORIZATION)
         ).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(untouched);
+    }
+
+    @Test
+    void refusesAnExtendedEvidenceWindow() throws Exception {
+        answer(device, "[]", TO.plusSeconds(1));
+        assertThatThrownBy(this::summary).isInstanceOf(IllegalStateException.class);
     }
 
     private String summary() {
@@ -102,10 +109,14 @@ class IntervalExplanationTest {
     }
 
     private void answer(UUID owner, String series) throws Exception {
+        answer(owner, series, TO);
+    }
+
+    private void answer(UUID owner, String series, Instant end) throws Exception {
         var evidence = new ObjectMapper().readTree(
             """
             {"deviceId":"%s","metric":"temperature","from":"%s","to":"%s","series":%s,"truncated":false}
-            """.formatted(owner, FROM, TO, series)
+            """.formatted(owner, FROM, end, series)
         );
         when(
             reads.interval(
