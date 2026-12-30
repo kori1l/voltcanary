@@ -1,7 +1,13 @@
+import { parseDocument, isMap } from "yaml";
+import { Download, RotateCcw, Check, FileCode2 } from "lucide-react";
+import { z } from "zod";
+
+import { download, Clear, Csv } from "./device-card-tools";
 import { useState, useEffect } from "react";
 import { ApiError } from "./src/api/client";
 import { HttpStatus } from "./src/api/httpStatus";
 import {
+  SimulationRunStatus,
   getSimulationConfig,
   getSimulationStatus,
   getSimulationRuns,
@@ -33,8 +39,45 @@ function localized<T>(labels: Record<string, T>, key: string): T | undefined {
 }
 const presetTitle = (preset: SimulationPreset) =>
   localized(t.presetLabels, preset.id)?.[0] ?? preset.name;
-function Draft({ profile, preset }: { profile: string; preset: SimulationPreset }) {
-  const [yaml, setYaml] = useState<string | null>(),
+enum Editor {
+  Settings = "settings",
+  Faults = "faults",
+  Route = "route",
+  Yaml = "yaml",
+  Diff = "showDiff",
+}
+function Draft({
+  profile,
+  preset,
+  drafts,
+}: {
+  profile: string;
+  preset: SimulationPreset;
+  drafts: Map<string, string>;
+}) {
+  const gps = profile === Profile.Gps;
+  const [editor, setEditor] = useState(
+    gps ? Editor.Route : preset.expectedAlerts?.length ? Editor.Faults : Editor.Settings,
+  );
+  const [validation, validate] = useState("");
+  const [edited, edit] = useState(drafts.get(preset.id));
+  function setYaml(value: string) {
+    validate("");
+    edit(value);
+    drafts.set(preset.id, value);
+  }
+  function check(value: string) {
+    const doc = parseDocument(value, { prettyErrors: false });
+    const error = doc.errors[0];
+    validate(
+      error || !isMap(doc.contents)
+        ? t.badYaml +
+            (error ? " " + t.line + " " + value.slice(0, error.pos[0]).split("\n").length : "")
+        : t.validYaml,
+    );
+  }
+
+  const [loaded, setLoaded] = useState<string | null>(),
     [initial, setInitial] = useState("");
   useEffect(() => {
     let live = true;
@@ -42,62 +85,143 @@ function Draft({ profile, preset }: { profile: string; preset: SimulationPreset 
       .then((res) => {
         if (live) {
           setInitial(res.yamlConfig);
-          setYaml(res.yamlConfig);
+          setLoaded(res.yamlConfig);
         }
       })
       .catch(() => {
-        if (live) setYaml(null);
+        if (live) setLoaded(null);
       });
     return () => {
       live = false;
     };
   }, [profile, preset.id]);
+  const yaml = edited ?? loaded;
+  const before = initial.split("\n"),
+    after = (yaml ?? "").split("\n");
+  const changes = Array.from({ length: Math.max(before.length, after.length) }, (_, i) => i).filter(
+    (i) => before[i] !== after[i],
+  );
+  const settings = yaml ? readSimulationSettings(yaml) : undefined;
   return (
-    <section className="dc-panel">
+    <section className="dc-panel dc-draft" data-mode={editor}>
       <div className="dc-inline">
-        <h3>{presetTitle(preset)}</h3>
+        <h2>{presetTitle(preset)}</h2>
+        <span className="dc-chip">{loaded && changes.length ? t.draft : t.sample}</span>
         <i />
+        {yaml && (
+          <button onClick={() => download(yaml, "simulation.yaml")}>
+            <Download />
+            {t.saveYaml}
+          </button>
+        )}
         <button disabled={!initial || initial === yaml} onClick={() => setYaml(initial)}>
+          <RotateCcw />
           {t.reset}
         </button>
       </div>
       <p>{localized(t.presetLabels, preset.id)?.[1] ?? preset.description}</p>
-      <small>
-        {t.expected} ·{" "}
-        {preset.expectedAlerts?.map((key) => localized(t.alertLabels, key) ?? key).join(", ") ||
-          "—"}
-      </small>
+      <div className="dc-inline dc-summary">
+        {settings && (
+          <>
+            <span>
+              {t.interval} <b>{settings.interval || "—"}</b>
+            </span>
+            <span>
+              {t.duration} <b>{settings.duration || "—"}</b>
+            </span>
+          </>
+        )}
+        <span>
+          {t.expected}
+          <b>
+            {" "}
+            ·{" "}
+            {preset.expectedAlerts?.map((key) => localized(t.alertLabels, key) ?? key).join(", ") ||
+              "—"}
+          </b>
+        </span>
+      </div>
       {yaml === undefined ? (
         <p>{r.loading}</p>
       ) : yaml === null ? (
         <p>{r.unavailable}</p>
       ) : (
         <>
-          <details open>
-            <summary>{t.parameters}</summary>
-            {profile === Profile.Gps && <VehicleRouteEditor yaml={yaml} onChange={setYaml} />}
+          <div className="dc-inline">
+            <div className="dc-seg">
+              {Object.values(Editor)
+                .filter((v) => v !== (gps ? Editor.Faults : Editor.Route))
+                .map((v) => (
+                  <button key={v} aria-pressed={editor === v} onClick={() => setEditor(v)}>
+                    {v === Editor.Yaml && <FileCode2 />}
+                    {t[v]} {v === Editor.Diff ? changes.length : ""}
+                  </button>
+                ))}
+            </div>
+            <i />
+            <button onClick={() => check(yaml)}>
+              <Check />
+              {t.checkYaml}
+            </button>
+          </div>
+          {validation && (
+            <p role="status" className={validation === t.validYaml ? "dc-success" : "dc-red"}>
+              {validation}
+            </p>
+          )}
+          {editor === Editor.Route && <VehicleRouteEditor yaml={yaml} onChange={setYaml} />}
+          {(editor === Editor.Settings || editor === Editor.Faults) && (
             <SimulationSettingsForm
               settings={readSimulationSettings(yaml)}
               profile={profile}
               onChange={(k, v) => setYaml(updateSimulationYaml(yaml, k, v))}
             />
-          </details>
-          <details>
-            <summary>{t.advanced}</summary>
+          )}
+          {editor === Editor.Yaml && (
             <textarea
-              aria-label={t.advanced}
               className="yaml-editor"
+              aria-label={t.advanced}
               value={yaml}
               onChange={(e) => setYaml(e.target.value)}
               spellCheck={false}
             />
-          </details>
+          )}
+          {editor === Editor.Diff &&
+            (changes.length ? (
+              <div className="dc-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{t.line}</th>
+                      <th>{t.sample}</th>
+                      <th>{t.draft}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {changes.map((i) => (
+                      <tr key={i}>
+                        <td>{i + 1}</td>
+                        <td>
+                          <code>{before[i]}</code>
+                        </td>
+                        <td>
+                          <code>{after[i]}</code>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p>{t.noDiff}</p>
+            ))}
         </>
       )}
     </section>
   );
 }
 function History({ id }: { id: string }) {
+  const [state, setState] = useState<SimulationRunStatus>();
   const [page, setPage] = useState(0),
     [result, setResult] = useState<Awaited<ReturnType<typeof getSimulationRuns>> | null>();
   useEffect(() => {
@@ -117,11 +241,48 @@ function History({ id }: { id: string }) {
       });
     return () => ctrl.abort();
   }, [id, page]);
+  const visible = result?.content.filter((v) => !state || v.status === state) ?? [];
   return (
     <section className="dc-panel">
-      <h3>{t.runs}</h3>
+      <div className="dc-inline">
+        <h3>
+          {t.runs} · {result?.totalElements ?? "—"}
+        </h3>
+        <i />
+        {result?.content.length ? (
+          <>
+            <small>{t.limit}</small>
+            <select
+              aria-label={t.state}
+              value={state ?? ""}
+              onChange={(e) =>
+                setState(z.nativeEnum(SimulationRunStatus).safeParse(e.target.value).data)
+              }
+            >
+              <option value="">{t.allStates}</option>
+              {Object.values(SimulationRunStatus).map((v) => (
+                <option key={v} value={v}>
+                  {t.runStates[v]}
+                </option>
+              ))}
+            </select>
+            <Csv
+              head={[t.state, t.model, t.started, t.ended, t.samples]}
+              name="runs"
+              rows={visible.map((v) => [
+                t.runStates[v.status],
+                v.profile,
+                v.startedAt,
+                v.stoppedAt,
+                v.generatedPoints,
+              ])}
+            />
+          </>
+        ) : null}
+      </div>
       {result?.content.length ? (
         <>
+          {!visible.length && <p>{r.noMatches}</p>}
           <div className="dc-scroll">
             <table>
               <thead>
@@ -134,7 +295,7 @@ function History({ id }: { id: string }) {
                 </tr>
               </thead>
               <tbody>
-                {result.content.map((v, i) => (
+                {visible.map((v, i) => (
                   <tr key={v.runId ?? i}>
                     <td>{t.runStates[v.status]}</td>
                     <td>{v.profile}</td>
@@ -164,6 +325,9 @@ function History({ id }: { id: string }) {
 }
 export function Simulation({ data }: { data: Snapshot }) {
   const id = data.device.id;
+  const [drafts] = useState(() => new Map<string, string>());
+  const [filter, setFilter] = useState(""),
+    [alarms, setAlarms] = useState(false);
   const [config, setConfig] = useState<SimulationConfig | null>(),
     [run, setRun] = useState<SimulationRun | null>(),
     [presets, setPresets] = useState<SimulationPreset[] | null>();
@@ -214,52 +378,69 @@ export function Simulation({ data }: { data: Snapshot }) {
   const available = presets?.filter(
     (p) => p.compatibleProfiles?.includes(profile) ?? profile !== Profile.Gps,
   );
-  const preset = available?.find((v) => v.id === selected) ?? available?.[0];
+  const filtered = available?.filter(
+    (p) =>
+      (!alarms || p.expectedAlerts?.length) &&
+      [presetTitle(p), p.name, p.description, ...(p.metrics ?? [])]
+        .join(" ")
+        .toLowerCase()
+        .includes(filter.trim().toLowerCase()),
+  );
+  const preset = filtered?.find((v) => v.id === selected) ?? filtered?.[0];
   return (
     <>
-      <div className="dc-facts">
-        <div>
-          <small>{t.config}</small>
-          <b>
-            {config
-              ? t.configStates[config.status]
-              : config === undefined
-                ? r.loading
-                : failed
-                  ? r.unavailable
-                  : t.noConfig}
-          </b>
-          <small>
-            {config
-              ? t.version + " " + config.yamlVersion + " · " + date(config.updatedAt)
-              : config === null && !failed
-                ? t.noConfigHelp
-                : ""}
-          </small>
+      {config === null && !failed && !run && !runtimeFailed ? (
+        <div className="dc-inline dc-sim-status">
+          <b>{t.noConfig}</b>
+          <span>{localized(t.profileLabels, profile) ?? profile}</span>
+          <i />
+          <strong>{t.localOnly}</strong>
         </div>
-        <div>
-          <small>{config ? t.model : t.simulationPreview}</small>
-          <b>{localized(t.profileLabels, profile) ?? profile}</b>
-          <small>{config?.protocol}</small>
+      ) : (
+        <div className="dc-facts">
+          <div>
+            <small>{t.config}</small>
+            <b>
+              {config
+                ? t.configStates[config.status]
+                : config === undefined
+                  ? r.loading
+                  : failed
+                    ? r.unavailable
+                    : t.noConfig}
+            </b>
+            <small>
+              {config
+                ? t.version + " " + config.yamlVersion + " · " + date(config.updatedAt)
+                : config === null && !failed
+                  ? t.noConfigHelp
+                  : ""}
+            </small>
+          </div>
+          <div>
+            <small>{config ? t.model : t.simulationPreview}</small>
+            <b>{localized(t.profileLabels, profile) ?? profile}</b>
+            <small>{config?.protocol}</small>
+          </div>
+          <div>
+            <small>{t.runtime}</small>
+            <b>
+              {run
+                ? t.runStates[run.status]
+                : run === undefined
+                  ? r.loading
+                  : runtimeFailed
+                    ? r.unavailable
+                    : t.noRun}
+            </b>
+            <small>{run?.startedAt ? date(run.startedAt) : t.refresh}</small>
+          </div>
+          <div>
+            <small>{t.samples}</small>
+            <b>{run?.generatedPoints?.toLocaleString("ru") ?? "—"}</b>
+          </div>
         </div>
-        <div>
-          <small>{t.runtime}</small>
-          <b>
-            {run
-              ? t.runStates[run.status]
-              : run === undefined
-                ? r.loading
-                : runtimeFailed
-                  ? r.unavailable
-                  : t.noRun}
-          </b>
-          <small>{run?.startedAt ? date(run.startedAt) : t.refresh}</small>
-        </div>
-        <div>
-          <small>{t.samples}</small>
-          <b>{run?.generatedPoints?.toLocaleString("ru") ?? "—"}</b>
-        </div>
-      </div>
+      )}
       <div className="dc-inline">
         <div className="dc-seg">
           {Object.values(Pane).map((x) => (
@@ -268,14 +449,39 @@ export function Simulation({ data }: { data: Snapshot }) {
             </button>
           ))}
         </div>
-        <small>{t.local}</small>
+        {pane === Pane.Template && <small>{t.localHint}</small>}
       </div>
       <div hidden={pane !== Pane.Template}>
         <div className="dc-scope">
           <section className="dc-panel">
-            <h3>{t.templates}</h3>
+            <div className="dc-inline">
+              <h3>
+                {t.templates} · {filtered?.length ?? "—"}
+              </h3>
+              <i />
+              <Clear
+                enabled={!!filter || alarms}
+                onClick={() => {
+                  setFilter("");
+                  setAlarms(false);
+                }}
+              />
+            </div>
+            <input
+              type="search"
+              aria-label={t.presetSearch}
+              placeholder={t.presetSearch}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+            {available?.some((v) => v.expectedAlerts?.length) && (
+              <button aria-pressed={alarms} onClick={() => setAlarms(!alarms)}>
+                {t.alertsOnly}
+              </button>
+            )}
+            {filtered?.length === 0 && <p>{r.noMatches}</p>}
             <div className="dc-picker">
-              {available?.map((p) => (
+              {filtered?.map((p) => (
                 <button
                   key={p.id}
                   aria-pressed={preset?.id === p.id}
@@ -287,14 +493,21 @@ export function Simulation({ data }: { data: Snapshot }) {
             </div>
           </section>
           {preset && config !== undefined ? (
-            <Draft key={JSON.stringify([profile, preset.id])} preset={preset} profile={profile} />
+            <Draft
+              drafts={drafts}
+              key={JSON.stringify([profile, preset.id])}
+              preset={preset}
+              profile={profile}
+            />
           ) : (
             <section className="dc-panel">
               {config === undefined || presets === undefined
                 ? r.loading
                 : presets === null
                   ? r.unavailable
-                  : t.noPresets}
+                  : available?.length
+                    ? r.noMatches
+                    : t.noPresets}
             </section>
           )}
         </div>

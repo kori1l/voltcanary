@@ -1,3 +1,4 @@
+import type { WindowRange } from "./device-card-tools";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useSearchParams, Link, useNavigate } from "react-router-dom";
@@ -29,7 +30,7 @@ import { blankDashboard, columns } from "./src/features/dashboards/model/dashboa
 import type { DashboardDefinition } from "./src/dashboards/dashboardsApi";
 import { MaintenanceStatus } from "./src/maintenance/maintenanceContract";
 import type { AlertResponse } from "./src/alerts/alertsApi";
-import { Fresh, Tab, stamp, typeName } from "./devices-review-model";
+import { Level, Fresh, Tab, stamp, typeName } from "./devices-review-model";
 import {
   Anchor,
   Block,
@@ -438,6 +439,7 @@ function CardContent({
         ? Anchor.Last
         : Anchor.Now,
     );
+  const [range, setRange] = useState<WindowRange>();
   const [eventAt, setEventAt] = useState<number>();
   useEffect(() => {
     const url = new URL(outer.location.href);
@@ -456,12 +458,14 @@ function CardContent({
   const fresh = d.fresh === Fresh.Recent,
     canArchive = !!d.latest && d.fresh !== Fresh.Clock && d.fresh !== Fresh.Absent;
   const end =
-    anchor === Anchor.Last && d.latest
-      ? Date.parse(d.latest.timestamp) + timeBoundaryMs
-      : anchor === Anchor.Event && eventAt !== undefined
-        ? eventAt + durations[span] / 2
-        : d.now;
-  const from = end - durations[span];
+    anchor === Anchor.Custom && range
+      ? range.to
+      : anchor === Anchor.Last && d.latest
+        ? Date.parse(d.latest.timestamp) + timeBoundaryMs
+        : anchor === Anchor.Event && eventAt !== undefined
+          ? eventAt + durations[span] / 2
+          : d.now;
+  const from = anchor === Anchor.Custom && range ? range.from : end - durations[span];
   const events =
     d.open?.filter((a) => Date.parse(a.createdAt) >= from && Date.parse(a.createdAt) < end) ?? [];
   const names = d.metrics.map((m) => m.key);
@@ -514,7 +518,14 @@ function CardContent({
     events,
     canArchive,
     setMetric,
-    setSpan,
+    setSpan: (next) => {
+      if (anchor === Anchor.Custom) setRange({ from: end - durations[next], to: end });
+      setSpan(next);
+    },
+    setRange: (v) => {
+      setRange(v);
+      setAnchor(Anchor.Custom);
+    },
     setAnchor,
     inspect,
   };
@@ -554,13 +565,26 @@ function CardContent({
         <Activity />
         <h3>{r.risk}</h3>
       </div>
-      <h2>{score}</h2>
+      <h2
+        className={
+          d.risk?.level === Level.Critical
+            ? "dc-red"
+            : d.risk?.level === Level.High
+              ? "dc-amber"
+              : undefined
+        }
+      >
+        {score}
+      </h2>
       {d.risk && (
         <small>
           {r.riskAt} {date(d.risk.calculatedAt)}
         </small>
       )}
-      <p>{r.riskNote}</p>
+      <details>
+        <summary>{t.analysisHint}</summary>
+        <p>{r.riskNote}</p>
+      </details>
       {!section && (
         <div className="dc-inline">
           <button onClick={() => change(Tab.Analytics)}>
@@ -744,7 +768,8 @@ function CardContent({
           </span>
           <b
             className={
-              tab === Tab.Alerts && d.criticalCount
+              (tab === Tab.Alerts && d.criticalCount) ||
+              (tab === Tab.Analytics && d.risk?.level === Level.Critical)
                 ? "dc-red"
                 : tab === Tab.Telemetry && !fresh
                   ? "dc-amber"
@@ -834,6 +859,11 @@ function CardContent({
             {key === Tab.Alerts && d.open && <b>{d.open.length}</b>}
           </button>
         ))}
+        {section && (
+          <div className="dc-inline dc-heading">
+            <NativeTools section={section} />
+          </div>
+        )}
       </nav>
       {!fresh &&
         (!section || telemetry || section === Tab.Analytics || section === ExtraTab.Movement) && (
@@ -862,14 +892,7 @@ function CardContent({
             </Link>
           </div>
         )}
-      {section && (
-        <div className="dc-inline dc-heading">
-          <h2>{tabs.find((x) => x.key === section)?.name}</h2>
-          <i />
-          <small>{t.nativeHelp}</small>
-          <NativeTools section={section} />
-        </div>
-      )}
+
       {section && !telemetry && (section !== ExtraTab.Movement || vehicle) && (
         <FixedPanel
           section={section}

@@ -1,3 +1,6 @@
+import { Clear, Csv, Dates, inDates } from "./device-card-tools";
+import { AlertResponseSeverity as Severity } from "./src/alerts/alertsApi";
+import { z } from "zod";
 import { useState, useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
@@ -35,7 +38,9 @@ export function NativeTools({ section }: { section: Section }) {
 
 function Incidents({ data, inspect }: { data: Snapshot; inspect: (item: AlertResponse) => void }) {
   const [status, setStatus] = useState<Status>(Status.OPEN),
-    [only, setOnly] = useState(false),
+    [level, setLevel] = useState<Severity>(),
+    [start, setStart] = useState(""),
+    [end, setEnd] = useState(""),
     [recent, setRecent] = useState(false),
     [text, setText] = useState("");
   const [closed, setClosed] = useState<AlertResponse[] | null>();
@@ -59,9 +64,12 @@ function Incidents({ data, inspect }: { data: Snapshot; inspect: (item: AlertRes
   };
   const rows = lists[status]?.filter(
     (a) =>
-      (!only || critical(a)) &&
+      (!level || a.severity === level) &&
+      inDates(a.createdAt, start, end) &&
       (a.title + " " + a.description).toLowerCase().includes(text.trim().toLowerCase()),
   );
+  const filtered = !!(level || start || end || text);
+  const head = [t.severity, t.name, r.when, t.state];
   if (recent) rows?.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   return (
     <section className="dc-panel">
@@ -81,16 +89,59 @@ function Incidents({ data, inspect }: { data: Snapshot; inspect: (item: AlertRes
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
-        <button aria-pressed={only} onClick={() => setOnly(!only)}>
-          {t.criticalOnly}
-        </button>
+        <select
+          aria-label={t.severity}
+          value={level ?? ""}
+          onChange={(e) => setLevel(z.nativeEnum(Severity).safeParse(e.target.value).data)}
+        >
+          <option value="">{t.allLevels}</option>
+          {Object.values(Severity).map((v) => (
+            <option key={v} value={v}>
+              {r.severity[v]}
+            </option>
+          ))}
+        </select>
         <button onClick={() => setRecent(!recent)} aria-pressed={recent}>
           {recent ? t.byDate : t.byPriority}
         </button>
       </div>
-      <small>
-        {t.inspect} · {rows?.length ?? "—"}
-      </small>
+      <div className="dc-inline dc-filter">
+        <strong>{t.rangeFilter}</strong>
+        <Dates {...{ start, end, onStart: setStart, onEnd: setEnd }} />
+        <Clear
+          enabled={filtered || recent}
+          onClick={() => {
+            setText("");
+            setStart("");
+            setEnd("");
+            setLevel(undefined);
+            setRecent(false);
+          }}
+        />
+        <i />
+        <b>
+          {t.shown} {rows?.length ?? "—"} {t.of} {lists[status]?.length ?? "—"}
+        </b>
+        <button
+          className="dc-critical"
+          aria-pressed={level === Severity.CRITICAL}
+          onClick={() => setLevel(level === Severity.CRITICAL ? undefined : Severity.CRITICAL)}
+        >
+          {t.criticalCount} · {lists[status]?.filter(critical).length ?? "—"}
+        </button>
+        <Csv
+          head={head}
+          rows={
+            rows?.map((a) => [
+              r.severity[a.severity],
+              a.title,
+              date(a.createdAt),
+              t.alertStates[a.status],
+            ]) ?? []
+          }
+          name="alerts"
+        />
+      </div>
       <div className="dc-rows">
         {rows?.map((a) => (
           <button key={a.id} onClick={() => inspect(a)}>
@@ -104,7 +155,7 @@ function Incidents({ data, inspect }: { data: Snapshot; inspect: (item: AlertRes
       {!rows?.length && (
         <p>
           {rows
-            ? only || text.trim()
+            ? filtered
               ? r.noMatches
               : status === Status.RESOLVED
                 ? t.noClosed
@@ -129,18 +180,109 @@ function Work({ data }: { data: Snapshot }) {
     ?.filter((j) => !current?.includes(j))
     .sort((a, b) => Date.parse(b.endAt) - Date.parse(a.endAt));
   const [archive, setArchive] = useState(!current?.length && !!past?.length);
-  const items = archive ? past : current;
+  const [text, setText] = useState(""),
+    [effects, setEffects] = useState(false),
+    [state, setState] = useState<MaintenanceStatus>(),
+    [start, setStart] = useState(""),
+    [end, setEnd] = useState("");
+  const source = archive ? past : current;
+  const items = source?.filter(
+    (j) =>
+      (!effects || j.suppressAlerts || j.excludeFromAnalytics || j.excludeFromMl) &&
+      (!state || j.status === state) &&
+      inDates(j.startAt, "", end) &&
+      inDates(j.endAt, start, "") &&
+      [j.title, j.description, j.cancellationReason]
+        .join(" ")
+        .toLowerCase()
+        .includes(text.trim().toLowerCase()),
+  );
+  const filtering = !!(text || effects || state || start || end);
+  function reset() {
+    setText("");
+    setEffects(false);
+    setState(undefined);
+    setStart("");
+    setEnd("");
+  }
+
   return (
     <section className="dc-panel">
       <div className="dc-inline">
         <div className="dc-seg">
-          <button aria-pressed={!archive} onClick={() => setArchive(false)}>
+          <button
+            aria-pressed={!archive}
+            onClick={() => {
+              setArchive(false);
+              reset();
+            }}
+          >
             {t.future} · {current?.length ?? "—"}
           </button>
-          <button aria-pressed={archive} onClick={() => setArchive(true)}>
+          <button
+            aria-pressed={archive}
+            onClick={() => {
+              setArchive(true);
+              reset();
+            }}
+          >
             {t.past} · {past?.length ?? "—"}
           </button>
         </div>
+        <i />
+        <input
+          type="search"
+          aria-label={t.searchWork}
+          placeholder={t.searchWork}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <select
+          value={state ?? ""}
+          aria-label={t.state}
+          onChange={(e) => setState(z.nativeEnum(MaintenanceStatus).safeParse(e.target.value).data)}
+        >
+          <option value="">{t.allStates}</option>
+          {(archive
+            ? [MaintenanceStatus.FINISHED, MaintenanceStatus.CANCELLED]
+            : [MaintenanceStatus.ACTIVE, MaintenanceStatus.SCHEDULED]
+          ).map((v) => (
+            <option key={v} value={v}>
+              {t.workStates[v]}
+            </option>
+          ))}
+        </select>
+        <button aria-pressed={effects} onClick={() => setEffects(!effects)}>
+          {t.effects}
+        </button>
+      </div>
+      <div className="dc-inline dc-filter">
+        <b>{t.window}</b>
+        <Dates {...{ start, end, onStart: setStart, onEnd: setEnd }} />
+        <Clear enabled={filtering} onClick={reset} />
+        <i />
+        <b>
+          {t.shown} {items?.length ?? "—"} {t.of} {source?.length ?? "—"}
+        </b>
+        <Csv
+          head={[t.name, t.state, t.started, t.ended, t.excluded]}
+          rows={
+            items?.map((v) => [
+              v.title,
+              t.workStates[v.status],
+              date(v.startAt),
+              date(v.endAt),
+              [
+                v.suppressAlerts && t.mute,
+                v.excludeFromAnalytics && t.skipAnalytics,
+                v.excludeFromMl && t.skipML,
+              ]
+                .filter(Boolean)
+                .join(", "),
+            ]) ?? []
+          }
+          name="maintenance"
+        />
       </div>
       {items?.length ? (
         <div className="dc-scroll">
@@ -183,13 +325,31 @@ function Work({ data }: { data: Snapshot }) {
           </table>
         </div>
       ) : (
-        <p>{!data.work ? r.unavailable : archive ? t.noHistory : r.noUpcoming}</p>
+        <p>
+          {!data.work
+            ? r.unavailable
+            : filtering
+              ? r.noMatches
+              : archive
+                ? t.noHistory
+                : r.noUpcoming}
+        </p>
       )}
     </section>
   );
 }
 
 function Configuration({ data }: { data: Snapshot }) {
+  const [term, setTerm] = useState(""),
+    [missing, setMissing] = useState(false);
+  const sources = data.sources?.filter(
+    (s) =>
+      [s.externalId, s.protocol, s.sourceType]
+        .join(" ")
+        .toLowerCase()
+        .includes(term.trim().toLowerCase()) &&
+      (!missing || !data.fields?.some((f) => f.sourceId === s.externalId || f.sourceId === s.id)),
+  );
   const [sensors, setSensors] = useState<Awaited<ReturnType<typeof listSensors>> | null>(),
     [enabled, setEnabled] = useState<boolean | null>();
   const id = data.device.id;
@@ -217,9 +377,34 @@ function Configuration({ data }: { data: Snapshot }) {
     <>
       <div className="dc-pair">
         <section className="dc-panel">
-          <h3>
-            {r.sources} · {data.sources?.length ?? "—"}
-          </h3>
+          <div className="dc-inline">
+            <h3>
+              {r.sources} · {sources?.length ?? "—"}
+            </h3>
+            <i />
+            <input
+              type="search"
+              aria-label={t.sourceSearch}
+              placeholder={t.sourceSearch}
+              value={term}
+              onChange={(e) => setTerm(e.target.value)}
+            />
+            <button
+              disabled={!data.fields}
+              aria-pressed={missing}
+              onClick={() => setMissing(!missing)}
+            >
+              {t.onlyWithout}
+            </button>
+            <Clear
+              enabled={!!term || missing}
+              onClick={() => {
+                setMissing(false);
+                setTerm("");
+              }}
+            />
+          </div>
+          {!sources?.length && !!data.sources?.length && <p>{r.noMatches}</p>}
           <div className="dc-scroll">
             <table>
               <thead>
@@ -231,7 +416,7 @@ function Configuration({ data }: { data: Snapshot }) {
                 </tr>
               </thead>
               <tbody>
-                {data.sources?.map((s) => {
+                {sources?.map((s) => {
                   const field = data.fields
                     ?.filter((f) => f.sourceId === s.externalId || f.sourceId === s.id)
                     .sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt))[0];
@@ -310,7 +495,7 @@ function Analytics({
     };
   }, [id]);
   return (
-    <div className="dc-pair">
+    <div className="dc-pair dc-analysis">
       <div className="dc-stack">
         {risk}
         <section className="dc-panel">

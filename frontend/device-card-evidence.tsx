@@ -1,3 +1,6 @@
+import { positionsCsv } from "./src/vehicles/monitoringModel";
+import { download } from "./device-card-tools";
+import { Download } from "lucide-react";
 import { useState, useEffect } from "react";
 
 import { ArrowUpRight, BrainCircuit, MapPin } from "lucide-react";
@@ -62,9 +65,12 @@ export function Prediction({ id, onOpen }: { id: string; onOpen?: () => void }) 
           ) : (
             <p>{r.noFailure}</p>
           )}
-          <small>
-            {result.modelName} · {result.modelVersion}
-          </small>
+          <details>
+            <summary>{t.modelDetails}</summary>
+            <small>
+              {result.modelName} · {result.modelVersion}
+            </small>
+          </details>
         </>
       ) : (
         <p>{failed ? r.unavailable : result === null ? r.noPrediction : r.loading}</p>
@@ -92,6 +98,7 @@ export function LocationWidget({
   expanded?: boolean;
   onOpen?: () => void;
 }) {
+  const [follow, setFollow] = useState(false);
   const [span, setSpan] = useState(Span.Hour);
   const choices = data.sources ?? [];
   const [source, setSource] = useState(choices.length === 1 ? choices[0].externalId : "");
@@ -180,8 +187,29 @@ export function LocationWidget({
             {t.lastPosition} · {date(point.recordedAt)} · {point.latitude}, {point.longitude}
           </small>
           {!evidence.history.returnedCount && <p>{t.noRoute}</p>}
+          {expanded && (
+            <div className="dc-inline">
+              <div className="dc-seg">
+                <button aria-pressed={!follow} onClick={() => setFollow(false)}>
+                  {t.fit}
+                </button>
+                <button aria-pressed={follow} onClick={() => setFollow(true)}>
+                  {t.follow}
+                </button>
+              </div>
+              <i />
+              <button
+                disabled={!evidence.history.points.length}
+                onClick={() => download(positionsCsv(evidence.history.points), "route.csv")}
+              >
+                <Download />
+                {t.routeCsv}
+              </button>
+            </div>
+          )}
           <VehicleMap
-            key={source}
+            initialFollow={follow}
+            key={JSON.stringify([source, follow, span])}
             compact={!expanded}
             showDetails={false}
             showNotices={false}

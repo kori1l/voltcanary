@@ -291,6 +291,10 @@ export function usePark(version: number, enabled: boolean, small: boolean) {
     let last = 0;
     async function startInventory() {
       while (!signal.aborted) {
+        if (document.hidden) {
+          await pause(backgroundPairMs * concurrency);
+          continue;
+        }
         try {
           return await inventory(signal);
         } catch (error) {
@@ -319,7 +323,7 @@ export function usePark(version: number, enabled: boolean, small: boolean) {
         );
         async function worker() {
           while (!signal.aborted && queue.size) {
-            if (document.hidden && entries.size >= firstBatch) {
+            if (document.hidden) {
               await pause(backgroundPairMs * concurrency);
               continue;
             }

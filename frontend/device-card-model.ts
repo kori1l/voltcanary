@@ -48,6 +48,7 @@ export enum Anchor {
   Now = "now",
   Last = "last",
   Event = "event",
+  Custom = "custom",
 }
 export enum Step {
   Data = "data",

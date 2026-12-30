@@ -1,3 +1,7 @@
+import { Clear, Csv } from "./device-card-tools";
+import t from "./device-card-tabs.ru.json";
+import { TelemetryFieldType } from "./src/telemetry/telemetryFieldContract";
+import { z } from "zod";
 import { useState, useEffect } from "react";
 import { Plot, type PlotProps } from "./device-card-plot";
 import { getTelemetryMetrics } from "./src/telemetry/telemetryApi";
@@ -10,7 +14,18 @@ import r from "./device-card.ru.json";
 
 export function FieldList({ data }: { data: Snapshot }) {
   const [source, setSource] = useState("");
-  const fields = data.fields?.filter((f) => !source || source === f.sourceId);
+  const [text, setText] = useState(""),
+    [kind, setKind] = useState<TelemetryFieldType>();
+  const fields = data.fields?.filter(
+    (f) =>
+      (!source || source === f.sourceId) &&
+      (!kind || kind === f.type) &&
+      [f.label, f.key, label(f.key), telemetryFieldValueLabel(f)]
+        .join(" ")
+        .toLowerCase()
+        .includes(text.trim().toLowerCase()),
+  );
+  const filtered = !!(source || text || kind);
   return (
     <section className="dc-panel">
       <div className="dc-inline">
@@ -18,7 +33,27 @@ export function FieldList({ data }: { data: Snapshot }) {
           {r.fields} · {fields?.length ?? "—"}
         </h3>
         <i />
+        <input
+          type="search"
+          placeholder={t.searchFields}
+          aria-label={t.searchFields}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
         <select
+          aria-label={r.fieldType}
+          value={kind ?? ""}
+          onChange={(e) => setKind(z.nativeEnum(TelemetryFieldType).safeParse(e.target.value).data)}
+        >
+          <option value="">{t.allTypes}</option>
+          {[...new Set(data.fields?.map((f) => f.type))].map((k) => (
+            <option key={k} value={k}>
+              {telemetryFieldTypeLabel(k)}
+            </option>
+          ))}
+        </select>
+        <select
+          className="dc-source-filter"
           value={source}
           aria-label={r.sourceFilter}
           onChange={(e) => setSource(e.target.value)}
@@ -28,6 +63,28 @@ export function FieldList({ data }: { data: Snapshot }) {
             <option key={k}>{k}</option>
           ))}
         </select>
+        <Clear
+          enabled={filtered}
+          onClick={() => {
+            setText("");
+            setKind(undefined);
+            setSource("");
+          }}
+        />
+        <Csv
+          name="fields"
+          head={[r.metric, r.fieldValue, r.unit, r.fieldType, r.sourceFilter, r.observed]}
+          rows={
+            fields?.map((f) => [
+              f.key,
+              telemetryFieldValueLabel(f),
+              f.unit,
+              telemetryFieldTypeLabel(f.type),
+              f.sourceId,
+              date(f.recordedAt),
+            ]) ?? []
+          }
+        />
       </div>
       <small>{r.separateTime}</small>
       {fields?.length ? (
@@ -61,7 +118,7 @@ export function FieldList({ data }: { data: Snapshot }) {
           </table>
         </div>
       ) : (
-        <p>{fields ? r.noFields : r.unavailable}</p>
+        <p>{fields ? (filtered ? r.noMatches : r.noFields) : r.unavailable}</p>
       )}
     </section>
   );
@@ -95,8 +152,16 @@ export function FixedTelemetry({ data, plot }: { data: Snapshot; plot: PlotProps
         <section className="dc-panel">
           <div className="dc-inline">
             <h3>
-              {r.metrics} · {choices.length}
+              {r.metrics} · {visible.length}
             </h3>
+            <i />
+            <Clear
+              enabled={!!search || !!second}
+              onClick={() => {
+                setSearch("");
+                setSecond("");
+              }}
+            />
           </div>
           <small>
             {r.last} · {data.latest ? date(data.latest.timestamp) : "—"}
@@ -108,6 +173,19 @@ export function FixedTelemetry({ data, plot }: { data: Snapshot; plot: PlotProps
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          <label>
+            {r.compare}{" "}
+            <select value={comparison} onChange={(e) => setSecond(e.target.value)}>
+              <option value="">{r.single}</option>
+              {choices
+                .filter((k) => k !== metric)
+                .map((k) => (
+                  <option key={k} value={k}>
+                    {label(k)} {unit(k)}
+                  </option>
+                ))}
+            </select>
+          </label>
           {extra === null && <small>{r.metricFailure}</small>}
           <div className="dc-picker">
             {visible.map((k) => {
@@ -123,19 +201,6 @@ export function FixedTelemetry({ data, plot }: { data: Snapshot; plot: PlotProps
             })}
             {!visible.length && <p>{r.noMatches}</p>}
           </div>
-          <label>
-            {r.compare}{" "}
-            <select value={comparison} onChange={(e) => setSecond(e.target.value)}>
-              <option value="">{r.single}</option>
-              {choices
-                .filter((k) => k !== metric)
-                .map((k) => (
-                  <option key={k} value={k}>
-                    {label(k)} {unit(k)}
-                  </option>
-                ))}
-            </select>
-          </label>
         </section>
         <Plot {...plot} choices={choices} detailed comparison={comparison} />
       </div>

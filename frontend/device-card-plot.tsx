@@ -1,9 +1,11 @@
+import { TimeTools, type WindowRange } from "./device-card-tools";
+import t from "./device-card-tabs.ru.json";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, History } from "lucide-react";
 import { getTelemetryEnvelope, type TelemetryChart } from "./src/telemetry/telemetryApi";
 import { type AlertResponse } from "./src/alerts/alertsApi";
-import { Anchor, Span, date, fmt, label, unit, critical } from "./device-card-model";
+import { Anchor, Span, durations, date, fmt, label, unit, critical } from "./device-card-model";
 import { Tab, dayMs, stamp } from "./devices-review-model";
 import r from "./device-card.ru.json";
 const defaultWidthPx = 920,
@@ -262,6 +264,7 @@ export interface PlotProps {
   canArchive: boolean;
   setMetric: (key: string) => void;
   setSpan: (s: Span) => void;
+  setRange: (v: WindowRange) => void;
   setAnchor: (a: Anchor) => void;
   inspect: (a: AlertResponse) => void;
 }
@@ -292,6 +295,8 @@ function Readings(props: PlotProps) {
   );
 }
 export function Plot(props: PlotProps) {
+  const [markers, toggle] = useState(true);
+  const visibleEvents = markers ? props.events : [];
   const { metric, choices, from, to, span, anchor, setMetric, setSpan, setAnchor, canArchive } =
     props;
   const query = new URLSearchParams({
@@ -311,18 +316,38 @@ export function Plot(props: PlotProps) {
           ))}
         </select>
         <i />
+        {props.detailed && (
+          <>
+            <button aria-pressed={markers} onClick={() => toggle(!markers)}>
+              {t.hideEvents} · {props.events.length}
+            </button>
+            <TimeTools from={from} to={to} apply={props.setRange} />
+          </>
+        )}
         <div className="dc-seg">
           {Object.values(Span).map((v) => (
-            <button key={v} aria-pressed={v === span} onClick={() => setSpan(v)}>
+            <button
+              key={v}
+              aria-pressed={anchor === Anchor.Custom ? durations[v] === to - from : v === span}
+              onClick={() => setSpan(v)}
+            >
               {r.periods[v]}
             </button>
           ))}
         </div>
       </div>
       <div className="dc-inline dc-period">
-        <b>{anchor === Anchor.Now ? r.now : anchor === Anchor.Event ? r.eventPeriod : r.history}</b>
+        <b>
+          {anchor === Anchor.Now
+            ? r.now
+            : anchor === Anchor.Event
+              ? r.eventPeriod
+              : anchor === Anchor.Custom
+                ? t.absolute
+                : r.history}
+        </b>
         <span>
-          {stamp(from)} — {stamp(to)}
+          {props.detailed ? date(from) : stamp(from)} — {props.detailed ? date(to) : stamp(to)}
         </span>
         <i />
         <button
@@ -334,7 +359,7 @@ export function Plot(props: PlotProps) {
         </button>
       </div>
       {metric ? (
-        <Readings key={JSON.stringify([metric, from, to])} {...props} />
+        <Readings key={JSON.stringify([metric, from, to])} {...props} events={visibleEvents} />
       ) : (
         <div className="dc-empty">{r.noMetric}</div>
       )}
@@ -346,6 +371,7 @@ export function Plot(props: PlotProps) {
           <Readings
             key={JSON.stringify([props.comparison, from, to])}
             {...props}
+            events={visibleEvents}
             metric={props.comparison}
           />
         </>

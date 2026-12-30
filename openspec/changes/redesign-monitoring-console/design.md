@@ -66,6 +66,8 @@ Start before backend work with fixtures. Define layout decisions with the produc
 
 Проверить, видит ли пользователь время последнего измерения, открытые и подтверждённые тревоги и дату расчёта риска. Может ли он посмотреть последние доступные данные без подмены текущего периода, перейти к источнику и вернуться в исходную выборку. Решить, как выбирать основную метрику при нескольких источниках и как различать синтетические и реальные события при наличии достоверной маркировки.
 
+В повторной итерации [иерархии и инструментов](baseline.md#приоритет-информации-и-фильтры) пользователь сначала видит выбранный объект и рабочие данные. Фильтры, сброс, число результатов и экспорт расположены у своей выборки. Различаем действия с локальным примером и переход в штатное управление. Решения по плотности и расположению инструментов ждут оценки владельца.
+
 ## Repeatable acceptance example
 
 Use 390×844, 768×1024, 1024×768 and 1440×900 CSS pixels as regression fixtures. Test Russian and English, long device names, zoom, keyboard focus and touch. At each size capture initial view, expanded filters and a confirmation dialog. No clipped primary actions or page overflow. Wide tables may scroll locally.
