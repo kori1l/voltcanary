@@ -1,3 +1,4 @@
+import { CompareActions } from "./device-compare";
 import type { WindowRange } from "./device-card-tools";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -829,6 +830,7 @@ function CardContent({
           </small>
         </div>
         <i />
+        <CompareActions />
         {view === CardView.Widgets && (
           <button className="dc-primary" onClick={() => setPopup(Popup.Settings)}>
             <SlidersHorizontal />

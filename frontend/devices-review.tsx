@@ -1,3 +1,4 @@
+import { CompareHost, CompareActions } from "./device-compare";
 import React, {
   useEffect,
   useState,
@@ -156,7 +157,11 @@ function useIdentity() {
 }
 function Root() {
   const key = useIdentity();
-  return <Lab key={key} />;
+  return (
+    <CompareHost key={key}>
+      <Lab />
+    </CompareHost>
+  );
 }
 function Lab() {
   const [menu, setMenu] = useState(
@@ -557,6 +562,7 @@ function Lab() {
       <header className="dr-line">
         <h1>{r.title}</h1>
         <i />
+        {!simulated && !denied && <CompareActions />}
         {!simulated && (
           <button
             onClick={reload}
@@ -816,6 +822,7 @@ function Lab() {
                 {r.selectedOnly}
               </button>
               <i />
+              <CompareActions selection={selected} />
               <button onClick={() => ask(selected)}>{r.ai}</button>
               <button
                 onClick={() => {

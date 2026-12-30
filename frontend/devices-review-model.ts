@@ -93,8 +93,8 @@ export const minuteMs = 60000,
   freshnessMs = 5 * minuteMs,
   dayMs = 1440 * minuteMs;
 export const smallSize = 6;
-const pageSize = 100,
-  concurrency = 3,
+export const pageSize = 100;
+const concurrency = 3,
   weekDays = 7,
   publishMs = 300;
 const firstBatch = 24,
@@ -131,7 +131,7 @@ export const stamp = (ts: string | number) =>
     hour: "2-digit",
     minute: "2-digit",
   });
-async function pages<T>(fetchPage: (offset: number) => Promise<T[]>) {
+export async function pages<T>(fetchPage: (offset: number) => Promise<T[]>) {
   const all: T[] = [];
   for (;;) {
     const page = await fetchPage(all.length);

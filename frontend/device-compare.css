@@ -1,0 +1,158 @@
+dialog.dc.cmp:not([open]) {
+  display: none;
+}
+dialog.dc.cmp {
+  width: min(1580px, 94vw);
+  height: min(880px, 92vh);
+  padding: 0;
+  border: none;
+  border-radius: 16px;
+  background: white;
+  gap: 0;
+  box-shadow: 0 22px 90px #12284d42;
+}
+.cmp::backdrop {
+  background: #11294b66;
+}
+.cmp > header {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--rule);
+}
+.cmp > header > svg {
+  color: var(--accent);
+}
+.cmp-body {
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.cmp-body > :is(aside, section) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 16px;
+  padding: 22px;
+  overflow: auto;
+}
+.cmp-body > aside {
+  background: #f7f9fd;
+  border-right: 1px solid var(--rule);
+}
+.cmp-body label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.cmp-find {
+  background: white;
+  border: 1px solid var(--rule);
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+.cmp-find:focus-within {
+  border-color: var(--accent);
+}
+.cmp-find svg {
+  width: 17px;
+  height: 17px;
+  color: var(--sub);
+}
+.cmp-find input {
+  background: none;
+  border: none;
+  outline: none;
+  width: 100%;
+  font: inherit;
+}
+.cmp-list {
+  overflow: auto;
+}
+.cmp .cmp-list button {
+  width: 100%;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  justify-content: space-between;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 13px 8px;
+  overflow-wrap: anywhere;
+}
+.cmp-list svg {
+  color: var(--accent);
+  flex: none;
+}
+.cmp .cmp-list button:hover {
+  background: #e9edfb;
+}
+.cmp .cmp-chips,
+.cmp-chips > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cmp-chips > div {
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  padding: 0 6px 0 12px;
+  gap: 0;
+}
+.cmp .cmp-chips button {
+  border: none;
+  box-shadow: none;
+  padding: 6px;
+  min-height: 34px;
+  max-width: 300px;
+  overflow-wrap: anywhere;
+}
+.cmp-chips b,
+.cmp td b {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.cmp .dd-trace,
+.cmp-empty {
+  flex: 1;
+  min-height: 245px;
+}
+.cmp-empty {
+  display: grid;
+  place-items: center;
+  background: #f7f9fd;
+}
+.cmp-table {
+  overflow: auto;
+  flex: none;
+}
+.cmp table {
+  font-size: 14px;
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.cmp :is(td, th) {
+  text-align: right;
+  padding: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+.cmp th {
+  background: #f4f7fc;
+  color: var(--sub);
+  font-weight: 550;
+}
+.cmp :is(td, th):nth-child(-n + 2) {
+  text-align: left;
+  overflow-wrap: anywhere;
+  max-width: 260px;
+}
+.cmp td :is(button, select) {
+  font-size: 13px;
+  min-height: 30px;
+  padding: 4px 8px;
+}

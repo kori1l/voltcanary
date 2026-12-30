@@ -1,3 +1,4 @@
+import { CompareChart, CompareActions } from "./device-compare";
 import { createPortal } from "react-dom";
 import { Detail, initialLayout, Layout } from "./device-detail";
 import { initialSignals } from "./device-aligned";
@@ -472,6 +473,13 @@ export function Plot(props: PlotProps) {
         <i />
         {props.detailed && (
           <>
+            <CompareChart
+              device={props.snapshot.device}
+              metric={metric}
+              choices={choices}
+              range={{ from, to }}
+            />
+            <CompareActions selection={[props.snapshot.device]} single />
             <button aria-pressed={markers} onClick={() => toggle(!markers)}>
               {t.hideEvents} · {props.events.length}
             </button>

@@ -1,3 +1,4 @@
+import { CompareChart } from "./device-compare";
 import { useState, useEffect, useMemo, useRef, useSyncExternalStore, useId } from "react";
 import { sessionIdentityRevision, subscribeSession } from "./src/api/client";
 import type { Batch } from "./device-detail-data";
@@ -42,6 +43,7 @@ import {
   matchKey,
   type SignalData,
   doorsMetric,
+  canAverage,
   displaySample,
   lastDoorOpening,
 } from "./device-aligned";
@@ -56,10 +58,6 @@ enum Pane {
   Related = "related",
   Advice = "advice",
 }
-const headingMetric = "headingDeg",
-  directionMetric = "transport.direction";
-const canAverage = (metric: string) =>
-  ![headingMetric, directionMetric, doorsMetric].includes(metric);
 const shortIdLength = 8,
   compactIdLimit = 24;
 function shortSource(source: string) {
@@ -299,6 +297,15 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
             </select>
           )}
         <i />
+        {!heat && comparison === Offset.Off && (
+          <CompareChart
+            device={snapshot.device}
+            metric={metric}
+            range={range}
+            choices={plot.choices}
+            source={source}
+          />
+        )}
         <div className="dc-seg">
           <button
             aria-pressed={!heat && comparison === Offset.Off}

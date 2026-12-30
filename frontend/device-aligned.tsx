@@ -16,6 +16,10 @@ import r from "./device-card.ru.json";
 
 export const comparisonLimit = 2,
   doorsMetric = "transport.doorsOpen";
+const headingMetric = "headingDeg",
+  directionMetric = "transport.direction";
+export const canAverage = (metric: string) =>
+  ![headingMetric, directionMetric, doorsMetric].includes(metric);
 const comparisonParam = "compare",
   separator = ",",
   openValue = 1,

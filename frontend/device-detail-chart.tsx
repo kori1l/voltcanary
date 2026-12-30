@@ -25,6 +25,7 @@ const ticks = Array.from({ length: gridSteps + 1 }, (_, i) => i / gridSteps);
 export const clock = (at: number) => new Date(at).toLocaleTimeString("ru");
 export type Guide = { name: string; value: number; color: string };
 type Props = {
+  devices?: { names: string[]; binary: boolean };
   comparison?: { offset: number; binary: boolean };
   sync?: { move: (p?: Sample) => void; at?: number; last: boolean; binary: boolean };
   groups: ReturnType<typeof groupSamples>;
@@ -39,6 +40,7 @@ type Props = {
   suffix: string;
 };
 export function Trace({
+  devices,
   comparison,
   groups,
   range,
@@ -68,7 +70,7 @@ export function Trace({
     min = Math.min(min, p.value);
     max = Math.max(max, p.value);
   }
-  const binary = sync?.binary || comparison?.binary;
+  const binary = devices?.binary || sync?.binary || comparison?.binary;
   if (binary) {
     min = 0;
     max = 1;
@@ -100,7 +102,8 @@ export function Trace({
     const distance = (p: Sample) => Math.hypot(x(p.at) - x(at), y(p.value) - py);
     return rows.reduce((a, b) => (distance(a) <= distance(b) ? a : b));
   };
-  const active = sync || hover === undefined ? selected : comparison ? hit : nearest(hover);
+  const active =
+    sync || hover === undefined ? selected : comparison || devices ? hit : nearest(hover);
   const crosshair = sync ? sync.at : active?.at;
 
   const axisTime = (at: number) =>
@@ -119,11 +122,13 @@ export function Trace({
           {active ? (
             <>
               <span>
-                {comparison
-                  ? active.at === Date.parse(active.timestamp)
-                    ? periodText.main
-                    : periodText.before
-                  : l.sameTime}
+                {devices
+                  ? devices.names[groups.findIndex((g) => g.points.includes(active))]
+                  : comparison
+                    ? active.at === Date.parse(active.timestamp)
+                      ? periodText.main
+                      : periodText.before
+                    : l.sameTime}
               </span>
               <b>
                 {comparison ? new Date(active.timestamp).toLocaleString("ru") : axisTime(active.at)}{" "}
@@ -147,7 +152,7 @@ export function Trace({
         onPointerMove={(e) => {
           const at = pointer(e);
           move(at);
-          if (comparison) setHit(hitTest(e, at));
+          if (comparison || devices) setHit(hitTest(e, at));
           sync?.move(nearest(at));
         }}
         onPointerCancel={() => setStart(undefined)}
@@ -162,7 +167,7 @@ export function Trace({
           move(undefined);
           if (Math.abs(x(at) - x(start)) >= dragPixels)
             zoom({ from: Math.floor(Math.min(at, start)), to: Math.ceil(Math.max(at, start)) });
-          else if (comparison) {
+          else if (comparison || devices) {
             pick(hitTest(e, at));
           } else pick(nearest(at));
         }}

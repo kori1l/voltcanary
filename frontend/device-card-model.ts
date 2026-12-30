@@ -94,7 +94,7 @@ export function defaultBlocks(data: Snapshot) {
     : [...primary, Block.Service, Block.Prediction, Block.Sources];
 }
 export const readingLimit = 4;
-const preferred = [
+export const preferred = [
   "temperatureC",
   "speedKmh",
   "activePowerW",
