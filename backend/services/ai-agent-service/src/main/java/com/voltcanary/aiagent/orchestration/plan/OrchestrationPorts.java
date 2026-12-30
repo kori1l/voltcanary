@@ -68,5 +68,10 @@ public final class OrchestrationPorts {
         IntentPlans.Receipt reconcile(IntentPlans.Review review, Session session);
         JsonNode output(IntentPlans.Output output, Session session);
         void invalidate(IntentPlans.Review review, Session session);
+
+        /** Whether unfinished rows can be retried under the same approved review. */
+        default boolean resumesRows(IntentPlans.Review review, Session session) {
+            return false;
+        }
     }
 }

@@ -14,6 +14,8 @@ import { logout as logoutRequest, me, MeResponse } from "../auth/authApi";
 import { AssistantDrawer } from "../aiAgent/AssistantDrawer";
 import { Dialog } from "../components/Dialog";
 import { DashboardNavigation } from "../features/dashboards/components/DashboardNavigation";
+import { OrganizationGuard } from "../features/workspaces/OrganizationGuard";
+import { OrganizationSwitcher } from "../features/workspaces/OrganizationSwitcher";
 import { BrandLogo } from "../components/BrandLogo";
 import { WorkflowDraftProvider } from "../components/WorkflowDraftGuard";
 import { TaskEvidenceProvider } from "../aiAgent/taskEvidence";
@@ -23,11 +25,13 @@ export function AppLayout() {
   useTranslation();
   const identity = useSyncExternalStore(subscribeSession, sessionIdentityRevision);
   return (
-    <WorkflowDraftProvider key={identity}>
-      <TaskEvidenceProvider>
-        <AppLayoutScreen />
-      </TaskEvidenceProvider>
-    </WorkflowDraftProvider>
+    <OrganizationGuard key={identity}>
+      <WorkflowDraftProvider>
+        <TaskEvidenceProvider>
+          <AppLayoutScreen />
+        </TaskEvidenceProvider>
+      </WorkflowDraftProvider>
+    </OrganizationGuard>
   );
 }
 function AppLayoutScreen() {
@@ -99,6 +103,7 @@ function AppLayoutScreen() {
 
   const navigationLinks = (
     <nav aria-label={t("app.mainNavigation")} className="nav">
+      {profile && <OrganizationSwitcher actor={profile.id} />}
       {navigationGroups.map((group) => {
         const items = navigation.filter((item) => item.group === group);
         return items.length ? (

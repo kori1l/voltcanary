@@ -29,6 +29,34 @@ final class NativeImportStages {
 
     private NativeImportStages() {}
 
+    private static void createShadow(
+        Connection connection,
+        Preparation prepared,
+        UUID account,
+        UUID actor,
+        UUID datasetId,
+        UUID job
+    ) throws SQLException {
+        // A second apply can also observe PROVISIONING. Serialize the shadow DDL
+        // on the same job row so concurrent PostgreSQL catalog inserts cannot race.
+        var current = JdbcNativeImports.job(connection, account, actor, datasetId, job);
+        if (current.status() == NativeImportReviewState.SUCCEEDED) {
+            connection.commit();
+            return;
+        }
+        require(current.status() == NativeImportReviewState.PREPARED, "REVIEW_STATE_CONFLICT");
+        var layout = new NativeSqlLayout(prepared.stage());
+        JdbcNativeDatasetCatalog.execute(connection, layout.createTable());
+        if (prepared.stage().schema().history()) JdbcNativeDatasetCatalog.execute(
+            connection,
+            layout.createHistory()
+        );
+        for (var index : layout.indexes())
+            JdbcNativeDatasetCatalog.execute(connection, layout.createIndex(index));
+        NativeCatalogReadiness.verify(connection, layout);
+        connection.commit();
+    }
+
     static void provision(
         DataSource source,
         Clock clock,
@@ -88,16 +116,14 @@ final class NativeImportStages {
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             JdbcNativeDatasetCatalog.timeouts(connection);
-            var layout = new NativeSqlLayout(prepared.stage());
-            JdbcNativeDatasetCatalog.execute(connection, layout.createTable());
-            if (prepared.stage().schema().history()) JdbcNativeDatasetCatalog.execute(
-                connection,
-                layout.createHistory()
-            );
-            for (var index : layout.indexes())
-                JdbcNativeDatasetCatalog.execute(connection, layout.createIndex(index));
-            NativeCatalogReadiness.verify(connection, layout);
-            connection.commit();
+            if (connection.getMetaData().dataDefinitionCausesTransactionCommit()) {
+                // An embedded H2 connection releases row locks on the first DDL statement.
+                synchronized (source) {
+                    createShadow(connection, prepared, account, actor, datasetId, job);
+                }
+            } else {
+                createShadow(connection, prepared, account, actor, datasetId, job);
+            }
         } catch (SQLException failure) {
             throw NativeRowTransactions.failure(failure);
         }

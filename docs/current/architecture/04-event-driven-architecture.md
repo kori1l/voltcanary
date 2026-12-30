@@ -24,6 +24,8 @@ match broker fault-tolerance requirements.
 | `maintenance-window.changed.dlq.v1` | source record key | source partition | none in this repository | n/a |
 | `identity.account-lifecycle.v1` | `userId` | per user | `device-service` | 1 |
 | `anomaly.detected.v1` | `deviceId` | per device | `alert-service` | 1 |
+| `threshold.window.v1` | `deviceId` | per device | `alert-service` | 1 |
+| `threshold.window.v1.dlq` | source record key | source partition | none in this repository | n/a |
 | `anomaly.detected.dlq.v1` | source record key | source partition | none in this repository | n/a |
 | `risk-score.changed.v1` | `deviceId` | per device | `alert-service` | 1 |
 | `risk-score.changed.dlq.v1` | source record key | source partition | none in this repository | n/a |

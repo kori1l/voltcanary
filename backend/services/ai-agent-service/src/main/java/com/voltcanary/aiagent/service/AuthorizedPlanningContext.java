@@ -105,6 +105,17 @@ public class AuthorizedPlanningContext {
     }
 
     public Scope scope(AuthenticatedUser user, String authorization) {
+        UUID selected = com.voltcanary.common.web.OrganizationSelection.current();
+        if (selected != null) {
+            var organization = PlanningContextRead.read(devices,
+                "/workspaces/" + selected + "/resource-accounts/organization", authorization, false);
+            if (organization == null ||
+                !selected.toString().equals(organization.at("/membership/workspaceId").asText()) ||
+                !user.userId().toString().equals(organization.at("/membership/userId").asText())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
+            return new Scope(user.userId(), UUID.fromString(organization.path("accountId").asText()));
+        }
         AccountScopeSnapshot account = PlanningContextRead.read(
             devices,
             "/accounts/current/scope",
@@ -444,7 +455,7 @@ public class AuthorizedPlanningContext {
         return false;
     }
 
-    List<AssistantProtocol.ExistingDevice> existingDevices(
+    public List<AssistantProtocol.ExistingDevice> existingDevices(
         String name, String deviceType, String authorization
     ) {
         var found = new ArrayList<AssistantProtocol.ExistingDevice>();

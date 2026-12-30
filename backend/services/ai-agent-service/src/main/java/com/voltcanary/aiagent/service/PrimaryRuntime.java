@@ -133,7 +133,10 @@ public final class PrimaryRuntime {
         var capabilities = domain.capabilities(session);
         var allNames = java.util.stream.Stream.concat(
             Arrays.stream(AgentTool.values()).map(Enum::name),
-            java.util.stream.Stream.of(DashboardSkillContract.REFINE)
+            java.util.stream.Stream.of(
+                DashboardSkillContract.REFINE,
+                com.voltcanary.aiagent.devicegroup.DeviceGroupSkill.INTENT
+            )
         )
             .filter(
                 intent ->
@@ -512,7 +515,7 @@ public final class PrimaryRuntime {
                     ),
                 ports.receipts(),
                 runtime
-            ),
+            ).meter(ports.ledger()),
             actions(),
             skills,
             policyId,

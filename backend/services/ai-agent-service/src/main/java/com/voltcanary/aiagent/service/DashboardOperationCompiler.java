@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
+import com.voltcanary.common.business.dashboard.DashboardDataFamily;
 import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.domain.DashboardOperationLimits;
 import com.voltcanary.aiagent.domain.DashboardOperationValues;
@@ -30,6 +31,7 @@ final class DashboardOperationCompiler {
         Integer restoreSteps
     ) {}
 
+    private static final String SHARED_CHART = "time-series";
     private static final Set<String> DATA = Set.of(
         "deviceRefs",
         "sourceRef",
@@ -148,6 +150,7 @@ final class DashboardOperationCompiler {
                 value.widgetKey(),
                 DashboardWidgetRole.MAP,
                 null,
+                null,
                 null
             );
             case DashboardOperation.ShowCurrent value -> show(
@@ -155,6 +158,7 @@ final class DashboardOperationCompiler {
                 value.dataRef(),
                 value.widgetKey(),
                 DashboardWidgetRole.CURRENT,
+                null,
                 null,
                 null
             );
@@ -164,7 +168,8 @@ final class DashboardOperationCompiler {
                 value.widgetKey(),
                 DashboardWidgetRole.HISTORY,
                 value.view(),
-                value.period()
+                value.period(),
+                value.otherDeviceRefs()
             );
             case DashboardOperation.AddNote value -> {
                 bounded(value.title(), DashboardOperationLimits.MAX_TITLE_CHARACTERS);
@@ -274,7 +279,8 @@ final class DashboardOperationCompiler {
         String requestedKey,
         DashboardWidgetRole role,
         DashboardOperationValues.HistoryView view,
-        DashboardOperationValues.Period period
+        DashboardOperationValues.Period period,
+        List<String> otherDeviceRefs
     ) {
         var choice = context
             .refs()
@@ -325,7 +331,7 @@ final class DashboardOperationCompiler {
             );
         }
         if (period != null) requirePeriod(period);
-        var data = resolved(dataRef, type, selectedView);
+        var data = shared(resolved(dataRef, type, selectedView), type, otherDeviceRefs);
         String selectedPeriod =
             period == null ? String.valueOf(intent.get("period")) : period.wireValue();
         String requestedView = selectedView;
@@ -416,6 +422,52 @@ final class DashboardOperationCompiler {
                 effectivePeriod
             )
         );
+    }
+
+    /** Adds devices to one chart. Each must record the same metric and unit, or nothing at all yet. */
+    private Map<String, Object> shared(
+        Map<String, Object> data,
+        String type,
+        List<String> otherDeviceRefs
+    ) {
+        if (otherDeviceRefs == null || otherDeviceRefs.isEmpty()) return data;
+        if (!SHARED_CHART.equals(type) || data.get("metric") == null) throw invalid(
+            "Only a registered numeric metric chart can combine devices"
+        );
+        var devices = new LinkedHashSet<Object>((List<?>) data.get("deviceRefs"));
+        for (String device : otherDeviceRefs) {
+            boolean known = context
+                .refs()
+                .stream()
+                .anyMatch(
+                    ref -> ref.kind() == PlanningResourceKind.DEVICE && ref.ref().equals(device)
+                );
+            var recorded = context
+                .refs()
+                .stream()
+                .filter(
+                    ref ->
+                        ref.kind() == PlanningResourceKind.DASHBOARD_DATA &&
+                        device.equals(ref.summary().get("deviceRef"))
+                )
+                .map(AuthorizedPlanningContext.ResourceRef::summary)
+                .toList();
+            boolean sameMetric = recorded
+                .stream()
+                .anyMatch(
+                    item ->
+                        DashboardCapabilityContext.readFamily(item) ==
+                            DashboardDataFamily.REGISTERED_NUMERIC_METRIC &&
+                        Objects.equals(item.get("key"), data.get("metric")) &&
+                        Objects.equals(item.get("unit"), data.get("unit"))
+                );
+            if (!known || !devices.add(device) || (!recorded.isEmpty() && !sameMetric)) throw invalid(
+                "A shared chart needs different selected devices with the same metric and unit"
+            );
+        }
+        var combined = new LinkedHashMap<>(data);
+        combined.put("deviceRefs", List.copyOf(devices));
+        return combined;
     }
 
     private Map<String, Object> resolved(String ref, String type, String view) {

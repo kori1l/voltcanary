@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.adapter.CommercialAttempts;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
@@ -18,6 +19,16 @@ import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.common.web.Commercial.Decision;
+import com.voltcanary.common.web.Commercial.Meter;
+import com.voltcanary.common.web.Commercial.Outcome;
+import com.voltcanary.common.web.Commercial.Permit;
+import com.voltcanary.common.web.Commercial.Phase;
+import com.voltcanary.common.web.Commercial.Reason;
+import com.voltcanary.common.web.Commercial.Recovery;
+import com.voltcanary.common.web.Commercial.Settlement;
+import com.voltcanary.common.web.CommercialClient;
+import com.voltcanary.common.web.UsageDenied;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
@@ -103,8 +114,36 @@ class FailedModelUsageTraceTest {
             turn.turnId(),
             UUID.randomUUID()
         );
+        var authority = mock(CommercialClient.class);
+        var paid = new CommercialAttempts(ledger, authority);
+        var denied = new UsageDenied(
+            new Decision(Reason.UNAVAILABLE, Recovery.RETRY_LATER, Meter.PROVIDER, 0, null)
+        );
+        when(authority.require(any())).thenThrow(denied);
+        assertThrows(UsageDenied.class, () ->
+            new BudgetedModelCalls(paid, new ProtocolValidator(mapper), traces).call(
+                turn,
+                attempt,
+                body,
+                "plannerResponse",
+                correlation,
+                exchange,
+                ignored -> {}
+            )
+        );
+        verifyNoInteractions(exchange);
+        doReturn(
+            new Permit(
+                new Decision(Reason.AVAILABLE, Recovery.CONTINUE, Meter.PROVIDER, 0, null),
+                Phase.RESERVED,
+                java.time.Instant.MAX,
+                false
+            )
+        )
+            .when(authority)
+            .require(any());
         assertThrows(ModelProposalRejected.class, () ->
-            new BudgetedModelCalls(ledger, new ProtocolValidator(mapper), traces).call(
+            new BudgetedModelCalls(paid, new ProtocolValidator(mapper), traces).call(
                 turn,
                 attempt,
                 body,
@@ -130,6 +169,16 @@ class FailedModelUsageTraceTest {
                 0
             ),
             outcomes.getFirst().get("proposalShape")
+        );
+        verify(authority).settle(
+            new Settlement(
+                turn.owner().accountId(),
+                attempt.callId(),
+                Outcome.FAILED,
+                usage.inputTokens(),
+                usage.outputTokens(),
+                usage.costMicros()
+            )
         );
         verify(ledger).finish(turn, attempt.callId(), ModelAttemptOutcome.FAILED, usage, null);
         try {

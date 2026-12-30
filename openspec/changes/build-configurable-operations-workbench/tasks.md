@@ -1,3 +1,6 @@
+> **G6** · [Current queue and completion rules](../README.md#execution)
+> Integrate a single G1 table through existing native APIs. Compare manual preview and readback, denied fields and partial imports. Add G2, G3 and G4 surfaces only as their owners support them.
+
 # Implementation and Verification
 
 - [ ] 2.1 Integrate native/external capability UX, strict import manifests, partial/unknown outcomes and UI/AI canonical parity in every vertical slice.

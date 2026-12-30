@@ -1,4 +1,22 @@
 /* Sidebar */
+.organization-switcher {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border-block: 1px solid var(--border);
+  font-size: 0.875rem;
+}
+.organization-switcher label,
+.organization-switcher select {
+  display: grid;
+  gap: 0.375rem;
+  width: 100%;
+  min-width: 0;
+}
+.organization-switcher a {
+  justify-self: start;
+}
 .sidebar {
   display: flex;
   flex-direction: column;

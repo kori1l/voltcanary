@@ -84,6 +84,9 @@ app:
       enabled: ${INGESTION_SOURCE_REGISTRY_RECONCILIATION_ENABLED:true}
       interval: ${INGESTION_SOURCE_REGISTRY_RECONCILIATION_INTERVAL:1m}
       batch-size: ${INGESTION_SOURCE_REGISTRY_RECONCILIATION_BATCH_SIZE:100}
+    connector-addresses:
+      # Comma-separated private networks that customer connectors may reach, for example 10.20.0.0/16.
+      allowed-networks: ${INGESTION_CONNECTOR_ALLOWED_NETWORKS:}
     connector-runtime:
       enabled: ${INGESTION_CONNECTOR_RUNTIME_ENABLED:true}
       tick-interval: ${INGESTION_CONNECTOR_RUNTIME_TICK_INTERVAL:5s}
@@ -94,6 +97,8 @@ app:
       jitter-ratio: ${INGESTION_CONNECTOR_RUNTIME_JITTER_RATIO:0.2}
     mqtt:
       enabled: ${INGESTION_MQTT_ENABLED:false}
+      username: ${INGESTION_MQTT_USERNAME:}
+      password: ${INGESTION_MQTT_PASSWORD:}
       broker-url: ${INGESTION_MQTT_BROKER_URL:tcp://localhost:1883}
       client-id: ${INGESTION_MQTT_CLIENT_ID:voltcanary-ingestion}
       topic-filter: ${INGESTION_MQTT_TOPIC_FILTER:voltcanary/sources/+/telemetry}

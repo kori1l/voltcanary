@@ -1,6 +1,6 @@
 package com.voltcanary.device.variable.application;
 
-import com.voltcanary.device.domain.DataSourceType;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.variable.domain.VariableDefaultStatus;

@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry.service;
 
+import com.voltcanary.telemetry.dto.ObservationFreshness;
 import com.voltcanary.telemetry.domain.TelemetryMeasurement;
 import com.voltcanary.telemetry.dto.TelemetryChartPointResponse;
 import com.voltcanary.telemetry.dto.TelemetryChartResponse;
@@ -32,6 +33,12 @@ public class TelemetryQueryService {
     private final TelemetryQualityFlagRepository qualityFlagRepository;
     private final MetricCatalog metricCatalog;
     private final TelemetryEnvelopeRepository envelopes;
+
+    public ObservationFreshness freshness(
+        UUID accountId, UUID deviceId, UUID dataSourceId, long configVersion, String metric
+    ) {
+        return measurementRepository.freshness(accountId, deviceId, dataSourceId, configVersion, metric, Instant.now());
+    }
 
     public List<TelemetryReadingResponse> getReadings(UUID deviceId) {
         return readingRepository

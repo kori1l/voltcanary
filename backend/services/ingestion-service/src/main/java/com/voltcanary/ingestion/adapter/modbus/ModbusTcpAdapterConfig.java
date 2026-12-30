@@ -1,8 +1,15 @@
 package com.voltcanary.ingestion.adapter.modbus;
 
+import com.voltcanary.common.business.source.ModbusByteOrder;
+import com.voltcanary.common.business.source.ModbusDataType;
+import com.voltcanary.common.business.source.ModbusRegisterFunction;
+import com.voltcanary.common.business.source.ModbusTimestampPolicy;
+import com.voltcanary.common.business.source.ModbusWordOrder;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -17,7 +24,15 @@ record ModbusTcpAdapterConfig(
     ModbusTimestampPolicy timestampPolicy,
     List<ModbusRegisterMapping> registers
 ) {
+    private static final int REGISTER_SPACE = 1 << Short.SIZE;
+    private static final int DEFAULT_TCP_PORT = 502;
+    private static final int MAX_TCP_PORT = 65535;
+    private static final int DEFAULT_UNIT_ID = 1;
+    private static final int MAX_UNIT_ID = 255;
+    private static final Duration DEFAULT_POLL_TIMEOUT = Duration.ofSeconds(5);
+
     static ModbusTcpAdapterConfig from(SourceRuntimeConfig sourceRuntimeConfig) {
+        sourceRuntimeConfig.profile().modbus().requireConfigured();
         if (!"v1".equalsIgnoreCase(sourceRuntimeConfig.adapterConfigSchemaVersion())) {
             throw new IllegalArgumentException(
                 "Unsupported Modbus TCP adapter config schema version"
@@ -28,18 +43,15 @@ record ModbusTcpAdapterConfig(
         if (host == null || host.isBlank()) {
             throw new IllegalArgumentException("Modbus TCP host is required");
         }
-        int port = integer(adapterConfig, "port", 502);
-        if (port < 1 || port > 65535) {
+        int port = integer(adapterConfig, "port", DEFAULT_TCP_PORT);
+        if (port < 1 || port > MAX_TCP_PORT) {
             throw new IllegalArgumentException("Modbus TCP port must be between 1 and 65535");
         }
-        int unitId = integer(adapterConfig, "unitId", 1);
-        if (unitId < 0 || unitId > 255) {
+        int unitId = integer(adapterConfig, "unitId", DEFAULT_UNIT_ID);
+        if (unitId < 0 || unitId > MAX_UNIT_ID) {
             throw new IllegalArgumentException("Modbus TCP unitId must be between 0 and 255");
         }
-        Duration timeout = duration(adapterConfig, "timeout", Duration.ofSeconds(5));
-        if (timeout.isZero() || timeout.isNegative()) {
-            throw new IllegalArgumentException("Modbus TCP timeout must be positive");
-        }
+        Duration timeout = duration(adapterConfig, "timeout", DEFAULT_POLL_TIMEOUT);
         Duration pollingInterval = duration(adapterConfig, "pollingInterval", null);
         if (pollingInterval == null) {
             pollingInterval = duration(adapterConfig, "pollInterval", null);
@@ -84,13 +96,18 @@ record ModbusTcpAdapterConfig(
             );
         }
         List<ModbusRegisterMapping> registers = new ArrayList<>();
+        var metrics = new HashSet<String>();
         for (Object item : rawRegisters) {
             if (!(item instanceof Map<?, ?> raw)) {
                 throw new IllegalArgumentException(
                     "Modbus TCP register mapping entries must be objects"
                 );
             }
-            registers.add(register(raw));
+            var register = register(raw);
+            if (!metrics.add(register.metric())) {
+                throw new IllegalArgumentException("Duplicate Modbus TCP metric");
+            }
+            registers.add(register);
         }
         return List.copyOf(registers);
     }
@@ -98,11 +115,6 @@ record ModbusTcpAdapterConfig(
     private static ModbusRegisterMapping register(Map<?, ?> raw) {
         String metric = requiredString(raw, "metric");
         int address = integer(raw, "address", -1);
-        if (address < 0 || address > 65535) {
-            throw new IllegalArgumentException(
-                "Modbus TCP register address must be between 0 and 65535"
-            );
-        }
         ModbusRegisterFunction function = enumValue(
             ModbusRegisterFunction.class,
             string(raw, "function", "HOLDING_REGISTER"),
@@ -113,6 +125,9 @@ record ModbusTcpAdapterConfig(
             string(raw, "dataType", "UINT16"),
             "dataType"
         );
+        if (address < 0 || address > REGISTER_SPACE - dataType.registerCount()) {
+            throw new IllegalArgumentException("Modbus TCP register address range exceeds device space");
+        }
         return new ModbusRegisterMapping(
             metric,
             function,
@@ -151,7 +166,11 @@ record ModbusTcpAdapterConfig(
             return fallback;
         }
         if (value instanceof Number number) {
-            return number.intValue();
+            try {
+                return new BigDecimal(number.toString()).intValueExact();
+            } catch (ArithmeticException invalid) {
+                throw new IllegalArgumentException(key, invalid);
+            }
         }
         throw new IllegalArgumentException("Modbus TCP " + key + " must be a number");
     }
@@ -161,7 +180,7 @@ record ModbusTcpAdapterConfig(
         if (value == null) {
             return fallback;
         }
-        if (value instanceof Number number) {
+        if (value instanceof Number number && Double.isFinite(number.doubleValue())) {
             return number.doubleValue();
         }
         throw new IllegalArgumentException("Modbus TCP " + key + " must be a number");
@@ -173,7 +192,11 @@ record ModbusTcpAdapterConfig(
             return fallback;
         }
         if (value instanceof Number number) {
-            return Duration.ofMillis(number.longValue());
+            try {
+                return Duration.ofMillis(new BigDecimal(number.toString()).longValueExact());
+            } catch (ArithmeticException invalid) {
+                throw new IllegalArgumentException(key, invalid);
+            }
         }
         if (value instanceof String text && !text.isBlank()) {
             return DurationStyle.detectAndParse(text.trim());

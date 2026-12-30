@@ -1,3 +1,6 @@
+> **GX** · [Current queue and completion rules](../README.md#execution)
+> Start with G1 identity and capability discovery on an isolated database. Verify revoked grants, partial results and uncertain writes by independent readback before enabling mutation.
+
 # Implementation and Verification
 
 - [ ] 1.1 Implement adapter capability/type/query/snapshot/change/mutation protocol from the normative contract.

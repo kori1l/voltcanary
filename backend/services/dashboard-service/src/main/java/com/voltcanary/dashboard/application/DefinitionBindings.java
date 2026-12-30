@@ -50,7 +50,10 @@ public class DefinitionBindings {
             );
             for (var widget : definition.widgets()) {
                 var binding = decoder.scope(widget.binding());
-                if (binding.workspaceId() == null) throw new DashboardFailure(
+                if (binding.workspaceId() == null ||
+                    (actor.organizationWorkspaceId() != null &&
+                        (!actor.organizationWorkspaceId().equals(binding.workspaceId()) ||
+                            !actor.accountId().equals(binding.accountId())))) throw new DashboardFailure(
                     "NO_ACCESS",
                     "Explicit collaboration binding required"
                 );

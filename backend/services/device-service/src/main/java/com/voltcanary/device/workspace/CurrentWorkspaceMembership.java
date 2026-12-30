@@ -66,6 +66,15 @@ public class CurrentWorkspaceMembership {
         return member;
     }
 
+    public boolean activeSupport(UUID user) {
+        try {
+            return Boolean.TRUE.equals(client.get().uri("/internal/support/{user}", user)
+                .header("X-Internal-Service-Token", token).retrieve().body(Boolean.class));
+        } catch (org.springframework.web.client.RestClientException unavailable) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
     public boolean teamExists(UUID workspace, UUID team) {
         try {
             var result = client

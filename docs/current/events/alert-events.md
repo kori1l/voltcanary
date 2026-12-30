@@ -10,11 +10,32 @@ tables rather than published to Kafka.
 | Topic | Producer | Purpose |
 | --- | --- | --- |
 | `anomaly.detected.v1` | `analytics-service` | Create or deduplicate anomaly alerts. |
+| `threshold.window.v1` | `analytics-service` | Apply time-ordered threshold observations to an opted-in device rule. |
 | `risk-score.changed.v1` | `analytics-service` | Create or deduplicate risk alerts. |
 | `maintenance-window.changed.v1` | `device-service` | Suppress new alerts and auto-resolve overlapping unresolved alerts. |
 
 Consumers use `processed_events`, analytics inbox rows, and maintenance
 projection checkpoints for idempotency and reconciliation.
+
+## Threshold recovery
+
+When a device threshold opts into automatic recovery, the analytics result
+transaction enqueues a window instead of a separate anomaly notification for
+that rule. The event carries `eventId`, `deviceId`, `ruleId`, `ruleVersion` and
+ordered `observations` with UTC `at` and boolean `exceeded`. The first state,
+each change and the final observation survive compaction. Equal timestamps
+favor a violation. Missing or non-finite samples cannot prove recovery.
+Only samples after the rule update and through the calculation cutoff count.
+
+The consumer resolves current ownership before the write transaction, locks
+the matching rule and rejects wrong devices, disabled rules and stale versions.
+The per-rule cursor in `threshold_observations`, incident, audit and delivery
+attempts commit together. Replayed or late samples at or before the cursor
+are ignored. A normal observation resolves only the open or acknowledged
+incident tracked for that rule revision. Manual resolution stays final.
+An edited rule starts a new observation history. Check any unresolved
+incidents from the previous revision separately. Kafka failures use
+`threshold.window.v1.dlq`.
 
 ## Current Lifecycle Audit
 

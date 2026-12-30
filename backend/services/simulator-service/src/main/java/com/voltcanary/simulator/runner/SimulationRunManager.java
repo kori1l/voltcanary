@@ -1,6 +1,9 @@
 package com.voltcanary.simulator.runner;
 
+import com.voltcanary.common.web.Commercial;
+import com.voltcanary.common.web.CommercialClient;
 import com.voltcanary.common.web.PageResponse;
+import com.voltcanary.common.web.UsageDenied;
 import com.voltcanary.simulator.domain.SimulationConfig;
 import com.voltcanary.simulator.domain.SimulationConfigStatus;
 import com.voltcanary.simulator.domain.SimulationRun;
@@ -46,6 +49,7 @@ public class SimulationRunManager {
     private static final Duration MIN_LEASE = Duration.ofMinutes(5);
     private static final Duration LEASE_GRACE = Duration.ofSeconds(30);
 
+    private final CommercialClient commercial;
     private final SimulationConfigRepository configRepository;
     private final SimulationRunRepository runRepository;
     private final SimulationRunEventRepository eventRepository;
@@ -60,6 +64,7 @@ public class SimulationRunManager {
     private final com.voltcanary.simulator.service.VehicleSimulationTarget target;
 
     public SimulationRunManager(
+        CommercialClient commercial,
         SimulationConfigRepository configRepository,
         SimulationRunRepository runRepository,
         SimulationRunEventRepository eventRepository,
@@ -82,6 +87,7 @@ public class SimulationRunManager {
         );
         this.deletions = deletions;
         this.target = target;
+        this.commercial = commercial;
         this.configRepository = configRepository;
         this.runRepository = runRepository;
         this.eventRepository = eventRepository;
@@ -145,7 +151,7 @@ public class SimulationRunManager {
         SimulationRun run = new SimulationRun();
         run.setId(UUID.randomUUID());
         run.setConfigId(config.getId());
-        run.setAccountId(config.getAccountId());
+        run.setAccountId(target.account(deviceId));
         run.setDeviceId(config.getDeviceId());
         run.setDataSourceId(config.getDataSourceId());
         run.setStatus(SimulationRunStatus.STARTING);
@@ -162,6 +168,24 @@ public class SimulationRunManager {
                 HttpStatus.CONFLICT,
                 "Simulation is already running",
                 exception
+            );
+        }
+        var reservation = Commercial.Request.one(
+            run.getAccountId(),
+            run.getId(),
+            Commercial.Meter.SIMULATOR
+        );
+        commercial.require(reservation);
+        if (
+            org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()
+        ) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        if (status == STATUS_ROLLED_BACK) release(run);
+                    }
+                }
             );
         }
         event(run.getId(), "STARTING", "Simulation starting");
@@ -186,6 +210,7 @@ public class SimulationRunManager {
                         saved.setLeaseOwner(null);
                         saved.setLeaseUntil(null);
                         runRepository.saveAndFlush(saved);
+                        release(saved);
                         event(saved.getId(), "FAILED", failure.getMessage());
                         meterRegistry.counter("simulator_runs_failed_total").increment();
                     })
@@ -274,6 +299,22 @@ public class SimulationRunManager {
             .forEach(run -> {
                 if (!deletions.writable(run.getDeviceId())) return;
                 if (registry.isRunning(run.getDeviceId())) {
+                    if (leaseOwner.equals(run.getLeaseOwner())) {
+                        try {
+                            commercial.require(
+                                Commercial.Request.one(
+                                    run.getAccountId(),
+                                    run.getId(),
+                                    Commercial.Meter.SIMULATOR
+                                )
+                            );
+                        } catch (UsageDenied denied) {
+                            registry
+                                .remove(run.getDeviceId())
+                                .ifPresent(future -> future.cancel(false));
+                            stopRun(run, denied.decision().reason().name());
+                        }
+                    }
                     return;
                 }
                 if (run.getLeaseUntil() != null && run.getLeaseUntil().isAfter(now)) {
@@ -381,6 +422,15 @@ public class SimulationRunManager {
                 registry.remove(run.getDeviceId()).ifPresent(future -> future.cancel(false));
                 return;
             }
+            try {
+                commercial.require(
+                    Commercial.Request.one(run.getAccountId(), runId, Commercial.Meter.SIMULATOR)
+                );
+            } catch (UsageDenied denied) {
+                registry.remove(run.getDeviceId()).ifPresent(future -> future.cancel(false));
+                stopRun(run, denied.decision().reason().name());
+                return;
+            }
             runRepository.extendLease(
                 runId,
                 leaseOwner,
@@ -428,6 +478,7 @@ public class SimulationRunManager {
                 run.setLeaseUntil(null);
                 runRepository.save(run);
                 registry.remove(run.getDeviceId()).ifPresent(future -> future.cancel(false));
+                release(run);
                 event(run.getId(), "FAILED", exception.getMessage());
                 meterRegistry.counter("simulator_runs_failed_total").increment();
                 if ("MQTT".equalsIgnoreCase(model.protocol())) {
@@ -453,6 +504,23 @@ public class SimulationRunManager {
         eventRepository.save(event);
     }
 
+    private void release(SimulationRun run) {
+        try {
+            commercial.settle(
+                new Commercial.Settlement(
+                    run.getAccountId(),
+                    run.getId(),
+                    Commercial.Outcome.SUCCESS,
+                    null,
+                    null,
+                    null
+                )
+            );
+        } catch (UsageDenied unavailable) {
+            // An unreachable authority holds the slot until its finite deadline.
+        }
+    }
+
     private void stopRun(SimulationRun run, String reason) {
         generator.release(run.getId());
         run.setStatus(SimulationRunStatus.STOPPED);
@@ -463,6 +531,7 @@ public class SimulationRunManager {
         run.setLeaseUntil(null);
         runRepository.saveAndFlush(run);
         event(run.getId(), "STOPPED", run.getStopReason());
+        release(run);
     }
 
     private Duration leaseDuration(long intervalSeconds) {

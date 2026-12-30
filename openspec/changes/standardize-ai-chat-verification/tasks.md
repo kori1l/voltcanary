@@ -1,3 +1,6 @@
+> **Harness** · [Current queue and completion rules](../README.md#execution)
+> Before the first AI change freeze the versioned prompts, expected owner outcomes and cleanup IDs. Use 1.3–1.4 for authenticated replay and packaged evidence. Keep 1.5 separate. Never delete historical records as a side effect of a run.
+
 # Implementation and verification
 
 - [x] 1.1 Publish versioned criteria and baseline dialogues with exact fixtures and stable IDs.

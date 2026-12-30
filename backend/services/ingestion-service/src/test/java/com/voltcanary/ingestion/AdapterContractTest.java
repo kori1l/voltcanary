@@ -180,7 +180,8 @@ class AdapterContractTest {
         HttpPollingTelemetryAdapter adapter = new HttpPollingTelemetryAdapter(
             HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(),
             (ignored, access) -> java.util.Optional.empty(),
-            new HttpPollingResponseMapper(new ObjectMapper(), Clock.systemUTC())
+            new HttpPollingResponseMapper(new ObjectMapper(), Clock.systemUTC()),
+            host -> {}
         );
 
         assertThat(adapter.adapterId()).isEqualTo("generic-http-polling");

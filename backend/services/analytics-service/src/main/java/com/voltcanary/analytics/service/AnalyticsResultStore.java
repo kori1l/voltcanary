@@ -51,7 +51,8 @@ public class AnalyticsResultStore {
         List<Anomaly> newAnomalies,
         RiskScore risk,
         List<PredictionResult> newPredictions,
-        List<Recommendation> newRecommendations
+        List<Recommendation> newRecommendations,
+        List<com.voltcanary.common.events.analytics.ThresholdWindowEvent> windows
     ) {
         if (!deletions.writable(deviceId)) return Outcome.DEVICE_DELETED;
         AnalyticsJob actual = null;
@@ -80,7 +81,12 @@ public class AnalyticsResultStore {
         entityManager.merge(risk);
         newPredictions.forEach(entityManager::persist);
         newRecommendations.forEach(entityManager::persist);
-        newAnomalies.forEach(outbox::enqueueAnomaly);
+        var managed = windows.stream().map(window -> window.ruleId().toString())
+            .collect(java.util.stream.Collectors.toSet());
+        newAnomalies.stream().filter(anomaly -> !managed.contains(anomaly.getRuleId()))
+            .forEach(outbox::enqueueAnomaly);
+        windows.stream().filter(window -> !window.observations().isEmpty())
+            .forEach(outbox::enqueueThresholdWindow);
         outbox.enqueueRiskScore(risk, previousRisk);
         if (actual != null) {
             actual.setStatus(AnalyticsJobStatus.COMPLETED);

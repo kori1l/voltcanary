@@ -1,5 +1,9 @@
 # Design
 
+Bind each sample to the selected personal or company account and the current
+grant revision. Discard samples on context change. For a group, check proposed
+names against sibling rows and retain the single editable group approval.
+
 Use the existing creation step after it has resolved enough information to
 prepare a device review. Read naming examples only while the task is open to a
 suggestion. An explicit current or retained name goes straight to the review.

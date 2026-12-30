@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
-import com.voltcanary.device.domain.DataSourceType;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.exception.NotFoundException;
 import com.voltcanary.device.variable.domain.VariableBinding;
 import java.util.List;

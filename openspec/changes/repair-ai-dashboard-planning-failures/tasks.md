@@ -1,3 +1,6 @@
+> **R** · [Current queue and completion rules](../README.md#execution)
+> Inventory call sites at 1.1 after V defines diagnostics. Test repeated failure, cancellation and exhausted budget. Never retry a domain write from a planning error. Report first attempt separately from recovery.
+
 ## 1. Typed failures and shared budget
 
 Planning amendment,2026-10-26: A2 owns the sole durable budget/model boundary.

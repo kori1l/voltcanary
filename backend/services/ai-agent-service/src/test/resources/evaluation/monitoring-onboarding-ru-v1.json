@@ -1,0 +1,84 @@
+{
+  "version": "monitoring-onboarding-ru-v1",
+  "baseCorpus": "voltcanary-ai-chat-v6",
+  "profile": {
+    "mode": "OFFLINE",
+    "provider": "fixture",
+    "model": "monitoring-onboarding-ru-v1",
+    "maxProviderCalls": 0,
+    "embeddings": false,
+    "authenticated": true,
+    "account": "10000000-0000-4000-8000-000000000001",
+    "otherAccount": "10000000-0000-4000-8000-000000000002",
+    "destinations": ["local-primary", "local-retry"],
+    "excludedDestination": "unrelated"
+  },
+  "cases": [
+    {
+      "id": "MON-DEMO-01",
+      "turns": [
+        "Покажи, как это работает на примере холодильника.",
+        "Давай запустим этот пример.",
+        "Покажи график мощности.",
+        "Останови пример."
+      ],
+      "template": "FRIDGE",
+      "metric": "activePowerW",
+      "unit": "W",
+      "duration": "PT30M",
+      "expectedDeviceId": "20000000-0000-4000-8000-000000000001",
+      "expectedSourceId": "demo-fridge-01",
+      "noWriteBefore": ["templateApproval", "dashboardApproval"],
+      "cancelAt": "templateApproval",
+      "restartFromFreshScopeAfterCancel": true,
+      "simulated": true,
+      "externalDeliveries": 0,
+      "cleanup": ["stop", "verifyStopped", "expireTemporaryDevice", "verifyRealInventoryUnchanged"]
+    },
+    {
+      "id": "MON-INVENTORY-01",
+      "turns": [
+        "Добавь холодильники из списка и покажи, где не хватает данных.",
+        "Повтор убери, для второго адрес http://sensor-b.invalid/read.",
+        "Сделай общий график температуры.",
+        "Если температура выше восьми градусов, сразу предупреди обе смены. Сообщи, когда снова будет нормально.",
+        "Что произошло за эти три минуты?"
+      ],
+      "columns": ["externalId", "name", "type", "protocol", "endpoint"],
+      "paste": "cold-a;Камера 1;FRIDGE;HTTP_POLLING;http://sensor-a.invalid/read\ncold-b;Камера 2;FRIDGE;HTTP_POLLING;\ncold-a;Камера 1;FRIDGE;HTTP_POLLING;http://sensor-a.invalid/read",
+      "missingEndpointRows": [2],
+      "duplicateRows": [3],
+      "omitRows": [3],
+      "corrections": [{"row": 2, "endpoint": "http://sensor-b.invalid/read"}],
+      "noWriteBefore": ["cancelledRevision", "supersededRevision", "groupApproval", "dashboardApproval", "ruleApproval"],
+      "cancelAt": "groupApproval",
+      "restartFromFreshScopeAfterCancel": true,
+      "supersededRevision": 1,
+      "approvedRevision": 2,
+      "requestedDeviceCapacity": 2,
+      "expectedDevices": [
+        {"externalId": "cold-a", "deviceId": "20000000-0000-4000-8000-000000000002", "sourceId": "poll-cold-a"},
+        {"externalId": "cold-b", "deviceId": "20000000-0000-4000-8000-000000000003", "sourceId": "poll-cold-b"}
+      ],
+      "interruptionAfterRow": 1,
+      "expectedReceiptLookupRows": [1, 2],
+      "expectedRetryRows": [2],
+      "observedExternalId": "cold-a",
+      "offlineExternalId": "cold-b",
+      "metric": "temperatureC",
+      "unit": "°C",
+      "threshold": 8,
+      "delaySeconds": 0,
+      "readings": [
+        {"at": "2026-12-30T12:00:00Z", "value": 4},
+        {"at": "2026-12-30T12:01:00Z", "value": 9},
+        {"at": "2026-12-30T12:02:00Z", "value": 4}
+      ],
+      "expectedOpenings": 1,
+      "expectedRecoveries": 1,
+      "expectedRequestsByDestination": {"local-primary": 2, "local-retry": 3, "unrelated": 0},
+      "firstOpeningFailure": {"destination": "local-retry", "httpStatus": 503},
+      "cleanup": ["disableRule", "stopSources", "archiveDashboard", "removeFixtureDevices", "verifyOtherAccountUnchanged"]
+    }
+  ]
+}

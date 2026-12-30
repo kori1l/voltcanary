@@ -19,6 +19,7 @@ public class GatewayCorsProperties {
     private List<String> allowedHeaders = new ArrayList<>(
         List.of(
             "Authorization",
+            "X-Organization-Workspace",
             "Content-Type",
             "X-Correlation-Id",
             "If-Match",

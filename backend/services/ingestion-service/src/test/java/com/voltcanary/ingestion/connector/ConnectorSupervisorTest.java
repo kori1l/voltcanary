@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.adapter.api.AdapterCapabilities;
 import com.voltcanary.ingestion.adapter.api.AdapterCapability;
+import com.voltcanary.ingestion.adapter.api.AdapterFailure;
 import com.voltcanary.ingestion.adapter.api.AdapterManifest;
 import com.voltcanary.ingestion.adapter.api.AdapterType;
 import com.voltcanary.ingestion.adapter.api.IngestionAdapterResolver;
@@ -261,6 +262,8 @@ class ConnectorSupervisorTest {
         assertThat(supervisor.state(config.dataSourceId())).isEqualTo(
             ConnectorRuntimeState.LEASE_LOST
         );
+        assertThat(healthManager.snapshot(config.sourceId()).lastReceiptAt()).isEqualTo(message(config).receivedAt());
+        assertThat(healthManager.snapshot(config.sourceId()).lastReceiptClock()).isEqualTo(message(config).origin().clock());
         assertThat(healthManager.snapshot(config.sourceId()).state()).isEqualTo(
             ConnectorRuntimeState.LEASE_LOST
         );
@@ -376,9 +379,8 @@ class ConnectorSupervisorTest {
         assertThat(supervisor.state(config.dataSourceId())).isEqualTo(
             ConnectorRuntimeState.DEGRADED
         );
-        assertThat(healthManager.snapshot(config.sourceId()).message()).contains(
-            "Modbus TCP operation timed out"
-        );
+        assertThat(healthManager.snapshot(config.sourceId()).failureCode())
+            .isEqualTo(AdapterFailure.Code.TIMEOUT);
         assertThat(healthManager.snapshot(config.sourceId()).nextAttemptAt()).isAfter(
             clock.instant()
         );
@@ -418,21 +420,22 @@ class ConnectorSupervisorTest {
 
         supervisor.reconcile(List.of(config));
         supervisor.tick();
-        adapter.sink.reject(config, new IllegalStateException("OPC UA session lost"));
+        adapter.sink.reject(config, new IllegalStateException("opc.tcp://host/?token=fixture-secret"));
 
         assertThat(adapter.starts).isEqualTo(1);
         assertThat(adapter.stops).isEqualTo(1);
         assertThat(supervisor.state(config.dataSourceId())).isEqualTo(
             ConnectorRuntimeState.DEGRADED
         );
-        assertThat(healthManager.snapshot(config.sourceId()).message()).contains(
-            "OPC UA session lost"
-        );
+        var snapshot = healthManager.snapshot(config.sourceId());
+        assertThat(snapshot.failureCode()).isEqualTo(AdapterFailure.Code.OPERATION_FAILED);
+        assertThat(snapshot.toString()).doesNotContain("fixture-secret");
 
         clock.advance(Duration.ofSeconds(1));
         supervisor.tick();
 
         assertThat(adapter.starts).isEqualTo(2);
+        assertThat(healthManager.snapshot(config.sourceId()).failureCode()).isNull();
     }
 
     @Test
@@ -491,7 +494,8 @@ class ConnectorSupervisorTest {
             healthManager,
             pipeline,
             clock,
-            tasks
+            tasks,
+            org.mockito.Mockito.mock(com.voltcanary.common.web.CommercialClient.class)
         );
     }
 
@@ -629,7 +633,7 @@ class ConnectorSupervisorTest {
 
         @Override
         public List<IncomingTelemetryMessage> poll(SourceRuntimeConfig sourceRuntimeConfig) {
-            throw new IllegalStateException("Modbus TCP operation timed out");
+            throw new AdapterFailure(AdapterFailure.Code.TIMEOUT, null);
         }
 
         @Override
@@ -682,7 +686,7 @@ class ConnectorSupervisorTest {
         @Override
         public IngestionResult ingest(IncomingTelemetryMessage message) {
             ingested.add(message);
-            return new IngestionResult(true, UUID.randomUUID(), "accepted");
+            return new IngestionResult(IngestionResult.Outcome.ACCEPTED, UUID.randomUUID());
         }
     }
 

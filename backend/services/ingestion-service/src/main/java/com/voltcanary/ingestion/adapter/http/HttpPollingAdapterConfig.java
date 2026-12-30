@@ -1,7 +1,9 @@
 package com.voltcanary.ingestion.adapter.http;
 
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
+import com.voltcanary.common.business.source.ConnectorProfile.Method;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -9,23 +11,30 @@ import java.util.Map;
 import org.springframework.boot.convert.DurationStyle;
 
 record HttpPollingAdapterConfig(
-    String method,
+    Method method,
+    String requestBody,
     URI endpoint,
     Duration interval,
     Duration timeout,
     Map<String, String> headers,
     Map<String, String> credentialHeaders
 ) {
+    private static final int MAX_REQUEST_BYTES = 64 * 1024;
+    private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(5);
+
     static HttpPollingAdapterConfig from(SourceRuntimeConfig sourceRuntimeConfig) {
+        sourceRuntimeConfig.profile().http().requireConfigured();
         if (!"v1".equalsIgnoreCase(sourceRuntimeConfig.adapterConfigSchemaVersion())) {
             throw new IllegalArgumentException(
                 "Unsupported HTTP polling adapter config schema version"
             );
         }
         Map<String, Object> config = sourceRuntimeConfig.adapterConfig();
-        String method = string(config, "method", "GET").toUpperCase(Locale.ROOT);
-        if (!method.equals("GET") && !method.equals("POST")) {
-            throw new IllegalArgumentException("HTTP polling method must be GET or POST");
+        Method method = Method.valueOf(string(config, "method", Method.GET.name()).toUpperCase(Locale.ROOT));
+        String requestBody = string(config, "requestBody", "");
+        if ((!requestBody.isEmpty() && method != Method.POST) ||
+            requestBody.getBytes(StandardCharsets.UTF_8).length > MAX_REQUEST_BYTES) {
+            throw new IllegalArgumentException("requestBody");
         }
         String endpoint = string(config, "url", null);
         if (endpoint == null) {
@@ -40,6 +49,9 @@ record HttpPollingAdapterConfig(
         ) {
             throw new IllegalArgumentException("HTTP polling endpoint must use http or https");
         }
+        if (uri.getHost() == null || uri.getUserInfo() != null || uri.getFragment() != null) {
+            throw new IllegalArgumentException("url");
+        }
         Duration interval = duration(config, "pollingInterval", null);
         if (interval == null) {
             interval = duration(config, "pollInterval", null);
@@ -47,12 +59,13 @@ record HttpPollingAdapterConfig(
         if (interval == null || interval.isZero() || interval.isNegative()) {
             throw new IllegalArgumentException("HTTP polling interval must be positive");
         }
-        Duration timeout = duration(config, "timeout", Duration.ofSeconds(5));
+        Duration timeout = duration(config, "timeout", DEFAULT_TIMEOUT);
         if (timeout.isZero() || timeout.isNegative()) {
             throw new IllegalArgumentException("HTTP polling timeout must be positive");
         }
         return new HttpPollingAdapterConfig(
             method,
+            requestBody,
             uri,
             interval,
             timeout,

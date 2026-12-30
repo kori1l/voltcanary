@@ -56,7 +56,8 @@ class AlertRuleViews {
             rule.getDeduplicationWindowSeconds(),
             rule.getVersion(),
             rule.getThresholdUnit(),
-            definition.readConfig(rule.getConfigJson())
+            definition.readConfig(rule.getConfigJson()),
+            rule.getUpdatedAt()
         );
     }
 

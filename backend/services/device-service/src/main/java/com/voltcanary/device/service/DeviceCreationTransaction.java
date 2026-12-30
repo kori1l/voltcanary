@@ -46,7 +46,29 @@ public class DeviceCreationTransaction {
         if (!accounts.currentAccount(actor).getId().equals(accountId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Account scope changed");
         }
-        String digest = digest(request);
+        var replay = lookup(actor, accountId, request, key);
+        if (replay.isPresent()) return replay.get();
+        DeviceResponse created = devices.create(actor, request);
+        entities.flush();
+        Instant now = Instant.now();
+        // Keep the receipt if the resource is deleted: a lost response must never cause re-creation.
+        jdbc.update(
+            "insert into device_creation_receipts(user_id,account_id,idempotency_key,payload_digest,device_id,created_at,retain_until) values(?,?,?,?,?,?,?)",
+            actor.id(),
+            accountId,
+            key,
+            digest(request),
+            created.id(),
+            Timestamp.from(now),
+            Timestamp.from(now.plus(CREATION_RECEIPT_RETENTION))
+        );
+        return created;
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<DeviceResponse> lookup(
+        AuthenticatedUser actor, UUID accountId, DeviceRequest request, String key
+    ) {
         var receipts = jdbc.query(
             "select payload_digest,device_id from device_creation_receipts where user_id=? and account_id=? and idempotency_key=?",
             (row, index) -> new Receipt(row.getString(1), row.getObject(2, UUID.class)),
@@ -56,7 +78,7 @@ public class DeviceCreationTransaction {
         );
         if (!receipts.isEmpty()) {
             Receipt receipt = receipts.getFirst();
-            if (!receipt.digest().equals(digest)) throw new ResponseStatusException(
+            if (!receipt.digest().equals(digest(request))) throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
                 "Idempotency key payload conflict"
             );
@@ -67,23 +89,9 @@ public class DeviceCreationTransaction {
                     "Created device was decommissioned; it will not be recreated"
                 );
             }
-            return existing;
+            return java.util.Optional.of(existing);
         }
-        DeviceResponse created = devices.create(actor, request);
-        entities.flush();
-        Instant now = Instant.now();
-        // Keep the receipt if the resource is deleted: a lost response must never cause re-creation.
-        jdbc.update(
-            "insert into device_creation_receipts(user_id,account_id,idempotency_key,payload_digest,device_id,created_at,retain_until) values(?,?,?,?,?,?,?)",
-            actor.id(),
-            accountId,
-            key,
-            digest,
-            created.id(),
-            Timestamp.from(now),
-            Timestamp.from(now.plus(CREATION_RECEIPT_RETENTION))
-        );
-        return created;
+        return java.util.Optional.empty();
     }
 
     @Scheduled(

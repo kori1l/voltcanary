@@ -52,7 +52,7 @@ VEHICLE_GPS/CITY_LOOP uses existing HTTP sender/token/lifecycle/config versions.
 Preset catalog adds compatibleProfiles: CITY_LOOP only supports VEHICLE_GPS;
 appliance presets retain their profile list. Template default5s/30m/36km/h.
 Save/start validate VEHICLE and SIMULATOR/REST source ownership using
-DEVICE_SERVICE_URL and INTERNAL_SERVICE_TOKEN. Save profile/protocol must match
+DEVICE_SERVICE_URI and INTERNAL_SERVICE_TOKEN. The simulator resolves the device owner at save and start. The authenticated user is retained for audit. A [commercial lease](../api/commercial-usage.md) bounds each run, including after a trial expires. Save profile/protocol must match
 YAML. Generator selection is separate from the run manager. GPS uses monotonic
 elapsed time, cumulative geographic distances and fixed-delay scheduling, without
 catch-up burst; appliance scheduling is unchanged. GPS stops at configured duration.

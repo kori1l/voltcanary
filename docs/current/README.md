@@ -35,6 +35,7 @@ manifests, tests, or local runbooks.
 | Topic | Document |
 | --- | --- |
 | Operations runbooks | [operations/README.md](operations/README.md) |
+| Product inventory, release gaps and verification evidence (RU, 2026-12-28) | [product-audit.md](product-audit.md) |
 | Verification flows | [flows/README.md](flows/README.md) |
 | Integration notes | [integrations/README.md](integrations/README.md) |
 

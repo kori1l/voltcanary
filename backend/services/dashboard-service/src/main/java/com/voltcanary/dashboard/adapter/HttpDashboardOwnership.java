@@ -7,6 +7,9 @@ import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.events.identity.UserStatus;
 import com.voltcanary.common.security.JwtAccessTokenClaims;
 import com.voltcanary.common.security.JwtAccessTokenService;
+import com.voltcanary.common.security.OrganizationCapability;
+import com.voltcanary.common.web.OrganizationAccess;
+import com.voltcanary.common.web.OrganizationSelection;
 import com.voltcanary.dashboard.config.DashboardHttpProperties;
 import com.voltcanary.dashboard.config.DashboardJwtProperties;
 import com.voltcanary.dashboard.domain.DashboardActor;
@@ -75,6 +78,7 @@ public class HttpDashboardOwnership implements DashboardOwnership {
         if (
             !userId.equals(identity.id()) || identity.status() != UserStatus.ACTIVE
         ) throw new DashboardFailure("ACTOR_INACTIVE", "Active user is required");
+        if (OrganizationSelection.current() != null) return organizationActor(authorization, userId);
         if (evidenceReads == null) throw unavailable();
         return evidenceReads.activeActor(authorization, userId);
     }
@@ -89,6 +93,7 @@ public class HttpDashboardOwnership implements DashboardOwnership {
         if (!userId.equals(identity.id()) || identity.status() != UserStatus.ACTIVE) {
             throw new DashboardFailure("ACTOR_INACTIVE", "Active user is required");
         }
+        if (OrganizationSelection.current() != null) return organizationActor(authorization, userId);
         AccountSnapshot account = decode(
             read(properties.deviceBaseUrl(), "/accounts/current", authorization, false),
             AccountSnapshot.class
@@ -117,6 +122,17 @@ public class HttpDashboardOwnership implements DashboardOwnership {
     private boolean resource(String authorization, String path, UUID id) {
         JsonNode result = read(properties.deviceBaseUrl(), path, authorization, true);
         return result != null && id.toString().equals(result.path("id").asText());
+    }
+
+    private DashboardActor organizationActor(String authorization, UUID actor) {
+        UUID workspace = OrganizationSelection.current();
+        var required = OrganizationCapability.DASHBOARDS;
+        var binding = decode(
+            read(properties.deviceBaseUrl(), OrganizationAccess.path(workspace, required), authorization, false),
+            OrganizationAccess.class
+        );
+        if (binding == null || !binding.matches(workspace, actor, required)) throw unavailable();
+        return new DashboardActor(actor, binding.accountId(), workspace);
     }
 
     private UUID authenticatedId(String authorization) {

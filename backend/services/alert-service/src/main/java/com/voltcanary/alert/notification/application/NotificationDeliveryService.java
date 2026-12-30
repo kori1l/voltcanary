@@ -4,7 +4,7 @@ import com.voltcanary.alert.domain.AlertTypeNames;
 import com.voltcanary.alert.notification.config.AlertNotificationProperties;
 import com.voltcanary.alert.notification.port.AlertNotificationPort;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
-import com.voltcanary.alert.notification.repository.NotificationChannelRepository;
+import com.voltcanary.alert.service.RuleDestinations;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -15,7 +15,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class NotificationDeliveryService implements AlertNotificationPort {
 
     private final AlertNotificationProperties properties;
-    private final NotificationChannelRepository channelRepository;
+    private final RuleDestinations destinations;
     private final NotificationAttemptService attemptService;
     private final NotificationDeliveryWorker worker;
 
@@ -29,12 +29,16 @@ public class NotificationDeliveryService implements AlertNotificationPort {
         dispatch(request);
     }
 
+    @Override
+    public void alertRecovered(AlertNotificationRequest request) {
+        dispatch(request);
+    }
+
     private void dispatch(AlertNotificationRequest request) {
         if (!properties.isEnabled() || request == null || request.accountId() == null) {
             return;
         }
-        channelRepository
-            .findByAccountIdAndEnabledTrueOrderByCreatedAtDesc(request.accountId())
+        destinations.recipients(request)
             .stream()
             .filter(
                 channel ->

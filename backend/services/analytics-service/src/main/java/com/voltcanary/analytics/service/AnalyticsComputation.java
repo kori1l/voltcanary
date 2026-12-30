@@ -32,6 +32,7 @@ public class AnalyticsComputation {
         RiskScore risk,
         BaselineStats primaryBaseline,
         TelemetryChartResponse primaryChart,
+        List<com.voltcanary.common.events.analytics.ThresholdWindowEvent> thresholdWindows,
         boolean skipped
     ) {}
 
@@ -57,7 +58,7 @@ public class AnalyticsComputation {
         var primary = stats.isEmpty() ? baselineCalculator.calculate(List.of()) : stats.getFirst();
         var primaryChart = input.charts().isEmpty() ? null : input.charts().getFirst();
         if (allValues.isEmpty() && input.excludedSamples() > 0) {
-            return new Computed(List.of(), List.of(), List.of(), null, primary, primaryChart, true);
+            return new Computed(List.of(), List.of(), List.of(), null, primary, primaryChart, List.of(), true);
         }
         var baselines = new ArrayList<DeviceBaseline>();
         var featureSets = new ArrayList<FeatureSet>();
@@ -94,7 +95,13 @@ public class AnalyticsComputation {
                 )
             );
         }
+        var windows = ThresholdWindows.evaluate(input);
+        var exceeded = windows.stream()
+            .filter(window -> !window.observations().isEmpty() && window.observations().getLast().exceeded())
+            .map(com.voltcanary.common.events.analytics.ThresholdWindowEvent::ruleId)
+            .collect(java.util.stream.Collectors.toSet());
         for (var rule : input.rules()) {
+            if (rule.autoRecovery() && !exceeded.contains(rule.id())) continue;
             if (rule.metric() == null || rule.metric().isBlank()) continue;
             var chart = input.chartByMetric().get(rule.metric());
             var baseline = statsByMetric.computeIfAbsent(rule.metric(), metric ->
@@ -129,6 +136,7 @@ public class AnalyticsComputation {
             risk,
             primary,
             primaryChart,
+            List.copyOf(windows),
             false
         );
     }

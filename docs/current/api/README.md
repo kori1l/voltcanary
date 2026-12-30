@@ -15,6 +15,7 @@ boundaries; service docs define request/response behavior and compatibility.
 | Service | Document |
 | --- | --- |
 | `identity-service` public auth surface | [auth-api.md](auth-api.md) and [identity-auth-contract.md](identity-auth-contract.md) |
+| `device-service` agreements, metering and operator controls | [commercial-usage.md](commercial-usage.md) |
 | `device-service` accounts, locations, devices, sources, maintenance | [device-api.md](device-api.md) |
 | `device-service` reviewed native schemas/rows, CAS, LIVE queries and owner metadata | [configurable-native-data.md](configurable-native-data.md) |
 | `ingestion-service` HTTP ingestion, imports, MQTT, connector source config | [ingestion-api.md](ingestion-api.md) |

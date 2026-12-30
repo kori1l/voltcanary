@@ -40,6 +40,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 )
 class IngestionReadingsTest {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.voltcanary.common.web.CommercialClient commercial;
+
     @Autowired
     private TestRestTemplate restTemplate;
 
@@ -298,6 +301,30 @@ class IngestionReadingsTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(response.getBody()).contains("filtered");
         verify(telemetryEventPublisher, never()).publish(any());
+    }
+
+    @Test
+    void deniedReadingNeverReachesKafka() {
+        var device = UUID.randomUUID();
+        String source = "plug-001";
+        seedSource(device, source, "ACTIVE");
+        var reason = new com.voltcanary.common.web.Commercial.Decision(
+            com.voltcanary.common.web.Commercial.Reason.EXHAUSTED,
+            com.voltcanary.common.web.Commercial.Recovery.RETRY_LATER,
+            com.voltcanary.common.web.Commercial.Meter.INGRESS,
+            0,
+            null
+        );
+        org.mockito.Mockito.when(commercial.require(org.mockito.ArgumentMatchers.any())).thenThrow(
+            new com.voltcanary.common.web.UsageDenied(reason)
+        );
+        var result = restTemplate.postForEntity(
+            "/ingestion/readings",
+            request(device, source, Instant.now()),
+            String.class
+        );
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        org.mockito.Mockito.verifyNoInteractions(telemetryEventPublisher);
     }
 
     @Test

@@ -71,6 +71,29 @@ timezone, and critical quiet-hours bypass.
 
 ## Delivery Checks
 
+Run `NotificationChannelApiTest` against local HTTP sinks. Select two of
+three channels and reject a mixed-account selection before persisting it.
+Return HTTP 503 once on the second sink. Confirm a separate retry entry
+state for that channel, exactly one success on each sink, and no request
+to the third sink. Replay the same event and verify the successful recipient
+is skipped. Verify an empty selection respects disabled account preferences.
+
+Run `ThresholdRestartTest` with Docker available. The first JVM opens a
+threshold incident, acknowledges it and observes a successful delivery and
+a retryable failure. After it exits, the second JVM reads the same temporary
+PostgreSQL database, replays the opening, tests an older normal sample and
+then applies a newer recovery twice. Expect one resolved incident, two
+successful opening deliveries and two successful recoveries. Only the
+failed destination should see a repeated request. The test uses a local
+commercial client stub and two loopback webhooks. It injects evaluated
+observations into the alert owner. Test Kafka consumption independently
+with `AlertPostgresKafkaIntegrationTest`.
+
+An alert from a temporary demonstration device stays visible, but each channel
+attempt ends as `DISABLED` with no external request. If the device owner cannot
+be reached, the attempt is retried with `DEVICE_OWNER_UNAVAILABLE` and nothing
+is sent in the meantime.
+
 Trigger or locate an alert that is eligible for notification delivery. Then
 query:
 

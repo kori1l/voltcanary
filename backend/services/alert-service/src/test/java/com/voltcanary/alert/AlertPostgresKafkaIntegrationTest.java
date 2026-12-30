@@ -6,6 +6,8 @@ import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.dto.AlertResponse;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent.Observation;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
@@ -59,7 +61,7 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
     void authenticateUserReads() {
         restTemplate.getRestTemplate().setInterceptors(
             java.util.List.of((request, body, execution) -> {
-                if (request.getURI().getPath().startsWith("/alerts")) {
+                if (request.getURI().getPath().startsWith("/alert")) {
                     request
                         .getHeaders()
                         .setBearerAuth(
@@ -97,6 +99,60 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
 
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    private com.voltcanary.alert.service.AlertAccessService access;
+
+    private static final Duration THRESHOLD_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration OBSERVATION_STEP = Duration.ofSeconds(1);
+    private static final long POLL_MILLIS = 100;
+
+    @Test
+    void coalescedThresholdWindowReachesTheRuleOwnerOnce() throws Exception {
+        UUID account = UUID.randomUUID();
+        UUID device = UUID.randomUUID();
+        org.mockito.Mockito.doReturn(account).when(access).ownAccount(org.mockito.ArgumentMatchers.anyString());
+        org.mockito.Mockito.doReturn(account).when(access).resolveDeviceAccountId(
+            org.mockito.ArgumentMatchers.eq(device), org.mockito.ArgumentMatchers.anyString()
+        );
+        var saved = restTemplate.postForEntity("/alert-rules", java.util.Map.of(
+            "name", "Threshold " + device, "metric", "temperatureC", "ruleType", "THRESHOLD",
+            "scopeType", "DEVICE", "scopeId", device, "severity", "WARNING",
+            "threshold", 8, "conditionType", "ABOVE_THRESHOLD",
+            "config", java.util.Map.of(ThresholdWindowEvent.AUTO_RECOVERY, true)
+        ), com.voltcanary.alert.dto.AlertRuleResponse.class);
+        assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        var rule = saved.getBody();
+        Instant at = rule.updatedAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS).plus(OBSERVATION_STEP);
+        Instant normal = at.plus(OBSERVATION_STEP);
+        Instant marker = normal.plus(OBSERVATION_STEP);
+        var event = new ThresholdWindowEvent(UUID.randomUUID(), device, rule.id(), rule.version(),
+            List.of(new Observation(at, true), new Observation(normal, false)));
+        var next = new ThresholdWindowEvent(UUID.randomUUID(), device, rule.id(), rule.version(),
+            List.of(new Observation(marker, false)));
+        Properties properties = new Properties();
+        properties.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+        properties.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        properties.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, JsonSerializer.class);
+        try (var producer = new KafkaProducer<String, ThresholdWindowEvent>(properties)) {
+            for (var payload : List.of(event, event, next)) {
+                producer.send(new ProducerRecord<>(ThresholdWindowEvent.TOPIC, device.toString(), payload))
+                    .get(THRESHOLD_TIMEOUT.toSeconds(), java.util.concurrent.TimeUnit.SECONDS);
+            }
+        }
+        var deadline = Instant.now().plus(THRESHOLD_TIMEOUT);
+        List<Instant> cursors;
+        do {
+            cursors = jdbc.query("select observed_at from threshold_observations where rule_id=?",
+                (row, index) -> row.getTimestamp(1).toInstant(), rule.id());
+            if (cursors.contains(marker)) break;
+            Thread.sleep(POLL_MILLIS);
+        } while (Instant.now().isBefore(deadline));
+        assertThat(cursors).containsExactly(marker);
+        assertThat(jdbc.query("select status from alerts where device_id=? and account_id=?",
+            (row, index) -> AlertStatus.valueOf(row.getString(1)), device, account))
+            .containsExactly(AlertStatus.RESOLVED);
+    }
 
     @Autowired
     private com.voltcanary.alert.repository.DashboardIncidentRepository dashboardReads;

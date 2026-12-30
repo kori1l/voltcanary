@@ -86,6 +86,7 @@ class TelemetryPipelineTest extends SignedUserTest {
         UUID device = UUID.randomUUID();
         Instant observed = Instant.now().truncatedTo(ChronoUnit.MILLIS).minusSeconds(120);
         measurements.insertAll(
+            UUID.randomUUID(),
             java.util.List.of(
                 new com.voltcanary.telemetry.domain.TelemetryMeasurement(
                     device,
@@ -137,6 +138,7 @@ class TelemetryPipelineTest extends SignedUserTest {
                 .getStatusCode()
         ).isEqualTo(HttpStatus.NOT_FOUND);
         measurements.insertAll(
+            UUID.randomUUID(),
             java.util.List.of(
                 new com.voltcanary.telemetry.domain.TelemetryMeasurement(
                     device,

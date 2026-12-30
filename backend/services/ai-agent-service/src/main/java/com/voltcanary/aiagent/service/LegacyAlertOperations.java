@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 /** Existing alert operations and telemetry links, isolated from new reviewed owner workflows. */
 final class LegacyAlertOperations {
@@ -17,16 +18,43 @@ final class LegacyAlertOperations {
         this.alertClient = alertClient;
     }
 
+    /** The result is what the owner stored under this key, not what was sent. */
     @SuppressWarnings("unchecked")
-    Map<String, Object> createAlertRule(AgentAction action, String authorization) {
-        Map<String, Object> response = alertClient
+    Map<String, Object> createAlertRule(
+        AgentAction action,
+        String authorization,
+        String idempotencyKey
+    ) {
+        Map<String, Object> created = alertClient
             .post()
             .uri("/alert-rules")
             .header("Authorization", authorization)
+            .header("Idempotency-Key", idempotencyKey)
             .body(alertRuleBody(action.parameters()))
             .retrieve()
             .body(Map.class);
-        return resultWith("ruleId", response.get("id"), "rule", response);
+        if (created == null || created.get("id") == null) throw new IllegalStateException(
+            "The alert owner returned no rule id"
+        );
+        Object id = created.get("id");
+        return resultWith("ruleId", id, "rule", readBack(id, authorization));
+    }
+
+    /** The write already happened, so an unreadable rule is an unknown outcome, not a rejection. */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> readBack(Object id, String authorization) {
+        try {
+            Map<String, Object> stored = alertClient
+                .get()
+                .uri("/alert-rules/{ruleId}", id)
+                .header("Authorization", authorization)
+                .retrieve()
+                .body(Map.class);
+            if (stored != null && id.equals(stored.get("id"))) return stored;
+        } catch (RestClientResponseException unreadable) {
+            throw new IllegalStateException("The saved alert rule is unreadable", unreadable);
+        }
+        throw new IllegalStateException("The saved alert rule could not be read back");
     }
 
     @SuppressWarnings("unchecked")

@@ -199,6 +199,19 @@ public final class DashboardOperationSchema {
                         "maxLength",
                         DashboardOperationLimits.MAX_NOTE_CHARACTERS
                     );
+                    case "otherDeviceRefs" -> Map.of(
+                        "type",
+                        "array",
+                        "items",
+                        string(),
+                        "minItems",
+                        1,
+                        "maxItems",
+                        DashboardCompositionLimits.MAX_DEVICES - 1,
+                        "description",
+                        "Further dashboardDevices refs drawn in this same chart. Use only when the user asks for one common chart. " +
+                            "Each device records the same metric and unit, or has no metrics yet; mention in the explanation that such a device has not sent readings."
+                    );
                     case "dataRef" -> offered == null
                         ? string()
                         : Map.of("type", "string", "enum", offered);
@@ -211,7 +224,8 @@ public final class DashboardOperationSchema {
                         "anchor",
                         "width",
                         "height",
-                        "heightPercent"
+                        "heightPercent",
+                        "otherDeviceRefs"
                     ).contains(field.getName()) ||
                     (field.getName().equals("period") &&
                         subtype.value().equals(DashboardOperation.ShowHistory.class)) ||

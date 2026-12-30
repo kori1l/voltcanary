@@ -39,6 +39,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 )
 class IngestionPerformanceSmokeTest {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.voltcanary.common.web.CommercialClient commercial;
+
     @Autowired
     private TestRestTemplate restTemplate;
 

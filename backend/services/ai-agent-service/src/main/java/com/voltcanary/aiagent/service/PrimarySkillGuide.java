@@ -63,6 +63,16 @@ final class PrimarySkillGuide {
                 "After that load completes, copy the requested metric from telemetryMetricChoices[].name exactly; never use an enum alias. " +
                 "If the catalogue is empty, omit metric to return NO_DATA. If metrics exist but the user's choice is ambiguous, ask about metric using those actual choices. " +
                 "Execution reads the owner and returns measured value/unit/time/freshness in the conversation. Never put observations in the command or claim readings before execution.\n";
+            case CREATE_ALERT_RULE -> "Load workflow.context with the exact deviceId in deviceIds first. Copy metric from telemetryMetricChoices[].name; if that list is empty, use the metric name the user gave. " +
+                "For a limit use ruleType THRESHOLD with ABOVE_THRESHOLD or BELOW_THRESHOLD, the stated threshold and its unit. Never convert units. " +
+                "openingDelaySeconds is 0 for an immediate warning; otherwise it is the time the user stated. autoRecovery=true when the user wants to know that values are normal again. " +
+                "Choose recipients only from notificationChannelChoices by the names the user gave and put their ids in notificationChannelIds. " +
+                "Set allNotificationChannels=true only when the user asks to notify everyone. When recipients are not named, ask who to notify and list the available names.\n";
+            case EXPLAIN_TELEMETRY_INTERVAL -> "Load workflow.context with the exact deviceId in deviceIds first, as for a latest reading, and copy metric from telemetryMetricChoices[].name exactly. " +
+                "If the catalogue is empty, omit metric. from and to are ISO UTC instants, with from before to. Resolve relative periods from the request's asOf time. " +
+                "When the user names a clock time without a date or time zone and neither is known, ask for it. Set threshold only to a limit the user stated. " +
+                "possibleCauses is optional: at most three short checks in the user's language for the operator to verify. Never state a diagnosis, a failure prediction or an observed value in it. " +
+                "A request to predict a failure or to read another company's device is UNSUPPORTED.\n";
             default -> "Examples: a request within this registered purpose uses the current authorized resource and command parameters. " +
                 "A short answer binds only the exact pending field; unavailable evidence uses NEED_CONTEXT, never invented IDs or readings.\n";
         };

@@ -20,7 +20,8 @@ public record AlertRuleSnapshotResponse(
     Integer deduplicationWindowSeconds,
     int version,
     String thresholdUnit,
-    java.util.Map<String, Object> config
+    java.util.Map<String, Object> config,
+    java.time.Instant updatedAt
 ) {
     public AlertRuleSnapshotResponse(
         UUID id,
@@ -50,7 +51,8 @@ public record AlertRuleSnapshotResponse(
             deduplicationWindowSeconds,
             version,
             null,
-            java.util.Map.of()
+            java.util.Map.of(),
+            null
         );
     }
 }

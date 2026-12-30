@@ -184,7 +184,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
             new VariableDefaults.Edit(
                 2,
                 1,
-                com.voltcanary.device.domain.DataSourceType.SENSOR,
+                com.voltcanary.common.events.device.DataSourceType.SENSOR,
                 Map.of("x", "sensorTemperatureRaw")
             )
         );
@@ -457,8 +457,8 @@ abstract class DeviceVariablesContract extends SignedUserTest {
             true
         );
         return new DataSourceRequest(
-            com.voltcanary.device.domain.DataSourceType.SENSOR,
-            com.voltcanary.device.domain.DataSourceProtocol.REST,
+            com.voltcanary.common.events.device.DataSourceType.SENSOR,
+            com.voltcanary.common.events.device.DataSourceProtocol.REST,
             externalId,
             Map.of("telemetryPolicy", Map.of("fields", List.of(field))),
             Map.of(),

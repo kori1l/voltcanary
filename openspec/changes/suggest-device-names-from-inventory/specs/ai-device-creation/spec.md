@@ -29,3 +29,13 @@ from device-specific values, and show the suggestion in the creation review.
 
 - **WHEN** comparable device names exist outside the current user's authorized inventory
 - **THEN** the assistant SHALL exclude those names from the evidence used to form a suggestion
+
+#### Scenario: Technician changes company
+
+- **WHEN** a technician with access to two companies changes the active company
+- **THEN** the assistant SHALL discard previous samples and use only currently authorized names in the selected company
+
+#### Scenario: Suggested names collide inside a batch
+
+- **WHEN** two proposed names collide in the pending group
+- **THEN** the assistant SHALL flag the collision before the single group approval and preserve explicit corrections

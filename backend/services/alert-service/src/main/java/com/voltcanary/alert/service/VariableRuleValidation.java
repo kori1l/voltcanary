@@ -95,7 +95,9 @@ public class VariableRuleValidation {
                 );
             }
         }
-        UUID account = access.ownAccount(userId);
+        UUID account = com.voltcanary.alert.service.ConfigurationAccount.resolve(
+                access, userId, com.voltcanary.common.security.OrganizationCapability.RULES
+            );
         var device = access.resolveDeviceRuleContext(rule.getScopeId(), null);
         if (
             !account.equals(rule.getAccountId()) ||

@@ -12,6 +12,11 @@ import org.springframework.context.annotation.Configuration;
 public class UserIdentityConfiguration {
 
     @Bean
+    public OrganizationSelectionFilter organizationSelectionFilter() {
+        return new OrganizationSelectionFilter();
+    }
+
+    @Bean
     public InternalTelemetryFilter internalTelemetryFilter(
         @Value(
             "${app.internal.service-token:${INTERNAL_SERVICE_TOKEN:dev-internal-token}}"

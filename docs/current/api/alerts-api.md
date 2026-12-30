@@ -17,6 +17,49 @@ http://localhost:8080/alerts
 
 ## Rule Inventory
 
+Rule names must be unique within the account. A conflicting create or
+rename returns 409 and leaves the previous rule unchanged.
+
+On standard rules, `notificationChannelIds` selects destinations in the
+authenticated account. A missing list on create or an explicit empty list
+uses enabled account channels subject to notification preferences. Omitting
+the list on update preserves it. Null entries and duplicates return 400.
+Missing or foreign IDs return 403 for the entire selection. Enabling a rule
+with a disabled channel returns 409. Disabling a rule remains possible when
+a referenced channel has been switched off.
+
+An explicit list restricts delivery even if a selected channel later becomes
+unavailable. No unrelated channel replaces it. The worker rechecks current
+rule membership before each attempt. A deleted or disabled stored rule
+suppresses delivery. Disabled account preferences suppress ordinary delivery.
+Configurable rules retain their own recipient allowlist and opt-in checks.
+Separate stored rules for one device and severity have independent incidents.
+
+For a device-scoped `THRESHOLD` rule with `ABOVE_THRESHOLD` or
+`BELOW_THRESHOLD`, set `config.autoRecovery` to `true` to close the incident
+when the metric returns to the normal range. This applies to ordinary
+device metrics. Variable rules use their own evaluation path. Omission or
+`false` preserves manual resolution. The rule uses observations after its
+most recent update. Missing samples leave the incident open.
+
+`config.openingDelaySeconds` delays the opening of such a rule. It requires
+`autoRecovery: true` and accepts whole seconds from 0 to 21600. The incident
+opens at the first reading for which every reading since the start of the
+deviation, at least that long ago, was outside the limit. Readings inside the
+delay neither open nor close an incident. A normal reading restarts the delay.
+Rule previews do not apply the delay.
+
+`POST /alert-rules` accepts an optional `Idempotency-Key` of up to 200
+characters. Repeating the key for the same user and account returns the rule it
+created. A different device, metric or rule type under the key returns 409.
+
+Each channel receives `ALERT_RECOVERED` only after its own `ALERT_CREATED`
+delivery succeeds on the same channel revision. Editing the channel suppresses
+pending attempts against the prior destination. A retry on one channel does
+not delay unrelated channels.
+The recovery payload carries the original alert ID, resolved status and
+the observation time of the return to normal. See [threshold recovery](../events/alert-events.md#threshold-recovery).
+
 `GET /alert-rules` returns an account-scoped array. Optional `enabled`,
 `ruleType`, `scopeType` and `metric` filters run in SQL before pagination.
 `page` starts at zero (default `0`); `size` defaults to `100` and must be 1–100.
@@ -390,8 +433,8 @@ module evaluates preferences and enabled channels, then creates durable
 Background workers claim due attempts with row leases and select provider
 adapters from a registry keyed by `channelType`.
 
-The webhook adapter requires `config.url`, sends an `ALERT_CREATED` or
-`ALERT_ESCALATED` JSON payload to that URL, and returns a normalized delivery
+The webhook adapter requires `config.url`, sends an `ALERT_CREATED`,
+`ALERT_RECOVERED` or `ALERT_ESCALATED` JSON payload to that URL, and returns a normalized delivery
 result. Email and Telegram adapters use the same canonical alert message, then
 apply provider-specific formatting and routing. Email accepted/sent responses
 map to `SENT`; SMTP/network send failures are retryable, while invalid config
@@ -526,11 +569,14 @@ When available, alert rows and API responses keep analytics correlation fields:
 `calculationInputHash`. Webhook payloads and alert lifecycle event payloads
 include the same source context.
 
-The service deduplicates alerts by:
+Built-in detectors and risk alerts use the hourly key
 
 ```text
 deviceId:alertType:severity:yyyyMMddHH
 ```
+
+Stored rule anomalies prepend the rule UUID to this key. Variable rules
+retain their source-specific evidence and configured time window.
 
 This prevents repeated events for the same device, alert type, severity, and
 hour from creating duplicate alert rows while the matching alert is still
@@ -565,7 +611,7 @@ GET /internal/devices/{deviceId}/owner
 ```
 
 The deduplication policy intentionally uses source event id first, then an
-active condition window by `deviceId + alertType + severity + hour`. Source ids
+active condition window scoped to the applicable rule. Source ids
 provide idempotency for exact replayed analytics events. The condition window
 groups repeated measurements for the same active issue without requiring every
 analytics rule to emit a stable anomaly id.

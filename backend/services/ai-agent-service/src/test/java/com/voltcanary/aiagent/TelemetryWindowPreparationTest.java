@@ -66,7 +66,8 @@ class TelemetryWindowPreparationTest {
             contexts,
             mock(PrimaryDeviceReads.class),
             mock(DashboardDraftTarget.class),
-            mock(PrimaryTelemetryReads.class)
+            mock(PrimaryTelemetryReads.class),
+            mock(com.voltcanary.aiagent.port.AlertDestinationReads.class)
         );
     }
 

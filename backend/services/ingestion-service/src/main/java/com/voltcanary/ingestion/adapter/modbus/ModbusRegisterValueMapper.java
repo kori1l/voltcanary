@@ -1,6 +1,7 @@
 package com.voltcanary.ingestion.adapter.modbus;
 
-import java.nio.ByteBuffer;
+import com.voltcanary.common.business.source.ModbusByteOrder;
+import com.voltcanary.common.business.source.ModbusWordOrder;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,14 +34,14 @@ public class ModbusRegisterValueMapper {
     }
 
     private Object decode(ModbusRegisterMapping mapping, int[] registers) {
-        if (registers.length < mapping.dataType().registerCount()) {
+        if (registers.length != mapping.dataType().registerCount()) {
             throw new IllegalStateException(
-                "Modbus TCP read returned too few registers for metric " + mapping.metric()
+                "Unexpected Modbus TCP register count for metric " + mapping.metric()
             );
         }
         return switch (mapping.dataType()) {
-            case INT16 -> scale((short) register(registers[0]), mapping);
-            case UINT16 -> scale(register(registers[0]), mapping);
+            case INT16 -> scale((short) register(registers[0], mapping), mapping);
+            case UINT16 -> scale(register(registers[0], mapping), mapping);
             case INT32 -> scale((int) unsigned32(registers, mapping), mapping);
             case UINT32 -> scale(unsigned32(registers, mapping), mapping);
             case FLOAT32 -> scale(
@@ -52,6 +53,7 @@ public class ModbusRegisterValueMapper {
 
     private Number scale(double value, ModbusRegisterMapping mapping) {
         double scaled = value * mapping.scale() + mapping.offset();
+        if (!Double.isFinite(scaled)) throw new IllegalArgumentException(mapping.metric());
         if (Math.rint(scaled) == scaled && scaled <= Long.MAX_VALUE && scaled >= Long.MIN_VALUE) {
             return (long) scaled;
         }
@@ -59,34 +61,15 @@ public class ModbusRegisterValueMapper {
     }
 
     private long unsigned32(int[] registers, ModbusRegisterMapping mapping) {
-        int first = register(registers[0]);
-        int second = register(registers[1]);
-        if (mapping.wordOrder() == ModbusWordOrder.LITTLE_ENDIAN) {
-            int previousFirst = first;
-            first = second;
-            second = previousFirst;
-        }
-        byte[] bytes = new byte[] {
-            highByte(first),
-            lowByte(first),
-            highByte(second),
-            lowByte(second),
-        };
-        if (mapping.byteOrder() == ModbusByteOrder.LITTLE_ENDIAN) {
-            bytes = new byte[] { bytes[1], bytes[0], bytes[3], bytes[2] };
-        }
-        return Integer.toUnsignedLong(ByteBuffer.wrap(bytes).getInt());
+        int high = mapping.wordOrder() == ModbusWordOrder.LITTLE_ENDIAN ? 1 : 0;
+        int low = 1 - high;
+        return ((long) register(registers[high], mapping) << Short.SIZE)
+            | register(registers[low], mapping);
     }
 
-    private int register(int value) {
-        return value & 0xFFFF;
-    }
-
-    private byte highByte(int register) {
-        return (byte) ((register >>> 8) & 0xFF);
-    }
-
-    private byte lowByte(int register) {
-        return (byte) (register & 0xFF);
+    private int register(int value, ModbusRegisterMapping mapping) {
+        short word = (short) value;
+        if (mapping.byteOrder() == ModbusByteOrder.LITTLE_ENDIAN) word = Short.reverseBytes(word);
+        return Short.toUnsignedInt(word);
     }
 }

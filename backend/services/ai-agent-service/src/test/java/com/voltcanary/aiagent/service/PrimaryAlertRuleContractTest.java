@@ -133,6 +133,7 @@ class PrimaryAlertRuleContractTest {
             .expect(requestTo("http://alerts/alert-rules"))
             .andExpect(method(HttpMethod.POST))
             .andExpect(header("Authorization", "Bearer fixture"))
+            .andExpect(header("Idempotency-Key", "reviewed-rule"))
             .andExpect(
                 content().json(
                     """
@@ -143,12 +144,22 @@ class PrimaryAlertRuleContractTest {
                 )
             )
             .andRespond(withSuccess("{\"id\":\"" + ruleId + "\"}", MediaType.APPLICATION_JSON));
-        assertEquals(
-            ruleId,
-            new LegacyAlertOperations(builder.build())
-                .createAlertRule(action, "Bearer fixture")
-                .get("ruleId")
+        server
+            .expect(requestTo("http://alerts/alert-rules/" + ruleId))
+            .andExpect(method(HttpMethod.GET))
+            .andRespond(
+                withSuccess(
+                    "{\"id\":\"" + ruleId + "\",\"threshold\":100}",
+                    MediaType.APPLICATION_JSON
+                )
+            );
+        var result = new LegacyAlertOperations(builder.build()).createAlertRule(
+            action,
+            "Bearer fixture",
+            "reviewed-rule"
         );
+        assertEquals(ruleId, result.get("ruleId"));
+        assertEquals(Map.of("id", ruleId, "threshold", 100), result.get("rule"));
         server.verify();
     }
 

@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.canonical;
 
+import com.voltcanary.common.events.telemetry.ObservationClock;
 import com.voltcanary.ingestion.adapter.api.AdapterType;
 import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.adapter.api.TransportType;
@@ -11,8 +12,21 @@ public record TelemetryOrigin(
     ProtocolType protocol,
     TransportType transport,
     String adapterId,
-    Map<String, String> metadata
+    Map<String, String> metadata,
+    ObservationClock clock,
+    Long adapterVersion
 ) {
+    public TelemetryOrigin(
+        AdapterType adapterType, ProtocolType protocol, TransportType transport, String adapterId,
+        Map<String, String> metadata
+    ) {
+        this(adapterType, protocol, transport, adapterId, metadata, ObservationClock.SOURCE, null);
+    }
+
+    public TelemetryOrigin sampledAt(ObservationClock actualClock, long configVersion) {
+        return new TelemetryOrigin(adapterType, protocol, transport, adapterId, metadata, actualClock, configVersion);
+    }
+
     public TelemetryOrigin {
         Objects.requireNonNull(adapterType, "adapterType must not be null");
         Objects.requireNonNull(protocol, "protocol must not be null");

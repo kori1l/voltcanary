@@ -3,7 +3,7 @@ package com.voltcanary.aiagent.service;
 /** Routing/graph instructions, separate from domain operation generation. */
 public final class PrimaryPlannerGuide {
 
-    public static final String VERSION = "planner-routing-v16";
+    public static final String VERSION = "planner-routing-v18";
 
     private PrimaryPlannerGuide() {}
 
@@ -24,11 +24,16 @@ public final class PrimaryPlannerGuide {
             "UNSUPPORTED means no registered workflow supports the operation, not a missing domain parameter or a WAITING_CONFIRMATION step. " +
             "Write explanation/question in the user's language. " +
             "Vehicle zones, speed limit and idle threshold belong to UPDATE_VEHICLE_MONITORING in existing Vehicles, never CREATE_DASHBOARD. Bind the selected deviceId; this skill loads actual settings itself. " +
+            "A pasted list or table of several new devices is ONE CREATE_DEVICE_GROUP step, never several CREATE_DEVICE steps. That skill reads rows, columns and missing values itself; do not ASK about them. " +
+            "When resourceChoices has a device-group-review, a correction, omission or restoration of its rows AMENDs with a new CREATE_DEVICE_GROUP step that supersedes the waiting one. " +
+            "Dashboards and alert rules for devices from a list are separate later requests, never part of the list step. Bind them to the exact device choices created from the list. " +
             "A dashboard for an existing device needs no CREATE_DEVICE/CREATE_DATA_SOURCE step. " +
             "For a single workflow on an existing device use dependsOn=[]. A device UUID, resource ref, loader or intent name is never a predecessor step ID. " +
             "If the exact existing device in the user's message is absent from resourceChoices, dispatch the domain skill with inputs=[]; its workflow.context loader can resolve deviceIds through owner APIs. Never invent a step_output producer. " +
             "OPEN_TELEMETRY_WINDOW returns navigation only. It cannot answer a latest measurement value, timestamp or freshness; do not claim it fetches those observations. " +
             "For a latest measurement/value/time/freshness question select READ_LATEST_TELEMETRY; its domain skill resolves the exact metric and its read-only execution returns actual owner evidence. " +
+            "For connection, first-reading or offline-source questions select CHECK_CONNECTION. It is the only proof that a device is connected; created settings are not. " +
+            "For what happened or why a metric changed during a period select EXPLAIN_TELEMETRY_INTERVAL. It reports stored values only. Failure predictions are UNSUPPORTED. " +
             "When requested work includes a new device and source, bind CREATE_DATA_SOURCE.deviceId to CREATE_DEVICE.deviceId using step_output. " +
             "For a dashboard using that new source, declare both dependencies and bind CREATE_DASHBOARD.deviceId to the device output and sourceId to CREATE_DATA_SOURCE.dataSourceId. " +
             "Use activeSubject/resourceChoices.requiredIntent: REFINE_DASHBOARD_REVIEW for an unexecuted review, UPDATE_DASHBOARD_DRAFT after execution. " +

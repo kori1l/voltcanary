@@ -1,3 +1,6 @@
+> **G7** · [Current queue and completion rules](../README.md#execution)
+> Reuse G6 capabilities and the durable assistant ledger. Compare AI and manual canonical reviews for the same input. Refuse unsupported operations and reconcile unknown outcomes before retry.
+
 # Implementation and Verification
 
 Priority 2026-11-11: [AI-first](../README.md#ai-first-execution-priority).

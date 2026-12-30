@@ -1,3 +1,4 @@
+import { UsageAllowance } from "../shared/UsageAllowance";
 import { t } from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { AssistantReviewHistory } from "./AssistantReviewHistory";
@@ -313,6 +314,7 @@ export function AssistantDrawer() {
           ) : null}
         </header>
         <div ref={content} className="assistant-window-content">
+          <UsageAllowance />
           {!conversation.turns.length ? (
             <div className="assistant-welcome">
               <span className="assistant-welcome-mark">

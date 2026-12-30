@@ -3,6 +3,11 @@ package com.voltcanary.ingestion.adapter.modbus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.events.telemetry.ObservationClock;
+import com.voltcanary.common.business.source.ModbusByteOrder;
+import com.voltcanary.common.business.source.ModbusDataType;
+import com.voltcanary.common.business.source.ModbusRegisterFunction;
+import com.voltcanary.common.business.source.ModbusWordOrder;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.adapter.api.AdapterType;
 import com.voltcanary.ingestion.adapter.api.ProtocolType;
@@ -20,6 +25,47 @@ import org.junit.jupiter.api.Test;
 class ModbusTcpTelemetryAdapterTest {
 
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
+
+    @Test
+    void rejectsAmbiguousOrTruncatedAddressesBeforeNetworkAccess() {
+        var client = new RecordingClient(List.of());
+        var settings = Map.<String, Object>of("host", "localhost", "pollingInterval", "1s");
+        var register = Map.of("metric", "power", "address", 0);
+        for (var group : List.of(
+            List.of(register, register),
+            List.of(Map.of("metric", "power", "address", 65535, "dataType", "UINT32")),
+            List.of(Map.of("metric", "power", "address", 1.5)),
+            List.of(Map.of("metric", "power", "address", 4294967296L))
+        )) {
+            var source = config(settings, Map.of("registers", group));
+            assertThatThrownBy(() -> adapter(client).poll(source)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(client.reads).isZero();
+    }
+
+    @Test
+    void decodesIndependentLittleEndianWireFixtures() {
+        var mapper = new ModbusRegisterValueMapper();
+        var function = ModbusRegisterFunction.HOLDING_REGISTER;
+        var samples = Map.of(
+            ModbusDataType.INT16, new int[] {0xFEFF},
+            ModbusDataType.UINT16, new int[] {0x3412},
+            ModbusDataType.INT32, new int[] {0xFEFF, 0xFFFF},
+            ModbusDataType.UINT32, new int[] {0x7856, 0x34F2},
+            ModbusDataType.FLOAT32, new int[] {0x0000, 0xC841}
+        );
+        var expected = Map.of(
+            ModbusDataType.INT16, -2L, ModbusDataType.UINT16, 0x1234L,
+            ModbusDataType.INT32, -2L, ModbusDataType.UINT32, 0xF2345678L,
+            ModbusDataType.FLOAT32, 25L
+        );
+        samples.forEach((type, words) -> {
+            var mapping = new ModbusRegisterMapping("power", function, 0, type, 1, 0, "W",
+                ModbusByteOrder.LITTLE_ENDIAN, ModbusWordOrder.LITTLE_ENDIAN);
+            var read = new ModbusReadResult(new ModbusReadRequest(function, 0, words.length), words);
+            assertThat(mapper.map(List.of(mapping), List.of(read))).containsEntry("power", expected.get(type));
+        });
+    }
 
     @Test
     void manifestRegistersGenericModbusTcpPollingCapability() {
@@ -108,6 +154,7 @@ class ModbusTcpTelemetryAdapterTest {
         assertThat(message.accountId()).isEqualTo(config.accountId());
         assertThat(message.occurredAt()).isEqualTo(NOW);
         assertThat(message.receivedAt()).isEqualTo(NOW);
+        assertThat(message.origin().clock()).isEqualTo(ObservationClock.POLL);
         assertThat(message.metrics()).containsEntry("activePowerW", 840L);
         assertThat((Double) message.metrics().get("voltageV")).isCloseTo(
             230.1,
@@ -214,7 +261,7 @@ class ModbusTcpTelemetryAdapterTest {
             "v1",
             mapping,
             adapterConfig,
-            Map.of("networkAccess", "tunnel://plant-a/plc-1"),
+            Map.of(),
             "default",
             1L
         );

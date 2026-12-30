@@ -32,6 +32,10 @@ public class WorkspaceAdministration {
         return repository.list(actor);
     }
 
+    public boolean activeSupport(UUID user) {
+        return repository.activeSupport(user);
+    }
+
     public boolean teamExists(UUID workspace, UUID team) {
         return repository.teamExists(workspace, team);
     }

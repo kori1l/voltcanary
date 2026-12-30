@@ -1,3 +1,6 @@
+> **G2** · [Current queue and completion rules](../README.md#execution)
+> Use G1 record IDs. Verify geometry validity, revision conflicts and map to table selection without leaking inaccessible records. Reuse this selector in G6.
+
 # Implementation and Verification
 
 - [ ] 2.1 Implement exact geometry/capability bounds, uncertainty decisions and map/table/AI identity equality; add invalid rings, overlap and boundary fixtures.

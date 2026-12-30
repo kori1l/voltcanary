@@ -105,6 +105,17 @@ pipeline runs.
 
 ## HTTP Polling Sources
 
+Device source reads return `configVersion`. Validate HTTP polling, Modbus TCP,
+MQTT and OPC UA profiles on create and update. Invalid options or mismatched
+credential references fail with HTTP 400. An endpoint-only draft stays disabled
+until a complete update, subject to the owner's enable setting. Ingestion
+rechecks the profile and deployment grants before use. A change of revision
+during sampling prevents admission under a different configuration.
+
+Polling accepts GET and POST with an optional static UTF-8 `requestBody`
+on POST only (64 KiB maximum). Keep credentials out of the body. Responses
+are limited to 1 MiB including chunked bodies. The timeout includes body reads.
+
 HTTP polling sources use `adapterType=GENERIC_HTTP_POLLING`, `protocol=HTTP`,
 and `transport=HTTP` in `source.runtime-config.v1`. They are active connectors:
 the connector runtime owns lease acquisition, scheduling, retry/backoff, and
@@ -130,8 +141,9 @@ Adapter config schema `v1`:
 
 `credentialHeaders` maps outbound header names to keys in
 `credentialReferences`; the referenced value is resolved by the ingestion
-credential provider. Current local resolution supports `env:NAME`,
-`env://NAME`, and `sys:property.name` references. Raw credentials must not be
+credential provider. Opaque names require a unique environment variable
+grant scoped to the account, source and target URL. A reference alone
+cannot select environment variables or system properties. Raw credentials must not be
 embedded in `adapterConfig`, `mapping`, or source metadata.
 
 Mapping schema `v1`:
@@ -199,8 +211,9 @@ credential references, home region, and monotonic config version on the data
 source record and publishes those values without raw credentials.
 
 Register mappings live in `mapping.registers`; endpoint and polling settings
-live in `adapterConfig`. The ingestion adapter resolves credentials only from
-`credentialReferences` through the configured provider. Register addresses,
+live in `adapterConfig`. Modbus TCP has no application credentials in this
+profile. Leave `credentialReferences` empty and secure the network route.
+Register addresses,
 function codes, byte order, and protocol errors stay inside the Modbus adapter;
 the common pipeline receives only canonical telemetry.
 
@@ -228,8 +241,13 @@ Adapter config schema `v1`:
 `authenticationMode` is `ANONYMOUS`, `USERNAME`, or `CERTIFICATE`. Username auth
 requires `credentialReferences.username` and `credentialReferences.password`.
 Certificate auth requires `credentialReferences.clientCertificate` and
-`credentialReferences.privateKey`; `credentialReferences.trustList` can point to
-trusted server certificate material. Raw secrets and certificates must not be
+`credentialReferences.privateKey`. With `Basic256Sha256`, grant
+`applicationCertificate`, `applicationPrivateKey` and `trustList` separately.
+`securityMode` defaults to `SignAndEncrypt` on this profile. Explicit `Sign`
+is supported. The `None` policy accepts anonymous access only. A managed
+`endpointReference` may replace the URL under a unique account and source
+[deployment grant](../operations/ingestion-connectors.md#opc-ua-source-configuration).
+Raw secrets and certificates must not be
 embedded in `adapterConfig`, `mapping`, or source metadata.
 
 Mapping schema `v1`:

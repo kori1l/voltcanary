@@ -12,6 +12,8 @@ device-registry.changed.v1
 maintenance-window.changed.v1
 identity.account-lifecycle.v1
 anomaly.detected.v1
+threshold.window.v1
+threshold.window.v1.dlq
 risk-score.changed.v1
 alert.created.v1
 source.runtime-config.v1

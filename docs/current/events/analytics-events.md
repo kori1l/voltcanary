@@ -18,9 +18,12 @@ idempotency and replay safety.
 | Topic                   | Record                  | Key        | Consumer        |
 | ----------------------- | ----------------------- | ---------- | --------------- |
 | `anomaly.detected.v1`   | `AnomalyDetectedEvent`  | `deviceId` | `alert-service` |
+| `threshold.window.v1` | `ThresholdWindowEvent` | `deviceId` | `alert-service` |
 | `risk-score.changed.v1` | `RiskScoreChangedEvent` | `deviceId` | `alert-service` |
 
 The current record classes are:
+
+- `backend/common/common-events/src/main/java/com/voltcanary/common/events/analytics/ThresholdWindowEvent.java`
 
 - `backend/common/common-events/src/main/java/com/voltcanary/common/events/analytics/AnomalyDetectedEvent.java`
 - `backend/common/common-events/src/main/java/com/voltcanary/common/events/analytics/RiskScoreChangedEvent.java`

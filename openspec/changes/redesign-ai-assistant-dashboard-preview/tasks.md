@@ -1,3 +1,6 @@
+> **Preview** · [Current queue and completion rules](../README.md#execution)
+> Check 11.1 against current naming and reload first. Map 11.2 and 12.2–12.3 to V and R evidence. Keep tram-specific replay and 99.1 open until their own scope is exercised. Do not rebuild the console here.
+
 ## 1. Implementation
 - [x] 1.1 Add bounded dashboard panel-layout preparation and deterministic responsive packing with backend tests.
 - [x] 1.2 Extend planner instructions, preserve clarification intent and verify exact prepared-definition execution.

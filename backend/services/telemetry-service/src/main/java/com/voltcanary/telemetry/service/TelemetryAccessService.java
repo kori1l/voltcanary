@@ -1,6 +1,7 @@
 package com.voltcanary.telemetry.service;
 
 import com.voltcanary.telemetry.config.TelemetryAuthorizationProperties;
+import com.voltcanary.common.web.OrganizationSelection;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,11 @@ public class TelemetryAccessService {
     }
 
     public void requireReadAccess(UUID deviceId, String userId, String role, String correlationId) {
+        UUID workspace = OrganizationSelection.current();
+        if (workspace != null) {
+            requireCompanyRead(workspace, deviceId);
+            return;
+        }
         if (!properties.isEnabled()) {
             return;
         }
@@ -77,6 +83,26 @@ public class TelemetryAccessService {
             return;
         }
         requireReadAccess(deviceId, userId, role, correlationId);
+    }
+
+    private void requireCompanyRead(UUID workspace, UUID device) {
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (!(attributes instanceof org.springframework.web.context.request.ServletRequestAttributes request)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        String bearer = request.getRequest().getHeader(org.springframework.http.HttpHeaders.AUTHORIZATION);
+        if (bearer == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        try {
+            Boolean allowed = restClient.get()
+                .uri("/workspaces/{workspace}/resource-accounts/organization/telemetry/{device}", workspace, device)
+                .header(org.springframework.http.HttpHeaders.AUTHORIZATION, bearer)
+                .retrieve().body(Boolean.class);
+            if (!Boolean.TRUE.equals(allowed)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        } catch (org.springframework.web.client.HttpClientErrorException denied) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        } catch (org.springframework.web.client.RestClientException unavailable) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        }
     }
 
     private boolean isValidInternalServiceToken(String callerInternalServiceToken) {

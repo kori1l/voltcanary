@@ -120,6 +120,15 @@ public class WorkspaceController {
         return workspaces.audit(auth.me(authorization).id(), id);
     }
 
+    @GetMapping("/internal/support/{user}")
+    public boolean activeSupport(
+        @RequestHeader("X-Internal-Service-Token") String token,
+        @PathVariable("user") UUID user
+    ) {
+        requireService(token);
+        return workspaces.activeSupport(user);
+    }
+
     @GetMapping("/internal/workspaces/{id}/membership")
     public Snapshot lookup(
         @RequestHeader("X-Internal-Service-Token") String token,

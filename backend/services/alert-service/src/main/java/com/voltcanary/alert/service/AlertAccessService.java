@@ -4,7 +4,10 @@ import com.voltcanary.alert.config.AlertAuthorizationProperties;
 import com.voltcanary.alert.config.AlertInternalProperties;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.security.OrganizationCapability;
 import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.web.OrganizationAccess;
+import com.voltcanary.common.web.OrganizationSelection;
 import com.voltcanary.common.security.UserRole;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -180,6 +183,50 @@ public class AlertAccessService {
     public UUID accountScope(String userId) {
         requireAuthenticated(userId);
         return properties.isEnabled() ? ownAccount(userId) : null;
+    }
+
+    public void requireRuleResource(com.voltcanary.alert.domain.AlertRule rule) {
+        if (OrganizationSelection.current() == null) return;
+        switch (rule.getScopeType()) {
+            case FLEET, DEVICE_TYPE -> {
+                return;
+            }
+            case DEVICE, LOCATION -> {
+                try {
+                    Boolean owned = restClient.get()
+                        .uri("/internal/accounts/{account}/resources/{kind}/{id}",
+                            rule.getAccountId(), rule.getScopeType().name(), rule.getScopeId())
+                        .header("X-Internal-Service-Token", internalServiceToken)
+                        .retrieve().body(Boolean.class);
+                    if (!Boolean.TRUE.equals(owned)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+                } catch (org.springframework.web.client.RestClientException unavailable) {
+                    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+                }
+            }
+        }
+    }
+
+    public UUID organizationAccount(String userId, UUID workspace, OrganizationCapability capability) {
+        requireAuthenticated(userId);
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (!(attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        String authorization = servlet.getRequest().getHeader(org.springframework.http.HttpHeaders.AUTHORIZATION);
+        if (authorization == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        try {
+            var binding = restClient.get().uri(OrganizationAccess.path(workspace, capability))
+                .header(org.springframework.http.HttpHeaders.AUTHORIZATION, authorization)
+                .retrieve().body(OrganizationAccess.class);
+            if (binding == null || !binding.matches(workspace, UUID.fromString(userId), capability)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
+            return binding.accountId();
+        } catch (org.springframework.web.client.HttpClientErrorException denied) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        } catch (org.springframework.web.client.RestClientException unavailable) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        }
     }
 
     public UUID ownAccount(String userId) {

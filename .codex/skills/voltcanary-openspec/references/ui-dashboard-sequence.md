@@ -1,18 +1,22 @@
 # UI/UX And Dashboard Execution Sequence
 
-Routing updated on2026-10-23. The table below preserves the historical16-change
+Routing updated on 2026-12-28. The table below preserves the historical 16-change
 UI/dashboard program from2026-10-08; that program is completed according to the
 [program index](../../../../openspec/changes/README.md). It is not the active
 queue for the current AI dashboard conversation work.
 
 ## Current Routing
 
+- For launch UI, start with [console redesign](../../../../openspec/changes/redesign-monitoring-console/tasks.md).
+  Follow the [single executor order](../../../../openspec/changes/README.md#single-executor-order)
+  for the prototype review and handoff back to integrated UI work.
+
 - For the redesigned assistant (intents, plans, server skills and economical model
   routing), follow the [orchestration program](../../../../openspec/changes/README.md#ai-assistant-orchestration-program)
   before the historical AI/dashboard sequences below. It reuses their unfinished
   acceptance without restarting paid campaigns or requiring a dependency cycle.
 
-- For AI dashboard conversation reliability, use the six-stage order in the
+- For AI dashboard conversation reliability, use the current dependencies in the
   [reliability program](../../../../openspec/changes/README.md#ai-dashboard-reliability-program)
   and [skill selection rules](../SKILL.md#ai-dashboard-reliability-sequence).
   Continue an eligible in-progress stage, otherwise select the earliest unfinished

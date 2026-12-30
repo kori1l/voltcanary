@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountService {
 
     private final AccountRepository accountRepository;
+    private final com.voltcanary.device.workspace.OrganizationPermissions organizationPermissions;
     private final AccountProvisioning provisioning;
     private final AccountDeletionCleanupService accountDeletionCleanupService;
     private final SourceRuntimeLifecycle sourceRuntimeLifecycle;
@@ -25,6 +26,14 @@ public class AccountService {
 
     @Transactional
     public Account currentAccount(AuthenticatedUser user) {
+        if (user.workspaceId() != null) {
+            var binding = organizationPermissions.require(user.id(), user.workspaceId(), user.capability());
+            return accountRepository.findById(binding.accountId())
+                .filter(account -> account.getStatus() == AccountStatus.ACTIVE)
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN
+                ));
+        }
         Account account = accountRepository
             .findByUserId(user.id())
             .orElseGet(() -> createAccount(user));
@@ -47,8 +56,8 @@ public class AccountService {
 
     @Transactional
     public Account lockActiveAccount(AuthenticatedUser user) {
-        currentAccount(user);
-        Account account = accountRepository.lockByUserId(user.id()).orElseThrow();
+        Account selected = currentAccount(user);
+        Account account = accountRepository.lockById(selected.getId()).orElseThrow();
         // The lookup may reuse an entity read before a concurrent status change.
         entities.refresh(account);
         if (account.getStatus() != AccountStatus.ACTIVE) {

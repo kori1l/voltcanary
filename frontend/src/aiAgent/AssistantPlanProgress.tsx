@@ -4,6 +4,7 @@ import {
   terminalPlanStatuses,
   type ControlAction,
 } from "./assistantStates";
+import { DEVICE_GROUP_INTENT } from "./deviceGroup";
 import type { MessageKey } from "../i18n";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -25,6 +26,7 @@ const labels: Record<StepStatus, MessageKey> = {
 };
 const intents: Partial<Record<string, MessageKey>> = {
   CREATE_DEVICE: "aiAgent.creatingDevice",
+  [DEVICE_GROUP_INTENT]: "aiAgent.creatingDevicesFromList",
   CREATE_DASHBOARD: "aiAgent.preparingDashboard",
   UPDATE_DASHBOARD_DRAFT: "aiAgent.updatingDashboardDraft",
   CREATE_DATA_SOURCE: "aiAgent.connectingSource",
@@ -36,6 +38,8 @@ const intents: Partial<Record<string, MessageKey>> = {
   EXPLAIN_ALERT: "aiAgent.explainingAlert",
   OPEN_TELEMETRY_WINDOW: "aiAgent.viewingTelemetry",
   READ_LATEST_TELEMETRY: "aiAgent.viewingTelemetry",
+  CHECK_CONNECTION: "aiAgent.checkingConnection",
+  EXPLAIN_TELEMETRY_INTERVAL: "aiAgent.explainingInterval",
   CREATE_DEMO_DEVICE: "aiAgent.creatingDemoDevice",
   START_SIMULATION: "aiAgent.startingSimulation",
   STOP_SIMULATION: "aiAgent.stoppingSimulation",
@@ -80,7 +84,11 @@ export function AssistantPlanProgress({
             ) : null}
             {!terminal && step.status === StepStatus.FAILED ? (
               <button type="button" disabled={busy} onClick={() => onControl("RETRY", step.stepId)}>
-                {t("aiAgent.allowPreparationRetry")}
+                {t(
+                  step.intentId === DEVICE_GROUP_INTENT && step.reviewId
+                    ? "aiAgent.retryUnfinishedRows"
+                    : "aiAgent.allowPreparationRetry",
+                )}
               </button>
             ) : null}
             {step.status === StepStatus.UNKNOWN && plan.status !== PlanStatus.EXPIRED ? (

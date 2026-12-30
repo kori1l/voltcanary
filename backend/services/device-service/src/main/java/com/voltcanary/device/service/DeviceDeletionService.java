@@ -68,7 +68,51 @@ public class DeviceDeletionService {
             .orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Device not found")
             );
-        DeviceResponse snapshot = devices.get(user, id);
+        retire(device, user, deleteHistory);
+        return receipt(user, id);
+    }
+
+    @Transactional
+    public boolean retireDemo(UUID account, UUID id, UUID system) {
+        var device = registry.lockOwned(id, account).orElse(null);
+        if (
+            device == null ||
+            !Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                    "select exists(select 1 from usage_device where device_id=? and account_id=? and temporary_demo)",
+                    Boolean.class,
+                    id,
+                    account
+                )
+            ) ||
+            sources
+                .lockForRuntimeByDeviceIds(List.of(id))
+                .stream()
+                .anyMatch(
+                    source ->
+                        source.getSourceType() !=
+                        com.voltcanary.common.events.device.DataSourceType.SIMULATOR
+                )
+        ) return false;
+        retire(
+            device,
+            new AuthenticatedUser(
+                system,
+                null,
+                com.voltcanary.device.security.DeviceActorRole.USER
+            ),
+            true
+        );
+        return true;
+    }
+
+    private void retire(
+        com.voltcanary.device.domain.Device device,
+        AuthenticatedUser user,
+        boolean deleteHistory
+    ) {
+        UUID account = device.getAccountId();
+        UUID id = device.getId();
         Instant now = Instant.now();
         var bindings = sources.lockForRuntimeByDeviceIds(List.of(id));
         List<String> sourceIds = bindings
@@ -96,7 +140,11 @@ public class DeviceDeletionService {
                 "REVOKED"
             );
         }
-        devices.decommission(user, id);
+        DeviceResponse snapshot = devices.transitionLocked(
+            user,
+            device,
+            com.voltcanary.common.events.device.DeviceStatus.DECOMMISSIONED
+        );
         device.setDeletedAt(now);
         registry.save(device);
         jdbc.update(
@@ -112,7 +160,6 @@ public class DeviceDeletionService {
             Timestamp.from(now),
             Timestamp.from(now)
         );
-        return receipt(user, id);
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)

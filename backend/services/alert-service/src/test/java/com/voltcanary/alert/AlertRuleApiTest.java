@@ -6,6 +6,7 @@ import com.voltcanary.alert.dto.AlertRuleResponse;
 import com.voltcanary.alert.dto.AlertRuleTestResponse;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import com.voltcanary.common.events.alert.RuleEvaluationStatus;
 import java.util.List;
 import java.util.Map;
@@ -340,6 +341,63 @@ class AlertRuleApiTest extends SignedUserTest {
             .extracting(AlertRuleResponse::id)
             .contains(fleetRule.id(), deviceRule.id())
             .doesNotContain(otherDeviceRule.id());
+    }
+
+    @Test
+    void repeatedCreationReturnsTheSameRuleAndDelayNeedsRecovery() {
+        String key = UUID.randomUUID().toString();
+        var request = new java.util.HashMap<>(deviceRuleRequest("Repeated " + key, DEVICE_ID));
+        request.put("ruleType", AlertRuleType.THRESHOLD.name());
+        request.put("conditionType", AlertRuleConditionType.ABOVE_THRESHOLD.name());
+        request.put("threshold", 8);
+        request.put(
+            "config",
+            Map.of(
+                ThresholdWindowEvent.AUTO_RECOVERY,
+                true,
+                ThresholdWindowEvent.OPENING_DELAY_SECONDS,
+                60
+            )
+        );
+        var first = createWithKey(key, request);
+        var second = createWithKey(key, request);
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(second.getBody().path("id")).isEqualTo(first.getBody().path("id"));
+        var changed = new java.util.HashMap<>(request);
+        changed.put("metric", "anotherMetric");
+        assertThat(createWithKey(key, changed).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        for (var config : List.of(
+            Map.of(ThresholdWindowEvent.OPENING_DELAY_SECONDS, 60),
+            Map.of(
+                ThresholdWindowEvent.AUTO_RECOVERY,
+                true,
+                ThresholdWindowEvent.OPENING_DELAY_SECONDS,
+                ThresholdWindowEvent.MAX_OPENING_DELAY_SECONDS + 1
+            )
+        )) {
+            var invalid = new java.util.HashMap<>(request);
+            invalid.put("config", config);
+            assertThat(
+                createWithKey(UUID.randomUUID().toString(), invalid).getStatusCode()
+            ).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private ResponseEntity<com.fasterxml.jackson.databind.JsonNode> createWithKey(
+        String key,
+        Map<String, Object> request
+    ) {
+        var original = entity(ACCOUNT_ID, request);
+        var headers = new org.springframework.http.HttpHeaders();
+        headers.putAll(original.getHeaders());
+        headers.set("Idempotency-Key", key);
+        return restTemplate.exchange(
+            "/alert-rules",
+            HttpMethod.POST,
+            new HttpEntity<>(original.getBody(), headers),
+            com.fasterxml.jackson.databind.JsonNode.class
+        );
     }
 
     private Map<String, Object> ruleRequest(String name) {

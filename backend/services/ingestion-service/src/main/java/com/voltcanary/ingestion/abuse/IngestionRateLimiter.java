@@ -48,6 +48,30 @@ public class IngestionRateLimiter {
         }
     }
 
+    /** Only live, authenticated sources may continue while commercial storage is unreachable. */
+    public boolean continueLive(IncomingTelemetryMessage message, ResolvedSource source) {
+        if (
+            !properties.isRateLimitEnabled() ||
+            !properties.isRedisRateLimitEnabled() ||
+            redisTemplate == null ||
+            message.historicalImport() ||
+            message.sourceToken() == null ||
+            message.sourceToken().isBlank() ||
+            source.accountId() == null ||
+            source.dataSourceId() == null ||
+            message
+                .occurredAt()
+                .isBefore(java.time.Instant.now().minus(properties.getFallbackReadingAge()))
+        ) return false;
+        return Boolean.TRUE.equals(
+            allowRedis(
+                "commercial-fallback",
+                currentWindowStartedAt(),
+                properties.getFallbackReadingsPerWindow()
+            )
+        );
+    }
+
     private void checkAccount(UUID accountId) {
         if (accountId != null) {
             check("account:" + accountId, properties.getAccountRequestsPerWindow());
@@ -79,7 +103,7 @@ public class IngestionRateLimiter {
             if (count != null && count == 1L) {
                 redisTemplate.expire(redisKey, redisTtl());
             }
-            boolean allowed = count == null || count <= limit;
+            boolean allowed = count != null && count <= limit;
             outcome = allowed ? "allowed" : "limited";
             return allowed;
         } catch (RuntimeException exception) {

@@ -12,6 +12,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RequiredArgsConstructor
 public class DeviceExceptionHandler {
 
+    @ExceptionHandler(com.voltcanary.common.web.UsageDenied.class)
+    ResponseEntity<com.voltcanary.common.web.Commercial.Decision> denied(
+        com.voltcanary.common.web.UsageDenied error
+    ) {
+        return ResponseEntity.status(error.getStatusCode()).body(error.decision());
+    }
+
     private final DeviceOperationalMetrics metrics;
 
     @ExceptionHandler(AuthenticationFailedException.class)

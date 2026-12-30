@@ -6,6 +6,7 @@ import java.util.Locale;
 /** Closed set of events accepted by the notification delivery lifecycle. */
 public enum NotificationEventType {
     ALERT_CREATED,
+    ALERT_RECOVERED,
     ALERT_ESCALATED,
     NOTIFICATION_TEST,
     CONFIGURABLE_RULE_MATCHED,

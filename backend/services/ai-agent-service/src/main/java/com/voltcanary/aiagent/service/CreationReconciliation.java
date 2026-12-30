@@ -1,8 +1,10 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +21,8 @@ public class CreationReconciliation {
         return (
             action.tool() == AgentTool.UPDATE_VEHICLE_MONITORING ||
             action.tool() == AgentTool.CREATE_DEVICE ||
+            action.tool() == AgentTool.CREATE_DEMO_DEVICE ||
+            action.tool() == AgentTool.CREATE_ALERT_RULE ||
             action.tool() == AgentTool.CREATE_NATIVE_TABLE ||
             action.tool() == AgentTool.APPLY_SOURCE_MAPPING ||
             action.tool() == AgentTool.CREATE_DASHBOARD ||
@@ -26,6 +30,19 @@ public class CreationReconciliation {
             (action.tool() == AgentTool.CREATE_DATA_SOURCE &&
                 "HSL_HFP".equals(action.parameters().get("provider")))
         );
+    }
+
+    /** Retries one group row under its original key. An uncertain row reads its receipt first. */
+    ActionExecutionResponse resumeRow(
+        AgentAction action,
+        ActionExecutionStatus recorded,
+        String authorization,
+        UUID user,
+        String stableKey
+    ) {
+        return DeviceGroup.uncertain(recorded)
+            ? executor.resumeDevice(action, authorization, new LinkedHashMap<>(), stableKey)
+            : executor.execute(action, authorization, user, new LinkedHashMap<>(), stableKey);
     }
 
     public ActionExecutionResponse reconcile(

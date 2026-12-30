@@ -32,6 +32,7 @@ public class WorkspaceResourceController {
     public record GrantRequest(Grant grant, boolean reviewed) {}
 
     private final WorkspaceResourceAccess access;
+    private final com.voltcanary.device.workspace.ResourceGrantRepository resources;
     private final AuthenticatedUserResolver users;
     private final InternalServiceAuth internal;
     private final CurrentWorkspaceMembership membership;
@@ -98,6 +99,17 @@ public class WorkspaceResourceController {
         @RequestParam(value = "accountId") UUID accountId
     ) {
         return access.audit(actor(headers), workspaceId, accountId);
+    }
+
+    @GetMapping("/internal/accounts/{account}/resources/{kind}/{resource}")
+    public boolean resourceOwned(
+        @RequestHeader("X-Internal-Service-Token") String token,
+        @PathVariable("account") UUID account,
+        @PathVariable("kind") com.voltcanary.device.workspace.ResourceScopeKind kind,
+        @PathVariable("resource") UUID resource
+    ) {
+        internal.require(token);
+        return resources.resourceOwned(account, kind, resource);
     }
 
     @GetMapping("/internal/workspaces/{workspaceId}/resource-access")

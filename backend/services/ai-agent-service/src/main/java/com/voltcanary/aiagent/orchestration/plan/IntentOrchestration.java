@@ -81,6 +81,14 @@ public final class IntentOrchestration {
     private final IntentReviewLifecycle lifecycle;
     private final ConfirmedInputs inputs;
     private final Runtime runtime;
+    private com.voltcanary.aiagent.orchestration.routing.AttemptLedger admissions;
+
+    public IntentOrchestration meter(
+        com.voltcanary.aiagent.orchestration.routing.AttemptLedger ledger
+    ) {
+        this.admissions = java.util.Objects.requireNonNull(ledger);
+        return this;
+    }
 
     public IntentOrchestration(
         IntentPlanStore store,
@@ -183,10 +191,20 @@ public final class IntentOrchestration {
                 ) &&
                 !work.state.steps().isEmpty()
             ) throw conflict("TERMINAL_PLAN_REQUIRES_NEW_PLAN");
+            if (admissions != null) admissions.accepted(
+                new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn(
+                    session.owner(),
+                    conversation,
+                    seed.planId(),
+                    UUID.fromString(request.requestId())
+                ),
+                com.voltcanary.aiagent.orchestration.contract.SkillRegistry.digest(json(request))
+            );
             run(work, request);
             turn.success(Map.of("status", work.state.status()));
         } catch (RuntimeException failure) {
             fail(work, failure);
+            if (failure instanceof com.voltcanary.common.web.UsageDenied denied) throw denied;
         }
         return work.state;
     }
@@ -686,19 +704,43 @@ public final class IntentOrchestration {
         outputs.remove(current.stepId());
         work.reply = blocked.reply();
         var diagnostic = new AssistantProtocol.Diagnostic(
-            DeviceReviewBlocked.DIAGNOSTIC_CATEGORY, blocked.reason().name(), work.reply, List.of(), false
+            DeviceReviewBlocked.DIAGNOSTIC_CATEGORY,
+            blocked.reason().name(),
+            work.reply,
+            List.of(),
+            false
         );
-        AssistantTrace.event("PREPARATION", "OBSERVED", blocked.reason().name(),
-            Map.of("stepId", current.stepId(), "existingDeviceCount", blocked.devices().size()));
+        AssistantTrace.event(
+            "PREPARATION",
+            "OBSERVED",
+            blocked.reason().name(),
+            Map.of("stepId", current.stepId(), "existingDeviceCount", blocked.devices().size())
+        );
         var step = new AssistantProtocol.StepState(
-            current.stepId(), current.intentId(), current.skillVersion(), current.schemaVersion(),
-            current.revision() + 1, current.dependsOn(), current.inputs(), current.goalIds(),
-            StepStatus.WAITING_INPUT, null, null, diagnostic, blocked.devices()
+            current.stepId(),
+            current.intentId(),
+            current.skillVersion(),
+            current.schemaVersion(),
+            current.revision() + 1,
+            current.dependsOn(),
+            current.inputs(),
+            current.goalIds(),
+            StepStatus.WAITING_INPUT,
+            null,
+            null,
+            diagnostic,
+            blocked.devices()
         );
         var pending = blocked.devices().isEmpty()
-            ? question(work, current.stepId(), new AssistantProtocol.Question(
-                work.reply, List.of(DeviceReviewBlocked.VEHICLE_QUESTION_FIELD), List.of()
-            ))
+            ? question(
+                  work,
+                  current.stepId(),
+                  new AssistantProtocol.Question(
+                      work.reply,
+                      List.of(blocked.questionField()),
+                      List.of()
+                  )
+              )
             : null;
         var status = pending == null ? PlanStatus.PAUSED : PlanStatus.WAITING_INPUT;
         var next = IntentPlans.replace(work.state, step, status, pending);
@@ -707,8 +749,16 @@ public final class IntentOrchestration {
             focus = new Focus(focus.deviceRef(), focus.dashboardRef(), null, null, focus.origin());
         }
         work.state = next.revise(
-            next.revision(), next.status(), next.steps(), next.goals(), next.facts(), pending,
-            focus, next.skills(), reviews, outputs
+            next.revision(),
+            next.status(),
+            next.steps(),
+            next.goals(),
+            next.facts(),
+            pending,
+            focus,
+            next.skills(),
+            reviews,
+            outputs
         );
         return "finish";
     }

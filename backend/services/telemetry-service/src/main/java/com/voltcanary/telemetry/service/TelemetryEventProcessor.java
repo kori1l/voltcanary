@@ -77,7 +77,7 @@ public class TelemetryEventProcessor {
             validateRequiredFields(event, qualityFlags);
             persistReading(event, readingId);
             if (!qualityFlags.isEmpty()) {
-                persistQualityFlags(readingId, event.deviceId(), qualityFlags);
+                persistQualityFlags(readingId, event, qualityFlags);
                 deadLetterPublisher.publish(event, "required_fields_invalid", qualityFlags);
                 increment("invalid", "required_fields_invalid");
                 outcome = "invalid";
@@ -87,13 +87,13 @@ public class TelemetryEventProcessor {
             validateEnvelope(event, qualityFlags);
             if (!positions.valid(event)) {
                 addQualityFlag(qualityFlags, QualityFlag.INVALID_VALUE);
-                persistQualityFlags(readingId, event.deviceId(), qualityFlags);
+                persistQualityFlags(readingId, event, qualityFlags);
                 deadLetterPublisher.publish(event, "gps_validation_failed", qualityFlags);
                 return new InputOutcome(0, false);
             }
             if (!rateLimiter.allow(event.deviceId())) {
                 addQualityFlag(qualityFlags, QualityFlag.RATE_LIMITED);
-                persistQualityFlags(readingId, event.deviceId(), qualityFlags);
+                persistQualityFlags(readingId, event, qualityFlags);
                 deadLetterPublisher.publish(event, "device_rate_limit_exceeded", qualityFlags);
                 increment("invalid", "device_rate_limit_exceeded");
                 outcome = "invalid";
@@ -118,11 +118,11 @@ public class TelemetryEventProcessor {
                 com.voltcanary.common.events.telemetry.GpsMetrics.hasPosition(event.metrics()) &&
                 qualityFlags.contains(QualityFlag.DUPLICATE.name())
             ) {
-                persistQualityFlags(readingId, event.deviceId(), qualityFlags);
+                persistQualityFlags(readingId, event, qualityFlags);
                 return new InputOutcome(0, false);
             }
             List<TelemetryMeasurement> measurements = normalize(event, qualityFlags);
-            persistQualityFlags(readingId, event.deviceId(), qualityFlags);
+            persistQualityFlags(readingId, event, qualityFlags);
             if (measurements.isEmpty() || hasRejectingEnvelopeQuality(qualityFlags)) {
                 if (
                     event.processingContext() != null &&
@@ -136,7 +136,16 @@ public class TelemetryEventProcessor {
                 outcome = "invalid";
                 return new InputOutcome(0, false);
             }
-            inserted = measurementRepository.insertAll(measurements);
+            var observation = event.observation();
+            boolean historical = qualityFlags.contains(QualityFlag.BACKFILL.name()) ||
+                (event.processingContext() != null && event.processingContext().historicalImport()) ||
+                (observation != null && observation.historicalImport());
+            if (observation != null && historical && !observation.historicalImport()) {
+                observation = new com.voltcanary.common.events.telemetry.ObservationProvenance(
+                    observation.dataSourceId(), observation.configVersion(), observation.clock(), true
+                );
+            }
+            inserted = measurementRepository.insertAll(event.accountId(), measurements, observation);
             meterRegistry
                 .counter("voltcanary.telemetry.rows", "outcome", "inserted")
                 .increment(inserted);
@@ -145,9 +154,8 @@ public class TelemetryEventProcessor {
             }
             if (
                 inserted > 0 &&
-                !qualityFlags.contains(QualityFlag.BACKFILL.name()) &&
-                !numericMetrics(event.metrics()).isEmpty() &&
-                (event.processingContext() == null || !event.processingContext().historicalImport())
+                !historical &&
+                !numericMetrics(event.metrics()).isEmpty()
             ) {
                 Instant validatedAt = Instant.now();
                 validatedPublisher.publish(
@@ -293,7 +301,9 @@ public class TelemetryEventProcessor {
 
     private void validateEnvelope(TelemetryReceivedEvent event, List<String> qualityFlags) {
         Instant now = Instant.now();
-        if (event.timestamp().isAfter(now.plus(validationProperties.getMaxFutureSkew()))) {
+        Instant reference = event.receivedAt() != null && event.receivedAt().isBefore(now)
+            ? event.receivedAt() : now;
+        if (event.timestamp().isAfter(reference.plus(validationProperties.getMaxFutureSkew()))) {
             addQualityFlag(qualityFlags, QualityFlag.INVALID_TIMESTAMP);
         }
         if (event.timestamp().isBefore(now.minus(validationProperties.getMaxPastAge()))) {
@@ -324,6 +334,7 @@ public class TelemetryEventProcessor {
         }
         Instant receivedAt = event.receivedAt() == null ? Instant.now() : event.receivedAt();
         readingRepository.save(
+            event.accountId(),
             new TelemetryReading(
                 readingId,
                 event.deviceId(),
@@ -335,7 +346,8 @@ public class TelemetryEventProcessor {
         );
     }
 
-    private void persistQualityFlags(UUID readingId, UUID deviceId, List<String> qualityFlags) {
+    private void persistQualityFlags(UUID readingId, TelemetryReceivedEvent event, List<String> qualityFlags) {
+        UUID deviceId = event.deviceId();
         if (deviceId == null || qualityFlags.isEmpty()) {
             return;
         }
@@ -353,7 +365,7 @@ public class TelemetryEventProcessor {
                     createdAt
                 )
             )
-            .forEach(qualityFlagRepository::save);
+            .forEach(flag -> qualityFlagRepository.save(event.accountId(), flag));
     }
 
     private boolean hasRejectingEnvelopeQuality(List<String> qualityFlags) {

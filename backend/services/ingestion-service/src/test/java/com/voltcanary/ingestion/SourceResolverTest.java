@@ -157,6 +157,18 @@ class SourceResolverTest {
     }
 
     @Test
+    void rejectsARegisteredMqttSourceWhenTheBrokerBelongsToAnotherAccount() {
+        var registered = source(null, UUID.randomUUID(), "ACTIVE", "MQTT");
+        cache.put(registered, 1L);
+        var message = new IncomingTelemetryMessage(
+            registered.externalId(), null, UUID.randomUUID(), Instant.now(), Instant.now(),
+            Map.of("activePowerW", 120), TelemetryOrigin.mqtt("voltcanary/sources/sim-fridge-001/telemetry"),
+            IngestionContext.empty(), false);
+        assertThatThrownBy(() -> resolver.resolve(message))
+            .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
     void resolvesMqttFromLocalReadModel() {
         UUID deviceId = UUID.randomUUID();
         cache.put(source(null, deviceId, "ACTIVE", "MQTT"), 1L);

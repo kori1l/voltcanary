@@ -124,13 +124,13 @@ public final class BudgetedModelCalls {
         try {
             traces.append(correlation, attempt.callId(), "BUDGET", "RESERVED", null, null, details);
         } catch (RuntimeException failure) {
-            ledger.finish(turn, attempt.callId(), ModelAttemptOutcome.FAILED, null, null);
+            ledger.abandon(turn, attempt.callId());
             throw failure;
         }
         try {
             verifyAccess.run();
         } catch (RuntimeException denied) {
-            ledger.finish(turn, attempt.callId(), ModelAttemptOutcome.FAILED, null, null);
+            ledger.abandon(turn, attempt.callId());
             traces.append(
                 correlation,
                 attempt.callId(),
@@ -153,7 +153,7 @@ public final class BudgetedModelCalls {
                 details
             );
         } catch (RuntimeException failure) {
-            ledger.finish(turn, attempt.callId(), ModelAttemptOutcome.FAILED, null, null);
+            ledger.abandon(turn, attempt.callId());
             throw failure;
         }
         long started = System.nanoTime();
@@ -161,8 +161,10 @@ public final class BudgetedModelCalls {
         var localCapture = LocalModelCapture.current();
         Usage actual = null;
         boolean finished = false;
+        boolean dispatched = false;
         try {
             long timeout = ledger.remainingTimeMillis(turn);
+            dispatched = true;
             Reply reply = exchange.send(
                 completeSerializedBody,
                 attempt.route(),
@@ -260,7 +262,8 @@ public final class BudgetedModelCalls {
                     failure instanceof ModelRouting.Stop
                         ? ModelAttemptOutcome.FAILED
                         : ModelAttemptOutcome.UNCERTAIN;
-                ledger.finish(turn, attempt.callId(), state, actual, null);
+                if (dispatched) ledger.finish(turn, attempt.callId(), state, actual, null);
+                else ledger.abandon(turn, attempt.callId());
                 var failedDetails = new LinkedHashMap<>(details);
                 failedDetails.put("failureTypes", failureTypes(failure));
                 failedDetails.put("usage", actual == null ? "UNKNOWN" : actual);

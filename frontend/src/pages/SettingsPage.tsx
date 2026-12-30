@@ -1,3 +1,4 @@
+import { UsageAllowance } from "../shared/UsageAllowance";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -73,6 +74,7 @@ export function SettingsPage() {
         onRetry={() => void load()}
       />
 
+      <UsageAllowance />
       <section className="settings-grid">
         <section className="panel">
           <div className="section-header">

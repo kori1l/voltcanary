@@ -312,7 +312,7 @@ Offline passing results do not qualify model quality; historical A5/A6 failed
 or incomplete quality acceptance remains open. No paid trial is part of these
 checks.
 
-Migration owner: [rebuild-assistant-with-spring-ai](../../../openspec/changes/rebuild-assistant-with-spring-ai/proposal.md).
+The [archived Spring AI migration](../../../openspec/changes/archive/2026-12-28-rebuild-assistant-with-spring-ai/proposal.md) records the original scope.
 
 ## Offline reliability corrections
 

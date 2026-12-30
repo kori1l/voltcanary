@@ -16,6 +16,13 @@ Use an OpenSpec change when a task affects one or more of:
 
 Small local fixes can bypass OpenSpec.
 
+## Change selection
+
+Use the [active queue](changes/README.md) for priority and acceptance instructions.
+Completed changes live under changes/archive. [Superseded examples](reference/README.md)
+remain unfinished outside the active list. [History](changes/HISTORY.md) preserves earlier
+plans and evidence. The CLI lists active directories by modification time.
+
 ## Existing Source Documents
 
 Do not replace the existing documentation tree. Treat these documents as source context:

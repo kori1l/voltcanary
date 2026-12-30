@@ -149,6 +149,11 @@ public class LlmPlanSanitizer {
         );
         ALLOWED_PARAMETERS.put(AgentTool.EXPLAIN_ALERT, Set.of("alertId"));
         ALLOWED_PARAMETERS.put(AgentTool.READ_LATEST_TELEMETRY, Set.of("deviceId", "metric"));
+        ALLOWED_PARAMETERS.put(AgentTool.CHECK_CONNECTION, Set.of("deviceId"));
+        ALLOWED_PARAMETERS.put(
+            AgentTool.EXPLAIN_TELEMETRY_INTERVAL,
+            Set.of("deviceId", "metric", "from", "to", "threshold", "possibleCauses")
+        );
         ALLOWED_PARAMETERS.put(
             AgentTool.OPEN_TELEMETRY_WINDOW,
             Set.of("deviceId", "metric", "from", "to", "alertId")
@@ -351,6 +356,8 @@ public class LlmPlanSanitizer {
             case EXPLAIN_ALERT -> "Explain alert";
             case OPEN_TELEMETRY_WINDOW -> "Open telemetry window";
             case READ_LATEST_TELEMETRY -> "Read latest telemetry measurement";
+            case CHECK_CONNECTION -> "Check source connection";
+            case EXPLAIN_TELEMETRY_INTERVAL -> "Explain a telemetry interval";
             case CREATE_DEMO_DEVICE -> "Create demo device";
             case START_SIMULATION -> "Start simulation";
             case STOP_SIMULATION -> "Stop simulation";
@@ -374,6 +381,8 @@ public class LlmPlanSanitizer {
             case EXPLAIN_ALERT -> "Load alert and rule details and return an operator-focused explanation.";
             case OPEN_TELEMETRY_WINDOW -> "Return a route to the relevant device telemetry window.";
             case READ_LATEST_TELEMETRY -> "Return the latest actual owner metric value, unit, time and freshness without changing data.";
+            case CHECK_CONNECTION -> "Return stored readings of each exact source without changing data.";
+            case EXPLAIN_TELEMETRY_INTERVAL -> "Return stored values for the stated interval without inferring a cause.";
             case CREATE_DEMO_DEVICE -> "Create a demo device, simulator source, and simulator configuration.";
             case START_SIMULATION -> "Start simulator telemetry for the target device.";
             case STOP_SIMULATION -> "Stop simulator telemetry for the target device.";
@@ -387,7 +396,9 @@ public class LlmPlanSanitizer {
                 TEST_ALERT_RULE,
                 EXPLAIN_ALERT,
                 OPEN_TELEMETRY_WINDOW,
-                READ_LATEST_TELEMETRY -> false;
+                READ_LATEST_TELEMETRY,
+                CHECK_CONNECTION,
+                EXPLAIN_TELEMETRY_INTERVAL -> false;
             default -> true;
         };
     }

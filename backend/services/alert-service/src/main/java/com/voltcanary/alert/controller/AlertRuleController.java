@@ -108,9 +108,10 @@ public class AlertRuleController {
     public AlertRuleResponse create(
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-Account-Id", required = false) String accountId,
+        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
         @RequestBody(required = false) CreateAlertRuleRequest request
     ) {
-        return service.create(userId, accountId, request);
+        return service.create(userId, accountId, request, idempotencyKey);
     }
 
     @GetMapping("/{id}")

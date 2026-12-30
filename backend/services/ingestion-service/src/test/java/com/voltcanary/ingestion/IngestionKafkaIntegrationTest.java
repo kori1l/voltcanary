@@ -43,6 +43,9 @@ import org.testcontainers.utility.DockerImageName;
 @org.junit.jupiter.api.Tag("docker")
 class IngestionKafkaIntegrationTest {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.voltcanary.common.web.CommercialClient commercial;
+
     @Container
     static final RedpandaContainer kafka = new RedpandaContainer(
         DockerImageName.parse("redpandadata/redpanda:v24.2.18")

@@ -179,7 +179,13 @@ public final class IntentPlanActions {
                 "execute",
                 () -> {
                     work.dispatched = true;
-                    work.executed = receipts.execute(work.review, session);
+                    try {
+                        work.executed = receipts.execute(work.review, session);
+                    } catch (com.voltcanary.common.web.UsageDenied denial) {
+                        // Batch admission happens before the owner claims or executes the review.
+                        work.dispatched = false;
+                        throw denial;
+                    }
                     return "readback";
                 },
                 Set.of("readback")
@@ -408,6 +414,11 @@ public final class IntentPlanActions {
             !Set.of(StepStatus.FAILED, StepStatus.PREPARING).contains(step.status())
         ) throw conflict("STEP_NOT_RETRYABLE");
         var review = state.reviews().get(stepId);
+        if (review != null && receipts.resumesRows(review, session)) return lifecycle.resumeRows(
+            state,
+            stepId,
+            session
+        );
         if (
             review != null &&
             receipts

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.ingestion.adapter.mqtt.MqttTopicResolver;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class MqttTopicResolverTest {
 
@@ -16,8 +18,16 @@ class MqttTopicResolverTest {
         );
     }
 
-    @Test
-    void rejectsUnsupportedTopic() {
-        assertThat(resolver.sourceId("voltcanary/devices/sim-fridge-001/telemetry")).isEmpty();
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "voltcanary/devices/sim-fridge-001/telemetry",
+        "voltcanary/sources/sim-fridge-001/telemetry/",
+        "voltcanary/sources/ sim-fridge-001/telemetry",
+        "voltcanary/sources/sim-fridge-001 /telemetry",
+        "voltcanary/sources/+/telemetry",
+        "voltcanary/sources//telemetry"
+    })
+    void rejectsUnsupportedTopic(String topic) {
+        assertThat(resolver.sourceId(topic)).isEmpty();
     }
 }

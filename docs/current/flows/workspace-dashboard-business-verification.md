@@ -1,5 +1,54 @@
 # Workspace and business dashboard verification
 
+## Company handover
+
+Use the local Compose app profile with the current service builds, an
+authenticated Gateway at `127.0.0.1:8080` and container access to
+`host.docker.internal`. Run `python scripts/organization-handover.py` from
+the repository root. The fixture creates synthetic accounts, workspaces,
+equipment, rules and local history. Run it only against disposable data.
+It starts a temporary HTTP receiver and disables its channel after the
+delivery check. It makes no model inference request.
+
+1. Keep the installer's private device. Provision North as the workspace
+   owner, add a customer and verify that neither role can list company devices
+   before explicit configuration approval. Grant each required capability
+   under Workspaces, then select North in the navigation. Switching context
+   replaces the previous URL and resets open reviews, lists and conversations.
+2. Register a company device and source. Authorize device and telemetry reads
+   separately. Ingest a known temperature, move the device to the second room
+   and verify the original sample by ID. Publish a fixed device widget.
+3. Set up the customer's delivery channel and a company rule. Edit the
+   threshold. Check that only the owner can inspect the change, that the
+   previous and current values match and that the destination, token and
+   forged agent correlation are absent.
+4. Create a South device with the same name. Attempt North reads, export,
+   dashboard query and audit access from South. Verify that North conversation
+   history is absent in both South and personal context. Warm the North query.
+5. Transfer North to the customer with explicit review. Reuse the original
+   installer session and confirm denial for North while South and the private
+   device remain available. As the customer, reopen the saved revision,
+   verify the original device ID and query one device. Ingest a higher
+   temperature using the same source credential. Require a fresh webhook
+   matching the company account, device and customer channel.
+
+For a real handover, verify that the successor has independent configuration
+and resource grants before transfer. Replace installer-controlled destinations
+and rotate credentials the installer knows. The fixture deliberately retains
+the device credential to test monitoring continuity separately from rotation.
+If access is lost, select an authorized company or explicitly return to
+personal context. Ask the current owner to restore membership and review the
+grant set. If delivery fails, check the channel, destination reachability and
+rule scope before repeating with a fresh sample.
+
+Complement the Gateway run with `OrganizationPostgresTest` for concurrent
+unit edits, grant expiry and room inheritance, `OrganizationConfirmationTest`
+for revocation before execution, `OrganizationSelectionFilterTest` for
+internal correlation, and `OrganizationSwitcher.test.tsx` for late responses
+and removal while a view is open.
+
+## Earlier dashboard acceptance
+
 This flow covers the six dashboard/workspace changes accepted on 2026-10-10.
 The procedure below remains reproducible; actual results and limits are recorded
 in the acceptance checkpoint.

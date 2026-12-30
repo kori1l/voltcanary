@@ -1831,3 +1831,46 @@ field names do not establish compatibility. Scalar device-id, array and
 dashboard-id remain distinct. This does not alter the canonical facts or receipts.
 Plan-control callers treat a successful empty HTTP response as success and reload
 durable conversation state instead of parsing an assumed JSON body.
+
+## Monitoring setup by conversation (2026-12-30)
+
+These assistant actions cover the path from a device list to alerts. Every
+change needs its own confirmation. See the
+[change design](../../../openspec/changes/deliver-ai-monitoring-onboarding/design.md).
+
+| Intent | Behaviour |
+| --- | --- |
+| `CREATE_DEVICE_GROUP` | Reads pasted rows on the server and shows one review with missing fields and duplicates. The approved rows are created one by one. |
+| `CREATE_DEMO_DEVICE` | Creates a temporary simulated device from a named template. The review states that it expires and that nothing is sent outside. |
+| `CHECK_CONNECTION` | Reads the evidence of each source of one device. No confirmation. |
+| `EXPLAIN_TELEMETRY_INTERVAL` | Describes stored values for a stated period. No confirmation. |
+| `CREATE_ALERT_RULE` | Shows device, metric, limit, unit, delay, recovery and named recipients before approval. |
+
+**Group results.** A rejected row does not stop later rows. A row with an
+unknown outcome stops further writes. A retry first reads the device creation
+receipt of that row and never repeats a successful row.
+
+**Connection states.** `SETTINGS_REQUIRED`, `WAITING_FOR_READING`, `RECEIVING`
+and `STALE` (older than 10 minutes). Saved settings are not a connection.
+Simulated readings are labelled. The reply says when a time is the platform's
+receipt or poll time.
+
+**Interval explanations.** Measured values, units, times and gaps come from the
+telemetry service. Up to three possible causes may follow, marked as not
+confirmed by the data. No causes are given when there are no readings. Failure
+prediction is not supported.
+
+**Rules.** Recipients are the account's enabled channels, chosen by name. An
+unknown, missing or disabled recipient produces a question. "Everyone" is fixed
+to the channels enabled at review time. The limit must use the unit in which
+the device reports the metric. A delay or automatic recovery needs a limit on
+one device. After creation the assistant reads the saved rule back. If the
+outcome is unknown, a retry uses the same `Idempotency-Key`.
+
+**Common charts.** `show_history.otherDeviceRefs` adds devices to one chart.
+Each must report the same metric and unit, or have no metrics yet. Otherwise
+the field is `null`.
+
+Equipment that needs a password cannot be connected in conversation. Its source
+waits for a platform operator, who adds the
+[credential grant](../operations/ingestion-connectors.md#credential-grants).

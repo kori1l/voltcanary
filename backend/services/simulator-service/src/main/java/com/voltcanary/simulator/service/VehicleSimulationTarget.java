@@ -24,6 +24,25 @@ public class VehicleSimulationTarget {
         token = properties.getInternalServiceToken();
     }
 
+    private record Owner(UUID deviceId, UUID accountId) {}
+
+    public UUID account(UUID deviceId) {
+        try {
+            var owner = client
+                .get()
+                .uri("/internal/devices/{id}/owner", deviceId)
+                .header("X-Internal-Service-Token", token)
+                .retrieve()
+                .body(Owner.class);
+            if (
+                owner != null && deviceId.equals(owner.deviceId()) && owner.accountId() != null
+            ) return owner.accountId();
+        } catch (org.springframework.web.client.RestClientException failure) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, null, failure);
+        }
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
     public void require(
         UUID userId,
         UUID deviceId,

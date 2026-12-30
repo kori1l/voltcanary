@@ -16,6 +16,9 @@ import com.voltcanary.aiagent.model.PlanningStatus;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.web.Commercial;
+import com.voltcanary.common.web.CommercialClient;
+import com.voltcanary.common.web.UsageDenied;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,6 +32,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class AiAgentOrchestrator {
 
     private static final int RECONCILABLE_ACTION_COUNT = 1;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private CommercialClient commercial;
 
     private final CreationTaskPlanning planning;
     private final PlanStore planStore;
@@ -238,6 +244,13 @@ public class AiAgentOrchestrator {
                 "Confirmation is required for mutating actions"
             );
         }
+        UUID batch =
+            saved.status() == ReviewedPlanStatus.READY &&
+            confirmed &&
+            (expectedVersion == null || expectedVersion == saved.version()) &&
+            (digest == null || digest.equals(saved.digest()))
+                ? ReviewedDeviceBatch.reserve(commercial, scope.accountId(), plan, saved.digest())
+                : null;
         boolean claimed = planStore.claim(saved, scope, expectedVersion, digest);
         boolean recovering =
             !claimed &&
@@ -251,7 +264,10 @@ public class AiAgentOrchestrator {
                 com.voltcanary.aiagent.model.AgentTool.UPDATE_VEHICLE_MONITORING
             ).contains(plan.actions().getFirst().tool()) &&
             !saved.expiresAt().isAfter(java.time.Instant.now());
-        if (recovering) claimed = nativeInspectionOnly
+        boolean group = DeviceGroup.matches(plan);
+        boolean resuming =
+            !claimed && confirmed && DeviceGroup.resumable(plan, saved.status());
+        if (recovering || resuming) claimed = nativeInspectionOnly
             ? planStore.claimNativeReceiptInspection(saved, scope)
             : planStore.claimReconciliation(saved, scope);
         if (!claimed) {
@@ -264,100 +280,153 @@ public class AiAgentOrchestrator {
                       planStore.actionResults(current.plan())
                   );
         }
-        if (confirmed && !nativeInspectionOnly) planStore.recordConfirmation(saved, scope);
+        ReviewedDeviceBatch.bind(batch);
+        try {
+            if (confirmed && !nativeInspectionOnly) planStore.recordConfirmation(saved, scope);
 
-        Map<String, Object> outputs = new LinkedHashMap<>();
-        List<ActionExecutionResponse> results = new ArrayList<>();
-        auditLogger.record(
-            user,
-            "PLAN_EXECUTION_STARTED",
-            plan.id(),
-            null,
-            Map.of("confirmed", confirmed)
-        );
-        for (AgentAction action : plan.actions()) {
-            try (
-                var trace = com.voltcanary.aiagent.trace.AssistantTrace.start(
-                    recovering ? "RECONCILIATION" : "TOOL_EXECUTION",
-                    Map.of(
-                        "reviewId",
-                        plan.id(),
-                        "actionId",
-                        action.id(),
-                        "tool",
-                        action.tool().name()
+            Map<String, Object> outputs = new LinkedHashMap<>();
+            List<ActionExecutionResponse> results = new ArrayList<>();
+            Map<UUID, ActionExecutionResponse> recorded = new LinkedHashMap<>();
+            if (resuming) planStore
+                .actionResults(plan)
+                .forEach(row -> recorded.put(row.actionId(), row));
+            boolean halted = false;
+            auditLogger.record(
+                user,
+                "PLAN_EXECUTION_STARTED",
+                plan.id(),
+                null,
+                Map.of("confirmed", confirmed)
+            );
+            for (AgentAction action : plan.actions()) {
+                var previous = recorded.getOrDefault(action.id(), notDispatched(action));
+                if (halted || previous.status() == ActionExecutionStatus.SUCCESS) {
+                    results.add(previous);
+                    continue;
+                }
+                try (
+                    var trace = com.voltcanary.aiagent.trace.AssistantTrace.start(
+                        recovering || resuming ? "RECONCILIATION" : "TOOL_EXECUTION",
+                        Map.of(
+                            "reviewId",
+                            plan.id(),
+                            "actionId",
+                            action.id(),
+                            "tool",
+                            action.tool().name()
+                        )
                     )
-                )
-            ) {
-                planStore.actionStarted(saved, scope, action);
-                auditLogger.record(
-                    user,
-                    "ACTION_EXECUTION_STARTED",
-                    plan.id(),
-                    action.id(),
-                    Map.of("tool", action.tool().name())
-                );
-                String key = PlanStore.actionKey(scope, planId, saved.version(), action.id());
-                ActionExecutionResponse result = recovering
-                    ? reconciliation.reconcile(
-                          action,
-                          authorization,
-                          user.userId(),
-                          outputs,
-                          key,
-                          nativeInspectionOnly
-                      )
-                    : toolExecutor.execute(action, authorization, user.userId(), outputs, key);
-                planStore.actionFinished(saved, scope, result);
-                results.add(result);
-                Map<String, Object> auditDetails = new LinkedHashMap<>();
-                auditDetails.put("tool", action.tool().name());
-                auditDetails.put("error", result.error());
-                auditLogger.record(
-                    user,
-                    "ACTION_EXECUTION_" + result.status(),
-                    plan.id(),
-                    action.id(),
-                    auditDetails
-                );
-                if (result.status() != ActionExecutionStatus.SUCCESS) {
-                    trace.failure(
-                        "ACTION_" + result.status(),
+                ) {
+                    if (resuming) planStore.actionRetried(saved, scope, action);
+                    else planStore.actionStarted(saved, scope, action);
+                    auditLogger.record(
+                        user,
+                        "ACTION_EXECUTION_STARTED",
+                        plan.id(),
+                        action.id(),
+                        Map.of("tool", action.tool().name())
+                    );
+                    String key = PlanStore.actionKey(scope, planId, saved.version(), action.id());
+                    ActionExecutionResponse result = resuming
+                        ? reconciliation.resumeRow(
+                              action,
+                              previous.status(),
+                              authorization,
+                              user.userId(),
+                              key
+                          )
+                        : recovering
+                        ? reconciliation.reconcile(
+                              action,
+                              authorization,
+                              user.userId(),
+                              outputs,
+                              key,
+                              nativeInspectionOnly
+                          )
+                        : toolExecutor.execute(action, authorization, user.userId(), outputs, key);
+                    planStore.actionFinished(saved, scope, result);
+                    results.add(result);
+                    Map<String, Object> auditDetails = new LinkedHashMap<>();
+                    auditDetails.put("tool", action.tool().name());
+                    auditDetails.put("error", result.error());
+                    auditLogger.record(
+                        user,
+                        "ACTION_EXECUTION_" + result.status(),
+                        plan.id(),
+                        action.id(),
+                        auditDetails
+                    );
+                    if (result.status() != ActionExecutionStatus.SUCCESS) {
+                        trace.failure(
+                            "ACTION_" + result.status(),
+                            Map.of("result", result.result() == null ? Map.of() : result.result())
+                        );
+                        if (!group) break;
+                        // Later rows wait while the outcome of this owner write is uncertain.
+                        halted = result.status() == ActionExecutionStatus.UNKNOWN;
+                        continue;
+                    }
+                    trace.success(
                         Map.of("result", result.result() == null ? Map.of() : result.result())
                     );
-                    break;
                 }
-                trace.success(
-                    Map.of("result", result.result() == null ? Map.of() : result.result())
-                );
+            }
+            boolean unknown = results
+                .stream()
+                .anyMatch(result -> result.status() == ActionExecutionStatus.UNKNOWN);
+            boolean failed = results
+                .stream()
+                .anyMatch(result -> result.status() == ActionExecutionStatus.FAILED);
+            boolean succeeded = results
+                .stream()
+                .anyMatch(result -> result.status() == ActionExecutionStatus.SUCCESS);
+            ReviewedPlanStatus status = unknown
+                ? ReviewedPlanStatus.UNKNOWN
+                : failed
+                  ? succeeded
+                      ? ReviewedPlanStatus.PARTIAL_SUCCESS
+                      : ReviewedPlanStatus.FAILED
+                  : ReviewedPlanStatus.SUCCESS;
+            auditLogger.record(
+                user,
+                "PLAN_EXECUTION_" + status,
+                plan.id(),
+                null,
+                Map.of("actionCount", results.size())
+            );
+            var response = new ExecutePlanResponse(plan.id(), status, results);
+            planStore.finish(saved, scope, response);
+            return response;
+        } finally {
+            ReviewedDeviceBatch.bind(null);
+            if (batch != null) {
+                try {
+                    commercial.settle(
+                        new Commercial.Settlement(
+                            scope.accountId(),
+                            batch,
+                            Commercial.Outcome.SUCCESS,
+                            null,
+                            null,
+                            null
+                        )
+                    );
+                } catch (UsageDenied ignored) {
+                    // Expiry reconciles owner receipts after a lost settlement response.
+                }
             }
         }
-        boolean unknown = results
-            .stream()
-            .anyMatch(result -> result.status() == ActionExecutionStatus.UNKNOWN);
-        boolean failed = results
-            .stream()
-            .anyMatch(result -> result.status() == ActionExecutionStatus.FAILED);
-        boolean succeeded = results
-            .stream()
-            .anyMatch(result -> result.status() == ActionExecutionStatus.SUCCESS);
-        ReviewedPlanStatus status = unknown
-            ? ReviewedPlanStatus.UNKNOWN
-            : failed
-              ? succeeded
-                  ? ReviewedPlanStatus.PARTIAL_SUCCESS
-                  : ReviewedPlanStatus.FAILED
-              : ReviewedPlanStatus.SUCCESS;
-        auditLogger.record(
-            user,
-            "PLAN_EXECUTION_" + status,
-            plan.id(),
-            null,
-            Map.of("actionCount", results.size())
+    }
+
+    private static ActionExecutionResponse notDispatched(AgentAction action) {
+        return new ActionExecutionResponse(
+            action.id(),
+            action.tool().name(),
+            ActionExecutionStatus.READY,
+            Map.of(),
+            null
         );
-        var response = new ExecutePlanResponse(plan.id(), status, results);
-        planStore.finish(saved, scope, response);
-        return response;
     }
 
     private void recordReview(PlanStore.Stored saved) {

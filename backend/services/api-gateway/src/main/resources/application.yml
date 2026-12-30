@@ -29,6 +29,7 @@ spring:
                   - OPTIONS
                 allowed-headers:
                   - Authorization
+                  - X-Organization-Workspace
                   - Content-Type
                   - X-Correlation-Id
                   - If-Match
@@ -153,6 +154,7 @@ app:
         - OPTIONS
       allowed-headers:
         - Authorization
+        - X-Organization-Workspace
         - Content-Type
         - X-Correlation-Id
         - If-Match

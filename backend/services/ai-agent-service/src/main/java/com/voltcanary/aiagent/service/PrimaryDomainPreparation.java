@@ -44,6 +44,7 @@ public final class PrimaryDomainPreparation
     private final WorkflowContextStore contexts;
     private final PrimaryDeviceReads devices;
     private final com.voltcanary.aiagent.port.PrimaryTelemetryReads telemetry;
+    private final com.voltcanary.aiagent.port.AlertDestinationReads destinations;
     private final DashboardDraftTarget draftTarget;
     private final PrimaryCommandPreparation commands;
 
@@ -59,8 +60,10 @@ public final class PrimaryDomainPreparation
         WorkflowContextStore contexts,
         PrimaryDeviceReads devices,
         DashboardDraftTarget draftTarget,
-        com.voltcanary.aiagent.port.PrimaryTelemetryReads telemetry
+        com.voltcanary.aiagent.port.PrimaryTelemetryReads telemetry,
+        com.voltcanary.aiagent.port.AlertDestinationReads destinations
     ) {
+        this.destinations = destinations;
         this.mapper = mapper;
         this.validator = validator;
         this.plans = plans;
@@ -82,7 +85,9 @@ public final class PrimaryDomainPreparation
             compositions,
             journal,
             devices,
-            draftTarget
+            draftTarget,
+            telemetry,
+            destinations
         );
     }
 
@@ -393,13 +398,34 @@ public final class PrimaryDomainPreparation
         if (
             Set.of(
                 AgentTool.OPEN_TELEMETRY_WINDOW.name(),
-                AgentTool.READ_LATEST_TELEMETRY.name()
+                AgentTool.READ_LATEST_TELEMETRY.name(),
+                AgentTool.EXPLAIN_TELEMETRY_INTERVAL.name()
             ).contains(intent) &&
             selected.size() == 1
         ) {
             var context = new LinkedHashMap<>(prepared.context());
             context.put("telemetryDeviceId", selected.getFirst());
             context.put(
+                "telemetryMetricChoices",
+                TelemetryWindowMetrics.choices(
+                    telemetry.metrics(UUID.fromString(selected.getFirst()), session.authorization())
+                )
+            );
+            return new AuthorizedPlanningContext.Prepared(
+                prepared.scope(),
+                Map.copyOf(context),
+                prepared.refs()
+            );
+        }
+        if (AgentTool.CREATE_ALERT_RULE.name().equals(intent)) {
+            var context = new LinkedHashMap<>(prepared.context());
+            context.put(
+                AlertRecipients.CONTEXT_KEY,
+                AlertRecipients.choices(
+                    AlertRecipients.read(destinations.channels(session.authorization()))
+                )
+            );
+            if (selected.size() == 1) context.put(
                 "telemetryMetricChoices",
                 TelemetryWindowMetrics.choices(
                     telemetry.metrics(UUID.fromString(selected.getFirst()), session.authorization())
@@ -455,7 +481,10 @@ public final class PrimaryDomainPreparation
             }
             return;
         }
-        if (AgentTool.READ_LATEST_TELEMETRY.name().equals(intent)) {
+        if (
+            AgentTool.READ_LATEST_TELEMETRY.name().equals(intent) ||
+            AgentTool.EXPLAIN_TELEMETRY_INTERVAL.name().equals(intent)
+        ) {
             try {
                 var context = cached(input);
                 TelemetryWindowMetrics.requireLatestPrepared(

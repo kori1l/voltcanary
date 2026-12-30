@@ -50,6 +50,7 @@ export const OrchestrationProgressSchema = z.object({
     intentId: z.string().min(1),
     status: StepStatusSchema,
     dependsOn: z.array(z.string()),
+    reviewId: z.string().nullish(),
     diagnostic: z.object({ category: z.string(), code: z.string(), message: z.string() }).nullish(),
     existingDevices: z.array(z.object({ deviceId: z.string().uuid(), name: z.string().min(1) })).optional(),
   })),

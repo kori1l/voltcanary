@@ -1,5 +1,9 @@
 package com.voltcanary.telemetry.repository;
 
+import com.voltcanary.common.events.telemetry.ObservationClock;
+import com.voltcanary.common.events.telemetry.ObservationProvenance;
+import com.voltcanary.telemetry.dto.ObservationFreshness;
+import com.voltcanary.telemetry.dto.SourceEvidence;
 import com.voltcanary.telemetry.domain.QualityFlag;
 import com.voltcanary.telemetry.domain.TelemetryMeasurement;
 import java.sql.PreparedStatement;
@@ -24,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TelemetryMeasurementRepository {
 
     private static final int MAX_BATCH_ROWS = 512;
-    private static final int BINDINGS_PER_MEASUREMENT = 9;
+    private static final int BINDINGS_PER_MEASUREMENT = 14;
     private static final int LATEST_RESULT_ROWS = 1;
     private static final int SERIES_PAGE_ROWS = 1000;
 
@@ -45,7 +49,14 @@ public class TelemetryMeasurementRepository {
     }
 
     @Transactional
-    public int insertAll(Collection<TelemetryMeasurement> measurements) {
+    public int insertAll(UUID accountId, Collection<TelemetryMeasurement> measurements) {
+        return insertAll(accountId, measurements, null);
+    }
+
+    @Transactional
+    public int insertAll(
+        UUID accountId, Collection<TelemetryMeasurement> measurements, ObservationProvenance observation
+    ) {
         List<TelemetryMeasurement> batch = List.copyOf(measurements);
         if (batch.isEmpty()) return 0;
         return jdbcTemplate.execute(
@@ -63,18 +74,19 @@ public class TelemetryMeasurementRepository {
                     if (postgres) {
                         String tuples = String.join(
                             ",",
-                            Collections.nCopies(chunk.size(), "(?,?,?,?,?,?,?,?,?)")
+                            Collections.nCopies(chunk.size(), "(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
                         );
                         String sql =
                             "with inserted as (insert into telemetry.measurements " +
-                            "(device_id,source_id,recorded_at,metric_name,metric_value,unit,quality,received_at,created_at) values " +
+                            "(device_id,source_id,recorded_at,metric_name,metric_value,unit,quality,received_at,created_at,account_id,data_source_id,source_revision,observation_clock,live_sample) values " +
                             tuples +
                             " on conflict do nothing returning 1) select count(*) from inserted";
                         try (var statement = connection.prepareStatement(sql)) {
                             for (int index = 0; index < chunk.size(); index++) bind(
                                 statement,
                                 index * BINDINGS_PER_MEASUREMENT,
-                                chunk.get(index)
+                                chunk.get(index),
+                                accountId, observation
                             );
                             try (var result = statement.executeQuery()) {
                                 result.next();
@@ -83,15 +95,15 @@ public class TelemetryMeasurementRepository {
                         }
                     } else {
                         String sql =
-                            "merge into telemetry.measurements target using (values (?,?,?,?,?,?,?,?,?)) " +
-                            "incoming(device_id,source_id,recorded_at,metric_name,metric_value,unit,quality,received_at,created_at) " +
+                            "merge into telemetry.measurements target using (values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)) " +
+                            "incoming(device_id,source_id,recorded_at,metric_name,metric_value,unit,quality,received_at,created_at,account_id,data_source_id,source_revision,observation_clock,live_sample) " +
                             "on target.device_id=incoming.device_id and target.source_id=incoming.source_id " +
                             "and target.recorded_at=incoming.recorded_at and target.metric_name=incoming.metric_name " +
-                            "when not matched then insert (device_id,source_id,recorded_at,metric_name,metric_value,unit,quality,received_at,created_at) " +
-                            "values(incoming.device_id,incoming.source_id,incoming.recorded_at,incoming.metric_name,incoming.metric_value,incoming.unit,incoming.quality,incoming.received_at,incoming.created_at)";
+                            "when not matched then insert (device_id,source_id,recorded_at,metric_name,metric_value,unit,quality,received_at,created_at,account_id,data_source_id,source_revision,observation_clock,live_sample) " +
+                            "values(incoming.device_id,incoming.source_id,incoming.recorded_at,incoming.metric_name,incoming.metric_value,incoming.unit,incoming.quality,incoming.received_at,incoming.created_at,incoming.account_id,incoming.data_source_id,incoming.source_revision,incoming.observation_clock,incoming.live_sample)";
                         try (var statement = connection.prepareStatement(sql)) {
                             for (var measurement : chunk) {
-                                bind(statement, 0, measurement);
+                                bind(statement, 0, measurement, accountId, observation);
                                 statement.addBatch();
                             }
                             for (int count : statement.executeBatch()) {
@@ -111,7 +123,9 @@ public class TelemetryMeasurementRepository {
     private static void bind(
         PreparedStatement statement,
         int offset,
-        TelemetryMeasurement measurement
+        TelemetryMeasurement measurement,
+        UUID accountId,
+        ObservationProvenance observation
     ) throws SQLException {
         statement.setObject(offset + 1, measurement.deviceId());
         statement.setString(offset + 2, measurement.sourceId());
@@ -122,6 +136,34 @@ public class TelemetryMeasurementRepository {
         statement.setString(offset + 7, measurement.quality().name());
         statement.setTimestamp(offset + 8, Timestamp.from(measurement.receivedAt()));
         statement.setTimestamp(offset + 9, Timestamp.from(measurement.createdAt()));
+        statement.setObject(offset + 10, accountId);
+        statement.setObject(offset + 11, observation == null ? null : observation.dataSourceId());
+        statement.setObject(offset + 12, observation == null ? null : observation.configVersion());
+        statement.setString(offset + 13, observation == null ? null : observation.clock().name());
+        statement.setBoolean(offset + BINDINGS_PER_MEASUREMENT, observation != null && !observation.historicalImport());
+    }
+
+    public ObservationFreshness freshness(
+        UUID accountId, UUID deviceId, UUID dataSourceId, long revision, String metric, Instant now
+    ) {
+        return jdbcTemplate.queryForObject(
+            """
+            select max(received_at) as receipt_time,
+                   max(case when observation_clock=? then recorded_at end) as device_time,
+                   max(case when observation_clock=? then recorded_at end) as server_time,
+                   max(case when observation_clock=? then recorded_at end) as poll_time
+            from telemetry.measurements
+            where account_id=? and device_id=? and data_source_id=? and source_revision=? and metric_name=?
+              and quality=? and live_sample=true and recorded_at<=? and received_at<=?
+            """,
+            (rs, index) -> new ObservationFreshness(
+                now, toInstant(rs, "receipt_time"), toInstant(rs, "device_time"),
+                toInstant(rs, "server_time"), toInstant(rs, "poll_time")
+            ),
+            ObservationClock.SOURCE.name(), ObservationClock.SERVER.name(), ObservationClock.POLL.name(),
+            accountId, deviceId, dataSourceId, revision, metric, QualityFlag.OK.name(),
+            Timestamp.from(now), Timestamp.from(now)
+        );
     }
 
     public Optional<Instant> latestTimestamp(UUID deviceId) {
@@ -244,6 +286,70 @@ public class TelemetryMeasurementRepository {
             Timestamp.from(effectiveCursor),
             Timestamp.from(effectiveCursor),
             cursorSourceId,
+            limit
+        );
+    }
+
+    /** The latest accepted live value of one metric from exactly this source revision. */
+    public Optional<SourceEvidence.Reading> latestLive(
+        UUID deviceId,
+        UUID dataSourceId,
+        long revision,
+        String metric,
+        Instant now
+    ) {
+        return jdbcTemplate
+            .query(
+                """
+                select metric_name, metric_value, unit, recorded_at, received_at, observation_clock
+                from telemetry.measurements
+                where device_id=? and data_source_id=? and source_revision=? and metric_name=?
+                  and quality=? and live_sample=true and recorded_at<=?
+                order by recorded_at desc
+                limit ?
+                """,
+                (row, index) ->
+                    new SourceEvidence.Reading(
+                        row.getString("metric_name"),
+                        row.getDouble("metric_value"),
+                        row.getString("unit"),
+                        toInstant(row, "recorded_at"),
+                        toInstant(row, "received_at"),
+                        ObservationClock.valueOf(row.getString("observation_clock"))
+                    ),
+                deviceId,
+                dataSourceId,
+                revision,
+                metric,
+                QualityFlag.OK.name(),
+                Timestamp.from(now),
+                LATEST_RESULT_ROWS
+            )
+            .stream()
+            .findFirst();
+    }
+
+    /** Ordered raw values in the half-open interval [from, to). */
+    public List<TelemetryMeasurement> findInterval(
+        UUID deviceId,
+        String metric,
+        Instant from,
+        Instant to,
+        int limit
+    ) {
+        return jdbcTemplate.query(
+            """
+            select device_id, source_id, recorded_at, metric_name, metric_value, unit, quality, received_at, created_at
+            from telemetry.measurements
+            where device_id=? and metric_name=? and recorded_at>=? and recorded_at<?
+            order by recorded_at, source_id
+            limit ?
+            """,
+            this::mapRow,
+            deviceId,
+            metric,
+            Timestamp.from(from),
+            Timestamp.from(to),
             limit
         );
     }

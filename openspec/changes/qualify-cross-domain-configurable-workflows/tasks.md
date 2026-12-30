@@ -1,3 +1,6 @@
+> **G8** · [Current queue and completion rules](../README.md#execution)
+> Prepare fixtures early. Final acceptance follows applicable GX and G1–G7 delivery. Separate real owner results from fixtures and require the held-out domain and full acceptance matrix.
+
 # Implementation and Verification
 
 - [ ] 2.1 Implement full A01–A66 and method coverage, PostgreSQL baseline/feature-cost benchmarks and early UI/AI cross-domain evidence; do not close release from a partial milestone.

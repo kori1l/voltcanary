@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.adapter.modbus;
 
+import com.voltcanary.common.events.telemetry.ObservationClock;
 import com.voltcanary.ingestion.adapter.api.AdapterCapabilities;
 import com.voltcanary.ingestion.adapter.api.AdapterCapability;
 import com.voltcanary.ingestion.adapter.api.AdapterManifest;
@@ -45,26 +46,27 @@ public class ModbusTcpTelemetryAdapter implements PollingTelemetryAdapter {
     @Override
     public List<IncomingTelemetryMessage> poll(SourceRuntimeConfig sourceRuntimeConfig) {
         ModbusTcpAdapterConfig config = ModbusTcpAdapterConfig.from(sourceRuntimeConfig);
-        Instant receivedAt = clock.instant();
+        Instant pollStartedAt = clock.instant();
         Map<String, Object> metrics = mapper.map(config.registers(), client.read(config));
+        Instant receivedAt = clock.instant();
         return List.of(
             new IncomingTelemetryMessage(
                 sourceRuntimeConfig.sourceId(),
                 sourceRuntimeConfig.deviceId(),
                 sourceRuntimeConfig.accountId(),
-                occurredAt(config, receivedAt),
+                occurredAt(config, pollStartedAt),
                 receivedAt,
                 metrics,
-                origin(config),
+                origin(config).sampledAt(ObservationClock.POLL, sourceRuntimeConfig.version()),
                 context(sourceRuntimeConfig, config),
                 false
             )
         );
     }
 
-    private Instant occurredAt(ModbusTcpAdapterConfig config, Instant receivedAt) {
+    private Instant occurredAt(ModbusTcpAdapterConfig config, Instant pollStartedAt) {
         return switch (config.timestampPolicy()) {
-            case POLL_TIME -> receivedAt;
+            case POLL_TIME -> pollStartedAt;
         };
     }
 

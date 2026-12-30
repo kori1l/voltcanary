@@ -55,6 +55,10 @@ public class DashboardAccess {
         return sharing == null ? definition : sharing.context(id, definition);
     }
 
+    public void bindOrganization(DashboardActor actor, Dashboard dashboard) {
+        if (actor.organizationWorkspaceId() != null) sharing.attachOrganization(actor, dashboard);
+    }
+
     public void quota(DashboardActor actor) {
         int limit = storage.activeLimit(actor);
         if (storage.activeCount(actor) >= limit) {

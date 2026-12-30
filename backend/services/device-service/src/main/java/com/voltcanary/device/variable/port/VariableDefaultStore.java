@@ -1,6 +1,6 @@
 package com.voltcanary.device.variable.port;
 
-import com.voltcanary.device.domain.DataSourceType;
+import com.voltcanary.common.events.device.DataSourceType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;

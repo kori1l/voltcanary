@@ -192,8 +192,8 @@ public class TelemetryTemplates {
             target.deviceId(),
             target.sourceId(),
             new DataSourceRequest(
-                com.voltcanary.device.domain.DataSourceType.valueOf(source.sourceType()),
-                com.voltcanary.device.domain.DataSourceProtocol.valueOf(source.protocol()),
+                com.voltcanary.common.events.device.DataSourceType.valueOf(source.sourceType()),
+                com.voltcanary.common.events.device.DataSourceProtocol.valueOf(source.protocol()),
                 source.externalId(),
                 mapping,
                 source.adapterConfig(),

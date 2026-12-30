@@ -1,5 +1,7 @@
 package com.voltcanary.device.controller;
 
+import com.voltcanary.common.security.OrganizationCapability;
+
 import com.voltcanary.device.dto.LocationRequest;
 import com.voltcanary.device.dto.LocationResponse;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -67,6 +69,6 @@ public class LocationController {
     }
 
     private AuthenticatedUser user(HttpHeaders headers) {
-        return userResolver.resolve(headers);
+        return userResolver.resolve(headers, OrganizationCapability.EQUIPMENT);
     }
 }

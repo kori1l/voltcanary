@@ -15,6 +15,8 @@ import com.voltcanary.device.repository.RegistryQueries;
 import com.voltcanary.device.security.AuthenticatedUser;
 import java.time.Instant;
 import java.util.List;
+import com.voltcanary.common.web.OrganizationAudit.Action;
+import com.voltcanary.common.web.OrganizationAudit.Snapshot;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -38,6 +40,7 @@ public class LocationService {
         Account account = accountService.currentAccount(user);
         Instant now = Instant.now();
 
+        Snapshot previous = null;
         Location location = new Location();
         location.setId(UUID.randomUUID());
         location.setAccountId(account.getId());
@@ -46,6 +49,8 @@ public class LocationService {
         location.setUpdatedAt(now);
 
         Location saved = locationRepository.save(location);
+        auditService.change(user, saved.getAccountId(), saved.getId(), Action.LOCATION_CHANGED,
+            previous, Snapshot.related(saved.getParentId()));
         auditService.record(user, account.getId(), "LOCATION_CREATED", "LOCATION", saved.getId());
         eventPublisher.publish("LOCATION", "CREATED", account.getId(), null, saved.getId(), null);
         return toResponse(saved);
@@ -79,9 +84,12 @@ public class LocationService {
     @Transactional
     public LocationResponse update(AuthenticatedUser user, UUID id, LocationRequest request) {
         Location location = findOwned(user, id);
+        var previous = Snapshot.related(location.getParentId());
         applyRequest(user, location, request);
         location.setUpdatedAt(Instant.now());
         Location saved = locationRepository.save(location);
+        auditService.change(user, saved.getAccountId(), saved.getId(), Action.LOCATION_CHANGED,
+            previous, Snapshot.related(saved.getParentId()));
         auditService.record(
             user,
             saved.getAccountId(),
@@ -103,6 +111,8 @@ public class LocationService {
     @Transactional
     public void delete(AuthenticatedUser user, UUID id) {
         Location location = findOwned(user, id);
+        auditService.change(user, location.getAccountId(), id, Action.LOCATION_CHANGED,
+            Snapshot.related(location.getParentId()), null);
         locationRepository.delete(location);
         auditService.record(
             user,

@@ -7,7 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.voltcanary.telemetry.config.TelemetryValidationProperties;
 import com.voltcanary.telemetry.controller.TelemetryController;
+import com.voltcanary.telemetry.controller.TelemetryEvidenceController;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
+import com.voltcanary.telemetry.service.TelemetryEvidenceService;
 import com.voltcanary.telemetry.service.TelemetryQueryService;
 import java.util.List;
 import java.util.UUID;
@@ -22,6 +24,7 @@ class TelemetryHistoryAuthorizationTest {
     void intervalDiscoveryEnvelopeAndValuesRequireTheSameDeviceAuthorization() throws Exception {
         TelemetryAccessService access = mock(TelemetryAccessService.class);
         TelemetryQueryService queries = mock(TelemetryQueryService.class);
+        TelemetryEvidenceService evidence = mock(TelemetryEvidenceService.class);
         UUID device = UUID.randomUUID();
         doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Device access denied"))
             .when(access)
@@ -33,17 +36,25 @@ class TelemetryHistoryAuthorizationTest {
                 nullable(String.class)
             );
         var mvc = MockMvcBuilders.standaloneSetup(
-            new TelemetryController(queries, access, new TelemetryValidationProperties())
+            new TelemetryController(queries, access, new TelemetryValidationProperties()),
+            new TelemetryEvidenceController(evidence, access, new TelemetryValidationProperties())
         ).build();
-        for (String path : List.of("metrics", "readings/envelope", "readings/export")) {
+        for (String path : List.of(
+            "metrics",
+            "readings/envelope",
+            "readings/export",
+            "readings/interval",
+            "sources/" + UUID.randomUUID() + "/evidence"
+        )) {
             mvc.perform(
                 get("/telemetry/devices/" + device + "/" + path)
                     .param("from", "2026-10-01T00:00:00Z")
                     .param("to", "2026-10-08T00:00:00Z")
                     .param("metric", "temperatureC")
+                    .param("configVersion", "1")
                     .header("X-User-Id", "other-owner")
             ).andExpect(status().isForbidden());
         }
-        verifyNoInteractions(queries);
+        verifyNoInteractions(queries, evidence);
     }
 }

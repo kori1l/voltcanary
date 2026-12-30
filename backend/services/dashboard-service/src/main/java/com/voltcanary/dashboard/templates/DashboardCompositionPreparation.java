@@ -395,17 +395,12 @@ public class DashboardCompositionPreparation {
                 if (panel.type().equals("latest-value") && ids.size() != 1) return question(
                     panel.title() + DashboardMessages.SELECT_ONE_DEVICE_FOR_THE_CURRENT_VALUE.text()
                 );
+                boolean observed = ids.stream().anyMatch(id -> offers(devices.get(id), panel));
                 for (UUID id : ids)
                     if (
-                        devices
-                            .get(id)
-                            .metrics()
-                            .stream()
-                            .noneMatch(
-                                metric ->
-                                    metric.name().equals(panel.metric()) &&
-                                    metric.unit().equals(panel.unit())
-                            )
+                        !offers(devices.get(id), panel) &&
+                        // One observed series fixes the metric. A silent device joins it later.
+                        !(observed && devices.get(id).metrics().isEmpty())
                     ) {
                         return question(
                             devices.get(id).name() +
@@ -648,5 +643,15 @@ public class DashboardCompositionPreparation {
 
     private DashboardFailure invalid(String message) {
         return new DashboardFailure("VALIDATION_ERROR", message, "widgets");
+    }
+
+    private static boolean offers(TemplateDeviceCatalogue.Device device, Panel panel) {
+        return device
+            .metrics()
+            .stream()
+            .anyMatch(
+                metric ->
+                    metric.name().equals(panel.metric()) && metric.unit().equals(panel.unit())
+            );
     }
 }

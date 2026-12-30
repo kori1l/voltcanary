@@ -1,5 +1,7 @@
 package com.voltcanary.ingestion.connector;
 
+import com.voltcanary.common.events.telemetry.ObservationClock;
+import com.voltcanary.ingestion.adapter.api.AdapterFailure;
 import java.time.Instant;
 
 public record ConnectorHealthSnapshot(
@@ -9,5 +11,7 @@ public record ConnectorHealthSnapshot(
     Instant lastSuccessAt,
     Instant lastFailureAt,
     Instant nextAttemptAt,
-    String message
+    AdapterFailure.Code failureCode,
+    Instant lastReceiptAt,
+    ObservationClock lastReceiptClock
 ) {}

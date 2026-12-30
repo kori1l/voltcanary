@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DashboardPublication {
 
+    private final com.voltcanary.common.web.OrganizationAudit audit;
     private final DashboardStorage storage;
     private final DashboardAccess access;
     private final DefinitionValidation validation;
@@ -73,6 +74,10 @@ public class DashboardPublication {
                 int next = dashboard.publishedRevision() + 1;
                 Revision revision = new Revision(id, next, draft.definition(), actor.userId(), now);
                 storage.appendRevision(revision);
+                audit.record(actor.organizationWorkspaceId(), actor.accountId(), actor.userId(), id,
+                    com.voltcanary.common.web.OrganizationAudit.Action.DASHBOARD_PUBLISHED,
+                    com.voltcanary.common.web.OrganizationAudit.Snapshot.revision(dashboard.publishedRevision()),
+                    com.voltcanary.common.web.OrganizationAudit.Snapshot.revision(next));
                 storage.update(
                     new Dashboard(
                         id,

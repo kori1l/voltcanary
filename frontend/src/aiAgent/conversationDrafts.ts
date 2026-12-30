@@ -1,4 +1,4 @@
-import { getAccessToken } from "../api/client";
+import { getAccessToken, selectedOrganization } from "../api/client";
 
 export function redactConversationText(text: string) {
   return text
@@ -16,7 +16,10 @@ export function conversationDraftOwner() {
     const encoded = getAccessToken()?.split(".")[1];
     if (!encoded) return null;
     const claims = JSON.parse(atob(encoded.replace(/-/g, "+").replace(/_/g, "/")));
-    const owner = JSON.stringify([claims.sub, claims.accountId ?? claims.sub]);
+    const owner = JSON.stringify([
+      claims.sub,
+      selectedOrganization() ?? claims.accountId ?? claims.sub,
+    ]);
     return typeof claims.sub === "string"
       ? `voltcanary.ai-drafts.v1.${encodeURIComponent(owner)}`
       : null;

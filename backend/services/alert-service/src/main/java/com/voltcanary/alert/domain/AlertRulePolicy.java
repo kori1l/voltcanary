@@ -16,6 +16,7 @@ public final class AlertRulePolicy {
     public static final int MIN_PAGE_SIZE = 1;
     public static final int INITIAL_VERSION = 1;
     public static final int MIN_INTERVAL_SECONDS = 1;
+    public static final int MAX_REQUEST_KEY_CHARACTERS = 200;
     public static final int MAX_VARIABLE_LIVE_AGE_SECONDS = 86400;
     public static final Duration METADATA_CONNECT_TIMEOUT = Duration.ofSeconds(2);
     public static final Duration METADATA_READ_TIMEOUT = Duration.ofSeconds(3);

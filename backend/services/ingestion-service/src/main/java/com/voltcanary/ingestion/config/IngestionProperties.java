@@ -31,6 +31,8 @@ public class IngestionProperties {
     private int sourceRequestsPerWindow = 600;
     private int deviceRequestsPerWindow = 1_200;
     private int accountRequestsPerWindow = 5_000;
+    private int fallbackReadingsPerWindow = 5_000;
+    private Duration fallbackReadingAge = Duration.ofMinutes(1);
     private int ipRequestsPerWindow = 1_000;
     private boolean backpressureEnabled = true;
     private Duration backpressureCooldown = Duration.ofSeconds(30);
@@ -38,11 +40,37 @@ public class IngestionProperties {
     private boolean kafkaPublishEnabled = false;
     private Mqtt mqtt = new Mqtt();
 
-    public static class Mqtt {
+    @Getter
+    @Setter
+    public static class Mqtt extends MqttBroker {
+        private boolean enabled;
+        private java.util.Map<String, MqttBroker> brokers = java.util.Map.of();
+    }
+
+    @Getter
+    @Setter
+    public static class MqttBroker {
+        private java.util.UUID accountId;
+        private java.util.Set<String> sourceIds = java.util.Set.of();
+        private java.nio.file.Path trustList;
+        private java.nio.file.Path clientCertificate;
+        private java.nio.file.Path privateKey;
 
         @Getter
         @Setter
-        private boolean enabled = false;
+        private String username;
+
+        @Getter
+        @Setter
+        private String password;
+
+        @Getter
+        @Setter
+        private Duration reconnectInterval = Duration.ofSeconds(5);
+
+        @Getter
+        @Setter
+        private Duration connectionTimeout = Duration.ofSeconds(10);
 
         @Getter
         @Setter

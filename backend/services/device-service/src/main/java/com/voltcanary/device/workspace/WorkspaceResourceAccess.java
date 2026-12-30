@@ -31,6 +31,9 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
 
     public Resolved resolvePinned(UUID workspace, UUID account, UUID user, ResourceAction action) {
         require(action != null, HttpStatus.UNPROCESSABLE_CONTENT);
+        UUID selected = com.voltcanary.common.web.OrganizationSelection.current();
+        require(selected == null || (selected.equals(workspace) && grants.organization(workspace, account)),
+            HttpStatus.FORBIDDEN);
         Membership member = memberships.require(workspace, user);
         Long version = grants.version(workspace, account, false);
         require(version != null && grants.activeActor(user), HttpStatus.FORBIDDEN);
@@ -169,9 +172,12 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
     }
 
     private void manage(UUID actor, UUID workspace, UUID account, boolean lock) {
-        memberships.manager(workspace, actor);
+        Membership manager = memberships.manager(workspace, actor);
+        boolean organizationOwner = manager.role() == com.voltcanary.common.security.WorkspaceRole.OWNER
+            && grants.organization(workspace, account);
         require(
-            grants.owner(account, actor) && grants.version(workspace, account, lock) != null,
+            (organizationOwner || grants.owner(account, actor)) &&
+                grants.version(workspace, account, lock) != null,
             HttpStatus.FORBIDDEN
         );
     }

@@ -4,6 +4,15 @@ Telemetry event types and schemas.
 
 ## `telemetry.raw.v1`
 
+The optional `observation` object carries the resolved `dataSourceId` UUID,
+`configVersion`, `historicalImport` and `clock`. Ingestion assigns these fields
+from the trusted source and adapter. The clock is `SOURCE` for an explicit
+measurement time, `SERVER` for a selected OPC UA server time, `POLL` for
+Modbus read start and `RECEIPT` for receive time or missing mapped time.
+`UNKNOWN` and absent provenance cannot confirm device time. The telemetry
+service stores provenance with the measurement in the same insert.
+See [persisted freshness](../api/telemetry-api.md#get-telemetrydevicesdeviceidfreshness).
+
 Producer: `ingestion-service`.
 
 Key: `deviceId` as a string. The key is deterministic so all raw telemetry for

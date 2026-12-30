@@ -182,6 +182,7 @@ Consumes:
 Publishes:
 
 - `anomaly.detected.v1`
+- `threshold.window.v1`
 - `risk-score.changed.v1`
 
 REST API:
@@ -210,6 +211,7 @@ packages.
 Consumes:
 
 - `anomaly.detected.v1`
+- `threshold.window.v1`
 - `risk-score.changed.v1`
 - `maintenance-window.changed.v1`
 

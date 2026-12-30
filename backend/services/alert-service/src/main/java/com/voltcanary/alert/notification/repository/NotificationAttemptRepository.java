@@ -64,11 +64,25 @@ public interface NotificationAttemptRepository extends JpaRepository<Notificatio
 
     Optional<NotificationAttempt> findByIdempotencyKey(String idempotencyKey);
 
+    boolean existsByAlertIdAndChannelIdAndDeliveryEventTypeAndStatusAndCreatedAtGreaterThanEqual(
+        UUID alertId, UUID channelId, NotificationEventType event, NotificationAttemptStatus status,
+        Instant channelUpdatedAt
+    );
+
+    String RECOVERY_ORDER = """
+        and (attempt.deliveryEventType <> ALERT_RECOVERED or not exists (
+            select opening.id from NotificationAttempt opening
+            where opening.alertId = attempt.alertId and opening.channelId = attempt.channelId
+              and opening.deliveryEventType = ALERT_CREATED
+              and opening.status in (PENDING, PROCESSING, RETRYING)
+        ))
+        """;
+
     @Query(
         """
         select attempt
         from NotificationAttempt attempt
-        where (
+        where ((
                 attempt.status in :readyStatuses
                 and attempt.nextAttemptAt <= :now
                 and (attempt.lockedAt is null or attempt.lockedAt <= :lockExpiredBefore)
@@ -76,7 +90,8 @@ public interface NotificationAttemptRepository extends JpaRepository<Notificatio
            or (
                 attempt.status = :processingStatus
                 and attempt.lockedAt <= :lockExpiredBefore
-              )
+              ))
+        """ + RECOVERY_ORDER + """
         order by attempt.createdAt asc
         """
     )
@@ -97,6 +112,7 @@ public interface NotificationAttemptRepository extends JpaRepository<Notificatio
             attempt.lockedBy = :lockedBy,
             attempt.updatedAt = :lockedAt
         where attempt.id = :attemptId
+        """ + RECOVERY_ORDER + """
           and (
                 (
                     attempt.status in :readyStatuses

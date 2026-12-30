@@ -1,6 +1,8 @@
 spring.http.converters.preferred-json-mapper: jackson2
 spring.jackson.deserialization.fail-on-null-for-primitives: false
 spring:
+  flyway:
+    locations: "classpath:db/migration,classpath:db/platform/{vendor}"
   application:
     name: device-service
   kafka:
@@ -35,6 +37,36 @@ info:
     version: 0.1.0
 
 app:
+  commercial:
+    operator-token: ${COMMERCIAL_OPERATOR_TOKEN:}
+    demo-lifetime: ${DEMO_DEVICE_LIFETIME:1d}
+    # Local starting limits. Global consumable budgets reset at UTC midnight.
+    trial:
+      DEVICE: 100
+      TURN: 50
+      PROVIDER: 150
+      TOKENS: 2000000
+      COST_MICROS: 1000000
+      CONCURRENCY: 2
+      SIMULATOR: 3
+      SIMULATOR_SECONDS: 3600
+      INGRESS: 100
+      NOTIFICATION: 100
+      OUTBOUND: 10
+      RETENTION_DAYS: 14
+    global:
+      DEVICE: 100000
+      TURN: 10000
+      PROVIDER: 30000
+      TOKENS: 100000000
+      COST_MICROS: 20000000
+      CONCURRENCY: 16
+      SIMULATOR: 100
+      SIMULATOR_SECONDS: 86400
+      INGRESS: 5000
+      NOTIFICATION: 50000
+      OUTBOUND: 500
+      RETENTION_DAYS: 180
   source-capture:
     telemetry-service-base-url: ${TELEMETRY_SERVICE_URI:http://localhost:8084}
     internal-service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-token}

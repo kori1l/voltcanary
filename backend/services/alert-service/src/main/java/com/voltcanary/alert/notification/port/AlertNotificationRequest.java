@@ -75,7 +75,8 @@ public record AlertNotificationRequest(
             alert,
             null,
             deliveryEventType,
-            alert.getCreatedAt()
+            deliveryEventType == NotificationEventType.ALERT_RECOVERED
+                ? alert.getResolvedAt() : alert.getCreatedAt()
         );
         return new AlertNotificationRequest(
             request.alertId(),
@@ -92,7 +93,8 @@ public record AlertNotificationRequest(
             request.eventType(),
             request.alertType(),
             request.severity(),
-            request.status(),
+            deliveryEventType == NotificationEventType.ALERT_CREATED
+                ? NotificationAlertStatus.OPEN : request.status(),
             request.title(),
             request.description(),
             request.occurredAt(),

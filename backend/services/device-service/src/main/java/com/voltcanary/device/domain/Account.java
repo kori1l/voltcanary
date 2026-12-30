@@ -27,6 +27,14 @@ public class Account {
     @Column(name = "user_id", unique = true)
     private UUID userId;
 
+    @Column(name = "organization_workspace_id", unique = true, updatable = false)
+    private UUID organizationWorkspaceId;
+
+    public AccountOwnership ownership() {
+        if (organizationWorkspaceId != null) return AccountOwnership.ORGANIZATION;
+        return userId == null ? AccountOwnership.UNBOUND : AccountOwnership.PERSONAL;
+    }
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private AccountStatus status;

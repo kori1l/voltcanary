@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.ScopedDomainContextLoaders;
+import com.voltcanary.aiagent.devicegroup.DeviceGroupSkill;
 import com.voltcanary.aiagent.domain.DashboardOperationValues;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
@@ -13,6 +14,7 @@ import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,6 +23,24 @@ import java.util.Set;
 
 /** Deployment-owned tool contracts. Only the model interprets names, periods, types and replies. */
 public final class PrimarySkillPackages {
+
+    private static final Set<String> ARRAY_FIELDS = Set.of(
+        "deviceIds",
+        "widgetKeys",
+        "possibleCauses",
+        AlertRuleReview.CHANNEL_IDS
+    );
+    private static final Set<String> NUMBER_FIELDS = Set.of(
+        "threshold",
+        "windowSeconds",
+        ThresholdWindowEvent.OPENING_DELAY_SECONDS
+    );
+    private static final Set<String> BOOLEAN_FIELDS = Set.of(
+        "enabled",
+        "startImmediately",
+        ThresholdWindowEvent.AUTO_RECOVERY,
+        AlertRuleReview.ALL_CHANNELS
+    );
 
     private PrimarySkillPackages() {}
 
@@ -34,7 +54,12 @@ public final class PrimarySkillPackages {
             java.util.Arrays.stream(AgentTool.values()).map(Enum::name).toList()
         );
         intents.add(DashboardSkillContract.REFINE);
+        intents.add(DeviceGroupSkill.INTENT);
         for (String id : intents) {
+            if (id.equals(DeviceGroupSkill.INTENT)) {
+                packages.add(DeviceGroupSkill.create(mapper, validator));
+                continue;
+            }
             if (id.equals(com.voltcanary.aiagent.vehicle.VehicleMonitoringSkill.INTENT)) {
                 packages.add(
                     com.voltcanary.aiagent.vehicle.VehicleMonitoringSkill.create(mapper, validator)
@@ -90,6 +115,9 @@ public final class PrimarySkillPackages {
                     tool == AgentTool.CREATE_DEVICE &&
                     (field.equals("manufacturer") || field.equals("model"))
                 ) schema.put("maxLength", PrimarySkillLimits.MAX_DEVICE_DETAILS_CHARACTERS);
+                if (field.equals(ThresholdWindowEvent.OPENING_DELAY_SECONDS)) schema
+                    .put("minimum", 0)
+                    .put("maximum", ThresholdWindowEvent.MAX_OPENING_DELAY_SECONDS);
                 if (field.equals("ruleType")) {
                     var values = schema.putArray("enum");
                     for (var ruleType : AlertRuleType.values()) values.add(ruleType.name());
@@ -182,9 +210,7 @@ public final class PrimarySkillPackages {
                           "Optional fields remain optional; propose a suitable name rather than asking for optional metadata. " +
                           (tool == AgentTool.CREATE_DEVICE
                               ? "For an explicitly selected location, set locationId to its exact ref from the current locations catalogue. " +
-                                "Bus, tram and car, including «автобус», «трамвай» and «машина», are the catalogue type VEHICLE when available. " +
-                                "If the user supplies one of those vehicle descriptions, type is resolved, even if VEHICLE is displayed as Automobile or «Автомобиль». " +
-                                "For example, «Добавь автобус «Северный»» supplies name=Северный and type=VEHICLE; return PREPARED, with no type question. " +
+                                com.voltcanary.aiagent.i18n.AssistantLanguage.PROMPT_VEHICLE_TYPE_EXAMPLE.value() + " " +
                                 "When the user identifies a real HSL bus or tram by its exact vehicle key, put that key in hslVehicleKey " +
                                 "and the transport mode in hslMode (bus or tram), even if a later step connects the feed. " +
                                 "These fields are used to check whether the device already exists before confirmation. " +
@@ -368,13 +394,15 @@ public final class PrimarySkillPackages {
             case CREATE_DATA_SOURCE -> "Connect the installed HSL_HFP source to an authorized existing/just-created VEHICLE using provider=HSL_HFP, mode=bus|tram and exact vehicleKey. Requires deviceSetupCapabilities=HSL_HFP. Never invent an arbitrary MQTT connection. This is a separate reviewed step/receipt; never add it just to visualize existing telemetry.";
             case CREATE_SIMULATOR_CONFIG -> "Prepare simulator configuration for a specified existing device and source.";
             case VALIDATE_SIMULATOR_YAML -> "Validate user-provided simulator YAML without starting a simulation.";
-            case CREATE_ALERT_RULE -> "Create a new alert rule with a supported ruleType, conditionType, metric and optional severity/device scope.";
+            case CREATE_ALERT_RULE -> "Create a new alert rule with a supported ruleType, conditionType, metric, limit, delay, recovery, named recipients and optional severity/device scope. One rule covers one device; use a separate step for each further device.";
             case UPDATE_ALERT_RULE -> "Change a specified existing alert rule; retain its actual identity.";
             case TEST_ALERT_RULE -> "Test an alert rule against a telemetry interval without creating a new rule.";
             case EXPLAIN_ALERT -> "Explain a specified existing alert using authorized alert evidence.";
             case OPEN_TELEMETRY_WINDOW -> "Open a read-only telemetry window for a specified existing device, metric and interval.";
             case READ_LATEST_TELEMETRY -> "Read the latest persisted measurement of a requested numeric metric for an existing device. Return exact owner value, unit, observation/as-of time and freshness in the conversation. Use this for latest-reading questions; OPEN_TELEMETRY_WINDOW is navigation only. No data mutation.";
-            case CREATE_DEMO_DEVICE -> "Create a NEW demonstration device, optional simulation setup, only when demonstration data is requested.";
+            case CHECK_CONNECTION -> "Check whether an existing device's own sources deliver readings: settings required, waiting for the first reading, receiving, stale or simulated. Use it for questions about connection, first data or an offline source. Readings of another device or source never confirm it. No data mutation.";
+            case EXPLAIN_TELEMETRY_INTERVAL -> "Explain what one metric of an existing device did in a stated time interval, from stored values with units, times and gaps, optionally against a threshold. It reports observations and never predicts a failure or confirms a cause. No data mutation.";
+            case CREATE_DEMO_DEVICE -> "Create a NEW temporary demonstration device with simulated readings, only when demonstration data is requested. profile is one of FRIDGE, AIR_CONDITIONER, BOILER, PUMP, HEATER, GENERIC_APPLIANCE; omit it to follow the device type. The simulation starts after confirmation unless startImmediately=false.";
             case START_SIMULATION -> "Start an existing device's configured simulation, only when requested.";
             case STOP_SIMULATION -> "Stop an existing device's simulation, only when requested.";
         };
@@ -389,7 +417,9 @@ public final class PrimarySkillPackages {
                 START_SIMULATION,
                 STOP_SIMULATION,
                 OPEN_TELEMETRY_WINDOW,
-                READ_LATEST_TELEMETRY -> List.of("deviceId");
+                READ_LATEST_TELEMETRY,
+                CHECK_CONNECTION -> List.of("deviceId");
+            case EXPLAIN_TELEMETRY_INTERVAL -> List.of("deviceId", "from", "to");
             case VALIDATE_SIMULATOR_YAML -> List.of("yamlConfig");
             case EXPLAIN_ALERT -> List.of("alertId");
             case UPDATE_ALERT_RULE -> List.of("ruleId");
@@ -449,6 +479,10 @@ public final class PrimarySkillPackages {
                 "thresholdUnit",
                 "severity",
                 "enabled",
+                ThresholdWindowEvent.OPENING_DELAY_SECONDS,
+                ThresholdWindowEvent.AUTO_RECOVERY,
+                AlertRuleReview.CHANNEL_IDS,
+                AlertRuleReview.ALL_CHANNELS,
             };
             case UPDATE_ALERT_RULE -> new String[] {
                 "ruleId",
@@ -477,12 +511,19 @@ public final class PrimarySkillPackages {
             case EXPLAIN_ALERT -> new String[] { "alertId" };
             case OPEN_TELEMETRY_WINDOW -> new String[] { "deviceId", "metric", "from", "to" };
             case READ_LATEST_TELEMETRY -> new String[] { "deviceId", "metric" };
+            case CHECK_CONNECTION -> new String[] { "deviceId" };
+            case EXPLAIN_TELEMETRY_INTERVAL -> new String[] {
+                "deviceId",
+                "metric",
+                "from",
+                "to",
+                "threshold",
+                "possibleCauses",
+            };
             case CREATE_DEMO_DEVICE -> new String[] {
                 "name",
                 "type",
                 "profile",
-                "protocol",
-                "sourceId",
                 "startImmediately",
             };
             case START_SIMULATION, STOP_SIMULATION -> new String[] { "deviceId" };
@@ -504,11 +545,11 @@ public final class PrimarySkillPackages {
                           ? "alert-id"
                           : name.equals("locationId")
                             ? "location-id"
-                            : Set.of("deviceIds", "widgetKeys").contains(name)
+                            : ARRAY_FIELDS.contains(name)
                               ? "array"
-                              : Set.of("threshold", "windowSeconds").contains(name)
+                              : NUMBER_FIELDS.contains(name)
                                 ? "number"
-                                : Set.of("enabled", "startImmediately").contains(name)
+                                : BOOLEAN_FIELDS.contains(name)
                                   ? "boolean"
                                   : "string"
             );

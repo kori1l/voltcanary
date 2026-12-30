@@ -1,6 +1,8 @@
 package com.voltcanary.device.security;
 
 import com.voltcanary.common.security.BearerUserIdentity;
+import com.voltcanary.common.security.OrganizationCapability;
+import com.voltcanary.common.web.OrganizationSelection;
 import com.voltcanary.common.security.JwtAccessTokenClaims;
 import com.voltcanary.common.security.JwtAccessTokenService;
 import com.voltcanary.device.config.DeviceJwtProperties;
@@ -26,6 +28,14 @@ public class AuthenticatedUserResolver {
                 properties.getIssuer(),
                 properties.getAudience()
             )
+        );
+    }
+
+    public AuthenticatedUser resolve(HttpHeaders headers, OrganizationCapability capability) {
+        AuthenticatedUser actor = resolve(headers);
+        UUID workspace = OrganizationSelection.from(headers);
+        return workspace == null ? actor : new AuthenticatedUser(
+            actor.id(), actor.email(), actor.role(), workspace, capability
         );
     }
 

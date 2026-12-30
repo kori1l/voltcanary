@@ -5,6 +5,9 @@ validation environments. They prove service discovery, dependency wiring,
 basic resilience, and smoke flows, but they are not a production release
 process.
 
+See [launch decisions and recovery checks](../current/operations/commercial-launch.md)
+for the current pilot and public trial evidence.
+
 ## Deployment Gaps
 
 Before using VoltCanary for a real environment, close these gaps:
@@ -38,11 +41,11 @@ Stateful services must not be scaled by only changing `replicas`.
 
 ## Product And Enterprise Gaps
 
-The codebase does not currently implement open self-service SaaS or enterprise
-administration. These remain target product areas:
+Workspace membership, organization accounts and usage limits exist locally.
+The following areas still need implementation or hosted qualification:
 
-- workspace and tenant administration;
-- onboarding, metering, billing, and entitlements;
+- hosted workspace administration and tenant isolation;
+- self-service onboarding, billing and enforcement of commercial limits;
 - public API keys and customer-facing API versioning;
 - support operations and customer-facing reports;
 - MFA, SSO, SCIM, custom RBAC, audit export, and retention controls.

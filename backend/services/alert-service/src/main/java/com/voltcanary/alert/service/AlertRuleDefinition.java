@@ -9,6 +9,7 @@ import com.voltcanary.alert.domain.AlertRuleScopeType;
 import com.voltcanary.alert.dto.CreateAlertRuleRequest;
 import com.voltcanary.alert.dto.UpdateAlertRuleRequest;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -164,6 +165,19 @@ class AlertRuleDefinition {
     }
 
     void validate(AlertRule rule) {
+        var config = readConfig(rule.getConfigJson());
+        var recovery = config.get(com.voltcanary.common.events.analytics.ThresholdWindowEvent.AUTO_RECOVERY);
+        if (recovery != null && !(recovery instanceof Boolean)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        if (Boolean.TRUE.equals(recovery) && (
+            rule.getScopeType() != AlertRuleScopeType.DEVICE ||
+            rule.getRuleType() != com.voltcanary.common.events.alert.AlertRuleType.THRESHOLD ||
+            config.containsKey("variable") ||
+            (rule.getConditionType() != AlertRuleConditionType.ABOVE_THRESHOLD &&
+                rule.getConditionType() != AlertRuleConditionType.BELOW_THRESHOLD)
+        )) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        requireOpeningDelay(config, Boolean.TRUE.equals(recovery));
         if (
             (rule.getScopeType() == AlertRuleScopeType.DEVICE ||
                 rule.getScopeType() == AlertRuleScopeType.LOCATION) &&
@@ -216,6 +230,18 @@ class AlertRuleDefinition {
                 "minPoints is required for " + rule.getConditionType()
             );
         }
+    }
+
+    /** Only recovering threshold rules are evaluated reading by reading, so only they can wait. */
+    private void requireOpeningDelay(Map<String, Object> config, boolean recovers) {
+        var delay = config.get(ThresholdWindowEvent.OPENING_DELAY_SECONDS);
+        if (delay == null) return;
+        if (
+            !(delay instanceof Integer seconds) ||
+            seconds < 0 ||
+            seconds > ThresholdWindowEvent.MAX_OPENING_DELAY_SECONDS ||
+            (seconds > 0 && !recovers)
+        ) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "openingDelaySeconds is invalid");
     }
 
     String nonBlank(String value, String field, int maxLength) {

@@ -1,6 +1,7 @@
 package com.voltcanary.alert.deduplication;
 
 import com.voltcanary.alert.domain.Alert;
+import com.voltcanary.alert.domain.AlertRuleReference;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.repository.AlertRepository;
 import com.voltcanary.common.events.alert.AlertSeverity;
@@ -78,27 +79,30 @@ public class AlertDeduplicationService {
 
     public String anomalyKey(
         com.voltcanary.common.events.analytics.AnomalyDetectedEvent event,
-        AlertSeverity severity
+        AlertSeverity severity,
+        String alertType
     ) {
-        if (event.variableEvidence() == null) return key(
-            event.deviceId(),
-            event.type(),
-            severity,
-            event.detectedAt()
-        );
+        if (event.variableEvidence() == null) {
+            String base = key(event.deviceId(), alertType, severity, event.detectedAt());
+            return AlertRuleReference.storedId(event.ruleId())
+                .map(id -> id + ":" + base)
+                .orElse(base);
+        }
         return variablePrefix(event, severity) + event.eventId();
     }
 
     public Optional<Alert> activeAnomaly(
         com.voltcanary.common.events.analytics.AnomalyDetectedEvent event,
-        AlertSeverity severity
+        AlertSeverity severity,
+        String deduplicationKey
     ) {
-        if (event.variableEvidence() == null) return findActiveInWindow(
-            event.deviceId(),
-            event.type(),
-            severity,
-            event.detectedAt()
-        );
+        if (event.variableEvidence() == null) {
+            Instant start = (event.detectedAt() == null ? Instant.now() : event.detectedAt())
+                .truncatedTo(ChronoUnit.HOURS);
+            return alertRepository.findFirstByDeduplicationKeyStartingWithAndStatusNotAndCreatedAtBetweenOrderByCreatedAtDesc(
+                deduplicationKey, AlertStatus.RESOLVED, start, start.plus(1, ChronoUnit.HOURS).minusNanos(1)
+            );
+        }
         return alertRepository.findFirstByDeduplicationKeyStartingWithAndStatusNotAndCreatedAtBetweenOrderByCreatedAtDesc(
             variablePrefix(event, severity),
             AlertStatus.RESOLVED,

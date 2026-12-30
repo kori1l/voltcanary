@@ -1,3 +1,6 @@
+> **G3** · [Current queue and completion rules](../README.md#execution)
+> Inspect checked capture work before 2.1 and 1.x. Test out-of-order observations, missing coverage and corrections. A latest sample alone cannot prove a complete interval.
+
 # Implementation and Verification
 
 - [ ] 2.1 Implement normative conversion/checkpoint/completeness contracts and verify source-type ambiguity, strict imports, missing deletes and partial capture.

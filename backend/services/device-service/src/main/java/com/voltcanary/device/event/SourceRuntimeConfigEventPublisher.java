@@ -8,7 +8,7 @@ import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.config.DeviceKafkaProperties;
 import com.voltcanary.device.domain.DataSource;
-import com.voltcanary.device.domain.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceProtocol;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;

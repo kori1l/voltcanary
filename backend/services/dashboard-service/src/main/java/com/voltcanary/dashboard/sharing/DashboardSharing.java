@@ -34,6 +34,14 @@ public class DashboardSharing {
 
     public List<DashboardCapability> permissions(DashboardActor actor, Dashboard dashboard) {
         var collaboration = audience.collaboration(dashboard.id());
+        if (actor.organizationWorkspaceId() != null) {
+            if (collaboration == null || !collaboration.organizationOwned() ||
+                !actor.organizationWorkspaceId().equals(collaboration.workspaceId()) ||
+                !actor.accountId().equals(dashboard.accountId())) return List.of();
+            authority.member(collaboration.workspaceId(), actor.userId());
+            return DashboardCapability.allSorted();
+        }
+        if (collaboration != null && collaboration.organizationOwned()) return List.of();
         if (collaboration == null) return actor.userId().equals(dashboard.ownerUserId()) &&
             actor.accountId().equals(dashboard.accountId())
             ? DashboardCapability.allSorted()
@@ -65,6 +73,13 @@ public class DashboardSharing {
             "Dashboard capability unavailable"
         );
         return dashboard;
+    }
+
+    public void attachOrganization(DashboardActor actor, Dashboard dashboard) {
+        authority.member(actor.organizationWorkspaceId(), actor.userId());
+        audience.attachOrganization(dashboard.id(), actor.organizationWorkspaceId());
+        audience.audit(dashboard.id(), actor.userId(), DashboardSharingAuditAction.WORKSPACE_ASSOCIATED,
+            actor.organizationWorkspaceId());
     }
 
     public boolean shared(UUID id) {
@@ -157,6 +172,7 @@ public class DashboardSharing {
     }
 
     public List<Dashboard> list(DashboardActor actor) {
+        if (actor.organizationWorkspaceId() != null) return List.of();
         return audience
             .candidates(actor.userId())
             .stream()

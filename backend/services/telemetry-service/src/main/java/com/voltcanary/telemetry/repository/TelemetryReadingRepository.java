@@ -18,12 +18,13 @@ public class TelemetryReadingRepository {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public void save(TelemetryReading reading) {
+    public void save(UUID accountId, TelemetryReading reading) {
         jdbcTemplate.update(
             """
-            insert into telemetry_readings (id, device_id, source_id, recorded_at, received_at, metrics_json)
-            values (?, ?, ?, ?, ?, ?)
+            insert into telemetry_readings (account_id, id, device_id, source_id, recorded_at, received_at, metrics_json)
+            values (?, ?, ?, ?, ?, ?, ?)
             """,
+            accountId,
             reading.getId(),
             reading.getDeviceId(),
             reading.getSourceId(),

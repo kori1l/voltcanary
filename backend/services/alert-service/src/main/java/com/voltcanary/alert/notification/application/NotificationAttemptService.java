@@ -140,6 +140,13 @@ public class NotificationAttemptService {
         return saved;
     }
 
+    public boolean openingSent(NotificationAttempt recovery, Instant channelUpdatedAt) {
+        return attemptRepository.existsByAlertIdAndChannelIdAndDeliveryEventTypeAndStatusAndCreatedAtGreaterThanEqual(
+            recovery.getAlertId(), recovery.getChannelId(), NotificationEventType.ALERT_CREATED,
+            NotificationAttemptStatus.SENT, channelUpdatedAt
+        );
+    }
+
     @Transactional
     public Optional<NotificationAttempt> claimNext(
         String workerId,

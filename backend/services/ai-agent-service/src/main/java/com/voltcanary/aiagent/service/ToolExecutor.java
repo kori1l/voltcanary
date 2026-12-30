@@ -17,11 +17,14 @@ public class ToolExecutor {
     private final LegacyAlertOperations legacyAlerts;
     private final com.voltcanary.aiagent.nativeops.NativeTableExecutor nativeTables;
     private final RestClient simulatorClient;
+    private final DemoDeviceExecutor demoDevices;
     private final DashboardCreationExecutor dashboardCreation;
     private final ActionExecutionBoundary boundary;
     private final DeviceSetupExecutor deviceSetup;
     private final com.voltcanary.aiagent.port.PrimaryTelemetryReads telemetry;
     private final LatestTelemetryRead latestTelemetry;
+    private final ConnectionCheck connections;
+    private final IntervalExplanation intervals;
 
     public ToolExecutor(
         RestClient.Builder restClientBuilder,
@@ -66,13 +69,20 @@ public class ToolExecutor {
             .clone()
             .baseUrl(properties.getServices().getDeviceBaseUrl())
             .build();
-        this.telemetry = new com.voltcanary.aiagent.adapter.PrimaryTelemetryHttpReads(
+        var telemetryReads = new com.voltcanary.aiagent.adapter.PrimaryTelemetryHttpReads(
             restClientBuilder
                 .clone()
                 .baseUrl(properties.getServices().getTelemetryBaseUrl())
                 .build()
         );
+        this.telemetry = telemetryReads;
         this.latestTelemetry = new LatestTelemetryRead(telemetry, java.time.Clock.systemUTC());
+        this.connections = new ConnectionCheck(
+            deviceClient,
+            telemetryReads,
+            java.time.Clock.systemUTC()
+        );
+        this.intervals = new IntervalExplanation(telemetryReads);
         this.legacyAlerts = new LegacyAlertOperations(
             restClientBuilder.clone().baseUrl(properties.getServices().getAlertBaseUrl()).build()
         );
@@ -80,6 +90,7 @@ public class ToolExecutor {
             .clone()
             .baseUrl(properties.getServices().getSimulatorBaseUrl())
             .build();
+        this.demoDevices = new DemoDeviceExecutor(deviceClient, simulatorClient);
         this.dashboardCreation = dashboardCreation;
         this.boundary = boundary;
         this.deviceSetup = deviceSetup;
@@ -134,7 +145,11 @@ public class ToolExecutor {
                         authorization,
                         outputs
                     );
-                    case CREATE_ALERT_RULE -> legacyAlerts.createAlertRule(action, authorization);
+                    case CREATE_ALERT_RULE -> legacyAlerts.createAlertRule(
+                        action,
+                        authorization,
+                        idempotencyKey
+                    );
                     case UPDATE_ALERT_RULE -> legacyAlerts.updateAlertRule(action, authorization);
                     case TEST_ALERT_RULE -> legacyAlerts.testAlertRule(action, authorization);
                     case EXPLAIN_ALERT -> legacyAlerts.explainAlert(action, authorization);
@@ -152,7 +167,20 @@ public class ToolExecutor {
                         action.parameters(),
                         authorization
                     );
-                    case CREATE_DEMO_DEVICE -> createDemoDevice(action, authorization, userId);
+                    case CHECK_CONNECTION -> connections.read(
+                        UUID.fromString(String.valueOf(action.parameters().get("deviceId"))),
+                        authorization
+                    );
+                    case EXPLAIN_TELEMETRY_INTERVAL -> intervals.read(
+                        action.parameters(),
+                        authorization
+                    );
+                    case CREATE_DEMO_DEVICE -> demoDevices.execute(
+                        action,
+                        authorization,
+                        userId,
+                        idempotencyKey
+                    );
                     case START_SIMULATION -> startSimulation(
                         action,
                         authorization,
@@ -189,6 +217,20 @@ public class ToolExecutor {
             action.tool() == com.voltcanary.aiagent.model.AgentTool.CREATE_NATIVE_TABLE
                 ? nativeTables.reconcile(action, authorization)
                 : dashboardCreation.reconcile(action, authorization, key)
+        );
+    }
+
+    /** Reads the owner receipt first and creates the row only when no creation was committed. */
+    public ActionExecutionResponse resumeDevice(
+        AgentAction action,
+        String authorization,
+        Map<String, Object> outputs,
+        String key
+    ) {
+        return boundary.run(action, outputs, () ->
+            deviceSetup
+                .receipt(action, authorization, key)
+                .orElseGet(() -> deviceSetup.execute(action, authorization, key))
         );
     }
 
@@ -273,79 +315,6 @@ public class ToolExecutor {
         return Map.of("validation", response);
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> createDemoDevice(
-        AgentAction action,
-        String authorization,
-        UUID userId
-    ) {
-        Map<String, Object> device = postDevice(deviceBody(action.parameters()), authorization);
-        Object deviceId = device.get("id");
-        String simulatorProtocol = stringValue(action.parameters().get("protocol"), "HTTP");
-        String sourceId = stringValue(
-            action.parameters().get("sourceId"),
-            "sim-" + UUID.randomUUID().toString().substring(0, 8)
-        );
-
-        Map<String, Object> dataSourceRequest = new LinkedHashMap<>();
-        dataSourceRequest.put("sourceType", "SIMULATOR");
-        dataSourceRequest.put(
-            "protocol",
-            "MQTT".equalsIgnoreCase(simulatorProtocol) ? "MQTT" : "REST"
-        );
-        dataSourceRequest.put("externalId", sourceId);
-        Map<String, Object> dataSource = postDataSource(deviceId, dataSourceRequest, authorization);
-        Object dataSourceId = dataSource.get("id");
-
-        String sourceToken = null;
-        if (!"MQTT".equalsIgnoreCase(simulatorProtocol)) {
-            Map<String, Object> tokenResponse = deviceClient
-                .post()
-                .uri(
-                    "/devices/{deviceId}/data-sources/{dataSourceId}/token",
-                    deviceId,
-                    dataSourceId
-                )
-                .header("Authorization", authorization)
-                .retrieve()
-                .body(Map.class);
-            sourceToken =
-                tokenResponse == null ? null : stringValue(tokenResponse.get("token"), null);
-        }
-
-        Map<String, Object> simulatorParameters = new LinkedHashMap<>(action.parameters());
-        simulatorParameters.put("sourceId", sourceId);
-        simulatorParameters.put("protocol", simulatorProtocol);
-        simulatorParameters.put(
-            "yamlConfig",
-            template(
-                stringValue(action.parameters().get("profile"), "FRIDGE"),
-                sourceId,
-                authorization
-            )
-        );
-        Map<String, Object> simulatorConfig = putSimulatorConfig(
-            deviceId,
-            simulatorConfigBody(simulatorParameters, dataSourceId, sourceToken),
-            authorization,
-            userId
-        );
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("deviceId", deviceId);
-        result.put("dataSourceId", dataSourceId);
-        result.put("device", device);
-        result.put("dataSource", dataSource);
-        result.put("simulatorConfig", simulatorConfig);
-        result.put("route", "/devices/" + encode(deviceId) + "?tab=telemetry");
-
-        if (booleanValue(action.parameters().get("startImmediately"))) {
-            Map<String, Object> run = startSimulationForDevice(deviceId, authorization, userId);
-            result.put("simulationRun", run);
-        }
-        return result;
-    }
-
     private Map<String, Object> startSimulation(
         AgentAction action,
         String authorization,
@@ -382,17 +351,6 @@ public class ToolExecutor {
             .retrieve()
             .body(Map.class);
         return Map.of("simulationRun", response);
-    }
-
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> postDevice(Map<String, Object> body, String authorization) {
-        return deviceClient
-            .post()
-            .uri("/devices")
-            .header("Authorization", authorization)
-            .body(body)
-            .retrieve()
-            .body(Map.class);
     }
 
     @SuppressWarnings("unchecked")
@@ -443,38 +401,6 @@ public class ToolExecutor {
     }
 
     @SuppressWarnings("unchecked")
-    private String template(String profile, String sourceId, String authorization) {
-        Map<String, Object> response = simulatorClient
-            .get()
-            .uri(uriBuilder ->
-                uriBuilder
-                    .path("/simulation/templates/{profile}")
-                    .queryParam("sourceId", sourceId)
-                    .build(profile)
-            )
-            .header("Authorization", authorization)
-            .retrieve()
-            .body(Map.class);
-        return stringValue(
-            response == null ? null : response.get("yamlConfig"),
-            fallbackYaml(sourceId, profile)
-        );
-    }
-
-    private Map<String, Object> deviceBody(Map<String, Object> parameters) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        putIfPresent(body, "locationId", parameters.get("locationId"));
-        body.put("name", stringValue(parameters.get("name"), "AI Created Device"));
-        body.put("type", stringValue(parameters.get("type"), "SMART_PLUG"));
-        body.put("manufacturer", stringValue(parameters.get("manufacturer"), "VoltCanary"));
-        body.put("model", stringValue(parameters.get("model"), "AI-created"));
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("createdBy", "ai-agent");
-        putIfPresent(metadata, "preset", parameters.get("preset"));
-        body.put("metadata", metadata);
-        return body;
-    }
-
     private Map<String, Object> dataSourceBody(Map<String, Object> parameters) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("sourceType", stringValue(parameters.get("sourceType"), "SIMULATOR"));
@@ -547,19 +473,8 @@ public class ToolExecutor {
         return value;
     }
 
-    private boolean booleanValue(Object value) {
-        return Boolean.TRUE.equals(value) || "true".equalsIgnoreCase(String.valueOf(value));
-    }
-
     private String stringValue(Object value, String fallback) {
         return value == null || value.toString().isBlank() ? fallback : value.toString();
-    }
-
-    private String encode(Object value) {
-        return java.net.URLEncoder.encode(
-            value.toString(),
-            java.nio.charset.StandardCharsets.UTF_8
-        );
     }
 
     private Object firstNonNull(Object... values) {

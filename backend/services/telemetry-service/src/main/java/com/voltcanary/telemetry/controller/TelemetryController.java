@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry.controller;
 
+import com.voltcanary.telemetry.dto.ObservationFreshness;
 import com.voltcanary.telemetry.config.TelemetryValidationProperties;
 import com.voltcanary.telemetry.dto.TelemetryChartResponse;
 import com.voltcanary.telemetry.dto.TelemetryEnvelopeResponse;
@@ -36,6 +37,22 @@ public class TelemetryController {
     private final TelemetryQueryService telemetryQueryService;
     private final TelemetryAccessService telemetryAccessService;
     private final TelemetryValidationProperties validationProperties;
+
+    @GetMapping("/freshness")
+    public ObservationFreshness freshness(
+        @PathVariable("deviceId") UUID deviceId,
+        @RequestParam("accountId") UUID accountId,
+        @RequestParam("dataSourceId") UUID dataSourceId,
+        @RequestParam("configVersion") long configVersion,
+        @RequestParam("metric") String metric,
+        @RequestHeader(value = "X-User-Id", required = false) String userId,
+        @RequestHeader(value = "X-User-Role", required = false) String role,
+        @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
+        @RequestHeader(value = "X-Internal-Service-Token", required = false) String internalServiceToken
+    ) {
+        telemetryAccessService.requireReadAccess(deviceId, userId, role, correlationId, internalServiceToken);
+        return telemetryQueryService.freshness(accountId, deviceId, dataSourceId, configVersion, metric);
+    }
 
     @GetMapping("/readings")
     public TelemetryChartResponse readings(

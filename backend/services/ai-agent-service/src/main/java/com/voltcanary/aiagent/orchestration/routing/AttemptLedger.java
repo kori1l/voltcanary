@@ -57,6 +57,8 @@ public interface AttemptLedger {
 
     record Receipt(boolean newlyReserved, ModelAttemptStatus status, String responseJson) {}
 
+    default void accepted(Turn turn, String digest) {}
+
     void open(Turn turn, RoutingPolicy policy);
     long remainingCost(Turn turn);
     long remainingTimeMillis(Turn turn);
@@ -68,5 +70,10 @@ public interface AttemptLedger {
         Usage usage,
         String validatedResponseJson
     );
+
+    default void abandon(Turn turn, UUID callId) {
+        finish(turn, callId, ModelAttemptOutcome.FAILED, null, null);
+    }
+
     void cancel(Turn turn);
 }

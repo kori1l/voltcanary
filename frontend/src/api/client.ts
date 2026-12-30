@@ -1,3 +1,4 @@
+import { usageMessage } from "./usage";
 import { isOneOf } from "../shared/valueMembership";
 import { HttpStatus } from "./httpStatus";
 import { t } from "../i18n";
@@ -24,8 +25,26 @@ const SESSION_REVISION_KEY = "voltcanary.sessionRevision";
 // Discard the former script-readable refresh credential during upgrade.
 localStorage.removeItem("voltcanary.refreshToken");
 const SESSION_IDENTITY_KEY = "voltcanary.sessionIdentity";
+const ORGANIZATION_KEY = "voltcanary.organization";
+const ORGANIZATION_HEADER = "X-Organization-Workspace";
+
+export function selectedOrganization(): string | null {
+  const identity = localStorage.getItem(SESSION_IDENTITY_KEY);
+  const saved = sessionStorage.getItem(ORGANIZATION_KEY);
+  return identity && saved?.startsWith(identity + "/") ? saved.slice(identity.length + 1) : null;
+}
+
+export function selectOrganization(workspace: string | null) {
+  const identity = localStorage.getItem(SESSION_IDENTITY_KEY);
+  if (!identity || workspace === selectedOrganization()) return;
+  if (workspace) sessionStorage.setItem(ORGANIZATION_KEY, identity + "/" + workspace);
+  else sessionStorage.removeItem(ORGANIZATION_KEY);
+  identityEpoch++;
+  window.dispatchEvent(new Event(AUTH_CHANGED));
+}
 let observedIdentity = localStorage.getItem(SESSION_IDENTITY_KEY);
 export const AUTH_CHANGED = "voltcanary.auth-changed";
+export const ORGANIZATION_DENIED = "voltcanary.organization-denied";
 export const SESSION_EXPIRED = "voltcanary.session-expired";
 let authEpoch = 0;
 let identityEpoch = 0;
@@ -118,6 +137,7 @@ export function clearTokens() {
   removeTokens();
 }
 function removeTokens() {
+  sessionStorage.removeItem(ORGANIZATION_KEY);
   localStorage.removeItem(SESSION_IDENTITY_KEY);
   observedIdentity = null;
   identityEpoch++;
@@ -221,6 +241,13 @@ async function performRequestWithAuth<TResponse>(
   const token = getAccessToken();
   const requestIdentity = sessionIdentityRevision();
   const headers = new Headers(options.headers);
+  const workspace = selectedOrganization();
+  headers.delete(ORGANIZATION_HEADER);
+  const discovery =
+    path === "/workspaces" || /^\/workspaces\/[^/]+\/resource-accounts\/organization$/.test(path);
+  if (workspace && !path.startsWith("/auth/") && !discovery) {
+    headers.set(ORGANIZATION_HEADER, workspace);
+  }
   if (!headers.has("Accept-Language")) {
     headers.set("Accept-Language", i18n.resolvedLanguage ?? "en");
   }
@@ -275,6 +302,9 @@ async function performRequestWithAuth<TResponse>(
   }
 
   if (!response.ok) {
+    if (headers.has(ORGANIZATION_HEADER) && response.status === HttpStatus.FORBIDDEN) {
+      window.dispatchEvent(new Event(ORGANIZATION_DENIED));
+    }
     const detail = (await response
       .clone()
       .json()
@@ -436,6 +466,8 @@ async function errorMessage(response: Response) {
     const value: unknown = JSON.parse(body);
     if (!value || typeof value !== "object" || Array.isArray(value))
       throw new Error(t("api.invalidErrorResponse"));
+    const denial = usageMessage(value, t);
+    if (denial) return denial;
     const raw = value as Record<string, unknown>;
     const parsed = {
       message: typeof raw.message === "string" ? raw.message : undefined,

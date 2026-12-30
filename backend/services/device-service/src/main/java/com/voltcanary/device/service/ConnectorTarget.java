@@ -1,6 +1,6 @@
 package com.voltcanary.device.service;
 
-import com.voltcanary.device.domain.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.device.dto.SourceConnectionMatch.Kind;
 import java.net.InetAddress;
 import java.net.URI;

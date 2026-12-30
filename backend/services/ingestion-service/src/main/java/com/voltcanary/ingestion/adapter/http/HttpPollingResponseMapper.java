@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.adapter.http;
 
+import com.voltcanary.common.events.telemetry.ObservationClock;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -33,7 +34,7 @@ public class HttpPollingResponseMapper {
         try {
             JsonNode root = objectMapper.readTree(body);
             Instant receivedAt = clock.instant();
-            Instant occurredAt = timestamp(root, sourceRuntimeConfig.mapping(), receivedAt);
+            Instant occurredAt = timestamp(root, sourceRuntimeConfig.mapping());
             Map<String, Object> metrics = metrics(root, sourceRuntimeConfig.mapping());
             if (metrics.isEmpty()) {
                 throw new IllegalArgumentException(
@@ -44,10 +45,13 @@ public class HttpPollingResponseMapper {
                 sourceRuntimeConfig.sourceId(),
                 sourceRuntimeConfig.deviceId(),
                 sourceRuntimeConfig.accountId(),
-                occurredAt,
+                occurredAt == null ? receivedAt : occurredAt,
                 receivedAt,
                 metrics,
-                origin,
+                origin.sampledAt(
+                    occurredAt == null ? ObservationClock.RECEIPT : ObservationClock.SOURCE,
+                    sourceRuntimeConfig.version()
+                ),
                 new IngestionContext(
                     null,
                     null,
@@ -69,11 +73,11 @@ public class HttpPollingResponseMapper {
         }
     }
 
-    private Instant timestamp(JsonNode root, Map<String, Object> mapping, Instant fallback) {
+    private Instant timestamp(JsonNode root, Map<String, Object> mapping) {
         String path = string(mapping.getOrDefault("timestampPath", "timestamp"), "timestampPath");
         JsonNode node = at(root, path);
         if (node == null || node.isMissingNode() || node.isNull()) {
-            return fallback;
+            return null;
         }
         if (!node.isTextual()) {
             throw new IllegalArgumentException(

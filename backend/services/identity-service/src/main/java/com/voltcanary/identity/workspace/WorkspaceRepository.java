@@ -18,6 +18,13 @@ public class WorkspaceRepository {
 
     private final JdbcTemplate jdbc;
 
+    public boolean activeSupport(UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND status=? AND role=?)",
+            Boolean.class, id, UserStatus.ACTIVE.name(), com.voltcanary.common.security.UserRole.SUPPORT.name()
+        ));
+    }
+
     public boolean activeUser(UUID id) {
         return Boolean.TRUE.equals(
             jdbc.queryForObject(

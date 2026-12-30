@@ -245,7 +245,7 @@ class CreationReconciliationTest {
             reconciliation.supports(
                 new AgentAction(
                     UUID.randomUUID(),
-                    AgentTool.CREATE_DEMO_DEVICE,
+                    AgentTool.START_SIMULATION,
                     "Demo",
                     "Legacy chain",
                     true,

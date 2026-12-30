@@ -10,6 +10,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.aiagent.service.DeviceGroup;
 import com.voltcanary.aiagent.service.PlanStore;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -96,7 +97,9 @@ public class ExistingOrchestrationReceipts implements OrchestrationPorts.Receipt
         OrchestrationPorts.Session session
     ) {
         var before = inspect(review, session);
-        if (before.status() == ReviewedPlanStatus.UNKNOWN) {
+        if (
+            before.status() == ReviewedPlanStatus.UNKNOWN || resumesRows(review, session)
+        ) {
             execution.execute(
                 session.user(),
                 review.reviewId(),
@@ -154,6 +157,12 @@ public class ExistingOrchestrationReceipts implements OrchestrationPorts.Receipt
             );
         }
         return value.deepCopy();
+    }
+
+    @Override
+    public boolean resumesRows(IntentPlans.Review review, OrchestrationPorts.Session session) {
+        var stored = plans.find(review.reviewId(), session.owner());
+        return DeviceGroup.resumable(stored.plan(), stored.status());
     }
 
     private void checkSession(OrchestrationPorts.Session session) {

@@ -1,6 +1,6 @@
 package com.voltcanary.device.telemetry;
 
-import com.voltcanary.device.domain.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.device.dto.DataSourceRequest;
 import java.util.LinkedHashMap;
 import java.util.Map;

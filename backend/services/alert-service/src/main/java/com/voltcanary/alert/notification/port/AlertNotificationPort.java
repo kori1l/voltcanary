@@ -4,4 +4,6 @@ public interface AlertNotificationPort {
     void alertCreated(AlertNotificationRequest request);
 
     void alertEscalated(AlertNotificationRequest request);
+
+    void alertRecovered(AlertNotificationRequest request);
 }

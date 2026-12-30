@@ -69,10 +69,8 @@ public class NotificationPreferenceService {
             return true;
         }
         return repository
-            .findByAccountIdAndEnabledTrueOrderByCreatedAtAsc(request.accountId())
-            .stream()
-            .findFirst()
-            .map(preference -> matches(preference, request, channelType))
+            .findByAccountIdAndUserIdIsNull(request.accountId())
+            .map(preference -> preference.isEnabled() && matches(preference, request, channelType))
             .orElse(true);
     }
 
@@ -195,7 +193,9 @@ public class NotificationPreferenceService {
     }
 
     private UUID accountScope(String userId, String accountId) {
-        return access.ownAccount(userId);
+        return com.voltcanary.alert.service.ConfigurationAccount.resolve(
+                access, userId, com.voltcanary.common.security.OrganizationCapability.DELIVERY
+            );
     }
 
     private String joinNormalized(Set<String> values, boolean validateSeverity) {

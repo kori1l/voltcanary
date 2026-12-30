@@ -1,5 +1,8 @@
 package com.voltcanary.ingestion.connector;
 
+import com.voltcanary.common.web.Commercial;
+import com.voltcanary.common.web.CommercialClient;
+import com.voltcanary.ingestion.adapter.api.AdapterFailure;
 import com.voltcanary.ingestion.adapter.api.IngestionAdapterResolver;
 import com.voltcanary.ingestion.adapter.api.PollingTelemetryAdapter;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
@@ -28,6 +31,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ConnectorSupervisor {
 
+    private static final int FAILURES_BEFORE_FAILED_STATE = 3;
+
     private final Map<UUID, ConnectorWorker> workers = new ConcurrentHashMap<>();
     private final Map<UUID, ConnectorWorker> activeWork = new ConcurrentHashMap<>();
     private final ConnectorLeaseManager leaseManager;
@@ -38,6 +43,7 @@ public class ConnectorSupervisor {
     private final TelemetryIngestionPipeline pipeline;
     private final Clock clock;
     private final ConnectorTaskDispatcher tasks;
+    private final CommercialClient commercial;
 
     public void reconcile(List<SourceRuntimeConfig> desiredSources) {
         Set<UUID> desiredIds = new HashSet<>();
@@ -203,6 +209,13 @@ public class ConnectorSupervisor {
         private void runPoll(PollingTelemetryAdapter adapter, Instant now) {
             Duration interval = scheduler.pollingInterval(config);
             ConnectorLease ownership = lease;
+            commercial.require(
+                Commercial.Request.one(
+                    config.accountId(),
+                    UUID.randomUUID(),
+                    Commercial.Meter.OUTBOUND
+                )
+            );
             List<IncomingTelemetryMessage> messages = adapter.poll(config);
             if (!renewOwnership(ownership)) return;
             for (IncomingTelemetryMessage message : messages) {
@@ -214,6 +227,7 @@ public class ConnectorSupervisor {
                     leaseLost(now);
                     return;
                 }
+                healthManager.received(config.sourceId(), message.receivedAt(), message.origin().clock());
                 pipeline.ingest(message);
             }
             running(ownership, clock.instant(), interval);
@@ -222,6 +236,13 @@ public class ConnectorSupervisor {
         private void runSubscription(SubscriptionTelemetryAdapter adapter, Instant now) {
             Duration interval = scheduler.pollingInterval(config);
             if (!subscriptionStarted) {
+                commercial.require(
+                    Commercial.Request.one(
+                        config.accountId(),
+                        UUID.randomUUID(),
+                        Commercial.Meter.OUTBOUND
+                    )
+                );
                 ConnectorLease ownership = lease;
                 long generation = subscriptionGeneration.incrementAndGet();
                 subscriptionStarted = true;
@@ -263,7 +284,9 @@ public class ConnectorSupervisor {
         private synchronized void fail(Instant now, RuntimeException exception) {
             if (stopped || lease == null) return;
             int failures = consecutiveFailures.incrementAndGet();
-            state = failures > 2 ? ConnectorRuntimeState.FAILED : ConnectorRuntimeState.DEGRADED;
+            state = failures >= FAILURES_BEFORE_FAILED_STATE
+                ? ConnectorRuntimeState.FAILED
+                : ConnectorRuntimeState.DEGRADED;
             nextAttemptAt = now.plus(backoffPolicy.nextDelay(failures));
             if (state == ConnectorRuntimeState.FAILED) {
                 healthManager.failed(
@@ -271,7 +294,7 @@ public class ConnectorSupervisor {
                     failures,
                     now,
                     nextAttemptAt,
-                    exception.getMessage()
+                    AdapterFailure.classify(exception)
                 );
             } else {
                 healthManager.degraded(
@@ -279,7 +302,7 @@ public class ConnectorSupervisor {
                     failures,
                     now,
                     nextAttemptAt,
-                    exception.getMessage()
+                    AdapterFailure.classify(exception)
                 );
             }
         }
@@ -329,6 +352,7 @@ public class ConnectorSupervisor {
         @Override
         public void accept(IncomingTelemetryMessage message) {
             if (renewOwnership(lease)) {
+                healthManager.received(config.sourceId(), message.receivedAt(), message.origin().clock());
                 pipeline.ingest(message);
             }
         }

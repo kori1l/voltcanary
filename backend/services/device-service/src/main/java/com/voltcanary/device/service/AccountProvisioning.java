@@ -20,8 +20,14 @@ public class AccountProvisioning {
     private final JdbcTemplate jdbc;
     private final AccountRepository repository;
     private final boolean h2;
+    private final com.voltcanary.device.commercial.Agreements agreements;
 
-    public AccountProvisioning(JdbcTemplate jdbc, AccountRepository repository) {
+    public AccountProvisioning(
+        JdbcTemplate jdbc,
+        AccountRepository repository,
+        com.voltcanary.device.commercial.Agreements agreements
+    ) {
+        this.agreements = agreements;
         this.jdbc = jdbc;
         this.repository = repository;
         h2 = Boolean.TRUE.equals(
@@ -66,10 +72,12 @@ public class AccountProvisioning {
                 now
             );
         }
-        return repository
+        var account = repository
             .findByUserId(userId)
             .orElseThrow(() ->
                 new IllegalStateException("Account provisioning did not produce an account")
             );
+        agreements.trial(account.getId());
+        return account;
     }
 }

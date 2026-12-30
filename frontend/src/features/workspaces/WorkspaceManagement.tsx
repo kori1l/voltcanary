@@ -18,11 +18,14 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
 import * as api from "./workspacesApi";
+import { selectedOrganization } from "../../api/client";
+import { OrganizationSetup } from "./OrganizationSetup";
 const actions = Object.values(ResourceAction);
 export function WorkspaceManagement() {
   const { t } = useTranslation();
+  const active = selectedOrganization();
   const [workspaces, setWorkspaces] = useState<api.Workspace[]>([]),
-    [selected, setSelected] = useState("");
+    [selected, setSelected] = useState(active ?? "");
   const [members, setMembers] = useState<api.Member[]>([]),
     [teams, setTeams] = useState<api.Team[]>([]),
     [grants, setGrants] = useState<api.ResourceGrant[]>([]),
@@ -49,17 +52,24 @@ export function WorkspaceManagement() {
     void api
       .listWorkspaces(c.signal)
       .then((items) => {
-        if (!c.signal.aborted) setWorkspaces(items);
+        if (!c.signal.aborted)
+          setWorkspaces(active ? items.filter((item) => item.id === active) : items);
       })
       .catch((e) => {
         if (!c.signal.aborted)
           setError(e instanceof Error ? e.message : t("features.workspaceListUnavailable"));
       });
     return () => c.abort();
-  }, [reload]);
+  }, [active, reload]);
   useEffect(() => {
     const c = new AbortController();
     setMembers([]);
+    setAccount("");
+    setResource("");
+    setSubject("");
+    setTeamUsers([]);
+    setUser("");
+    setTeamName("");
     setTeams([]);
     setGrants([]);
     setAudit([]);
@@ -128,7 +138,11 @@ export function WorkspaceManagement() {
       <fieldset disabled={busy}>
         <label>
           {t("features.workspace")}{" "}
-          <select value={selected} onChange={(e) => setSelected(e.target.value)}>
+          <select
+            disabled={Boolean(active)}
+            value={selected}
+            onChange={(e) => setSelected(e.target.value)}
+          >
             <option value="">{t("features.selectWorkspace")}</option>
             {workspaces.map((w) => (
               <option key={w.id} value={w.id}>
@@ -137,14 +151,16 @@ export function WorkspaceManagement() {
             ))}
           </select>
         </label>
-        <label>
-          {t("features.newWorkspaceName")}{" "}
-          <input
-            maxLength={workspacePolicy.maxNameCharacters}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
+        {!active && (
+          <label>
+            {t("features.newWorkspaceName")}{" "}
+            <input
+              maxLength={workspacePolicy.maxNameCharacters}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+        )}
         <label>
           <input
             type="checkbox"
@@ -153,15 +169,31 @@ export function WorkspaceManagement() {
           />{" "}
           {t("features.iReviewedTheSelectedChangeIdentitiesAndCapabilities")}
         </label>
-        <button
-          type="button"
-          disabled={!reviewed || !name.trim()}
-          onClick={() => void command(() => api.createWorkspace(name))}
-        >
-          {t("features.createWorkspace")}
-        </button>
+        {!active && (
+          <button
+            type="button"
+            disabled={!reviewed || !name.trim()}
+            onClick={() => void command(() => api.createWorkspace(name))}
+          >
+            {t("features.createWorkspace")}
+          </button>
+        )}
         {selected ? (
           <>
+            {workspaces
+              .filter((row) => row.id === selected)
+              .map((workspace) => (
+                <OrganizationSetup
+                  key={workspace.id + reload}
+                  workspace={workspace}
+                  members={members}
+                  useAccount={(id) => {
+                    setAccount(id);
+                    setReviewed(false);
+                  }}
+                  refresh={() => setReload((current) => current + 1)}
+                />
+              ))}
             <section className="panel">
               <h2>{t("features.members")}</h2>
               <ul>

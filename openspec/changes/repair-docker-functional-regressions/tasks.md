@@ -1,3 +1,6 @@
+> **Regression** · [Current queue and completion rules](../README.md#execution)
+> Reproduce a saved creation followed by an edit. Check 4.8, 4.11, 4.12 and 4.3 together for immutable receipts, compatible facts, lifecycle and diagnostics. Reuse this run for 2.3 only with desktop and mobile evidence.
+
 ## Status — 2026-11-24
 
 Resumed by the user after the first repair batch and partial repeat qualification.

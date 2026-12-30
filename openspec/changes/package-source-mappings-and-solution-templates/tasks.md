@@ -1,3 +1,6 @@
+> **G5** · [Current queue and completion rules](../README.md#execution)
+> Requires G1–G4 contracts. Bind a versioned source mapping in two independent accounts. Verify remapped references, rollback and absence of embedded secrets before publishing.
+
 # Implementation and Verification
 
 - [ ] 2.1 Implement package dependency/install/update manifests using GX and strict import contracts; verify no-copy external reads and rejected unsafe write mappings.

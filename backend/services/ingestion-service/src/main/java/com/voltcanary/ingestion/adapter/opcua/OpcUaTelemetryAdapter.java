@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.adapter.opcua;
 
+import com.voltcanary.common.events.telemetry.ObservationClock;
 import com.voltcanary.ingestion.adapter.api.AdapterCapabilities;
 import com.voltcanary.ingestion.adapter.api.AdapterCapability;
 import com.voltcanary.ingestion.adapter.api.AdapterManifest;
@@ -49,7 +50,7 @@ public class OpcUaTelemetryAdapter implements SubscriptionTelemetryAdapter {
         SourceRuntimeConfig sourceRuntimeConfig,
         SubscriptionTelemetrySink sink
     ) {
-        OpcUaAdapterConfig config = OpcUaAdapterConfig.from(sourceRuntimeConfig);
+        OpcUaAdapterConfig config = client.configuration(sourceRuntimeConfig);
         stopSubscription(sourceRuntimeConfig);
         OpcUaSubscriptionHandle handle = client.subscribe(
             config,
@@ -72,24 +73,25 @@ public class OpcUaTelemetryAdapter implements SubscriptionTelemetryAdapter {
         OpcUaNodeValue value
     ) {
         Instant receivedAt = clock.instant();
-        Instant occurredAt = switch (config.timestampPolicy()) {
-            case SOURCE_TIME -> value.sourceTimestamp() == null
-                ? receivedAt
-                : value.sourceTimestamp();
-            case SERVER_TIME -> value.serverTimestamp() == null
-                ? receivedAt
-                : value.serverTimestamp();
-            case RECEIVE_TIME -> receivedAt;
+        Instant timestamp = switch (config.timestampPolicy()) {
+            case SOURCE_TIME -> value.sourceTimestamp();
+            case SERVER_TIME -> value.serverTimestamp();
+            case RECEIVE_TIME -> null;
+        };
+        ObservationClock actualClock = timestamp == null ? ObservationClock.RECEIPT : switch (config.timestampPolicy()) {
+            case SOURCE_TIME -> ObservationClock.SOURCE;
+            case SERVER_TIME -> ObservationClock.SERVER;
+            case RECEIVE_TIME -> ObservationClock.RECEIPT;
         };
         Object metricValue = mapper.map(value.mapping(), value.value());
         return new IncomingTelemetryMessage(
             sourceRuntimeConfig.sourceId(),
             sourceRuntimeConfig.deviceId(),
             sourceRuntimeConfig.accountId(),
-            occurredAt,
+            timestamp == null ? receivedAt : timestamp,
             receivedAt,
             Map.of(value.mapping().metric(), metricValue),
-            origin(config),
+            origin(config).sampledAt(actualClock, sourceRuntimeConfig.version()),
             context(sourceRuntimeConfig, config, value.mapping()),
             false
         );
@@ -104,7 +106,8 @@ public class OpcUaTelemetryAdapter implements SubscriptionTelemetryAdapter {
         if (config.endpointReference() != null) {
             metadata.put("endpointReference", config.endpointReference());
         }
-        metadata.put("securityPolicy", config.securityPolicy());
+        metadata.put("securityPolicy", config.securityPolicy().name());
+        metadata.put("securityMode", config.securityMode().name());
         return new TelemetryOrigin(
             MANIFEST.adapterType(),
             MANIFEST.protocol(),

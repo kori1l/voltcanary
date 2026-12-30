@@ -86,9 +86,13 @@ public class OrchestrationPersistenceConfiguration {
         JdbcTemplate jdbc,
         TransactionTemplate tx,
         ObjectMapper mapper,
-        Clock clock
+        Clock clock,
+        com.voltcanary.common.web.CommercialClient commercial
     ) {
-        return new JdbcAttemptLedger(jdbc, tx, mapper, clock);
+        return new com.voltcanary.aiagent.adapter.CommercialAttempts(
+            new JdbcAttemptLedger(jdbc, tx, mapper, clock),
+            commercial
+        );
     }
 
     @Bean

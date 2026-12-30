@@ -82,6 +82,8 @@ public class JwtAuthenticationGlobalFilter implements GlobalFilter, Ordered {
                         headers.remove(USER_ID_HEADER);
                         headers.remove(USER_EMAIL_HEADER);
                         headers.remove(USER_ROLE_HEADER);
+                        headers.remove("X-Organization-Agent-Proof");
+                        headers.remove("X-Organization-Agent-Request");
                         headers.remove("X-Workspace-Id");
                         headers.remove("X-Account-Id");
                         headers.remove("X-Resource-Capabilities");
@@ -160,6 +162,8 @@ public class JwtAuthenticationGlobalFilter implements GlobalFilter, Ordered {
                     headers.remove(USER_ID_HEADER);
                     headers.remove(USER_EMAIL_HEADER);
                     headers.remove(USER_ROLE_HEADER);
+                    headers.remove("X-Organization-Agent-Proof");
+                    headers.remove("X-Organization-Agent-Request");
                     headers.remove("X-Workspace-Id");
                     headers.remove("X-Account-Id");
                     headers.remove("X-Resource-Capabilities");

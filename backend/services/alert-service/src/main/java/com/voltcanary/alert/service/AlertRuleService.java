@@ -12,6 +12,7 @@ import com.voltcanary.alert.dto.CreateAlertRuleRequest;
 import com.voltcanary.alert.dto.UpdateAlertRuleRequest;
 import com.voltcanary.alert.repository.AlertRuleRepository;
 import com.voltcanary.common.events.alert.RuleEvaluationStatus;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -34,6 +35,14 @@ public class AlertRuleService {
     private final AlertRuleDefinition definition;
     private final AlertRuleViews views;
     private final AlertAccessService accessService;
+    private final RuleDestinations destinations;
+
+    private void verifyBindings(AlertRule rule) {
+        if (com.voltcanary.common.web.OrganizationSelection.current() != null) {
+            accessService.requireRuleResource(rule);
+        }
+        destinations.validate(rule, false);
+    }
     private final AlertRuleEvaluationClient evaluationClient;
     private final VariableRuleValidation variableRules;
 
@@ -105,10 +114,24 @@ public class AlertRuleService {
         String accountId,
         CreateAlertRuleRequest request
     ) {
+        return create(userId, accountId, request, null);
+    }
+
+    /** The key fixes the rule ID, so a repeated request returns the rule it already created. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public AlertRuleResponse create(
+        String userId,
+        String accountId,
+        CreateAlertRuleRequest request,
+        String key
+    ) {
         UUID scope = accountScope(userId, accountId);
+        UUID id = key == null ? UUID.randomUUID() : requestedId(parseUuid(userId), scope, key);
+        var created = repository.findByIdAndAccountId(id, scope);
+        if (created.isPresent()) return replayed(created.get(), request);
         Instant now = Instant.now();
         AlertRule rule = new AlertRule();
-        rule.setId(UUID.randomUUID());
+        rule.setId(id);
         rule.setAccountId(scope);
         rule.setVersion(AlertRulePolicy.INITIAL_VERSION);
         rule.setCreatedBy(parseUuid(userId));
@@ -116,8 +139,30 @@ public class AlertRuleService {
         rule.setCreatedAt(now);
         rule.setUpdatedAt(now);
         definition.applyCreate(rule, request);
+        verifyBindings(rule);
         variableRules.validate(rule, userId, null);
         return views.toResponse(writes.create(rule));
+    }
+
+    private static UUID requestedId(UUID user, UUID account, String key) {
+        if (
+            key.isBlank() || key.length() > AlertRulePolicy.MAX_REQUEST_KEY_CHARACTERS
+        ) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key is invalid");
+        String identity = String.join(":", "alert-rule", user.toString(), account.toString(), key);
+        return UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private AlertRuleResponse replayed(AlertRule rule, CreateAlertRuleRequest request) {
+        if (
+            request == null ||
+            !java.util.Objects.equals(rule.getScopeId(), request.scopeId()) ||
+            !rule.getMetric().equals(definition.normalizeMetric(request.metric())) ||
+            rule.getRuleType() != request.ruleType()
+        ) throw new ResponseStatusException(
+            HttpStatus.CONFLICT,
+            "Idempotency key payload conflict"
+        );
+        return views.toResponse(rule);
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -142,6 +187,7 @@ public class AlertRuleService {
             }
         }
         definition.applyUpdate(rule, request);
+        verifyBindings(rule);
         variableRules.validate(
             rule,
             userId,
@@ -160,6 +206,7 @@ public class AlertRuleService {
         AlertRule rule = draft(loadOwned(id, userId, accountId));
         int expectedVersion = rule.getVersion();
         rule.setEnabled(enabled);
+        verifyBindings(rule);
         variableRules.validate(rule, userId, null);
         rule.setVersion(rule.getVersion() + 1);
         rule.setUpdatedBy(parseUuid(userId));
@@ -169,7 +216,7 @@ public class AlertRuleService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void delete(UUID id, String userId, String accountId) {
-        writes.delete(loadOwned(id, userId, accountId));
+        writes.delete(loadOwned(id, userId, accountId), parseUuid(userId));
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -193,6 +240,7 @@ public class AlertRuleService {
         draft.setCreatedAt(Instant.now());
         draft.setUpdatedAt(Instant.now());
         definition.applyCreate(draft, request.rule());
+        verifyBindings(draft);
         variableRules.validate(draft, userId, null);
         if (request.deviceId() != null) {
             return evaluationClient.test(
@@ -300,7 +348,9 @@ public class AlertRuleService {
             );
         if (
             variableRules.applies(rule.getMetric(), variableRules.config(rule)) &&
-            !accessService.ownAccount(userId).equals(rule.getAccountId())
+            !com.voltcanary.alert.service.ConfigurationAccount.resolve(
+                accessService, userId, com.voltcanary.common.security.OrganizationCapability.RULES
+            ).equals(rule.getAccountId())
         ) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Alert rule not found");
         }
@@ -338,7 +388,9 @@ public class AlertRuleService {
     }
 
     private UUID accountScope(String userId, String accountId) {
-        return accessService.ownAccount(userId);
+        return com.voltcanary.alert.service.ConfigurationAccount.resolve(
+                accessService, userId, com.voltcanary.common.security.OrganizationCapability.RULES
+            );
     }
 
     private UUID parseUuid(String value) {

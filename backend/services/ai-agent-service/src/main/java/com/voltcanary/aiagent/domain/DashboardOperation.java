@@ -34,8 +34,19 @@ public sealed interface DashboardOperation {
         String dataRef,
         String widgetKey,
         DashboardOperationValues.HistoryView view,
-        DashboardOperationValues.Period period
-    ) implements DashboardOperation {}
+        DashboardOperationValues.Period period,
+        List<String> otherDeviceRefs
+    ) implements DashboardOperation {
+        public ShowHistory(
+            String id,
+            String dataRef,
+            String widgetKey,
+            DashboardOperationValues.HistoryView view,
+            DashboardOperationValues.Period period
+        ) {
+            this(id, dataRef, widgetKey, view, period, null);
+        }
+    }
 
     record AddNote(String id, String title, String text) implements DashboardOperation {}
 

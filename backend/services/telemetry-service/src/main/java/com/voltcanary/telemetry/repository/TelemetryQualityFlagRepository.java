@@ -18,12 +18,13 @@ public class TelemetryQualityFlagRepository {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public void save(TelemetryQualityFlag flag) {
+    public void save(UUID accountId, TelemetryQualityFlag flag) {
         jdbcTemplate.update(
             """
-            insert into telemetry_quality_flags (id, reading_id, device_id, flag, message, created_at)
-            values (?, ?, ?, ?, ?, ?)
+            insert into telemetry_quality_flags (account_id, id, reading_id, device_id, flag, message, created_at)
+            values (?, ?, ?, ?, ?, ?, ?)
             """,
+            accountId,
             flag.getId(),
             flag.getReadingId(),
             flag.getDeviceId(),

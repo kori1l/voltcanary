@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.web.OrganizationAudit.Action;
+import com.voltcanary.common.web.OrganizationAudit.Snapshot;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
@@ -34,6 +36,16 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class DeviceService {
 
+    private Snapshot deviceSnapshot(Device device) {
+        return new Snapshot(
+            device.getLocationId(),
+            device.getStatus() == DeviceStatus.ACTIVE,
+            null,
+            null,
+            null
+        );
+    }
+
     private static final int CSV_HEADER_ROW = 0;
     private static final int CSV_NAME_COLUMN = 0;
     private static final int CSV_TYPE_COLUMN = 1;
@@ -48,6 +60,7 @@ public class DeviceService {
     private final AccountService accountService;
     private final LocationService locationService;
     private final DeviceRepository deviceRepository;
+    private final com.voltcanary.device.commercial.DeviceAdmission admission;
     private final DeviceTypeRepository deviceTypeRepository;
     private final DeviceRegistryEventPublisher eventPublisher;
     private final DeviceAuditService auditService;
@@ -58,12 +71,22 @@ public class DeviceService {
     @Transactional
     public DeviceResponse create(AuthenticatedUser user, DeviceRequest request) {
         Account account = accountService.currentAccount(user);
+        return create(user, request, account, admission.begin(account.getId(), 1));
+    }
+
+    private DeviceResponse create(
+        AuthenticatedUser user,
+        DeviceRequest request,
+        Account account,
+        com.voltcanary.device.commercial.DeviceAdmission.Batch batch
+    ) {
         DeviceType deviceType = deviceType(request.type());
         if (request.locationId() != null) {
             locationService.findOwned(user, request.locationId());
         }
 
         Instant now = Instant.now();
+        Snapshot previous = null;
         Device device = new Device();
         device.setId(UUID.randomUUID());
         device.setAccountId(account.getId());
@@ -77,7 +100,16 @@ public class DeviceService {
         device.setCreatedAt(now);
         device.setUpdatedAt(now);
 
+        admission.consume(batch, device.getId());
         Device saved = deviceRepository.save(device);
+        auditService.change(
+            user,
+            saved.getAccountId(),
+            saved.getId(),
+            Action.DEVICE_CREATED,
+            previous,
+            deviceSnapshot(saved)
+        );
         auditService.record(user, saved.getAccountId(), "DEVICE_CREATED", "DEVICE", saved.getId());
         eventPublisher.publish(
             "DEVICE",
@@ -136,7 +168,11 @@ public class DeviceService {
         if (!errors.isEmpty()) {
             return new DeviceImportResponse(0, errors);
         }
-        requests.forEach(request -> create(user, request));
+        if (!requests.isEmpty()) {
+            Account account = accountService.currentAccount(user);
+            var batch = admission.csv(account.getId(), user.id(), requests.size(), csv);
+            if (batch != null) requests.forEach(request -> create(user, request, account, batch));
+        }
         return new DeviceImportResponse(requests.size(), List.of());
     }
 
@@ -197,6 +233,7 @@ public class DeviceService {
         Device device = deviceRepository
             .lockOwned(id, accountService.currentAccount(user).getId())
             .orElseThrow(() -> new NotFoundException("Device not found"));
+        var previous = deviceSnapshot(device);
         DeviceType deviceType = deviceType(request.type());
         if (
             !device.getDeviceTypeId().equals(deviceType.getId()) &&
@@ -220,6 +257,14 @@ public class DeviceService {
         device.setUpdatedAt(Instant.now());
 
         Device saved = deviceRepository.save(device);
+        auditService.change(
+            user,
+            saved.getAccountId(),
+            saved.getId(),
+            Action.DEVICE_UPDATED,
+            previous,
+            deviceSnapshot(saved)
+        );
         auditService.record(user, saved.getAccountId(), "DEVICE_UPDATED", "DEVICE", saved.getId());
         eventPublisher.publish(
             "DEVICE",
@@ -303,6 +348,14 @@ public class DeviceService {
         Device device = deviceRepository
             .lockOwned(id, account.getId())
             .orElseThrow(() -> new NotFoundException("Device not found"));
+        return transitionLocked(user, device, targetStatus);
+    }
+
+    DeviceResponse transitionLocked(
+        AuthenticatedUser user,
+        Device device,
+        DeviceStatus targetStatus
+    ) {
         if (
             device.getStatus() == DeviceStatus.DECOMMISSIONED &&
             targetStatus != DeviceStatus.DECOMMISSIONED
@@ -310,9 +363,18 @@ public class DeviceService {
             throw new IllegalArgumentException("Decommissioned devices cannot be re-enabled");
         }
         DeviceStatus previousStatus = device.getStatus();
+        var previous = deviceSnapshot(device);
         device.setStatus(targetStatus);
         device.setUpdatedAt(Instant.now());
         Device saved = deviceRepository.saveAndFlush(device);
+        auditService.change(
+            user,
+            saved.getAccountId(),
+            saved.getId(),
+            Action.DEVICE_STATUS,
+            previous,
+            deviceSnapshot(saved)
+        );
         if (previousStatus != targetStatus) sourceRuntimeLifecycle.deviceChanged(saved);
         auditService.record(
             user,

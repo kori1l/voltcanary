@@ -2,22 +2,28 @@ package com.voltcanary.ingestion.adapter.http;
 
 import com.voltcanary.ingestion.adapter.api.AdapterCapabilities;
 import com.voltcanary.ingestion.adapter.api.AdapterCapability;
+import com.voltcanary.ingestion.adapter.api.AdapterFailure;
 import com.voltcanary.ingestion.adapter.api.AdapterManifest;
 import com.voltcanary.ingestion.adapter.api.AdapterType;
+import com.voltcanary.ingestion.adapter.api.ConnectorAddressPolicy;
 import com.voltcanary.ingestion.adapter.api.PollingTelemetryAdapter;
 import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import com.voltcanary.ingestion.adapter.api.TransportType;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.TelemetryOrigin;
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -37,6 +43,7 @@ public class HttpPollingTelemetryAdapter implements PollingTelemetryAdapter {
     private final HttpClient httpClient;
     private final CredentialProvider credentialProvider;
     private final HttpPollingResponseMapper responseMapper;
+    private final ConnectorAddressPolicy addresses;
 
     @Override
     public AdapterManifest manifest() {
@@ -46,15 +53,17 @@ public class HttpPollingTelemetryAdapter implements PollingTelemetryAdapter {
     @Override
     public List<IncomingTelemetryMessage> poll(SourceRuntimeConfig sourceRuntimeConfig) {
         HttpPollingAdapterConfig config = HttpPollingAdapterConfig.from(sourceRuntimeConfig);
+        addresses.require(config.endpoint().getHost());
         HttpRequest request = request(sourceRuntimeConfig, config);
+        var exchange = httpClient.sendAsync(request, info -> new PollingBodySubscriber());
         try {
-            HttpResponse<String> response = httpClient.send(
-                request,
-                HttpResponse.BodyHandlers.ofString()
-            );
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new IllegalStateException(
-                    "HTTP polling endpoint returned status " + response.statusCode()
+            var response = exchange.get(config.timeout().toNanos(), TimeUnit.NANOSECONDS);
+            var status = HttpStatusCode.valueOf(response.statusCode());
+            if (!status.is2xxSuccessful()) {
+                boolean denied = status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN;
+                throw new AdapterFailure(
+                    denied ? AdapterFailure.Code.ACCESS_DENIED : AdapterFailure.Code.ENDPOINT_REJECTED,
+                    null
                 );
             }
             return List.of(
@@ -66,9 +75,16 @@ public class HttpPollingTelemetryAdapter implements PollingTelemetryAdapter {
                     origin(config.endpoint())
                 )
             );
-        } catch (IOException exception) {
-            throw new IllegalStateException("HTTP polling request failed", exception);
+        } catch (TimeoutException exception) {
+            exchange.cancel(true);
+            throw new AdapterFailure(AdapterFailure.Code.TIMEOUT, exception);
+        } catch (ExecutionException exception) {
+            if (exception.getCause() instanceof AdapterFailure failure) throw failure;
+            var code = exception.getCause() instanceof HttpTimeoutException
+                ? AdapterFailure.Code.TIMEOUT : AdapterFailure.Code.OPERATION_FAILED;
+            throw new AdapterFailure(code, exception);
         } catch (InterruptedException exception) {
+            exchange.cancel(true);
             Thread.currentThread().interrupt();
             throw new IllegalStateException("HTTP polling request interrupted", exception);
         }
@@ -81,8 +97,8 @@ public class HttpPollingTelemetryAdapter implements PollingTelemetryAdapter {
         HttpRequest.Builder builder = HttpRequest.newBuilder(config.endpoint()).timeout(
             config.timeout()
         );
-        if ("POST".equals(config.method())) {
-            builder.POST(HttpRequest.BodyPublishers.noBody());
+        if (config.method() == com.voltcanary.common.business.source.ConnectorProfile.Method.POST) {
+            builder.POST(HttpRequest.BodyPublishers.ofString(config.requestBody()));
         } else {
             builder.GET();
         }
@@ -106,11 +122,8 @@ public class HttpPollingTelemetryAdapter implements PollingTelemetryAdapter {
                         config.endpoint()
                     )
                 )
-                .orElseThrow(() ->
-                    new IllegalArgumentException(
-                        "Unable to resolve credential reference " + credentialName
-                    )
-                );
+                .filter(value -> !value.isBlank())
+                .orElseThrow(SecurityException::new);
             builder.header(entry.getKey(), credential);
         }
         return builder.build();

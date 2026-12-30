@@ -265,8 +265,29 @@ public class PlanStore {
         audit(saved.plan(), scope, action.id(), "ACTION_STARTED");
     }
 
+    /** A row leaves its recorded outcome before a retry, so an interruption stays uncertain. */
+    @Transactional
+    public void actionRetried(Stored saved, Scope scope, AgentAction action) {
+        jdbc.update(
+            """
+            update ai_plan_actions set status=?,result_json=null,updated_at=?
+            where plan_id=? and action_id=? and status<>?
+            """,
+            ActionExecutionStatus.RUNNING.name(),
+            time(Instant.now()),
+            saved.plan().id(),
+            action.id(),
+            ActionExecutionStatus.SUCCESS.name()
+        );
+        audit(saved.plan(), scope, action.id(), "ACTION_RETRIED");
+    }
+
     @Transactional
     public boolean claimReconciliation(Stored saved, Scope scope) {
+        if (
+            saved.status() != ReviewedPlanStatus.UNKNOWN &&
+            !DeviceGroup.resumable(saved.plan(), saved.status())
+        ) return false;
         int claimed = jdbc.update(
             """
             update ai_reviewed_plans set status=?,result_json=null,claimed_at=?,updated_at=?
@@ -281,7 +302,7 @@ public class PlanStore {
             scope.accountId(),
             saved.version(),
             saved.digest(),
-            ReviewedPlanStatus.UNKNOWN.name(),
+            saved.status().name(),
             time(Instant.now())
         );
         if (claimed == CLAIMED_ROW_COUNT) audit(

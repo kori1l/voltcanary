@@ -17,6 +17,9 @@ import com.voltcanary.alert.notification.provider.NotificationDeliveryResult;
 import com.voltcanary.alert.notification.provider.NotificationProviderRegistry;
 import com.voltcanary.alert.notification.repository.NotificationChannelRepository;
 import com.voltcanary.alert.repository.AlertRepository;
+import com.voltcanary.common.web.Commercial;
+import com.voltcanary.common.web.CommercialClient;
+import com.voltcanary.common.web.UsageDenied;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -53,6 +56,8 @@ public class NotificationDeliveryWorker {
     private final ObjectMapper objectMapper;
     private final NotificationProviderRegistry providerRegistry;
     private final MeterRegistry meterRegistry;
+    private final CommercialClient commercial;
+    private final com.voltcanary.alert.service.RuleDestinations destinations;
     private final String workerId = "alert-notification-" + UUID.randomUUID();
 
     @Scheduled(
@@ -135,7 +140,11 @@ public class NotificationDeliveryWorker {
         }
         if (
             !isTestDelivery(attempt) &&
-            (!allowsRecipient(channel, request) ||
+            (channel.getUpdatedAt().isAfter(attempt.getCreatedAt()) ||
+                (request.eventType() == NotificationEventType.ALERT_RECOVERED &&
+                    !attemptService.openingSent(attempt, channel.getUpdatedAt())) ||
+                !destinations.stillSelected(request, channel.getId()) ||
+                !allowsRecipient(channel, request) ||
                 !preferenceService.shouldDeliver(request, channel.getChannelType()))
         ) {
             attemptService.markDisabled(attempt, "Suppressed by notification preferences");
@@ -150,6 +159,19 @@ public class NotificationDeliveryWorker {
                 .increment();
             return;
         }
+        if (!isTestDelivery(attempt) && !realDevice(attempt, channel, request)) return;
+        try {
+            commercial.require(
+                Commercial.Request.one(
+                    channel.getAccountId(),
+                    UUID.randomUUID(),
+                    Commercial.Meter.NOTIFICATION
+                )
+            );
+        } catch (UsageDenied denied) {
+            attemptService.markDisabled(attempt, denied.decision().reason().name());
+            return;
+        }
         NotificationDeliveryResult result = providerRegistry
             .find(channel.getChannelType())
             .map(adapter -> adapter.deliver(command(attempt, channel, request)))
@@ -160,6 +182,33 @@ public class NotificationDeliveryWorker {
                 )
             );
         applyResult(attempt, channel, result);
+    }
+
+    /** Simulated alerts stay in the product. Without the owner's answer nothing is sent. */
+    private boolean realDevice(
+        NotificationAttempt attempt,
+        NotificationChannel channel,
+        AlertNotificationRequest request
+    ) {
+        if (request.deviceId() == null) return true;
+        try {
+            if (!commercial.demonstration(attempt.getAccountId(), request.deviceId())) return true;
+            applyResult(
+                attempt,
+                channel,
+                NotificationDeliveryResult.disabled("Demonstration device: external delivery is off")
+            );
+        } catch (UsageDenied unavailable) {
+            applyResult(
+                attempt,
+                channel,
+                NotificationDeliveryResult.retryableFailure(
+                    NotificationDeliveryError.DEVICE_OWNER_UNAVAILABLE.name(),
+                    "Device owner did not confirm whether the device is real"
+                )
+            );
+        }
+        return false;
     }
 
     private NotificationDeliveryCommand command(
@@ -314,8 +363,7 @@ public class NotificationDeliveryWorker {
         }
         if (
             AlertTypeNames.CONFIGURABLE_RULE.equals(alert.getAlertType()) &&
-            (alert.getStatus() == AlertStatus.RESOLVED ||
-                channel.getUpdatedAt().isAfter(attempt.getCreatedAt()))
+            alert.getStatus() == AlertStatus.RESOLVED
         ) {
             attemptService.markDisabled(attempt, "Configurable rule alert or channel changed");
             return null;

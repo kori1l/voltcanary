@@ -1,5 +1,7 @@
 package com.voltcanary.ingestion.connector;
 
+import com.voltcanary.common.events.telemetry.ObservationClock;
+import com.voltcanary.ingestion.adapter.api.AdapterFailure;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -12,11 +14,23 @@ public class ConnectorHealthManager {
     private final Map<String, ConnectorHealthSnapshot> snapshots = new ConcurrentHashMap<>();
 
     public void starting(String sourceId) {
-        update(sourceId, ConnectorRuntimeState.STARTING, 0, null, null, null, "starting");
+        update(sourceId, ConnectorRuntimeState.STARTING, 0, null, null, null, null);
+    }
+
+    public void received(String sourceId, Instant receivedAt, ObservationClock clock) {
+        snapshots.computeIfPresent(sourceId, (ignored, previous) -> {
+            if (previous.lastReceiptAt() != null && previous.lastReceiptAt().isAfter(receivedAt)) {
+                return previous;
+            }
+            return new ConnectorHealthSnapshot(
+                sourceId, previous.state(), previous.consecutiveFailures(), previous.lastSuccessAt(),
+                previous.lastFailureAt(), previous.nextAttemptAt(), previous.failureCode(), receivedAt, clock
+            );
+        });
     }
 
     public void running(String sourceId, Instant now) {
-        update(sourceId, ConnectorRuntimeState.RUNNING, 0, now, null, null, "running");
+        update(sourceId, ConnectorRuntimeState.RUNNING, 0, now, null, null, null);
     }
 
     public void degraded(
@@ -24,7 +38,7 @@ public class ConnectorHealthManager {
         int failures,
         Instant lastFailureAt,
         Instant nextAttemptAt,
-        String message
+        AdapterFailure.Code failureCode
     ) {
         update(
             sourceId,
@@ -33,7 +47,7 @@ public class ConnectorHealthManager {
             null,
             lastFailureAt,
             nextAttemptAt,
-            message
+            failureCode
         );
     }
 
@@ -42,7 +56,7 @@ public class ConnectorHealthManager {
         int failures,
         Instant lastFailureAt,
         Instant nextAttemptAt,
-        String message
+        AdapterFailure.Code failureCode
     ) {
         update(
             sourceId,
@@ -51,16 +65,16 @@ public class ConnectorHealthManager {
             null,
             lastFailureAt,
             nextAttemptAt,
-            message
+            failureCode
         );
     }
 
     public void leaseLost(String sourceId, Instant now) {
-        update(sourceId, ConnectorRuntimeState.LEASE_LOST, 0, null, now, null, "lease lost");
+        update(sourceId, ConnectorRuntimeState.LEASE_LOST, 0, null, now, null, null);
     }
 
     public void stopped(String sourceId) {
-        update(sourceId, ConnectorRuntimeState.STOPPED, 0, null, null, null, "stopped");
+        update(sourceId, ConnectorRuntimeState.STOPPED, 0, null, null, null, null);
     }
 
     public ConnectorHealthSnapshot snapshot(String sourceId) {
@@ -78,10 +92,11 @@ public class ConnectorHealthManager {
         Instant lastSuccessAt,
         Instant lastFailureAt,
         Instant nextAttemptAt,
-        String message
+        AdapterFailure.Code failureCode
     ) {
-        snapshots.compute(sourceId, (ignored, previous) ->
-            new ConnectorHealthSnapshot(
+        snapshots.compute(sourceId, (ignored, current) -> {
+            ConnectorHealthSnapshot previous = state == ConnectorRuntimeState.STARTING ? null : current;
+            return new ConnectorHealthSnapshot(
                 sourceId,
                 state,
                 failures,
@@ -92,8 +107,10 @@ public class ConnectorHealthManager {
                     ? previous.lastFailureAt()
                     : lastFailureAt,
                 nextAttemptAt,
-                message
-            )
-        );
+                failureCode,
+                previous == null ? null : previous.lastReceiptAt(),
+                previous == null ? null : previous.lastReceiptClock()
+            );
+        });
     }
 }

@@ -16,6 +16,12 @@ Bypass OpenSpec only for small local fixes that do not change those surfaces.
 
 ## Workflow
 
+Use the [single executor order](../../../openspec/changes/README.md#single-executor-order)
+for unqualified work. CLI ordering is by modification time. Read the selected
+owner and its scoped dependencies before implementation. Full-platform gates
+apply to that wider release. The program history and openspec/reference contain
+non-executable historical and superseded material.
+
 1. Run `npm run openspec:list` unless the user already named a change.
 2. If the user named a change, run `npm run openspec:apply -- <change-id>`
    before editing implementation files.
@@ -179,7 +185,8 @@ For AI dashboard conversation reliability (names/pending state, capability
 resolution, semantic edits, outcome verification, recovery and dialogue evals),
 use the [reliability program](../../../openspec/changes/README.md#ai-dashboard-reliability-program).
 For the redesigned assistant, follow the orchestration section above first.
-The old index preserves the six-stage requirement ownership; each proposal owns its amended hard
+The [historical index](../../../openspec/changes/HISTORY.md#ai-dashboard-reliability-program)
+preserves earlier requirement ownership. Each proposal owns its amended hard
 prerequisites. For an unqualified "continue" or "next change" in this conversation
 scope, continue an eligible in-progress member of that program, otherwise select
 its earliest unfinished eligible stage. Do not use list recency or an older

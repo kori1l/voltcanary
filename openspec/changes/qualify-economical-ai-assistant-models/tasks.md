@@ -1,3 +1,6 @@
+> **A6** · [Current queue and completion rules](../README.md#execution)
+> Prepare corpus early. Run final qualification after G8 and remaining full-platform gates. Compare independent first-pass and recovered outcomes, total task cost and second-provider portability. Pilot evidence alone cannot close this change.
+
 # Implementation and verification
 
 2026-11-11: follow [AI-first](../README.md#ai-first-execution-priority).

@@ -1,7 +1,7 @@
 package com.voltcanary.device.dto;
 
-import com.voltcanary.device.domain.DataSourceProtocol;
-import com.voltcanary.device.domain.DataSourceType;
+import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;

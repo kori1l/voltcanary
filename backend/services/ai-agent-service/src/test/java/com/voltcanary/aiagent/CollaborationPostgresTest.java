@@ -527,6 +527,21 @@ class CollaborationPostgresTest {
             store,
             f.mapper
         );
+        var ownerClients = com.voltcanary.common.web.JacksonRestClients.builder();
+        org.springframework.test.web.client.MockRestServiceServer.bindTo(ownerClients)
+            .build()
+            .expect(
+                org.springframework.test.web.client.ExpectedCount.manyTimes(),
+                org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo(
+                    org.hamcrest.Matchers.endsWith("/alerts/notification-channels")
+                )
+            )
+            .andRespond(
+                org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(
+                    "[]",
+                    org.springframework.http.MediaType.APPLICATION_JSON
+                )
+            );
         var domain = com.voltcanary.aiagent.config.PrimaryAssistantConfiguration.primaryDomain(
             f.mapper,
             f.validator,
@@ -535,7 +550,7 @@ class CollaborationPostgresTest {
             f.contexts,
             null,
             new com.voltcanary.aiagent.config.AiAgentProperties(),
-            com.voltcanary.common.web.JacksonRestClients.builder(),
+            ownerClients,
             journal,
             f.jdbc
         );

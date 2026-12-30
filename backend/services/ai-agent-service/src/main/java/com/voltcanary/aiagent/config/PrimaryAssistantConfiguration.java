@@ -1,5 +1,7 @@
 package com.voltcanary.aiagent.config;
 
+import com.voltcanary.aiagent.devicegroup.DeviceGroupPrimaryDomain;
+import com.voltcanary.aiagent.devicegroup.DeviceGroupWorkflow;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.ExistingOrchestrationReceipts;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
@@ -131,6 +133,9 @@ public class PrimaryAssistantConfiguration {
             ),
             new com.voltcanary.aiagent.adapter.PrimaryTelemetryHttpReads(
                 builder.clone().baseUrl(properties.getServices().getTelemetryBaseUrl()).build()
+            ),
+            new com.voltcanary.aiagent.adapter.AlertDestinationHttpReads(
+                builder.clone().baseUrl(properties.getServices().getAlertBaseUrl()).build()
             )
         );
     }
@@ -145,9 +150,10 @@ public class PrimaryAssistantConfiguration {
         ProtocolValidator validator,
         PlanStore reviews,
         AuthorizedPlanningContext authority,
-        PrimaryOrchestrationJournal journal
+        PrimaryOrchestrationJournal journal,
+        ContextSources.History history
     ) {
-        return new com.voltcanary.aiagent.vehicle.VehiclePrimaryDomain(
+        var vehicles = new com.voltcanary.aiagent.vehicle.VehiclePrimaryDomain(
             new NativePrimaryDomain(existing, nativeTables, plans),
             vehicleOwner,
             mapper,
@@ -157,6 +163,16 @@ public class PrimaryAssistantConfiguration {
             authority,
             journal
         );
+        var groups = new DeviceGroupWorkflow(
+            mapper,
+            validator,
+            plans,
+            reviews,
+            authority,
+            history,
+            journal
+        );
+        return new DeviceGroupPrimaryDomain(vehicles, groups, reviews, mapper);
     }
 
     @Bean

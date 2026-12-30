@@ -23,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DashboardCatalog {
 
+    private enum CreationAction { CREATED, COPIED }
+
     private final DashboardStorage storage;
     private final DashboardAccess access;
     private final DefinitionValidation validation;
@@ -38,7 +40,7 @@ public class DashboardCatalog {
         DashboardDefinition definition
     ) {
         validation.validate(definition);
-        bindings.requireAuthorized(authorization, actor, definition);
+        if (actor.organizationWorkspaceId() == null) bindings.requireAuthorized(authorization, actor, definition);
         return idempotency.execute(
             actor,
             "/dashboards",
@@ -46,7 +48,13 @@ public class DashboardCatalog {
             body,
             Dashboard.class,
             saved -> access.owned(actor, saved.id()),
-            () -> insert(actor, definition, "CREATED")
+            () -> {
+                Dashboard saved = insert(actor, definition, CreationAction.CREATED);
+                if (actor.organizationWorkspaceId() != null) {
+                    bindings.requireAuthorized(authorization, actor, access.context(saved.id(), definition));
+                }
+                return saved;
+            }
         );
     }
 
@@ -158,12 +166,12 @@ public class DashboardCatalog {
                     safe.screens()
                 );
                 validation.validate(copied);
-                return insert(actor, copied, "COPIED");
+                return insert(actor, copied, CreationAction.COPIED);
             }
         );
     }
 
-    private Dashboard insert(DashboardActor actor, DashboardDefinition definition, String action) {
+    private Dashboard insert(DashboardActor actor, DashboardDefinition definition, CreationAction action) {
         access.quota(actor);
         Instant now = Instant.now();
         Dashboard dashboard = new Dashboard(
@@ -182,7 +190,8 @@ public class DashboardCatalog {
         storage.saveDraft(
             new Draft(dashboard.id(), actor.userId(), 0, UUID.randomUUID(), definition, now)
         );
-        storage.audit(actor, dashboard.id(), 0, action, now);
+        access.bindOrganization(actor, dashboard);
+        storage.audit(actor, dashboard.id(), 0, action.name(), now);
         return dashboard;
     }
 }

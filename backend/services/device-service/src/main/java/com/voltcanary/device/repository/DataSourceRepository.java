@@ -3,7 +3,7 @@ package com.voltcanary.device.repository;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.domain.DataSource;
-import com.voltcanary.device.domain.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceProtocol;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

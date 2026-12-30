@@ -1,4 +1,4 @@
-import { getAccessToken } from "../api/client";
+import { getAccessToken, selectedOrganization } from "../api/client";
 
 // The subject namespaces a non-secret task ID; server authorization remains authoritative.
 function key() {
@@ -7,7 +7,7 @@ function key() {
     if (!payload) return null;
     const subject: unknown = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))).sub;
     return typeof subject === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(subject)
-      ? `voltcanary.ai-task.${subject}`
+      ? `voltcanary.ai-task.${subject}${selectedOrganization() ? "." + selectedOrganization() : ""}`
       : null;
   } catch {
     return null;

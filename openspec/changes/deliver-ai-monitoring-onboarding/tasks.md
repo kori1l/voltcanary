@@ -1,0 +1,101 @@
+# From inventory to verified monitoring
+
+[Queue and completion rules](../README.md#execution) · [Design and test data](design.md)
+
+## 1. Add versioned authenticated scenarios for a demo and a pasted multi-device list with missing fields, duplicates, cancellation and edits.
+
+- [x] 1.1 Freeze versioned demo and inventory cases with expected IDs, no-write checkpoints, model profile and cleanup. Add offline fixtures before paid runs.
+- [x] 1.2 Provide optional isolated template selection, start and stop with expiry. Label simulator readings and prevent demo routing to real destinations by default.
+
+  Evidence, 2026-12-30: `DemoDeviceExecutorTest` (template fixed in the review,
+  own simulator, safe repeat), `CommercialPostgresTest` (expiry, conversion to a
+  permanent device) and `NotificationChannelApiTest` (no external delivery).
+
+## 2. Implement one editable group approval, quota checks, per-row receipts and restart-safe retry. Verify zero writes before approval.
+
+- [x] 2.1 Parse pasted rows into typed drafts, flag missing facts, invalid fields and connector collisions. Treat names as data. Show per-row corrections, omissions and requested capacity.
+- [x] 2.2 Bind a single group confirmation to reviewed rows, scope and revision. Test stale approval, cancellation, permission loss and concurrent quota exhaustion.
+- [x] 2.3 Persist per-row results. After interruption read the owner receipt before retry. Distinguish confirmed success, failed and unknown outcomes. Never duplicate a successful row.
+
+  Evidence, 2026-12-30: `DeviceListParserTest` and `DeviceGroupWorkflowTest` run
+  the frozen inventory list with its correction and omission. `DeviceGroupExecutionTest`
+  covers missing, stale and changed approval, lost permission, exhausted capacity,
+  a rejected row, an unknown row and receipt recovery. `OrganizationConfirmationTest`,
+  `DurablePlanPostgresTest` and `CommercialPostgresTest` cover revoked membership,
+  one claim across replicas and concurrent capacity requests on PostgreSQL.
+
+## 3. Guide connection using secure credential entry and prove first reading by source, timestamp and device. Separate simulated, pending and live data.
+
+- [ ] 3.1 Collect protocol-specific settings via validated forms and secret references. Show pending state until the intended source emits a verified reading.
+- [x] 3.2 Read back device ID, field, units, timestamp and source. Test wrong-device data, offline source, stale reading and reconnection.
+
+  Evidence, 2026-12-30: `ConnectionCheckTest` (saved settings, offline source and
+  its later reading, stale reading, simulator label, another device or source) and
+  `TelemetryHistoryAuthorizationTest`. Task 3.1 stays open. Sources with a password
+  wait for an operator because the product has no secure credential entry.
+
+## 4. Reuse dashboard review for confirmed IDs. Verify saved widgets and manual edits against owner state after reload.
+
+- [x] 4.1 Generate a separate dashboard preview bound to confirmed IDs. Reuse the saved review on reload. Reject an unapproved or mismatched binding.
+- [x] 4.2 Save and read back widgets, layout and names. Manually edit one widget then request an AI refinement. Verify unrelated widgets remain identical.
+
+  Evidence, 2026-12-30: `DeviceGroupWorkflowTest` offers only owner-confirmed devices
+  to later steps. `DashboardExecutorBoundaryTest`, `DashboardDraftTargetTest`,
+  `DashboardIntentEditsTest` and `DashboardOperationCompilerTest` cover the approved
+  definition, external edits, unchanged widgets and one chart for several devices.
+  The browser reload is part of 7.1.
+
+## 5. Implement reviewed alert creation with multiple verified destinations per rule. Test independent failures, recovery and unrelated preferences.
+
+- [x] 5.1 Prepare a rule preview with device, metric, unit, threshold, delay, recovery and explicit recipients. Require confirmation and owner readback.
+
+  Evidence, 2026-12-30: `AlertRuleReviewTest`, `PrimaryAlertRuleContractTest`,
+  `AlertRuleApiTest` (repeat under one key) and `ThresholdWindowsTest` (opening delay).
+
+- [x] 5.2 Persist authorized destination references per rule using existing adapters. Define fallback for existing account preferences. Never silently broadcast a partially invalid selection.
+- [x] 5.3 Exercise opening, acknowledgment, resolution and redelivery after restart with two destinations. Fail one adapter, retry only that delivery and preserve other rules.
+
+Local evidence on 2026-12-30: [routing checks](../../../docs/current/flows/notification-delivery-verification.md#delivery-checks)
+in `NotificationChannelApiTest` passed with the owner API and local webhooks.
+The first two-rule test reused a unique name. The corrected run covers conflict
+409, separate incidents, acknowledgement, manual resolution, reopening, account
+preferences and per-channel retry (`artifacts/launch-routing-retest.log`).
+`ThresholdRestartTest` then started two JVMs with one isolated PostgreSQL
+database. It verified acknowledgment, replay and late observation handling,
+one failed opening followed by one retry, one recovery per recipient and no
+repeat of the successful opening (`artifacts/recovery-test.log`). The first
+run used a stub commercial client and direct evaluated windows. The device
+metric sequence is covered separately by `ThresholdWindowsTest`. No hosted
+provider, external destination or live model acceptance is implied.
+
+The 2026-12-30 module run (`artifacts/recovery-full.log`) exercised 1176
+tests including dependencies. One Kafka replay test reused closed producer
+headers. The corrected test sends independent records and waits for a later
+observation cursor. All four PostgreSQL/Kafka integration tests passed on
+rerun (`artifacts/recovery-kafka-retest.log`). The analytics outbox assertion
+and channel edit suppression checks passed in the module run.
+
+## 6. Ground explanations in authorized readings, units and time window. Test missing data and unsupported causal claims.
+
+- [x] 6.1 Query only authorized readings for the stated interval. Show timestamps, units and observations separately from hypotheses. Test no data, stale data and mixed units.
+
+  Evidence, 2026-12-30: `IntervalFactsTest`, `IntervalExplanationTest` and
+  `TelemetryHistoryAuthorizationTest`. For 6.2 the refusal of foreign data is tested.
+  The refusal to predict failures exists only as a planner instruction and needs a
+  live model check, so 6.2 stays open.
+
+- [ ] 6.2 Check a request for another company's data and unsupported failure prediction. Verify no data leak or invented diagnosis.
+
+## 7. Run both paths through the Gateway with owner readback and real delivery evidence. Record model costs, elapsed time and failures and update current flows.
+
+- [ ] 7.1 Run both complete paths through the Gateway and browser. Record request correlation, saved IDs, failures, delivery receipts, latency and total cost with secrets removed.
+- [ ] 7.2 Update owner API contracts, event and verification flows. Run offline regressions and the bounded live corpus under the applicable authorization.
+
+Offline runs on 2026-12-30: the first combined run (`artifacts/onboarding-full.log`)
+passed for device, ingestion, dashboard, telemetry and analytics. One assistant test
+lacked a stub for the new channel read. One alert delivery test missed its four-second
+wait under parallel load. After the stub was added, both modules passed in full, one
+after another (`artifacts/onboarding-retest.log`). Console type check and build passed.
+856 of 858 console tests passed. The two others timed out under the same load and
+passed when `MlSettingsPage.test.tsx` ran alone. Nothing was run through the Gateway,
+the browser or a live model, so 7.1 and 7.2 stay open.

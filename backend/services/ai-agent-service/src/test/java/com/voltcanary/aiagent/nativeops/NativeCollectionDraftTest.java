@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.devicegroup.DeviceGroupSkill;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
@@ -125,6 +126,7 @@ class NativeCollectionDraftTest {
         var names = new java.util.HashSet<String>();
         for (AgentTool tool : AgentTool.values()) names.add(tool.name());
         names.add("REFINE_DASHBOARD_REVIEW");
+        names.add(DeviceGroupSkill.INTENT);
         assertEquals(legacy.versionDigest(), registry.versionDigest(names, Set.of()));
         assertFalse(
             registry

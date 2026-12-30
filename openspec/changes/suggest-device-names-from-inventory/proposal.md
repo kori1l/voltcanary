@@ -22,6 +22,9 @@ pattern to prepare a more useful device name when the user leaves it open.
 
 ## Impact
 
+Schedule after [reviewed group onboarding](../deliver-ai-monitoring-onboarding/tasks.md).
+Naming is optional for the first hosted release.
+
 Future work affects the AI device creation skill, its authorized inventory reads
 and its acceptance scenarios. The existing review and owner-service creation
 flow remains the integration point.

@@ -122,7 +122,7 @@ public class VariableTelemetry {
                 );
             }
         }
-        int inserted = measurements.insertAll(rows);
+        int inserted = measurements.insertAll(event.accountId(), rows);
         jdbc.update(
             "insert into processed_variable_events(event_id,data_source_id,processed_at) values(?,?,?)",
             event.eventId(),

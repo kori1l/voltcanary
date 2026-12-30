@@ -161,6 +161,15 @@ public class JdbcDashboardStorage implements DashboardStorage {
         String sql =
             "SELECT * FROM dashboards WHERE owner_user_id=? AND account_id=? AND deleted_at IS NULL";
         List<Object> args = new ArrayList<>(List.of(actor.userId(), actor.accountId()));
+        if (actor.organizationWorkspaceId() != null) {
+            sql = """
+                SELECT d.* FROM dashboards d
+                WHERE d.account_id=? AND d.deleted_at IS NULL
+                AND EXISTS (SELECT 1 FROM dashboard_workspaces w WHERE w.dashboard_id=d.id
+                            AND w.workspace_id=? AND w.organization_owned)
+                """;
+            args = new ArrayList<>(List.of(actor.accountId(), actor.organizationWorkspaceId()));
+        }
         if (status.status().isPresent()) {
             sql += " AND status=?";
             args.add(status.status().orElseThrow().name());

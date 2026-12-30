@@ -104,7 +104,10 @@ public class SourceResolver {
         if (source.status() != SourceStatus.ACTIVE) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Data source is not active");
         }
-        if (!"MQTT".equalsIgnoreCase(source.protocol())) {
+        if (message.accountId() != null && !message.accountId().equals(source.accountId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        if (!ProtocolType.MQTT.name().equalsIgnoreCase(source.protocol())) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "Data source protocol does not allow MQTT ingestion"
@@ -132,7 +135,8 @@ public class SourceResolver {
             source.sourceType(),
             source.protocol(),
             source.status(),
-            source.mapping()
+            source.mapping(),
+            source.configVersion()
         );
     }
 }

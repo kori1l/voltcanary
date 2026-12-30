@@ -1,13 +1,26 @@
 package com.voltcanary.device;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
+import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.device.dto.AccountResponse;
+import com.voltcanary.device.dto.DashboardScopeResponse;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.dto.MaintenanceOperationResponse;
 import com.voltcanary.device.security.DeviceActorRole;
+import com.voltcanary.device.workspace.CurrentWorkspaceMembership;
+import com.voltcanary.device.workspace.ResourceGrantRepository.Grant;
+import com.voltcanary.device.workspace.ResourceScopeKind;
+import com.voltcanary.device.workspace.ResourceSubjectKind;
+import com.voltcanary.device.workspace.WorkspaceResourceAccess;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +35,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -76,6 +90,81 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
 
     @Autowired
     private com.voltcanary.device.service.SourceRuntimeReconciliation runtimeReconciliation;
+
+    @Autowired
+    private WorkspaceResourceAccess access;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private CurrentWorkspaceMembership memberships;
+
+    @Test
+    void joiningPreservesOwnershipAndSharingRequiresConsentAndAnExplicitReadGrant() {
+        UUID installer = UUID.randomUUID();
+        UUID manager = UUID.randomUUID();
+        UUID workspace = UUID.randomUUID();
+        var headers = headersFor(installer, "installer@example.invalid");
+        var created = restTemplate.exchange(
+            "/devices",
+            HttpMethod.POST,
+            new HttpEntity<>(java.util.Map.of("name", "Private", "type", "FRIDGE"), headers),
+            DeviceResponse.class
+        );
+        assertThat(created.getStatusCode().is2xxSuccessful()).isTrue();
+        UUID device = created.getBody().id();
+        UUID account = accounts.findByUserId(installer).orElseThrow().getId();
+        String managerEmail = "manager@example.invalid";
+        accounts.syncUser(manager, managerEmail, AccountStatus.ACTIVE);
+        var query = new HttpEntity<>(
+            java.util.Map.of("accountId", account, "mode", DashboardScopeMode.ALL),
+            headersFor(manager, managerEmail)
+        );
+        String inventory = "/workspaces/" + workspace + "/devices/query";
+        final long joinedVersion = 1L;
+        for (UUID actor : List.of(installer, manager)) {
+            var member = new Membership(workspace, actor, WorkspaceRole.MANAGER, joinedVersion, List.of());
+            when(memberships.require(workspace, actor)).thenReturn(member);
+            when(memberships.manager(workspace, actor)).thenReturn(member);
+        }
+        assertThat(access.associations(manager, workspace)).isEmpty();
+        assertThatThrownBy(() -> access.associate(manager, workspace, account, true, true))
+            .isInstanceOfSatisfying(ResponseStatusException.class, error ->
+                assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN)
+            );
+        assertThat(access.associations(manager, workspace)).isEmpty();
+        var denied = restTemplate.postForEntity(inventory, query, String.class);
+        assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(denied.getBody()).doesNotContain(device.toString(), created.getBody().name());
+        access.associate(installer, workspace, account, true, true);
+        var empty = restTemplate.postForEntity(inventory, query, DashboardScopeResponse.class);
+        assertThat(empty.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(empty.getBody().devices()).isEmpty();
+        assertThat(empty.getBody().requestedCount()).isZero();
+        var read = new Grant(
+            null, account, manager, ResourceSubjectKind.USER, ResourceAction.DEVICE_READ,
+            ResourceScopeKind.DEVICE, device
+        );
+        access.save(installer, workspace, read, true);
+        var shared = restTemplate.postForEntity(inventory, query, DashboardScopeResponse.class);
+        assertThat(shared.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(shared.getBody().devices()).extracting(DashboardScopeResponse.DeviceEntry::id)
+            .containsExactly(device);
+        assertThat(access.resolve(workspace, account, manager, ResourceAction.TELEMETRY_READ).deviceIds())
+            .isEmpty();
+        var grants = access.list(installer, workspace, account);
+        assertThat(grants).hasSize(1);
+        access.revoke(installer, workspace, account, grants.getFirst().id());
+        var revoked = restTemplate.postForEntity(inventory, query, DashboardScopeResponse.class);
+        assertThat(revoked.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(revoked.getBody().devices()).isEmpty();
+        assertThat(revoked.getBody().authorizationFingerprint())
+            .isNotEqualTo(shared.getBody().authorizationFingerprint());
+        assertThat(accounts.findByUserId(installer).orElseThrow().getId()).isEqualTo(account);
+        var personal = restTemplate.exchange(
+            "/devices/" + device, HttpMethod.GET, new HttpEntity<>(headers), DeviceResponse.class
+        );
+        assertThat(personal.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(personal.getBody()).isEqualTo(created.getBody());
+    }
 
     @Test
     void sourceOwnerAdmissionRefreshesAnAccountReadBeforeConcurrentDisable() throws Exception {
@@ -141,8 +230,8 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             user,
             device,
             new com.voltcanary.device.dto.DataSourceRequest(
-                com.voltcanary.device.domain.DataSourceType.SMART_PLUG,
-                com.voltcanary.device.domain.DataSourceProtocol.REST,
+                com.voltcanary.common.events.device.DataSourceType.SMART_PLUG,
+                com.voltcanary.common.events.device.DataSourceProtocol.REST,
                 "lifecycle-" + UUID.randomUUID()
             )
         );
@@ -230,8 +319,8 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             user,
             device,
             new com.voltcanary.device.dto.DataSourceRequest(
-                com.voltcanary.device.domain.DataSourceType.SMART_PLUG,
-                com.voltcanary.device.domain.DataSourceProtocol.REST,
+                com.voltcanary.common.events.device.DataSourceType.SMART_PLUG,
+                com.voltcanary.common.events.device.DataSourceProtocol.REST,
                 "legacy-" + UUID.randomUUID()
             )
         );

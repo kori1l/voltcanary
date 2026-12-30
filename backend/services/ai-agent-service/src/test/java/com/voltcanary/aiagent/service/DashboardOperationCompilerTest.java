@@ -1413,4 +1413,91 @@ class DashboardOperationCompilerTest {
                 ).isEqualTo("[\"map\",\"speed\",\"door_history\",\"speed_history\",\"stop\"]");
             }
     }
+
+    @Test
+    void commonChartBindsEveryRequestedDeviceAndRejectsAnotherUnit() {
+        var base = context(false);
+        var refs = new ArrayList<>(base.refs());
+        refs.add(deviceRef("silent"));
+        refs.add(deviceRef("same"));
+        refs.add(deviceRef("other"));
+        refs.add(metricRef("first", "device", "C"));
+        refs.add(metricRef("second", "same", "C"));
+        refs.add(metricRef("third", "other", "F"));
+        var context = new AuthorizedPlanningContext.Prepared(base.scope(), base.context(), refs);
+        var result = commonChart(context, List.of("same", "silent"));
+        var widget = (Map<?, ?>) ((List<?>) result.intent().get("widgets")).getFirst();
+        assertThat(widget.get("metric")).isEqualTo("temperatureC");
+        assertThat(widget.get("deviceRefs")).isEqualTo(List.of("device", "same", "silent"));
+        assertThat(result.intent().get("deviceRefs")).isEqualTo(
+            List.of("device", "same", "silent")
+        );
+        for (var invalid : List.of(List.of("other"), List.of("device"), List.of("foreign"))) {
+            assertThatThrownBy(() -> commonChart(context, invalid)).hasMessageContaining(
+                "shared chart"
+            );
+        }
+    }
+
+    private DashboardOperationCompiler.Result commonChart(
+        AuthorizedPlanningContext.Prepared context,
+        List<String> devices
+    ) {
+        return DashboardOperationCompiler.compile(
+            new DashboardOperationProtocol.Envelope(
+                DashboardOperationProtocol.VERSION,
+                List.of(
+                    new DashboardOperation.ShowHistory(
+                        "chart",
+                        "first",
+                        null,
+                        DashboardOperationValues.HistoryView.LINE,
+                        null,
+                        devices
+                    )
+                )
+            ),
+            context,
+            "persisted-turn"
+        );
+    }
+
+    private static AuthorizedPlanningContext.ResourceRef deviceRef(String ref) {
+        return new AuthorizedPlanningContext.ResourceRef(
+            ref,
+            PlanningResourceKind.DEVICE,
+            ref + "-id",
+            Map.of()
+        );
+    }
+
+    private static AuthorizedPlanningContext.ResourceRef metricRef(
+        String ref,
+        String device,
+        String unit
+    ) {
+        return new AuthorizedPlanningContext.ResourceRef(
+            ref,
+            PlanningResourceKind.DASHBOARD_DATA,
+            "choice-" + ref,
+            Map.of(
+                "deviceId",
+                device + "-id",
+                "deviceRef",
+                device,
+                "family",
+                "REGISTERED_NUMERIC_METRIC",
+                "key",
+                "temperatureC",
+                "unit",
+                unit,
+                "label",
+                "Temperature",
+                "views",
+                List.of(
+                    Map.of("widgetType", "time-series", "visualizations", List.of("line"))
+                )
+            )
+        );
+    }
 }

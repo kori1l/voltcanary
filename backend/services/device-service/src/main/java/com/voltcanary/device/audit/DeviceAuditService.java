@@ -9,7 +9,17 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 
 @Service
 @Slf4j
+@lombok.RequiredArgsConstructor
 public class DeviceAuditService {
+
+    private final com.voltcanary.common.web.OrganizationAudit audit;
+
+    public void change(AuthenticatedUser user, UUID account, UUID target,
+        com.voltcanary.common.web.OrganizationAudit.Action action,
+        com.voltcanary.common.web.OrganizationAudit.Snapshot before,
+        com.voltcanary.common.web.OrganizationAudit.Snapshot after) {
+        audit.record(user.workspaceId(), account, user.id(), target, action, before, after);
+    }
 
     private static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
 

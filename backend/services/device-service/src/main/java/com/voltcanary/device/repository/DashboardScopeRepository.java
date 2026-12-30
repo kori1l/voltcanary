@@ -8,7 +8,7 @@ import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.domain.DashboardCadencePolicy;
-import com.voltcanary.device.domain.DataSourceType;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.dto.DashboardScopeRequest;
 import com.voltcanary.device.dto.DashboardScopeResponse;
 import com.voltcanary.device.dto.DashboardScopeResponse.DeviceEntry;

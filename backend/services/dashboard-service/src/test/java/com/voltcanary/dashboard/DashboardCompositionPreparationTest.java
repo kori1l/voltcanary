@@ -592,4 +592,37 @@ class DashboardCompositionPreparationTest {
         assertThat(widget.query().has("metric")).isFalse();
         assertThat(widget.query().path("sourceId").asText()).isEqualTo("hsl-bus-0");
     }
+
+    @Test
+    void sharedChartIncludesASilentDeviceButNotOneWithOtherMetrics() {
+        vehicle(1);
+        UUID silent = UUID.randomUUID();
+        when(ownership.canReadDevice(eq("Bearer owner"), eq(silent), eq(actor))).thenReturn(true);
+        when(catalogue.read("Bearer owner", silent)).thenReturn(
+            new TemplateDeviceCatalogue.Device(silent, "Second", "VEHICLE", List.of(), List.of())
+        );
+        var shared = new DashboardCompositionPreparation.Request(
+            "Shared",
+            "LAST_24_HOURS",
+            List.of(device, silent),
+            List.of(panel("speed", "time-series", "speedKmh", "FULL", null))
+        );
+        var prepared = service().prepare(actor, "Bearer owner", shared);
+        assertThat(prepared.status()).isEqualTo("READY");
+        assertThat(
+            prepared.definition().widgets().getFirst().query().path("series").findValuesAsText("deviceId")
+        ).containsExactly(device.toString(), silent.toString());
+        when(catalogue.read("Bearer owner", silent)).thenReturn(
+            new TemplateDeviceCatalogue.Device(
+                silent,
+                "Second",
+                "VEHICLE",
+                List.of(new TemplateDeviceCatalogue.Metric("speedKmh", "mph")),
+                List.of()
+            )
+        );
+        assertThat(service().prepare(actor, "Bearer owner", shared).status()).isEqualTo(
+            "NEEDS_INPUT"
+        );
+    }
 }

@@ -88,7 +88,8 @@ public class AnalyticsRecalculationService {
                 calculated.anomalies(),
                 calculated.risk(),
                 prepared.all(),
-                recommendations
+                recommendations,
+                calculated.thresholdWindows()
             );
             if (committed != AnalyticsResultStore.Outcome.SAVED) {
                 status = "skipped";

@@ -11,6 +11,7 @@ Allowed producer services for alert-generating topics:
 | Topic | Allowed producer | Consumer |
 | --- | --- | --- |
 | `anomaly.detected.v1` | `analytics-service` | `alert-service` |
+| `threshold.window.v1` | `analytics-service` | `alert-service` |
 | `risk-score.changed.v1` | `analytics-service` | `alert-service` |
 
 Current alert lifecycle changes are persisted in `alert_events` and
@@ -22,7 +23,7 @@ lifecycle topics are documented in
 
 Local development does not configure Kafka ACLs. In non-local environments,
 restrict produce permissions so only `analytics-service` can write
-`anomaly.detected.v1` and `risk-score.changed.v1`. Restrict consume permissions
+`anomaly.detected.v1`, `threshold.window.v1` and `risk-score.changed.v1`. Restrict consume permissions
 so only `alert-service` can consume those topics with the alert consumer group.
 
 Recommended deployment controls:

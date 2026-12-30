@@ -165,7 +165,8 @@ class VariableRuleEvaluationTest {
                     "maxLiveAgeSeconds",
                     600
                 )
-            )
+            ),
+            null
         );
     }
 

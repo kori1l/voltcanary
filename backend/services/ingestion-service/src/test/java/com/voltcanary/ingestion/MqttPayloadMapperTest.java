@@ -1,14 +1,29 @@
 package com.voltcanary.ingestion;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.adapter.mqtt.MqttPayloadMapper;
+import com.voltcanary.ingestion.adapter.mqtt.MqttPayloadMappingException;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class MqttPayloadMapperTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "{}", "{\"power\":1,\"power\":2}", "{\"power\":1}} {"})
+    void rejectsAmbiguousOrMissingMetrics(String metrics) {
+        var mapper = new MqttPayloadMapper(new ObjectMapper());
+        var payload = """
+            {"timestamp":"2026-05-19T12:30:00Z","metrics":%s}
+            """.formatted(metrics);
+        assertThatThrownBy(() -> mapper.map("fixture", payload.getBytes(StandardCharsets.UTF_8)))
+            .isInstanceOf(MqttPayloadMappingException.class);
+    }
 
     @Test
     void mapsPayloadToIncomingMessage() {

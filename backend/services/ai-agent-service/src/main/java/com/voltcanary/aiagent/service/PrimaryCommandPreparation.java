@@ -15,7 +15,9 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
+import com.voltcanary.aiagent.port.AlertDestinationReads;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
+import com.voltcanary.aiagent.port.PrimaryTelemetryReads;
 import com.voltcanary.aiagent.port.PrimaryReviewBindings;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -46,6 +48,8 @@ final class PrimaryCommandPreparation {
     private final PrimaryDeviceReads devices;
     private final DashboardDraftTarget draftTarget;
     private final PrimaryDeviceReviewGuard deviceReviewGuard;
+    private final PrimaryTelemetryReads telemetry;
+    private final AlertDestinationReads destinations;
 
     PrimaryCommandPreparation(
         ObjectMapper mapper,
@@ -56,8 +60,12 @@ final class PrimaryCommandPreparation {
         DashboardCompositionCompiler compositions,
         PrimaryReviewBindings journal,
         PrimaryDeviceReads devices,
-        DashboardDraftTarget draftTarget
+        DashboardDraftTarget draftTarget,
+        PrimaryTelemetryReads telemetry,
+        AlertDestinationReads destinations
     ) {
+        this.telemetry = telemetry;
+        this.destinations = destinations;
         this.mapper = mapper;
         this.validator = validator;
         this.plans = plans;
@@ -101,10 +109,14 @@ final class PrimaryCommandPreparation {
         );
         new PlanningInputGuard().inspect(payload);
         Optional<HslReviewTarget> checkedHsl = Optional.empty();
+        String reviewText = AssistantMessages.REVIEW_THE_PREPARED_ACTION.text();
         if (tool == AgentTool.OPEN_TELEMETRY_WINDOW) {
             TelemetryWindowMetrics.requirePrepared(command.payload(), context.context());
         }
-        if (tool == AgentTool.READ_LATEST_TELEMETRY) {
+        if (
+            tool == AgentTool.READ_LATEST_TELEMETRY ||
+            tool == AgentTool.EXPLAIN_TELEMETRY_INTERVAL
+        ) {
             TelemetryWindowMetrics.requireLatestPrepared(command.payload(), context.context());
         }
         if (tool == AgentTool.CREATE_DEVICE) {
@@ -128,6 +140,11 @@ final class PrimaryCommandPreparation {
                     command.payload().path("ruleId")
                 );
             }
+            if (tool == AgentTool.CREATE_ALERT_RULE) {
+                var reviewed = AlertRuleReview.prepare(payload, ruleFacts(payload, session));
+                payload = reviewed.payload();
+                reviewText = reviewed.text();
+            }
             payload = alertRulePayload(tool, payload);
         } else if (tool == AgentTool.CREATE_SIMULATOR_CONFIG) {
             String deviceId = sourceDevice(
@@ -150,15 +167,16 @@ final class PrimaryCommandPreparation {
                 "SIMULATOR_SOURCE_UNAVAILABLE"
             );
             payload = simulatorPayload(payload, actual.path("externalId").asText());
+        } else if (tool == AgentTool.CREATE_DEMO_DEVICE) {
+            payload = demoPayload(payload);
+            reviewText = AssistantMessages.DEMO_DEVICE_REVIEW.text();
         }
         var action = new AgentAction(
             UUID.randomUUID(),
             tool,
-            tool == AgentTool.READ_LATEST_TELEMETRY
-                ? AssistantMessages.READ_LATEST_MEASUREMENT.text()
-                : skill.intentId(),
-            AssistantMessages.REVIEW_THE_PREPARED_ACTION.text(),
-            tool != AgentTool.READ_LATEST_TELEMETRY,
+            readTitle(tool, skill.intentId()),
+            reviewText,
+            !tool.readsForConversation(),
             payload
         );
         var plan = new AgentPlan(
@@ -306,6 +324,41 @@ final class PrimaryCommandPreparation {
             )
             .toList();
         return new OrchestrationPorts.Prepared(review, outputs);
+    }
+
+    private AlertRuleReview.Facts ruleFacts(Map<String, Object> payload, Session session) {
+        var channels = AlertRecipients.read(destinations.channels(session.authorization()));
+        if (payload.get("deviceId") == null) return new AlertRuleReview.Facts(
+            null,
+            List.of(),
+            channels
+        );
+        var device = UUID.fromString(payload.get("deviceId").toString());
+        return new AlertRuleReview.Facts(
+            devices.device(device, session.authorization()).path("name").asText(),
+            TelemetryWindowMetrics.choices(telemetry.metrics(device, session.authorization())),
+            channels
+        );
+    }
+
+    private static String readTitle(AgentTool tool, String intent) {
+        return switch (tool) {
+            case READ_LATEST_TELEMETRY -> AssistantMessages.READ_LATEST_MEASUREMENT.text();
+            case CHECK_CONNECTION -> AssistantMessages.CONNECTION_TITLE.text();
+            case EXPLAIN_TELEMETRY_INTERVAL -> AssistantMessages.INTERVAL_REVIEW_TITLE.text();
+            default -> intent;
+        };
+    }
+
+    /** The review names the template that will run, so nothing is chosen after approval. */
+    static Map<String, Object> demoPayload(Map<String, Object> proposed) {
+        var reviewed = new java.util.LinkedHashMap<>(proposed);
+        reviewed.put(
+            "profile",
+            DemoTemplate.choose(proposed.get("profile"), proposed.get("type")).name()
+        );
+        reviewed.put("startImmediately", !Boolean.FALSE.equals(proposed.get("startImmediately")));
+        return reviewed;
     }
 
     static Map<String, Object> simulatorPayload(Map<String, Object> payload, String externalId) {

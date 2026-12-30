@@ -1,3 +1,6 @@
+> **A3** · [Current queue and completion rules](../README.md#execution)
+> Start at 1.9 with an in-flight review, completed receipt and reload. Compare graph revision and UI recovery against PostgreSQL. Reserve 99.1 for generic resources and 100.x for optional retrieval work.
+
 # Implementation and verification
 
 2026-11-11: task1.9 is checked against the

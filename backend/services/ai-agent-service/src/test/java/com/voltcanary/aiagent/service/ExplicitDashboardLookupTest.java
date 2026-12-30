@@ -29,7 +29,12 @@ import org.springframework.web.client.RestClient;
 class ExplicitDashboardLookupTest {
     // Exact input from the archived DASH-02 reproducer.
     private static final UUID DASHBOARD_ID = UUID.fromString("6fe46e26-daa6-4f11-b406-fccf9b81fc09");
-    private static final String MESSAGE = "Переименуй дашборд " + DASHBOARD_ID + " в «Смена Северного».";
+    private static final String FIXTURES = "ai-agent-service-ru-fixtures";
+    private static final String MESSAGE = fixture("withId").formatted(DASHBOARD_ID);
+
+    private static String fixture(String name) {
+        return com.voltcanary.common.test.LanguageFixtures.text(FIXTURES, "ExplicitDashboardLookupTest." + name);
+    }
     private static final String AUTHORIZATION = "Bearer fixture";
     private static final String PLANNER_RESPONSE = "plannerResponse";
     private static final String DECISIONS = "/$defs/plannerResponse/properties/decision/enum";
@@ -56,7 +61,7 @@ class ExplicitDashboardLookupTest {
 
         var response = mapper.valueToTree(new AssistantProtocol.PlannerResponse(
             AssistantProtocol.VERSION, "planner.response", PlannerDecision.TARGET_UNRESOLVED,
-            "Указанный дашборд недоступен.", null, List.of(), null, List.of(), List.of(), List.of()
+            fixture("unavailable"), null, List.of(), null, List.of(), List.of(), List.of()
         ));
         assertThat(projection.normalize(response, validator).path("steps").isEmpty()).isTrue();
         var withoutLookup = new PrimaryPlannerProjection(
@@ -82,7 +87,7 @@ class ExplicitDashboardLookupTest {
             MediaType.APPLICATION_JSON
         ));
         assertThat(context.dashboardLookup(MESSAGE, AUTHORIZATION)).isEmpty();
-        assertThat(context.dashboardLookup("Переименуй дашборд в «Смена Северного».", AUTHORIZATION)).isEmpty();
+        assertThat(context.dashboardLookup(fixture("withoutId"), AUTHORIZATION)).isEmpty();
         server.verify();
     }
 

@@ -50,6 +50,28 @@ public class ConnectorCredentialGrants {
         }
     }
 
+    public record EndpointGrant(UUID accountId, UUID dataSourceId, String reference, URI endpoint) {
+        public EndpointGrant {
+            Objects.requireNonNull(accountId);
+            Objects.requireNonNull(dataSourceId);
+            if (reference == null || reference.isBlank() || endpoint == null ||
+                !"opc.tcp".equalsIgnoreCase(endpoint.getScheme()) || endpoint.getHost() == null ||
+                endpoint.getUserInfo() != null || endpoint.getFragment() != null) {
+                throw new IllegalArgumentException("endpointReference");
+            }
+        }
+    }
+
+    private List<EndpointGrant> endpoints = List.of();
+
+    public List<EndpointGrant> getEndpoints() {
+        return endpoints;
+    }
+
+    public void setEndpoints(List<EndpointGrant> endpoints) {
+        this.endpoints = List.copyOf(endpoints);
+    }
+
     private List<Grant> grants = List.of();
 
     public List<Grant> getGrants() {

@@ -49,7 +49,9 @@ class NotificationDeliveryWorkerTest {
             properties,
             new ObjectMapper(),
             null,
-            new SimpleMeterRegistry()
+            new SimpleMeterRegistry(),
+            org.mockito.Mockito.mock(com.voltcanary.common.web.CommercialClient.class),
+            org.mockito.Mockito.mock(com.voltcanary.alert.service.RuleDestinations.class)
         );
     }
 }

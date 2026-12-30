@@ -1,5 +1,12 @@
 # Product Roadmap Context
 
+The [commercial launch plan](../../openspec/changes/README.md#commercial-launch)
+defines the implementation order and separate pilot and public trial decisions.
+
+See [product vision](product-vision.md) for the current product direction and
+[product audit](../current/product-audit.md) for implementation evidence.
+The early smart-plug focus below describes the original product scope.
+
 VoltCanary is a predictive IoT analytics platform for connected appliances and
 small physical assets. The current product slice focuses on account-owned
 devices, telemetry ingestion, analytics, alerts, simulator workflows, and ML

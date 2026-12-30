@@ -1,3 +1,6 @@
+> **If enabled** · [Current queue and completion rules](../README.md#execution)
+> Inspect existing DELETE and editor paths before 1.1. Verify owner, If-Match, stale drafts, hidden lists and intact independent assets. Keep 99.1 open until configured bindings are verified. Archive only after all tasks.
+
 Implementation is written. Checkboxes remain open until the deferred verification
 is completed; no runtime deletion, tests, typecheck or browser checks were run.
 

@@ -22,7 +22,7 @@ public class DashboardAudienceRepository {
         List<DashboardCapability> capabilities
     ) {}
 
-    public record Collaboration(UUID dashboardId, UUID workspaceId, long version) {}
+    public record Collaboration(UUID dashboardId, UUID workspaceId, long version, boolean organizationOwned) {}
 
     private final JdbcTemplate jdbc;
 
@@ -34,7 +34,8 @@ public class DashboardAudienceRepository {
                     new Collaboration(
                         dashboard,
                         r.getObject("workspace_id", UUID.class),
-                        r.getLong("version")
+                        r.getLong("version"),
+                        r.getBoolean("organization_owned")
                     ),
                 dashboard
             )
@@ -48,6 +49,13 @@ public class DashboardAudienceRepository {
             "SELECT id FROM dashboards WHERE id=? FOR UPDATE",
             (r, i) -> r.getObject("id", UUID.class),
             dashboard
+        );
+    }
+
+    public void attachOrganization(UUID dashboard, UUID workspace) {
+        jdbc.update(
+            "INSERT INTO dashboard_workspaces(dashboard_id,workspace_id,organization_owned) VALUES (?,?,true)",
+            dashboard, workspace
         );
     }
 

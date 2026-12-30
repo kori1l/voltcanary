@@ -2,7 +2,7 @@ package com.voltcanary.device.metrics;
 
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
-import com.voltcanary.device.domain.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceRepository;
 import io.micrometer.core.instrument.MeterRegistry;

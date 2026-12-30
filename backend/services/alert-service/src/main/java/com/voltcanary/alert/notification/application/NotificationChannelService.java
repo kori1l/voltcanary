@@ -14,6 +14,10 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import com.voltcanary.common.web.OrganizationAudit;
+import com.voltcanary.common.web.OrganizationAudit.Action;
+import com.voltcanary.common.web.OrganizationAudit.Snapshot;
+import com.voltcanary.common.web.OrganizationSelection;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -47,6 +51,18 @@ public class NotificationChannelService {
     private final ObjectMapper objectMapper;
     private final NotificationProviderRegistry providerRegistry;
     private final AlertAccessService access;
+    private final OrganizationAudit audit;
+
+    private Snapshot snapshot(NotificationChannel channel) {
+        return new Snapshot(null, channel.isEnabled(), null, null, null);
+    }
+
+    private void record(NotificationChannel channel, String actor, Snapshot before, Snapshot after) {
+        var workspace = OrganizationSelection.current();
+        if (workspace == null) return;
+        audit.record(workspace, channel.getAccountId(), UUID.fromString(actor), channel.getId(),
+            after == null ? Action.CHANNEL_DELETED : Action.CHANNEL_CHANGED, before, after);
+    }
 
     @Transactional(readOnly = true)
     public java.util.List<NotificationChannelResponse> list(String userId, String accountId) {
@@ -72,6 +88,7 @@ public class NotificationChannelService {
         applyRequest(channel, request, true);
         channel.setCreatedAt(now);
         channel.setUpdatedAt(now);
+        record(channel, userId, null, snapshot(channel));
         return toResponse(repository.save(channel));
     }
 
@@ -83,8 +100,10 @@ public class NotificationChannelService {
         NotificationChannelRequest request
     ) {
         NotificationChannel channel = loadOwned(id, userId, accountId);
+        var previous = snapshot(channel);
         applyRequest(channel, request, false);
         channel.setUpdatedAt(Instant.now());
+        record(channel, userId, previous, snapshot(channel));
         return toResponse(channel);
     }
 
@@ -96,14 +115,18 @@ public class NotificationChannelService {
         boolean enabled
     ) {
         NotificationChannel channel = loadOwned(id, userId, accountId);
+        var previous = snapshot(channel);
         channel.setEnabled(enabled);
         channel.setUpdatedAt(Instant.now());
+        record(channel, userId, previous, snapshot(channel));
         return toResponse(channel);
     }
 
     @Transactional
     public void delete(UUID id, String userId, String accountId) {
-        repository.delete(loadOwned(id, userId, accountId));
+        var channel = loadOwned(id, userId, accountId);
+        record(channel, userId, snapshot(channel), null);
+        repository.delete(channel);
     }
 
     NotificationChannel loadOwned(UUID id, String userId, String accountId) {
@@ -179,7 +202,9 @@ public class NotificationChannelService {
     }
 
     UUID accountScope(String userId, String accountId) {
-        return access.ownAccount(userId);
+        return com.voltcanary.alert.service.ConfigurationAccount.resolve(
+                access, userId, com.voltcanary.common.security.OrganizationCapability.DELIVERY
+            );
     }
 
     private String nonBlank(String value, String field, int maxLength) {

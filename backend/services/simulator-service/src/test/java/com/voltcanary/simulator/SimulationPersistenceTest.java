@@ -33,6 +33,47 @@ import org.springframework.web.server.ResponseStatusException;
 @SpringBootTest
 class SimulationPersistenceTest {
 
+    @MockitoBean
+    private com.voltcanary.simulator.service.VehicleSimulationTarget target;
+
+    private final UUID ownerAccount = UUID.randomUUID();
+
+    @MockitoBean
+    private com.voltcanary.common.web.CommercialClient commercial;
+
+    @Test
+    void expiredTrialStopsRunningJobAndRefusesAnotherStart() {
+        var user = UUID.randomUUID();
+        var device = UUID.randomUUID();
+        profileService.save(user, device, request(UUID.randomUUID(), "sim-trial", "trial"));
+        var run = runManager.start(user, device);
+        verify(commercial).require(
+            com.voltcanary.common.web.Commercial.Request.one(
+                ownerAccount,
+                run.runId(),
+                com.voltcanary.common.web.Commercial.Meter.SIMULATOR
+            )
+        );
+        var denial = new com.voltcanary.common.web.Commercial.Decision(
+            com.voltcanary.common.web.Commercial.Reason.EXPIRED,
+            com.voltcanary.common.web.Commercial.Recovery.CONTACT_OPERATOR,
+            com.voltcanary.common.web.Commercial.Meter.SIMULATOR,
+            0,
+            null
+        );
+        org.mockito.Mockito.doThrow(new com.voltcanary.common.web.UsageDenied(denial))
+            .when(commercial)
+            .require(any());
+        runManager.reconcileExpiredLeases();
+        verify(scheduledFuture).cancel(false);
+        assertThat(runRepository.findById(run.runId()).orElseThrow().getStatus()).isEqualTo(
+            SimulationRunStatus.STOPPED
+        );
+        assertThatThrownBy(() -> runManager.start(user, device)).isInstanceOf(
+            com.voltcanary.common.web.UsageDenied.class
+        );
+    }
+
     @Autowired
     private SimulationProfileService profileService;
 
@@ -55,6 +96,7 @@ class SimulationPersistenceTest {
 
     @BeforeEach
     void setUp() {
+        doReturn(ownerAccount).when(target).account(any());
         scheduledFuture = mock(ScheduledFuture.class);
         doReturn(scheduledFuture).when(simulationRunner).schedule(any(), any(), anyLong());
     }

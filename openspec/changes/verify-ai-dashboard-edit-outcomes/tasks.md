@@ -1,3 +1,6 @@
+> **V** · [Current queue and completion rules](../README.md#execution)
+> Start at 1.1 with independently expected widget IDs and field masks. Compare saved owner data before and after the requested edit. Reject silent no-ops and changed siblings before recovery runs.
+
 ## 1. Outcome verification
 
 Planning amendment,2026-10-26: this remains the postcondition implementation owner.

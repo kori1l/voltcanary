@@ -20,8 +20,24 @@ public record AlertRuleSnapshot(
     Integer deduplicationWindowSeconds,
     int version,
     String thresholdUnit,
-    java.util.Map<String, Object> config
+    java.util.Map<String, Object> config,
+    java.time.Instant updatedAt
 ) {
+    public java.time.Duration openingDelay() {
+        return config != null &&
+            config.get(
+                com.voltcanary.common.events.analytics.ThresholdWindowEvent.OPENING_DELAY_SECONDS
+            ) instanceof Number seconds
+            ? java.time.Duration.ofSeconds(seconds.longValue())
+            : java.time.Duration.ZERO;
+    }
+
+    public boolean autoRecovery() {
+        return config != null && Boolean.TRUE.equals(
+            config.get(com.voltcanary.common.events.analytics.ThresholdWindowEvent.AUTO_RECOVERY)
+        );
+    }
+
     public AlertRuleSnapshot(
         UUID id,
         AlertRuleType ruleType,
@@ -50,7 +66,8 @@ public record AlertRuleSnapshot(
             deduplicationWindowSeconds,
             version,
             null,
-            java.util.Map.of()
+            java.util.Map.of(),
+            null
         );
     }
 }

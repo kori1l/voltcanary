@@ -1,5 +1,7 @@
 package com.voltcanary.device.controller;
 
+import com.voltcanary.common.security.OrganizationCapability;
+
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.dto.DeviceImportResponse;
 import com.voltcanary.device.dto.DeviceRequest;
@@ -40,6 +42,17 @@ public class DeviceController {
         @Valid @RequestBody DeviceRequest request
     ) {
         return creation.create(user(headers), request, key);
+    }
+
+    @PostMapping("/creation-receipts/lookup")
+    public org.springframework.http.ResponseEntity<DeviceResponse> receipt(
+        @RequestHeader HttpHeaders headers,
+        @RequestHeader("Idempotency-Key") String key,
+        @Valid @RequestBody DeviceRequest request
+    ) {
+        return creation.lookup(user(headers), request, key)
+            .map(org.springframework.http.ResponseEntity::ok)
+            .orElseGet(() -> org.springframework.http.ResponseEntity.noContent().build());
     }
 
     @PostMapping(value = "/imports/csv", consumes = MediaType.TEXT_PLAIN_VALUE)
@@ -106,6 +119,6 @@ public class DeviceController {
     }
 
     private AuthenticatedUser user(HttpHeaders headers) {
-        return userResolver.resolve(headers);
+        return userResolver.resolve(headers, OrganizationCapability.EQUIPMENT);
     }
 }

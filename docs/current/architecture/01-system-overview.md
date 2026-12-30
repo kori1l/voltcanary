@@ -81,6 +81,7 @@ not synchronously call `device-service`.
 | `telemetry.validated.v1` | `telemetry-service` | `analytics-service` | `deviceId` |
 | `maintenance-window.changed.v1` | `device-service` | `analytics-service`, `alert-service` | `deviceId` |
 | `anomaly.detected.v1` | `analytics-service` | `alert-service` | `deviceId` |
+| `threshold.window.v1` | `analytics-service` | `alert-service` | `deviceId` |
 | `risk-score.changed.v1` | `analytics-service` | `alert-service` | `deviceId` |
 
 Detailed event policy lives in `docs/current/events/event-envelope.md` and

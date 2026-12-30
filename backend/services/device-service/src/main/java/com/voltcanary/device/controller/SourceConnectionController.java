@@ -1,6 +1,6 @@
 package com.voltcanary.device.controller;
 
-import com.voltcanary.device.domain.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.device.dto.SourceConnectionMatch;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.device.service.DataSourceService;

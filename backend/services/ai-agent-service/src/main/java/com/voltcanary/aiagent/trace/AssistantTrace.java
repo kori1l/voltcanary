@@ -24,6 +24,12 @@ public final class AssistantTrace {
         return new Step(CURRENT.get(), stage, details);
     }
 
+    public static java.util.Optional<UUID> requestId() {
+        var session = CURRENT.get();
+        return session == null ? java.util.Optional.empty()
+            : java.util.Optional.ofNullable(session.correlation.requestId());
+    }
+
     public static void modelAttempt(UUID attempt) {
         var session = CURRENT.get();
         if (session != null) session.lastModelAttempt = attempt;

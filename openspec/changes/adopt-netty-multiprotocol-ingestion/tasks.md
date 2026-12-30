@@ -1,3 +1,6 @@
+> **Optional** · [Current queue and completion rules](../README.md#execution)
+> Baseline current adapters and failure semantics before changing transport. Trigger only on explicit transport work. Compare per-protocol delivery, admission and reconnect results before rollout.
+
 ## 1. Freeze contracts and evidence (G0)
 
 - [ ] 1.1 Inventory endpoints, current single/batch/import outcomes, MQTT QoS/client/session behavior, connector config and all canonical/schema/processing/sourcePosition contracts; reconcile source recovery docs with code.

@@ -147,7 +147,10 @@ BOM. Malformed quoting rejects the import before any rows are created.
 - `GET /devices/{deviceId}/data-sources/{dataSourceId}`: read one data source
   for an owned device.
 - `POST /devices/{deviceId}/data-sources`: create a data source for an owned
-  device.
+  device. An optional `Idempotency-Key` returns the source already created by
+  that user for this device under the key. Another protocol or external ID
+  under the key returns 409. Responses include `status`. `DISABLED` means that
+  required settings are missing, so no connection is attempted.
 - `POST /devices/{deviceId}/data-sources/imports/csv`: import data sources
   from `text/plain` CSV. The header must be `externalId,sourceType,protocol`.
   All rows are validated before any source is created.
@@ -164,6 +167,13 @@ BOM. Malformed quoting rejects the import before any rows are created.
   independently DISABLED sources remain disabled.
 - `POST /devices/{deviceId}/data-sources/{dataSourceId}/token/revoke`: revoke
   the source ingestion token and mark the source revoked.
+
+Source responses include the current `configVersion` as a decimal string.
+Keep it as text when passing it to the [freshness query](telemetry-api.md#get-telemetrydevicesdeviceidfreshness).
+Nanosecond revisions can exceed the exact integer range of JavaScript numbers.
+Endpoint-only HTTP polling, Modbus TCP and OPC UA drafts remain disabled
+until the profile is complete. Invalid profiles return HTTP 400. A complete
+edit respects an explicit owner disable.
 
 The database stores explicit `source_id`, `source_type`, `protocol`,
 `connection_ref`, `enabled`, `status`, `last_seen_at`, and `credentials_ref`
@@ -186,6 +196,15 @@ these comparisons.
 characters using only letters, numbers, `.`, `_`, `:`, and `-`.
 
 Only token hashes are persisted. The raw token is returned once during rotation.
+
+### Temporary demonstration devices
+
+A demonstration device is temporary. It expires after
+`DEMO_DEVICE_LIFETIME` (default `1d`) on every plan, and a scheduled sweep
+retires it. Adding a source that is not a simulator makes the device permanent.
+`GET /internal/commercial/accounts/{accountId}/devices/{deviceId}/demo` returns
+`temporary` and `expiresAt` for internal callers. Alert delivery uses it to
+keep demonstration alerts inside the product.
 
 Internal source lookup endpoints:
 

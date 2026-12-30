@@ -18,6 +18,51 @@ Running these JDBC paths with a regional JVM timezone is unsupported.
 All `/telemetry/devices/{deviceId}/...` endpoints require read access to the
 device unless telemetry authorization is disabled for local tests.
 
+## GET /telemetry/devices/{deviceId}/freshness
+
+Use the device read permission and pass `accountId`, `dataSourceId` (the source
+UUID), `configVersion` from the current data source response and `metric`.
+The result covers that exact key. It returns `evaluatedAt` and the latest
+eligible persisted times in UTC. Missing times mean unknown.
+
+| Field | Evidence |
+| --- | --- |
+| `lastStoredReceiptAt` | Latest receipt attached to an inserted live measurement, including fallback |
+| `lastDeviceObservationAt` | Greatest explicit source timestamp |
+| `lastServerObservationAt` | Greatest OPC UA server timestamp selected by the profile |
+| `lastPollAt` | Greatest start time of a successful register read |
+
+Compare the appropriate time with `evaluatedAt` using the agreed freshness
+window for this source. Only device time can establish device age. A repeated
+value with a newer source timestamp can be fresh. Replays and older points
+cannot increase the maximum. Historical imports, invalid quality, timestamps
+after evaluation, rows without provenance and failed writes are excluded.
+The result is bounded by measurement retention.
+
+## GET /telemetry/devices/{deviceId}/sources/{dataSourceId}/evidence
+
+Requires device read permission and `configVersion` from the current data
+source response. Returns the latest live measurement of each metric stored for
+that exact device, source and configuration version: `metric`, `value`, `unit`,
+`recordedAt`, `receivedAt` and `clock` (the origin of the observation time).
+An empty `readings` list means that no reading has arrived. Readings from
+another device, another source or an earlier configuration never appear here.
+
+## GET /telemetry/devices/{deviceId}/readings/interval
+
+Requires device read permission. Parameters are `metric`, `from`, `to` and an
+optional numeric `threshold`. The interval includes `from` and excludes `to`.
+Its length is limited by the maximum chart range.
+
+The response lists one entry in `series` per source and unit. Units are never
+converted or combined. Each entry has `count`, `rejected` (failed quality),
+`first`, `minimum`, `maximum`, `last`, `longestGap` and, with a threshold,
+`above` with the number of readings and the first and last time. At most
+10,000 points are examined. `truncated: true` means that the returned `to` is
+the last examined time. For an interval that has not ended, `to` is the
+evaluation time. No readings is reported as an empty list, not as normal
+operation.
+
 ## GET /telemetry/devices/{deviceId}/latest
 
 Returns the latest persisted metric values for the device.
@@ -129,6 +174,12 @@ Bad events are published to `telemetry.raw.dlq.v1` with failure metadata.
 Metric rows are stored in `telemetry.measurements` with `device_id`,
 `source_id`, `recorded_at`, `metric_name`, `metric_value`, `unit`, `quality`,
 `received_at`, `created_at`, and nullable `account_id`.
+
+For new events the telemetry writer copies the resolved event account to
+raw readings, quality flags and metric rows, including configured variables.
+Older rows and events without account context can have a null account.
+Account-filtered queries exclude those rows. Never infer historical ownership
+from a device's current assignment during recovery.
 
 `recorded_at` is the device reading time. `received_at` is ingestion arrival
 time. `created_at` is telemetry-service persistence time.

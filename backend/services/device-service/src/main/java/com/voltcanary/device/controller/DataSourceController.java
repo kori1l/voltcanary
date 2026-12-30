@@ -1,5 +1,7 @@
 package com.voltcanary.device.controller;
 
+import com.voltcanary.common.security.OrganizationCapability;
+
 import com.voltcanary.device.dto.DataSourceImportResponse;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DataSourceResponse;
@@ -35,7 +37,7 @@ public class DataSourceController {
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID deviceId
     ) {
-        return dataSourceService.list(userResolver.resolve(headers), deviceId);
+        return dataSourceService.list(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId);
     }
 
     @GetMapping("/{dataSourceId}")
@@ -44,16 +46,22 @@ public class DataSourceController {
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("dataSourceId") UUID dataSourceId
     ) {
-        return dataSourceService.get(userResolver.resolve(headers), deviceId, dataSourceId);
+        return dataSourceService.get(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, dataSourceId);
     }
 
     @PostMapping
     public DataSourceResponse create(
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID deviceId,
+        @RequestHeader(value = "Idempotency-Key", required = false) String key,
         @Valid @RequestBody DataSourceRequest request
     ) {
-        return dataSourceService.create(userResolver.resolve(headers), deviceId, request);
+        return dataSourceService.create(
+            userResolver.resolve(headers, OrganizationCapability.SOURCES),
+            deviceId,
+            request,
+            key
+        );
     }
 
     @PostMapping(value = "/imports/csv", consumes = MediaType.TEXT_PLAIN_VALUE)
@@ -62,7 +70,7 @@ public class DataSourceController {
         @PathVariable("deviceId") UUID deviceId,
         @RequestBody String csv
     ) {
-        return dataSourceService.importCsv(userResolver.resolve(headers), deviceId, csv);
+        return dataSourceService.importCsv(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, csv);
     }
 
     @GetMapping(value = "/export.csv", produces = "text/csv")
@@ -70,7 +78,7 @@ public class DataSourceController {
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID deviceId
     ) {
-        return dataSourceService.exportCsv(userResolver.resolve(headers), deviceId);
+        return dataSourceService.exportCsv(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId);
     }
 
     @PostMapping("/{dataSourceId}/token")
@@ -79,7 +87,7 @@ public class DataSourceController {
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("dataSourceId") UUID dataSourceId
     ) {
-        return dataSourceService.rotateToken(userResolver.resolve(headers), deviceId, dataSourceId);
+        return dataSourceService.rotateToken(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, dataSourceId);
     }
 
     @PostMapping("/{dataSourceId}/token/revoke")
@@ -88,7 +96,7 @@ public class DataSourceController {
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("dataSourceId") UUID dataSourceId
     ) {
-        dataSourceService.revokeToken(userResolver.resolve(headers), deviceId, dataSourceId);
+        dataSourceService.revokeToken(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, dataSourceId);
     }
 
     @PatchMapping("/{dataSourceId}")
@@ -99,7 +107,7 @@ public class DataSourceController {
         @Valid @RequestBody DataSourceRequest request
     ) {
         return dataSourceService.update(
-            userResolver.resolve(headers),
+            userResolver.resolve(headers, OrganizationCapability.SOURCES),
             deviceId,
             dataSourceId,
             request
@@ -112,6 +120,6 @@ public class DataSourceController {
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("dataSourceId") UUID dataSourceId
     ) {
-        dataSourceService.disable(userResolver.resolve(headers), deviceId, dataSourceId);
+        dataSourceService.disable(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, dataSourceId);
     }
 }

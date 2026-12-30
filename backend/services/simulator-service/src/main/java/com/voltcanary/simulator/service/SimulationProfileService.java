@@ -68,12 +68,12 @@ public class SimulationProfileService {
             SimulationConfig created = new SimulationConfig();
             created.setId(UUID.randomUUID());
             created.setDeviceId(deviceId);
-            created.setAccountId(userId);
             created.setCreatedAt(now);
             created.setCreatedBy(userId);
             created.setYamlVersion(0);
             return created;
         });
+        config.setAccountId(target.account(deviceId));
         if (!request.dataSourceId().equals(config.getDataSourceId())) {
             config.setSourceToken(null);
         }

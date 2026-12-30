@@ -241,6 +241,16 @@ public final class IntentReviewLifecycle {
         );
     }
 
+    /** Keeps confirmed rows and retries the rest of the same approved group. */
+    IntentPlans.State resumeRows(
+        IntentPlans.State state,
+        String stepId,
+        OrchestrationPorts.Session session
+    ) {
+        receipts.reconcile(state.reviews().get(stepId), session);
+        return collect(state, stepId, session);
+    }
+
     public IntentPlans.State reconcile(
         IntentPlans.State state,
         String stepId,

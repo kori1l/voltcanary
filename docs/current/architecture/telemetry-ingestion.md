@@ -50,8 +50,12 @@ MqttIngress
   -> TelemetryIngestionPipeline
 ```
 
-`MqttIngress` owns broker connection lifecycle, subscription callbacks, and
-adapter-scoped MQTT metrics. It resolves `GENERIC_MQTT` through the inbound
+`MqttConnections` validates broker and source ownership before starting a
+separate `MqttIngress` for each configured broker. Each session owns its
+connection, TLS context, retry schedule, callbacks and broker-tagged metrics.
+It filters retained snapshots and disallowed sources before dispatch. The
+registry verifies the account associated with the trusted broker configuration.
+Each session resolves `GENERIC_MQTT` through the inbound
 dispatcher. `MqttTelemetryAdapter` owns topic resolution and payload mapping.
 Unsupported topics and invalid payloads are rejected before the common pipeline
 sees a message, so pipeline code does not branch on MQTT topic syntax or raw

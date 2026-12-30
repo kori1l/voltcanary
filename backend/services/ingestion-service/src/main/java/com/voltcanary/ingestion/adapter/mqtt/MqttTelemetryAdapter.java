@@ -42,6 +42,6 @@ public class MqttTelemetryAdapter implements InboundTelemetryAdapter<MqttAdapter
         String sourceId = topicResolver
             .sourceId(request.topic())
             .orElseThrow(() -> new UnsupportedMqttTopicException(request.topic()));
-        return payloadMapper.map(sourceId, request.topic(), request.payload());
+        return payloadMapper.map(sourceId, request.topic(), request.payload(), request.accountId());
     }
 }

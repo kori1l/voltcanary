@@ -32,7 +32,7 @@ TimescaleDB + telemetry.validated.v1
 analytics-service <-> private ml-service runtime
         |
         v
-anomaly.detected.v1 / risk-score.changed.v1 plus API-facing recommendations
+anomaly.detected.v1 / threshold.window.v1 / risk-score.changed.v1 plus API-facing recommendations
         |
         v
 alert-service
@@ -151,9 +151,11 @@ services maintain local maintenance read models:
 - alert-service suppresses or auto-resolves matching alerts when policy
   requires it.
 
-`alert-service` consumes analytics events, deduplicates by device/type/severity
-and time window, owns alert lifecycle transitions, and owns notification
-channels, preferences, and attempts.
+`alert-service` owns alert lifecycle transitions, channels, preferences and
+attempts. Stored rules have independent incident identities. For opted-in
+device thresholds, analytics publishes ordered condition changes. The alert
+owner checks the rule revision and persists the last observed time together
+with each [lifecycle change](../events/alert-events.md#threshold-recovery).
 
 ## Failure Handling
 

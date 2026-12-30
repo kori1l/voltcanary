@@ -98,7 +98,8 @@ class WidgetDataContractTest {
             .put("dataRef", "metric")
             .put("widgetKey", "history")
             .put("view", "line")
-            .putNull("period");
+            .putNull("period")
+            .putNull("otherDeviceRefs");
         payload
             .withArray("operations")
             .addObject()

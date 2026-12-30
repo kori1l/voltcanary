@@ -11,6 +11,7 @@ import { redactAssistantDetails } from "./assistantContext";
 import { DashboardCreationPreview } from "./DashboardCreationPreview";
 import { PlanClarificationForm } from "./PlanClarificationForm";
 import { DeviceSetupResult } from "./DeviceSetupResult";
+import { SOURCE_SETUP_TEXT, isDeviceGroup, isSourceSetupStatus } from "./deviceGroup";
 import { NativeTableCreationPreview, nativeTableDefinition } from "./NativeTableCreationPreview";
 import { SourceMappingPreview, sourceMappingExample } from "./SourceMappingPreview";
 import { VehicleMonitoringPreview, monitoringReview } from "./VehicleMonitoringPreview";
@@ -82,9 +83,11 @@ export function PlanReview({
   const recorded =
     (execution?.planId === plan.planId && execution.status !== ReviewedPlanStatus.READY) ||
     ["RUNNING", "UNKNOWN", "SUCCESS", "FAILED", "PARTIAL_SUCCESS"].includes(taskStatus ?? "");
+  const deviceGroup = isDeviceGroup(plan.actions);
   const canReconcile =
     (execution?.status ?? taskStatus) === ReviewedPlanStatus.UNKNOWN &&
     plan.actions.length === 1 &&
+    !deviceGroup &&
     ([
       "UPDATE_VEHICLE_MONITORING",
       "CREATE_DEVICE",
@@ -191,7 +194,9 @@ export function PlanReview({
     <section className={`panel form-stack${conversational ? " assistant-review" : ""}`}>
       {confirmation.dialog}
       <h2>{plan.summary}</h2>
-      {!needsInput && !conversational ? <p>{plan.explanation}</p> : null}
+      {!needsInput && (!conversational || deviceGroup) ? (
+        <p className={deviceGroup ? "assistant-review-lines" : undefined}>{plan.explanation}</p>
+      ) : null}
       {needsInput ? (
         <div role="status">
           {(plan.task &&
@@ -234,7 +239,7 @@ export function PlanReview({
             ) : action.tool === "CREATE_NATIVE_TABLE" ? (
               <NativeTableCreationPreview action={action} />
             ) : (
-              <p>{action.description}</p>
+              <p className="assistant-review-lines">{action.description}</p>
             )}
             {action.tool === "UPDATE_VEHICLE_MONITORING" ? (
               <VehicleMonitoringPreview action={action} />
@@ -336,6 +341,9 @@ export function PlanReview({
                 {action.error ? <p>{action.error}</p> : null}
                 {action.result?.setupStatus === "SOURCE_NOT_CONNECTED" ? (
                   <p>{t("aiAgent.deviceCreatedADataSourceHasNotBeenConnectedYet")}</p>
+                ) : null}
+                {isSourceSetupStatus(action.result?.setupStatus) ? (
+                  <p>{t(SOURCE_SETUP_TEXT[action.result.setupStatus])}</p>
                 ) : null}
                 {typeof action.result?.deviceId === "string" &&
                 ["WAITING_FOR_DATA", "TELEMETRY_READY"].includes(

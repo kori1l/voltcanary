@@ -20,6 +20,98 @@ platform token roles. Unknown, numeric and boolean role JSON is rejected before
 membership administration. Device and dashboard authority clients validate the
 same textual role contract before making access decisions.
 
+### Organization accounts and units
+
+Use `/workspaces/{id}/resource-accounts/organization` as the base path.
+PUT with `{"name":"North","reviewed":true}` requires the active workspace
+owner. It creates an independent organization account and association in a
+single transaction. A retry with the same name returns the same binding.
+A different name returns 409. GET returns accountId, ownership, name and
+current membership for an active member. Missing provisioning returns 404.
+Joining, provisioning and workspace transfer leave personal accounts untouched.
+
+Managers and owners can GET or POST `/units` relative to this base.
+POST accepts name and optional parentId and locationId. PUT `/units/{id}`
+replaces these fields with expectedRevision. DELETE
+`/units/{id}?expectedRevision=...` requires a leaf. Foreign parents and
+locations return 422. Stale revisions, cycles and unresolved children return
+409. Detach a unit from its location before deleting that location. Teams and
+access grants remain independent of the unit tree.
+
+### Selecting a company and granting configuration access
+
+Send one `X-Organization-Workspace` header with the workspace UUID on company
+resource requests. Omit it for personal operations. The account comes from the
+current membership and the durable workspace binding. A caller-supplied account
+or role cannot substitute for this lookup. `GET /accounts/current` and
+`/accounts/current/scope` return the company account with a null personal user
+ID in this context. No personal device migration or billing change occurs.
+
+Relative to the organization base above, the owner uses
+`PUT /permissions/{userId}` with e.g.
+`{"reviewed":true,"capabilities":["EQUIPMENT","SOURCES"]}` to replace the
+full set. An empty array revokes all configuration rights. GET returns the
+caller's own set or, for the owner, another member's set. Owners must grant
+themselves configuration rights explicitly. `GET /access/{capability}`
+validates one right for the authenticated actor and returns workspaceId,
+accountId, userId and capability.
+
+| Capability | Company resources |
+| --- | --- |
+| EQUIPMENT | Device inventory, lifecycle, CSV and physical locations |
+| SOURCES | Data sources and credential operations |
+| DASHBOARDS | Company dashboards, private author drafts and publication |
+| RULES | Alert rule definitions within this account |
+| DELIVERY | Notification destinations and delivery preferences |
+
+Readings and exports require a separate `telemetry.read` grant.
+Dashboard publication and queries resolve the current authorized resource set
+for each binding. A room move changes inherited location access on the next
+read and leaves device IDs, history and independent device grants intact.
+Assistant conversations, reviews and tools use the actor and selected account.
+Confirmation rechecks membership. After removal, reload in an authorized
+context and prepare a new review. Do not retry a private operation from a
+company view by silently dropping the header.
+
+A malformed or repeated header returns 400. Missing authority, a mismatched
+workspace or a personal-only operation in company context can return 403.
+Foreign resources and inaccessible assistant contexts can return 404.
+After 403 or 404, refresh membership and check explicit grants. For 409
+reload current state before reviewing again. For 422 correct the submitted
+fields. If the authority is unavailable, retry after recovery.
+
+### Delegation and audit
+
+The workspace owner can POST to `/support` relative to the organization base.
+Supply the active support user's UUID in `support`, one `deviceId`, one
+`action` (`device.read` or `telemetry.read`), a nonblank reason of up to
+300 characters, an ISO instant `expiresAt` within the next 24 hours and
+`reviewed: true`. GET lists grants and DELETE `/support/{grantId}` revokes
+one early. A support bearer with device approval can GET
+`/support/devices/{deviceId}` for the ID and status. Telemetry approval is
+checked separately on selected device readings. Expiry and revocation take
+effect even with an unexpired session. A fresh approval is required to resume.
+
+Only the current owner can read the most recent 100 entries per service via
+GET on the following paths.
+
+* `/workspaces/{id}/resource-accounts/organization/audit` covers equipment,
+  locations, sources, configuration rights, direct telemetry decisions and
+  support activity.
+* `/alert-rules/organization-audit` covers rules and channels. Send the
+  organization header.
+* `/dashboards/organization-audit` covers publication. Send the same header.
+
+Records include workspace, account, actor, target, action and time. Typed
+snapshots can include related identifiers, capabilities, enabled state,
+revision, threshold and expiry. Request bodies, channel configuration, reason
+text and credentials are excluded. The Gateway strips caller-supplied agent
+correlation and proof headers. An authenticated internal agent request can
+supply an AI correlation ID. Membership and resource grant administration
+retain their own audit endpoints.
+
+### Resource grants
+
 Device routes `/workspaces/{id}/resource-accounts`, `/resource-grants` and
 `/resource-audit` govern reviewed owner consent and explicit action/scope grants.
 Dashboard sharing never creates these grants. `/workspaces/{id}/devices/query`

@@ -1,6 +1,10 @@
 package com.voltcanary.ingestion.pipeline;
 
+import com.voltcanary.common.events.telemetry.ObservationProvenance;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
+import com.voltcanary.common.web.Commercial;
+import com.voltcanary.common.web.CommercialClient;
+import com.voltcanary.common.web.UsageDenied;
 import com.voltcanary.ingestion.abuse.IngestionRateLimiter;
 import com.voltcanary.ingestion.audit.IngestionAuditService;
 import com.voltcanary.ingestion.backpressure.KafkaBackpressureService;
@@ -24,6 +28,7 @@ import org.springframework.stereotype.Service;
 @Slf4j
 public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipeline {
 
+    private final CommercialClient commercial;
     private final IngestionValidator ingestionValidator;
     private final PayloadNormalizer payloadNormalizer;
     private final SourceResolver sourceResolver;
@@ -38,6 +43,7 @@ public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipe
     private final com.voltcanary.ingestion.source.SourceProcessingProjection processing;
 
     public DefaultTelemetryIngestionPipeline(
+        CommercialClient commercial,
         IngestionValidator ingestionValidator,
         PayloadNormalizer payloadNormalizer,
         SourceResolver sourceResolver,
@@ -51,6 +57,7 @@ public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipe
         IngestionProperties properties,
         com.voltcanary.ingestion.source.SourceProcessingProjection processing
     ) {
+        this.commercial = commercial;
         this.ingestionValidator = ingestionValidator;
         this.payloadNormalizer = payloadNormalizer;
         this.sourceResolver = sourceResolver;
@@ -85,6 +92,12 @@ public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipe
                 );
             }
             ResolvedSource source = sourceResolver.resolve(message);
+            Long adapterVersion = message.origin().adapterVersion();
+            if (adapterVersion != null && adapterVersion != source.configVersion()) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT, "Source configuration changed during sampling"
+                );
+            }
             var bindingSchemaPin = com.voltcanary.ingestion.source.SourceBindingPins.pin(source);
             if (position != null && bindingSchemaPin == null) {
                 throw new org.springframework.web.server.ResponseStatusException(
@@ -136,7 +149,7 @@ public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipe
                     message.sourceId(),
                     null
                 );
-                return new IngestionResult(true, null, "filtered");
+                return new IngestionResult(IngestionResult.Outcome.FILTERED, null);
             }
             ingestionValidator.validate(normalizedMessage, processingContext != null);
             sourceUsageRecorder.record(source);
@@ -156,7 +169,11 @@ public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipe
                 normalizedMessage.occurredAt(),
                 processingContext,
                 bindingSchemaPin,
-                position
+                position,
+                new ObservationProvenance(
+                    source.dataSourceId(), source.configVersion(), normalizedMessage.origin().clock(),
+                    normalizedMessage.historicalImport()
+                )
             );
             var reservation = idempotencyService.reserve(event);
             if (reservation.status() == IdempotencyService.Status.IN_FLIGHT) {
@@ -186,12 +203,42 @@ public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipe
                     normalizedMessage.sourceId(),
                     normalizedMessage.occurredAt()
                 );
-                return new IngestionResult(false, null, "duplicate");
+                return new IngestionResult(IngestionResult.Outcome.DUPLICATE, null);
             }
 
             event = reservation.event();
             eventId = event.eventId();
             try {
+                Commercial.Permit permit;
+                try {
+                    permit = commercial.require(
+                        Commercial.Request.one(
+                            source.accountId(),
+                            eventId,
+                            Commercial.Meter.INGRESS
+                        )
+                    );
+                } catch (UsageDenied denied) {
+                    if (
+                        denied.decision().reason() != Commercial.Reason.UNAVAILABLE ||
+                        !rateLimiter.continueLive(normalizedMessage, source)
+                    ) throw denied;
+                    meterRegistry.counter("voltcanary.ingestion.commercial.fallback").increment();
+                    permit = null;
+                }
+                if (
+                    permit != null &&
+                    permit.oldestReading() != null &&
+                    normalizedMessage.occurredAt().isBefore(permit.oldestReading())
+                ) throw new UsageDenied(
+                    new Commercial.Decision(
+                        Commercial.Reason.EXHAUSTED,
+                        Commercial.Recovery.CONTACT_OPERATOR,
+                        Commercial.Meter.RETENTION_DAYS,
+                        0,
+                        null
+                    )
+                );
                 if (kafkaPublishEnabled) {
                     telemetryEventPublisher.publish(event);
                     backpressureService.markPublishSuccess();
@@ -203,7 +250,7 @@ public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipe
                 } catch (RuntimeException releaseFailure) {
                     failure.addSuppressed(releaseFailure);
                 }
-                backpressureService.markPublishFailure();
+                if (!(failure instanceof UsageDenied)) backpressureService.markPublishFailure();
                 auditService.record(
                     "failed_publish",
                     failure.getClass().getSimpleName(),
@@ -236,7 +283,7 @@ public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipe
                 normalizedMessage.sourceId(),
                 eventId
             );
-            return new IngestionResult(true, eventId, "accepted");
+            return new IngestionResult(IngestionResult.Outcome.ACCEPTED, eventId);
         } catch (RuntimeException exception) {
             outcome = "rejected";
             meterRegistry.counter("voltcanary.ingestion.readings", "outcome", outcome).increment();

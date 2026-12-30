@@ -44,6 +44,9 @@ import org.springframework.web.server.ResponseStatusException;
 )
 class HttpAdapterRouteTest {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.voltcanary.common.web.CommercialClient commercial;
+
     @Autowired
     private TestRestTemplate restTemplate;
 
@@ -55,7 +58,7 @@ class HttpAdapterRouteTest {
         UUID eventId = UUID.randomUUID();
         UUID deviceId = UUID.randomUUID();
         Instant timestamp = Instant.now().minusSeconds(30);
-        when(pipeline.ingest(any())).thenReturn(new IngestionResult(true, eventId, "accepted"));
+        when(pipeline.ingest(any())).thenReturn(new IngestionResult(IngestionResult.Outcome.ACCEPTED, eventId));
 
         ResponseEntity<String> response = restTemplate.exchange(
             "/ingestion/readings",
@@ -76,7 +79,7 @@ class HttpAdapterRouteTest {
         UUID deviceId = UUID.randomUUID();
         Instant timestamp = Instant.now().minusSeconds(7_200);
         when(pipeline.ingest(any())).thenReturn(
-            new IngestionResult(true, UUID.randomUUID(), "accepted")
+            new IngestionResult(IngestionResult.Outcome.ACCEPTED, UUID.randomUUID())
         );
 
         ResponseEntity<String> response = restTemplate.exchange(
@@ -98,7 +101,7 @@ class HttpAdapterRouteTest {
         Instant firstTimestamp = Instant.now().minusSeconds(30);
         Instant secondTimestamp = Instant.now().minusSeconds(31);
         when(pipeline.ingest(any()))
-            .thenReturn(new IngestionResult(true, UUID.randomUUID(), "accepted"))
+            .thenReturn(new IngestionResult(IngestionResult.Outcome.ACCEPTED, UUID.randomUUID()))
             .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "bad metric"));
 
         ResponseEntity<String> response = restTemplate.exchange(

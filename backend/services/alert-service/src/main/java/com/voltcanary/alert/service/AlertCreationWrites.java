@@ -36,10 +36,7 @@ public class AlertCreationWrites {
         if (!deletions.writable(event.deviceId())) return null;
         AlertSeverity severity = anomalySeverity(event.severity());
         String type = valueOrDefault(event.type(), "ANOMALY");
-        String deduplicationKey =
-            event.variableEvidence() == null
-                ? deduplicationService.key(event.deviceId(), type, severity, event.detectedAt())
-                : deduplicationService.anomalyKey(event, severity);
+        String deduplicationKey = deduplicationService.anomalyKey(event, severity, type);
         var existingBySourceEvent = deduplicationService.findBySourceEventId(event.eventId());
         if (existingBySourceEvent.isPresent()) {
             recordDeduplicationHit(existingBySourceEvent.get(), "source_event_id");
@@ -57,15 +54,7 @@ public class AlertCreationWrites {
         ) {
             return null;
         }
-        var activeInWindow =
-            event.variableEvidence() == null
-                ? deduplicationService.findActiveInWindow(
-                      event.deviceId(),
-                      type,
-                      severity,
-                      event.detectedAt()
-                  )
-                : deduplicationService.activeAnomaly(event, severity);
+        var activeInWindow = deduplicationService.activeAnomaly(event, severity, deduplicationKey);
         if (activeInWindow.isPresent()) {
             recordDeduplicationHit(activeInWindow.get(), "active_window");
             return activeInWindow.get();
@@ -166,6 +155,22 @@ public class AlertCreationWrites {
                 event.changedAt(),
                 "risk-score:" + event.eventId()
             )
+        );
+    }
+
+    Alert thresholdExceeded(com.voltcanary.alert.domain.AlertRule rule, Instant observedAt) {
+        String key = rule.getId() + ":" + rule.getVersion() + ":" + observedAt;
+        UUID source = UUID.nameUUIDFromBytes(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var type = rule.getRuleType().name();
+        if (maintenanceSuppressionService.suppressesEvent(
+            rule.getScopeId(), source, type, observedAt, observedAt, observedAt
+        )) return null;
+        return createAlert(
+            rule.getAccountId(), rule.getScopeId(), source, null, null, rule.getId().toString(),
+            observedAt, observedAt, null, key, type, rule.getName(),
+            rule.getDescription() == null ? rule.getName() : rule.getDescription(),
+            rule.getSeverity(), com.voltcanary.alert.domain.AlertStatus.OPEN.name(),
+            java.util.Map.of("ruleVersion", rule.getVersion()), observedAt, key
         );
     }
 

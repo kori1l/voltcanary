@@ -72,6 +72,8 @@ x-java-app: &java-app
     INGESTION_MQTT_ENABLED: ${INGESTION_MQTT_ENABLED:-false}
     APP_INGESTION_HORIZONTAL_SCALE_SMOKE_ENABLED: ${INGESTION_HORIZONTAL_SCALE_SMOKE_ENABLED:-false}
     INGESTION_MQTT_BROKER_URL: tcp://mosquitto:1883
+    # Local fixtures run on Docker private networks. Other deployments list their own networks.
+    INGESTION_CONNECTOR_ALLOWED_NETWORKS: ${INGESTION_CONNECTOR_ALLOWED_NETWORKS:-172.16.0.0/12}
   depends_on:
     postgres-database-init:
       condition: service_completed_successfully
@@ -424,6 +426,7 @@ services:
     <<: *java-app
     command: sh -c "flock /root/.m2/.voltcanary-maven-install.lock -c 'mvn -pl services/device-service -am -Dmaven.test.skip=true install' && mvn -f services/device-service/pom.xml spring-boot:run"
     environment:
+      COMMERCIAL_OPERATOR_TOKEN: ${COMMERCIAL_OPERATOR_TOKEN:-}
       JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
       JWT_KEY_ID: ${JWT_KEY_ID:-dev-rsa}
       JWT_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:-}
@@ -558,7 +561,7 @@ services:
       SIMULATOR_POSTGRES_DB: ${SIMULATOR_POSTGRES_DB:-voltcanary_simulator}
       POSTGRES_USER: ${POSTGRES_USER:-voltcanary}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
-      DEVICE_SERVICE_URL: http://device-service:8082
+      DEVICE_SERVICE_URI: http://device-service:8082
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev-internal-token}
       SIMULATOR_INGESTION_URL: http://ingestion-service:8083/ingestion/readings
       SIMULATOR_MQTT_ENABLED: ${SIMULATOR_MQTT_ENABLED:-false}

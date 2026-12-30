@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
+
 import com.voltcanary.analytics.domain.AnalyticsJobStatus;
 import com.voltcanary.analytics.service.AnalyticsJobService;
 import com.voltcanary.analytics.service.AnalyticsJobState;
@@ -112,6 +114,7 @@ class AnalyticsTransactionBoundaryTest {
                 List.of(),
                 null,
                 List.of(),
+                List.of(),
                 List.of()
             )
         ).isEqualTo(AnalyticsResultStore.Outcome.JOB_LEASE_LOST);
@@ -142,6 +145,8 @@ class AnalyticsTransactionBoundaryTest {
         risk.setWindowStart(now.minusSeconds(60));
         risk.setWindowEnd(now);
         risk.setInputHash("transaction-test");
+        var window = new ThresholdWindowEvent(UUID.randomUUID(), device, UUID.randomUUID(), 1,
+            List.of(new ThresholdWindowEvent.Observation(now, true)));
         assertThat(
             results.save(
                 device,
@@ -152,9 +157,14 @@ class AnalyticsTransactionBoundaryTest {
                 List.of(),
                 risk,
                 List.of(),
-                List.of()
+                List.of(),
+                List.of(window)
             )
         ).isEqualTo(AnalyticsResultStore.Outcome.SAVED);
+        assertThat(jdbc.queryForObject(
+            "select payload_json from analytics_event_outbox where topic=? and message_key=?",
+            String.class, ThresholdWindowEvent.TOPIC, device.toString()
+        )).contains(window.eventId().toString(), window.ruleId().toString());
         assertThat(
             jdbc.queryForObject("select status from analytics_jobs where id=?", String.class, id)
         ).isEqualTo("COMPLETED");

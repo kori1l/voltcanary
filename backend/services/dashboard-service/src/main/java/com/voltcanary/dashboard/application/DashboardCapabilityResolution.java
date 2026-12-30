@@ -428,6 +428,13 @@ public class DashboardCapabilityResolution {
                         )
                 )
                 .toList();
+            // A shared chart may already name a device that has not sent its first reading.
+            if (
+                matches.isEmpty() &&
+                family == WidgetDataKind.REGISTERED_NUMERIC_METRIC &&
+                awaitsFirstReading(resolution, device) &&
+                devices.stream().anyMatch(other -> offers(resolution, other, metric, unit))
+            ) continue;
             if (matches.size() != UNIQUE_DATA_MATCH) {
                 throw new DashboardFailure(
                     "VALIDATION_ERROR",
@@ -438,5 +445,30 @@ public class DashboardCapabilityResolution {
                 );
             }
         }
+    }
+
+    private static boolean awaitsFirstReading(Resolution resolution, UUID device) {
+        return resolution
+            .choices()
+            .stream()
+            .noneMatch(choice -> choice.deviceId().equals(device));
+    }
+
+    private static boolean offers(
+        Resolution resolution,
+        UUID device,
+        String metric,
+        String unit
+    ) {
+        return resolution
+            .choices()
+            .stream()
+            .anyMatch(
+                choice ->
+                    choice.deviceId().equals(device) &&
+                    choice.family().widgetKind() == WidgetDataKind.REGISTERED_NUMERIC_METRIC &&
+                    java.util.Objects.equals(metric, choice.key()) &&
+                    java.util.Objects.equals(unit, choice.unit())
+            );
     }
 }

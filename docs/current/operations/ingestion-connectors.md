@@ -1,9 +1,91 @@
 # Ingestion Connectors
 
+## Local connectivity qualification
+
+Run `python scripts/connectivity/run.py` from the repository root with the
+default local Compose app running from the build under test. The runner starts
+a temporary MQTT-only ingestion replica and a private test broker. Polling and
+OPC UA remain on the existing ingestion service. It creates trial accounts,
+devices, source records, alert rules and local webhook history. Use a
+disposable stack. No equipment or customer notification addresses are needed.
+The runner does not publish fixture ports to the host.
+
+For UI evidence install Playwright 1.56.0 into a local Python environment
+with Chrome available and run `python scripts/connectivity/run.py --browser`.
+The driver opens a separate headless context per trial, signs in through the
+console at `http://localhost:3000` and checks the rendered telemetry series.
+The default run needs only Python 3.10+, Docker Compose, the default
+`voltcanary_default` network and access to the Gateway and ingestion health
+ports. The MQTT replica builds from the working tree. Rebuild the ordinary
+Compose services first when their sources have changed.
+
+For a separate local stack, set `CONNECTIVITY_PROJECT` to the Compose project,
+`CONNECTIVITY_GATEWAY` to the loopback gateway URL using `127.0.0.1` and
+`CONNECTIVITY_HEALTH_URL` to the ingestion health endpoint. An optional
+`CONNECTIVITY_COMPOSE_OVERRIDE` must define the prebuilt ingestion command
+used for both replicas. The browser still loads the local console and maps
+its gateway port to the isolated API in that Chrome process only.
+
+The fixture supplies 301 W, interrupts the endpoints and holds observation
+time fixed through an 8-second test window. After reconnect it supplies
+413 W and then 1405 W. The last value exceeds the 1000 W test rule.
+The runner checks the three levels on the chart API and matches the
+account, device, rule, channel and alert IDs to the local webhook.
+It requires one delivery per fixture rule. Built-in analytics may send
+additional alerts. Every received webhook must match its channel owner
+and device.
+The invalid-register and missing-node cases intentionally produce protocol
+errors. Expect a PASS for each mode and a successful process exit. Counts
+may vary for periodic Modbus reads. Sources, rules and channels are disabled
+after the scenario. History remains available to the isolated browser check.
+The fixture window is independent of real equipment cadence and alert policy.
+
+The MQTT test restarts the temporary broker and verifies resubscription.
+It then stops only the temporary subscriber, publishes 413 W with QoS 1
+and restarts that subscriber with its original client ID. The queued point
+must appear before the publisher retries. The retry must increment the
+duplicate counter and leave exactly one 413 W point at the original time.
+This tests session retention while the broker stays up. Broker disk recovery
+requires separate evidence.
+
+| Mode and direction | Authentication and mapping | Time and limits | Fixture |
+| --- | --- | --- | --- |
+| HTTP single and batch, inbound | Source bearer token, device and external source ID, metrics object | Payload timestamp, default 500 readings per batch and 100 metrics per reading | `scenarios.py` REST single, retry and mixed batch |
+| HTTP polling, outbound | GET or POST, optional exact-URL credential grants, JSON metric paths | ISO timestamp path, receipt fallback on missing/null, one poll per source, default timeout 5 s | `endpoints.py` HTTP handler |
+| MQTT, outbound subscriber | Broker credentials, TLS or mutual TLS, topic ACLs and disjoint source assignments | Payload timestamp, stable subscriber per broker, QoS 1 request | `run.py` Mosquitto and `secure_mqtt.py` isolated brokers |
+| Modbus TCP, outbound reads | Private route, host, port and unit ID, holding/input registers with explicit type and byte/word order | Poll start, one client per poll, one timeout for connection and all reads, default 5 s | `endpoints.py` two holding registers, UINT32 with little-endian bytes and words |
+| OPC UA, outbound subscription | Exact policy and mode, anonymous, username or X.509 with separate application identity, node ID or browse path | Source or server time with receipt fallback, or explicit receive time. One session per active source, queue size 1–10000 per item | `endpoints.py` anonymous server and `secure_opc.py` certificate fixture |
+
+The connector pools below apply to outbound polls and OPC UA. HTTP push and
+each configured MQTT session have separate execution paths. Check the
+[MQTT session contract](../integrations/mqtt-ingestion.md) before enabling it.
+HTTP fallback and register poll time prove when the platform sampled the
+endpoint. They cannot establish device age. A quiet OPC UA subscription
+requires independent liveness evidence. Neither a lease nor a duplicate
+advances an observation timestamp.
+
+For a pilot the customer network administrator owns the route and permitted
+destination list. Prefer a customer gateway forwarding authenticated HTTP or
+MQTT when the platform cannot reach equipment. For direct polling the
+platform operator verifies private routing, endpoint grants, trust and
+read-only permissions with the equipment owner. Do not expose industrial
+listeners publicly. An outbound site collector remains a future option.
+Record the actual route, owner, build, policy and recovery observations
+separately for every pilot. The local anonymous OPC UA profile proves no
+certificate-based deployment.
+
 Active connector sources run inside `ingestion-service` after local lease
 ownership is acquired. HTTP polling, Modbus TCP, and OPC UA connector failures
 are isolated per source; one failing source must not stop ingestion for other
 sources.
+
+In connector health details, use `state`, `consecutiveFailures`,
+`lastFailureAt` and `nextAttemptAt` to track recovery. The former free-text
+`message` field has been replaced by `failureCode`. Codes include
+`ACCESS_DENIED`, `TIMEOUT`, `INVALID_CONFIGURATION_OR_DATA`,
+`ENDPOINT_REJECTED`, `RESPONSE_TOO_LARGE`, `SUBSCRIPTION_LOST` and `OPERATION_FAILED`.
+The code clears when the connector returns to RUNNING. Exception messages
+can contain credentials or endpoint details and are excluded from this view.
 
 Connector ownership is fenced. Redis-backed leases store owner identity plus a
 generation, and in-memory local leases use the same contract. Renew, release,
@@ -28,6 +110,18 @@ during polling I/O; failure to renew drops local publication authority.
 
 ## Credential Grants
 
+For a new managed endpoint, create an incomplete disabled source first and
+use its UUID for the deployment grant. Complete the profile after provisioning.
+An explicit owner disable survives a configuration edit. A malformed update
+leaves an existing valid source unchanged.
+
+For outbound connectors the runtime health snapshot reports session or poll
+state and `lastSuccessAt`. The separate `lastReceiptAt` and `lastReceiptClock`
+describe the latest sample seen before pipeline admission. Even a duplicate
+can reach this stage. Use the [freshness query](../api/telemetry-api.md#get-telemetrydevicesdeviceidfreshness)
+to confirm persisted data for the current source revision. Treat missing
+device time as unknown and monitor poll cadence separately.
+
 Credential resolution is denied by default. A source's `credentialReferences`
 select opaque names; they do not authorize reading process environment variables
 or system properties. Operators grant each reference to one account, source and
@@ -50,6 +144,11 @@ password reference. Account, source, reference or destination mismatches deny
 resolution. Existing `env:` names require an explicit matching grant too; `sys:`
 is never implicitly resolved. Grant changes require a service configuration
 reload/restart. Never put secret values in source configuration or grant metadata.
+
+For HTTP polling, `method=POST` accepts a static UTF-8 `requestBody` up to
+64 KiB. Set the matching Content-Type in `headers`. Keep credentials out of
+the body. GET rejects nonempty bodies. The 1 MiB response limit includes
+chunked transfers. The timeout covers both headers and response completion.
 
 HTTP polling uses `adapterConfig.credentialHeaders`, for example
 `{"Authorization":"sensor"}`, with
@@ -93,9 +192,11 @@ Register mapping:
 }
 ```
 
-Store protocol credentials only in `credentialReferences`, for example
-`credentialReferences.basicAuth=env:MODBUS_BASIC_AUTH`. Do not put passwords,
-tokens, or private secret material in `mapping` or `adapterConfig`.
+Classic Modbus TCP has no Basic Auth. Use a private route or a site gateway
+with read-only access. The adapter rejects `basicAuth`, duplicate metric
+names and register spans outside 0–65535. A timed-out read discards the
+whole group. Poll start and receipt are separate timestamps. Neither
+establishes when the device changed the register.
 
 ## OPC UA Source Configuration
 
@@ -108,6 +209,7 @@ Adapter config:
 {
   "endpointUrl": "opc.tcp://plc-1.internal:4840",
   "securityPolicy": "Basic256Sha256",
+  "securityMode": "SignAndEncrypt",
   "authenticationMode": "USERNAME",
   "sessionTimeout": "30s",
   "publishingInterval": "1s",
@@ -134,17 +236,46 @@ Node mapping:
 }
 ```
 
-`authenticationMode=USERNAME` requires `credentialReferences.username` and
-`credentialReferences.password`. `authenticationMode=CERTIFICATE` requires
-`credentialReferences.clientCertificate` and `credentialReferences.privateKey`;
-`credentialReferences.trustList` may reference trusted server certificates.
+For `Basic256Sha256`, use `SignAndEncrypt` (default) or explicitly select
+`Sign` for a signed channel without message confidentiality. The endpoint
+URL, mode and policy must all match discovery. Use `None` only for the
+isolated anonymous fixture. The source's `credentialReferences` contains
+the following deployment-granted references.
+
+| Scope | Required references |
+| --- | --- |
+| Secure application channel | `applicationCertificate`, `applicationPrivateKey`, `trustList` |
+| USERNAME user | `username`, `password` |
+| CERTIFICATE user | `clientCertificate`, `privateKey` |
+
+Supply PEM certificate chains leaf first and a PKCS#8 RSA private key
+of at least 2048 bits via the granted environment variables. Include the
+application URI in the application certificate SAN. Supply the trusted
+server certificates or roots as a PEM bundle. Check validity periods,
+server name and application URI before rollout. Rotate by granting new
+references and replacing the source configuration to reopen the session.
+Changing an environment variable requires restarting the service.
+
+For a managed endpoint, replace `endpointUrl` with `endpointReference`.
+Configure the matching entry under `app.ingestion.credentials.endpoints`
+with `account-id`, `data-source-id`, `reference` and `endpoint`. Secret
+grants still require the resolved endpoint URI. A node can use a
+`browsePath` relative to Objects, for example `2:Line1/2:Power`, instead of
+`nodeId`. With `namespaceUri`, unqualified path elements use the session's
+current namespace index. A partial, ambiguous or remote result fails setup.
+
+Run `python scripts/connectivity/secure_opc.py` with asyncua 1.1.5,
+cryptography and Maven available. The loopback server creates ephemeral
+credentials. Expect a certificate trust error during its rejection case.
+Check the final Maven result before reporting success.
 Store only granted references such as `credential:opcua-user` and
 `credential:opcua-password`. Do not store raw usernames, passwords, private keys,
 or certificates in source config.
 
 ## Failure Modes
 
-Invalid node mappings fail before a session is opened and are reported in
+Malformed mappings fail during configuration. Node resolution requires a
+session. Failed node setup prevents partial publication and is reported in
 per-source connector health. Endpoint failures, session loss, authentication
 failure, and certificate/trust failures move the source through connector
 backoff and reconnect without affecting other sources.
@@ -159,6 +290,22 @@ Lease loss, source disable, and config replacement close the local OPC UA
 session immediately. After lease loss, the replica that lost ownership must
 stop emitting telemetry for that source; a future owner starts a new session
 from the latest runtime config.
+
+## Connector Addresses
+
+The connectors check the host of HTTP polling, Modbus TCP and OPC UA sources
+before each connection. Loopback, private, link-local, multicast and other
+non-public addresses are refused with `ADDRESS_NOT_ALLOWED`. Every address that
+the name resolves to must be allowed.
+
+`INGESTION_CONNECTOR_ALLOWED_NETWORKS` lists permitted private networks as
+comma-separated CIDR blocks. It is empty by default and in the Kubernetes base.
+Local Compose permits `172.16.0.0/12` for its fixtures. Do not copy that value
+to a shared deployment.
+
+The client resolves the name again when it connects. A hostile DNS server can
+change its answer in between. For a public deployment also restrict outbound
+traffic at the network level.
 
 ## Verification
 

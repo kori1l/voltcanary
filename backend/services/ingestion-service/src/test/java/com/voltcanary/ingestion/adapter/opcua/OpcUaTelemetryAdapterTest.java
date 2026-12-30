@@ -3,6 +3,8 @@ package com.voltcanary.ingestion.adapter.opcua;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.business.source.ConnectorProfile.OpcValue;
+import com.voltcanary.common.events.telemetry.ObservationClock;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.adapter.api.AdapterType;
 import com.voltcanary.ingestion.adapter.api.ProtocolType;
@@ -20,6 +22,21 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class OpcUaTelemetryAdapterTest {
+
+    @Test
+    void integerMappingChecksRawRangeBeforeScalingWithoutRoundingOrSaturation() {
+        var mapper = new OpcUaValueMapper();
+        var scaled = new OpcUaNodeMapping("voltageV", "i=1", null, null, OpcValue.UINT16, 0.1, 0, "V");
+        assertThat(mapper.map(scaled, 2301)).isEqualTo(new java.math.BigDecimal("230.1"));
+        for (Number invalid : List.of(-1, 65536, 1.5)) {
+            assertThatThrownBy(() -> mapper.map(scaled, invalid)).isInstanceOf(IllegalArgumentException.class);
+        }
+        var wide = new OpcUaNodeMapping("count", "i=2", null, null, OpcValue.UINT64, 1, 0, null);
+        var maximum = new java.math.BigInteger("18446744073709551615");
+        assertThat(mapper.map(wide, maximum)).isEqualTo(maximum);
+        assertThatThrownBy(() -> mapper.map(wide, maximum.add(java.math.BigInteger.ONE)))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
 
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
 
@@ -59,7 +76,8 @@ class OpcUaTelemetryAdapterTest {
                     )
                 )
             ),
-            Map.of("username", "env:OPCUA_USER", "password", "env:OPCUA_PASSWORD")
+            Map.of("username", "env:OPCUA_USER", "password", "env:OPCUA_PASSWORD",
+                "applicationCertificate", "app", "applicationPrivateKey", "key", "trustList", "server")
         );
 
         adapter(client).startSubscription(config, sink);
@@ -80,6 +98,11 @@ class OpcUaTelemetryAdapterTest {
         assertThat(message.sourceId()).isEqualTo(config.sourceId());
         assertThat(message.occurredAt()).isEqualTo(Instant.parse("2026-01-01T00:00:05Z"));
         assertThat(message.receivedAt()).isEqualTo(NOW);
+        assertThat(message.origin().clock()).isEqualTo(ObservationClock.SOURCE);
+        client.handler.onValue(new OpcUaNodeValue(client.config.nodes().getFirst(), 2301, null, NOW));
+        var missing = sink.messages.getLast();
+        assertThat(missing.origin().clock()).isEqualTo(ObservationClock.RECEIPT);
+        assertThat(missing.occurredAt()).isEqualTo(missing.receivedAt());
         assertThat((Double) message.metrics().get("voltageV")).isCloseTo(
             230.1,
             org.assertj.core.data.Offset.offset(0.0001)

@@ -572,6 +572,7 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
     void consumesKafkaEventSavesTimescaleRowsAndReturnsLatestReading() throws Exception {
         UUID deviceId = UUID.randomUUID();
         Instant timestamp = Instant.now().minusSeconds(60);
+        UUID account = UUID.randomUUID();
         publish(
             new TelemetryReceivedEvent(
                 UUID.randomUUID(),
@@ -579,11 +580,22 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
                 "plug-001",
                 timestamp,
                 Map.of("activePowerW", 840.2, "voltageV", 230.1),
-                Instant.now()
+                Instant.now(),
+                "v1",
+                null,
+                null,
+                account,
+                timestamp
             )
         );
 
         ResponseEntity<String> latest = waitForLatest(deviceId);
+        assertThat(jdbc.queryForList(
+            "SELECT account_id FROM telemetry_readings WHERE device_id=?", UUID.class, deviceId
+        )).containsExactly(account);
+        assertThat(jdbc.queryForList(
+            "SELECT account_id FROM telemetry.measurements WHERE device_id=?", UUID.class, deviceId
+        )).containsExactly(account, account);
 
         assertThat(latest.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(latest.getBody()).contains("\"activePowerW\":840.2");

@@ -1,3 +1,6 @@
+> **C3 evidence only** · [Current queue and completion rules](../README.md#execution)
+> No standalone implementation. Replay create, reload, switch device and ambiguous reference through A3 and onboarding. Assert exact owner IDs, no use of failed drafts and no cross-account carryover. Preserve wider A6 criteria.
+
 ## 1. Context and grounding
 
 Current ownership clarification,2026-10-28: the old standalone implementation

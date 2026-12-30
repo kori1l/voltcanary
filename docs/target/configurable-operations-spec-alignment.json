@@ -8,7 +8,7 @@
     "authority": "openspec/changes/README.md#ai-first-execution-priority",
     "note": "Original counts/status below are historical alignment snapshots, not current priority or live task totals. Library adoption owns traversal/checkpoints; A3/A5/V/R/G7/A6 retain domain and quality criteria. Broad configurable expansion is deferred, not completed."
   },
-  "scope": "Every active change directory, excluding archived history; implemented core spec snapshots remain unchanged.",
+  "scope": "Historical inventory at the baseline date. Paths follow later moves to reference and archive. Use the current queue for active work.",
   "normativeContracts": [
     "configurable-operations-language.md",
     "configurable-operations-storage.md",
@@ -48,7 +48,7 @@
       "checkedTasks": 0,
       "openTasks": 7,
       "specFiles": [
-        "openspec/changes/add-reusable-spatial-zones/specs/reusable-spatial-zones/spec.md"
+        "openspec/reference/add-reusable-spatial-zones/specs/reusable-spatial-zones/spec.md"
       ]
     },
     {
@@ -58,7 +58,7 @@
       "checkedTasks": 0,
       "openTasks": 7,
       "specFiles": [
-        "openspec/changes/add-transit-monitoring-workspace/specs/transit-monitoring-workspace/spec.md"
+        "openspec/reference/add-transit-monitoring-workspace/specs/transit-monitoring-workspace/spec.md"
       ]
     },
     {
@@ -68,7 +68,7 @@
       "checkedTasks": 0,
       "openTasks": 7,
       "specFiles": [
-        "openspec/changes/add-transit-reference-catalog/specs/transit-reference-catalog/spec.md"
+        "openspec/reference/add-transit-reference-catalog/specs/transit-reference-catalog/spec.md"
       ]
     },
     {
@@ -148,7 +148,7 @@
       "checkedTasks": 0,
       "openTasks": 8,
       "specFiles": [
-        "openspec/changes/detect-required-stop-service/specs/required-stop-service/spec.md"
+        "openspec/reference/detect-required-stop-service/specs/required-stop-service/spec.md"
       ]
     },
     {
@@ -188,7 +188,7 @@
       "checkedTasks": 0,
       "openTasks": 9,
       "specFiles": [
-        "openspec/changes/orchestrate-reviewed-transit-monitoring/specs/assistant-transit-monitoring/spec.md"
+        "openspec/reference/orchestrate-reviewed-transit-monitoring/specs/assistant-transit-monitoring/spec.md"
       ]
     },
     {
@@ -218,7 +218,7 @@
       "checkedTasks": 0,
       "openTasks": 8,
       "specFiles": [
-        "openspec/changes/preserve-vehicle-operational-events/specs/vehicle-operational-events/spec.md"
+        "openspec/reference/preserve-vehicle-operational-events/specs/vehicle-operational-events/spec.md"
       ]
     },
     {
@@ -248,7 +248,7 @@
       "checkedTasks": 0,
       "openTasks": 9,
       "specFiles": [
-        "openspec/changes/qualify-transit-stop-monitoring/specs/transit-stop-monitoring-qualification/spec.md"
+        "openspec/reference/qualify-transit-stop-monitoring/specs/transit-stop-monitoring-qualification/spec.md"
       ]
     },
     {
@@ -258,7 +258,7 @@
       "checkedTasks": 10,
       "openTasks": 0,
       "specFiles": [
-        "openspec/changes/rebuild-assistant-with-spring-ai/specs/spring-ai-assistant/spec.md"
+        "openspec/changes/archive/2026-12-28-rebuild-assistant-with-spring-ai/specs/spring-ai-assistant/spec.md"
       ]
     },
     {

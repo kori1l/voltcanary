@@ -68,6 +68,7 @@ data:
   SIMULATOR_MQTT_BROKER_URL: tcp://mosquitto:1883
   INGESTION_MQTT_ENABLED: "false"
   INGESTION_MQTT_BROKER_URL: tcp://mosquitto:1883
+  INGESTION_CONNECTOR_ALLOWED_NETWORKS: ""
   ML_SERVICE_URI: http://ml-service:8090
   VITE_API_BASE_URL: http://localhost:8080
 ---

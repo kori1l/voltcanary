@@ -3,8 +3,8 @@ package com.voltcanary.device.telemetry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.voltcanary.device.domain.DataSourceProtocol;
-import com.voltcanary.device.domain.DataSourceType;
+import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.dto.DataSourceRequest;
 import java.util.Map;
 import org.junit.jupiter.api.Test;

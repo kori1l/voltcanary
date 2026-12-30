@@ -21,6 +21,8 @@ behavior.
 | Target alert lifecycle Kafka topics | [alert-lifecycle-events.md](alert-lifecycle-events.md) |
 | Notification delivery operations target | [notification-delivery-operations.md](notification-delivery-operations.md) |
 | ML dataset workbench target design | [ml-dataset-workbench.md](ml-dataset-workbench.md) |
+| Product vision and commercial direction | [Product vision (RU)](product-vision.md) and [current product audit (RU)](../current/product-audit.md) |
+| Audience, onboarding and everyday use | [User journeys and open decisions (RU)](user-journeys.md) |
 | Product roadmap context | [product-roadmap.md](product-roadmap.md) |
 | Reliable conversational AI dashboard editing | [ai-dashboard-assistant.md](ai-dashboard-assistant.md): proposed state, operations, capability resolution, verification and bounded recovery |
 | Assistant intents, server skills, dependent plans and economical provider-neutral models | [ai-assistant-orchestration.md](ai-assistant-orchestration.md): target architecture, HTTP/state contracts, context budgets, migration and acceptance |
