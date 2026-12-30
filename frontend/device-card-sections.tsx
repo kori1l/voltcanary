@@ -3,7 +3,7 @@ import { AlertResponseSeverity as Severity } from "./src/alerts/alertsApi";
 import { z } from "zod";
 import { useState, useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, ChevronRight } from "lucide-react";
+import { ArrowUpRight, ArrowDownWideNarrow, Search, ChevronRight } from "lucide-react";
 import { AlertResponseStatus as Status, type AlertResponse } from "./src/alerts/alertsApi";
 import { Analytics } from "./device-card-analytics";
 import type { PlotProps } from "./device-card-plot";
@@ -82,54 +82,10 @@ function Incidents({ data, inspect }: { data: Snapshot; inspect: (item: AlertRes
             </button>
           ))}
         </div>
-        <i />
-        <input
-          type="search"
-          aria-label={t.search}
-          placeholder={t.search}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <select
-          aria-label={t.severity}
-          value={level ?? ""}
-          onChange={(e) => setLevel(z.nativeEnum(Severity).safeParse(e.target.value).data)}
-        >
-          <option value="">{t.allLevels}</option>
-          {Object.values(Severity).map((v) => (
-            <option key={v} value={v}>
-              {r.severity[v]}
-            </option>
-          ))}
-        </select>
-        <button onClick={() => setRecent(!recent)} aria-pressed={recent}>
-          {recent ? t.byDate : t.byPriority}
-        </button>
-      </div>
-      <div className="dc-inline dc-filter">
-        <strong>{t.rangeFilter}</strong>
-        <Dates {...{ start, end, onStart: setStart, onEnd: setEnd }} />
-        <Clear
-          enabled={filtered || recent}
-          onClick={() => {
-            setText("");
-            setStart("");
-            setEnd("");
-            setLevel(undefined);
-            setRecent(false);
-          }}
-        />
-        <i />
-        <b>
+        <i />{" "}
+        <span className="dc-count" aria-live="polite">
           {t.shown} {rows?.length ?? "—"} {t.of} {lists[status]?.length ?? "—"}
-        </b>
-        <button
-          className="dc-critical"
-          aria-pressed={level === Severity.CRITICAL}
-          onClick={() => setLevel(level === Severity.CRITICAL ? undefined : Severity.CRITICAL)}
-        >
-          {t.criticalCount} · {lists[status]?.filter(critical).length ?? "—"}
-        </button>
+        </span>{" "}
         <Csv
           head={head}
           rows={
@@ -142,6 +98,58 @@ function Incidents({ data, inspect }: { data: Snapshot; inspect: (item: AlertRes
           }
           name="alerts"
         />
+      </div>
+      <div className="dc-inline dc-filter">
+        <div className="dc-find">
+          <Search />{" "}
+          <input
+            type="search"
+            aria-label={t.search}
+            placeholder={t.search}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </div>
+        <select
+          aria-label={t.severity}
+          value={level ?? ""}
+          onChange={(e) => setLevel(z.nativeEnum(Severity).safeParse(e.target.value).data)}
+        >
+          <option value="">{t.allLevels}</option>
+          {Object.values(Severity).map((v) => (
+            <option key={v} value={v}>
+              {r.severity[v]}
+            </option>
+          ))}
+        </select>
+
+        <Dates title={t.rangeFilter} {...{ start, end, onStart: setStart, onEnd: setEnd }} />
+        <button
+          className="dc-critical"
+          aria-pressed={level === Severity.CRITICAL}
+          onClick={() => setLevel(level === Severity.CRITICAL ? undefined : Severity.CRITICAL)}
+        >
+          <span aria-hidden="true" />
+          {t.criticalCount} · {lists[status]?.filter(critical).length ?? "—"}
+        </button>
+
+        {(filtered || recent) && (
+          <Clear
+            enabled={filtered || recent}
+            onClick={() => {
+              setText("");
+              setStart("");
+              setEnd("");
+              setLevel(undefined);
+              setRecent(false);
+            }}
+          />
+        )}
+        <i />
+        <button onClick={() => setRecent(!recent)} aria-pressed={recent}>
+          <ArrowDownWideNarrow />
+          {recent ? t.byDate : t.byPriority}
+        </button>
       </div>
       <div className="dc-rows">
         {rows?.map((a) => (
@@ -230,41 +238,10 @@ function Work({ data }: { data: Snapshot }) {
             {t.past} · {past?.length ?? "—"}
           </button>
         </div>
-        <i />
-        <input
-          type="search"
-          aria-label={t.searchWork}
-          placeholder={t.searchWorkShort}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <select
-          value={state ?? ""}
-          aria-label={t.state}
-          onChange={(e) => setState(z.nativeEnum(MaintenanceStatus).safeParse(e.target.value).data)}
-        >
-          <option value="">{t.allStates}</option>
-          {(archive
-            ? [MaintenanceStatus.FINISHED, MaintenanceStatus.CANCELLED]
-            : [MaintenanceStatus.ACTIVE, MaintenanceStatus.SCHEDULED]
-          ).map((v) => (
-            <option key={v} value={v}>
-              {t.workStates[v]}
-            </option>
-          ))}
-        </select>
-        <button aria-pressed={effects} onClick={() => setEffects(!effects)}>
-          {t.effects}
-        </button>
-      </div>
-      <div className="dc-inline dc-filter">
-        <b>{t.window}</b>
-        <Dates {...{ start, end, onStart: setStart, onEnd: setEnd }} />
-        <Clear enabled={filtering} onClick={reset} />
-        <i />
-        <b>
+        <i />{" "}
+        <span className="dc-count" aria-live="polite">
           {t.shown} {items?.length ?? "—"} {t.of} {source?.length ?? "—"}
-        </b>
+        </span>{" "}
         <Csv
           head={[t.name, t.state, t.started, t.ended, t.excluded]}
           rows={
@@ -284,6 +261,41 @@ function Work({ data }: { data: Snapshot }) {
           }
           name="maintenance"
         />
+      </div>
+      <div className="dc-inline dc-filter">
+        <div className="dc-find">
+          <Search />{" "}
+          <input
+            type="search"
+            aria-label={t.searchWork}
+            placeholder={t.searchWorkShort}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </div>
+        <select
+          value={state ?? ""}
+          aria-label={t.state}
+          onChange={(e) => setState(z.nativeEnum(MaintenanceStatus).safeParse(e.target.value).data)}
+        >
+          <option value="">{t.allStates}</option>
+          {(archive
+            ? [MaintenanceStatus.FINISHED, MaintenanceStatus.CANCELLED]
+            : [MaintenanceStatus.ACTIVE, MaintenanceStatus.SCHEDULED]
+          ).map((v) => (
+            <option key={v} value={v}>
+              {t.workStates[v]}
+            </option>
+          ))}
+        </select>
+
+        <Dates title={t.window} {...{ start, end, onStart: setStart, onEnd: setEnd }} />
+
+        {filtering && <Clear enabled={filtering} onClick={reset} />}
+        <i />
+        <button aria-pressed={effects} onClick={() => setEffects(!effects)}>
+          {t.effects}
+        </button>
       </div>
       {items?.length ? (
         <div className="dc-scroll">

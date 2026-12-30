@@ -788,20 +788,17 @@
 .dc .dc-status a:nth-child(2):has(.dc-red) svg {
   color: #b92741;
 }
-.dc .dc-inline.dc-filter,
 .dc .dc-inline.dc-summary {
   padding: 11px 14px;
   border-radius: 9px;
   background: #f3f6fb;
   gap: 14px;
 }
-.dc .dc-filter strong,
-.dc .dc-filter b {
-  font-size: 14px;
-}
-.dc .dc-filter .dc-critical {
-  color: #ac223f;
-  border-color: #ecc4ce;
+.dc .dc-critical > span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #cf3855;
 }
 .dc .dc-filter .dc-critical[aria-pressed="true"] {
   background: #ffe6ec;
@@ -1072,14 +1069,7 @@
   width: 100%;
   min-width: 0;
 }
-#console-main .dc .dc-dates input[type="date"] {
-  width: 154px;
-  min-width: 0;
-  flex: none;
-  height: 36px;
-  font: inherit;
-  padding: 5px 9px;
-}
+
 #console-main .dc .dc-popover input[type="datetime-local"] {
   width: 245px;
   min-width: 0;
@@ -1101,22 +1091,117 @@
   padding: 17px 19px;
 }
 .dc .dc-records .dc-primary-filters {
-  gap: 10px;
+  gap: 16px;
+}
+.dc .dc-count {
+  font-size: 14px;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
 }
 .dc .dc-records .dc-filter {
-  background: #f6f8fc;
-  padding: 9px 12px;
-  gap: 12px;
-  border: 1px solid #e8edf6;
+  gap: 10px;
+  padding: 2px 0 4px;
 }
-.dc .dc-records .dc-filter > strong,
-.dc .dc-records .dc-filter > b:first-child {
+.dc .dc-find {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.dc .dc-find svg {
+  position: absolute;
+  left: 12px;
+  width: 17px;
+  height: 17px;
+  pointer-events: none;
+  color: var(--sub);
+}
+#console-main .dc .dc-find input[type="search"] {
+  padding-left: 38px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: white;
+}
+#console-main .dc .dc-filter select,
+.dc .dc-filter > button {
+  height: 38px;
+  border-radius: 8px;
   font-size: 14px;
-  color: #405575;
+  white-space: nowrap;
 }
-.dc .dc-records .dc-filter button {
-  min-height: 35px;
-  padding: 6px 11px;
+.dc .dc-filter > button svg {
+  width: 16px;
+  height: 16px;
+  color: currentColor;
+}
+.dc .dc-period-trigger svg:last-child {
+  color: var(--sub);
+  margin-left: 4px;
+}
+.dc .dc-period-trigger:is([data-active="true"], :has(+ :popover-open)) {
+  background: #f1f2ff;
+  color: var(--accent);
+  border-color: #b5bafa;
+}
+.dc .dc-period-menu {
+  margin: auto;
+  padding: 18px;
+  width: max-content;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  color: var(--ink);
+  background: white;
+  box-shadow:
+    0 10px 34px #152c5024,
+    0 2px 5px #152c500a;
+}
+@supports (top: anchor(bottom)) {
+  .dc .dc-period-trigger {
+    anchor-name: --records-period;
+  }
+  .dc .dc-period-menu {
+    position: fixed;
+    position-anchor: --records-period;
+    inset: auto;
+    margin: 8px 0;
+    top: anchor(--records-period bottom);
+    left: anchor(--records-period left);
+    position-try-fallbacks: flip-inline, flip-block;
+  }
+}
+.dc .dc-period-menu:popover-open {
+  display: grid;
+  gap: 16px;
+}
+.dc .dc-period-menu .dc-quick-days {
+  gap: 6px;
+}
+.dc .dc-period-menu .dc-quick-days button {
+  font-size: 13px;
+  padding: 6px 9px;
+  min-height: 32px;
+  background: #f5f7fc;
+  border-color: transparent;
+}
+.dc .dc-period-menu .dc-quick-days button:hover {
+  color: var(--accent);
+  background: #ededff;
+}
+.dc .dc-period-menu .dc-dates label {
+  flex-direction: column;
+  align-items: stretch;
+  flex: 1;
+  gap: 5px;
+}
+#console-main .dc .dc-period-menu .dc-dates input[type="date"] {
+  width: 100%;
+  height: 38px;
+}
+.dc .dc-period-menu small[role="alert"] {
+  color: #ac223f;
+}
+.dc .dc-period-menu .dc-inline:last-child {
+  border-top: 1px solid var(--rule);
+  padding-top: 12px;
 }
 .dc .dc-records .dc-scroll th {
   background: #fff;
@@ -1342,14 +1427,6 @@
   }
   .dc .dc-base-grid {
     grid-template-columns: repeat(4, 1fr);
-  }
-  .dc .dc-primary-filters > .dc-seg {
-    flex-basis: 100%;
-    width: fit-content;
-    flex-grow: 0;
-  }
-  .dc .dc-primary-filters > i {
-    display: none;
   }
   .dc .dc-records .dc-filter {
     gap: 8px;

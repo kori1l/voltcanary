@@ -1,5 +1,12 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Download, RotateCcw } from "lucide-react";
-import { useState } from "react";
+import {
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  RotateCcw,
+} from "lucide-react";
+import { useId, useRef, useState } from "react";
 import { toDateTimeLocalValue } from "./src/devices/details/deviceDetailsFormatting";
 import { Span, durations } from "./device-card-model";
 import t from "./device-card-tabs.ru.json";
@@ -49,28 +56,108 @@ export function inDates(value: string, start: string, end: string) {
   const day = toDateTimeLocalValue(new Date(value)).split("T")[0];
   return (!start || day >= start) && (!end || day <= end);
 }
+const weekDays = 7,
+  rollingMonthDays = 30;
+const localDay = (value: Date) => toDateTimeLocalValue(value).split("T")[0];
+const displayDay = (value: string) => value.split("-").reverse().join(".");
+
 export function Dates({
+  title,
   start,
   end,
   onStart,
   onEnd,
 }: {
+  title: string;
   start: string;
   end: string;
   onStart: (v: string) => void;
   onEnd: (v: string) => void;
 }) {
+  const popupId = useId(),
+    popup = useRef<HTMLDivElement>(null);
+  const [from, setFrom] = useState(start),
+    [to, setTo] = useState(end);
+  const invalid = !!(from && to && from > to);
+  const commit = (a: string, b: string) => {
+    onStart(a);
+    onEnd(b);
+    popup.current?.hidePopover();
+  };
+  const recent = (days: number) => {
+    const today = new Date(),
+      first = new Date(today);
+    first.setDate(first.getDate() - days + 1);
+    commit(localDay(first), localDay(today));
+  };
+  const caption =
+    start && end
+      ? start === end
+        ? displayDay(start)
+        : displayDay(start) + " — " + displayDay(end)
+      : start
+        ? t.from + " " + displayDay(start)
+        : end
+          ? t.to + " " + displayDay(end)
+          : title;
   return (
-    <div className="dc-inline dc-dates">
-      <label>
-        {t.from}
-        <input type="date" max={end} value={start} onChange={(e) => onStart(e.target.value)} />
-      </label>
-      <label>
-        {t.to}
-        <input type="date" min={start} value={end} onChange={(e) => onEnd(e.target.value)} />
-      </label>
-    </div>
+    <>
+      <button
+        popoverTarget={popupId}
+        className="dc-period-trigger"
+        data-active={!!(start || end)}
+        title={title}
+        onClick={() => {
+          setFrom(start);
+          setTo(end);
+        }}
+      >
+        <CalendarDays />
+        {caption}
+        <ChevronDown />
+      </button>
+      <div
+        popover="auto"
+        id={popupId}
+        ref={popup}
+        className="dc-period-menu"
+        role="dialog"
+        aria-label={title}
+      >
+        <b>{title}</b>
+        <div className="dc-inline dc-quick-days">
+          <button onClick={() => recent(1)}>{t.today}</button>
+          <button onClick={() => recent(weekDays)}>{t.lastWeek}</button>
+          <button onClick={() => recent(rollingMonthDays)}>{t.lastMonth}</button>
+        </div>
+        <div className="dc-inline dc-dates">
+          <label>
+            {t.from}
+            <input
+              autoFocus
+              type="date"
+              max={to}
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+          </label>
+          <label>
+            {t.to}
+            <input type="date" min={from} value={to} onChange={(e) => setTo(e.target.value)} />
+          </label>
+        </div>
+        {invalid && <small role="alert">{t.wrongOrder}</small>}
+        <div className="dc-inline">
+          <button className="dc-clear" onClick={() => commit("", "")}>
+            {t.anyDate}
+          </button>
+          <i />
+          <button className="dc-primary" disabled={invalid} onClick={() => commit(from, to)}>
+            {t.apply}
+          </button>
+        </div>
+      </div>
+    </>
   );
 }
 export type WindowRange = { from: number; to: number };
