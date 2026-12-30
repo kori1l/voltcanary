@@ -1,0 +1,262 @@
+:root,
+body,
+#root {
+  margin: 0;
+  background: transparent;
+  min-height: 0;
+  padding: 0;
+  color: #17263e;
+}
+#root {
+  padding: 3px;
+}
+#root .dashboard-viewer {
+  display: block;
+  max-width: none;
+  padding: 0;
+}
+.topline,
+.heading,
+.actions,
+.summary,
+.catalog > div,
+#root button,
+#root .topline a,
+.summary a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.topline,
+.heading,
+.catalog > div {
+  justify-content: space-between;
+}
+#root a {
+  color: #4546ad;
+  text-decoration: none;
+}
+#root a:hover {
+  text-decoration: underline;
+}
+#root button {
+  padding: 8px 12px;
+  border: 1px solid #d6dfed;
+  border-radius: 9px;
+  background: white;
+  min-height: 32px;
+  color: #344567;
+  font:
+    500 14px "Segoe UI",
+    sans-serif;
+}
+#root button:hover,
+#root button[aria-pressed="true"] {
+  background: #ebedff;
+  color: #433cca;
+  border-color: #c9ccfd;
+}
+#root button:disabled {
+  opacity: 0.5;
+}
+#root button[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+#root .dashboard-widget .actions button,
+#root .catalog button:not(.name) {
+  padding: 5px 6px;
+  min-height: 27px;
+  border-color: transparent;
+}
+#root .dashboard-widget .actions {
+  gap: 2px;
+  margin-left: auto;
+}
+.heading {
+  margin: 12px 0 22px;
+}
+#root h1 {
+  font-size: clamp(25px, 3vw, 36px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  margin: 0;
+  line-height: 1.24;
+}
+small,
+.hint {
+  font-size: 13px;
+  color: #5c6f89;
+}
+.summary {
+  border-radius: 15px;
+  background: linear-gradient(105deg, #eeefff, #fff 85%);
+  padding: 21px 24px;
+  gap: 16px;
+  border: 1px solid #d7dafa;
+  margin-bottom: 18px;
+}
+.summary .symbol {
+  background: white;
+  border-radius: 13px;
+  color: #514dc4;
+  padding: 12px;
+  display: flex;
+}
+.summary strong {
+  display: block;
+  font-size: 20px;
+  margin-top: 3px;
+}
+.reading {
+  margin-left: auto;
+  padding: 0 26px;
+  border-right: 1px solid #dce0ea;
+  display: grid;
+  color: #4e607b;
+  font-size: 13px;
+}
+.reading b {
+  font-size: 26px;
+  color: #17263e;
+}
+#root .dashboard-widget {
+  padding: 16px 18px;
+  border: 1px solid #dae1ed;
+  border-radius: 16px;
+  background: white;
+  margin: 0;
+  box-shadow: 0 2px 6px #29344704;
+}
+#root .dashboard-card-heading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-right: 34px;
+  margin-bottom: 10px;
+}
+#root .dashboard-card-heading h3 {
+  font-size: 16px;
+  font-weight: 650;
+  color: #24354f;
+}
+#root .dashboard-panel-info-button {
+  top: 16px;
+  right: 16px;
+  padding: 5px;
+  min-height: 28px;
+  border: none;
+  opacity: 1;
+}
+#root .dashboard-table-scroll :is(td, th) {
+  font-size: 13px;
+  padding: 8px 6px;
+}
+#root .dashboard-table-scroll th {
+  background: #f6f8fc;
+}
+#root .dashboard-widget .dashboard-series-diagram circle {
+  opacity: 0;
+}
+#root .dashboard-widget .dashboard-series-diagram circle:hover {
+  opacity: 1;
+}
+#root .dashboard-series-inspection {
+  bottom: auto;
+  left: auto;
+  right: 8px;
+  top: 0;
+  background: white;
+}
+.catalog {
+  background: #fff;
+  border: 1px solid #dce2ec;
+  border-radius: 14px;
+  padding: 6px 16px;
+  max-height: 420px;
+  overflow: auto;
+}
+.catalog > div {
+  padding: 6px 0;
+  border-bottom: 1px solid #e5ebf4;
+}
+.catalog small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+#root .catalog button.name {
+  border: none;
+  text-align: left;
+  font-weight: 600;
+}
+@media (max-width: 800px) {
+  .summary,
+  .heading,
+  .topline {
+    flex-wrap: wrap;
+  }
+  .reading {
+    padding: 0;
+    border: 0;
+    margin: 0;
+  }
+  .summary {
+    padding: 14px;
+  }
+  .summary .symbol {
+    display: none;
+  }
+}
+#root .dashboard-card-heading:has(h3:not(.sr-only)) {
+  padding: 0 30px 0 0;
+  margin-bottom: 8px;
+}
+#root .dashboard-widget-content {
+  padding: 0;
+  gap: 5px;
+}
+#root .dashboard-prediction-caption {
+  margin: 0 0 4px;
+  line-height: 18px;
+  font-size: 13px;
+  color: #55657b;
+}
+#root .dashboard-table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+#root .dashboard-table-scroll :is(th, td) {
+  padding: 6px;
+  line-height: 19px;
+  vertical-align: middle;
+}
+#root .dashboard-table-scroll .dashboard-model-link {
+  font-size: 12px;
+  border: 0;
+  background: #f0f1fc;
+  color: #4143a6;
+  line-height: 16px;
+  min-height: 0;
+  padding: 2px 5px;
+  white-space: nowrap;
+}
+#root .dashboard-table-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+#root .dashboard-prediction-table td:nth-child(2) {
+  white-space: nowrap;
+}
+#root .dashboard-widget .dashboard-series-diagram g:not(:has(line, path)) circle:only-child {
+  opacity: 1;
+}
+@media (max-width: 1150px) {
+  #root .dashboard-grid {
+    display: flex;
+    flex-direction: column;
+  }
+  #root .dashboard-widget {
+    height: 345px;
+  }
+}

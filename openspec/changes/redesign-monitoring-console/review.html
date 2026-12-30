@@ -1,0 +1,258 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VoltCanary · Разбор планшетной консоли</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#142742;font:16px/1.45 "Segoe UI",sans-serif;--blue:#4846cb;--line:#dce3ed;--muted:#50627a}header,nav,main,aside>div{max-width:1056px;margin:auto;padding:0 24px}body>div,nav,.paper,dialog{background:white}header,nav,.flex,.end,aside>div,.row,.control{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.end,aside>div,header{justify-content:space-between}aside{background:#182947;color:white;font-size:14px}aside button{color:white;background:none;text-decoration:underline;border:0;padding:0}header{min-height:68px}header b{font-size:21px;letter-spacing:-1px}header b span{color:#ad6000}header svg{color:#df8800}nav{gap:22px}nav a,button,.btn,summary{cursor:pointer;font:inherit;font-weight:600;display:inline-flex;justify-content:center;align-items:center;gap:8px;border-radius:9px;min-height:44px;padding:8px 14px;border:1px solid var(--line);background:white;color:#243858;text-decoration:none}nav a{border:0;border-radius:0;border-bottom:3px solid transparent;padding:8px 3px;color:var(--muted)}nav .active{border-color:var(--blue);color:var(--blue)}body>div{border-bottom:1px solid var(--line)}button:hover,.btn:hover,summary:hover,.row:hover,nav a:hover{background:#f1f3ff;color:var(--blue)}aside button:hover{background:transparent;color:#ffd678}svg{vertical-align:middle;flex:none}.primary,.primary:hover{background:var(--blue);color:white;border-color:var(--blue)}.primary:hover{background:#3535ac}button:disabled{background:#e4e8ef;border-color:transparent;color:#536279;cursor:default}.link{border:none;color:var(--blue);background:none;padding:6px 0}main{padding-block:24px 64px}h1,h2,h3,p{margin:0}h1{font-size:28px;line-height:1.25;letter-spacing:-.65px}h2{font-size:20px}h3{font-size:17px}small,.muted,p{color:var(--muted)}small,.tag{font-size:14px}small{display:block}p{margin-top:6px}section>*+*,article>*+*,dialog>*+*{margin-top:18px}.paper,dialog{border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:0 2px 4px #20345806}section,dialog,article,.flex>*,.end>*{min-width:0;overflow-wrap:anywhere}input,select,textarea{font:inherit;background:white;border:1px solid #b3bfd0;border-radius:8px;padding:10px 12px;color:inherit;min-height:44px;min-width:0;width:100%}label{display:block;font-weight:600}label input,label select{margin-top:6px;font-weight:400}.grow{flex:1 1 180px}.tag{display:inline-flex;align-items:center;gap:6px;font-weight:600;border-radius:7px;padding:5px 9px;color:#076348;background:#e4f7ef}.warn{color:#99410d;background:#fff0dd}.old{color:#4b5d77;background:#edf1f7}.violet{color:#393aad;background:#eceeff}.stack{padding:0;overflow:hidden}.row{display:grid;grid-template-columns:minmax(0,1fr) 150px 98px 20px;padding:14px 18px;gap:16px;text-decoration:none;color:inherit;font-variant-numeric:tabular-nums}.row+.row{border-top:1px solid var(--line)}.row strong{text-align:right;font-size:19px}.row small{font-weight:400}.row>.tag{justify-self:start}.labels{font-size:14px;background:#f8fafd;color:var(--muted);padding-block:10px}.labels span:nth-child(3){text-align:right}.tools{display:grid;grid-template-columns:1fr auto auto;gap:10px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}.choice{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:22px}.choice .btn{margin-top:auto}.icon{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:13px;background:#ecedff;color:var(--blue)}.choice p{margin:0 0 10px}.sample{border-left:4px solid #6b69dc;background:#eceeff;padding:13px 16px;border-radius:6px}.plot{width:100%;display:block;margin-top:8px}.big{font-size:34px;letter-spacing:-1px}.seg{display:flex;gap:4px}.seg button{padding:6px 12px}.seg [aria-pressed=true]{color:#3839ab;background:#eeeeff;border-color:#9999ed}dialog{max-width:min(620px,95vw);max-height:90dvh;color:inherit}dialog::backdrop{background:#15213970}dialog h3{margin-bottom:4px;color:#393aad}details{margin-top:12px}summary{justify-content:flex-start;width:100%}summary:before{content:'+'}details[open] summary:before{content:'−'}[hidden]{display:none!important}:focus-visible{outline:3px solid #7562eb;outline-offset:2px}.review{display:grid;grid-template-columns:1fr 1fr;gap:14px}.review+.review{border-top:1px solid var(--line);padding-top:16px}.wide{grid-column:1/-1}.actions{position:sticky;bottom:8px;box-shadow:0 5px 20px #15213915}.note{font-size:14px;color:var(--muted)}.compact{max-width:800px;margin:auto}.control{flex-wrap:nowrap}.control input{width:20px;accent-color:var(--blue);margin:0}.control label{font-weight:400}
+@media(max-width:700px){header,nav,main,aside>div{padding-inline:14px}header{padding-block:10px;gap:4px}header b{font-size:18px}header small{font-size:13px}nav{gap:0;justify-content:space-between}nav a{font-size:14px;flex-direction:column;gap:2px}main{padding-top:16px}h1{font-size:24px}.pair,.review{grid-template-columns:1fr}.paper,dialog{padding:15px}.stack{padding:0}.tools{grid-template-columns:1fr auto}.tools input{grid-column:1/-1}.row{grid-template-columns:minmax(0,1fr) auto 16px;gap:7px;padding:13px}.row>.tag{grid-column:1;grid-row:2}.row strong{grid-column:2;grid-row:1/3}.row>svg{grid-column:3;grid-row:1/3}.labels{display:none}.actions{position:static}.seg button{font-size:14px}.choice{gap:8px}aside>div{font-size:13px}.control{gap:6px}.plot{min-height:170px}.plot text{font-size:21px}.compact .flex{gap:8px}}
+
+@media(min-width:1200px){.row{padding-block:9px}}
+@media(max-height:820px){.actions{position:static}.review+.review{margin-top:10px;padding-top:10px}#review>*+*{margin-top:12px}#fields,.actions{padding:13px 18px}}
+@media(max-width:700px){.plot text{font-size:29px}.plot .tick:nth-last-of-type(even){display:none}.plot .tick:first-of-type{font-size:24px}.plot .tick{font-size:26px}.plot .tick[data-first]{text-anchor:start}.plot .tick[data-last]{text-anchor:end}}
+@media(min-width:701px){.choice h2{margin-top:8px}}
+.actions{margin-top:14px}
+
+#scenarios{padding:4px 0}#scenarios a{background:transparent;color:#dae5ff;border:0;font-size:14px;padding:6px 12px;min-height:40px}#scenarios a.active{background:#fff;color:#192c47}#scenarios a:hover{box-shadow:inset 0 0 0 1px #a2b7e0}
+#intro h1{font-size:26px}#prompts{gap:8px}#prompts button{font-size:15px;background:#f3f4ff;color:#3939ac;border-color:#dedffb}#conversation{border-left:3px solid #696ada;padding-left:14px}#brief{background:#edf0ff;border-color:#d6dcf9;box-shadow:none}#brief b,#intro .icon{color:#4243ae}#brief p,#intro p,#owner p{color:#344662;line-height:1.55}.mini{width:100%;display:block;fill:#53637a;font-size:14px}.meter{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}.meter i{height:26px;border-radius:4px;background:#27856f}.meter i:nth-last-child(2){background:#d77523}.meter i:last-child{background:repeating-linear-gradient(135deg,#8b99ac 0 4px,#c7d0de 4px 8px)}
+#owner article .end{border-top:1px solid var(--line);padding-top:16px}#monitor .big{display:block}#monitor .paper a{margin-top:10px}#start .choice>*{margin:0}#start .choice .btn{margin-top:6px}
+@media(max-width:700px){#scenarios{order:3;width:100%;justify-content:space-between}#scenarios a{padding:6px;font-size:13px}aside>div{gap:0}#intro h1{font-size:21px}#prompts button{width:100%;justify-content:flex-start}#intro .flex:first-child{flex-wrap:nowrap}#intro .icon{flex:none}}
+@media(min-width:701px) and (max-height:820px){#monitor .mini{max-height:128px}#monitor .paper{padding:16px}#monitor .paper>*+*{margin-top:10px}#start .paper{padding:16px}#start .paper>*+*{margin-top:10px}}
+@media(min-width:701px) and (max-height:820px){#owner article{padding:16px}#owner article>*+*{margin-top:10px}#owner article .end{padding-top:10px}#owner article+article{margin-top:12px}#owner h2+small{margin-top:4px}#start .choice .link{min-height:40px}#start .choice{gap:4px}} </style>
+<body>
+<aside><div><span>Макет · демо</span><div id="scenarios" class="seg" aria-label="Примеры стартового экрана"><a class="btn" href="#start">Первый вход</a><a class="btn" href="#monitor">Дежурный</a><a class="btn" href="#owner">Руководитель</a></div><button onclick="why.showModal()">Почему так? <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-question-mark lucide-help-circle lucide-circle-help" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><path d="M12 17h.01"></path></svg></button></div></aside>
+<div><header><b><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-zap" aria-hidden="true"><path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z"></path></svg> Volt<span>Canary</span></b><small><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-building-complex lucide-building-2" aria-hidden="true"><path d="M10 12h4"></path><path d="M10 8h4"></path><path d="M14 21v-3a2 2 0 0 0-4 0v3"></path><path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2"></path><path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"></path></svg> Север · 12 из 20 устройств</small></header>
+<nav aria-label="Экраны макета"><a href="#start"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sparkles lucide-stars" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"></path><path d="M20 2v4"></path><path d="M22 4h-4"></path><circle cx="4" cy="20" r="2"></circle></svg> Старт</a><a href="#inventory"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-server" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect><rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect><line x1="6" x2="6.01" y1="6" y2="6"></line><line x1="6" x2="6.01" y1="18" y2="18"></line></svg> Устройства</a><a href="#chart"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-spline" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"></path><path d="M7 16c.5-2 1.5-7 4-7 2 0 2 3 4 3 2.5 0 4.5-5 5-7"></path></svg> График</a><a href="#review"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-checks" aria-hidden="true"><path d="M13 5h8"></path><path d="M13 12h8"></path><path d="M13 19h8"></path><path d="m3 17 2 2 4-4"></path><path d="m3 7 2 2 4-4"></path></svg> Проверка</a></nav></div>
+<main>
+
+<section id="start" class="compact">
+<article class="paper" id="intro">
+<div class="flex"><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bot" aria-hidden="true"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></span><h1>Чем вам помочь?</h1></div>
+<p>Я помощник VoltCanary. Помогу подключить датчики, собрать дашборд, заметить отклонения и настроить оповещения. Выберите вопрос или напишите свой.</p>
+<div class="flex" id="prompts"><button>Что умеет платформа?</button><button>Как увидеть перегрев?</button><button>Когда обслуживать камеры?</button></div>
+<div id="conversation" aria-live="polite" hidden><b id="asked"></b><p id="reply"></p><a class="btn link" id="example"></a></div>
+<form class="flex" id="ask"><input class="grow" id="question" aria-label="Вопрос помощнику" placeholder="Например, как подключить камеры?" required><button class="primary" aria-label="Отправить вопрос"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-send" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"></path><path d="m21.854 2.147-10.94 10.939"></path></svg></button></form>
+<small>В макете ответы подготовлены заранее. Реальный ИИ не подключён.</small>
+</article>
+<div class="pair">
+<article class="paper choice"><h2><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plug-zap lucide-plug-zap-2" aria-hidden="true"><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"></path><path d="m2 22 3-3"></path><path d="M7.5 13.5 10 11"></path><path d="M10.5 16.5 13 14"></path><path d="m18 3-4 4h6l-4 4"></path></svg> Своё оборудование</h2><p>Проверьте список трёх камер перед добавлением.</p><a class="btn primary" href="#review" id="assistant">Проверить с ИИ <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a><button class="link" onclick="manual.click();location.hash='review'">Настроить вручную</button></article>
+<article class="paper choice"><h2><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-flask-conical" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"></path><path d="M6.453 15h11.094"></path><path d="M8.5 2h7"></path></svg> Посмотреть демо</h2><p>Исследуйте показания учебного склада без подключения датчиков.</p><a class="btn" href="#inventory">Открыть пример <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></article>
+</div>
+<div class="control"><input id="offline" type="checkbox"><label for="offline">Проверить сценарий, когда ИИ недоступен</label></div>
+<p id="outage" hidden role="status">Помощник недоступен. Демо и ручная настройка работают.</p>
+</section>
+<section id="monitor">
+<div class="end"><h1>Северный склад</h1><small>29 декабря · 12:00 МСК</small></div>
+<article class="paper" id="brief"><b><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sparkles lucide-stars" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"></path><path d="M20 2v4"></path><path d="M22 4h-4"></path><circle cx="4" cy="20" r="2"></circle></svg> Сводка ИИ за последний час</b><p>В приёмке температура выше 6 °C уже 30 минут. Начните с этой камеры. У камеры № 2 нет новых показаний с 11:15, её температуру сейчас оценить нельзя.</p></article>
+<div class="pair">
+<article class="paper"><div class="end"><h2>Приёмка · № 1</h2><span class="tag warn">Выше нормы</span></div>
+<b class="big">8,4 °C</b>
+<svg viewBox="0 0 300 120" class="mini" role="img" aria-label="За последний час температура выросла с 3,3 до 8,4 градуса"><path d="M0 56H300" stroke="#b45309" stroke-dasharray="5 4"/><text x="0" y="48">6 °C</text><path d="M0 83L38 81 77 76 124 64 150 55 181 47 220 37 267 34 300 32" stroke="#4846cb" stroke-width="3" fill="none"/><text y="116">11:00</text><text x="130" y="116">11:30</text><text x="258" y="116">12:00</text></svg>
+<a class="btn link" href="#chart" data-unit="0">Разобрать превышение <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></article>
+<article class="paper"><div class="end"><h2>Хранение · № 2</h2><span class="tag old">Нет связи</span></div>
+<b class="big">— °C</b>
+<svg viewBox="0 0 300 120" class="mini" role="img" aria-label="После 11:15 показания отсутствуют"><rect x="75" width="225" height="96" fill="#f3f6fb"/><path d="M0 82L25 77 50 80 75 80" stroke="#4846cb" stroke-width="3" fill="none"/><text x="103" y="55">45 минут без данных</text><text y="116">11:00</text><text x="55" y="116">11:15</text><text x="258" y="116">12:00</text></svg>
+<a class="btn link" href="#chart" data-unit="1">Последнее показание <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></article>
+</div>
+<div class="end"><b>Ещё 10 камер в норме</b><a class="btn" href="#inventory">Все устройства <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></div>
+</section>
+<section id="owner" class="compact">
+<div class="end"><h1>Отчёт по складу</h1><small>29 декабря · 12:00 МСК</small></div>
+<article class="paper"><h2>Две камеры требуют внимания</h2><small>Свежие показания есть у 11 из 12 камер</small><div class="meter" aria-hidden="true"></div>
+<div class="flex"><span class="tag">10 в норме</span><span class="tag warn">1 выше порога</span><span class="tag old">1 без связи</span></div>
+<p>В приёмке превышен температурный порог. Для другой камеры нет свежих данных. Проверьте с дежурным, кто займётся каждой проблемой.</p>
+<a class="btn link" href="#monitor">Показания и графики <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></article>
+<article class="paper"><h2><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-calendar-days" aria-hidden="true"><path d="M8 2v3"></path><path d="M16 2v3"></path><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18"></path><path d="M8 13h.01"></path><path d="M12 13h.01"></path><path d="M16 13h.01"></path><path d="M8 17h.01"></path><path d="M12 17h.01"></path><path d="M16 17h.01"></path></svg> Обслуживание на ближайшие 7 дней</h2><small>Плановые работы по учебному календарю</small>
+<div class="end"><b>30 декабря · завтра</b><span>Проверить уплотнитель · камера № 4</span></div>
+<div class="end"><b>3 января · через 5 дней</b><span>Очистить конденсатор · камера № 7</span></div>
+<p>Эти работы запланированы заранее и не относятся к текущему перегреву.</p></article>
+</section>
+<section id="inventory">
+<div class="end"><h1>Устройства <small class="tag violet">Демо</small></h1><a href="#start" class="btn primary"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg> Добавить</a></div>
+<div class="tools"><input id="searchField" placeholder="Найти устройство или место" aria-label="Поиск" type="search"><button onclick="filters.showModal()"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sliders-horizontal" aria-hidden="true"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></svg> Фильтры</button><button id="urgent" aria-pressed="false">Требуют внимания · 2</button></div>
+<div id="criteria" class="flex" hidden><span class="tag violet" id="summaryText"></span><button class="link" id="clearAll">Сбросить всё</button></div>
+<div id="list" class="paper stack"></div>
+<small id="count" role="status"></small>
+<details><summary>Где карта и остальные разделы?</summary><p>Для стационарных камер важны склад и зона. В разделе «Транспорт» предлагаю переключатель «Список / Карта». Дашборды, правила и настройки остаются в основном меню. Верхняя строка этого макета переключает только четыре примера.</p></details>
+</section>
+<section id="chart">
+<a class="link btn" href="#inventory"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-left" aria-hidden="true"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg> К устройствам</a>
+<div><small id="place"></small><h1 id="unitName"></h1></div>
+<article class="paper">
+<div class="end"><h2>Температура воздуха</h2><div class="seg"><button id="hour" aria-pressed="false">1 час</button><button id="day" aria-pressed="true">24 часа</button></div></div>
+<div class="flex"><b class="big" id="reading"></b><span id="signal"></span></div>
+<div id="plot"></div>
+<small id="source"></small>
+</article>
+<article class="paper"><h2 id="eventTitle"></h2><p id="explain"></p><details><summary>Что проверить на месте</summary><p>Сверьте показание с независимым термометром и проверьте связь датчика. По одному графику нельзя определить причину изменения температуры.</p></details></article>
+</section>
+<section id="review" class="compact">
+<div><h1>Проверьте три камеры</h1><p>Компания «Север» · после добавления будет 15 из 20 устройств.</p></div>
+<div class="seg"><button id="assisted" aria-pressed="true">Список от ИИ</button><button id="manual" aria-pressed="false">Вручную</button></div>
+<form id="batch"><article class="paper" id="fields"></article>
+<div class="paper end actions"><div><b id="ready" role="status"></b><small>Макет ничего не сохраняет</small></div><div class="flex"><button type="button" id="cancel">Отмена</button><button class="primary" id="approve">Добавить 3 камеры</button></div></div></form>
+</section>
+</main>
+<dialog id="filters"><div class="end"><h2>Фильтры</h2><button aria-label="Закрыть" onclick="filters.close()"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></div><label>Место установки<select id="zone"><option value="">Все зоны</option><option>Приёмка</option><option>Хранение</option><option>Отгрузка</option></select></label><div class="end"><button onclick="zone.selectedIndex=0">Все зоны</button><button class="primary" id="apply">Показать</button></div></dialog>
+<dialog id="why"><div class="end"><h2>Почему так?</h2><button aria-label="Закрыть" onclick="why.close()"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></div>
+<article data-guide="start"><h3>Знакомство через разговор</h3><p>На первом входе человек ещё не знает, что спросить. Нажмите один из готовых вопросов. Рядом с ответом есть переход к результату. Это помогает понять возможности платформы без чтения инструкции.</p><h3>Выбор способа работы</h3><p>Ручное подключение и демо доступны сразу. Разговор занимает место, поэтому после настройки предлагаем начинать с рабочего экрана. Переключатель сверху служит для сравнения макетов.</p></article>
+<article data-guide="monitor"><h3>Сначала событие, затем доказательства</h3><p>Дежурному важно решить, куда смотреть в первую очередь. Короткая сводка даёт ориентир, графики позволяют проверить её. У перегрева есть линия и порог. Там, где нет связи, линия обрывается. Это защищает от ошибочного вывода, что всё в норме.</p><h3>Цена отбора</h3><p>Остальные десять камер свёрнуты в одну строку. Если задача смены — наблюдать все показатели одновременно, лучше дать возможность закрепить собственный дашборд. При отключённом ИИ сами графики остаются.</p></article>
+<article data-guide="owner"><h3>Общий результат и ближайшие действия</h3><p>Руководителю важен масштаб проблемы. Полоса делит все 12 камер на три группы. Числа и подписи позволяют прочитать её без различения цветов. По ссылке можно проверить исходные данные.</p><h3>План отдельно от происшествий</h3><p>Сроки взяты из примера календаря. Они не предсказывают поломки. Отдельный блок снижает риск принять завтрашнее обслуживание за решение сегодняшней проблемы.</p><h3>Кто выбирает вид</h3><p>Один человек может и управлять складом, и дежурить. Предлагаю разрешить ему выбирать стартовый экран в рамках уже выданных прав.</p></article>
+<article data-guide="inventory"><h3>Сначала исключения</h3><p>Найдите две камеры, требующие внимания. У одной превышение, у другой давно нет данных. Текст помогает различить ситуации даже без цвета. Цена сортировки по проблемам — меняющийся порядок, поэтому во время просмотра переставлять строки автоматически не стоит.</p>
+<h3>Постепенное раскрытие</h3><p>Выберите зону в фильтрах. Условия видны и после закрытия окна. До редкого фильтра на одно нажатие дальше, зато в начале экрана больше показаний. На старом планшетном экране 768 × 1024 помещались две полные строки.</p>
+<h3>Плотность и навигация</h3><p>Названия слева, числа справа, вся строка открывает график. Текст 16 px, подписи 14 px, кнопки от 44 px по высоте. Длинное имя переносится и занимает ещё одну строку. Предлагаю на планшете сворачивать боковое меню, сохраняя компанию на виду. Для частых переходов можно оставить закреплённые разделы.</p>
+<h3>Карта по задаче</h3><p>У камер в одном здании точки совпали бы. Для выездной бригады расположение важнее. Если это основной пользователь, карту стоит сделать первым видом транспорта.</p></article>
+<article data-guide="chart"><h3>От общего к частному</h3><p>Посмотрите на число, сравните с пунктирной границей и переключитесь на час. Время и единицы остаются рядом. Нажмите «К устройствам» — выбранная зона сохранится. Подробности требуют отдельного перехода, зато график занимает всю ширину.</p><h3>Граница уверенности</h3><p>Откройте камеру без связи. Разрыв линии и время последней передачи показывают, почему старое значение нельзя считать текущим. Описание под графиком отделяет наблюдение от догадки о причине.</p><h3>Вопрос для обсуждения</h3><p>Без подсказки понятно, когда началось отклонение и что вы проверите дальше?</p></article>
+<article data-guide="review"><h3>Предотвращение ошибок</h3><p>Попробуйте подтвердить список с пустой зоной или повторить название. Подсказка укажет, что исправить. Редактируйте прямо в строке, остальные поля сохранятся.</p><h3>Одна проверка на всю группу</h3><p>Сверху видны компания и расход лимита, внизу — точное число добавлений. Это экономит повторные подтверждения. У ошибки выше цена, поэтому нельзя молча пропускать спорную строку.</p><h3>Вопрос для обсуждения</h3><p>Вы бы уверенно нажали кнопку или перед этим хотелось бы увидеть ещё что-то, например источник данных каждой камеры?</p></article>
+</dialog>
+<dialog id="receipt"><h2>Проверка пройдена</h2><p>В реальной консоли здесь появится результат по каждой камере. В этом примере запрос не отправлялся.</p><div id="confirmed"></div><button onclick="receipt.close()">Вернуться к списку изменений</button></dialog>
+
+<!-- Lucide icons
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->
+<script>
+const pages=[...document.querySelectorAll('main section')]
+function showPage(){
+ const current=pages.find(p=>p.id===location.hash.slice(1))||start
+ pages.forEach(p=>p.hidden=p!==current)
+ const home=[start,monitor,owner].includes(current)
+ scenarios.hidden=!home
+ document.querySelectorAll('#scenarios a').forEach(a=>a.classList.toggle('active',a.hash==='#'+current.id))
+ if(home)document.querySelector('nav a').setAttribute('href','#'+current.id)
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+current.id))
+ document.querySelectorAll('[data-guide]').forEach(g=>g.hidden=g.dataset.guide!==current.id)
+ window.scrollTo(0,0)
+}
+window.onhashchange=showPage
+const samples=[
+ ['Холодильная камера зоны приёмки молочной продукции · Северный склад 1','Приёмка',8.4],
+ ['Камера хранения 2','Хранение',3.6],
+ ['Камера хранения 3','Хранение',3.2],['Камера хранения 4','Отгрузка',4.2],['Камера хранения 5','Хранение',3.8],['Камера хранения 6','Приёмка',4.4],['Камера хранения 7','Хранение',3.9],['Камера хранения 8','Хранение',4.2],['Камера хранения 9','Отгрузка',4.1],['Камера хранения 10','Хранение',3.7],['Камера хранения 11','Приёмка',3.6],['Камера хранения 12','Отгрузка',3.4]]
+const hot=samples[0],stale=samples[1],degree=n=>n.toFixed(1).replace('.',',')+' °C'
+const badge=d=>d===hot?'<span class="tag warn"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-triangle-alert lucide-alert-triangle" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg> Выше нормы</span>':d===stale?'<span class="tag old"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock-3" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6h4"></path></svg> Нет связи</span>':'<span class="tag"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg> В норме</span>'
+let selectedZone=''
+const rows=samples.map((d,i)=>{
+ const a=document.createElement('a')
+ a.href='#chart';a.className='row'
+ a.innerHTML='<div><b>'+d[0]+'</b><small>'+d[1]+' · '+(d===stale?'45 мин назад':'только что')+'</small></div>'+badge(d)+'<strong>'+(d===stale?'—':degree(d[2]))+'</strong><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>'
+ a.onclick=()=>draw(d)
+ return a
+})
+function refresh(){
+ const query=searchField.value.trim().toLowerCase(),priority=urgent.ariaPressed==='true'
+ const visible=rows.filter((r,i)=>(!selectedZone||samples[i][1]===selectedZone)&&(!priority||samples[i]===hot||samples[i]===stale)&&samples[i].join(' ').toLowerCase().includes(query))
+ list.innerHTML='<div class="row labels"><span>Устройство и зона</span><span>Состояние</span><span>°C</span></div>'
+ list.append(...visible)
+ count.textContent=visible.length?'Показано '+visible.length+' из '+samples.length+' · Северный склад':'Совпадений нет. Измените запрос или сбросьте фильтры.'
+ criteria.hidden=!selectedZone&&!priority&&!query
+ summaryText.textContent=[selectedZone,priority?'Требуют внимания':'',query?'Поиск «'+query+'»':''].filter(Boolean).join(' · ')
+ urgent.classList.toggle('violet',priority)
+}
+urgent.onclick=()=>{urgent.ariaPressed=String(urgent.ariaPressed!=='true');refresh()}
+searchField.oninput=refresh
+apply.onclick=()=>{selectedZone=zone.value;filters.close();refresh()}
+filters.onclose=()=>zone.value=selectedZone
+clearAll.onclick=()=>{zone.value=selectedZone=searchField.value='';urgent.ariaPressed='false';refresh();searchField.focus()}
+function draw(d){
+ unitName.textContent=d[0];place.textContent='Демо · '+d[1]+' · 29 декабря'
+ reading.textContent=degree(d[2]);signal.innerHTML=badge(d)
+ source.textContent='Датчик T-'+(samples.indexOf(d)+1)+' · '+(d===stale?'последнее значение в 11:15 · 45 мин назад':'обновлено в 12:00')+' · МСК'
+ eventTitle.textContent=d===hot?'Выше 6 °C уже 30 минут':d===stale?'Свежих данных нет':'Температура ниже порога'
+ explain.textContent=d===hot?'В 11:30 температура превысила порог. Последнее значение выше него на 2,4 °C. Причина пока неизвестна.':d===stale?'В 11:15 датчик передал 3,6 °C. С тех пор показаний нет. Текущая температура неизвестна.':'В выбранном интервале превышений не было.'
+ function range(short){
+ hour.ariaPressed=String(short);day.ariaPressed=String(!short)
+ const labels=short?['11:00','11:15','11:30','11:45','12:00']:['Вчера 12','18:00','00:00','06:00','12:00']
+ const line=d===hot?(short?'48,164 125,160 210,149 308,125 367,110 443,86 528,75 610,65 686,62':'48,164 76,160 101,171 124,153 155,163 190,156 227,170 245,165 283,159 315,160 336,173 363,168 401,158 433,170 466,164 500,153 543,167 575,164 601,156 635,161 660,164 673,110 686,62'):d===stale?(short?'48,169 99,160 153,166 208,158':'48,169 120,160 210,166 284,170 392,165 526,158 605,162 666,158'):'48,160 94,155 130,161 185,151 220,155 275,163 338,157 398,155 428,160 484,158 521,151 584,156 625,160 686,'+(230-20*d[2])
+ plot.innerHTML='<svg class="plot" viewBox="0 0 740 280" role="img" aria-label="'+eventTitle.textContent+'"><g font-size="16" fill="#50627a">'+[0,2,4,6,8,10].map(v=>'<path stroke="#dee6ef" d="M48 '+(230-v*20)+'H686"/><text x="12" y="'+(235-v*20)+'">'+v+'</text>').join('')+'<path stroke="#b45309" stroke-width="2" stroke-dasharray="7 6" d="M48 110H686"/><text x="54" y="100" fill="#97450c">Порог 6 °C</text>'+labels.map((t,i)=>'<text class="tick" '+(i===0?'data-first=""':i===labels.length-1?'data-last=""':'')+' text-anchor="middle" x="'+(48+i*159)+'" y="262">'+t+'</text>').join('')+'<polyline points="'+line+'" fill="none" stroke="#504cca" stroke-linejoin="round" stroke-width="4"/><circle cx="'+line.split(' ').pop().split(',')[0]+'" cy="'+(230-20*d[2])+'" r="6" fill="#4846cb"/></g></svg>'
+ }
+ hour.onclick=()=>range(true);day.onclick=()=>range(false);range(false)
+}
+const examples=['Камера приёмки','Камера хранения','Камера отгрузки']
+const entries=examples.map((name,i)=>{
+ const item=document.createElement('div');item.className='review'
+ item.innerHTML='<label>'+(i+1)+'. Название<input required></label><label>Зона<select required><option value="">Выберите зону</option><option>Приёмка</option><option>Хранение</option><option>Отгрузка</option></select></label><small class="wide"></small>'
+ fields.append(item);return [item.querySelector('input'),item.querySelector('select'),item.querySelector('small')]
+})
+function check(){
+ const names=entries.map(([n])=>n.value.trim().toLowerCase())
+ let valid=0
+ entries.forEach(([n,z,s],i)=>{
+ const issue=!names[i]?'Укажите название':names.indexOf(names[i])!==i?'Название повторяется. Уточните номер камеры.':!z.value?'Укажите место установки':''
+ s.hidden=!issue;s.textContent=issue;s.style.color='#a1400a'
+ if(!issue)valid++
+ })
+ ready.textContent='Готово '+valid+' из '+entries.length
+ approve.disabled=valid!==entries.length
+}
+const drafts=new Map()
+let activeMode
+function prepare(auto,reset=false){
+ if(reset) drafts.clear()
+ else if(activeMode!==undefined) drafts.set(activeMode,entries.map(([n,z])=>[n.value,z.selectedIndex]))
+ activeMode=auto
+ assisted.ariaPressed=String(auto);manual.ariaPressed=String(!auto)
+ entries.forEach(([n,z],i)=>{n.value=auto?examples[i]:'';z.selectedIndex=auto&&i!==1?i+1:0})
+ drafts.get(auto)?.forEach(([value,index],i)=>{entries[i][0].value=value;entries[i][1].selectedIndex=index})
+ check()
+}
+manual.onclick=()=>prepare(false);assisted.onclick=()=>prepare(true)
+assistant.onclick=()=>prepare(true)
+offline.onchange=()=>{intro.hidden=brief.hidden=assistant.hidden=assisted.disabled=offline.checked;outage.hidden=!offline.checked;prepare(!offline.checked)}
+batch.oninput=check
+cancel.onclick=()=>{prepare(!offline.checked,true);location.hash='start'}
+batch.onsubmit=e=>{e.preventDefault();confirmed.replaceChildren(...entries.map(([n,z])=>{const p=document.createElement('p');p.textContent=n.value+' · '+z.value;return p}));receipt.showModal()}
+prepare(true);refresh();draw(hot);showPage()
+
+document.querySelector('.meter').replaceChildren(...samples.map(()=>document.createElement('i')))
+document.querySelectorAll('[data-unit]').forEach(a=>a.onclick=()=>draw(samples[Number(a.dataset.unit)]))
+function respond(value){
+ asked.textContent=value
+ let answer='На примере склада можно проверить показания, найти перегрев, открыть график и посмотреть план обслуживания.',link='Осмотреть склад',target=monitor
+ if(/обслуж|ремонт|отч[её]т/i.test(value)){answer='В учебном календаре две работы на следующую неделю. Ближайшая — проверка уплотнителя 30 декабря.';link='Посмотреть план';target=owner}
+ else if(/перегрев|температур|график/i.test(value)){draw(hot);answer='В учебной камере № 1 температура поднялась до 8,4 °C. Пунктир на графике показывает порог 6 °C.';link='Открыть график';target=chart}
+ else if(/подключ|добав/i.test(value)){answer='Сначала проверим названия и зоны трёх камер. После этого можно будет подтвердить их добавление.';link='Проверить список';target=review;prepare(true)}
+ else if(!/умеет|возможност/i.test(value))answer='В этом макете я могу показать подключение, перегрев или обслуживание. Выберите один из вопросов выше.'
+ example.textContent=link+' →';example.href='#'+target.id;reply.textContent=answer;conversation.hidden=false
+}
+ask.onsubmit=e=>{e.preventDefault();respond(question.value);question.value=''}
+prompts.querySelectorAll('button').forEach(b=>b.onclick=()=>respond(b.textContent))
+</script></body></html>

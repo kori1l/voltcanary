@@ -41,6 +41,20 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+it("keeps standard evidence for widgets without a custom renderer", () => {
+  const [first] = definition.widgets;
+  render(
+    <DashboardCanvas
+      definition={definition}
+      panels={[]}
+      stale={false}
+      onRetry={() => {}}
+      renderWidget={(widget) => (widget.id === first.id ? <span>{first.id}</span> : undefined)}
+    />,
+  );
+  expect(screen.getByText(first.id, { selector: "span" })).toBeTruthy();
+  expect(screen.getAllByText("Evidence")).toHaveLength(1);
+});
 it("moves a card into free grid space using real mouse events and commits only on release", () => {
   const commit = vi.fn();
   render(

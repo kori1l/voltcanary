@@ -1,0 +1,235 @@
+.workspaceTitle,
+.sourceRow,
+.overviewGrid a,
+.sourceSelect {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.workspaceTitle {
+  justify-content: space-between;
+  margin: 0 0 14px;
+}
+#root .workspaceTitle h1 {
+  font-size: 26px;
+}
+.workspaceTitle h2 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.workspaceHome {
+  font-size: 14px;
+}
+.overviewGrid,
+.slots {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 1.4fr 1fr 1.15fr;
+}
+.overviewGrid {
+  margin-bottom: 24px;
+}
+.overviewGrid section,
+.slot {
+  background: white;
+  border: 1px solid #dae1ed;
+  border-radius: 14px;
+  padding: 0 18px 8px;
+  min-width: 0;
+}
+#root .overviewGrid a {
+  color: #233550;
+}
+#root .overviewGrid a:hover {
+  color: #4341b7;
+  text-decoration: none;
+  background: #f7f8ff;
+}
+.overviewGrid section > a:first-child {
+  font-size: 16px;
+  font-weight: 600;
+  height: 54px;
+  border-bottom: 1px solid #e6ebf3;
+}
+.overviewGrid svg {
+  width: 19px;
+  color: #5659b8;
+}
+.overviewGrid svg:last-child {
+  width: 15px;
+  color: #79869e;
+}
+.overviewGrid strong {
+  margin-left: auto;
+  font-size: 22px;
+}
+.eventRow,
+.fleetRow {
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.eventRow {
+  height: 55px;
+}
+.fleetRow {
+  height: 41px;
+}
+.eventRow + .eventRow,
+.fleetRow + .fleetRow {
+  border-top: 1px solid #eff2f7;
+}
+.eventRow span,
+.sourceRow a {
+  min-width: 0;
+}
+.eventRow b,
+.eventRow small,
+.sourceRow a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eventRow time,
+.overviewGrid p {
+  color: #586984;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.offline {
+  color: #a54a0d;
+}
+.slots {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.slot:only-child {
+  grid-column: 1/-1;
+}
+.slot {
+  padding: 0;
+}
+.sourceRow {
+  padding: 7px 14px 4px 18px;
+  gap: 4px;
+}
+.sourceRow a {
+  margin-right: auto;
+}
+.sourceRow svg {
+  vertical-align: middle;
+  margin-left: 4px;
+}
+#root .sourceRow button {
+  padding: 5px;
+  border: none;
+  color: #58708b;
+}
+#root .sourceRow button[aria-expanded="true"] {
+  background: #ebedff;
+}
+.sourceSelect {
+  padding: 8px 16px;
+  background: #f5f7fc;
+}
+.sourceSelect label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.sourceSelect select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px;
+  background: white;
+  border: 1px solid #ced7e6;
+  border-radius: 6px;
+}
+#root .slot .dashboard-widget {
+  border: none;
+  padding-top: 6px;
+  box-shadow: none;
+}
+#root .slot .dashboard-panel-info-button {
+  top: 3px;
+}
+.slot > p {
+  padding: 0 18px;
+}
+@media (max-width: 1080px) {
+  .overviewGrid,
+  .slots {
+    grid-template-columns: 1fr;
+  }
+  .overviewGrid section > a:first-child {
+    height: 44px;
+  }
+}
+.eventRow em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #eff3fa;
+  color: #526483;
+}
+.eventRow em.urgent {
+  background: #ffede8;
+  color: #a13720;
+}
+.eventRow time {
+  min-width: 118px;
+  text-align: right;
+}
+@media (min-width: 1081px) {
+  .quietWeek {
+    grid-template-columns: 1.15fr 1fr;
+    grid-template-rows: auto auto;
+    gap: 12px 16px;
+  }
+  .quietWeek section:first-child {
+    grid-row: 1/3;
+  }
+  .quietWeek section:nth-child(2) {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .quietWeek section:nth-child(2) > a:first-child {
+    grid-column: 1/-1;
+  }
+  .quietWeek .fleetRow {
+    flex-direction: column;
+    align-items: start;
+    gap: 3px;
+    height: auto;
+    border: none;
+    margin: 12px 0 4px;
+    color: #526483;
+  }
+  .quietWeek .fleetRow b {
+    font-size: 18px;
+  }
+  .quietWeek section:last-child {
+    padding-bottom: 0;
+    display: grid;
+    align-content: center;
+  }
+  .quietWeek section:last-child a {
+    border: none;
+  }
+  .quietWeek section:last-child p {
+    display: none;
+  }
+}
+@media (max-width: 1320px) {
+  .overviewGrid:not(.quietWeek) .eventRow em {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .eventRow em {
+    display: none;
+  }
+}

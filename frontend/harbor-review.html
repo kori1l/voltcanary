@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harbor · Сравнение интерфейсов</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#e5eaf1;font:14px/1.45 system-ui,sans-serif;color:#172840}
+header,.tools,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{padding:6px 14px;background:#172842;color:white;justify-content:space-between}nav{gap:3px}
+button,select,a{font:inherit;color:inherit}button,select,header a{background:#293e5c;border:1px solid transparent;border-radius:7px;cursor:pointer;padding:7px 12px;min-height:36px;text-decoration:none}button:hover,select:hover,header a:hover{border-color:#9bb0d1}button[aria-pressed=true]{background:white;color:#182749;font-weight:650}option{background:white;color:#172840}select{max-width:240px}button:focus-visible,a:focus-visible{outline:3px solid #eba72d}main{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}iframe{display:block;border:0;transform-origin:top left;background:#f4f7fb}#holder{overflow:hidden}dialog{border:0;color:inherit;border-radius:16px;width:min(635px,94vw);padding:24px;line-height:1.55;font-size:16px}dialog::backdrop{background:#14243c73}h2,h3,p{margin:0 0 10px}h3{font-size:17px;margin-top:18px}dialog button{color:white}dialog a{color:#4144b9}footer{justify-content:space-between;margin-top:20px}small{color:#52627b}#intro{font-weight:650;letter-spacing:.03em}#device{background:#334e73}#device:disabled{opacity:.65}#helper{border-left:3px solid #655ed5;padding:12px;background:#f1f2ff}#stage[hidden],[hidden]{display:none!important}
+@media(max-width:1200px){#intro{display:none}header{gap:4px}button,select,header a{padding:6px 9px}select{max-width:186px}}
+</style>
+<body>
+<header id="controls"><span id="intro">Harbor · макет</span>
+<nav aria-label="Сравнение дизайна"><button>Сейчас</button><button>А · Эволюция</button><button>Б · Сопоставление</button></nav>
+<div class="tools">
+<select id="device" aria-label="Выделить оборудование" disabled><option value="">Все устройства</option></select>
+<button id="fit" aria-pressed="false">Full HD</button><button id="explain">Почему так?</button><a id="original" target="_blank" rel="noopener">Оригинал ↗</a>
+</div></header>
+<main id="stage"><div id="holder"><iframe title="Рабочая консоль VoltCanary"></iframe></div></main>
+<dialog id="guide">
+<section><h2>Сейчас · сохранённый дашборд</h2>
+<p>Здесь работает сама консоль. Кабинет, ваш набор виджетов и данные остаются теми же при переключении вариантов. Сравнение меняет только отображение в этой вкладке.</p>
+<h3>Попробуйте найти устройство № 3</h3><p>Сначала найдите его в рейтинге, затем в прогнозе и на графике нагрузки. Строки в таблицах идут в разном порядке. Обратите внимание, где приходится прокручивать содержимое или запоминать номер.</p></section>
+<section><h2>А · Больше видно в привычной сетке</h2><p>Сохраняем боковое меню, белые панели, фиолетовый акцент и расположение виджетов. Заголовки стали контрастнее, а числа выровнены для сравнения. Контролы виджетов остаются на месте.</p>
+<h3>Выделение одного устройства</h3><p>Щёлкните по строке вне ссылки или по названию в легенде. Рядом с совпадающими строками появится цветная отметка, а остальные линии станут бледнее. Нажмите повторно, чтобы вернуть все ряды. Это помогает не потерять устройство между таблицами и графиком.</p>
+<h3>Цена решения</h3><p>Более читаемые строки требуют места. Когда ширины мало, панели остаются одна под другой. Для больших таблиц прокрутка всё равно понадобится.</p></section>
+<section><h2>Б · Одна строка для двух оценок</h2>
+<p>На этом экране два первых виджета описывают одни и те же шесть устройств. В макете их строки сопоставлены по полному имени. Прогноз с наибольшим риском идёт первым. Слева остаётся зафиксированный риск, справа — прогноз модели.</p>
+<h3>Зачем это нужно</h3><p>Посмотрите на устройство № 3. Низкий зафиксированный риск и прогноз 74,2% относятся к разным оценкам. Их можно увидеть вместе, не отыскивая строку во второй таблице. Нажмите на имя, чтобы свериться с графиками.</p>
+<h3>Где это уместно</h3><p>Такое сопоставление должно быть добровольным. Для рабочего продукта нужна связь по идентификатору оборудования. Без полного совпадения наборов оставляем две таблицы. Исходные панели можно вернуть в любой момент.</p></section>
+<p id="helper">Уверенность модели 95% не означает, что прогнозы точны в 95% случаев. График нагрузки сам по себе не объясняет причину прогноза.</p>
+<small>Full HD вписывает рабочую область 1920 × 1080 в окно. В обычном режиме используется фактическая ширина. Ссылки, настройки и помощник внутри консоли настоящие. Для экспериментов используйте переключатели макета.</small>
+<footer><a href="https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/configure-legend/" target="_blank" rel="noopener">Пример работы с легендой в Grafana ↗</a><button onclick="guide.close()">Вернуться</button></footer>
+</dialog>
+
+<template id="theme"><style>
+:root{--review-line:#dce4ee;--review-accent:#4e49c4;--review-ink:#182940;--review-muted:#51647e;--review-soft:#eeedff}
+body:has(.dashboard-viewer){background:#f4f6fb}
+@media(min-width:1450px){
+ body:has(.dashboard-viewer) .app-shell:not(.app-shell-navigation-hidden){grid-template-columns:258px minmax(0,1fr)}
+}
+.app-shell:has(.dashboard-viewer) .sidebar{border-right:1px solid var(--review-line);padding:16px 12px}
+.app-shell:has(.dashboard-viewer) .dashboard-sidebar-items{margin:0 0 0 15px;padding:2px 0 6px 10px;gap:1px;max-height:310px;scrollbar-width:thin}
+.app-shell:has(.dashboard-viewer) .dashboard-sidebar-link{color:var(--review-muted);padding:5px 9px;font-size:13px;line-height:18px}
+.app-shell:has(.dashboard-viewer) .dashboard-sidebar-link.active{background:var(--review-soft);color:#403aa2;font-weight:650;white-space:normal;box-shadow:inset 3px 0 var(--review-accent)}
+.app-shell:has(.dashboard-viewer) .dashboard-sidebar-link:hover{color:#36369c;background:#f4f4ff}
+.dashboard-viewer .dashboard-workspace-title h1{color:var(--review-ink);letter-spacing:-.45px;font-size:21px}
+.dashboard-viewer .dashboard-save-state{padding:3px 7px;background:#e5ebf4;color:#425676;border-radius:6px}
+.dashboard-viewer .dashboard-header-links a{font-weight:600;color:#4942bc;text-decoration:none;padding:8px 10px;border-radius:7px;background:#fff;border:1px solid #d3dbee}
+.dashboard-viewer .dashboard-widget{background:white;border:1px solid #d8e1ed;box-shadow:0 2px 5px #22304b04;border-radius:12px}
+.dashboard-viewer .dashboard-card-heading:has(h3:not(.sr-only)){padding:12px 16px 0;margin-bottom:0}
+.dashboard-viewer .dashboard-card-heading h3{font-size:16px;line-height:21px;font-weight:650;color:#1b304b;letter-spacing:-.18px;padding-right:34px}
+.dashboard-viewer .dashboard-panel-info-button{opacity:.8;top:9px;right:13px;color:#536580}
+.dashboard-viewer .dashboard-widget-content{padding:8px 16px 10px;gap:4px}
+.dashboard-viewer .dashboard-widget-content>p:not(.dashboard-primary-value){font-size:13px;color:var(--review-muted);line-height:18px;margin:0 0 3px}
+.dashboard-viewer .dashboard-table-scroll table,.joined table{width:100%;font-size:14px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.dashboard-viewer .dashboard-table-scroll :is(th,td),.joined :is(th,td){padding:5px 10px;border-bottom:1px solid #e5eaf2;line-height:18px;vertical-align:middle;text-align:left;color:#192e48}
+.dashboard-viewer .dashboard-table-scroll th,.joined th{font-size:13px;font-weight:600;color:var(--review-muted);background:#f2f5fa;position:sticky;top:0;z-index:1}
+.dashboard-viewer .dashboard-table-scroll tbody tr:last-child td,.joined tbody tr:last-child td{border-bottom:none}
+.dashboard-viewer .dashboard-table-scroll a,.joined a{color:#3645a2;text-decoration:underline;text-decoration-color:#b0b9d7;text-underline-offset:3px}
+.dashboard-viewer .dashboard-table-scroll .dashboard-model-link,.joined .dashboard-model-link{font-size:12px;border:0;color:#4245ac;background:#f1f1ff;line-height:16px;padding:1px 5px;min-height:0;text-decoration:none;white-space:nowrap}
+.dashboard-viewer .dashboard-table-scroll a:hover,.joined a:hover{text-decoration:underline}
+.dashboard-viewer .dashboard-prediction-risk,.joined .dashboard-prediction-risk{min-width:54px;display:inline-block;font-weight:650}
+.dashboard-viewer meter,.joined meter{width:64px;height:9px;vertical-align:middle;margin-left:5px}
+.dashboard-viewer meter::-webkit-meter-bar{background:#e5eaf1;border:none}
+.dashboard-viewer .dashboard-prediction-table td:nth-child(2),.joined td:has(meter){white-space:nowrap}
+[data-focus-name]{cursor:pointer}
+[data-focus-name]:focus-visible{outline:2px solid var(--review-accent);outline-offset:-2px}
+.dashboard-viewer tbody [data-focus-name]:hover td,.joined tbody tr:hover td{background:#f4f6ff}
+.dashboard-viewer tbody tr[data-selected] td,.joined tbody tr[data-selected] td{background:#eceeff}
+.dashboard-viewer tbody tr[data-selected] td:first-child,.joined tr[data-selected] td:first-child{box-shadow:inset 3px 0 var(--review-accent)}
+.dashboard-viewer .dashboard-series-diagram circle{opacity:0;r:3.5px}
+.dashboard-viewer .dashboard-series-diagram g[role=img]:is(:hover,:focus) circle{opacity:1;stroke:white;stroke-width:1px}
+.dashboard-viewer .dashboard-series-diagram g[role=img]:only-child circle,.dashboard-viewer .dashboard-series-diagram g[role=img]:not(:has(line,path)) circle{opacity:1;r:2px}
+.dashboard-viewer .dashboard-series-diagram g[data-muted]{opacity:.12;pointer-events:none}
+.dashboard-viewer .dashboard-series-diagram g[data-selected] line{stroke-width:2.6}
+.dashboard-viewer .dashboard-series-diagram line[stroke]{stroke-width:1.55;stroke-linecap:round}
+.dashboard-viewer .dashboard-series-axis text{font-size:11px;fill:var(--review-muted)}
+.dashboard-viewer .dashboard-series-diagram .dashboard-diagram-legend{font-size:13px;gap:4px 8px;color:#40526e;max-height:66px}
+.dashboard-viewer .dashboard-series-diagram li{padding:4px 8px;border-radius:6px}
+.dashboard-viewer .dashboard-series-diagram li:hover,.dashboard-viewer .dashboard-series-diagram li[data-selected]{background:var(--review-soft);color:#393696}
+.dashboard-viewer .dashboard-diagram-swatch{width:12px;height:4px}
+.dashboard-viewer .dashboard-series-diagram{position:relative}
+.dashboard-viewer .dashboard-series-inspection{position:absolute;top:0;right:12px;bottom:auto;left:auto;max-width:calc(100% - 24px);padding:5px 12px;border-radius:6px;background:#17324e;color:white;font-size:13px;pointer-events:none}
+.dashboard-viewer .dashboard-grid:has(.joined){grid-auto-flow:row!important}
+.dashboard-viewer .dashboard-grid:has(.joined)>.dashboard-widget{grid-row:span var(--rows)!important}
+.dashboard-viewer .dashboard-grid:has(.joined)>[data-source-panel]{display:none!important}
+.joined{grid-column:1/-1;grid-row:span 10;background:white;border:1px solid #d8e1ed;box-shadow:0 2px 5px #22304b04;border-radius:12px;padding:16px 18px;overflow:auto;min-width:0}
+.joined .join-head{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.joined h3{margin:0;font-size:18px;color:#182940}
+.joined .join-head p{margin:4px 0 0;font-size:13px;color:#52617a}
+.joined button{font:inherit;font-size:14px;color:#4843af;background:#fafaff;border:1px solid #d9dbf6;border-radius:8px;padding:7px 12px;cursor:pointer}
+.joined td{padding-block:9px}
+.joined td:nth-child(4),.joined th:nth-child(4){border-left:1px solid #d9e2f2;padding-left:17px}
+.joined th:nth-child(n+4){background:#edf0ff;color:#444a8b}
+.joined td:first-child button{padding:0;background:transparent;color:inherit;border:none;text-align:left;font-weight:600}
+.joined td:nth-child(4) .dashboard-prediction-risk{font-size:16px}
+.joined td:nth-child(4) meter{width:clamp(42px,6vw,100px)}
+.joined th{white-space:nowrap}
+[data-comparison] .dashboard-workspace-title h1{font-size:23px}
+[data-comparison] .dashboard-card-heading h3{font-size:17px}
+[data-comparison] .dashboard-widget:has(.dashboard-series-diagram){min-height:310px}
+[data-source-panel] .dashboard-table-scroll{scrollbar-width:thin}
+@media(max-width:1450px){
+ .dashboard-viewer .dashboard-table-scroll :is(th,td),.joined :is(th,td){padding-inline:6px;font-size:13px}
+ .dashboard-viewer .dashboard-card-heading h3{font-size:15px}
+ .joined td:nth-child(4) meter{display:none}
+}
+</style></template>
+
+<script>
+const Mode=Object.freeze({Original:0,Evolution:1,Comparison:2})
+const harborUnits=6,ratingColumns=3,forecastColumns=5
+const fullWidth=1920,fullHeight=1080
+const params=new URLSearchParams(location.search)
+const target=params.get('id')
+const route=/^[a-z0-9-]+$/i.test(target||'')?'/dashboards/'+target:'/dashboards'
+const frame=document.querySelector('iframe'),tabs=[...document.querySelectorAll('nav button')]
+const all=(root,selector)=>Array.from(root.querySelectorAll(selector))
+const single=(root,selector)=>root.querySelector(selector)
+const labels={score:'Оценка',risk:'Зафиксированный риск',equipment:'Оборудование',open:'Открыть устройство',name:'Рейтинг и прогноз отказа',split:'Две таблицы',empty:'Все устройства',select:'Сопоставить показатели устройства',why:'Зафиксированный риск и прогноз на 7 дней — разные оценки. Уверенность модели не означает измеренную точность.'}
+let mode=Mode.Evolution,selected='',watcher,doc,styled,queued=false,full=false,stamp=''
+const original=document.getElementById('original'),device=document.getElementById('device')
+original.href=route
+function resize(){
+ const w=stage.clientWidth,h=stage.clientHeight,scale=full?Math.min(w/fullWidth,h/fullHeight):1
+ holder.style.width=(full?fullWidth*scale:w)+'px'
+ holder.style.height=(full?fullHeight*scale:h)+'px'
+ frame.style.cssText='width:'+(full?fullWidth:w)+'px;height:'+(full?fullHeight:h)+'px;transform:scale('+scale+')'
+ fit.setAttribute('aria-pressed',String(full))
+}
+new ResizeObserver(resize).observe(stage)
+fit.onclick=()=>{full=!full;resize()}
+explain.onclick=()=>guide.showModal()
+function clearReview(){
+ if(!doc)return
+ styled?.remove()
+ single(doc,'.joined')?.remove()
+ doc.body.removeAttribute('data-comparison')
+ for(const el of all(doc,'[data-focus-name],[data-source-panel],[data-series-name]')){
+ if(el.hasAttribute('data-focus-name')){
+ el.removeAttribute('tabindex')
+ if(el.tagName==='LI'){el.removeAttribute('role');el.removeAttribute('aria-pressed')}
+ }
+ for(const k of ['focus-name','muted','selected','source-panel','series-name'])el.removeAttribute('data-'+k)
+ }
+ for(const el of all(doc,'[data-review-label]')){el.textContent=el.dataset.reviewLabel;el.removeAttribute('data-review-label')}
+ for(const el of all(doc,'.dashboard-grid>.dashboard-widget'))el.style.removeProperty('--rows')
+}
+function setMode(value){
+ const top=doc?.defaultView.scrollY||0
+ clearReview()
+ mode=value
+ tabs.forEach((b,i)=>{b.setAttribute('aria-pressed',String(mode===i));guide.querySelectorAll('section')[i].hidden=i!==mode})
+ if(doc){update();doc.defaultView.scrollTo(0,top)}
+}
+tabs.forEach((b,i)=>b.onclick=()=>setMode(i))
+function highlight(){
+ device.value=selected
+ const active=mode!==Mode.Original&&selected
+ for(const row of all(doc,'[data-focus-name]')){
+ const on=!!active&&row.dataset.focusName===selected
+ row.toggleAttribute('data-selected',on)
+ if(row.tagName==='LI')row.setAttribute('aria-pressed',String(on))
+ }
+ for(const plot of all(doc,'.dashboard-series-diagram svg')){
+ const lines=all(plot,'g[data-series-name]')
+ const found=active&&lines.some(line=>line.dataset.seriesName===selected)
+ for(const line of lines){
+ line.toggleAttribute('data-muted',!!found&&line.dataset.seriesName!==selected)
+ line.toggleAttribute('data-selected',!!found&&line.dataset.seriesName===selected)
+ }
+ }
+}
+function choose(name){selected=selected===name?'':name;highlight()}
+device.onchange=()=>{selected=device.value;highlight()}
+function mark(element,name){
+ element.dataset.focusName=name; element.tabIndex=0
+ if(element.tagName==='LI')element.setAttribute('role','button')
+}
+function changeLabel(el,text){
+ if(el&&!el.childElementCount&&!el.hasAttribute('data-review-label')){
+ el.dataset.reviewLabel=el.textContent;el.textContent=text
+ }
+}
+function combine(grid,second,records,forecasts){
+ const signature=JSON.stringify([...records,...forecasts].map(r=>[r.textContent,all(r,'a').map(a=>a.href)]))
+ const prior=single(grid,'.joined')
+ if(prior&&prior.dataset.signature===signature)return
+ prior?.remove()
+ const panel=doc.createElement('section');panel.className='joined';panel.dataset.signature=signature
+ const head=doc.createElement('div');head.className='join-head'
+ const copy=doc.createElement('div'),title=doc.createElement('h3'),hint=doc.createElement('p')
+ title.textContent=labels.name;hint.textContent=labels.why;copy.append(title,hint)
+ const reset=doc.createElement('button');reset.textContent=labels.split;reset.onclick=()=>setMode(Mode.Evolution)
+ head.append(copy,reset);panel.append(head)
+ const table=doc.createElement('table'),tr=table.createTHead().insertRow()
+ const names=[labels.equipment,labels.risk,labels.score,...all(second,'thead th').slice(1).map(c=>c.textContent)]
+ for(const caption of names){const th=doc.createElement('th');th.textContent=caption;th.scope='col';tr.append(th)}
+ const body=table.createTBody()
+ for(const prediction of forecasts){
+ const name=prediction.cells[0].textContent.trim()
+ const rating=records.find(r=>r.cells[0].textContent.trim()===name)
+ const row=body.insertRow();mark(row,name)
+ const control=doc.createElement('button')
+ control.textContent=name;control.title=labels.select;control.onclick=()=>choose(name)
+ const cell=row.insertCell()
+ cell.append(control)
+ const link=prediction.cells[0].querySelector('a')?.cloneNode(false)
+ if(link){
+ link.textContent='↗';link.title=labels.open;link.setAttribute('aria-label',labels.open+' '+name)
+ link.target='_blank';link.rel='noopener';cell.append(' ',link)
+ }
+ for(const cell of [...Array.from(rating.cells).slice(1),...Array.from(prediction.cells).slice(1)]){
+ const clone=cell.cloneNode(true)
+ for(const a of all(clone,'a')){a.target='_blank';a.rel='noopener'}
+ row.append(clone)
+ }
+ }
+ panel.append(table)
+ grid.prepend(panel)
+}
+function update(){
+ if(!doc)return
+ watcher?.disconnect()
+ try{
+ const view=single(doc,'.dashboard-viewer')
+ if(mode===Mode.Original||!view||doc.location.pathname!==route){
+ if(styled?.isConnected)clearReview()
+ device.disabled=true;device.value=''
+ return
+ }
+ if(!styled?.isConnected){styled=theme.content.querySelector('style').cloneNode(true);doc.head.append(styled)}
+ const grid=single(view,'.dashboard-grid')
+ if(!grid)return
+ const [first,second]=all(grid,':scope > .dashboard-widget')
+ const base=first?.querySelector('table'),forecast=second?.querySelector('.dashboard-prediction-table')
+ const records=base?all(base,'tbody tr'):[],forecasts=forecast?all(forecast,'tbody tr'):[]
+ const names=forecasts.map(r=>r.cells[0]?.textContent.trim())
+ const match=names.length===harborUnits&&records.length===names.length&&new Set(names).size===names.length&&records.every(r=>r.cells.length===ratingColumns)&&names.every(n=>n&&records.some(r=>r.cells[0].textContent.trim()===n))&&forecasts.every(r=>r.cells.length===forecastColumns)
+ if(!match){device.disabled=true;device.value='';clearReview();return}
+ if(stamp!==names.join('|')){
+ stamp=names.join('|')
+ device.replaceChildren(new Option(labels.empty,''),...names.slice().sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(n=>new Option(n,n)))
+ if(!names.includes(selected))selected=''
+ }
+ device.disabled=false
+ first.setAttribute('data-source-panel','');second.setAttribute('data-source-panel','')
+ changeLabel(single(base,'thead th'),labels.equipment)
+ for(const r of [...records,...forecasts])mark(r,r.cells[0].textContent.trim())
+ for(const widget of all(grid,':scope > .dashboard-widget')){
+ const span=widget.style.gridRowEnd.match(/\d+/)?.[0]
+ if(mode===Mode.Comparison&&span)widget.style.setProperty('--rows',span)
+ }
+ if(mode===Mode.Comparison){
+ doc.body.setAttribute('data-comparison','')
+ combine(grid,forecast,records,forecasts)
+ }
+ for(const plot of all(view,'.dashboard-series-diagram')){
+ const lines=all(plot,'svg > g:not(.dashboard-series-axis)')
+ const legend=all(plot,'.dashboard-diagram-legend li')
+ if(lines.length!==legend.length)continue
+ legend.forEach((item,i)=>{
+ const n=names.find(n=>item.title.startsWith(n+' · '))
+ if(n){mark(item,n);lines[i].dataset.seriesName=n}
+ })
+ }
+ highlight()
+ }finally{
+ watcher?.observe(doc.body,{childList:true,subtree:true,characterData:true})
+ }
+}
+function queue(){
+ if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;update()})}
+}
+frame.onload=()=>{
+ watcher?.disconnect()
+ doc=frame.contentDocument
+ if(!doc)return
+ styled=null
+ watcher=new MutationObserver(queue)
+ function interact(event){
+ if(mode===Mode.Original||event.target.closest('a,button,input,select'))return
+ const target=event.target.closest('[data-focus-name]')
+ if(!target)return
+ event.preventDefault();choose(target.dataset.focusName)
+ }
+ doc.addEventListener('click',interact)
+ doc.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')interact(e);if(e.key==='Escape'&&mode!==Mode.Original&&selected){selected='';highlight()}})
+ update()
+}
+setMode(mode);resize();frame.src=route
+</script></body></html>

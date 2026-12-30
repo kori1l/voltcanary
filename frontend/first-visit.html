@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoltCanary · Первый вход</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#e5eaf1;font:14px/1.45 system-ui,sans-serif;color:#172840}
+header,.tools,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{padding:6px 14px;background:#172842;color:white;justify-content:space-between}nav{gap:3px}
+button,select,a{font:inherit;color:inherit}button,select,header a{background:#293e5c;border:1px solid transparent;border-radius:7px;cursor:pointer;padding:7px 12px;min-height:36px;text-decoration:none}button:hover,select:hover,header a:hover{border-color:#9bb0d1}button[aria-pressed=true]{background:white;color:#182749;font-weight:650}option{background:white;color:#172840}select{max-width:240px}button:focus-visible,a:focus-visible{outline:3px solid #eba72d}main{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}iframe{display:block;border:0;transform-origin:top left;background:#f4f7fb}#holder{overflow:hidden}dialog{border:0;color:inherit;border-radius:16px;width:min(635px,94vw);padding:24px;line-height:1.55;font-size:16px}dialog::backdrop{background:#14243c73}h2,h3,p{margin:0 0 10px}h3{font-size:17px;margin-top:18px}dialog button{color:white}dialog a{color:#4144b9}footer{justify-content:space-between;margin-top:20px}small{color:#52627b}#intro{font-weight:650;letter-spacing:.03em}#device{background:#334e73}#device:disabled{opacity:.65}#helper{border-left:3px solid #655ed5;padding:12px;background:#f1f2ff}#stage[hidden],[hidden]{display:none!important}
+@media(max-width:1200px){#intro{display:none}header{gap:4px}button,select,header a{padding:6px 9px}select{max-width:186px}}
+#returnModes{display:flex;gap:4px;flex-wrap:wrap}
+body.comparing header nav,body.comparing #variants,body.comparing #entry,body.comparing #guide section,body.comparing #helper{display:none!important}
+body.comparing #intro{order:-1}
+#variants{display:flex;gap:3px}#variants[hidden]{display:none}header{gap:6px}header button,header select{padding-inline:9px}
+@media(max-width:1350px){#intro{display:none}}
+</style>
+<body>
+<header><div hidden id="returnModes" role="group" aria-label="Расположение кнопки возврата"><button>А · В строке</button><button>Б · Над строкой</button><button>В · Последний вопрос</button></div><span id="intro">Макет · демо-ответы ИИ</span>
+<nav aria-label="Сравнение"><button>Сейчас</button><button>А · Выбор задачи</button><button>Б · Диалог с ИИ</button><button>Новый старт</button></nav>
+<div id="variants" role="group" aria-label="Облик агента"><button aria-pressed="true">Канарейка</button><button aria-pressed="false">Нейтральный знак</button></div>
+<div class="tools"><a id="compareReturn" href="?resume">Возврат в чат</a><select id="entry" aria-label="Точка входа"><option>После регистрации</option><option>Повторный вход</option></select>
+<button id="fit" aria-pressed="false">Full HD</button><button id="explain">Почему так?</button></div></header>
+<main id="stage"><div id="holder"><iframe title="Первый вход пользователя"></iframe></div></main>
+<dialog id="guide">
+<div id="returnGuide" hidden><h2>Как вернуться к переписке?</h2>
+<p>В макете уже есть один демонстрационный разговор. Напишите черновик, переключите варианты и откройте диалог. Кнопка «На главную» вернёт вас к сравнению.</p>
+<h3>А · В строке</h3><p>Кнопка рядом с микрофоном занимает часть поля. На узком экране остаётся только значок истории.</p>
+<h3>Б · Над строкой</h3><p>У поля сохраняется вся ширина. Ссылка справа отделена от кнопок отправки и диктовки.</p>
+<h3>В · Последний вопрос</h3><p>Видно, о чём был разговор. Длинный вопрос сокращается, а фрагмент переписки остаётся на виду.</p>
+<p>При переключении сохраняются черновик и сообщения. После перезагрузки снова появится демонстрационный пример.</p></div>
+<section><h2>Сейчас · две точки входа</h2><p>После регистрации человек видит предложение сбросить фильтры, хотя пока ничего не искал. При обычном входе без выбранного дашборда появляется техническое сообщение NO_DEFAULT. Нули без измерений легко принять за признак нормальной работы.</p><p>Переключите «После регистрации» на «Повторный вход». В обоих случаях аккаунт пуст.</p></section>
+<section><h2>А · Сначала выбрать задачу</h2><p>Это «пустое состояние с действием». Когда данных ещё нет, показываем, какой результат можно получить и как к нему прийти. Демо помогает оценить пользу без оборудования. Для тех, кто готов к настройке, рядом есть прямой путь.</p><h3>Постепенное раскрытие</h3><p>Серийный номер и детали подключения нужны только после выбора своего оборудования. Мы откладываем сложные вопросы до этого шага. Риск варианта А — человек может не заметить возможности помощника.</p></section>
+<section><h2>Б · Сначала рассказать о задаче</h2><p>Человеку достаточно описать оборудование своими словами. Примеры вопросов показывают возможности платформы и помогают начать разговор. Цена такого решения — ещё один шаг для тех, кто уже знает, что подключить.</p><p>Попробуйте отключить ИИ. Демо и ручная настройка должны оставаться доступными.</p></section>
+<section><h2>Новый старт · две задачи и вопрос</h2><p>У нового пользователя может быть конкретная цель. Поэтому обе плитки стоят первыми и нажимаются целиком. Правая плитка и ссылки боковой панели открывают реальные разделы в новой вкладке с текущей сессией. Небольшие иллюстрации показывают, куда приведёт каждое действие.</p><h3>Когда цель ещё не ясна</h3><p>Под плитками можно сразу описать задачу или выбрать пример. Первое сообщение открывает диалог вместо плиток. Кнопка «На главную» возвращает плитки и сохраняет переписку до смены режима. Через «+» можно добавить контекст или файл. Макет показывает только названия файлов и не отправляет их содержимое. Микрофон запускает диктовку, повторное нажатие останавливает её. Браузер может передавать звук своей службе распознавания. Текст остаётся в черновике до отправки. Помощник работает в контексте первого входа, открывать отдельное окно не нужно.</p><h3>Как сравнить</h3><p>Переключите фирменную канарейку и нейтральный знак вверху макета. Переписка и текст в строке сохранятся.</p><label><input type="checkbox" id="availability" checked> Имитировать доступность ИИ</label></section>
+<p id="helper">Во всех предложенных вариантах ответы и данные демонстрационные. Ввод остаётся на странице. Ничего не подключается и не сохраняется. Повторный вход показан для по-прежнему пустого аккаунта.</p>
+<form method="dialog"><button>Понятно</button></form></dialog>
+<template id="shell">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#162844;background:#f4f7fc;font:15px/1.5 "Segoe UI",sans-serif;display:flex;min-height:100vh}
+aside{background:white;width:236px;border-right:1px solid #dae2ef;padding:22px 16px;flex:none;color:#495e7d}
+.logo{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:800;color:#142239;letter-spacing:-1px;margin-bottom:32px}
+.logo span{color:#e48a00}.space{border-block:1px solid #dce4f0;padding:14px 9px;margin-bottom:18px}
+aside small{display:block;margin:22px 10px 7px}aside .item{color:inherit;text-decoration:none;display:block;padding:11px;font-weight:600;font-size:14px;border-radius:7px}
+.active{background:#ececff;color:#413ccb}article{flex:1;min-width:0;padding:22px 3vw}
+.top,.row,.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.top,.bar{justify-content:space-between}
+.top,small,p{color:#526681}.top{font-size:14px}.top strong{color:#273a58}
+main{max-width:1000px;margin:clamp(32px,8vh,105px) auto 30px}
+h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(29px,2.6vw,42px);line-height:1.15;letter-spacing:-.035em}h2{font-size:22px;letter-spacing:-.02em}
+.lead{font-size:18px;max-width:730px;margin-bottom:30px}button,input{font:inherit;border:1px solid #cbd6e8;border-radius:9px;padding:11px 16px;background:white;color:#35496a}
+button{font-weight:600;cursor:pointer}button:hover{background:#eeeefe;border-color:#8580ed}button:focus-visible,input:focus-visible{outline:3px solid #f5ae28}
+.primary{background:#514dd8;color:white;border-color:#514dd8}.primary:hover{background:#3836af}
+.cards,.stats{display:grid;gap:18px;grid-template-columns:1fr 1fr}.stats{grid-template-columns:repeat(4,1fr)}
+section,.box{padding:26px;background:white;border:1px solid #d6dfed;border-radius:16px;box-shadow:0 4px 14px #243b6005}
+.cards section{display:flex;flex-direction:column;align-items:flex-start}.cards p{flex:1;margin-bottom:22px}
+.icon{display:grid;place-items:center;width:50px;height:50px;border-radius:14px;background:#eeecff;color:#514dd8;margin-bottom:20px}
+.icon.green{background:#e1f6ef;color:#06765c}svg{display:block}section+section:not(.cards *){margin-top:16px}
+.prompt{margin-top:22px;background:#edeffc;padding:18px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ask{display:flex;gap:10px;margin:20px 0 0}input{flex:1;min-width:0}.reply{margin:22px 0;border-left:3px solid #5755dd;padding:12px 18px;background:#f6f7ff;white-space:pre-wrap;overflow-wrap:anywhere}
+small{font-size:13px}.back{margin-bottom:22px}.chart{margin:20px 0;background:#f5f7fc;border-radius:10px;padding:20px}.chart svg{width:100%;height:155px}
+.baseline{max-width:none;margin:24px 0}.baseline h1{font-size:26px}.baseline section{margin:15px 0}.baseline .box{padding:14px}.baseline b{display:block;font-size:26px}.empty{text-align:center;padding:55px 10px}
+@media(max-width:950px){aside{display:none}.stats{grid-template-columns:1fr 1fr}}@media(max-width:650px){.cards{grid-template-columns:1fr}.prompt,.ask{flex-direction:column;align-items:stretch}section{padding:17px}}
+[hidden]{display:none!important}
+body:has(.hybrid){background:#f5f7fb;color:#172438;font-family:'Inter','Segoe UI',sans-serif}
+body:has(.hybrid) .top{display:none}
+article:has(.hybrid){padding:0}
+main.hybrid{margin:0;max-width:none;min-height:100vh;display:flex;flex-direction:column}
+.mast{display:flex;align-items:center;justify-content:space-between;padding:24px clamp(28px,4vw,80px)}
+.mast .logo{margin:0;gap:7px;font-size:20px}
+.workspace{display:flex;gap:9px;align-items:center;font-size:14px;color:#566579}
+.landing{width:min(836px,92%);margin:auto;padding:24px 0 clamp(52px,12vh,144px)}
+.hybrid h1{font-size:clamp(34px,3.1vw,50px);font-weight:600;letter-spacing:-.045em;text-align:center;margin-bottom:15px;color:#162238}
+.hybrid .lead{max-width:650px;margin:0 auto 38px;font-size:18px;text-align:center;color:#5b687b;line-height:1.55}
+.routes{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.hybrid .tile{display:flex;flex-direction:column;position:relative;overflow:hidden;text-align:left;border-radius:21px;padding:26px 28px 27px;background:#fff;border:1px solid #dfe4ec;box-shadow:0 3px 5px #1b355004,0 7px 24px #1b355005;color:inherit;transition:box-shadow .18s,border-color .18s}
+.tile strong{font-size:21px;font-weight:600;letter-spacing:-.025em;margin:17px 0 6px}
+.tile span{font-size:16px;font-weight:400;line-height:1.5;color:#5b687b;max-width:315px}
+.tile .art{width:124px;height:76px;margin-left:-5px}
+.hybrid .tile:hover{box-shadow:0 9px 26px #273b7510;border-color:#acaee8}
+.assist{margin:32px auto 0}
+.composer{display:flex;align-items:center;gap:12px;border:1px solid #aab6cb;border-radius:19px;padding:15px 17px;background:white;box-shadow:0 2px 5px #17254b09,0 9px 25px #283b7010}
+.composer:focus-within{border-color:#716adb;box-shadow:0 0 0 3px #625ed51a}
+.composer textarea{display:block;flex:1;min-width:0;font:400 17px/26px 'Segoe UI',sans-serif;resize:none;outline:0;border:0;padding:5px 0;color:inherit;height:36px;max-height:128px;background:transparent}
+.composer textarea::placeholder{color:#66768d}
+.composer .send{width:42px;height:42px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:#4f4acb;color:white;flex:none}
+.send:hover{background:#3935a6}.send:disabled{background:#ebeff5;color:#73819a;cursor:default}
+.avatar{width:42px;height:44px;display:grid;place-items:center;flex:none}
+.avatar{border-right:1px solid #e0e5ed;padding-right:12px;height:32px;margin-right:4px}
+body:has(.hybrid) .item{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;border-radius:8px;padding:11px 12px;margin:3px 0;font-size:15px;font-weight:500}
+body:has(.hybrid) .item:hover{background:#f2f4f9}
+body:has(.hybrid) .item.active{color:#4440ba;font-weight:600}
+body:has(.hybrid) .space{font-size:13px;color:#65758e}
+body:has(.hybrid) .space strong{font-size:15px;color:#24354f}
+body:has(.hybrid) aside small{font-size:12px;font-weight:500;color:#687a94}
+.routes a.tile{text-decoration:none;cursor:pointer}
+@media(min-width:951px){.hybrid .mast{display:none}.hybrid .landing{padding:42px 0 8vh}}
+
+.avatar .neutral,.plain .bird{display:none}.plain .neutral{display:block}
+.thread{max-height:26vh;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;font-size:16px}
+.thread p{width:fit-content;padding:10px 16px;border-radius:15px;color:#24344c;max-width:90%;margin:0 0 16px}
+.thread .mine{background:#ebeff7;margin-left:auto}
+.examples{display:flex;gap:18px;align-items:center;justify-content:center;margin-top:18px;flex-wrap:wrap}
+.examples button{background:none;border:none;font-size:14px;color:#55647d;font-weight:400;padding:2px 0}
+.examples button:hover{color:#4842b4;text-decoration:underline;text-underline-offset:4px}
+.examples i{width:3px;height:3px;border-radius:50%;background:#b8c3d2}
+.offline{text-align:center}
+@media(max-height:820px){.mast{padding-block:14px}.landing{padding:14px 0 44px}.hybrid .lead{margin-bottom:24px}.hybrid .tile{padding:18px 24px}.tile strong{margin-top:10px}.assist{margin-top:22px}}
+@media(max-width:720px){.routes{grid-template-columns:1fr;gap:12px}.mast{padding:16px}.workspace{font-size:12px}.workspace svg{display:none}.hybrid .lead{font-size:16px}.hybrid .tile{padding:18px}.tile .art{height:45px;width:78px}.tile strong{font-size:18px}.examples{gap:6px;flex-direction:column}.examples i{display:none}.composer{gap:7px;padding:10px}.composer textarea{font-size:15px}.avatar{width:30px}.bird{width:25px}}
+main.hybrid.talking{height:100dvh;min-height:0}
+.talking .landing{display:flex;flex-direction:column;min-height:0;flex:1;margin:0 auto;padding:24px 0}
+.talking .landing>h1,.talking .lead,.talking .routes,.talking .examples,.talking .mast{display:none}
+.talking .assist,.talking .available{display:flex;flex-direction:column;flex:1;min-height:0;margin:0}
+.talking .thread{flex:1;max-height:none;min-height:0;overflow:auto;padding:26px 4px 12px;scrollbar-width:thin}
+.talking .thread p:not(.mine){padding:4px 0 20px;background:transparent;line-height:1.65}
+.talking .thread p:not(.mine)::before{content:"VoltCanary";display:block;font-weight:650;font-size:14px;margin-bottom:6px}
+.hybrid:not(.talking) .thread,.hybrid:not(.talking) .dialogbar{display:none}
+.dialogbar{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dde3ec;padding-bottom:14px}
+.dialogbar strong{font-size:18px}.dialogbar button{background:transparent;border:0;color:#4e5592;padding:8px}
+.landing .assist{position:relative;margin-top:46px}
+.talking .assist{margin-top:0}
+.resume{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:500;color:#5459a2;font-size:14px;white-space:nowrap;border:1px solid transparent;background:transparent;padding:6px 9px;line-height:20px}
+.resume:hover{background:#e9edf8;color:#39369a;border-color:transparent}
+.resume svg{flex:none}
+.resume.inline{background:#f2f3fc;border-color:#e1e4f7;padding:7px 11px;border-radius:20px}
+.resume.inline:hover{background:#e7e9fc;border-color:#c2c6ed}
+.resume.above,.resume.recent{position:absolute;right:0;top:-40px;max-width:100%}
+.resume.recent{left:0;right:auto;color:#455980}
+.resume.recent span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.resume.recent strong{font-weight:500;color:#6163ab}
+.resume .previewText,.resume .inlineText{display:none}
+.resume.recent .previewText,.resume:not(.recent) .inlineText{display:inline}
+@media(max-width:1150px){.resume.inline .inlineText{display:none}.resume.inline{padding:9px}}
+@media(max-width:600px){.resume.recent strong{display:none}.resume.inline{padding:6px}}
+.composer:has(textarea:not(:placeholder-shown),.mic[aria-pressed=true]) .avatar{display:none}
+.mic[aria-pressed=true] svg{display:none}
+.mic[aria-pressed=true]::after{content:"";width:13px;height:13px;background:currentColor;border-radius:3px}
+.composer{position:relative;flex-wrap:wrap;gap:8px;padding:13px 15px}
+.composer .avatar{border:0;padding:0;width:36px;margin:0}
+.composer .tool{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;padding:0;background:transparent;color:#485872;border:1px solid transparent}
+.composer .add{background:#f2f4f8;border-color:#e1e6ee;margin-right:4px}
+.composer .tool:hover,.composer .tool[aria-expanded=true]{background:#ecebfd;color:#4a43be}
+.composer .tool[aria-pressed=true]{color:#ac2834;background:#ffebea}
+.popup{position:absolute;bottom:calc(100% + 9px);left:0;z-index:2;display:grid;gap:3px;background:#fff;border:1px solid #dfe4ed;box-shadow:0 10px 40px #18284918;border-radius:16px;width:min(340px,100%);padding:8px;max-height:42vh;overflow:auto}
+.popup button{font-weight:500;text-align:left;border:0;padding:10px 12px;display:flex;align-items:center;gap:10px}
+.popup small{padding:6px 12px}
+.chips,.notice{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;padding:0 3px}
+.chips:empty,.notice:empty{display:none}.chips button{font-size:13px;padding:5px 10px;border-color:#dadff1;background:#f3f5ff;max-width:100%;overflow-wrap:anywhere}
+.thread small{display:block;color:#515a81;margin-bottom:5px}
+.composer svg{flex:none}
+@media(max-width:600px){.composer{padding:9px;gap:4px}.composer .avatar{display:none}.composer textarea{font-size:15px}.dialogbar strong{font-size:15px}}
+</style>
+<aside><div class="logo"><img src="/favicon.svg" width="43" alt=""><div>Volt<span>Canary</span></div></div><div class="space">Рабочее пространство<br><strong>Личное</strong></div>
+<div class="item active">⌂　Главная</div><small>Операции</small>
+<div class="item">▦　Дашборды</div><div class="item">▣　Устройства</div><div class="item">▤　Таблицы данных</div><div class="item">▱　Транспорт</div><div class="item">◇　Обслуживание</div><div class="item">♧　Оповещения</div>
+<small>Рабочая область ML</small><div class="item">⌁　Рабочая область ML</div><small>Личные настройки</small><div class="item">⚙　Настройки</div></aside>
+<article><div class="top"><strong>Личное пространство</strong><span>Интерактивный макет · без сохранения</span></div><main></main></article>
+</template>
+<template id="devices"><h1>Устройства</h1><p>Устройства, подключённые к вашему аккаунту.</p>
+<div class="row">Удалённые устройства　 Обновить устройства　 Импорт CSV　 Экспорт CSV　 <strong>Добавить устройство</strong></div>
+<section>Поиск устройств…　　 Все локации　　 Все статусы　　 Карточки по локациям　　 Параметры</section>
+<div class="empty"><h3>Нет устройств по этим фильтрам</h3><p>Сбросьте поиск или добавьте устройство.</p></div>0 устройств на этой странице</template>
+<template id="dashboard"><p>NO_DEFAULT. Показан обзор системы.　 Выбрать или создать дашборд</p><h1>Дашборд</h1><p>Инвентарь парка и данные, требующие внимания.</p>
+<div class="stats"><div class="box">Зарегистрированные устройства (до 200)<b>0</b></div><div class="box">Свежие сигналы (проверено: 0)<b>0</b></div><div class="box">Активные оповещения (до 100)<b>0</b></div><div class="box">Оповещения высокой важности<b>0</b></div></div>
+<section>Нет зарегистрированных устройств. Добавьте устройство для начала.</section><section><h2>Требует внимания сейчас</h2>В загруженной группе нет оповещений.</section><section><h2>Последние сигналы</h2>Нет устройств для проверки. Сначала зарегистрируйте устройство.</section></template>
+<template id="choice">
+<h1>С чего хотите начать?</h1><p class="lead">VoltCanary следит за показаниями оборудования и помогает заметить отклонения до поломки. В личном пространстве пока нет устройств.</p>
+<div class="cards">
+<section><div class="icon"><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="24" height="21" rx="4"/><path d="M6 18l5-5 5 3 7-8"/></svg></div>
+<h2>Посмотреть на примере</h2><p>На примере холодильной камеры увидите, как найти скачок температуры и настроить оповещение. Свои датчики не нужны.</p><button class="primary demo">Открыть демо →</button></section>
+<section><div class="icon green"><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="3" width="16" height="24" rx="4"/><circle cx="15" cy="11" r="3"/><path d="M12 21h6"/></svg></div>
+<h2>Подключить оборудование</h2><p>Зарегистрируйте своё устройство и проверьте, поступают ли показания. Демо-данные в вашем пространстве не появятся.</p><button class="setup">Начать подключение →</button></section></div>
+<div class="prompt"><div><strong>✦　Есть вопрос к ИИ?</strong><br>Расскажите, за чем хотите следить. Помощник подскажет первый шаг.</div><button class="chat">Спросить помощника</button></div></template>
+<template id="hybrid">
+<div class="mast"><div class="logo"><img src="/favicon.svg" width="37" alt=""><div>Volt<span>Canary</span></div></div>
+<div class="workspace"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>Личное пространство</div></div>
+<div class="landing">
+<h1>С чего хотите начать?</h1>
+<p class="lead">VoltCanary следит за показаниями оборудования и помогает заметить первые признаки неисправности.</p>
+<div class="routes">
+<button class="tile demo">
+<svg class="art" aria-hidden="true" viewBox="0 0 124 76" fill="none">
+<defs><linearGradient id="chartFade" x2="0" y2="1"><stop stop-color="#9288ff" stop-opacity=".58"/><stop offset="1" stop-color="#e9e7ff" stop-opacity=".24"/></linearGradient></defs>
+<rect x="16" y="5" width="98" height="60" rx="9" fill="#e8e8ff" stroke="#c2c0ff" transform="rotate(6 65 35)"/>
+<rect x="6" y="9" width="99" height="62" rx="9" fill="#fbfbff" stroke="#8480e6" stroke-width="1.4"/>
+<path d="M16 21h22M16 27h12" stroke="#b6b3f7" stroke-width="3" stroke-linecap="round"/>
+<path d="M16 43h80M16 60h80" stroke="#d3d2f5" stroke-dasharray="3 3"/>
+<path d="M16 54 29 47 40 50 54 36 66 44 79 26 95 36V61H16Z" fill="url(#chartFade)"/>
+<path d="M16 54 29 47 40 50 54 36 66 44 79 26 95 36" stroke="#615bdd" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="79" cy="26" r="8" fill="#ffcf35" opacity=".3"/><circle cx="79" cy="26" r="4.5" fill="#ffbb0b" stroke="white" stroke-width="1.5"/>
+</svg>
+<strong>Попробовать без оборудования</strong><span>Посмотрите на демо-данных, как система предупреждает о перегреве камеры.</span></button>
+<a class="tile" href="/devices" target="_blank" rel="noopener">
+<svg class="art" aria-hidden="true" viewBox="0 0 124 76" fill="none">
+<path d="M9 59 50 42 107 58 63 75Z" fill="#f0f0fc"/>
+<g stroke-linejoin="round" stroke-width="1.4"><path d="M12 17 36 5 79 15 55 28Z" fill="#efefff" stroke="#8b8bdc"/>
+<path d="M55 28 79 15V55L55 69Z" fill="#d4d4fc" stroke="#8585d2"/>
+<path d="M12 17 55 28V69L12 58Z" fill="#fbfbff" stroke="#8480d7"/>
+<path d="M62 33v15m5-18v15m5-18v15" stroke="#9393e2" stroke-linecap="round"/></g>
+<path d="M21 48 39 53" stroke="#c1bef6" stroke-width="3" stroke-linecap="round"/>
+<circle cx="24" cy="33" r="6" fill="#fff2c5"/><circle cx="24" cy="33" r="3.3" fill="#ffb909"/>
+<g stroke="#665bd9" stroke-width="2.6" stroke-linecap="round"><path d="M88 21q8 7 0 15M94 16q14 12 0 25M100 11q20 17 0 35"/></g></svg>
+<strong>Подключить оборудование</strong><span>Откройте раздел «Устройства», чтобы добавить оборудование и проверить связь.</span></a>
+</div>
+<div class="assist">
+<div class="available">
+<div class="dialogbar"><button class="home">← На главную</button><strong>Помощник VoltCanary</strong></div>
+<div class="thread" role="log" aria-label="Диалог с помощником"></div>
+<form class="composer">
+<div class="chips"></div>
+<input class="upload" type="file" multiple hidden>
+<div class="popup extras" hidden>
+<button type="button" class="file"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 11 11 20A6 6 0 0 1 3 12L13 2A4 4 0 0 1 19 8L9 18A2 2 0 0 1 6 15L15 6"/></svg>Прикрепить файлы</button>
+<small>В макете видны только имена файлов. Содержимое остаётся на устройстве.</small>
+<small>Добавить контекст</small>
+<button type="button" class="context">Текущая страница · Главная</button>
+<button type="button" class="context">Демо · Холодильная камера</button>
+<button type="button" class="context">Демо · График температуры</button>
+</div>
+<button type="button" class="tool add" title="Добавить контекст или файлы" aria-label="Добавить контекст или файлы" aria-expanded="false"><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 12H20M12 4V20"/></svg></button>
+<div class="avatar" aria-hidden="true"><img class="bird" src="/favicon.svg" width="37" alt="">
+<svg class="neutral" width="27" height="27" viewBox="0 0 30 30" fill="#6964cc"><path d="M13 4q1 11 12 12-11 1-12 12Q12 17 1 16 12 15 13 4M24 0q0 6 6 6-6 1-6 6-1-5-6-6 5 0 6-6"/></svg></div>
+<textarea rows="1" aria-label="Спросить ИИ-помощника VoltCanary" placeholder="Спросите ИИ о VoltCanary или опишите свою задачу"></textarea>
+<button type="button" class="resume inline" hidden aria-label="Продолжить диалог" title="Продолжить диалог">
+<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l3 2"/></svg>
+<span class="inlineText">Продолжить</span><span class="previewText"><strong>Продолжить · </strong><span class="lastQuestion"></span></span>
+</button>
+<button class="tool mic" type="button" aria-label="Голосовой ввод" title="Голосовой ввод" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6"/></svg></button>
+<button class="send" type="submit" aria-label="Отправить сообщение" disabled><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button><small class="notice" role="status"></small></form>
+
+<div class="examples"><button class="capabilities">Что умеет платформа?</button><i></i><button class="connect">Как подключить устройство?</button><i></i><button class="maintenance">Когда нужно обслуживание?</button></div>
+</div><p class="offline" hidden>Помощник временно недоступен. Демо и подключение оборудования работают.</p>
+</div></div></template>
+<template id="conversation"><div class="bar"><h1>За чем хотите следить?</h1><label><input type="checkbox" checked> ИИ доступен</label></div>
+<p class="lead">VoltCanary помогает следить за оборудованием, замечать отклонения и планировать обслуживание.</p>
+<section><h2>✦　Помощник VoltCanary</h2><div class="available"><p>Опишите задачу своими словами или выберите пример.</p>
+<div class="row"><button class="cool">У меня холодильные камеры</button><button class="start">Пока нет датчиков</button><button class="maintenance">Когда нужно обслуживание?</button></div>
+<form class="ask"><input required aria-label="Ваш вопрос" placeholder="Например, хочу узнавать о перегреве компрессора"><button class="primary">Спросить</button></form>
+<small>Макет диалога · ответы подготовлены заранее</small><div class="reply" role="status" hidden></div></div>
+<p class="offline" hidden>Помощник временно недоступен. Вы можете посмотреть пример или подключить устройство вручную.</p></section>
+<div class="prompt"><strong>Начать самостоятельно</strong><div class="row"><button class="demo">Открыть демо</button><button class="setup">Подключить вручную</button></div></div></template>
+<template id="sample"><small>ДЕМО　 /　 Холодильная камера № 3</small><h1>Температура вышла за пределы нормы</h1>
+<p class="lead">В 09:40 температура превысила заданный для примера порог +5 °C. Последнее показание +7 °C.</p>
+<section><div class="bar"><h2>Температура воздуха</h2><strong>+7 °C</strong></div><div class="chart"><svg viewBox="0 0 720 150" preserveAspectRatio="none" aria-label="Температура выросла с трёх до семи градусов"><path d="M0 75H720" stroke="#ce680b" stroke-width="2" stroke-dasharray="6 5"/><path fill="none" stroke="#504ed6" stroke-width="4" d="M0 125L65 117 130 125 190 110 240 118 300 105 360 120 440 101 480 75 540 57 620 21 720 28"/></svg><div class="bar"><small>09:00</small><small>Порог +5 °C</small><small>10:00</small></div></div>
+<button class="primary alert">Попробовать оповещение</button><p class="result" hidden>Демо · При превышении +5 °C оператор увидит предупреждение «Проверьте камеру № 3». Реальное правило не создано.</p></section><div class="prompt">Хотите увидеть свои данные?<button class="setup">Подключить устройство</button></div></template>
+<template id="manual"><h1>Подключение устройства</h1><p class="lead">Сначала зарегистрируйте устройство. Затем настройте отправку данных и дождитесь первого показания.</p>
+<section><h2>1. Регистрация</h2><p>Откройте «Устройства» и выберите «Добавить устройство». Для нескольких устройств доступен импорт CSV.</p>
+<details><summary>Что будет после регистрации?</summary><p>Настройте передачу показаний с устройства. Проверьте время и значение первого измерения. Только тогда можно судить о связи.</p></details></section>
+<div class="prompt">Макет заканчивается перед реальной регистрацией устройства.<button class="demo">Посмотреть демо</button></div></template>
+<script>
+const Mode=Object.freeze({Current:0,Choice:1,Chat:2,Hybrid:3})
+const Entry=Object.freeze({Registration:0,Returning:1})
+const View=Object.freeze({Hybrid:'hybrid',Choice:'choice',Chat:'conversation',Demo:'sample',Manual:'manual',Devices:'devices',Dashboard:'dashboard'})
+const copy={capabilities:'VoltCanary собирает показания устройств, показывает их на графиках и предупреждает об отклонениях. Откройте демо, чтобы посмотреть пример с перегревом камеры.',connect:'Откройте «Устройства» и нажмите «Добавить устройство». После регистрации настройте отправку данных и проверьте время первого измерения.',back:'← Назад',again:'Продолжим настройку?',againChat:'Чем помочь сегодня?',snapshot:'Реконструкция пустого аккаунта · только просмотр',cool:'Начните с температуры воздуха в каждой камере. В демо откройте график и нажмите «Попробовать оповещение», чтобы увидеть предупреждение о перегреве.',start:'Откройте демо. Для просмотра графика и пробного оповещения датчики не нужны.',service:'Для планирования обслуживания нужны история показаний и сведения о прошлых работах. Начните с подключения оборудования.',answer:'Это пример ответа. В рабочей версии помощник уточнит, какие показатели передаёт ваше оборудование. Здесь можно открыть демо или перейти к ручному подключению.'}
+const byId=id=>document.getElementById(id)
+const frame=document.querySelector('iframe'),tabs=[...document.querySelectorAll('nav button')]
+const stage=byId('stage'),holder=byId('holder'),entry=byId('entry'),guide=byId('guide'),fit=byId('fit')
+const live=new URLSearchParams(location.search).has('live')
+let mode=Mode.Hybrid,full=false,trail=[],online=true
+const connected=new URLSearchParams(location.search).has('home')
+const comparing=!connected&&new URLSearchParams(location.search).has('resume')
+const ReturnPosition=Object.freeze({Inline:0,Above:1,Recent:2})
+const placementButtons=[...byId('returnModes').querySelectorAll('button')]
+const comparisonText={intro:'Макет · возврат в чат',back:'Все варианты',sample:'Как подключить датчик температуры?',short:'Продолжить',long:'Продолжить диалог'}
+let placement=connected?ReturnPosition.Above:ReturnPosition.Inline
+if(comparing){
+ document.body.classList.add('comparing')
+ byId('returnModes').hidden=byId('returnGuide').hidden=false
+ byId('intro').textContent=comparisonText.intro
+ byId('compareReturn').textContent=comparisonText.back
+ byId('compareReturn').href=location.pathname
+}
+const variants=byId('variants'),looks=[...variants.querySelectorAll('button')]
+const chatCopy={
+ file:'Файл · ',remove:'Убрать ',placeholder:'Напишите сообщение',listen:'Слушаю…',stop:'Остановить диктовку',mic:'Голосовой ввод',unsupported:'Браузер не поддерживает диктовку. Попробуйте системный голосовой ввод.',failed:'Не удалось распознать речь. Проверьте доступ к микрофону или используйте системную диктовку.',empty:'Речь не распознана. Попробуйте ещё раз.'
+}
+let stopVoice=()=>{}
+let useBird=true
+function updateLook(){
+ looks.forEach((button,i)=>button.setAttribute('aria-pressed',String(useBird===(i===0))))
+ frame.contentDocument?.querySelector('main')?.classList.toggle('plain',!useBird)
+}
+looks.forEach((button,i)=>button.onclick=()=>{useBird=i===0;updateLook()})
+const fullWidth=1920,fullHeight=1080
+function resize(){
+ const w=stage.clientWidth,h=stage.clientHeight,scale=full?Math.min(w/fullWidth,h/fullHeight):1
+ holder.style.width=(full?fullWidth*scale:w)+'px'
+ holder.style.height=(full?fullHeight*scale:h)+'px'
+ frame.style.cssText='width:'+(full?fullWidth:w)+'px;height:'+(full?fullHeight:h)+'px;transform:scale('+scale+')'
+ fit.setAttribute('aria-pressed',String(full))
+}
+new ResizeObserver(resize).observe(stage)
+fit.onclick=()=>{full=!full;resize()}
+byId('explain').onclick=()=>guide.showModal()
+function render(view){
+ stopVoice()
+ const d=frame.contentDocument,main=d.querySelector('main')
+ const find=selector=>main.querySelector(selector)
+ main.classList.toggle('hybrid',view===View.Hybrid)
+ main.replaceChildren(byId(view).content.cloneNode(true))
+ if(mode===Mode.Current){
+ main.className='baseline'
+ d.querySelector('.top span').textContent=copy.snapshot
+ d.querySelector('.active').remove()
+ const [dashboard,devices]=d.querySelectorAll('.item')
+ ;(view===View.Devices?devices:dashboard).classList.add('active')
+ return
+ }
+ if(trail.length){
+ const back=d.createElement('button')
+ back.className='back';back.textContent=copy.back;back.onclick=()=>render(trail.pop());main.prepend(back)
+ }else if(entry.selectedIndex===Entry.Returning)find('h1').textContent=view===View.Chat?copy.againChat:copy.again
+ function bind(selector,action){for(const button of main.querySelectorAll(selector))button.onclick=action}
+ function open(next){trail.push(view);render(next)}
+ bind('.demo',()=>open(View.Demo));bind('.setup',()=>open(View.Manual));bind('.chat',()=>open(View.Chat))
+ bind('.alert',()=>{find('.result').hidden=false;find('.alert').hidden=true})
+ if(view===View.Hybrid){
+ const routes=['/dashboards','/devices','/data','/vehicles','/maintenance','/alerts','/settings/ml','/settings']
+ // Same Lucide icons and size as src/app/navigation.ts and AppLayout.
+ const icons=[
+ '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house lucide-home" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>',
+ '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-dashboard" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect></svg>',
+ '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-refrigerator" aria-hidden="true"><path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z"></path><path d="M5 10h14"></path><path d="M15 7v6"></path></svg>',
+ '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-table-2" aria-hidden="true"><path d="M3 9h18"></path><path d="M9 3v18"></path><rect x="3" y="3" width="18" height="18" rx="2"></rect></svg>',
+ '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-car" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"></path><circle cx="7" cy="17" r="2"></circle><path d="M9 17h6"></path><circle cx="17" cy="17" r="2"></circle></svg>',
+ '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-calendar-days" aria-hidden="true"><path d="M8 2v3"></path><path d="M16 2v3"></path><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18"></path><path d="M8 13h.01"></path><path d="M12 13h.01"></path><path d="M16 13h.01"></path><path d="M8 17h.01"></path><path d="M12 17h.01"></path><path d="M16 17h.01"></path></svg>',
+ '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"></path><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path></svg>',
+ '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-brain-circuit" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"></path><path d="M9 13a4.5 4.5 0 0 0 3-4"></path><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"></path><path d="M3.477 10.896a4 4 0 0 1 .585-.396"></path><path d="M6 18a4 4 0 0 1-1.967-.516"></path><path d="M12 13h4"></path><path d="M12 18h6a2 2 0 0 1 2 2v1"></path><path d="M12 8h8"></path><path d="M16 8V5a2 2 0 0 1 2-2"></path><circle cx="16" cy="13" r=".5"></circle><circle cx="18" cy="3" r=".5"></circle><circle cx="20" cy="21" r=".5"></circle><circle cx="20" cy="8" r=".5"></circle></svg>',
+ '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg>'
+ ]
+ d.querySelectorAll('aside .item').forEach((item,index)=>{
+ const link=d.createElement(index?'a':'div')
+ link.className=item.className
+ if(index){link.href=routes[index-1];link.target='_blank';link.rel='noopener'}
+ link.innerHTML=icons[index]
+ link.append(item.textContent.split('　').pop())
+ item.replaceWith(link)
+ })
+ updateLook()
+ const field=find('textarea'),form=find('form'),log=find('.thread'),send=find('.send')
+ field.oninput=()=>{if(!recognition)notice.textContent='';send.disabled=!field.value.trim();field.style.height='auto';field.style.height=field.scrollHeight+'px'}
+ field.onkeydown=e=>{
+ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!send.disabled)form.requestSubmit()}
+ }
+ const initialPrompt=connected?'Спросите об устройствах, оповещениях или обслуживании':field.placeholder,extras=find('.extras'),notice=find('.notice'),mic=find('.mic'),add=find('.add'),upload=find('.upload'),chips=find('.chips')
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
+ let recognition=null
+ const resume=find('.resume')
+ function positionReturn(value){
+ placement=value
+ placementButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===placement)))
+ resume.classList.toggle('inline',value===ReturnPosition.Inline)
+ resume.classList.toggle('above',value===ReturnPosition.Above)
+ resume.classList.toggle('recent',value===ReturnPosition.Recent)
+ find('.inlineText').textContent=value===ReturnPosition.Inline?comparisonText.short:comparisonText.long
+ if(value===ReturnPosition.Inline)mic.before(resume)
+ else form.before(resume)
+ }
+ placementButtons.forEach((button,index)=>button.onclick=()=>{
+ if(main.classList.contains('talking')){stopVoice();talking(false)}
+ positionReturn(index)
+ })
+ positionReturn(placement)
+ function popup(panel){
+ extras.hidden=panel!==extras
+ add.setAttribute('aria-expanded',String(!extras.hidden))
+ }
+ function talking(active){
+ main.classList.toggle('talking',active)
+ resume.hidden=active||!log.childElementCount
+ field.placeholder=active?chatCopy.placeholder:(field.dataset.homePrompt||initialPrompt)
+ popup();d.defaultView.scrollTo(0,0)
+ if(active){log.scrollTop=log.scrollHeight;field.focus()}
+ }
+ bind('.home',()=>{stopVoice();talking(false)})
+ resume.onclick=()=>talking(true)
+ const home=d.querySelector('aside .active')
+ home.tabIndex=0;home.setAttribute('role','button');home.style.cursor='pointer'
+ home.onclick=()=>find('.home').click()
+ home.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();home.click()}}
+ d.onclick=e=>{if(!form.contains(e.target)||e.target===field)popup()}
+ form.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){const origin=recognition?mic:add;popup();stopVoice();origin.focus()}
+ })
+ add.onclick=()=>popup(extras.hidden?extras:null)
+ function attach(label){
+ popup()
+ if(Array.from(chips.children).some(el=>el.dataset.label===label))return
+ const chip=d.createElement('button');chip.type='button';chip.dataset.label=label
+ chip.textContent=label+'  ×';chip.setAttribute('aria-label',chatCopy.remove+label)
+ chip.onclick=()=>{chip.remove();field.focus()};chips.append(chip);field.focus()
+ }
+ bind('.context',e=>attach(e.currentTarget.textContent))
+ bind('.file',()=>{popup();upload.click()})
+ upload.onchange=()=>{for(const file of upload.files)attach(chatCopy.file+file.name);upload.value=''}
+ function insert(text){
+ field.value=[field.value.trimEnd(),text].filter(Boolean).join(' ');field.oninput();field.focus()
+ }
+ function idle(){
+ recognition=null;mic.setAttribute('aria-pressed','false');mic.title=chatCopy.mic;mic.setAttribute('aria-label',mic.title)
+ }
+ stopVoice=()=>{const current=recognition;idle();if(current){current.abort();notice.textContent=''}}
+ d.defaultView.onpagehide=stopVoice
+ mic.onclick=()=>{
+ popup()
+ if(!Speech){notice.textContent=chatCopy.unsupported;return}
+ try{
+ if(recognition){recognition.stop();return}
+ const current=new Speech();recognition=current;current.lang='ru-RU'
+ current.onresult=e=>{if(recognition!==current)return;insert(e.results[e.resultIndex][0].transcript);notice.textContent=''}
+ current.onerror=()=>{if(recognition===current){notice.textContent=chatCopy.failed;idle()}}
+ current.onend=()=>{if(recognition===current){if(notice.textContent===chatCopy.listen)notice.textContent=chatCopy.empty;idle()}}
+ current.start();notice.textContent=chatCopy.listen;mic.title=chatCopy.stop;mic.setAttribute('aria-label',mic.title);mic.setAttribute('aria-pressed','true')
+ }catch{stopVoice();notice.textContent=chatCopy.failed}
+ }
+ function exchange(question,answer,openChat=true){
+ stopVoice();notice.textContent=''
+ const mine=d.createElement('p'),response=d.createElement('p')
+ mine.className='mine'
+ for(const chip of chips.children){const note=d.createElement('small');note.textContent=chip.dataset.label;mine.append(note)}
+ chips.replaceChildren();mine.append(question);response.textContent=answer
+ log.append(mine,response)
+ find('.lastQuestion').textContent=question
+ talking(openChat)
+ }
+ let homeAnswer
+ if(connected){
+ field.placeholder=initialPrompt
+ import('./home-review.js').then(({mountHome})=>{
+ homeAnswer=mountHome({d,main,frame,field,log,guide,exchange,talking,stopVoice})
+ })
+ }
+ if(comparing)exchange(comparisonText.sample,copy.connect,false)
+ for(const [selector,answer] of [['.capabilities',copy.capabilities],['.connect',copy.connect],['.maintenance',copy.service]]){
+ bind(selector,e=>exchange(e.currentTarget.textContent,answer))
+ }
+ form.onsubmit=e=>{
+ e.preventDefault()
+ const question=field.value.trim()
+ if(!question)return
+ exchange(question,homeAnswer?homeAnswer(question):/умеет|возможност/i.test(question)?copy.capabilities:/подключ/i.test(question)?copy.connect:/холод|перегрев|температур/i.test(question)?copy.cool:/обслужив/i.test(question)?copy.service:/нет датчик/i.test(question)?copy.start:copy.answer)
+ field.value='';field.oninput();field.focus()
+ }
+ }
+ if(view===View.Chat||view===View.Hybrid){
+ const check=view===View.Hybrid?byId('availability'):find('input[type=checkbox]')
+ check.checked=online
+ check.onchange=()=>{online=check.checked;if(!online&&view===View.Hybrid){stopVoice();find('.home').click()}find('.available').hidden=!online;find('.offline').hidden=online}
+ check.onchange()
+ if(view===View.Hybrid){d.defaultView.scrollTo(0,0);return}
+ function reply(msg){const box=find('.reply');box.hidden=false;box.textContent=msg}
+ bind('.cool',()=>reply(copy.cool));bind('.start',()=>reply(copy.start));bind('.maintenance',()=>reply(copy.service))
+ find('form').onsubmit=e=>{e.preventDefault();const field=find('.ask input');reply(field.value+'\n\n'+copy.answer);field.value=''}
+ }
+ d.defaultView.scrollTo(0,0)
+}
+function reset(){
+ stopVoice()
+ trail=[]
+ variants.hidden=mode!==Mode.Hybrid
+ tabs.forEach((button,i)=>{button.setAttribute('aria-pressed',String(mode===i));guide.querySelectorAll('section')[i].hidden=i!==mode})
+ const first=entry.selectedIndex===Entry.Registration
+ if(live&&mode===Mode.Current){
+ frame.onload=null;frame.src=first?'/devices':'/dashboard';frame.removeAttribute('srcdoc');return
+ }
+ frame.onload=()=>{
+ if(!frame.contentDocument?.querySelector('article main'))return
+ render(mode===Mode.Hybrid?View.Hybrid:mode===Mode.Current?(first?View.Devices:View.Dashboard):mode===Mode.Chat?View.Chat:View.Choice)
+ }
+ frame.srcdoc='<!doctype html><html lang="ru"><meta charset="utf-8"><body>'+byId('shell').innerHTML+'</body></html>'
+}
+tabs.forEach((button,i)=>button.onclick=()=>{mode=i;reset()})
+entry.onchange=reset
+resize();reset()
+</script></body></html>

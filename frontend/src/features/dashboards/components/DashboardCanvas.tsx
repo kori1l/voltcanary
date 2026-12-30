@@ -18,6 +18,7 @@ type Props = {
   stale: boolean;
   onRetry: (id: string) => void;
   tools?: (id: string, breakpoint: Breakpoint) => React.ReactNode;
+  renderWidget?: (widget: DashboardDefinition["widgets"][number]) => React.ReactNode;
   previewBreakpoint?: Breakpoint;
   showGuides?: boolean;
   paletteType?: string | null;
@@ -38,6 +39,7 @@ export function DashboardCanvas({
   stale,
   onRetry,
   tools,
+  renderWidget,
   previewBreakpoint,
   onVisible,
   onLayoutCommit,
@@ -173,12 +175,14 @@ export function DashboardCanvas({
               )}
               {tools?.(widget.id, breakpoint)}
             </div>
-            <DashboardWidgetPanel
-              widget={displayed}
-              panel={panels.find((panel) => panel.widgetId === widget.id)}
-              stale={stale}
-              onRetry={() => onRetry(widget.id)}
-            />
+            {renderWidget?.(displayed) ?? (
+              <DashboardWidgetPanel
+                widget={displayed}
+                panel={panels.find((panel) => panel.widgetId === widget.id)}
+                stale={stale}
+                onRetry={() => onRetry(widget.id)}
+              />
+            )}
           </article>
         );
       });
