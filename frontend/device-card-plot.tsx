@@ -446,6 +446,7 @@ export function Plot(props: PlotProps) {
     url.searchParams.delete("signal");
     url.searchParams.delete("compare");
     url.searchParams.delete("offset");
+    url.searchParams.delete("map");
     parent.history.replaceState(null, "", url);
   };
   const [markers, toggle] = useState(true);

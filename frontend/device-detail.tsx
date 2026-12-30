@@ -32,6 +32,8 @@ import l from "./device-detail.ru.json";
 import "./device-detail.css";
 import { Periods, Offset, initialOffset, offsetMs } from "./device-periods";
 import periodText from "./device-periods.ru.json";
+import { HeatView, initialHeat } from "./device-heat";
+import heatText from "./device-heat.ru.json";
 import {
   AlignedCharts,
   ExtraSignal,
@@ -144,6 +146,7 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
   const current = history[history.length - 1];
   const range = current.window;
   const [comparison, compare] = useState(initialOffset);
+  const [heat, setHeat] = useState(initialHeat);
   const [periodSource, chooseSource] = useState<string>();
   const [pane, show] = useState(Pane.Values),
     [source, filter] = useState<string>(),
@@ -264,7 +267,8 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
             </option>
           ))}
         </select>
-        {comparison === Offset.Off &&
+        {!heat &&
+          comparison === Offset.Off &&
           extra.map((k) => (
             <button
               key={k}
@@ -274,35 +278,48 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
               {label(k)} {unit(k)} <X />
             </button>
           ))}
-        {comparison === Offset.Off && extra.length < comparisonLimit && available.length > 0 && (
-          <select
-            className="da-add"
-            aria-label={l.addSignal}
-            value=""
-            onChange={(e) => setExtra([...extra, e.target.value])}
-          >
-            <option disabled value="">
-              ＋ {l.addSignal}
-            </option>
-            {available.map((k) => (
-              <option key={k} value={k}>
-                {label(k)} {unit(k)}
+        {!heat &&
+          comparison === Offset.Off &&
+          extra.length < comparisonLimit &&
+          available.length > 0 && (
+            <select
+              className="da-add"
+              aria-label={l.addSignal}
+              value=""
+              onChange={(e) => setExtra([...extra, e.target.value])}
+            >
+              <option disabled value="">
+                ＋ {l.addSignal}
               </option>
-            ))}
-          </select>
-        )}
+              {available.map((k) => (
+                <option key={k} value={k}>
+                  {label(k)} {unit(k)}
+                </option>
+              ))}
+            </select>
+          )}
         <i />
         <div className="dc-seg">
-          <button aria-pressed={comparison === Offset.Off} onClick={() => compare(Offset.Off)}>
+          <button
+            aria-pressed={!heat && comparison === Offset.Off}
+            onClick={() => {
+              setHeat(false);
+              compare(Offset.Off);
+            }}
+          >
             {periodText.signals}
           </button>
           <button
-            aria-pressed={comparison !== Offset.Off}
+            aria-pressed={!heat && comparison !== Offset.Off}
             onClick={() => {
+              setHeat(false);
               if (comparison === Offset.Off) compare(Offset.Previous);
             }}
           >
             {periodText.compare}
+          </button>
+          <button aria-pressed={heat} onClick={() => setHeat(true)}>
+            {heatText.title}
           </button>
         </div>
         <select
@@ -321,37 +338,39 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
           <X />
         </button>
       </div>
-      <div className="dc-inline dd-period">
-        <div className="dc-seg">
-          {[quarterMs, ...Object.values(durations)].map((ms, i) => (
-            <button
-              key={ms}
-              aria-pressed={range.to - range.from === ms}
-              onClick={() => zoom({ from: range.to - ms, to: range.to })}
-            >
-              {i ? r.periods[Object.values(Span)[i - 1]] : l.quarter}
-            </button>
-          ))}
+      {!heat && (
+        <div className="dc-inline dd-period">
+          <div className="dc-seg">
+            {[quarterMs, ...Object.values(durations)].map((ms, i) => (
+              <button
+                key={ms}
+                aria-pressed={range.to - range.from === ms}
+                onClick={() => zoom({ from: range.to - ms, to: range.to })}
+              >
+                {i ? r.periods[Object.values(Span)[i - 1]] : l.quarter}
+              </button>
+            ))}
+          </div>
+          <TimeTools {...range} apply={zoom} />
+          <b>
+            {date(range.from)} — {date(range.to)}
+          </b>
+          {history.length > 1 && (
+            <>
+              <button onClick={() => setHistory(history.slice(0, -1))}>
+                <Undo2 />
+                {l.back}
+              </button>
+              <button onClick={() => setHistory([history[0]])}>{l.reset}</button>
+            </>
+          )}
+          <i />
+          <a href={route} target="_blank" rel="noreferrer">
+            {l.rule}
+            <ArrowUpRight />
+          </a>
         </div>
-        <TimeTools {...range} apply={zoom} />
-        <b>
-          {date(range.from)} — {date(range.to)}
-        </b>
-        {history.length > 1 && (
-          <>
-            <button onClick={() => setHistory(history.slice(0, -1))}>
-              <Undo2 />
-              {l.back}
-            </button>
-            <button onClick={() => setHistory([history[0]])}>{l.reset}</button>
-          </>
-        )}
-        <i />
-        <a href={route} target="_blank" rel="noreferrer">
-          {l.rule}
-          <ArrowUpRight />
-        </a>
-      </div>
+      )}
     </>
   );
   const toggles = (
@@ -440,46 +459,58 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
     <section
       className="dd"
       data-layout={layout}
-      data-aligned={!shift && extra.length > 0}
+      data-aligned={!heat && !shift && extra.length > 0}
       data-collapsed={panelHidden}
     >
       {tools}
-      <Workspace
-        key={JSON.stringify([actor, metric, range])}
-        cache={cache}
-        comparison={effectiveOffset}
-        shift={shift}
-        setOffset={(mode) => {
-          compare(mode);
-          setHistory((old) => [...old.slice(0, -1), { window: range }]);
-        }}
-        zoomPair={(next) => setHistory((old) => [...old, { window: next, offset: shift }])}
-        averageAllowed={canAverage(metric)}
-        periodSource={periodSource}
-        chooseSource={chooseSource}
-        extra={extra}
-        panelId={panelId}
-        panelHidden={panelHidden}
-        togglePanel={() => collapse(!collapsed)}
-        layout={layout}
-        {...{
-          id,
-          metric,
-          range,
-          source,
-          filter,
-          pane,
-          show,
-          work,
-          markers,
-          guides,
-          suffix,
-          dots,
-          zoom,
-          toggles,
-          panels,
-        }}
-      />
+      {heat ? (
+        <HeatView
+          key={JSON.stringify([actor, id, metric])}
+          {...{ id, metric, cache, suffix, panelId, panelHidden }}
+          end={range.to}
+          side={layout === Layout.Side}
+          togglePanel={() => collapse(!collapsed)}
+          averageAllowed={canAverage(metric)}
+          preferred={periodSource ?? source}
+        />
+      ) : (
+        <Workspace
+          key={JSON.stringify([actor, metric, range])}
+          cache={cache}
+          comparison={effectiveOffset}
+          shift={shift}
+          setOffset={(mode) => {
+            compare(mode);
+            setHistory((old) => [...old.slice(0, -1), { window: range }]);
+          }}
+          zoomPair={(next) => setHistory((old) => [...old, { window: next, offset: shift }])}
+          averageAllowed={canAverage(metric)}
+          periodSource={periodSource}
+          chooseSource={chooseSource}
+          extra={extra}
+          panelId={panelId}
+          panelHidden={panelHidden}
+          togglePanel={() => collapse(!collapsed)}
+          layout={layout}
+          {...{
+            id,
+            metric,
+            range,
+            source,
+            filter,
+            pane,
+            show,
+            work,
+            markers,
+            guides,
+            suffix,
+            dots,
+            zoom,
+            toggles,
+            panels,
+          }}
+        />
+      )}
     </section>
   );
 }

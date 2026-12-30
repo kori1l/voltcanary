@@ -22,6 +22,7 @@ export function useSamples(
   range: WindowRange,
   cache: Map<string, Batch>,
   scope: string,
+  pageBudget = pagesPerBatch,
 ) {
   const [cached] = useState(() => cache.get(scope));
   const [limited, limit] = useState(false);
@@ -36,7 +37,7 @@ export function useSamples(
     async function read() {
       const rows = [...previous.rows];
       let cursor = previous.cursor;
-      for (let i = 0; i < pagesPerBatch; i++) {
+      for (let i = 0; i < pageBudget; i++) {
         const page = await getTelemetryExportPage(
           id,
           metric,
@@ -89,7 +90,7 @@ export function useSamples(
         if (!ctrl.signal.aborted) setPending(false);
       });
     return () => ctrl.abort();
-  }, [request, id, metric, range.from, range.to, cache, scope]);
+  }, [request, id, metric, range.from, range.to, cache, scope, pageBudget]);
   return {
     ...batch,
     pending,

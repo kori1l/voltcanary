@@ -1,0 +1,124 @@
+.dh-bar b,
+.dh-tools span {
+  font-size: 14px;
+}
+.dd .dh-caption {
+  gap: 9px;
+  font-size: 13px;
+}
+.dh-caption > span {
+  height: 16px;
+  width: 19px;
+  border-radius: 4px;
+}
+.dh-caption .dh-scale {
+  display: flex;
+  width: 140px;
+  overflow: hidden;
+}
+.dh-scale > span {
+  flex: 1;
+}
+.dh-blank {
+  background: repeating-linear-gradient(135deg, #f3f5fa, #f3f5fa 4px, #e3e8f0 4px, #e3e8f0 5px);
+  border-radius: 4px;
+}
+.dh-once {
+  background: #e6f4f2;
+  display: grid;
+  place-items: center;
+}
+.dh-once:after,
+.dh-grid button span {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dh-grid {
+  display: grid;
+  gap: 4px;
+  grid-template-rows: auto repeat(7, minmax(20px, 1fr));
+  height: 43%;
+  min-height: 194px;
+  align-items: stretch;
+  padding: 4px;
+}
+.dh-grid > small {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.dh-grid .dh-day {
+  display: contents;
+}
+.dh-day > b {
+  align-self: center;
+  font-size: 13px;
+  padding-right: 8px;
+  color: #475a73;
+}
+.dd .dh-grid button {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  padding: 0;
+  border-radius: 4px;
+  font-size: 13px;
+  box-shadow: none;
+  transition: outline-color 0.1s;
+}
+.dd .dh-grid button:hover,
+.dd .dh-grid button:focus-visible {
+  outline: 2px solid #4555c3;
+  outline-offset: 1px;
+  z-index: 1;
+}
+.dd .dh-grid button[aria-pressed="true"] {
+  outline: 3px solid #172350;
+  outline-offset: 1px;
+  box-shadow: inset 0 0 0 2px white;
+  z-index: 1;
+}
+.dh-grid button span {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+}
+.dd .dh-hour {
+  border-top: 1px solid var(--rule);
+  padding-top: 9px;
+  margin-top: 4px;
+}
+.dh-hour > b {
+  color: var(--accent);
+}
+.dh-panel .dd-tabs {
+  min-height: 48px;
+  align-items: center;
+}
+.dh-dates {
+  background: white;
+  border-bottom: 1px solid var(--rule);
+  overflow: auto;
+  max-height: 35%;
+}
+.dh-dates :is(td, th):not(:first-child) {
+  text-align: right;
+}
+.dd[data-layout="side"] .dh-panel .dd-scroll > table :is(th, td):nth-child(2) {
+  display: table-cell;
+}
+.dd[data-layout="bottom"] .dh-body {
+  grid-template-rows: minmax(0, 2.7fr) minmax(0, 1fr);
+}
+.dd[data-layout="bottom"] .dh-panel .dd-tabs {
+  min-height: 38px;
+}
+.dd .dh-body .dd-trace {
+  min-height: 110px;
+}
+.dd .dh-body .dd-main {
+  overflow: auto;
+}
