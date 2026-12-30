@@ -140,6 +140,12 @@ remain under owner review in task 1.2. Production routes and APIs are unchanged.
 
 В эксперименте до пяти устройств по числу цветов линий. Один ключ показателя, один источник на устройство, по умолчанию с наибольшим числом загруженных записей. Пропуски не заменяются нулями. Значение в выбранной точке требует точного совпадения времени. В проверке HSL tram 0040-00643 и 0040-00412 за один час 11 декабря дали 721 и 533 измерения скорости. В 05:18:09 у первого 60,768 км/ч, у второго нет записи с той же меткой. Из таблицы для DEMO refrigeration unit 1 и 3 открылась температура с 58 записями каждого источника и средними 4,5702 и 3,822 °C. Оценить удобство входов и необходимость допуска по времени совместно с владельцем.
 
+## Создание устройств · выбор основного сценария
+
+В задаче 1.2 владелец выбрал [Б · От цели](http://localhost:3000/onboarding-review.html?view=b&scene=fridge&open=1) основным направлением дальнейшей работы. Сохраняем визуальный стиль. Сначала выясняем задачу пользователя, затем показываем подходящие шаги. [А · Сначала карточка](http://localhost:3000/onboarding-review.html?view=a&scene=fridge&open=1) и [В · Всё на экране](http://localhost:3000/onboarding-review.html?view=c&scene=fridge&open=1) остаются для сравнения. Состав целей, порядок настройки показателей и критерии завершения ещё обсуждаются. Задача 1.2 остаётся открытой.
+
+Макет в frontend/onboarding-review.* использует локальные примеры. Отправка, ключи, интеграции, помощник и проверка показаний смоделированы. В макете одно ожидаемое поле. Следует проверить несколько показателей одного источника, одинаковые ключи разных источников и различие между приёмом сообщения и сохранением нужного значения. См. [шаблоны полей](../../../docs/current/api/device-api.md#telemetry-field-templates), [фильтрацию](../../../docs/current/api/ingestion-api.md#configured-source-field-selection) и [переменные](../../../docs/current/architecture/device-variables.md).
+
 ## Repeatable acceptance example
 
 Use 390×844, 768×1024, 1024×768 and 1440×900 CSS pixels as regression fixtures. Test Russian and English, long device names, zoom, keyboard focus and touch. At each size capture initial view, expanded filters and a confirmation dialog. No clipped primary actions or page overflow. Wide tables may scroll locally.
