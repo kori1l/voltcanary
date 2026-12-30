@@ -1,8 +1,17 @@
-import { useState, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useState, useEffect, useMemo, useRef, useSyncExternalStore, useId } from "react";
 import { sessionIdentityRevision, subscribeSession } from "./src/api/client";
 import type { Batch } from "./device-detail-data";
 import { z } from "zod";
-import { X, ChevronLeft, ChevronRight, Undo2, ArrowUpRight, LocateFixed } from "lucide-react";
+import {
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Undo2,
+  ArrowUpRight,
+  LocateFixed,
+  PanelRightClose,
+  PanelRightOpen,
+} from "lucide-react";
 import {
   getDeviceBaseline,
   getDeviceRecommendations,
@@ -123,7 +132,10 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
   const actor = useSyncExternalStore(subscribeSession, sessionIdentityRevision);
   const cache = useMemo(() => new Map<string, Batch>(), [actor, plot.id]);
   const [metric, select] = useState(plot.metric);
-  const [extra, setExtra] = useState(() => (layout === Layout.Bottom ? initialSignals(plot) : []));
+  const [extra, setExtra] = useState(() => initialSignals(plot));
+  const [collapsed, collapse] = useState(false);
+  const panelId = useId();
+  const panelHidden = layout === Layout.Side && collapsed;
   const available = plot.choices.filter((k) => k !== metric && !extra.includes(k));
   const [history, setHistory] = useState<WindowRange[]>([{ from: plot.from, to: plot.to }]);
   const range = history[history.length - 1];
@@ -217,6 +229,7 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
         title: e.title,
         open: () => {
           focus(e.id);
+          collapse(false);
           show(Pane.Events);
         },
       }))
@@ -239,35 +252,31 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
             </option>
           ))}
         </select>
-        {layout === Layout.Bottom && (
-          <>
-            {extra.map((k) => (
-              <button
-                key={k}
-                aria-label={l.removeSignal + " · " + label(k)}
-                onClick={() => setExtra(extra.filter((v) => v !== k))}
-              >
-                {label(k)} {unit(k)} <X />
-              </button>
+        {extra.map((k) => (
+          <button
+            key={k}
+            aria-label={l.removeSignal + " · " + label(k)}
+            onClick={() => setExtra(extra.filter((v) => v !== k))}
+          >
+            {label(k)} {unit(k)} <X />
+          </button>
+        ))}
+        {extra.length < comparisonLimit && available.length > 0 && (
+          <select
+            className="da-add"
+            aria-label={l.addSignal}
+            value=""
+            onChange={(e) => setExtra([...extra, e.target.value])}
+          >
+            <option disabled value="">
+              ＋ {l.addSignal}
+            </option>
+            {available.map((k) => (
+              <option key={k} value={k}>
+                {label(k)} {unit(k)}
+              </option>
             ))}
-            {extra.length < comparisonLimit && available.length > 0 && (
-              <select
-                className="da-add"
-                aria-label={l.addSignal}
-                value=""
-                onChange={(e) => setExtra([...extra, e.target.value])}
-              >
-                <option disabled value="">
-                  ＋ {l.addSignal}
-                </option>
-                {available.map((k) => (
-                  <option key={k} value={k}>
-                    {label(k)} {unit(k)}
-                  </option>
-                ))}
-              </select>
-            )}
-          </>
+          </select>
         )}
         <i />
         <select
@@ -282,6 +291,17 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
             </option>
           ))}
         </select>
+        {layout === Layout.Side && (
+          <button
+            aria-expanded={!panelHidden}
+            aria-controls={panelId}
+            className="dd-panel-toggle"
+            onClick={() => collapse(!collapsed)}
+          >
+            {panelHidden ? <PanelRightOpen /> : <PanelRightClose />}
+            {panelHidden ? l.showPanel : l.hidePanel}
+          </button>
+        )}
         <button onClick={close} aria-label={l.close}>
           <X />
         </button>
@@ -405,13 +425,17 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
     <section
       className="dd"
       data-layout={layout}
-      data-aligned={layout === Layout.Bottom && extra.length > 0}
+      data-aligned={extra.length > 0}
+      data-collapsed={panelHidden}
     >
       {tools}
       <Workspace
         key={JSON.stringify([actor, metric, range])}
         cache={cache}
-        extra={layout === Layout.Bottom ? extra : []}
+        extra={extra}
+        panelId={panelId}
+        panelHidden={panelHidden}
+        layout={layout}
         {...{
           id,
           metric,
@@ -462,6 +486,9 @@ function Switch({
 }
 
 type WorkspaceProps = Omit<React.ComponentProps<typeof Trace>, "groups" | "pick" | "selected"> & {
+  panelId: string;
+  panelHidden: boolean;
+  layout: Layout;
   extra: string[];
   cache: Map<string, Batch>;
   id: string;
@@ -476,6 +503,9 @@ type WorkspaceProps = Omit<React.ComponentProps<typeof Trace>, "groups" | "pick"
 const allSources = "*",
   fileName = "measurements";
 function Workspace({
+  panelId,
+  panelHidden,
+  layout,
   extra,
   cache,
   id,
@@ -511,8 +541,8 @@ function Workspace({
     [page, go] = useState(0);
   const row = useRef<HTMLTableRowElement>(null);
   useEffect(() => {
-    if (pane === Pane.Values) row.current?.scrollIntoView({ block: "nearest" });
-  }, [selected, page, pane]);
+    if (!panelHidden && pane === Pane.Values) row.current?.scrollIntoView({ block: "nearest" });
+  }, [selected, page, pane, panelHidden, layout]);
   const pick = (point: Sample) => {
     setUnmatched(undefined);
     pin(point);
@@ -674,7 +704,7 @@ function Workspace({
             </div>
           )}
         </div>
-        <div className="dd-details">
+        <div className="dd-details" id={panelId} hidden={panelHidden}>
           <div className="dd-tabs">
             {Object.values(Pane).map((v) => (
               <button key={v} aria-pressed={v === pane} onClick={() => show(v)}>
@@ -735,6 +765,15 @@ function Workspace({
                             <button title={String(utc)} onClick={() => pick(p)}>
                               {local}
                             </button>
+                            {layout === Layout.Side && extra.length > 0 && (
+                              <small
+                                title={
+                                  r.sourceFilter + " · " + key + " · " + l.quality + " · " + quality
+                                }
+                              >
+                                {shortSource(String(key))} · {quality}
+                              </small>
+                            )}
                           </td>
                           <td>{utc}</td>
                           <td>

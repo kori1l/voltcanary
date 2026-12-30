@@ -283,7 +283,7 @@
   background: #f5f6ff;
   border-color: #c7caf7;
 }
-.dd[data-aligned="true"] .dd-body {
+.dd[data-layout="bottom"][data-aligned="true"] .dd-body {
   grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
 }
 .dd[data-aligned="true"] .dd-stats {
@@ -344,4 +344,37 @@
 }
 .dd[data-aligned="true"] .dd-page {
   font-size: 12px;
+}
+.dd .dd-details[hidden] {
+  display: none;
+}
+.dd[data-collapsed="true"] .dd-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dd .dd-panel-toggle {
+  min-width: 164px;
+}
+.dd .dd-panel-toggle[aria-expanded="false"] {
+  background: #f1f2ff;
+  color: var(--accent);
+  border-color: #b5bafa;
+}
+.dd[data-layout="side"][data-aligned="true"]
+  .dd-scroll
+  > table
+  :is(th, td):is(:nth-child(4), :nth-child(5)) {
+  display: none;
+}
+.dd[data-layout="side"][data-aligned="true"] .dd-scroll > table :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dd[data-layout="side"][data-aligned="true"] .dd-scroll > table td:first-child {
+  white-space: nowrap;
+}
+.dd[data-layout="side"][data-aligned="true"] .dd-scroll > table td small {
+  font-size: 12px;
+}
+.dd[data-layout="side"] .dd-stats {
+  flex-wrap: wrap;
 }
