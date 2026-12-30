@@ -60,6 +60,12 @@ Start before backend work with fixtures. Define layout decisions with the produc
 
 ## Desktop device detail review
 
+The review prototype separates latest risk, model evidence and the baseline from
+the selected telemetry window. Only a matching metric can show baseline guides.
+Device anomalies provide a time anchor without attributing a cause to the series.
+The same chart supports enlargement across tabs. Filter layout and analytics
+remain under owner review in task 1.2. Production routes and APIs are unchanged.
+
 [Аудит двух устройств](baseline.md#карточка-устройства--исходный-интерфейс) и [проверка четырёх макетов](baseline.md#сравнение-карточек). Владелец выбрал Г для «Обзора». По умолчанию показываем готовую раскладку. Настройки блоков относятся только к обзору. Остальные вкладки имеют фиксированную структуру, их фильтры и выбор периода не меняют раскладку.
 
 [Сравнение всех вкладок](baseline.md#вкладки-карточки-и-симулятор) доступно в лаборатории. «Сейчас» открывает исходную версию выбранной вкладки. Штатные компоненты сохраняют ручное управление и проверки прав. Предыдущие макеты А, Б и В доступны для сравнения. Прототипы специализированных вкладок и состав стартовых шаблонов ждут оценки владельца.

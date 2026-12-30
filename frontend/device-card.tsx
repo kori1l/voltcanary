@@ -72,6 +72,7 @@ const overviewCount = 3,
   widgetRows = 5,
   widgetVersion = 1,
   gridColumns = 2;
+const riskMaximum = 100;
 const timeBoundaryMs = 1,
   deviceBase = "/devices/";
 const fallback = "—";
@@ -496,7 +497,7 @@ function CardContent({
   }
   function history() {
     setAnchor(Anchor.Last);
-    if (view === CardView.Diagnosis || section === Tab.Analytics) change(Tab.Telemetry);
+    if (view === CardView.Diagnosis) change(Tab.Telemetry);
     if (view === CardView.Widgets && !prefs.blocks.includes(Block.Plot)) change(Tab.Telemetry);
   }
   function chartAtEvent() {
@@ -576,6 +577,9 @@ function CardContent({
       >
         {score}
       </h2>
+      {d.risk && section === Tab.Analytics && (
+        <meter aria-label={r.risk} min={0} max={riskMaximum} value={d.risk.score} />
+      )}
       {d.risk && (
         <small>
           {r.riskAt} {date(d.risk.calculatedAt)}
@@ -876,7 +880,6 @@ function CardContent({
             {canArchive &&
               (anchor !== Anchor.Last ||
                 view === CardView.Diagnosis ||
-                section === Tab.Analytics ||
                 (view === CardView.Widgets && !prefs.blocks.includes(Block.Plot))) && (
                 <button onClick={history}>{r.show}</button>
               )}
@@ -896,6 +899,8 @@ function CardContent({
       {section && !telemetry && (section !== ExtraTab.Movement || vehicle) && (
         <FixedPanel
           section={section}
+          plot={plotProps}
+          telemetry={() => change(Tab.Telemetry)}
           historical={anchor === Anchor.Last}
           data={d}
           risk={risk}

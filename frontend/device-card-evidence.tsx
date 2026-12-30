@@ -6,19 +6,28 @@ import { useState, useEffect } from "react";
 import { ArrowUpRight, BrainCircuit, MapPin } from "lucide-react";
 import { getLatestPrediction } from "./src/analytics/analyticsApi";
 import { MlModelFamily } from "./src/analytics/mlModelContract";
-import { PredictionStatus } from "./src/analytics/predictionContract";
+import { hasInferenceEvidence, PredictionStatus } from "./src/analytics/predictionContract";
 import { predictionStatusLabel } from "./src/features/ml-settings/model/predictionPresentation";
 import { VehicleMap } from "./src/vehicles/VehicleMap";
 import { getPositionEvidence, type PositionEvidence } from "./src/vehicles/positionApi";
 import { ApiError } from "./src/api/client";
 import { HttpStatus } from "./src/api/httpStatus";
 
-import { date, type Snapshot, Span, durations } from "./device-card-model";
+import { fmt, date, type Snapshot, Span, durations } from "./device-card-model";
 import t from "./device-card-tabs.ru.json";
 import r from "./device-card.ru.json";
 
+const scoreScale = 100;
 const percent = new Intl.NumberFormat("ru", { style: "percent", maximumFractionDigits: 2 });
-export function Prediction({ id, onOpen }: { id: string; onOpen?: () => void }) {
+export function Prediction({
+  id,
+  onOpen,
+  detailed = false,
+}: {
+  id: string;
+  onOpen?: () => void;
+  detailed?: boolean;
+}) {
   const [result, setResult] = useState<Awaited<ReturnType<typeof getLatestPrediction>> | null>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -65,11 +74,51 @@ export function Prediction({ id, onOpen }: { id: string; onOpen?: () => void }) 
           ) : (
             <p>{r.noFailure}</p>
           )}
+          {detailed && hasInferenceEvidence(result.predictionStatus) && (
+            <div className="dc-estimates">
+              {[
+                { title: t.anomalyScore, value: result.anomalyScore, percentage: false },
+                { title: t.degradation, value: result.degradationScore, percentage: false },
+                { title: t.confidence, value: result.confidence, percentage: true },
+              ].map(({ title, value, percentage }) =>
+                typeof value === "number" && value >= 0 && value <= 1 ? (
+                  <div key={title} title={percentage ? t.confidenceHint : undefined}>
+                    <span>{title}</span>
+                    <meter aria-label={title} min={0} max={1} value={value} />
+                    <b>
+                      {percentage
+                        ? percent.format(value)
+                        : fmt(value * scoreScale) + " / " + scoreScale}
+                    </b>
+                  </div>
+                ) : null,
+              )}
+            </div>
+          )}
           <details>
             <summary>{t.modelDetails}</summary>
             <small>
               {result.modelName} · {result.modelVersion}
             </small>
+            {detailed && (
+              <>
+                <small>{t.confidenceHint}</small>
+                {!!result.riskDrivers?.length && (
+                  <>
+                    <h3>{t.drivers}</h3>
+                    {result.riskDrivers.map((v) => (
+                      <div key={v.feature} className="dc-inline">
+                        <b>{v.feature}</b>
+                        <i />
+                        <small>
+                          {t.contribution} · {fmt(v.contribution)}
+                        </small>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </>
+            )}
           </details>
         </>
       ) : (

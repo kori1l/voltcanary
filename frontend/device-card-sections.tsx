@@ -5,12 +5,13 @@ import { useState, useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { AlertResponseStatus as Status, type AlertResponse } from "./src/alerts/alertsApi";
-import { getDeviceRecommendations } from "./src/analytics/analyticsApi";
+import { Analytics } from "./device-card-analytics";
+import type { PlotProps } from "./device-card-plot";
 import { listSensors, getAnalyticsConfig } from "./src/devices/devicesApi";
 import { MaintenanceStatus } from "./src/maintenance/maintenanceContract";
 import { Tab } from "./devices-review-model";
 import { critical, date, alertsFor, ExtraTab, type Snapshot } from "./device-card-model";
-import { Prediction, LocationWidget } from "./device-card-evidence";
+import { LocationWidget } from "./device-card-evidence";
 import { FieldList } from "./device-card-telemetry";
 import { Simulation } from "./device-card-simulation";
 import r from "./device-card.ru.json";
@@ -72,8 +73,8 @@ function Incidents({ data, inspect }: { data: Snapshot; inspect: (item: AlertRes
   const head = [t.severity, t.name, r.when, t.state];
   if (recent) rows?.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   return (
-    <section className="dc-panel">
-      <div className="dc-inline">
+    <section className="dc-panel dc-records">
+      <div className="dc-inline dc-primary-filters">
         <div className="dc-seg">
           {Object.values(Status).map((s) => (
             <button key={s} aria-pressed={s === status} onClick={() => setStatus(s)}>
@@ -207,8 +208,8 @@ function Work({ data }: { data: Snapshot }) {
   }
 
   return (
-    <section className="dc-panel">
-      <div className="dc-inline">
+    <section className="dc-panel dc-records">
+      <div className="dc-inline dc-primary-filters">
         <div className="dc-seg">
           <button
             aria-pressed={!archive}
@@ -233,7 +234,7 @@ function Work({ data }: { data: Snapshot }) {
         <input
           type="search"
           aria-label={t.searchWork}
-          placeholder={t.searchWork}
+          placeholder={t.searchWorkShort}
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
@@ -470,80 +471,10 @@ function Configuration({ data }: { data: Snapshot }) {
   );
 }
 
-function Analytics({
-  data,
-  risk,
-  diagnose,
-}: {
-  data: Snapshot;
-  risk: ReactNode;
-  diagnose: () => void;
-}) {
-  const [items, setItems] = useState<Awaited<ReturnType<typeof getDeviceRecommendations>> | null>();
-  const id = data.device.id;
-  useEffect(() => {
-    let live = true;
-    getDeviceRecommendations(id)
-      .then((v) => {
-        if (live) setItems(v);
-      })
-      .catch(() => {
-        if (live) setItems(null);
-      });
-    return () => {
-      live = false;
-    };
-  }, [id]);
-  return (
-    <div className="dc-pair dc-analysis">
-      <div className="dc-stack">
-        {risk}
-        <section className="dc-panel">
-          <h3>{t.analytics}</h3>
-          {data.risk?.explanations?.length ? (
-            data.risk.explanations.map((x, i) => <p key={i}>{x}</p>)
-          ) : (
-            <p>{data.risk === undefined ? r.unavailable : t.emptyEvidence}</p>
-          )}
-          <div className="dc-inline">
-            <button onClick={diagnose}>
-              {t.diagnose}
-              <ChevronRight />
-            </button>
-          </div>
-        </section>
-      </div>
-      <div className="dc-stack">
-        <Prediction id={id} />
-        <section className="dc-panel">
-          <h3>{t.recommendations}</h3>
-          {items?.length ? (
-            items.map((v) => (
-              <div key={v.id}>
-                <b>{v.title}</b>
-                <small>
-                  {date(v.createdAt)} · {v.priority}
-                </small>
-                <p>{v.description}</p>
-              </div>
-            ))
-          ) : (
-            <p>
-              {items === undefined
-                ? r.loading
-                : items === null
-                  ? r.unavailable
-                  : t.noRecommendations}
-            </p>
-          )}
-        </section>
-      </div>
-    </div>
-  );
-}
-
 export function FixedPanel({
   section,
+  plot,
+  telemetry,
   historical,
   data,
   inspect,
@@ -551,6 +482,8 @@ export function FixedPanel({
   diagnose,
 }: {
   section: Section;
+  plot: PlotProps;
+  telemetry: () => void;
   historical: boolean;
   data: Snapshot;
   inspect: (a: AlertResponse) => void;
@@ -565,7 +498,9 @@ export function FixedPanel({
     case Tab.Configuration:
       return <Configuration data={data} />;
     case Tab.Analytics:
-      return <Analytics data={data} risk={risk} diagnose={diagnose} />;
+      return (
+        <Analytics plot={plot} telemetry={telemetry} data={data} risk={risk} diagnose={diagnose} />
+      );
     case ExtraTab.Simulation:
       return <Simulation data={data} />;
     case ExtraTab.Movement:

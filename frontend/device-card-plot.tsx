@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import { Maximize2, Minimize2 } from "lucide-react";
+import type { BaselineResponse } from "./src/analytics/analyticsApi";
 import { TimeTools, type WindowRange } from "./device-card-tools";
 import t from "./device-card-tabs.ru.json";
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -41,15 +44,10 @@ function chartSeries(chart: TelemetryChart) {
     .slice()
     .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
 }
-function Series({
-  data,
-  detailed,
-  metric,
-  from,
-  to,
-  events,
-  inspect,
-}: {
+type SeriesProps = {
+  baseline?: BaselineResponse;
+  focusAt?: number;
+  enlarged?: boolean;
   data: TelemetryChart;
   detailed?: boolean;
   metric: string;
@@ -57,7 +55,55 @@ function Series({
   to: number;
   events: AlertResponse[];
   inspect: (a: AlertResponse) => void;
-}) {
+};
+function Zoom({ series, close }: { series: SeriesProps; close: () => void }) {
+  const modal = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = modal.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return createPortal(
+    <dialog
+      ref={modal}
+      aria-label={t.enlarge}
+      className="dc dc-zoom"
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <section>
+        <div className="dc-inline">
+          <h2>
+            {label(series.metric)} {unit(series.metric) || series.data.unit}
+          </h2>
+          <small>
+            {date(series.from)} — {date(series.to)}
+          </small>
+          <i />
+          <button onClick={close} aria-label={t.collapse}>
+            <Minimize2 />
+            {t.collapse}
+          </button>
+        </div>
+        <Series
+          {...series}
+          enlarged
+          inspect={(a) => {
+            close();
+            series.inspect(a);
+          }}
+        />
+      </section>
+    </dialog>,
+    document.body,
+  );
+}
+function Series(props: SeriesProps) {
+  const { data, detailed, metric, from, to, events, inspect, baseline, focusAt, enlarged } = props;
+  const [zoom, setZoom] = useState(false);
+  const reference = baseline?.metric === metric && baseline.sampleCount > 0 ? baseline : undefined;
   const points = useMemo(() => chartSeries(data), [data]);
   const svg = useRef<SVGSVGElement>(null);
   const [{ width, height }, resize] = useState({ width: defaultWidthPx, height: defaultHeightPx });
@@ -78,8 +124,8 @@ function Series({
     max = data.summary?.max ?? Math.max(...points.map((p) => p.value));
   const lastValue = data.summary?.lastValue ?? points[points.length - 1].value;
   const pad = (max - min || Math.abs(max) || defaultRange) * paddingShare;
-  const low = min - pad,
-    high = max + pad;
+  const low = Math.min(min, reference?.mean ?? min, reference?.p90 ?? min) - pad,
+    high = Math.max(max, reference?.mean ?? max, reference?.p90 ?? max) + pad;
   const axisDigits = Math.max(0, 1 - Math.floor(Math.log10((high - low) / ticks)));
   const maxAxisPrecision = 6;
   const axis = new Intl.NumberFormat("ru", {
@@ -114,8 +160,30 @@ function Series({
     .join(" ");
   return (
     <div className="dc-series">
+      {zoom && <Zoom series={props} close={() => setZoom(false)} />}
+      {!enlarged && (
+        <button
+          className="dc-enlarge"
+          aria-label={t.enlarge + " · " + label(metric)}
+          title={t.enlarge}
+          onClick={() => setZoom(true)}
+        >
+          <Maximize2 />
+        </button>
+      )}
+      {reference && (
+        <div className="dc-inline dc-key">
+          <span>
+            {t.mean} · {fmt(reference.mean)} {suffix}
+          </span>
+          <span>
+            {t.p90} · {fmt(reference.p90)} {suffix}
+          </span>
+        </div>
+      )}
       <svg
         ref={svg}
+        onClick={enlarged ? undefined : () => setZoom(true)}
         role="img"
         aria-label={label(metric)}
         viewBox={`0 0 ${width} ${height}`}
@@ -129,6 +197,7 @@ function Series({
           );
         }}
       >
+        <title>{enlarged ? label(metric) : t.zoomHint}</title>
         {fractions.map((f) => (
           <g key={f}>
             <line
@@ -155,6 +224,44 @@ function Series({
             </text>
           </g>
         ))}
+        {reference && (
+          <>
+            <line
+              x1={left}
+              x2={width - right}
+              y1={y(reference.mean)}
+              y2={y(reference.mean)}
+              stroke="#158477"
+              strokeWidth="2"
+              strokeDasharray="8 5"
+            />
+            <line
+              x1={left}
+              x2={width - right}
+              y1={y(reference.p90)}
+              y2={y(reference.p90)}
+              stroke="#9958bd"
+              strokeWidth="2"
+              strokeDasharray="3 5"
+            />
+          </>
+        )}
+        {focusAt !== undefined && focusAt >= from && focusAt < to && (
+          <g>
+            <title>
+              {t.detection} · {date(focusAt)}
+            </title>
+            <line
+              x1={x(focusAt)}
+              x2={x(focusAt)}
+              y1={top}
+              y2={height - bottom}
+              stroke="#c35e11"
+              strokeWidth="2"
+            />
+            <circle cx={x(focusAt)} cy={top} r={hoverRadius} fill="#c35e11" />
+          </g>
+        )}
         <path
           d={line}
           stroke="#5559d6"
@@ -174,7 +281,10 @@ function Series({
         {events.map((a) => (
           <g
             key={a.id}
-            onClick={() => inspect(a)}
+            onClick={(e) => {
+              e.stopPropagation();
+              inspect(a);
+            }}
             className="dc-marker"
             transform={`translate(${x(Date.parse(a.createdAt))},0)`}
           >
@@ -250,6 +360,8 @@ function Series({
   );
 }
 export interface PlotProps {
+  baseline?: BaselineResponse;
+  focusAt?: number;
   detailed?: boolean;
   onExpand?: () => void;
   comparison?: string;
@@ -289,7 +401,12 @@ function Readings(props: PlotProps) {
     return () => ctrl.abort();
   }, [id, metric, from, to]);
   return data ? (
-    <Series detailed={props.detailed} {...{ data, metric, from, to, events, inspect }} />
+    <Series
+      baseline={props.baseline}
+      focusAt={props.focusAt}
+      detailed={props.detailed}
+      {...{ data, metric, from, to, events, inspect }}
+    />
   ) : (
     <div className="dc-empty">{data === null ? r.noChart : r.loadingChart}</div>
   );
