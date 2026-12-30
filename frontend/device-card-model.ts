@@ -62,6 +62,12 @@ export enum Block {
   Service = "service",
   Sources = "sources",
   Score = "score",
+  Prediction = "prediction",
+  Map = "map",
+}
+export enum ExtraTab {
+  Simulation = "simulation",
+  Movement = "movement",
 }
 export enum Popup {
   Settings,
@@ -79,7 +85,13 @@ export const durations = {
   [Span.Day]: dayMs,
   [Span.Week]: weekDays * dayMs,
 };
-export const defaultBlocks = [Block.Plot, Block.Alarms, Block.Values, Block.Service];
+export const vehicleCode = "VEHICLE";
+export function defaultBlocks(data: Snapshot) {
+  const primary = [Block.Plot, Block.Alarms, Block.Values];
+  return data.device.type === vehicleCode
+    ? [...primary, Block.Map, Block.Prediction, Block.Service]
+    : [...primary, Block.Service, Block.Prediction, Block.Sources];
+}
 export const readingLimit = 4;
 const preferred = [
   "temperatureC",
@@ -114,7 +126,7 @@ async function optional<T>(p: Promise<T>) {
     return e instanceof ApiError && e.status === HttpStatus.NOT_FOUND ? null : undefined;
   }
 }
-async function alertsFor(id: string, status: Status, signal: AbortSignal) {
+export async function alertsFor(id: string, status: Status, signal: AbortSignal) {
   const items: AlertResponse[] = [];
   for (let page = 0; ; page++) {
     const result = await listAlertPage({ deviceId: id, status }, page, alertPageSize, signal);
@@ -199,6 +211,7 @@ export async function loadCard(id: string, signal: AbortSignal) {
 }
 export type Snapshot = Awaited<ReturnType<typeof loadCard>>;
 const preferences = z.object({
+  wide: z.array(z.nativeEnum(Block)).default([]),
   blocks: z.array(z.nativeEnum(Block)).nonempty(),
   keys: z.array(z.string()).max(readingLimit),
 });
@@ -209,8 +222,12 @@ export function readPreferences(data: Snapshot) {
       JSON.parse((data.prefs && sessionStorage.getItem(data.prefs)) || "null"),
     );
     const current = saved.keys.filter((key) => data.metrics.some((m) => m.key === key));
-    return { blocks: [...new Set(saved.blocks)], keys: current.length ? current : keys };
+    return {
+      wide: saved.wide,
+      blocks: [...new Set(saved.blocks)],
+      keys: current.length ? current : keys,
+    };
   } catch {
-    return { blocks: defaultBlocks, keys };
+    return { wide: new Array<Block>(), blocks: defaultBlocks(data), keys };
   }
 }

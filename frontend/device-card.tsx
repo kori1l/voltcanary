@@ -41,6 +41,8 @@ import {
   critical,
   date,
   defaultBlocks,
+  vehicleCode,
+  ExtraTab,
   durations,
   examples,
   fmt,
@@ -51,12 +53,18 @@ import {
   type Snapshot,
   unit,
 } from "./device-card-model";
-import { Plot } from "./device-card-plot";
+import { Prediction, LocationWidget } from "./device-card-evidence";
+import { FixedPanel, NativeTools, type Section } from "./device-card-sections";
+import t from "./device-card-tabs.ru.json";
+import { FixedTelemetry } from "./device-card-telemetry";
+import { Plot, type PlotProps } from "./device-card-plot";
 import common from "./devices-review.ru.json";
 import r from "./device-card.ru.json";
 import { ApiError } from "./src/api/client";
 import { HttpStatus } from "./src/api/httpStatus";
 
+type Display = CardView | Section;
+const sectionSchema = z.union([z.nativeEnum(Tab), z.nativeEnum(ExtraTab)]);
 const outer = window.parent,
   bar = outer.document.getElementById("bar")!;
 const overviewCount = 3,
@@ -64,13 +72,9 @@ const overviewCount = 3,
   widgetVersion = 1,
   gridColumns = 2;
 const timeBoundaryMs = 1,
-  deviceBase = "/devices/",
-  vehicleCode = "VEHICLE";
+  deviceBase = "/devices/";
 const fallback = "—";
-enum ExtraTab {
-  Simulation = "simulation",
-  Movement = "movement",
-}
+
 export const cardRoute = "/devices/:deviceId";
 export function initialDevice(params: URLSearchParams) {
   const example = z.nativeEnum(Example).safeParse(params.get("device"));
@@ -78,7 +82,7 @@ export function initialDevice(params: URLSearchParams) {
   const id = z.string().uuid().safeParse(params.get("device"));
   return id.success ? deviceBase + id.data : undefined;
 }
-function dashboard(blocks: Block[], id: string): DashboardDefinition {
+function dashboard(blocks: Block[], id: string, wide: Block[]): DashboardDefinition {
   const widgets = blocks.map((type) => ({
     id: type,
     type,
@@ -92,13 +96,20 @@ function dashboard(blocks: Block[], id: string): DashboardDefinition {
   }));
   function positions(width: number) {
     const count = width === columns.mobile ? 1 : gridColumns;
-    return widgets.map((w, i) => ({
-      widgetId: w.id,
-      x: ((i % count) * width) / count,
-      y: Math.floor(i / count) * widgetRows,
-      h: widgetRows,
-      w: i === widgets.length - 1 && i % count === 0 ? width : width / count,
-    }));
+    let x = 0,
+      y = 0;
+    return widgets.map((item, index) => {
+      const next = widgets[index + 1];
+      const fill = wide.includes(item.type) || !next || wide.includes(next.type);
+      const w = fill ? width - x : width / count;
+      const placement = { widgetId: item.id, x, y, w, h: widgetRows };
+      x += w;
+      if (x === width) {
+        x = 0;
+        y += widgetRows;
+      }
+      return placement;
+    });
   }
   return {
     ...blankDashboard(r.title),
@@ -143,6 +154,7 @@ function Arrange<T extends string>({
   initial,
   names,
   reset,
+  initialWide,
   limit = all.length,
   apply,
 }: {
@@ -151,9 +163,11 @@ function Arrange<T extends string>({
   names: (v: T) => string;
   reset: T[];
   limit?: number;
-  apply: (v: T[]) => void;
+  initialWide?: T[];
+  apply: (v: T[], wide: T[]) => void;
 }) {
-  const [items, setItems] = useState(initial);
+  const [items, setItems] = useState(initial),
+    [wide, setWide] = useState(initialWide ?? []);
   function move(i: number, offset: number) {
     const next = items.slice();
     next.splice(i, 1);
@@ -169,6 +183,15 @@ function Arrange<T extends string>({
             {i + 1}. {names(v)}
           </b>
           <i />
+          {initialWide && (
+            <button
+              aria-pressed={wide.includes(v)}
+              aria-label={r.fullWidth + " " + names(v)}
+              onClick={() => setWide(wide.includes(v) ? wide.filter((x) => x !== v) : [...wide, v])}
+            >
+              {r.fullWidth}
+            </button>
+          )}
           <button aria-label={r.up + " " + names(v)} disabled={!i} onClick={() => move(i, -1)}>
             <ArrowUp />
           </button>
@@ -202,9 +225,25 @@ function Arrange<T extends string>({
           ))}
       </div>
       <div className="dc-inline">
-        <button onClick={() => setItems(reset)}>{r.reset}</button>
+        <button
+          onClick={() => {
+            setItems(reset);
+            setWide([]);
+          }}
+        >
+          {r.reset}
+        </button>
         <i />
-        <button className="dc-primary" disabled={!items.length} onClick={() => apply(items)}>
+        <button
+          className="dc-primary"
+          disabled={!items.length}
+          onClick={() =>
+            apply(
+              items,
+              wide.filter((v) => items.includes(v)),
+            )
+          }
+        >
           {r.save}
         </button>
       </div>
@@ -238,20 +277,28 @@ function Review({
     navigate = useNavigate();
   const params = new URL(outer.location.href).searchParams;
   const [view, setView] = useState(
-    z.nativeEnum(CardView).catch(CardView.Summary).parse(params.get("card")),
+    z
+      .union([sectionSchema, z.nativeEnum(CardView)])
+      .catch(CardView.Widgets)
+      .parse(params.get("card")),
   );
   const [data, setData] = useState<Snapshot | null>(),
     [failure, setFailure] = useState(r.noAccess),
     [version, reload] = useState(0),
     [help, setHelp] = useState(false);
   const example = Object.values(Example).find((ex) => examples[ex] === id);
+  const active = sectionSchema.safeParse(view).data;
   const native = view === CardView.Current || query.has("tab") || query.has("setup");
   useEffect(() => {
+    if (data && view === ExtraTab.Movement && data.device.type !== vehicleCode) {
+      setView(CardView.Widgets);
+      return;
+    }
     const url = new URL(outer.location.href);
     url.searchParams.set("device", example ?? id);
     url.searchParams.set("card", view);
     outer.history.replaceState(null, "", url);
-  }, [view, id, example]);
+  }, [view, id, example, data]);
   useEffect(() => {
     const controller = new AbortController();
     loadCard(id, controller.signal)
@@ -269,7 +316,7 @@ function Review({
       });
     return () => controller.abort();
   }, [id, version]);
-  function change(v: CardView) {
+  function change(v: Display) {
     setView(v);
     setQuery({});
     window.scrollTo(0, 0);
@@ -290,7 +337,11 @@ function Review({
     >
       <strong>{r.title}</strong>
       {Object.values(CardView).map((v) => (
-        <button key={v} aria-pressed={view === v && !query.has("tab")} onClick={() => change(v)}>
+        <button
+          key={v}
+          aria-pressed={v === CardView.Current ? native : view === v && !native}
+          onClick={() => (v === CardView.Current && active ? setQuery({ tab: active }) : change(v))}
+        >
           {r.layouts[v]}
         </button>
       ))}
@@ -313,14 +364,18 @@ function Review({
           </option>
         ))}
       </select>
-      {query.has("tab") && <button onClick={() => change(view)}>{r.return}</button>}
+      {query.has("tab") && (
+        <button onClick={() => change(view === CardView.Current ? CardView.Widgets : view)}>
+          {t.back}
+        </button>
+      )}
       <button onClick={() => navigate("/devices")}>← {r.list}</button>
       <label>
         <input type="checkbox" checked={fit} onChange={(e) => setFit(e.target.checked)} />
         {common.fit}
       </label>
       <button onClick={() => setHelp(true)}>{r.why}</button>
-      <a href={deviceBase + id}>{r.original}</a>
+      <a href={deviceBase + id + (active ? "?tab=" + active : "")}>{r.original}</a>
     </div>,
     bar,
   );
@@ -364,13 +419,15 @@ function CardContent({
   menu,
 }: {
   data: Snapshot;
-  view: CardView;
+  view: Display;
   refresh: () => void;
-  change: (v: CardView) => void;
+  change: (v: Display) => void;
   native: boolean;
   menu: ReactNode;
 }) {
   const [prefs, setPrefs] = useState(() => readPreferences(d));
+  const section = sectionSchema.safeParse(view).data;
+  const telemetry = view === Tab.Telemetry;
   const [metric, setMetric] = useState(prefs.keys[0] ?? ""),
     [span, setSpan] = useState(Span.Hour),
     [anchor, setAnchor] = useState(() =>
@@ -435,8 +492,8 @@ function CardContent({
   }
   function history() {
     setAnchor(Anchor.Last);
-    if (view === CardView.Diagnosis) change(CardView.Chart);
-    if (view === CardView.Widgets && !prefs.blocks.includes(Block.Plot)) change(CardView.Chart);
+    if (view === CardView.Diagnosis || section === Tab.Analytics) change(Tab.Telemetry);
+    if (view === CardView.Widgets && !prefs.blocks.includes(Block.Plot)) change(Tab.Telemetry);
   }
   function chartAtEvent() {
     if (!event) return;
@@ -444,27 +501,24 @@ function CardContent({
     setAnchor(Anchor.Event);
     setPopup(undefined);
     setPeriodOnly(true);
-    change(CardView.Chart);
+    change(Tab.Telemetry);
   }
-  const plot = (
-    <Plot
-      {...{
-        id,
-        metric,
-        choices: names,
-        from,
-        to: end,
-        span,
-        anchor,
-        events,
-        canArchive,
-        setMetric,
-        setSpan,
-        setAnchor,
-        inspect,
-      }}
-    />
-  );
+  const plotProps: PlotProps = {
+    id,
+    metric,
+    choices: metric && !names.includes(metric) ? [metric, ...names] : names,
+    from,
+    to: end,
+    span,
+    anchor,
+    events,
+    canArchive,
+    setMetric,
+    setSpan,
+    setAnchor,
+    inspect,
+  };
+  const plot = <Plot {...plotProps} onExpand={() => change(Tab.Telemetry)} />;
   const work = (
     <section className="dc-panel">
       <div className="dc-inline">
@@ -482,7 +536,13 @@ function CardContent({
           <small>{date(d.past.endAt)}</small>
         </p>
       )}
-      <Link to={"?tab=" + Tab.Maintenance}>
+      <Link
+        onClick={(e) => {
+          e.preventDefault();
+          change(Tab.Maintenance);
+        }}
+        to={"?tab=" + Tab.Maintenance}
+      >
         {r.calendar}
         <ArrowUpRight />
       </Link>
@@ -501,10 +561,14 @@ function CardContent({
         </small>
       )}
       <p>{r.riskNote}</p>
-      <Link to={"?tab=" + Tab.Analytics}>
-        {r.reviewRisk}
-        <ArrowUpRight />
-      </Link>
+      {!section && (
+        <div className="dc-inline">
+          <button onClick={() => change(Tab.Analytics)}>
+            {r.reviewRisk}
+            <ArrowUpRight />
+          </button>
+        </div>
+      )}
     </section>
   );
   const sources = (
@@ -536,7 +600,13 @@ function CardContent({
       ) : (
         <p>{d.sources ? r.noSources : r.unavailable}</p>
       )}
-      <Link to={"?tab=" + Tab.Configuration}>
+      <Link
+        onClick={(e) => {
+          e.preventDefault();
+          change(Tab.Configuration);
+        }}
+        to={"?tab=" + Tab.Configuration}
+      >
         {r.configure}
         <ArrowUpRight />
       </Link>
@@ -551,7 +621,13 @@ function CardContent({
             {r.alerts} · {d.open?.length ?? fallback}
           </h3>
           <i />
-          <Link to={"?tab=" + Tab.Alerts}>
+          <Link
+            onClick={(e) => {
+              e.preventDefault();
+              change(Tab.Alerts);
+            }}
+            to={"?tab=" + Tab.Alerts}
+          >
             {r.allAlerts}
             <ArrowUpRight />
           </Link>
@@ -606,9 +682,9 @@ function CardContent({
             aria-pressed={metric === key}
             onClick={() => {
               setMetric(key);
-              if (view === CardView.Diagnosis) change(CardView.Chart);
+              if (view === CardView.Diagnosis) change(Tab.Telemetry);
               if (view === CardView.Widgets && !prefs.blocks.includes(Block.Plot))
-                change(CardView.Chart);
+                change(Tab.Telemetry);
             }}
           >
             <small>{label(key)}</small>
@@ -654,7 +730,14 @@ function CardContent({
           tab: Tab.Maintenance,
         },
       ].map(({ name, value, note, icon: Icon, tab }) => (
-        <Link key={tab} to={"?tab=" + tab}>
+        <Link
+          key={tab}
+          to={"?tab=" + tab}
+          onClick={(e) => {
+            e.preventDefault();
+            change(tab);
+          }}
+        >
           <span>
             <Icon />
             {name}
@@ -682,6 +765,14 @@ function CardContent({
     [Block.Service]: work,
     [Block.Sources]: sources,
     [Block.Score]: risk,
+    [Block.Prediction]: <Prediction id={id} onOpen={() => change(Tab.Analytics)} />,
+    [Block.Map]: vehicle ? (
+      <LocationWidget
+        data={d}
+        historical={anchor === Anchor.Last}
+        onOpen={() => change(ExtraTab.Movement)}
+      />
+    ) : null,
   };
   const tabs = [
     ...Object.values(Tab).map((tab) => ({ key: tab, name: common.tabs[tab] })),
@@ -726,33 +817,70 @@ function CardContent({
         </button>
       </div>
       <nav className="dc-tabs">
-        <span aria-current="page">{r.overview}</span>
-        {tabs.map((t) => (
-          <Link key={t.key} to={"?tab=" + t.key}>
-            {t.name}
-            {t.key === Tab.Alerts && d.open && <b>{d.open.length}</b>}
-          </Link>
+        {section ? (
+          <button onClick={() => change(CardView.Widgets)}>{r.overview}</button>
+        ) : (
+          <span aria-current="page">{r.overview}</span>
+        )}
+        {tabs.map(({ key, name }) => (
+          <button
+            key={key}
+            aria-current={section === key ? "page" : undefined}
+            onClick={() => {
+              if (section !== key) change(key);
+            }}
+          >
+            {name}
+            {key === Tab.Alerts && d.open && <b>{d.open.length}</b>}
+          </button>
         ))}
       </nav>
-      {!fresh && (
-        <div className="dc-inline dc-notice">
-          <Clock3 />
-          <b>{signalLabel}</b>
-          <span>{timeLabel}</span>
+      {!fresh &&
+        (!section || telemetry || section === Tab.Analytics || section === ExtraTab.Movement) && (
+          <div className="dc-inline dc-notice">
+            <Clock3 />
+            <b>{signalLabel}</b>
+            <span>{timeLabel}</span>
+            <i />
+            {id === examples[Example.Fridge] && <span>{r.demo}</span>}
+            {canArchive &&
+              (anchor !== Anchor.Last ||
+                view === CardView.Diagnosis ||
+                section === Tab.Analytics ||
+                (view === CardView.Widgets && !prefs.blocks.includes(Block.Plot))) && (
+                <button onClick={history}>{r.show}</button>
+              )}
+            <Link
+              onClick={(e) => {
+                e.preventDefault();
+                change(Tab.Configuration);
+              }}
+              to={"?tab=" + Tab.Configuration}
+            >
+              {r.connect}
+              <ArrowUpRight />
+            </Link>
+          </div>
+        )}
+      {section && (
+        <div className="dc-inline dc-heading">
+          <h2>{tabs.find((x) => x.key === section)?.name}</h2>
           <i />
-          {id === examples[Example.Fridge] && <span>{r.demo}</span>}
-          {canArchive &&
-            (anchor !== Anchor.Last ||
-              view === CardView.Diagnosis ||
-              (view === CardView.Widgets && !prefs.blocks.includes(Block.Plot))) && (
-              <button onClick={history}>{r.show}</button>
-            )}
-          <Link to={"?tab=" + Tab.Configuration}>
-            {r.connect}
-            <ArrowUpRight />
-          </Link>
+          <small>{t.nativeHelp}</small>
+          <NativeTools section={section} />
         </div>
       )}
+      {section && !telemetry && (section !== ExtraTab.Movement || vehicle) && (
+        <FixedPanel
+          section={section}
+          historical={anchor === Anchor.Last}
+          data={d}
+          risk={risk}
+          inspect={inspect}
+          diagnose={() => change(CardView.Diagnosis)}
+        />
+      )}
+      {telemetry && <FixedTelemetry data={d} plot={plotProps} />}
       {view === CardView.Summary && (
         <>
           {status}
@@ -812,7 +940,7 @@ function CardContent({
                   ? risk
                   : work}
             {values}
-            <button className="dc-next" onClick={() => change(CardView.Chart)}>
+            <button className="dc-next" onClick={() => change(Tab.Telemetry)}>
               {r.openChart}
               <ArrowRight />
             </button>
@@ -823,7 +951,7 @@ function CardContent({
         <>
           {status}
           <DashboardCanvas
-            definition={dashboard(prefs.blocks, id)}
+            definition={dashboard(prefs.blocks, id, prefs.wide)}
             previewBreakpoint="desktop"
             panels={[]}
             stale={false}
@@ -849,11 +977,12 @@ function CardContent({
             <>
               <p>{r.editorHint}</p>
               <Arrange
-                all={Object.values(Block)}
+                all={Object.values(Block).filter((b) => vehicle || b !== Block.Map)}
                 initial={prefs.blocks}
                 names={(v) => r.blocks[v]}
-                reset={defaultBlocks}
-                apply={(blocks) => save({ ...prefs, blocks })}
+                reset={defaultBlocks(d)}
+                initialWide={prefs.wide}
+                apply={(blocks, wide) => save({ ...prefs, blocks, wide })}
               />
             </>
           )}

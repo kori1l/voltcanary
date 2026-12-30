@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, History } from "lucide-react";
 import { getTelemetryEnvelope, type TelemetryChart } from "./src/telemetry/telemetryApi";
@@ -6,8 +6,8 @@ import { type AlertResponse } from "./src/alerts/alertsApi";
 import { Anchor, Span, date, fmt, label, unit, critical } from "./device-card-model";
 import { Tab, dayMs, stamp } from "./devices-review-model";
 import r from "./device-card.ru.json";
-const width = 920,
-  height = 264,
+const defaultWidthPx = 920,
+  defaultHeightPx = 264,
   left = 74,
   right = 20,
   top = 18,
@@ -18,8 +18,6 @@ const width = 920,
   labelOffset = 10,
   hoverRadius = 5,
   dotRadius = 2.4;
-const plotWidth = width - left - right,
-  plotHeight = height - top - bottom;
 const fractions = Array.from({ length: ticks + 1 }, (_, i) => i / ticks);
 type Point = { timestamp: string; value: number };
 function chartSeries(chart: TelemetryChart) {
@@ -43,6 +41,7 @@ function chartSeries(chart: TelemetryChart) {
 }
 function Series({
   data,
+  detailed,
   metric,
   from,
   to,
@@ -50,6 +49,7 @@ function Series({
   inspect,
 }: {
   data: TelemetryChart;
+  detailed?: boolean;
   metric: string;
   from: number;
   to: number;
@@ -57,6 +57,19 @@ function Series({
   inspect: (a: AlertResponse) => void;
 }) {
   const points = useMemo(() => chartSeries(data), [data]);
+  const svg = useRef<SVGSVGElement>(null);
+  const [{ width, height }, resize] = useState({ width: defaultWidthPx, height: defaultHeightPx });
+  useEffect(() => {
+    if (!svg.current) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > left + right && height > top + bottom) resize({ width, height });
+    });
+    observer.observe(svg.current);
+    return () => observer.disconnect();
+  }, [points.length]);
+  const plotWidth = width - left - right,
+    plotHeight = height - top - bottom;
   const [cursor, setCursor] = useState<number>();
   if (!points.length) return <div className="dc-empty">{r.noData}</div>;
   const min = data.summary?.min ?? Math.min(...points.map((p) => p.value)),
@@ -100,6 +113,7 @@ function Series({
   return (
     <div className="dc-series">
       <svg
+        ref={svg}
         role="img"
         aria-label={label(metric)}
         viewBox={`0 0 ${width} ${height}`}
@@ -211,11 +225,32 @@ function Series({
             {fmt(max)} {suffix}
           </b>
         </span>
+        {detailed && data.summary && (
+          <>
+            {data.summary.average != null && (
+              <span>
+                {r.average}{" "}
+                <b>
+                  {fmt(data.summary.average)} {suffix}
+                </b>
+              </span>
+            )}
+            <span>
+              {r.points} <b>{data.summary.count}</b>
+            </span>
+            <span>
+              {r.gaps} <b>{data.summary.gapCount}</b>
+            </span>
+          </>
+        )}
       </div>
     </div>
   );
 }
 export interface PlotProps {
+  detailed?: boolean;
+  onExpand?: () => void;
+  comparison?: string;
   id: string;
   metric: string;
   choices: string[];
@@ -251,7 +286,7 @@ function Readings(props: PlotProps) {
     return () => ctrl.abort();
   }, [id, metric, from, to]);
   return data ? (
-    <Series {...{ data, metric, from, to, events, inspect }} />
+    <Series detailed={props.detailed} {...{ data, metric, from, to, events, inspect }} />
   ) : (
     <div className="dc-empty">{data === null ? r.noChart : r.loadingChart}</div>
   );
@@ -295,7 +330,7 @@ export function Plot(props: PlotProps) {
           disabled={!canArchive && anchor === Anchor.Now}
         >
           <History />
-          {anchor === Anchor.Now ? r.archive : r.currentTime}
+          {anchor === Anchor.Now ? r.archive : r.backNow}
         </button>
       </div>
       {metric ? (
@@ -303,13 +338,32 @@ export function Plot(props: PlotProps) {
       ) : (
         <div className="dc-empty">{r.noMetric}</div>
       )}
+      {props.comparison && (
+        <>
+          <h3>
+            {label(props.comparison)} · {unit(props.comparison)}
+          </h3>
+          <Readings
+            key={JSON.stringify([props.comparison, from, to])}
+            {...props}
+            metric={props.comparison}
+          />
+        </>
+      )}
       <div className="dc-inline dc-foot">
         <small title={r.chartHint}>{r.combined}</small>
         <i />
-        <Link to={metric ? "?" + query : "?tab=" + Tab.Telemetry}>
-          {r.openChart}
-          <ArrowUpRight />
-        </Link>
+        {props.onExpand ? (
+          <button onClick={props.onExpand}>
+            {r.openChart}
+            <ArrowUpRight />
+          </button>
+        ) : (
+          <Link title={r.openTools} to={metric ? "?" + query : "?tab=" + Tab.Telemetry}>
+            {r.nativeTelemetry}
+            <ArrowUpRight />
+          </Link>
+        )}
       </div>
     </section>
   );
