@@ -210,7 +210,8 @@ public final class DashboardOperationSchema {
                         DashboardCompositionLimits.MAX_DEVICES - 1,
                         "description",
                         "Further dashboardDevices refs drawn in this same chart. Use only when the user asks for one common chart. " +
-                            "Each device records the same metric and unit, or has no metrics yet; mention in the explanation that such a device has not sent readings."
+                            "Take dataRef from a device that has the metric and list the other devices here. " +
+                            "Each records the same metric and unit, or has hasMetrics=false; do not load such a device again, and mention in the explanation that it has not sent readings."
                     );
                     case "dataRef" -> offered == null
                         ? string()

@@ -534,6 +534,10 @@ keys, fractional dimensions and raw queries are rejected. Device authorization i
 checked for the entire selection before reading capabilities. Metrics/units must
 exist on every bound measured device; latest values bind one device.
 
+A `time-series` widget may name several devices with the same metric and unit. A device
+without any registered metric is accepted when another one offers the metric. Its series
+stays empty and the console names it under the chart.
+
 The service compiles normal queries, fixed bindings and desktop/tablet/mobile layouts
 with12/6/1 columns. The response is READY with canonical digest and exact definition,
 or NEEDS_INPUT with diagnostics and no alternative definition. `vehicle-map` uses

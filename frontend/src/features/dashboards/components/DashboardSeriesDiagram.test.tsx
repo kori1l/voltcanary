@@ -71,6 +71,26 @@ describe("combined recorded charts", () => {
     );
     expect(screen.getByText(/compatible recorded units/)).toBeInTheDocument();
   });
+  it("draws recorded equipment and names the one without readings", () => {
+    const { container } = render(
+      <DashboardSeriesDiagram
+        widget={widget}
+        panel={{
+          ...panel,
+          data: {
+            ...panel.data,
+            series: [
+              (panel.data!.series as unknown[])[0],
+              { deviceId: "b", metric: "activePowerW", buckets: [] },
+            ],
+          },
+        }}
+      />,
+    );
+    expect(container.querySelectorAll("circle")).toHaveLength(2);
+    expect(screen.getByText("Compressor B has no data in the selected range.")).toBeInTheDocument();
+    expect(screen.queryByText(/compatible recorded units/)).not.toBeInTheDocument();
+  });
   it("retains a recorded gap between samples", () => {
     const { container } = render(
       <DashboardSeriesDiagram

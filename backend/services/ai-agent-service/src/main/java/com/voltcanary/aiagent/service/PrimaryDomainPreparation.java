@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
@@ -9,6 +10,7 @@ import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
@@ -23,6 +25,7 @@ import com.voltcanary.aiagent.port.WorkflowContextStore;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -251,6 +254,20 @@ public final class PrimaryDomainPreparation
         );
     }
 
+    /** Device IDs behind the references this step was shown; the model never sees the IDs themselves. */
+    private Map<String, String> issuedDevices(IntentPlans.ModelInput input) {
+        var context = cached(input);
+        var devices = new LinkedHashMap<String, String>();
+        if (context != null) for (var ref : context.refs())
+            if (ref.kind() == PlanningResourceKind.DEVICE) devices.put(ref.ref(), ref.resourceId());
+        return devices;
+    }
+
+    private boolean devicesLoaded(IntentPlans.ModelInput input) {
+        var context = cached(input);
+        return context != null && context.context().containsKey("dashboardDataChoices");
+    }
+
     private ContextSources.Page page(String intent, AuthorizedPlanningContext.Prepared context) {
         var data = mapper.createObjectNode();
         data.set("context", mapper.valueToTree(context.context()));
@@ -327,6 +344,7 @@ public final class PrimaryDomainPreparation
                 id -> selected.add(id.toString())
             );
         }
+        var issued = issuedDevices(input);
         if (input.resolvedInputs().containsKey("deviceIds")) {
             selected.clear();
             input
@@ -338,13 +356,30 @@ public final class PrimaryDomainPreparation
             selected.add(UUID.fromString(String.valueOf(values.get("deviceId"))).toString());
         } else if (arguments.has("deviceIds")) {
             selected.clear();
+            var requested = new LinkedHashSet<String>();
             arguments
                 .path("deviceIds")
-                .forEach(value -> selected.add(UUID.fromString(value.asText()).toString()));
+                .forEach(value -> {
+                    String device = UUID.fromString(value.asText()).toString();
+                    requested.add(issued.getOrDefault(device, device));
+                });
+            var loaded = new LinkedHashSet<String>();
+            if (DashboardSkillContract.supports(intent) && devicesLoaded(input)) loaded.addAll(
+                issued.values()
+            );
+            loaded.addAll(requested);
+            selected.addAll(
+                loaded.size() > DashboardCompositionLimits.MAX_DEVICES ? requested : loaded
+            );
         } else if (selected.isEmpty()) {
             selected.addAll(selectedDevices(input, session));
         }
         if (!selected.isEmpty()) values.put("deviceIds", selected.stream().distinct().toList());
+        if (!issued.isEmpty()) {
+            var offered = new LinkedHashMap<String, String>();
+            issued.forEach((ref, device) -> offered.putIfAbsent(device, ref));
+            values.put(DashboardPlanningContext.OFFERED_DEVICE_REFS, offered);
+        }
         if (DashboardSkillContract.supports(intent)) {
             boolean dashboardBase = dashboardBase(base);
             if (

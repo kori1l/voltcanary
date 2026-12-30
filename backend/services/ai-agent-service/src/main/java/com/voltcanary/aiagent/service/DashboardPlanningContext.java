@@ -26,6 +26,8 @@ public class DashboardPlanningContext {
 
     private static final int INITIAL_WIDGET_TYPE_VERSION = 1;
     private static final int MAX_SELECTED_DEVICES = 20;
+    /** Input key: references by device ID that this step has already shown to the model. */
+    static final String OFFERED_DEVICE_REFS = "offeredDeviceRefs";
     private static final int MAX_CATALOGUE_ENTRIES = 100;
     private static final int FIRST_CATALOGUE_OFFSET = 0;
     private static final String ACTIVE_DEVICE_CATALOGUE_PATH =
@@ -335,7 +337,7 @@ public class DashboardPlanningContext {
                 "type",
                 device.path("type").asText()
             );
-            var choice = new LinkedHashMap<>(entry(refs, PlanningResourceKind.DEVICE, id, label));
+            var choice = new LinkedHashMap<>(deviceEntry(refs, id, label, input));
             currentDeviceRefs.put(id, String.valueOf(choice.get("ref")));
             if (!selected.isEmpty()) {
                 List<Map<String, Object>> sources = new ArrayList<>();
@@ -552,6 +554,24 @@ public class DashboardPlanningContext {
             )
         );
         return new Prepared(base.scope(), Map.copyOf(context), List.copyOf(refs));
+    }
+
+    /** A device already offered in this step keeps the reference the model has seen. */
+    private Map<String, Object> deviceEntry(
+        List<ResourceRef> refs,
+        String id,
+        Map<String, Object> summary,
+        Map<String, Object> input
+    ) {
+        if (
+            input == null ||
+            !(input.get(OFFERED_DEVICE_REFS) instanceof Map<?, ?> offered) ||
+            !(offered.get(id) instanceof String ref)
+        ) return entry(refs, PlanningResourceKind.DEVICE, id, summary);
+        refs.add(new ResourceRef(ref, PlanningResourceKind.DEVICE, id, Map.copyOf(summary)));
+        var entry = new LinkedHashMap<>(summary);
+        entry.put("ref", ref);
+        return entry;
     }
 
     private Map<String, Object> entry(

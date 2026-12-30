@@ -5,6 +5,8 @@ import com.voltcanary.telemetry.dto.SourceEvidence;
 import com.voltcanary.telemetry.repository.TelemetryMeasurementRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Service;
 public class TelemetryEvidenceService {
 
     private static final int MAX_SOURCE_METRICS = 50;
+    private static final String BEFORE_ALL = "";
     private static final int MAX_INTERVAL_POINTS = 10_000;
 
     private final TelemetryMeasurementRepository measurements;
@@ -22,14 +25,29 @@ public class TelemetryEvidenceService {
     public SourceEvidence source(UUID device, UUID source, long revision) {
         var now = clock.instant();
         var readings = measurements
-            .findMetricNamesByDeviceId(device)
-            .stream()
-            .limit(MAX_SOURCE_METRICS)
-            .flatMap(metric ->
-                measurements.latestLive(device, source, revision, metric, now).stream()
-            )
-            .toList();
+            .latestAccount(device, now)
+            .map(account -> readings(account, device, source, revision, now))
+            .orElse(List.of());
         return new SourceEvidence(device, source, now, readings);
+    }
+
+    private List<SourceEvidence.Reading> readings(
+        UUID account,
+        UUID device,
+        UUID source,
+        long revision,
+        Instant now
+    ) {
+        var readings = new ArrayList<SourceEvidence.Reading>();
+        var metric = measurements.nextSourceMetric(account, device, source, revision, BEFORE_ALL);
+        for (int seen = 0; seen < MAX_SOURCE_METRICS && metric.isPresent(); seen++) {
+            String name = metric.get();
+            measurements
+                .latestLive(account, device, source, revision, name, now)
+                .ifPresent(readings::add);
+            metric = measurements.nextSourceMetric(account, device, source, revision, name);
+        }
+        return List.copyOf(readings);
     }
 
     public IntervalEvidence interval(

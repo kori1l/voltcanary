@@ -447,11 +447,16 @@ public class DashboardCapabilityResolution {
         }
     }
 
+    /** Domain evidence is offered for every device, so only a registered metric proves a reading. */
     private static boolean awaitsFirstReading(Resolution resolution, UUID device) {
         return resolution
             .choices()
             .stream()
-            .noneMatch(choice -> choice.deviceId().equals(device));
+            .noneMatch(
+                choice ->
+                    choice.deviceId().equals(device) &&
+                    choice.family().widgetKind() == WidgetDataKind.REGISTERED_NUMERIC_METRIC
+            );
     }
 
     private static boolean offers(

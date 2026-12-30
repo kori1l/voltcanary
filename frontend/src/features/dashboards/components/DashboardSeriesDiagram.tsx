@@ -16,6 +16,9 @@ const colors = [
   "#f97316",
   "#64748b",
 ];
+const isSilent = (row: Record<string, unknown>) =>
+  Array.isArray(row.buckets) && row.buckets.length === 0;
+
 /** Same-unit recorded series share an axis; each source keeps its own gaps. */
 export function DashboardSeriesDiagram({
   widget,
@@ -37,12 +40,14 @@ export function DashboardSeriesDiagram({
   const devices = Array.isArray(panel.data?.devices)
     ? (panel.data.devices as Record<string, unknown>[])
     : [];
-  const series = rows.map((row, index) => ({
-    color: colors[index % colors.length],
-    label:
-      String(devices.find((d) => d.id === row.deviceId)?.name ?? "Equipment") +
-      " · " +
-      String(row.metric),
+  const deviceName = (row: Record<string, unknown>) =>
+    String(devices.find((d) => d.id === row.deviceId)?.name ?? "Equipment");
+  const recorded = rows.filter((row) => !isSilent(row));
+  // A device without readings must not hide the others, and its absence must be visible.
+  const silent = recorded.length ? rows.filter(isSilent) : [];
+  const series = (recorded.length ? recorded : rows).map((row) => ({
+    color: colors[rows.indexOf(row) % colors.length],
+    label: deviceName(row) + " · " + String(row.metric),
     evidence: diagramEvidence(widget, { ...panel, data: { ...panel.data, series: [row] } }),
   }));
   const points = series.flatMap((s) => s.evidence.values);
@@ -163,6 +168,15 @@ export function DashboardSeriesDiagram({
                 aria-hidden="true"
               />
               {s.label.split(" · ")[0].replace(/^DEMO /, "")}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {silent.length ? (
+        <ul className="dashboard-diagram-legend">
+          {silent.map((row) => (
+            <li key={String(row.deviceId)}>
+              {t("features.valueHasNoDataInTheSelectedRange", { value0: deviceName(row) })}
             </li>
           ))}
         </ul>

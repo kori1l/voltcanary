@@ -1424,6 +1424,23 @@ class DashboardOperationCompilerTest {
         refs.add(metricRef("first", "device", "C"));
         refs.add(metricRef("second", "same", "C"));
         refs.add(metricRef("third", "other", "F"));
+        refs.add(
+            new AuthorizedPlanningContext.ResourceRef(
+                "silent-evidence",
+                PlanningResourceKind.DASHBOARD_DATA,
+                "choice-silent-evidence",
+                Map.of(
+                    "deviceId",
+                    "silent-id",
+                    "deviceRef",
+                    "silent",
+                    "family",
+                    "DOMAIN_EVIDENCE",
+                    "unit",
+                    ""
+                )
+            )
+        );
         var context = new AuthorizedPlanningContext.Prepared(base.scope(), base.context(), refs);
         var result = commonChart(context, List.of("same", "silent"));
         var widget = (Map<?, ?>) ((List<?>) result.intent().get("widgets")).getFirst();

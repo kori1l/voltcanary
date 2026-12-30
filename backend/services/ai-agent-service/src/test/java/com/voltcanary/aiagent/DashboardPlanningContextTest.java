@@ -295,6 +295,36 @@ class DashboardPlanningContextTest {
     }
 
     @Test
+    void aDeviceAlreadyOfferedKeepsItsReferenceInTheNextCatalogue() {
+        templates();
+        UUID device = UUID.randomUUID();
+        String reference = UUID.randomUUID().toString();
+        server
+            .expect(requestTo("http://devices/devices?status=ACTIVE&limit=100&offset=0"))
+            .andRespond(
+                withSuccess(
+                    "[{\"id\":\"" + device + "\",\"name\":\"Cooler\",\"type\":\"FRIDGE\"}]",
+                    MediaType.APPLICATION_JSON
+                )
+            );
+        var prepared = context().enrich(
+            base,
+            Map.of("offeredDeviceRefs", Map.of(device.toString(), reference)),
+            "Bearer current"
+        );
+        assertThat((List<?>) prepared.context().get("dashboardDevices")).isEqualTo(
+            List.of(Map.of("name", "Cooler", "type", "FRIDGE", "ref", reference))
+        );
+        assertThat(
+            prepared
+                .refs()
+                .stream()
+                .filter(ref -> ref.kind() == PlanningResourceKind.DEVICE)
+        ).hasSize(1);
+        server.verify();
+    }
+
+    @Test
     void pluralSelectionIsBoundedAndDuplicatesAreNotSilentlyRemoved() {
         templates();
         UUID device = UUID.randomUUID();

@@ -54,7 +54,8 @@ public final class DashboardSkillGuide {
                 "If workflow.context.requestedDashboardName is present, copy it verbatim to rename_dashboard.name. It is the new name from the current user message.\n"
         );
         text.append(
-            "Context: actual history, pending question/options and receipts. If requested device/dataRef is absent, return NEED_CONTEXT, omit command. requests=[{loaderId:'workflow.context',argumentsSchemaId:'workflow.context:args:1',arguments:{deviceIds:[<requested UUIDs>]},cursor:null}]. After loading, copy supplied dataRef/views/settings; never derive dataRef from metric keys or names.\n"
+            "Context: actual history, pending question/options and receipts. If requested device/dataRef is absent, return NEED_CONTEXT, omit command. requests=[{loaderId:'workflow.context',argumentsSchemaId:'workflow.context:args:1',arguments:{deviceIds:[<requested UUIDs>]},cursor:null}]. After loading, copy supplied dataRef/views/settings; never derive dataRef from metric keys or names. " +
+                "hasMetrics=false: no readings yet; do not reload.\n"
         );
         text.append(
             creation

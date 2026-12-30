@@ -373,6 +373,56 @@ class DashboardCapabilityResolutionTest {
     }
 
     @Test
+    void aSharedChartAcceptsADeviceWithoutReadingsButNotOneWithAnotherUnit() {
+        var second = UUID.randomUUID();
+        given(List.of(), List.of(), List.of(new Metric("temperatureC", "C")));
+        for (var secondMetrics : List.of(
+            List.<Metric>of(),
+            List.of(new Metric("temperatureC", "F"))
+        )) {
+            when(evidence.read("auth", second)).thenReturn(
+                new DashboardCapabilityEvidence.Device(
+                    second,
+                    "Second",
+                    "FRIDGE",
+                    secondMetrics,
+                    List.of(),
+                    List.of()
+                )
+            );
+            var result = resolver.resolve(
+                actor,
+                "auth",
+                new DashboardCapabilityResolution.Request(
+                    List.of(device, second),
+                    CapabilityPeriod.LAST_1_HOUR,
+                    null
+                )
+            );
+            assertThat(result.choices()).anyMatch(
+                choice ->
+                    choice.deviceId().equals(second) &&
+                    choice.family() == DashboardDataFamily.DOMAIN_EVIDENCE
+            );
+            org.assertj.core.api.ThrowableAssert.ThrowingCallable check = () ->
+                resolver.requireCompatible(
+                    result,
+                    "time-series",
+                    List.of(device, second),
+                    null,
+                    "temperatureC",
+                    "C",
+                    null,
+                    "line"
+                );
+            if (secondMetrics.isEmpty()) org.assertj.core.api.Assertions.assertThatCode(
+                check
+            ).doesNotThrowAnyException();
+            else assertThatThrownBy(check).isInstanceOf(DashboardFailure.class);
+        }
+    }
+
+    @Test
     void deniesBeforeAnyEvidenceReadAndPropagatesDependencies() {
         when(ownership.canReadDevice("auth", device, actor)).thenReturn(false);
         assertThatThrownBy(() -> resolve(null))

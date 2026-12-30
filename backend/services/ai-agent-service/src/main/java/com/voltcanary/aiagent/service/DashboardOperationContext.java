@@ -23,6 +23,9 @@ final class DashboardOperationContext {
                                 key instanceof String name &&
                                 !List.of("metrics", "fields").contains(name)
                             ) device.put(name, field);
+                            else if (
+                                "metrics".equals(key) && field instanceof List<?> metrics
+                            ) device.put("hasMetrics", !metrics.isEmpty());
                         });
                         return device;
                     })

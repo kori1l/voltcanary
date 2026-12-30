@@ -71,8 +71,8 @@ class DashboardOperationContextTest {
         assertThat(context.get("previousDashboardIntent")).isSameAs(base);
         assertThat(context.get("dashboardDevices")).isEqualTo(
             List.of(
-                Map.of("ref", "first", "name", "First"),
-                Map.of("ref", "second", "name", "Second")
+                Map.of("ref", "first", "name", "First", "hasMetrics", true),
+                Map.of("ref", "second", "name", "Second", "hasMetrics", true)
             )
         );
         context.put("dashboardDataChoices", List.of(Map.of("label", "Bearer sensitive-value")));

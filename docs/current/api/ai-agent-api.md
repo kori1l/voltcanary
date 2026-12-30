@@ -1871,6 +1871,11 @@ outcome is unknown, a retry uses the same `Idempotency-Key`.
 Each must report the same metric and unit, or have no metrics yet. Otherwise
 the field is `null`.
 
+`workflow.context` accepts either a device ID or a `ref` it returned earlier. Loads
+within one step add up, and a loaded device keeps its `ref`. `hasMetrics=false` marks
+a loaded device that has not sent a reading. The console draws the other devices and
+names the one without data.
+
 Equipment that needs a password cannot be connected in conversation. Its source
 waits for a platform operator, who adds the
 [credential grant](../operations/ingestion-connectors.md#credential-grants).

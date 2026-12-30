@@ -448,7 +448,9 @@ final class DashboardOperationCompiler {
                 .filter(
                     ref ->
                         ref.kind() == PlanningResourceKind.DASHBOARD_DATA &&
-                        device.equals(ref.summary().get("deviceRef"))
+                        device.equals(ref.summary().get("deviceRef")) &&
+                        DashboardCapabilityContext.readFamily(ref.summary()) ==
+                            DashboardDataFamily.REGISTERED_NUMERIC_METRIC
                 )
                 .map(AuthorizedPlanningContext.ResourceRef::summary)
                 .toList();
@@ -456,8 +458,6 @@ final class DashboardOperationCompiler {
                 .stream()
                 .anyMatch(
                     item ->
-                        DashboardCapabilityContext.readFamily(item) ==
-                            DashboardDataFamily.REGISTERED_NUMERIC_METRIC &&
                         Objects.equals(item.get("key"), data.get("metric")) &&
                         Objects.equals(item.get("unit"), data.get("unit"))
                 );

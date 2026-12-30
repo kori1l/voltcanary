@@ -97,5 +97,62 @@ lacked a stub for the new channel read. One alert delivery test missed its four-
 wait under parallel load. After the stub was added, both modules passed in full, one
 after another (`artifacts/onboarding-retest.log`). Console type check and build passed.
 856 of 858 console tests passed. The two others timed out under the same load and
-passed when `MlSettingsPage.test.tsx` ran alone. Nothing was run through the Gateway,
-the browser or a live model, so 7.1 and 7.2 stay open.
+passed when `MlSettingsPage.test.tsx` ran alone. The browser and
+a live model were not used, so 7.1 and 7.2 stay open.
+
+Local stack on 2026-12-30: the seven changed services run from a separate source
+snapshot (`artifacts/onboarding-live/services.yml`). Device V050, alert V033 and
+telemetry V030 were applied. The first source evidence read took more than 20 seconds
+on the 12 GB telemetry database because the query did not name the account that leads
+its index. After the fix 38 reads through the Gateway took at most 0.09 seconds.
+Interval reads returned values, gaps and separate sources. An empty period returned
+no series. Another account's device returned 403 for both reads.
+
+The test account predates automatic trials. A one-day agreement was provisioned for
+it with the owner's approval. The first message then reached the provider and was
+rejected with `PROVIDER_HTTP_401`. The same key had already been rejected on
+2026-12-28. The owner replaced the key on 2026-12-30 and the model answered.
+
+The steps after the assistant were run through the Gateway without a model. Two HTTP
+polling devices were created, and repeating each device, source and rule request under
+the same key returned the same record. The first reading arrived after 8 seconds. The
+source answering 503 stayed without readings. A rule at 8 C opened once and recovered
+once for the readings 4, 9 and 4. Both selected channels received both events. A 503
+from one channel was retried 5 seconds later. The third channel received nothing from
+the rule. It did receive built-in `POWER_SPIKE`, `CONSUMPTION_GROWTH` and risk alerts,
+which go to every enabled channel and were raised for a device that reports only
+temperature. The rule, channels and devices were removed. Alert history remains.
+
+Live model run on 2026-12-30 with `gpt-6-luna`, after the key was replaced. It used
+the eight messages left of ten. Provider calls recorded 303,406 input tokens (95,779
+cached) and 12,402 output tokens. The provider reported no price.
+
+| Step | Result |
+| --- | --- |
+| Pasted list of three rows | One device ready, the missing address and the repeated row named |
+| Correction in the same conversation | Two devices ready, the repeated row left out |
+| Approval of the replaced review | Refused with 409, no device created |
+| Approval of the current review, sent twice | Two devices created once |
+| First reading after the source was configured | 6 seconds; the offline source stayed without readings |
+| One chart for both devices | Prepared on the sixth request, approved, saved and shown in the console |
+| Rule, connection check, interval, demo device, refused prediction | Not run, no messages left |
+
+The chart requests found defects that stubbed tests had hidden. Each now has a test:
+
+- A device reference shown to the model was read as a device ID (404).
+- A second load replaced the first and invalidated its references (404).
+- The assistant and the dashboard service took domain evidence for a reading and
+  refused a device without readings (422).
+- The model was not told that such a device can join a chart, and it judged the parts
+  of the message that belong to other steps.
+- The console hid the whole chart when one series was empty.
+
+After the fixes the full suites passed: assistant 731, dashboard 218. In the console,
+186 dashboard tests, the type check and the build passed.
+
+The HTTP polling sources created in conversation hold only an address. Their interval
+and field mapping were set through the device API. The planner once asked which devices
+were meant although both names were unique. The notification allowance was used up by
+escalations of open alerts of an already removed test device, so delivery from an
+assistant-made rule needs a new allowance. Devices, sources, channels and the dashboard
+of this run were removed.

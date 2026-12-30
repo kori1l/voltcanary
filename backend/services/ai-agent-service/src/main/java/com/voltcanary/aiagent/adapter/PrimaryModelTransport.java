@@ -481,6 +481,13 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         }
         if (creationProjection != null) instructions +=
             "\n" + DashboardCreationPeriodProjection.GUIDANCE;
+        if (
+            !planner &&
+            !assessing &&
+            com.voltcanary.aiagent.service.DashboardSkillContract.supports(
+                request.path("intentId").asText()
+            )
+        ) instructions += "\n" + DashboardStepGuidance.forContext(latestWorkflowContext);
         if (dashboardDiscoveryRequired) instructions +=
             "\nInitial dashboard discovery is incomplete. Return only NEED_CONTEXT, without command, using workflow.context, argumentsSchemaId=workflow.context:args:1 and arguments.deviceIds=[the exact requested device UUIDs]. Use [] only when no device is known, then ask using actual available choices. No PREPARED, NO_CHANGE or preview note before this load.";
         var body = mapper

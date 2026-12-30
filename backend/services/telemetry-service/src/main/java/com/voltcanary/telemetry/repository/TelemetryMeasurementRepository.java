@@ -290,8 +290,60 @@ public class TelemetryMeasurementRepository {
         );
     }
 
+    /** Account of the newest stored reading. It leads the source index used by the reads below. */
+    public Optional<UUID> latestAccount(UUID deviceId, Instant now) {
+        return jdbcTemplate
+            .query(
+                """
+                select account_id
+                from telemetry.measurements
+                where device_id=? and recorded_at<=?
+                order by recorded_at desc
+                limit ?
+                """,
+                (row, index) -> Optional.ofNullable(row.getObject("account_id", UUID.class)),
+                deviceId,
+                Timestamp.from(now),
+                LATEST_RESULT_ROWS
+            )
+            .stream()
+            .findFirst()
+            .flatMap(account -> account);
+    }
+
+    /** The next stored metric name of one source revision, without reading the device history. */
+    public Optional<String> nextSourceMetric(
+        UUID accountId,
+        UUID deviceId,
+        UUID dataSourceId,
+        long revision,
+        String after
+    ) {
+        return jdbcTemplate
+            .queryForList(
+                """
+                select metric_name
+                from telemetry.measurements
+                where account_id=? and device_id=? and data_source_id=? and source_revision=?
+                  and metric_name>?
+                order by metric_name
+                limit ?
+                """,
+                String.class,
+                accountId,
+                deviceId,
+                dataSourceId,
+                revision,
+                after,
+                LATEST_RESULT_ROWS
+            )
+            .stream()
+            .findFirst();
+    }
+
     /** The latest accepted live value of one metric from exactly this source revision. */
     public Optional<SourceEvidence.Reading> latestLive(
+        UUID accountId,
         UUID deviceId,
         UUID dataSourceId,
         long revision,
@@ -303,8 +355,8 @@ public class TelemetryMeasurementRepository {
                 """
                 select metric_name, metric_value, unit, recorded_at, received_at, observation_clock
                 from telemetry.measurements
-                where device_id=? and data_source_id=? and source_revision=? and metric_name=?
-                  and quality=? and live_sample=true and recorded_at<=?
+                where account_id=? and device_id=? and data_source_id=? and source_revision=?
+                  and metric_name=? and quality=? and live_sample=true and recorded_at<=?
                 order by recorded_at desc
                 limit ?
                 """,
@@ -317,6 +369,7 @@ public class TelemetryMeasurementRepository {
                         toInstant(row, "received_at"),
                         ObservationClock.valueOf(row.getString("observation_clock"))
                     ),
+                accountId,
                 deviceId,
                 dataSourceId,
                 revision,

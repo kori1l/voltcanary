@@ -162,13 +162,18 @@ abstract class TelemetryMeasurementSqlContract {
         assertEquals(now.minusSeconds(1), result.lastStoredReceiptAt());
         assertEquals(now.minusSeconds(2), result.lastPollAt());
         assertEquals(now.minusSeconds(3), result.lastServerObservationAt());
-        var evidence = repository.latestLive(device, source, revision, metric, now).orElseThrow();
+        var evidence = repository.latestLive(account, device, source, revision, metric, now).orElseThrow();
         assertEquals(now.minusSeconds(1), evidence.recordedAt());
         assertEquals(ObservationClock.RECEIPT, evidence.clock());
         assertEquals("A", evidence.unit());
-        assertEquals(java.util.Optional.empty(), repository.latestLive(UUID.randomUUID(), source, revision, metric, now));
-        assertEquals(java.util.Optional.empty(), repository.latestLive(device, UUID.randomUUID(), revision, metric, now));
-        assertEquals(java.util.Optional.empty(), repository.latestLive(device, source, revision + 1, metric, now));
+        assertEquals(java.util.Optional.empty(), repository.latestLive(UUID.randomUUID(), device, source, revision, metric, now));
+        assertEquals(java.util.Optional.empty(), repository.latestLive(account, device, UUID.randomUUID(), revision, metric, now));
+        assertEquals(java.util.Optional.empty(), repository.latestLive(account, device, source, revision + 1, metric, now));
+        assertEquals(java.util.Optional.of(account), repository.latestAccount(device, now));
+        assertEquals(java.util.Optional.empty(), repository.latestAccount(UUID.randomUUID(), now));
+        assertEquals(java.util.Optional.of(metric), repository.nextSourceMetric(account, device, source, revision, ""));
+        assertEquals(java.util.Optional.empty(), repository.nextSourceMetric(account, device, source, revision, metric));
+        assertEquals(java.util.Optional.empty(), repository.nextSourceMetric(account, device, UUID.randomUUID(), revision, ""));
         assertEquals(List.of(start), repository.findInterval(device, metric, start, latest, SOURCE_ROWS)
             .stream().map(TelemetryMeasurement::recordedAt).toList());
         assertEquals(null, repository.freshness(account, device, source, revision + 1, metric, now).lastDeviceObservationAt());
