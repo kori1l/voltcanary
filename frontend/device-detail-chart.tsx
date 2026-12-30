@@ -25,7 +25,7 @@ const ticks = Array.from({ length: gridSteps + 1 }, (_, i) => i / gridSteps);
 export const clock = (at: number) => new Date(at).toLocaleTimeString("ru");
 export type Guide = { name: string; value: number; color: string };
 type Props = {
-  devices?: { names: string[]; binary: boolean };
+  devices?: { at?: number; names: string[]; binary: boolean };
   comparison?: { offset: number; binary: boolean };
   sync?: { move: (p?: Sample) => void; at?: number; last: boolean; binary: boolean };
   groups: ReturnType<typeof groupSamples>;
@@ -104,7 +104,7 @@ export function Trace({
   };
   const active =
     sync || hover === undefined ? selected : comparison || devices ? hit : nearest(hover);
-  const crosshair = sync ? sync.at : active?.at;
+  const crosshair = sync ? sync.at : (devices?.at ?? active?.at);
 
   const axisTime = (at: number) =>
     new Date(from).toDateString() === new Date(to).toDateString()

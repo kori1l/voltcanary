@@ -562,7 +562,6 @@ function Lab() {
       <header className="dr-line">
         <h1>{r.title}</h1>
         <i />
-        {!simulated && !denied && <CompareActions />}
         {!simulated && (
           <button
             onClick={reload}

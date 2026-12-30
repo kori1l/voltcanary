@@ -1,3 +1,4 @@
+import { CompareMovement } from "./device-compare";
 import { positionsCsv } from "./src/vehicles/monitoringModel";
 import { download } from "./device-card-tools";
 import { Download } from "lucide-react";
@@ -180,6 +181,13 @@ export function LocationWidget({
         <h3>{r.blocks.map}</h3>
         <small>{historical ? r.history : r.now}</small>
         <i />
+        {expanded && source && (
+          <CompareMovement
+            data={data}
+            source={source}
+            range={{ from: end - durations[span], to: end }}
+          />
+        )}
         {expanded && (
           <div className="dc-seg" aria-label={t.range}>
             {[Span.Hour, Span.Six, Span.Day].map((v) => (

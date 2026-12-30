@@ -12,8 +12,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { z } from "zod";
-import { ChartNoAxesCombined, Layers, Plus, Check, X, Search, Undo2 } from "lucide-react";
+import { ChartNoAxesCombined, Plus, X, Search, Undo2, MapPinned } from "lucide-react";
+import { RoutePane } from "./device-route-pane";
+import { vehicleCode, speedMetric, type Snapshot } from "./device-card-model";
 import { listDevices, type Device } from "./src/devices/devicesApi";
 import { getLatestTelemetry } from "./src/telemetry/telemetryApi";
 import { typeName, pages, pageSize } from "./devices-review-model";
@@ -24,43 +25,23 @@ import { colors, Trace, clock } from "./device-detail-chart";
 import t from "./device-compare.ru.json";
 import "./device-compare.css";
 
-enum Entry {
-  Chart = "chart",
-  List = "list",
-  Collection = "collection",
-  All = "all",
-}
-const entry = z
-  .nativeEnum(Entry)
-  .catch(Entry.All)
-  .parse(new URL(window.parent.location.href).searchParams.get("entry"));
-const collection = entry === Entry.All || entry === Entry.Collection;
 const capacity = colors.length;
 type Target = Pick<Device, "name" | "id" | "type">;
 type Frame = { metric: string; choices: string[]; range: WindowRange; source?: string };
-type Request = { items: Target[]; frame?: Frame };
+type Request = { movement?: boolean; items: Target[]; frame?: Frame };
 type Cache = { catalog?: Device[]; samples: Map<string, Batch> };
 const failure = (e: unknown) =>
   e instanceof ApiError && e.status === HttpStatus.TOO_MANY_REQUESTS ? detail.limited : t.failed;
 const Context = createContext<{
-  items: Target[];
   cache: Cache;
-  frame?: Frame;
-  store: (items: Target[], frame?: Frame) => void;
   open: (req: Request) => void;
 } | null>(null);
 const contains = (items: Target[], d: Target) => items.some((x) => x.id === d.id);
-function merge(items: Target[], more: Target[]) {
-  return [...items, ...more.filter((d) => !contains(items, d))];
-}
 export function CompareHost({ children }: { children: ReactNode }) {
   const [cache] = useState<Cache>(() => ({ samples: new Map() }));
-  const [{ items, frame }, save] = useState<Request>({ items: [] }),
-    [request, open] = useState<Request>();
+  const [request, open] = useState<Request>();
   return (
-    <Context.Provider
-      value={{ items, frame, cache, store: (items, frame) => save({ items, frame }), open }}
-    >
+    <Context.Provider value={{ cache, open }}>
       {children}
       {request && <Workspace request={request} close={() => open(undefined)} />}
     </Context.Provider>
@@ -68,7 +49,7 @@ export function CompareHost({ children }: { children: ReactNode }) {
 }
 export function CompareChart({ device, ...frame }: Frame & { device: Target }) {
   const ctx = useContext(Context);
-  if (!ctx || (entry !== Entry.All && entry !== Entry.Chart)) return null;
+  if (!ctx) return null;
   return (
     <button onClick={() => ctx.open({ items: [device], frame })}>
       <ChartNoAxesCombined />
@@ -76,54 +57,50 @@ export function CompareChart({ device, ...frame }: Frame & { device: Target }) {
     </button>
   );
 }
-export function CompareActions({
-  selection = [],
-  single = false,
+export function CompareMovement({
+  data,
+  source,
+  range,
 }: {
-  selection?: Target[];
-  single?: boolean;
+  data: Snapshot;
+  source: string;
+  range: WindowRange;
 }) {
   const ctx = useContext(Context);
-  if (!ctx) return null;
-  const { items, store, open } = ctx;
-  const next = merge(items, selection);
-  const included = selection.every((d) => contains(items, d));
-  const limit = t.limit + " " + capacity;
+  const speed = speedMetric;
+  const choices = Array.from(new Set([speed, ...data.metrics.map((m) => m.key)]));
   return (
-    <>
-      {!single && selection.length > 0 && (entry === Entry.List || entry === Entry.All) && (
-        <button
-          disabled={selection.length > capacity}
-          title={selection.length > capacity ? limit : t.title}
-          onClick={() => open({ items: selection })}
-        >
-          <ChartNoAxesCombined />
-          {t.title}
-        </button>
-      )}
-      {collection &&
-        (selection.length ? (
-          <button
-            title={next.length > capacity ? limit : t.saveHint}
-            disabled={next.length > capacity}
-            aria-pressed={included}
-            onClick={() => store(included ? items.filter((d) => !contains(selection, d)) : next)}
-          >
-            {included ? <Check /> : <Plus />}
-            {included ? t.added : t.add}
-          </button>
-        ) : (
-          <button title={t.saveHint} onClick={() => open({ items, frame: ctx.frame })}>
-            <Layers />
-            {t.group} · {items.length}
-          </button>
-        ))}
-    </>
+    <button
+      className="dc-primary"
+      onClick={() =>
+        ctx?.open({
+          items: [data.device],
+          movement: true,
+          frame: { metric: speed, source, range, choices },
+        })
+      }
+    >
+      <MapPinned />
+      {t.routes}
+    </button>
+  );
+}
+export function CompareActions({ selection }: { selection: Target[] }) {
+  const ctx = useContext(Context);
+  return (
+    <button
+      disabled={selection.length > capacity}
+      title={selection.length > capacity ? t.limit + " " + capacity : t.title}
+      onClick={() => ctx?.open({ items: selection })}
+    >
+      <ChartNoAxesCombined />
+      {t.title}
+    </button>
   );
 }
 function Workspace({ request, close }: { request: Request; close: () => void }) {
   const ctx = useContext(Context)!;
-  const [current, setCurrent] = useState<Frame>();
+  const [movement, toggle] = useState(!!request.movement);
   const [catalogError, fail] = useState(t.failed);
   const modal = useRef<HTMLDialogElement>(null);
   const [items, set] = useState(request.items),
@@ -194,27 +171,30 @@ function Workspace({ request, close }: { request: Request; close: () => void }) 
       (!same || !primary || primary.type === d.type) &&
       [d.name, d.id].some((x) => x.toLocaleLowerCase().includes(term)),
   );
-  const saved =
-    (!items.length || JSON.stringify(current) === JSON.stringify(ctx.frame)) &&
-    ctx.items.length === items.length &&
-    ctx.items.every((x, i) => items[i].id === x.id);
+  const mobile = items.some((d) => d.type === vehicleCode);
   return (
-    <dialog className="dc cmp" ref={modal} aria-label={t.title} onCancel={close}>
+    <dialog
+      className="dc cmp"
+      data-route={movement && mobile}
+      ref={modal}
+      aria-label={t.title}
+      onCancel={close}
+    >
       <header className="dc-inline">
         <ChartNoAxesCombined />
         <h2>{t.title}</h2>
         <i />
-        {collection && (
-          <button
-            className="dc-primary"
-            title={t.saveHint}
-            disabled={saved}
-            onClick={() => ctx.store(items, frame ? current : undefined)}
-          >
-            <Layers />
-            {saved && items.length ? t.stored : items.length ? t.saved : t.clear}
-          </button>
-        )}
+        {mobile && (
+          <div className="dc-seg">
+            <button aria-pressed={!movement} onClick={() => toggle(false)}>
+              {t.graph}
+            </button>
+            <button aria-pressed={movement} onClick={() => toggle(true)}>
+              <MapPinned />
+              {t.movement}
+            </button>
+          </div>
+        )}{" "}
         <button onClick={close}>
           <X />
           {t.return}
@@ -243,15 +223,6 @@ function Workspace({ request, close }: { request: Request; close: () => void }) 
               <input type="checkbox" checked={same} onChange={(e) => filter(e.target.checked)} />{" "}
               {t.same} · {typeName(primary.type)}
             </label>
-          )}
-          {collection && ctx.items.some((x) => !contains(items, x)) && (
-            <button
-              disabled={merge(items, ctx.items).length > capacity}
-              onClick={() => set(merge(items, ctx.items))}
-            >
-              <Plus />
-              {t.group} · {ctx.items.length}
-            </button>
           )}
           {items.length === capacity && (
             <small>
@@ -311,7 +282,7 @@ function Workspace({ request, close }: { request: Request; close: () => void }) 
             <p>{t.choose}</p>
           ) : frame ? (
             <Board
-              current={setCurrent}
+              movement={movement && mobile}
               key={primary.id}
               items={items}
               frame={frame}
@@ -331,21 +302,18 @@ function Workspace({ request, close }: { request: Request; close: () => void }) 
   );
 }
 function Board({
-  current,
+  movement,
   items,
   frame,
   original,
 }: {
-  current: (frame: Frame) => void;
+  movement: boolean;
   items: Target[];
   frame: Frame;
   original: boolean;
 }) {
   const [metric, select] = useState(frame.metric),
     [range, zoom] = useState(frame.range);
-  useEffect(() => {
-    current({ ...frame, metric, range });
-  }, [frame, metric, range, current]);
   return (
     <>
       <div className="dc-inline">
@@ -370,6 +338,7 @@ function Board({
         )}
       </div>
       <Series
+        movement={movement}
         key={JSON.stringify([metric, range])}
         items={items}
         range={range}
@@ -383,6 +352,7 @@ function Board({
 type Group = ReturnType<typeof groupSamples>[number];
 type Result = { group?: Group; pending: boolean; failed: boolean };
 function Series({
+  movement,
   items,
   metric,
   range,
@@ -393,6 +363,7 @@ function Series({
   metric: string;
   range: WindowRange;
   source?: string;
+  movement: boolean;
   zoom: (range: WindowRange) => void;
 }) {
   const [results, report] = useState<Record<string, Result>>({}),
@@ -400,14 +371,32 @@ function Series({
   const groups = items.map(
     ({ id }) => results[id]?.group ?? { source: "", points: [], limit: 0, gaps: 0 },
   );
+  const [time, seek] = useState<number>();
   const point = pinned && groups.some((g) => g.points.includes(pinned)) ? pinned : undefined;
   const pending = items.some((d) => !results[d.id] || results[d.id].pending);
   return (
     <>
-      <small>{items.length === 1 ? t.hint : t.help}</small>
+      {movement ? (
+        <RoutePane
+          items={items}
+          groups={groups}
+          range={range}
+          at={time ?? point?.at ?? range.to}
+          seek={(at) => {
+            pin(undefined);
+            seek(at);
+          }}
+        />
+      ) : (
+        <small>{items.length === 1 ? t.hint : t.help}</small>
+      )}
       {groups.some((g) => g.points.length) ? (
         <Trace
-          devices={{ names: items.map((d) => d.name), binary: metric === doorsMetric }}
+          devices={{
+            at: movement ? (time ?? point?.at ?? range.to) : undefined,
+            names: items.map((d) => d.name),
+            binary: metric === doorsMetric,
+          }}
           groups={groups}
           range={range}
           guides={[]}
@@ -415,7 +404,10 @@ function Series({
           work={[]}
           dots
           selected={point}
-          pick={pin}
+          pick={(p) => {
+            seek(p.at);
+            pin(p);
+          }}
           zoom={zoom}
           suffix={unit(metric)}
         />
@@ -435,7 +427,7 @@ function Series({
                 t.low,
                 t.average,
                 t.high,
-                point ? clock(point.at) : t.value,
+                movement ? clock(time ?? point?.at ?? range.to) : point ? clock(point.at) : t.value,
               ].map((s) => (
                 <th key={s}>{s}</th>
               ))}
@@ -451,13 +443,13 @@ function Series({
                 range={range}
                 source={i ? undefined : source}
                 report={report}
-                at={point?.at}
+                at={movement ? (time ?? point?.at ?? range.to) : point?.at}
               />
             ))}
           </tbody>
         </table>
       </div>
-      {point && <small>{t.exact}</small>}
+      {point && !movement && <small>{t.exact}</small>}
     </>
   );
 }

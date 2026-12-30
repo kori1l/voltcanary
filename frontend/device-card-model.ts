@@ -94,9 +94,10 @@ export function defaultBlocks(data: Snapshot) {
     : [...primary, Block.Service, Block.Prediction, Block.Sources];
 }
 export const readingLimit = 4;
+export const speedMetric = "speedKmh";
 export const preferred = [
   "temperatureC",
-  "speedKmh",
+  speedMetric,
   "activePowerW",
   "transport.scheduleDeviationSeconds",
   "voltageV",
