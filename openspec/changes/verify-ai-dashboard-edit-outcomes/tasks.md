@@ -8,12 +8,19 @@ Tasks1.* and3.1–3.2 provide A5's final offline integration seam after the core
 no-repair/no-model-judge first-pass checkpoint. Tasks2.* and3.3–3.4 may
 consume shared A6 qualification/browser evidence. Follow the new program; do not
 require full live acceptance/archive before A5 or launch a duplicate paid campaign.
-- [ ] 1.1 Define typed verification inputs/report, grounded pending-goal coverage and compiler-owned field/reflow masks; document natural-language interpretation limits.
-- [ ] 1.2 Implement code checks for required roles/properties, exact targeted removal/reuse, root preservation, untargeted equality and breakpoint order/geometry.
+- [x] 1.1 Define typed verification inputs/report, grounded pending-goal coverage and compiler-owned field/reflow masks; document natural-language interpretation limits.
+- [x] 1.2 Implement code checks for required roles/properties, exact targeted removal/reuse, root preservation, untargeted equality and breakpoint order/geometry.
 - [ ] 1.3 Integrate atomic verification before READY/save; keep last accepted review and pending goals on rejection.
 - [ ] 1.4 Implement verified ALREADY_SATISFIED versus rejected no-op and additive outcome sidecars without rewriting immutable reviews.
 - [ ] 1.5 Generate change summaries from verified differences and route typed diagnostics to the recovery seam without adding a retry loop.
 - [ ] 1.6 Assess intent/target correctness beyond writer masks, with bounded source/diff evidence, uncertain handling and A2-accounted model assessment only in the final verification profile; calibrate false acceptance/rejection against independent labels without promoting repaired outcomes into first-pass successes.
+
+Evidence for 1.1 and 1.2, 2026-12-31, branch work/ai-verification: pure components in
+`domain/outcome` plus the `DashboardOutcomeInputs` projection, described in the
+[planner contract](planner-contract.md). 41 focused tests use hand-written widget IDs, field masks and
+corrupted candidates. The full ai-agent-service module and its common dependencies pass locally.
+Owner preparation is a test stand-in. Nothing calls the verifier at runtime, and the expected source
+ID is not verified. No Docker stack restart or paid model was used. Next unchecked: 1.3.
 
 ## 2. Preview and frontend acceptance
 - [ ] 2.1 Wire truthful outcomes/pending states to the existing conversation/history/confirmation path; retain shared rendering and real evidence reads.
