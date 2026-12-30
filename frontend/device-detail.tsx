@@ -2,7 +2,15 @@ import { useState, useEffect, useMemo, useRef, useSyncExternalStore, useId } fro
 import { sessionIdentityRevision, subscribeSession } from "./src/api/client";
 import type { Batch } from "./device-detail-data";
 import { z } from "zod";
-import { X, ChevronLeft, ChevronRight, Undo2, ArrowUpRight, LocateFixed } from "lucide-react";
+import {
+  X,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsRight,
+  Undo2,
+  ArrowUpRight,
+  LocateFixed,
+} from "lucide-react";
 import {
   getDeviceBaseline,
   getDeviceRecommendations,
@@ -644,7 +652,7 @@ function Workspace({
               title={panelHidden ? l.showPanel : l.hidePanel}
               onClick={togglePanel}
             >
-              <ChevronRight aria-hidden="true" />
+              <ChevronsRight aria-hidden="true" />
             </button>
           )}
           <div className="dc-inline dd-legend" title={l.sourceHint}>
