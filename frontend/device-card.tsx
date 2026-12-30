@@ -430,7 +430,10 @@ function CardContent({
   const [prefs, setPrefs] = useState(() => readPreferences(d));
   const section = sectionSchema.safeParse(view).data;
   const telemetry = view === Tab.Telemetry;
-  const [metric, setMetric] = useState(prefs.keys[0] ?? ""),
+  const requestedSignal = new URL(outer.location.href).searchParams.get("signal");
+  const [metric, setMetric] = useState(
+      d.metrics.find((m) => m.key === requestedSignal)?.key ?? prefs.keys[0] ?? "",
+    ),
     [span, setSpan] = useState(Span.Hour),
     [anchor, setAnchor] = useState(() =>
       d.latest &&
@@ -509,6 +512,7 @@ function CardContent({
     change(Tab.Telemetry);
   }
   const plotProps: PlotProps = {
+    snapshot: d,
     id,
     metric,
     choices: metric && !names.includes(metric) ? [metric, ...names] : names,

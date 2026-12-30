@@ -1,4 +1,6 @@
 import { createPortal } from "react-dom";
+import { Detail, initialLayout, Layout } from "./device-detail";
+import type { Snapshot } from "./device-card-model";
 import { Maximize2, Minimize2 } from "lucide-react";
 import type { BaselineResponse } from "./src/analytics/analyticsApi";
 import { TimeTools, type WindowRange } from "./device-card-tools";
@@ -45,6 +47,7 @@ function chartSeries(chart: TelemetryChart) {
     .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
 }
 type SeriesProps = {
+  plot: PlotProps;
   baseline?: BaselineResponse;
   focusAt?: number;
   enlarged?: boolean;
@@ -57,6 +60,7 @@ type SeriesProps = {
   inspect: (a: AlertResponse) => void;
 };
 function Zoom({ series, close }: { series: SeriesProps; close: () => void }) {
+  const [layout, choose] = useState(initialLayout() ?? Layout.Bottom);
   const modal = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = modal.current!;
@@ -73,36 +77,41 @@ function Zoom({ series, close }: { series: SeriesProps; close: () => void }) {
         if (e.target === e.currentTarget) close();
       }}
     >
-      <section>
-        <div className="dc-inline">
-          <h2>
-            {label(series.metric)} {unit(series.metric) || series.data.unit}
-          </h2>
-          <small>
-            {date(series.from)} — {date(series.to)}
-          </small>
-          <i />
-          <button onClick={close} aria-label={t.collapse}>
-            <Minimize2 />
-            {t.collapse}
-          </button>
-        </div>
-        <Series
-          {...series}
-          enlarged
-          inspect={(a) => {
-            close();
-            series.inspect(a);
-          }}
-        />
-      </section>
+      {layout !== Layout.Original ? (
+        <Detail plot={series.plot} layout={layout} choose={choose} close={close} />
+      ) : (
+        <section>
+          <div className="dc-inline">
+            <h2>
+              {label(series.metric)} {unit(series.metric) || series.data.unit}
+            </h2>
+            <small>
+              {date(series.from)} — {date(series.to)}
+            </small>
+            <i />
+            <button onClick={() => choose(Layout.Bottom)}>{t.detailReview}</button>
+            <button onClick={close} aria-label={t.collapse}>
+              <Minimize2 />
+              {t.collapse}
+            </button>
+          </div>
+          <Series
+            {...series}
+            enlarged
+            inspect={(a) => {
+              close();
+              series.inspect(a);
+            }}
+          />
+        </section>
+      )}
     </dialog>,
     document.body,
   );
 }
 function Series(props: SeriesProps) {
   const { data, detailed, metric, from, to, events, inspect, baseline, focusAt, enlarged } = props;
-  const [zoom, setZoom] = useState(false);
+  const [zoom, setZoom] = useState(!!props.plot.autoOpen && !enlarged);
   const reference = baseline?.metric === metric && baseline.sampleCount > 0 ? baseline : undefined;
   const points = useMemo(() => chartSeries(data), [data]);
   const svg = useRef<SVGSVGElement>(null);
@@ -160,7 +169,15 @@ function Series(props: SeriesProps) {
     .join(" ");
   return (
     <div className="dc-series">
-      {zoom && <Zoom series={props} close={() => setZoom(false)} />}
+      {zoom && (
+        <Zoom
+          series={props}
+          close={() => {
+            setZoom(false);
+            props.plot.dismiss?.();
+          }}
+        />
+      )}
       {!enlarged && (
         <button
           className="dc-enlarge"
@@ -360,6 +377,10 @@ function Series(props: SeriesProps) {
   );
 }
 export interface PlotProps {
+  snapshot: Snapshot;
+  wireUnit?: string;
+  autoOpen?: boolean;
+  dismiss?: () => void;
   baseline?: BaselineResponse;
   focusAt?: number;
   detailed?: boolean;
@@ -402,6 +423,7 @@ function Readings(props: PlotProps) {
   }, [id, metric, from, to]);
   return data ? (
     <Series
+      plot={{ ...props, wireUnit: data.unit }}
       baseline={props.baseline}
       focusAt={props.focusAt}
       detailed={props.detailed}
@@ -412,6 +434,15 @@ function Readings(props: PlotProps) {
   );
 }
 export function Plot(props: PlotProps) {
+  const [autoOpen, open] = useState(() => !!initialLayout() && !!props.detailed);
+  const dismiss = () => {
+    open(false);
+    const parent = window.parent;
+    const url = new URL(parent.location.href);
+    url.searchParams.delete("detail");
+    url.searchParams.delete("signal");
+    parent.history.replaceState(null, "", url);
+  };
   const [markers, toggle] = useState(true);
   const visibleEvents = markers ? props.events : [];
   const { metric, choices, from, to, span, anchor, setMetric, setSpan, setAnchor, canArchive } =
@@ -476,7 +507,13 @@ export function Plot(props: PlotProps) {
         </button>
       </div>
       {metric ? (
-        <Readings key={JSON.stringify([metric, from, to])} {...props} events={visibleEvents} />
+        <Readings
+          key={JSON.stringify([metric, from, to])}
+          {...props}
+          autoOpen={autoOpen}
+          dismiss={dismiss}
+          events={visibleEvents}
+        />
       ) : (
         <div className="dc-empty">{r.noMetric}</div>
       )}

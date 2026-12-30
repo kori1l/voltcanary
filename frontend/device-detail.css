@@ -1,0 +1,274 @@
+.dc.dc-zoom:has(.dd) {
+  width: 96vw;
+  max-width: 96vw;
+  max-height: 95vh;
+}
+.dc.dc-zoom > .dd {
+  height: 94vh;
+  min-height: 790px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 26px;
+  box-sizing: border-box;
+}
+.dd .dd-head {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.dd .dd-head select {
+  font-weight: 650;
+  color: var(--accent);
+  font-size: 16px;
+}
+.dd .dd-period b {
+  font-size: 14px;
+  font-weight: 550;
+}
+.dd .dd-tools {
+  gap: 20px;
+}
+.dd .dd-tools select {
+  max-width: 330px;
+  text-overflow: ellipsis;
+}
+.dd .dd-tools label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 14px;
+  cursor: pointer;
+}
+.dd .dd-tools input {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.dd .dd-tools label[aria-disabled="true"] {
+  color: #738197;
+  cursor: default;
+}
+.dd .dd-warning {
+  font-size: 14px;
+  color: #894c10;
+}
+.dd-body {
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-template-rows: minmax(0, 1.33fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.dd[data-layout="side"] .dd-body {
+  grid-template-columns: minmax(0, 1fr) minmax(510px, 36%);
+  grid-template-rows: 1fr;
+}
+.dd-main,
+.dd-details {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dd-main {
+  padding: 12px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+.dd .dd-legend {
+  font-size: 13px;
+  gap: 16px;
+  max-height: 42px;
+  overflow: auto;
+}
+.dd-legend span {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.dd-trace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dd-trace > svg {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.dd-trace text {
+  font: 13px system-ui;
+  fill: #53637a;
+}
+.dd-marker {
+  cursor: pointer;
+}
+.dd-readout {
+  min-height: 23px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.dd-readout b {
+  color: var(--ink);
+}
+.dd-stats {
+  display: flex;
+  justify-content: space-around;
+  border-top: 1px solid var(--rule);
+  padding-top: 9px;
+  color: var(--sub);
+  font-size: 13px;
+}
+.dd-stats b {
+  display: block;
+  color: var(--ink);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.dd-details {
+  position: relative;
+}
+.dd .dd-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--rule);
+  gap: 6px;
+}
+.dd .dd-tabs button {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: white;
+  border-bottom: 3px solid transparent;
+  padding: 8px 9px;
+  color: var(--sub);
+}
+.dd .dd-tabs button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.dd .dd-page {
+  gap: 8px;
+  font-size: 13px;
+}
+.dd .dd-page button {
+  min-height: 32px;
+  padding: 4px 9px;
+}
+.dd[data-layout="bottom"] .dd-page {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.dd-scroll,
+.dd-summary {
+  overflow: auto;
+  min-width: 0;
+}
+.dd-scroll {
+  flex: 1;
+  scrollbar-gutter: stable;
+}
+.dd-scroll p,
+.dd-scroll details,
+.dd-scroll > small {
+  padding: 10px;
+}
+.dd-scroll summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.dd-scroll details {
+  border-bottom: 1px solid var(--rule);
+}
+.dd-summary h3 {
+  margin-bottom: 4px;
+}
+.dd-summary table,
+.dd table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.dd-summary table {
+  margin-top: 10px;
+}
+.dd-summary :is(td, th),
+.dd :is(td, th) {
+  padding: 7px 12px;
+  border-bottom: 1px solid #e8edf4;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.dd-summary th,
+.dd th {
+  position: sticky;
+  top: 0;
+  background: #f3f6fa;
+  color: #4d617b;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dd-summary td button,
+.dd td button {
+  padding: 0;
+  border: 0;
+  min-height: 23px;
+  background: transparent;
+  color: var(--accent);
+  box-shadow: none;
+}
+.dd tbody tr {
+  cursor: pointer;
+}
+.dd tbody tr:hover,
+.dd-summary tbody tr:hover {
+  background: #f5f8fd;
+}
+.dd tr[aria-selected="true"],
+.dd-summary tr[aria-selected="true"] {
+  background: #ededff;
+}
+.dd[data-layout="side"] .dd-scroll > table :is(td, th):nth-child(2) {
+  display: none;
+}
+.dd[data-layout="side"] .dd-scroll > table td:nth-child(4) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  max-width: 180px;
+}
+.dd[data-layout="side"] .dd-scroll > table :is(td, th) {
+  padding: 7px;
+  font-size: 13px;
+}
+.dd[data-layout="side"] .dd-scroll > table td button {
+  font-size: 13px;
+}
+
+.dd-scroll {
+  scroll-padding-top: 42px;
+}
+.dd-summary tbody tr {
+  cursor: pointer;
+}
+.dd[data-layout="side"] .dd-scroll > table td:nth-child(4) {
+  white-space: nowrap;
+}
+.dd .dd-period a {
+  font-size: 14px;
+}
+.dd .dd-tools select {
+  font-size: 13px;
+}
+.dd .dd-trace text {
+  font-variant-numeric: tabular-nums;
+}

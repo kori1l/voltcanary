@@ -89,6 +89,7 @@ export function getTelemetryEnvelope(
     { signal },
   );
 }
+const defaultExportPageSize = 50;
 export function getTelemetryExportPage(
   deviceId: string,
   metric: string,
@@ -97,8 +98,9 @@ export function getTelemetryExportPage(
   cursor?: string,
   signal?: AbortSignal,
   cursorSourceId?: string,
+  pageSize = defaultExportPageSize,
 ) {
-  const query = new URLSearchParams({ metric, from, to, limit: "50" });
+  const query = new URLSearchParams({ metric, from, to, limit: String(pageSize) });
   if (cursor) query.set("cursor", cursor);
   if (cursorSourceId) query.set("cursorSourceId", cursorSourceId);
   return apiRequest<TelemetryExportPage>(

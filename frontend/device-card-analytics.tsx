@@ -10,6 +10,7 @@ import {
 } from "./src/analytics/analyticsApi";
 import { type Snapshot, date, fmt, label, unit, durations, Span } from "./device-card-model";
 import { Plot, type PlotProps } from "./device-card-plot";
+import { SignalSummary } from "./device-detail";
 import { Prediction } from "./device-card-evidence";
 import { ApiError } from "./src/api/client";
 import { HttpStatus } from "./src/api/httpStatus";
@@ -145,6 +146,9 @@ export function Analytics({
             focusAt={focusAt}
             onExpand={telemetry}
           />
+          <section className="dc-panel">
+            <SignalSummary plot={{ ...plot, choices }} range={plot} select={plot.setMetric} />
+          </section>
           <section className="dc-panel">
             <div className="dc-inline">
               <h3>{t.analytics}</h3>
