@@ -4,6 +4,8 @@
 
 ## 1. Inventory routes and baseline task completion, overflow and visible table space. Review representative tablet prototypes with the owner before widespread changes.
 
+[Промпт для продолжения проектирования в новом чате](design-handoff.md)
+
 - [x] 1.1 List reachable routes, roles, data sources and visible launch actions. Record screenshots, current task steps and defects by viewport.
 - [ ] 1.2 Prototype agent entry, device list, chart detail and group review. Obtain owner feedback on tablet layouts and document navigation, typography, spacing and map placement.
 
