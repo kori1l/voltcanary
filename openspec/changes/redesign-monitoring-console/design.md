@@ -146,6 +146,14 @@ remain under owner review in task 1.2. Production routes and APIs are unchanged.
 
 Макет в frontend/onboarding-review.* использует локальные примеры. Отправка, ключи, интеграции, помощник и проверка показаний смоделированы. В макете одно ожидаемое поле. Следует проверить несколько показателей одного источника, одинаковые ключи разных источников и различие между приёмом сообщения и сохранением нужного значения. См. [шаблоны полей](../../../docs/current/api/device-api.md#telemetry-field-templates), [фильтрацию](../../../docs/current/api/ingestion-api.md#configured-source-field-selection) и [переменные](../../../docs/current/architecture/device-variables.md).
 
+### Б · От пробного сообщения до шаблона
+
+Эксперимент 1.2. После настройки отправителя в Б открывается [пробное сообщение](http://localhost:3000/onboarding-review.html?view=b&scene=fridge&metrics=guide). Варианты редактора ещё не утверждены. Сравниваем на одних полях [Б1 · Рекомендации](http://localhost:3000/onboarding-review.html?view=b&scene=fridge&metrics=guide&fields=1), [Б2 · Таблица](http://localhost:3000/onboarding-review.html?view=b&scene=fridge&metrics=table&fields=1) и [Б3 · По шаблону](http://localhost:3000/onboarding-review.html?view=b&scene=fridge&metrics=match&fields=1).
+
+Уточнить назначение temperature, оставить энергию в истории без показа и исключить rssi. Проверить состав шаблона, сохранить в текущей вкладке, назначить одному источнику и дождаться модельного сообщения новой конфигурации. В Б3 проверить использование совпадающего набора без копирования. На [насосе](http://localhost:3000/onboarding-review.html?view=b&scene=pump&metrics=table&fields=1) проверить выбор 50 полей при лимите 32. В шаблон макета включаются только сохраняемые поля. У транспорта проверяется пара координат.
+
+В frontend/metric-review.* показаны учебные данные после адаптера. Просмотр до фильтрации моделируется. Для внедрения потребуется отдельный механизм получения пробы, поскольку отклонённые поля недоступны в сохранённой истории. Выбор рекомендаций задан примерами. Записи в реестр, изменения шаблонов владельца и фактической проверки поступления данных нет. Открыты вопросы о полях, которые приходят редко, разрешениях на просмотр пробы и сопоставлении полей разных источников.
+
 ## Repeatable acceptance example
 
 Use 390×844, 768×1024, 1024×768 and 1440×900 CSS pixels as regression fixtures. Test Russian and English, long device names, zoom, keyboard focus and touch. At each size capture initial view, expanded filters and a confirmation dialog. No clipped primary actions or page overflow. Wide tables may scroll locally.

@@ -1,3 +1,4 @@
+import { MetricReview } from "./metric-review";
 import ru from "./onboarding-review.ru.json";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -53,6 +54,7 @@ enum Stage {
   Desk,
   Group,
   Cancelled,
+  Metrics,
 }
 enum Mode {
   Later,
@@ -335,6 +337,7 @@ const stages = [
   ru.ui_nastroyka,
   ru.ui_gruppa,
   ru.ui_chernovik,
+  ru.preview,
 ];
 const route = new URLSearchParams(location.search);
 const indexOfParam = (key: string, list: string[]) =>
@@ -452,6 +455,14 @@ function opened(view: View, scene: Scene) {
   return draft;
 }
 function restore() {
+  if (initialView === View.B && route.has("metrics"))
+    return {
+      ...start(initialScene, initialView),
+      stage: Stage.Metrics,
+      registered: true,
+      source: true,
+      issued: true,
+    };
   if (direct) return opened(initialView, initialScene);
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
@@ -1435,13 +1446,15 @@ function App() {
         <strong>—</strong>
       </div>
       {notice(
-        s.paused
-          ? ru.ui_avtoproverka_priostanovlena_mozhno_proverit_vruchn
-          : fault === Fault.Offline
-            ? ru.ui_proverka_nedostupna_sostoyanie_svyazi_neizvestno_
-            : fault === Fault.Other
-              ? ru.ui_polucheno_150_vt_ot_plug_07_podtverzhdeniya_novogo
-              : ru.ui_ozhidaem_novoe_pokazanie_ot_vybrannogo_istochnika_,
+        view === View.B && !s.paused && fault === Fault.Normal
+          ? ru.pendingSample
+          : s.paused
+            ? ru.ui_avtoproverka_priostanovlena_mozhno_proverit_vruchn
+            : fault === Fault.Offline
+              ? ru.ui_proverka_nedostupna_sostoyanie_svyazi_neizvestno_
+              : fault === Fault.Other
+                ? ru.ui_polucheno_150_vt_ot_plug_07_podtverzhdeniya_novogo
+                : ru.ui_ozhidaem_novoe_pokazanie_ot_vybrannogo_istochnika_,
         fault === Fault.Offline || fault === Fault.Other,
       )}
       <button onClick={() => patch({ paused: !s.paused })}>
@@ -1785,14 +1798,16 @@ function App() {
       case Stage.Wait:
         return fault === Fault.Other || fault === Fault.Offline
           ? next(ru.ui_povtorit_bez_sboya, () => patch({ fault: Fault.Normal, paused: false }))
-          : next(ru.ui_smodelirovat_pokazanie, () =>
-              go(Stage.Done, {
-                history: [],
-                proof: [s.proof, id, signal, result, new Date().toLocaleTimeString("ru")]
-                  .filter(Boolean)
-                  .join(" · "),
-              }),
-            );
+          : view === View.B
+            ? next(ru.obtain, () => finish(Stage.Metrics))
+            : next(ru.ui_smodelirovat_pokazanie, () =>
+                go(Stage.Done, {
+                  history: [],
+                  proof: [s.proof, id, signal, result, new Date().toLocaleTimeString("ru")]
+                    .filter(Boolean)
+                    .join(" · "),
+                }),
+              );
       case Stage.Done:
         return next(ru.ui_dobavit_eschyo_istochnik, addition);
       case Stage.Error:
@@ -1858,6 +1873,20 @@ function App() {
         (s.registered && x === Stage.Basic)
       ),
   );
+  if (stage === Stage.Metrics)
+    return (
+      <MetricReview
+        name={s.name}
+        source={id}
+        protocol={s.completed.length ? integrations[s.integration] : modes[mode]}
+        scene={sceneKeys[scene]}
+        workspace={workspace}
+        signal={signal}
+        onExit={() => reset()}
+        onBack={() => finish(Stage.Wait)}
+        onAdd={addition}
+      />
+    );
   return (
     <>
       <header title={ru.closeLabel}>
