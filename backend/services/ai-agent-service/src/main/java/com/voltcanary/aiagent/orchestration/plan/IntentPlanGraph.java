@@ -99,7 +99,9 @@ public final class IntentPlanGraph {
         );
         for (String id : superseded) {
             var existing = state.step(id);
-            if (existing.status().hasImmutableExecution()) throw reject("PERFORMED_STEP_IMMUTABLE");
+            if (
+                performed(state, existing)
+            ) throw GraphRejection.PERFORMED_STEP_IMMUTABLE.rejected();
         }
         // Every affected downstream pending review is invalidated, but actual receipts are never erased.
         var dependencies = new LinkedHashMap<String, List<String>>();
@@ -107,9 +109,9 @@ public final class IntentPlanGraph {
         var affected = supersessionClosure(superseded, dependencies);
         for (var step : steps) {
             if (affected.contains(step.stepId()) && !superseded.contains(step.stepId())) {
-                if (step.status().hasImmutableExecution()) throw reject(
-                    "PERFORMED_DEPENDENT_IMMUTABLE"
-                );
+                if (
+                    performed(state, step)
+                ) throw GraphRejection.PERFORMED_DEPENDENT_IMMUTABLE.rejected();
             }
         }
         superseded.addAll(affected);
@@ -187,6 +189,25 @@ public final class IntentPlanGraph {
         return result;
     }
 
+    /**
+     * A failed step can still hold successful actions. Their facts come from its receipt, so the step
+     * stays in history like any other executed step.
+     */
+    public static boolean performed(IntentPlans.State state, StepState step) {
+        return (
+            step.status().hasImmutableExecution() ||
+            (step.receiptId() != null &&
+                state
+                    .facts()
+                    .stream()
+                    .anyMatch(
+                        fact ->
+                            fact.output() != null &&
+                            step.receiptId().equals(String.valueOf(fact.output().reviewId()))
+                    ))
+        );
+    }
+
     public static Set<String> supersessionClosure(
         Set<String> roots,
         Map<String, List<String>> dependencies
@@ -239,16 +260,16 @@ public final class IntentPlanGraph {
             .collect(java.util.stream.Collectors.toSet());
         for (var step : state.steps()) {
             if (step.status() == StepStatus.SUPERSEDED) continue;
-            if (step.goalIds().isEmpty() || !liveGoals.containsAll(step.goalIds())) throw reject(
-                "STEP_GOAL_MISSING"
-            );
+            if (
+                step.goalIds().isEmpty() || !liveGoals.containsAll(step.goalIds())
+            ) throw GraphRejection.STEP_GOAL_MISSING.rejected();
             if (new HashSet<>(step.dependsOn()).size() != step.dependsOn().size()) throw reject(
                 "DUPLICATE_DEPENDENCY"
             );
             for (String dep : step.dependsOn())
                 if (
                     !indexed.containsKey(dep) || indexed.get(dep).status() == StepStatus.SUPERSEDED
-                ) throw reject("DEPENDENCY_UNAVAILABLE");
+                ) throw GraphRejection.DEPENDENCY_UNAVAILABLE.rejected();
             var fields = new HashSet<String>();
             for (var input : step.inputs()) {
                 if (!fields.add(input.field())) throw reject("DUPLICATE_INPUT");
@@ -270,16 +291,20 @@ public final class IntentPlanGraph {
                         .stream()
                         .filter(item -> item.key().equals(output.outputKey()))
                         .findFirst()
-                        .orElseThrow(() -> reject("UNKNOWN_OUTPUT_KEY"));
-                    if (!rule.type().equals(spec.type())) throw reject("BINDING_TYPE_MISMATCH");
+                        .orElseThrow(() -> GraphRejection.UNKNOWN_OUTPUT_KEY.rejected());
+                    if (
+                        !rule.type().equals(spec.type())
+                    ) throw GraphRejection.BINDING_TYPE_MISMATCH.rejected();
                 } else if (input.binding() instanceof BindingFactRef fact) {
                     var value = state
                         .facts()
                         .stream()
                         .filter(item -> item.fact().factId().equals(fact.factId()))
                         .findFirst()
-                        .orElseThrow(() -> reject("UNKNOWN_FACT"));
-                    if (!rule.type().equals(value.type())) throw reject("BINDING_TYPE_MISMATCH");
+                        .orElseThrow(() -> GraphRejection.UNKNOWN_FACT.rejected());
+                    if (
+                        !rule.type().equals(value.type())
+                    ) throw GraphRejection.BINDING_TYPE_MISMATCH.rejected();
                 }
             }
         }
@@ -297,7 +322,7 @@ public final class IntentPlanGraph {
         for (var goal : state.goals())
             if (
                 goal.disposition() == GoalDisposition.PENDING && !covered.contains(goal.goalId())
-            ) throw reject("UNCOVERED_RETAINED_GOAL");
+            ) throw GraphRejection.UNCOVERED_RETAINED_GOAL.rejected();
     }
 
     public static List<StepState> refresh(List<StepState> steps) {
@@ -380,7 +405,7 @@ public final class IntentPlanGraph {
         Set<String> active
     ) {
         if (visited.contains(id)) return;
-        if (!active.add(id)) throw reject("DEPENDENCY_CYCLE");
+        if (!active.add(id)) throw GraphRejection.DEPENDENCY_CYCLE.rejected();
         for (String dep : steps.get(id).dependsOn()) {
             if (!steps.containsKey(dep)) throw reject("UNKNOWN_DEPENDENCY");
             visit(dep, steps, visited, active);

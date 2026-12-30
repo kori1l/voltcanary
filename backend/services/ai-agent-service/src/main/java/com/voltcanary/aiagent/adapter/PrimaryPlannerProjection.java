@@ -6,11 +6,14 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlanSummary;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlanSummaryStepsItem;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
+import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
 import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
+import com.voltcanary.aiagent.orchestration.plan.ConfirmedInputs;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,7 +32,7 @@ public final class PrimaryPlannerProjection {
     private static final int SINGLE_SELECTED_DEVICE = 1;
     private static final int EMPTY_PARAMETER_COUNT = 0;
 
-    public static final String VERSION = "planner-references-v18";
+    public static final String VERSION = "planner-references-v19";
     public static final String GUIDANCE =
         "Planner wire contract " +
         VERSION +
@@ -39,6 +42,8 @@ public final class PrimaryPlannerProjection {
         "Match factBindingTypes to the exact intent/field in inputBindingTypes. A dashboard-id fact cannot bind a device-id or array input. With an activeSubject, editing may use inputs:[]. " +
         "Each resource advertises bindingFields; an active dashboard review is the work subject, not a deviceId/sourceId binding. " +
         "The catalogue excludes unavailableIntents of the active subject. Use its requiredIntent for dashboard edits; an executed creation needs draft editing, not unexecuted-preview refinement. " +
+        "An activeSubject without requiredIntent cannot be edited now. " +
+        "activeSubject.origin=RECENT_RESULT is the last saved dashboard, offered for a follow-up edit. The user did not select it, so requests about anything else ignore it. " +
         "For each step use only inputKeys from that exact intent's catalogue entry. Use inputs:[] when no routing binding is needed. " +
         "New proposedGoals contain goalId and text only; the server attaches the current messageId. " +
         "Every step needs nonempty goalIds referencing retained goals or proposedGoals. " +
@@ -91,7 +96,9 @@ public final class PrimaryPlannerProjection {
         int index = 0;
         for (var choice : request.path("resourceChoices"))
             resources.put("resource" + ++index, choice.deepCopy());
-        this.unresolvedDashboardTarget = resources.values().stream()
+        this.unresolvedDashboardTarget = resources
+            .values()
+            .stream()
             .anyMatch(ExplicitDashboardLookup::isEvidence);
         var projected = canonicalSchema.<ObjectNode>deepCopy();
         var bindings = (ArrayNode) projected.at("/$defs/binding/oneOf");
@@ -189,7 +196,7 @@ public final class PrimaryPlannerProjection {
         ) required.remove(i);
         var missing = (ObjectNode) projected.at("/$defs/question/properties/missingFields/items");
         missing.putArray("enum").add("intent").add("target");
-        if (request().has("activeSubject")) {
+        if (editableSubject()) {
             missing.put(
                 "description",
                 "The activeSubject already identifies the dashboard. Dispatch its requiredIntent " +
@@ -312,9 +319,10 @@ public final class PrimaryPlannerProjection {
                     !request.at("/dialogue/focus/reviewId").isTextual() &&
                     reviewChoices == SINGLE_ACTIVE_REVIEW &&
                     properties.path("explicitBase").asBoolean();
+                boolean recentResult = origin(properties) == FocusOrigin.RECENT_RESULT;
                 if (
                     choice.path("kind").asText().equals("dashboard-review") &&
-                    (focused || explicitBase)
+                    (focused || explicitBase || recentResult)
                 ) {
                     properties.put("role", "ACTIVE_SUBJECT");
                     result
@@ -322,9 +330,12 @@ public final class PrimaryPlannerProjection {
                         .put("ref", ref)
                         .put("kind", "dashboard-review")
                         .set("label", choice.path("label").deepCopy());
-                    result
-                        .withObject("/activeSubject")
-                        .set("requiredIntent", properties.path("requiredIntent").deepCopy());
+                    var subject = result.withObject("/activeSubject");
+                    if (properties.path("requiredIntent").isTextual()) subject.set(
+                        "requiredIntent",
+                        properties.path("requiredIntent").deepCopy()
+                    );
+                    if (recentResult) subject.put("origin", FocusOrigin.RECENT_RESULT.name());
                     result
                         .withObject("/activeSubject")
                         .set(
@@ -368,11 +379,7 @@ public final class PrimaryPlannerProjection {
                 step.dependsOn() == null ? List.of() : step.dependsOn()
             );
         for (var step : planSummary.steps()) {
-            if (
-                step.stepId() == null ||
-                step.status() == null ||
-                step.status().hasImmutableExecution()
-            ) continue;
+            if (step.stepId() == null || step.status() == null || performed(step)) continue;
             var affected =
                 com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph.supersessionClosure(
                     java.util.Set.of(step.stepId()),
@@ -386,12 +393,49 @@ public final class PrimaryPlannerProjection {
                         dependent ->
                             affected.contains(dependent.stepId()) &&
                             dependent.status() != null &&
-                            dependent.status().hasImmutableExecution()
+                            performed(dependent)
                     )
             ) continue;
             allowed.add(step.stepId());
         }
         return allowed;
+    }
+
+    /** Mirrors the canonical graph: a failed step with a successful receipt action is history. */
+    private boolean performed(PlanSummaryStepsItem step) {
+        if (step.status().hasImmutableExecution()) return true;
+        if (step.receiptId() == null) return false;
+        String receipt = step.receiptId() + ConfirmedInputs.RECEIPT_ACTION_SEPARATOR;
+        for (var fact : request.path("facts")) {
+            if (fact.path("receiptId").asText().startsWith(receipt)) return true;
+        }
+        return false;
+    }
+
+    private FocusOrigin origin(JsonNode properties) {
+        String value = properties.path("subjectOrigin").asText(null);
+        return value == null ? FocusOrigin.NONE : FocusOrigin.fromWire(value);
+    }
+
+    private boolean editableSubject() {
+        return request().at("/activeSubject/requiredIntent").isTextual();
+    }
+
+    /** A recent result was not selected by the user, so another target may still be unresolved. */
+    private boolean selectedEditableSubject() {
+        return (
+            editableSubject() &&
+            !FocusOrigin.RECENT_RESULT.name().equals(request().at("/activeSubject/origin").asText())
+        );
+    }
+
+    private String subjectWorkflow() {
+        var required = request().at("/activeSubject/requiredIntent");
+        return required.isTextual()
+            ? "Its requiredIntent is " +
+                  required.asText() +
+                  ". Preserve the selected subject and choose its available lifecycle workflow; do not substitute creation or unexecuted-preview refinement."
+            : "Its lifecycle allows no edit workflow now. Choose a workflow that the catalogue still offers, or explain that this review cannot be edited.";
     }
 
     private List<String> bindingFields(JsonNode choice) {
@@ -507,9 +551,7 @@ public final class PrimaryPlannerProjection {
                     "PLANNER_INTENT_UNAVAILABLE_FOR_SUBJECT: " +
                         intent.asText() +
                         " is unavailable for the selected review. " +
-                        "Its requiredIntent is " +
-                        request().at("/activeSubject/requiredIntent").asText() +
-                        ". Preserve the selected subject and choose its available lifecycle workflow; do not substitute creation or unexecuted-preview refinement."
+                        subjectWorkflow()
                 );
             }
         for (var step : wire.path("steps")) checkReferences(step.path("inputs"), wire);
@@ -567,7 +609,7 @@ public final class PrimaryPlannerProjection {
         PlannerDecision decision = PlannerDecision.fromWire(wire.path("decision").textValue());
         if (
             decision == PlannerDecision.ASK &&
-            request().has("activeSubject") &&
+            selectedEditableSubject() &&
             wire.at("/question/choices").isEmpty()
         ) {
             for (var field : wire.at("/question/missingFields"))

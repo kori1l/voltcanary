@@ -61,6 +61,13 @@ The change is not archived while task 2.3 remains open.
 - [x] 2.2 Repeat Docker source/import/simulator, ML lifecycle, identity and enabled AI scenarios; inspect outboxes and runtime errors.
 - [ ] 2.3 Verify desktop/mobile affected UI including real AI-assisted workflows and record query-plan improvement, failures, passes and explicit limitations in the current system report and contracts.
 
+Tasks 4.3, 4.8, 4.11 and 4.12, 2026-12-31: the local parts are implemented.
+DashboardCreationEditScenarioTest runs create, confirm, save and two later edits
+through the composed planner runtime with a scripted provider and owner HTTP.
+PlannerGraphFeedbackTest compares each correction code with graph admission. The
+checkboxes stay open for the real-model repeat, which was not run. Use that repeat
+with desktop and mobile evidence for 2.3.
+
 Task 2.3: query-plan evidence, API regression results and the report are recorded.
 Desktop/mobile ordinary UI acceptance passed through the in-app browser on
 2026-11-24, including the four newly collected UI repairs (494 frontend tests).

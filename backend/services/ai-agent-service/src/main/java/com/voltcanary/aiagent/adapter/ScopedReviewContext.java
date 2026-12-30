@@ -8,7 +8,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PlanStore;
-import java.util.UUID;
+import com.voltcanary.aiagent.service.ReviewSubject;
 import lombok.RequiredArgsConstructor;
 
 /** Immutable reviewed commands are mandatory context for refinement, including a just-superseded review. */
@@ -26,13 +26,16 @@ public final class ScopedReviewContext implements ContextSources.Reviews {
         var submitted = validator.parse(
             plans.request(session.owner(), input.state().planId(), input.token().requestId())
         );
-        String selected = submitted.path("selectedReviewId").asText(null);
-        if (selected == null) selected = input.state().focus().reviewId();
-        if (selected == null) return null;
+        var subject = ReviewSubject.forStep(
+            submitted.path("selectedReviewId").asText(null),
+            input.state()
+        ).orElse(null);
+        if (subject == null) return null;
+        String selected = subject.reviewId().toString();
         if (
             !session.owner().equals(authority.scope(session.user(), session.authorization()))
         ) throw new IntentPlans.Rejected(403, "CONTEXT_SCOPE_CHANGED");
-        var review = reviews.find(UUID.fromString(selected), session.owner());
+        var review = reviews.find(subject.reviewId(), session.owner());
         authority.revalidate(review.refs(), session.authorization());
         var data = mapper
             .createObjectNode()

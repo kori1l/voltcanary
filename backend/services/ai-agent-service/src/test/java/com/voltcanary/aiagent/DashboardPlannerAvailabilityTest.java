@@ -9,7 +9,9 @@ import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.adapter.PrimaryPlannerProjection;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import java.util.List;
@@ -91,6 +93,68 @@ class DashboardPlannerAvailabilityTest {
         assertDoesNotThrow(() -> projection.normalize(response("CREATE_DASHBOARD"), validator));
     }
 
+    @Test
+    void recentResultOffersItsEditButLeavesOtherTargetsOpen() throws Exception {
+        var request = request("UPDATE_DASHBOARD_DRAFT", List.of("REFINE_DASHBOARD_REVIEW"));
+        request
+            .withObject("/resourceChoices/0/properties")
+            .put("explicitBase", false)
+            .put("subjectOrigin", FocusOrigin.RECENT_RESULT.name());
+        request.withObject("/dialogue/focus").putNull("reviewId");
+        var projection = projection(request);
+        var subject = projection.request().path("activeSubject");
+        assertEquals("UPDATE_DASHBOARD_DRAFT", subject.path("requiredIntent").asText());
+        assertEquals(FocusOrigin.RECENT_RESULT.name(), subject.path("origin").asText());
+        assertDoesNotThrow(() ->
+            projection.normalize(response("UPDATE_DASHBOARD_DRAFT"), validator)
+        );
+        assertDoesNotThrow(() -> projection.normalize(targetQuestion(), validator));
+
+        request.withObject("/resourceChoices/0/properties").put("explicitBase", true);
+        request
+            .withObject("/resourceChoices/0/properties")
+            .put("subjectOrigin", FocusOrigin.USER_SELECTION.name());
+        var selected = assertThrows(ModelProposalRejected.class, () ->
+            projection(request).normalize(targetQuestion(), validator)
+        );
+        assertTrue(selected.diagnostic().contains("SELECTED_SUBJECT_REQUIRES_SKILL_DISPATCH"));
+    }
+
+    @Test
+    void subjectWithoutAnEditWorkflowNeverDemandsAnUnknownIntent() throws Exception {
+        var request = request(null, List.of("REFINE_DASHBOARD_REVIEW", "UPDATE_DASHBOARD_DRAFT"));
+        var projection = projection(request);
+        assertFalse(projection.request().path("activeSubject").has("requiredIntent"));
+        var rejected = assertThrows(ModelProposalRejected.class, () ->
+            projection.normalize(response("REFINE_DASHBOARD_REVIEW"), validator)
+        );
+        assertTrue(rejected.diagnostic().contains("lifecycle allows no edit workflow now"));
+        assertFalse(rejected.diagnostic().contains("requiredIntent"));
+        assertDoesNotThrow(() ->
+            projection.normalize(response("READ_LATEST_TELEMETRY"), validator)
+        );
+        assertDoesNotThrow(() -> projection.normalize(targetQuestion(), validator));
+    }
+
+    private PrimaryPlannerProjection projection(JsonNode request) {
+        return new PrimaryPlannerProjection(
+            mapper,
+            request,
+            validator.projection("plannerResponse")
+        );
+    }
+
+    private JsonNode targetQuestion() {
+        var response = (ObjectNode) response("READ_LATEST_TELEMETRY");
+        response.put("decision", PlannerDecision.ASK.name());
+        response.putArray("steps");
+        response.putArray("proposedGoals");
+        var question = response.putObject("question").put("text", "Which device?");
+        question.putArray("missingFields").add("target");
+        question.putArray("choices");
+        return response;
+    }
+
     private ObjectNode request(String required, List<String> unavailable) {
         var request = mapper
             .createObjectNode()
@@ -114,10 +178,8 @@ class DashboardPlannerAvailabilityTest {
             .put("kind", "dashboard-review")
             .put("label", "Selected dashboard")
             .putObject("properties");
-        properties
-            .put("reviewId", "review")
-            .put("requiredIntent", required)
-            .put("explicitBase", true);
+        properties.put("reviewId", "review").put("explicitBase", true);
+        if (required != null) properties.put("requiredIntent", required);
         properties.set("unavailableIntents", mapper.valueToTree(unavailable));
         request.putObject("dialogue").putObject("focus").put("reviewId", "review");
         return request;

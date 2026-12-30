@@ -3,7 +3,7 @@ package com.voltcanary.aiagent.service;
 /** Routing/graph instructions, separate from domain operation generation. */
 public final class PrimaryPlannerGuide {
 
-    public static final String VERSION = "planner-routing-v18";
+    public static final String VERSION = "planner-routing-v19";
 
     private PrimaryPlannerGuide() {}
 
@@ -37,6 +37,8 @@ public final class PrimaryPlannerGuide {
             "When requested work includes a new device and source, bind CREATE_DATA_SOURCE.deviceId to CREATE_DEVICE.deviceId using step_output. " +
             "For a dashboard using that new source, declare both dependencies and bind CREATE_DASHBOARD.deviceId to the device output and sourceId to CREATE_DATA_SOURCE.dataSourceId. " +
             "Use activeSubject/resourceChoices.requiredIntent: REFINE_DASHBOARD_REVIEW for an unexecuted review, UPDATE_DASHBOARD_DRAFT after execution. " +
+            "An activeSubject with origin RECENT_RESULT is the dashboard saved last in this conversation. Use it when the message changes that dashboard; ignore it for other work or a new dashboard. " +
+            "A subject without requiredIntent cannot be edited in its current state. " +
             "CREATE_DASHBOARD is for a new dashboard, without the ambient review as its base. " +
             "PLAN is for any first step in an empty plan, including refinement/update of an explicitly imported authorized review. " +
             "For a change of an existing nonempty plan or a FAILED step, AMEND with a fresh stepId, preserve all retained goals and add current source-linked goals. " +
