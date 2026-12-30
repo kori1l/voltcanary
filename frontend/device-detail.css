@@ -60,8 +60,15 @@
   gap: 16px;
 }
 .dd[data-layout="side"] .dd-body {
-  grid-template-columns: minmax(0, 1fr) minmax(510px, 36%);
+  --slide: 220ms cubic-bezier(0.22, 0.75, 0.24, 1);
+  container-type: inline-size;
+  overflow: clip;
+  column-gap: 24px;
+  grid-template-columns: minmax(0, 1fr) max(510px, 36%);
   grid-template-rows: 1fr;
+  transition:
+    grid-template-columns var(--slide),
+    column-gap var(--slide);
 }
 .dd-main,
 .dd-details {
@@ -345,19 +352,65 @@
 .dd[data-aligned="true"] .dd-page {
   font-size: 12px;
 }
-.dd .dd-details[hidden] {
-  display: none;
+.dd[data-layout="side"] .dd-main {
+  position: relative;
+}
+.dd[data-layout="side"] .dd-details {
+  width: max(510px, 36cqi);
+  transition: opacity var(--slide);
+}
+.dd[data-layout="side"] .dd-details[inert] {
+  opacity: 0;
 }
 .dd[data-collapsed="true"] .dd-body {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 0px;
+  column-gap: 0;
 }
-.dd .dd-panel-toggle {
-  min-width: 164px;
+.dd button.dd-panel-toggle {
+  position: absolute;
+  top: 50%;
+  right: -17px;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 34px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #52668a;
+  transition: right var(--slide);
 }
-.dd .dd-panel-toggle[aria-expanded="false"] {
-  background: #f1f2ff;
+.dd button.dd-panel-toggle::before {
+  content: "";
+  position: absolute;
+  inset: 9px 7px;
+  background: white;
+  border: 1px solid #ccd6e6;
+  border-radius: 10px;
+  box-shadow: 0 2px 5px #17284212;
+}
+.dd .dd-panel-toggle svg {
+  position: relative;
+  transition: transform var(--slide);
+}
+.dd button.dd-panel-toggle:is(:hover, :focus-visible)::before {
+  background: #eff0ff;
+  border-color: #989ee8;
+}
+.dd button.dd-panel-toggle:is(:hover, :focus-visible) {
   color: var(--accent);
-  border-color: #b5bafa;
+}
+.dd button.dd-panel-toggle[aria-expanded="false"] {
+  right: -7px;
+}
+.dd .dd-panel-toggle[aria-expanded="false"] svg {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dd[data-layout="side"] .dd-body {
+    --slide: 0s;
+  }
 }
 .dd[data-layout="side"][data-aligned="true"]
   .dd-scroll

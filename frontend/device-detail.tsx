@@ -2,16 +2,7 @@ import { useState, useEffect, useMemo, useRef, useSyncExternalStore, useId } fro
 import { sessionIdentityRevision, subscribeSession } from "./src/api/client";
 import type { Batch } from "./device-detail-data";
 import { z } from "zod";
-import {
-  X,
-  ChevronLeft,
-  ChevronRight,
-  Undo2,
-  ArrowUpRight,
-  LocateFixed,
-  PanelRightClose,
-  PanelRightOpen,
-} from "lucide-react";
+import { X, ChevronLeft, ChevronRight, Undo2, ArrowUpRight, LocateFixed } from "lucide-react";
 import {
   getDeviceBaseline,
   getDeviceRecommendations,
@@ -291,17 +282,6 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
             </option>
           ))}
         </select>
-        {layout === Layout.Side && (
-          <button
-            aria-expanded={!panelHidden}
-            aria-controls={panelId}
-            className="dd-panel-toggle"
-            onClick={() => collapse(!collapsed)}
-          >
-            {panelHidden ? <PanelRightOpen /> : <PanelRightClose />}
-            {panelHidden ? l.showPanel : l.hidePanel}
-          </button>
-        )}
         <button onClick={close} aria-label={l.close}>
           <X />
         </button>
@@ -435,6 +415,7 @@ export function Detail({ plot, layout, choose, close }: DetailProps) {
         extra={extra}
         panelId={panelId}
         panelHidden={panelHidden}
+        togglePanel={() => collapse(!collapsed)}
         layout={layout}
         {...{
           id,
@@ -488,6 +469,7 @@ function Switch({
 type WorkspaceProps = Omit<React.ComponentProps<typeof Trace>, "groups" | "pick" | "selected"> & {
   panelId: string;
   panelHidden: boolean;
+  togglePanel: () => void;
   layout: Layout;
   extra: string[];
   cache: Map<string, Batch>;
@@ -505,6 +487,7 @@ const allSources = "*",
 function Workspace({
   panelId,
   panelHidden,
+  togglePanel,
   layout,
   extra,
   cache,
@@ -652,6 +635,18 @@ function Workspace({
       {cursor && <strong className="dd-warning">{l.partial}</strong>}
       <div className="dd-body">
         <div className="dd-main">
+          {layout === Layout.Side && (
+            <button
+              className="dd-panel-toggle"
+              aria-expanded={!panelHidden}
+              aria-controls={panelId}
+              aria-label={panelHidden ? l.showPanel : l.hidePanel}
+              title={panelHidden ? l.showPanel : l.hidePanel}
+              onClick={togglePanel}
+            >
+              <ChevronRight aria-hidden="true" />
+            </button>
+          )}
           <div className="dc-inline dd-legend" title={l.sourceHint}>
             {groups.map((g, i) => (
               <span
@@ -704,7 +699,7 @@ function Workspace({
             </div>
           )}
         </div>
-        <div className="dd-details" id={panelId} hidden={panelHidden}>
+        <div className="dd-details" id={panelId} inert={panelHidden} aria-hidden={panelHidden}>
           <div className="dd-tabs">
             {Object.values(Pane).map((v) => (
               <button key={v} aria-pressed={v === pane} onClick={() => show(v)}>
