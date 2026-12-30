@@ -28,7 +28,7 @@ public class TelemetryEvidenceService {
             .latestAccount(device, now)
             .map(account -> readings(account, device, source, revision, now))
             .orElse(List.of());
-        return new SourceEvidence(device, source, now, readings);
+        return new SourceEvidence(device, source, Long.toString(revision), now, readings);
     }
 
     private List<SourceEvidence.Reading> readings(

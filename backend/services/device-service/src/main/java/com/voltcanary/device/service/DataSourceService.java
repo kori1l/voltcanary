@@ -61,7 +61,7 @@ public class DataSourceService {
     private static final int MAX_REQUEST_KEY_CHARACTERS = 200;
     private static final String ACCOUNT_SETUP_REQUIRED = "ACCOUNT_SETUP_REQUIRED";
     private static final String SOURCE_CONNECTION_ALREADY_BOUND = "SOURCE_CONNECTION_ALREADY_BOUND";
-    private enum ProfileError { INVALID_CONNECTOR_PROFILE, INCOMPLETE_CONNECTOR_PROFILE }
+    private enum ProfileError { INVALID_CONNECTOR_PROFILE, INCOMPLETE_CONNECTOR_PROFILE, STALE_CONNECTOR_PROFILE }
 
     private final DeviceService deviceService;
     private final AccountRepository accountRepository;
@@ -428,8 +428,22 @@ public class DataSourceService {
         UUID dataSourceId,
         DataSourceRequest request
     ) {
+        return update(user, deviceId, dataSourceId, request, null);
+    }
+
+    @Transactional
+    public DataSourceResponse update(
+        AuthenticatedUser user,
+        UUID deviceId,
+        UUID dataSourceId,
+        DataSourceRequest request,
+        Long expectedConfigVersion
+    ) {
         Device device = deviceService.lockSourceOwner(user, deviceId);
         DataSource dataSource = lockOwnedDataSource(device, dataSourceId);
+        if (expectedConfigVersion != null && expectedConfigVersion != dataSource.runtimeConfigVersion()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, ProfileError.STALE_CONNECTOR_PROFILE.name());
+        }
         Snapshot previous = new Snapshot(device.getId(), dataSource.getStatus() == SourceStatus.ACTIVE, null, null, null);
         checkNewConnection(device, request, dataSource);
         dataSource.setType(request.sourceType());

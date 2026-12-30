@@ -8,9 +8,20 @@ import java.util.Map;
 /** Distinguishes declared credential references from inline secret-bearing configuration. */
 final class SourceCredentialConfiguration {
 
+    private static final java.util.regex.Pattern GRANT_REFERENCE = java.util.regex.Pattern.compile(
+        "(?:credential:|vault://)[A-Za-z0-9][A-Za-z0-9._/-]{0,254}"
+    );
+
     private SourceCredentialConfiguration() {}
 
     static Map<String, Object> nonSecretAdapterConfig(DataSourceRequest request) {
+        if (request.credentialReferences() != null) {
+            for (String reference : request.credentialReferences().values()) {
+                if (reference == null || !GRANT_REFERENCE.matcher(reference).matches()) {
+                    throw new IllegalArgumentException("Invalid connector credential reference");
+                }
+            }
+        }
         var config = new LinkedHashMap<String, Object>(
             request.adapterConfig() == null ? Map.of() : request.adapterConfig()
         );
