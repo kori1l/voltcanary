@@ -63,6 +63,8 @@ import r from "./devices-review.ru.json";
 import "./src/app/styles.css";
 import "./src/app/console.css";
 import "./devices-review.css";
+import { CardPage, cardRoute, initialDevice } from "./device-card";
+import "./device-card.css";
 
 const outer = window.parent,
   stage = outer.document.getElementById("stage")!,
@@ -111,7 +113,16 @@ const inventoryRoute = routes
   .flatMap((item) => item.children ?? [])
   .find((item) => item.path === route)!;
 inventoryRoute.element = <Inventory />;
-const router = createMemoryRouter(routes, { initialEntries: [route] });
+const cardSlot = createContext<React.ReactNode>(null);
+function CardOutlet() {
+  return useContext(cardSlot);
+}
+const detailsRoute = routes
+  .flatMap((item) => item.children ?? [])
+  .find((item) => item.path === cardRoute)!;
+detailsRoute.element = <CardOutlet />;
+const entry = initialDevice(params) ?? route;
+const router = createMemoryRouter(routes, { initialEntries: [entry] });
 enum Action {
   Add,
   Import,
@@ -182,7 +193,8 @@ function Lab() {
   const current = view === View.Current,
     cards = view === View.Cards,
     split = view === View.Split;
-  const [started, setStarted] = useState(!current);
+  const [started, setStarted] = useState(!current && !away);
+  const [onCard, setOnCard] = useState(entry !== route);
   const [expanded, setExpanded] = useState(
     !current &&
       scene !== Scene.Small &&
@@ -198,7 +210,15 @@ function Lab() {
     started && isAuthenticated() && (expanded || !simulated),
     !expanded,
   );
-  useEffect(() => router.subscribe((s) => setAway(s.location.pathname !== route)), []);
+  useEffect(
+    () =>
+      router.subscribe((s) => {
+        setAway(s.location.pathname !== route);
+        setOnCard(s.matches.some((m) => m.route.path === cardRoute));
+        if (s.location.pathname === route && !current) setStarted(true);
+      }),
+    [current],
+  );
   useEffect(() => {
     const resize = () => {
       const scale = fit ? Math.min(stage.clientWidth / width, stage.clientHeight / height) : 1;
@@ -215,13 +235,18 @@ function Lab() {
   }, [fit]);
   useEffect(() => {
     const url = new URL(outer.location.href);
+    if (!onCard) {
+      url.searchParams.delete("device");
+      url.searchParams.delete("card");
+      url.searchParams.delete("period");
+    }
     url.searchParams.set("view", view);
     url.searchParams.set("scene", scene);
     url.searchParams.set("menu", menu);
     if (q) url.searchParams.set("q", q);
     else url.searchParams.delete("q");
     outer.history.replaceState(null, "", url);
-  }, [view, scene, q, menu]);
+  }, [view, scene, q, menu, onCard]);
   const total = expanded ? rows.length : Math.min(smallSize, rows.length);
   const complete = state === Load.Ready && done === total;
   useEffect(() => {
@@ -872,9 +897,26 @@ function Lab() {
   );
   return (
     <>
-      {toolbar}
+      {!onCard && toolbar}
       <Slot.Provider value={ui}>
-        <RouterProvider router={router} />
+        <cardSlot.Provider
+          value={
+            <CardPage
+              fit={fit}
+              setFit={setFit}
+              menu={
+                <ReviewMenu
+                  width={menu}
+                  onToggle={() =>
+                    setMenu(menu === MenuWidth.Full ? MenuWidth.Compact : MenuWidth.Full)
+                  }
+                />
+              }
+            />
+          }
+        >
+          <RouterProvider router={router} />
+        </cardSlot.Provider>
       </Slot.Provider>
       {modal !== undefined && (
         <ReviewDialog
