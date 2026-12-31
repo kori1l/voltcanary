@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { sessionIdentityRevision, subscribeSession } from "../api/client";
 import { failedResource, initialResource, type SectionResource } from "./useSectionResource";
+import { useTriggeredEffect } from "./useTriggeredEffect";
 
 /** Independent request generations and retained evidence per entity and authorized scope. */
 export function useEntityResources<T>(scope: string) {
@@ -12,13 +13,10 @@ export function useEntityResources<T>(scope: string) {
   }>({ scope, items: {} });
   const epoch = useRef(0);
   const generations = useRef(new Map<string, number>());
-  useEffect(
-    () => () => {
-      epoch.current++;
-      generations.current.clear();
-    },
-    [scope],
-  );
+  useTriggeredEffect([scope], [], () => () => {
+    epoch.current++;
+    generations.current.clear();
+  });
   const load = useCallback(
     async (id: string, loader: () => Promise<T>, isEmpty: (data: T) => boolean = () => false) => {
       const generation = (generations.current.get(id) ?? 0) + 1;

@@ -1,22 +1,19 @@
+import { MlSnapshotLifecycleStatus } from "../../../analytics/mlLifecycleContract";
 import { MlInferenceStatus } from "../../../analytics/predictionContract";
 import { isOneOf } from "../../../shared/valueMembership";
-import { MlDatasetStatus } from "../../../analytics/mlModuleApi";
-import { MlTrainingRunStatus } from "../../../analytics/mlModuleApi";
-import { MlModelStatus } from "../../../analytics/mlModuleApi";
-import { MlDeploymentMode } from "../../../analytics/mlModuleApi";
-import { MlDeploymentScope } from "../../../analytics/mlModuleApi";
-import { MlModelFamily } from "../../../analytics/mlModuleApi";
-import { MlLabelType } from "../../../analytics/mlModuleApi";
+import { MlDatasetStatus, type MlDatasetSummary } from "../../../analytics/mlDatasetContract";
+import { MlTrainingRunStatus, type MlTrainingRun } from "../../../analytics/mlTrainingApi";
+import {
+  MlModelStatus,
+  MlModelFamily,
+  type MlModelVersion,
+} from "../../../analytics/mlModelContract";
+import { MlDeploymentMode, MlDeploymentScope } from "../../../analytics/mlDeploymentContract";
+import { MlLabelType, type MlLabel } from "../../../analytics/mlLabelsApi";
+import type { MlDeploymentPolicy } from "../../../analytics/mlDeploymentPoliciesApi";
+import type { MlFeatureSnapshotResponse } from "../../../analytics/mlFeatureSnapshotsApi";
 import { t } from "../../../i18n";
 import type { PredictionResponse } from "../../../analytics/analyticsApi";
-import type {
-  MlDatasetSummary,
-  MlDeploymentPolicy,
-  MlFeatureSnapshotResponse,
-  MlLabel,
-  MlModelVersion,
-  MlTrainingRun,
-} from "../../../analytics/mlModuleApi";
 import type {
   DatasetPipelineStep,
   DatasetWorkbenchModelFamily,
@@ -102,7 +99,7 @@ export function selectedPipelineSteps(
     snapshot.modelFamily === context.family &&
     horizonValid &&
     (!failure || snapshot.horizonDays === context.horizonDays) &&
-    snapshot.lifecycleStatus === "ACTIVE" &&
+    snapshot.lifecycleStatus === MlSnapshotLifecycleStatus.ACTIVE &&
     snapshot.rowCount > 0 &&
     snapshot.artifactUri,
   );
@@ -295,7 +292,9 @@ export function selectedPipelineSteps(
       t("features.observedInference"),
       observed ? "ready" : "review",
       observed
-        ? t("features.selectedModelInferenceRecordedAtValue", { value0: prediction!.createdAt })
+        ? t("features.selectedModelInferenceRecordedAtValue", {
+            value0: prediction?.createdAt ?? "",
+          })
         : t("features.noMatchingObservedInferenceApprovalAndConfiguredPolicyDo"),
     ),
   ];

@@ -1,3 +1,4 @@
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import { Trans, useTranslation } from "react-i18next";
 import { DeviceCreationWizard } from "../devices/DeviceCreationWizard";
 import {
@@ -10,7 +11,7 @@ import {
   downloadText,
 } from "../devices/deviceInventoryPresentation";
 import { DeviceInventoryTable } from "../devices/DeviceInventoryTable";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useEffectEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   Device,
@@ -106,7 +107,7 @@ export function DevicesPage() {
             : orderedLocationIds.indexOf(locationId),
       }))
       .sort((left, right) => left.order - right.order || left.name.localeCompare(right.name));
-  }, [devices, locationById, locations]);
+  }, [devices, locationById, locations, t]);
   async function load() {
     const generation = ++loadSequence.current;
     inventoryRequest.current?.abort();
@@ -166,17 +167,19 @@ export function DevicesPage() {
     );
     setReferencesReady(true);
   }
+  const loadInitialReferences = useEffectEvent(loadReferences);
   useEffect(() => {
-    void loadReferences();
+    void loadInitialReferences();
     return () => {
       referencesGeneration.current++;
       inventoryRequest.current?.abort();
     };
   }, []);
-  useEffect(() => {
-    void load();
+  const loadInventory = useEffectEvent(load);
+  useTriggeredEffect([inventoryScope], [], () => {
+    void loadInventory();
     return () => inventoryRequest.current?.abort();
-  }, [inventoryScope]);
+  });
 
   async function locationOptions({
     search,

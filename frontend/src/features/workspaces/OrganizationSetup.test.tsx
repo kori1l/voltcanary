@@ -35,7 +35,7 @@ it("requires a new review after the owner changes the proposed configuration rig
     <OrganizationSetup
       workspace={workspace}
       members={[member]}
-      useAccount={vi.fn()}
+      onSelectAccount={vi.fn()}
       refresh={refresh}
     />,
   );

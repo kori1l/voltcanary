@@ -1,27 +1,26 @@
+import { ApprovalGateStatus } from "../../../analytics/approvalGateContract";
 import { isOneOf } from "../../../shared/valueMembership";
-import { MlModelStatus } from "../../../analytics/mlModuleApi";
-import { MlModelFamily } from "../../../analytics/mlModuleApi";
+import {
+  MlModelStatus,
+  MlModelFamily,
+  type MlModelVersion,
+} from "../../../analytics/mlModelContract";
+import { approveMlModel, archiveMlModel, rejectMlModel } from "../../../analytics/mlModelsApi";
+import { MlLifecycleStatusFilter } from "../../../analytics/mlLifecycleContract";
 import { Trans, useTranslation } from "react-i18next";
 import {
   approvalGateSummary,
-  humanizeAlgorithm,
   formatGateValue,
   formatGateThreshold,
   type ApprovalGateSummary,
-} from "../model/mlConsolePresentation";
+} from "../model/approvalGateSummary";
+import { humanizeAlgorithm } from "../model/trainingTemplates";
 import { useState } from "react";
-import {
-  approveMlModel,
-  archiveMlModel,
-  MlLifecycleStatusFilter,
-  MlModelVersion,
-  rejectMlModel,
-} from "../../../analytics/mlModuleApi";
 import { useActionConfirmation } from "../../../components/useActionConfirmation";
 import { useEntityCommands } from "../../../components/useEntityCommands";
 import { CommandFeedback } from "../../../components/CommandFeedback";
+import { modelOriginLabel } from "../model/mlConsolePresentation";
 import {
-  StatusFilterSelect,
   formatDecimalMetric,
   formatPercentMetric,
   formatQualityValue,
@@ -29,8 +28,8 @@ import {
   humanizeFeatureName,
   humanizeKey,
   metricNumber,
-  modelOriginLabel,
-} from "./mlOperationalPresentation";
+} from "../model/metricPresentation";
+import { StatusFilterSelect } from "./MlLifecycleFilter";
 
 export function MlModelsTab(props: {
   selectedModelId?: string;
@@ -307,7 +306,7 @@ function ApprovalGatePanel({ gates }: { gates: ApprovalGateSummary }) {
     >
       <div>
         <strong>
-          {gates.status === "UNAVAILABLE"
+          {gates.status === ApprovalGateStatus.UNAVAILABLE
             ? t("features.promotionReadinessUnavailable")
             : gates.promotionEligible
               ? t("features.promotionGatesPassed")

@@ -17,5 +17,5 @@ export function restoreGestureLayout(next: Layout, initial: Layout, activeId: st
       item.y = Math.max(...result.filter((p) => overlaps(p, item)).map((p) => p.y + p.h));
     result.push(item);
   }
-  return next.map((p) => result.find((restored) => restored.i === p.i)!);
+  return next.map((p) => result.find((restored) => restored.i === p.i) ?? p);
 }

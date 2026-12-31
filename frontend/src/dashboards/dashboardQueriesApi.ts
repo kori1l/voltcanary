@@ -1,3 +1,6 @@
+import { HttpStatus } from "../api/httpStatus";
+import { type DashboardTimeMode, type DashboardTimePreset } from "./dashboardTimeContract";
+import { DashboardErrorCode } from "./dashboardEvidenceContract";
 import { capabilityValueTypeSchema, type CapabilityValueType } from "./dashboardCapabilityContract";
 import { widgetDataKindSchema, type WidgetDataKind } from "./dashboardCapabilityContract";
 import {
@@ -47,18 +50,8 @@ export interface DashboardScope {
   locationTags?: string[];
 }
 export interface DashboardTime {
-  mode?: "INHERITED" | "RELATIVE" | "CALENDAR" | "FIXED";
-  preset?:
-    | "LAST_1_HOUR"
-    | "LAST_6_HOURS"
-    | "LAST_24_HOURS"
-    | "LAST_7_DAYS"
-    | "LAST_30_DAYS"
-    | "TODAY"
-    | "WEEK_TO_DATE"
-    | "MONTH_TO_DATE"
-    | "NEXT_7_DAYS"
-    | "NEXT_30_DAYS";
+  mode?: DashboardTimeMode;
+  preset?: DashboardTimePreset;
   timezone?: string;
   from?: string;
   to?: string;
@@ -217,7 +210,9 @@ async function progressiveDashboard(
     if (value.errorCode)
       throw new ApiError(
         value.explanation ?? t("dashboards.dashboardReadUnavailable"),
-        value.errorCode === "NO_ACCESS" ? 403 : 503,
+        value.errorCode === DashboardErrorCode.NO_ACCESS
+          ? HttpStatus.FORBIDDEN
+          : HttpStatus.SERVICE_UNAVAILABLE,
         value.errorCode,
       );
     if (value.complete) {
@@ -255,6 +250,7 @@ async function progressiveDashboard(
       throw new ApiError(t("dashboards.dashboardDeliveryEndedBeforeCompletion"), 503);
     return result;
   } finally {
+    // Closing the stream cannot change a result or an error that is already decided.
     await reader.cancel().catch(() => {});
     reader.releaseLock();
   }

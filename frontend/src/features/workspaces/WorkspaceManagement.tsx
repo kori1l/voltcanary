@@ -14,12 +14,14 @@ import {
   workspacePolicy,
 } from "./workspaceContract";
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { t as translate } from "../../i18n";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
 import * as api from "./workspacesApi";
 import { selectedOrganization } from "../../api/client";
 import { OrganizationSetup } from "./OrganizationSetup";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 const actions = Object.values(ResourceAction);
 export function WorkspaceManagement() {
   const { t } = useTranslation();
@@ -47,7 +49,7 @@ export function WorkspaceManagement() {
     [message, setMessage] = useState(""),
     [reload, setReload] = useState(0);
   const lock = useRef(false);
-  useEffect(() => {
+  useTriggeredEffect([reload], [active], () => {
     const c = new AbortController();
     void api
       .listWorkspaces(c.signal)
@@ -57,11 +59,11 @@ export function WorkspaceManagement() {
       })
       .catch((e) => {
         if (!c.signal.aborted)
-          setError(e instanceof Error ? e.message : t("features.workspaceListUnavailable"));
+          setError(e instanceof Error ? e.message : translate("features.workspaceListUnavailable"));
       });
     return () => c.abort();
-  }, [active, reload]);
-  useEffect(() => {
+  });
+  useTriggeredEffect([reload], [selected], () => {
     const c = new AbortController();
     setMembers([]);
     setAccount("");
@@ -89,11 +91,11 @@ export function WorkspaceManagement() {
         })
         .catch((e) => {
           if (!c.signal.aborted)
-            setError(e instanceof Error ? e.message : t("features.membershipUnavailable"));
+            setError(e instanceof Error ? e.message : translate("features.membershipUnavailable"));
         });
     return () => c.abort();
-  }, [selected, reload]);
-  useEffect(() => {
+  });
+  useTriggeredEffect([reload], [selected, account], () => {
     const c = new AbortController();
     setGrants([]);
     if (selected && account)
@@ -104,10 +106,12 @@ export function WorkspaceManagement() {
         })
         .catch((e) => {
           if (!c.signal.aborted)
-            setError(e instanceof Error ? e.message : t("features.resourceGrantsUnavailable"));
+            setError(
+              e instanceof Error ? e.message : translate("features.resourceGrantsUnavailable"),
+            );
         });
     return () => c.abort();
-  }, [selected, account, reload]);
+  });
   async function command(task: () => Promise<unknown>) {
     if (lock.current || !reviewed) return;
     lock.current = true;
@@ -187,7 +191,7 @@ export function WorkspaceManagement() {
                   key={workspace.id + reload}
                   workspace={workspace}
                   members={members}
-                  useAccount={(id) => {
+                  onSelectAccount={(id) => {
                     setAccount(id);
                     setReviewed(false);
                   }}

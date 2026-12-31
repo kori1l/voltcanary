@@ -1,3 +1,4 @@
+import { DashboardTimeMode, DashboardTimePreset } from "../../../dashboards/dashboardTimeContract";
 import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import { IncidentMode } from "../../../dashboards/dashboardQueriesApi";
 import { t } from "../../../i18n";
@@ -76,7 +77,14 @@ const taskPanels: Record<
       get title() {
         return t("features.upcomingMaintenance");
       },
-      query: { time: { mode: "RELATIVE", preset: "NEXT_7_DAYS", timezone: "UTC" }, rows: 20 },
+      query: {
+        time: {
+          mode: DashboardTimeMode.RELATIVE,
+          preset: DashboardTimePreset.NEXT_7_DAYS,
+          timezone: "UTC",
+        },
+        rows: 20,
+      },
     },
   ],
 };

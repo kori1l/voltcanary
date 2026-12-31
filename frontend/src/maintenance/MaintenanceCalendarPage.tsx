@@ -1,3 +1,4 @@
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import {
   maintenanceFilterSchema,
   maintenanceStatusOptions,
@@ -7,14 +8,10 @@ import { formatMaintenanceStatus } from "./calendarPresentation";
 import { Trans, useTranslation } from "react-i18next";
 import { useMaintenanceCommands } from "./useMaintenanceCommands";
 import {
-  startOfDay,
-  startOfWeek,
   addDays,
   addHours,
   defaultsForCalendarSelection,
-  daySpan,
   buildTimelineSlots,
-  parseDateInput,
   toDateInputValue,
   toDateTimeLocalValue,
   formatDateRange,
@@ -24,12 +21,14 @@ import {
 } from "./calendarPresentation";
 import { MaintenanceTimelineGrid } from "./MaintenanceTimeline";
 import { MaintenanceAgenda } from "./MaintenanceAgenda";
+import { useMaintenanceRange } from "./useMaintenanceRange";
+import { useMaintenanceReferences } from "./useMaintenanceReferences";
 import {
   MaintenanceOperationDetailsDrawer,
   MaintenanceOperationDrawer,
 } from "./MaintenanceDrawers";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useEffectEvent } from "react";
 
 import { ConsoleRouteContext, useConsoleQuery } from "../app/useConsoleQuery";
 import { useSectionResource } from "../components/useSectionResource";
@@ -39,20 +38,13 @@ import { MaintenanceInventoryFilters } from "./MaintenanceInventoryFilters";
 import { useDebouncedValue } from "../components/useDebouncedValue";
 import { useTaskEvidence } from "../aiAgent/taskEvidence";
 import {
-  Device,
-  DeviceType,
-  listDevices,
-  listDeviceTypes,
-  listLocations,
-  Location,
-} from "../devices/devicesApi";
-import {
   getMaintenanceOperation,
   listMaintenanceOperations,
   MaintenanceOperation,
 } from "./maintenanceApi";
 
-type CalendarView = "timeline" | "agenda";
+const CalendarView = { TIMELINE: "timeline", AGENDA: "agenda" } as const;
+type CalendarView = (typeof CalendarView)[keyof typeof CalendarView];
 
 const statusOptions = maintenanceStatusOptions;
 
@@ -67,21 +59,33 @@ export function MaintenanceCalendarPage() {
 function MaintenanceCalendarScreen() {
   const { t } = useTranslation();
   const query = useConsoleQuery();
-  const today = startOfDay(new Date());
   const [view, setView] = query.state<CalendarView>(
     "view",
     window.matchMedia?.(`(max-width: ${maintenanceCalendarPolicy.compactBreakpointPx}px)`).matches
-      ? "agenda"
-      : "timeline",
+      ? CalendarView.AGENDA
+      : CalendarView.TIMELINE,
   );
-  const [rangeStart, setRangeStart] = query.dateState("from", startOfWeek(today));
-  const [rangeEnd, setRangeEnd] = query.dateState(
-    "to",
-    addDays(startOfWeek(today), maintenanceCalendarPolicy.daysPerWeek),
-  );
-  const [devices, setDevices] = useState<Device[]>([]);
-  const [locations, setLocations] = useState<Location[]>([]);
-  const [deviceTypes, setDeviceTypes] = useState<DeviceType[]>([]);
+  const {
+    rangeStart,
+    rangeEnd,
+    rangeDayCount,
+    shiftRange,
+    setTodayRange,
+    setStartFromInput,
+    setEndFromInput,
+  } = useMaintenanceRange(query);
+  const {
+    devices,
+    hasDevices,
+    hasMoreDevices,
+    isLoadingRoster,
+    loadMoreDevices,
+    locations,
+    locationOptions,
+    deviceTypes,
+    referenceError,
+    loadReferences,
+  } = useMaintenanceReferences();
   const [search] = query.state<string>("q", "");
   const [locationFilter] = query.state<string>("locationId", "all");
   const [typeFilter] = query.state<string>("deviceType", "all");
@@ -107,11 +111,6 @@ function MaintenanceCalendarScreen() {
   const hasMoreOperations =
     (operationSection.data?.length ?? 0) > maintenanceCalendarPolicy.operationPageRows;
   const operationRequest = useRef<AbortController | null>(null);
-  const referencesGeneration = useRef(0);
-  const [hasMoreDevices, setHasMoreDevices] = useState(false);
-  const [isLoadingRoster, setIsLoadingRoster] = useState(false);
-  const [referenceError, setReferenceError] = useState<string | null>(null);
-  const rosterOffset = useRef(0);
   const hasOperations = operationSection.data !== null;
   const [selectedOperationId, setSelectedOperationId] = query.state<string | null>(
     "operationId",
@@ -133,7 +132,6 @@ function MaintenanceCalendarScreen() {
     dialog,
   } = useMaintenanceCommands({ reload: load, onSelect: setSelectedOperationId });
   const [isLoading, setIsLoading] = useState(true);
-  const [hasDevices, setHasDevices] = useState(false);
 
   const locationById = useMemo(
     () => new Map(locations.map((location) => [location.id, locationLabel(location)])),
@@ -146,18 +144,17 @@ function MaintenanceCalendarScreen() {
   const selectedResource = useSectionResource<MaintenanceOperation>(selectedOperationId ?? "none");
   const selectedOperation =
     operations.find((operation) => operation.id === selectedOperationId) ?? selectedResource.data;
-  useEffect(() => {
-    if (
-      !selectedOperationId ||
-      operations.some((operation) => operation.id === selectedOperationId)
-    )
-      return;
+  const isListed = useEffectEvent((operationId: string) =>
+    operations.some((operation) => operation.id === operationId),
+  );
+  useTriggeredEffect([operationScope], [selectedOperationId, selectedResource.load], () => {
+    if (!selectedOperationId || isListed(selectedOperationId)) return;
     const controller = new AbortController();
     void selectedResource.load(() =>
       getMaintenanceOperation(selectedOperationId, controller.signal),
     );
     return () => controller.abort();
-  }, [selectedOperationId, operationScope, selectedResource.load]);
+  });
   useTaskEvidence({
     names: {
       operation: selectedOperation?.title,
@@ -165,7 +162,6 @@ function MaintenanceCalendarScreen() {
     },
     interval: { from: rangeStart.toISOString(), to: rangeEnd.toISOString() },
   });
-  const rangeDayCount = useMemo(() => daySpan(rangeStart, rangeEnd), [rangeStart, rangeEnd]);
   const timelineSlots = useMemo(
     () => buildTimelineSlots(rangeStart, rangeEnd),
     [rangeStart, rangeEnd],
@@ -230,126 +226,11 @@ function MaintenanceCalendarScreen() {
     );
     if (sequence === loadSequence.current) setIsLoading(false);
   }
-  async function loadReferences() {
-    const sequence = ++referencesGeneration.current;
-    const results = await Promise.allSettled([
-      listDevices({ limit: maintenanceCalendarPolicy.rosterPageRows + 1 }),
-      listLocations({ limit: maintenanceCalendarPolicy.rosterPageRows + 1 }),
-      listDeviceTypes(),
-    ]);
-    if (sequence !== referencesGeneration.current) return;
-    const [deviceResult, locationResult, typeResult] = results;
-    if (deviceResult.status === "fulfilled") {
-      setDevices(deviceResult.value.slice(0, maintenanceCalendarPolicy.rosterPageRows));
-      rosterOffset.current = maintenanceCalendarPolicy.rosterPageRows;
-      setHasMoreDevices(deviceResult.value.length > maintenanceCalendarPolicy.rosterPageRows);
-      setHasDevices(true);
-    }
-    if (locationResult.status === "fulfilled")
-      setLocations(locationResult.value.slice(0, maintenanceCalendarPolicy.rosterPageRows));
-    if (typeResult.status === "fulfilled") setDeviceTypes(typeResult.value);
-    const failures = results.flatMap((result, index) =>
-      result.status === "rejected"
-        ? [[t("app.devices2"), t("maintenance.locations"), t("maintenance.deviceTypes")][index]]
-        : [],
-    );
-    setReferenceError(
-      failures.length
-        ? t("maintenance.valueUnavailableRetryReferencesLoadedCountsDoNotRepresent", {
-            value0: failures.join(", "),
-          })
-        : null,
-    );
-  }
-  async function loadMoreDevices() {
-    if (isLoadingRoster || !hasMoreDevices) return;
-    setIsLoadingRoster(true);
-    try {
-      const records = await listDevices({
-        limit: maintenanceCalendarPolicy.rosterPageRows + 1,
-        offset: rosterOffset.current,
-      });
-      setDevices((current) => [
-        ...new Map(
-          [...current, ...records.slice(0, maintenanceCalendarPolicy.rosterPageRows)].map(
-            (device) => [device.id, device],
-          ),
-        ).values(),
-      ]);
-      rosterOffset.current += maintenanceCalendarPolicy.rosterPageRows;
-      setHasMoreDevices(records.length > maintenanceCalendarPolicy.rosterPageRows);
-    } catch {
-      setReferenceError(
-        t("maintenance.moreDeviceChoicesUnavailableRetryLoadingTheRosterundefined"),
-      );
-    } finally {
-      setIsLoadingRoster(false);
-    }
-  }
-  async function locationOptions({
-    search,
-    offset,
-    limit,
-    signal,
-  }: {
-    search: string;
-    offset: number;
-    limit: number;
-    signal: AbortSignal;
-  }) {
-    const records = await listLocations({ search: search || undefined, offset, limit }, signal);
-    if (signal.aborted) throw new DOMException("Obsolete locations", "AbortError");
-    setLocations((current) => [
-      ...new Map([...current, ...records].map((location) => [location.id, location])).values(),
-    ]);
-    return records.map((location) => ({ id: location.id, name: locationLabel(location) }));
-  }
-  useEffect(() => {
-    void loadReferences();
-    return () => {
-      referencesGeneration.current++;
-      operationRequest.current?.abort();
-    };
-  }, []);
-  useEffect(() => {
-    void load();
+  const loadOperations = useEffectEvent(load);
+  useTriggeredEffect([operationScope], [], () => {
+    void loadOperations();
     return () => operationRequest.current?.abort();
-  }, [operationScope]);
-
-  function shiftRange(direction: -1 | 1) {
-    query.update({ offset: null });
-    const span = Math.max(1, rangeDayCount);
-    setRangeStart(addDays(rangeStart, span * direction));
-    setRangeEnd(addDays(rangeEnd, span * direction));
-  }
-
-  function setTodayRange() {
-    query.update({ offset: null });
-    const span = Math.max(1, rangeDayCount);
-    const start = startOfDay(new Date());
-    setRangeStart(start);
-    setRangeEnd(addDays(start, span));
-  }
-
-  function setStartFromInput(value: string) {
-    query.update({ offset: null });
-    const nextStart = parseDateInput(value);
-    if (!nextStart) return;
-    setRangeStart(nextStart);
-    if (rangeEnd <= nextStart) {
-      setRangeEnd(addDays(nextStart, 1));
-    }
-  }
-
-  function setEndFromInput(value: string) {
-    query.update({ offset: null });
-    const inclusiveEnd = parseDateInput(value);
-    if (!inclusiveEnd) return;
-    const nextEnd = addDays(inclusiveEnd, 1);
-    if (nextEnd > rangeStart) {
-      setRangeEnd(nextEnd);
-    }
-  }
+  });
 
   return (
     <>
@@ -374,8 +255,8 @@ function MaintenanceCalendarScreen() {
             value={view}
             onChange={(event) => setView(event.target.value as CalendarView)}
           >
-            <option value="timeline">{t("maintenance.timeline")}</option>
-            <option value="agenda">{t("maintenance.agenda")}</option>
+            <option value={CalendarView.TIMELINE}>{t("maintenance.timeline")}</option>
+            <option value={CalendarView.AGENDA}>{t("maintenance.agenda")}</option>
           </select>
           <button
             className="ghost-button"
@@ -494,7 +375,7 @@ function MaintenanceCalendarScreen() {
           {isLoading ? (
             <div className="empty-state">{t("maintenance.loadingMaintenanceCalendar")}</div>
           ) : null}
-          {!isLoading && hasDevices && view === "timeline" ? (
+          {!isLoading && hasDevices && view === CalendarView.TIMELINE ? (
             <>
               <MaintenanceTimelineGrid
                 devices={filteredDevices}
@@ -538,7 +419,7 @@ function MaintenanceCalendarScreen() {
               </section>
             </>
           ) : null}
-          {!isLoading && hasOperations && view === "agenda" ? (
+          {!isLoading && hasOperations && view === CalendarView.AGENDA ? (
             <MaintenanceAgenda
               operations={visibleOperations}
               selectedOperationId={selectedOperationId}

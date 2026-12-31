@@ -27,10 +27,6 @@ export function formatMetricValue(value: unknown, unit: string) {
   return typeof value === "number" ? `${formatCompactNumber(value)} ${unit}` : t("vehicles.noData");
 }
 
-export function formatShortTime(value: string) {
-  return new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
-
 export function formatShortDateTime(value: string) {
   return new Date(value).toLocaleString([], {
     month: "short",

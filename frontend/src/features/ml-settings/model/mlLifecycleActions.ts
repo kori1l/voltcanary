@@ -1,5 +1,5 @@
 import { t } from "../../../i18n";
-import { MlLifecycleImpact } from "../../../analytics/mlModuleApi";
+import type { MlLifecycleImpact } from "../../../analytics/mlLifecycleActionContract";
 import type { ConfirmationRequest } from "../../../components/useActionConfirmation";
 
 export function requestLifecycleReason(

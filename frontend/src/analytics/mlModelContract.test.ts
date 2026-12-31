@@ -3,7 +3,8 @@ import { apiRequest } from "../api/client";
 import i18n, { Language } from "../i18n";
 import { mlModelFixture } from "../test/fixtures/mlModel";
 import { modelOriginLabel } from "../features/ml-settings/model/mlConsolePresentation";
-import { listMlModels, approveMlModel, MlModelOrigin } from "./mlModuleApi";
+import { listMlModels, approveMlModel } from "./mlModelsApi";
+import { MlModelOrigin } from "./mlModelContract";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 

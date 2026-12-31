@@ -1,7 +1,7 @@
 import { PositionFreshness } from "./positionFreshnessContract";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useEffectEvent } from "react";
 import { recordedPositions, type VehicleTarget } from "./monitoringApi";
 import {
   monitoringEvents,
@@ -34,10 +34,11 @@ export function VehicleHistory({
   const flight = useRef<AbortController | null>(null),
     playhead = useRef(0);
   useEffect(() => () => flight.current?.abort(), []);
+  const selectedTime = useEffectEvent(() => Date.parse(points[index].recordedAt));
   useEffect(() => {
     if (!playing || !points.length) return;
     let last = performance.now();
-    playhead.current = Date.parse(points[index].recordedAt);
+    playhead.current = selectedTime();
     const timer = setInterval(() => {
       const now = performance.now();
       if (document.hidden) {
@@ -261,8 +262,8 @@ export function VehicleHistory({
             </tr>
           </thead>
           <tbody>
-            {trips.map((trip, i) => (
-              <tr key={i}>
+            {trips.map((trip) => (
+              <tr key={points[trip.startIndex].recordedAt}>
                 <td>
                   {new Date(points[trip.startIndex].recordedAt).toLocaleString(
                     i18n.resolvedLanguage,
@@ -305,8 +306,8 @@ export function VehicleHistory({
         {events
           .slice(-500)
           .reverse()
-          .map((event, i) => (
-            <li key={i}>
+          .map((event) => (
+            <li key={`${event.recordedAt}:${event.type}:${event.zoneId ?? ""}`}>
               <button type="button" className="ghost-button" onClick={() => seek(event.pointIndex)}>
                 {new Date(event.recordedAt).toLocaleString(i18n.resolvedLanguage)} · {event.type} ·{" "}
                 {event.label}

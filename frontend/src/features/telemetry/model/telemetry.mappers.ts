@@ -1,3 +1,8 @@
+import { isOneOf } from "../../../shared/valueMembership";
+import {
+  TelemetryAggregationMode,
+  ReadingQuality,
+} from "../../../telemetry/telemetryEvidenceContract";
 import { t } from "../../../i18n";
 import { AnomalyResponse, BaselineResponse } from "../../../analytics/analyticsApi";
 import { TelemetryChart } from "../../../telemetry/telemetryApi";
@@ -118,14 +123,22 @@ export function mapTelemetryOverview({
     selectedMetrics.length > 0 ? selectedMetrics : metrics,
     latestTimestamp,
   );
-  if (metrics.some((metric) => metric.evidence?.aggregationMode === "MIN_MAX_ENVELOPE"))
+  if (
+    metrics.some(
+      (metric) => metric.evidence?.aggregationMode === TelemetryAggregationMode.MIN_MAX_ENVELOPE,
+    )
+  )
     health.reason = t("features.thresholdComparisonUsesHistoricalIntervalEvidenceItDoesNot");
   const qualityCounts = metrics.flatMap((metric) =>
     Object.entries(metric.evidence?.qualityCounts ?? {}),
   );
   if (metrics.length && !metrics.every((metric) => metric.evidence?.qualityCounts))
     health.dataQuality = "unknown";
-  else if (qualityCounts.some(([flag, count]) => count > 0 && !["OK", "BACKFILL"].includes(flag)))
+  else if (
+    qualityCounts.some(
+      ([flag, count]) => count > 0 && !isOneOf(flag, [ReadingQuality.OK, ReadingQuality.BACKFILL]),
+    )
+  )
     health.dataQuality = "partial";
   return {
     deviceId,

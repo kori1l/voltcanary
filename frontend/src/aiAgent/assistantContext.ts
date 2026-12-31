@@ -8,9 +8,10 @@ export function buildAssistantContext(
 ) {
   const params = consoleQuery(pathname, search);
   const searchParams = Object.fromEntries(params);
-  for (const key of ["from", "to"] as const)
-    if (evidence.interval?.[key] && Number.isFinite(Date.parse(evidence.interval[key]!)))
-      searchParams[key] = evidence.interval[key]!;
+  for (const key of ["from", "to"] as const) {
+    const bound = evidence.interval?.[key];
+    if (bound && Number.isFinite(Date.parse(bound))) searchParams[key] = bound;
+  }
   const deviceMatch = pathname.match(/^\/devices\/([^/]+)/);
   const deviceId =
     deviceMatch && /^[a-zA-Z0-9_-]{1,128}$/.test(deviceMatch[1])

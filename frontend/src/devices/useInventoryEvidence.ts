@@ -3,16 +3,17 @@ import { getDeviceRisk } from "../analytics/analyticsApi";
 import { getLatestTelemetry } from "../telemetry/telemetryApi";
 import { useEntityResources } from "../components/useEntityResources";
 import type { Device } from "./devicesApi";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { ReadLimiter } from "../components/ReadLimiter";
 import { ApiError } from "../api/client";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 
 const MAX_CONCURRENT_INVENTORY_READS = 6;
 
 export function useInventoryEvidence(scope: string) {
   const limiter = useRef(new ReadLimiter(MAX_CONCURRENT_INVENTORY_READS));
   const request = useRef<{ scope: string; controller: AbortController } | null>(null);
-  useEffect(() => () => request.current?.controller.abort(), [scope]);
+  useTriggeredEffect([scope], [], () => () => request.current?.controller.abort());
   function signal() {
     if (
       !request.current ||

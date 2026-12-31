@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MlModelsTab } from "./MlModelsTab";
-import type { MlModelVersion } from "../../../analytics/mlModuleApi";
+import type { MlModelVersion } from "../../../analytics/mlModelContract";
 import { mlModelFixture } from "../../../test/fixtures/mlModel";
 afterEach(cleanup);
 const models = [

@@ -38,16 +38,25 @@ export function DashboardDiagram({
   const min = Math.min(0, ...values.map((item) => item.value)),
     max = Math.max(1, ...values.map((item) => item.value));
   const y = (value: number) => bottom - ((value - min) / (max - min)) * plotHeight;
-  const x = (index: number) =>
-    values[index].at && panel.time
+  const x = (index: number) => {
+    const at = values[index].at;
+    return at && panel.time
       ? left +
-        ((Date.parse(values[index].at!) - Date.parse(panel.time.from)) /
-          Math.max(1, Date.parse(panel.time.to) - Date.parse(panel.time.from))) *
-          plotWidth
+          ((Date.parse(at) - Date.parse(panel.time.from)) /
+            Math.max(1, Date.parse(panel.time.to) - Date.parse(panel.time.from))) *
+            plotWidth
       : left + (index / Math.max(1, values.length - 1)) * plotWidth;
+  };
+  /** Milliseconds between two neighbouring samples, or null when either has no time. */
+  const interval = (index: number) => {
+    const from = values[index - 1].at,
+      to = values[index].at;
+    return from && to ? Date.parse(to) - Date.parse(from) : null;
+  };
   const intervals = values
     .slice(1)
-    .flatMap((v, i) => (v.at && values[i].at ? [Date.parse(v.at) - Date.parse(values[i].at!)] : []))
+    .map((_, index) => interval(index + 1))
+    .filter((v) => v !== null)
     .filter((v) => v > 0)
     .sort((a, b) => a - b);
   const device = Array.isArray(panel.data?.devices)
@@ -63,9 +72,7 @@ export function DashboardDiagram({
     index === 0 ||
     values[index].gap ||
     values[index - 1].gap ||
-    (values[index].at &&
-      values[index - 1].at &&
-      Date.parse(values[index].at!) - Date.parse(values[index - 1].at!) > gapThreshold);
+    (interval(index) ?? 0) > gapThreshold;
   let offset = 0;
   const accessible = (index: number) =>
     `${values[index].label}: ${values[index].value.toLocaleString(i18n.resolvedLanguage)} ${values[index].unit}${circular ? ` (${((values[index].value / (total ?? 1)) * 100).toFixed(1)}%)` : ""}`;
@@ -269,8 +276,8 @@ export function DashboardDiagram({
                 style={{ background: colors[index % colors.length] }}
                 aria-hidden="true"
               />
-              {widget.type === "time-series"
-                ? new Date(item.at!).toLocaleTimeString(i18n.resolvedLanguage, {
+              {widget.type === "time-series" && item.at
+                ? new Date(item.at).toLocaleTimeString(i18n.resolvedLanguage, {
                     hour: "2-digit",
                     minute: "2-digit",
                   })

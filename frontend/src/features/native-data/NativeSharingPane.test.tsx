@@ -103,3 +103,19 @@ it("keeps TEAM and action wire values when the form uses Russian labels", async 
     expect(prepare).toHaveBeenCalledWith(sharingIds.dataset, definition, expect.any(String)),
   );
 });
+
+it("reports a workspace list that did not load and fills it after a retry", async () => {
+  await i18n.changeLanguage("en");
+  vi.mocked(workspacesApi.listWorkspaces).mockRejectedValueOnce(new Error("Offline"));
+  render(
+    <MemoryRouter>
+      <NativeSharingPane dataset={sharingDataset} onClose={vi.fn()} />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    i18n.t("features.workspaceListUnavailable"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("components.retry") }));
+  expect(await screen.findByRole("option", { name: "Operations" })).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});

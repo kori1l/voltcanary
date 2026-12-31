@@ -1,3 +1,5 @@
+import { DashboardScopeMode } from "../dashboards/dashboardScopeContract";
+import { useRowKeys } from "../components/useRowKeys";
 import { Trans, useTranslation } from "react-i18next";
 import { EntitySelector } from "../components/EntitySelector";
 import { VehicleSourceSelector } from "./VehicleSourceSelector";
@@ -14,18 +16,19 @@ export function VehicleFleetSources({
 }) {
   const { t } = useTranslation();
   const ids = draft.binding.deviceIds ?? [];
+  const rows = useRowKeys(ids.length);
   const sources = (draft.query.vehicleSources ?? {}) as Record<string, string>;
   const update = (nextIds: string[], nextSources: Record<string, string>) =>
     onChange({
       ...draft,
-      binding: { ...draft.binding, mode: "FIXED", deviceIds: nextIds },
+      binding: { ...draft.binding, mode: DashboardScopeMode.FIXED, deviceIds: nextIds },
       query: { ...draft.query, sourceId: undefined, vehicleSources: nextSources },
     });
   return (
     <div>
       <p>{t("vehicles.oneMapForUpTo20VehiclesSelectAGps")}</p>
       {ids.map((id, index) => (
-        <div key={index} className="action-row">
+        <div key={rows.keys[index]} className="action-row">
           <EntitySelector
             label={t("vehicles.vehicleValue", { value0: index + 1 })}
             options={[]}
@@ -53,6 +56,7 @@ export function VehicleFleetSources({
             onClick={() => {
               const values = { ...sources };
               delete values[id];
+              rows.removeKey(index);
               update(
                 ids.filter((_, i) => i !== index),
                 values,

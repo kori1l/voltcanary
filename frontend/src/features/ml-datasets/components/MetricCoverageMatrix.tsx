@@ -1,6 +1,8 @@
-import { MlMetricSelectionMode } from "../../../analytics/mlModuleApi";
+import {
+  MlMetricSelectionMode,
+  type MlDatasetWorkbenchPreviewResponse,
+} from "../../../analytics/mlDatasetPreviewContract";
 import { Trans, useTranslation } from "react-i18next";
-import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
 import type {
   DatasetWorkbenchDraft,
   DatasetWorkbenchPreviewStatus,
@@ -13,7 +15,7 @@ import {
   metricStatusReason,
   statusLabel,
   workbenchStatusClass,
-} from "../model/datasetWorkbench.utils";
+} from "../model/datasetWorkbenchFormat";
 
 export function MetricCoverageMatrix({
   draft,

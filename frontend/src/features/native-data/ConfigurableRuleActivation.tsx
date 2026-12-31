@@ -1,3 +1,5 @@
+import { isOneOf } from "../../shared/valueMembership";
+import { RuleDeploymentState } from "./ruleDeploymentContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -106,7 +108,8 @@ export function ConfigurableRuleActivation({
   }
 
   function activate() {
-    if (!review || busy || deployment?.state === "ACTIVE" || observedState) return;
+    if (!review || busy || deployment?.state === RuleDeploymentState.ACTIVE || observedState)
+      return;
     void run(async (signal) => {
       saveRuleActivation(actorId, {
         context: { compilation, account, ruleId, grantId },
@@ -233,8 +236,8 @@ export function ConfigurableRuleActivation({
             </p>
           </details>
           {!deployment ||
-          deployment.state === "ACTIVATING" ||
-          deployment.state === "STAGED" ||
+          deployment.state === RuleDeploymentState.ACTIVATING ||
+          deployment.state === RuleDeploymentState.STAGED ||
           unknown ? (
             <button
               type="button"
@@ -266,7 +269,9 @@ export function ConfigurableRuleActivation({
         />
       ) : null}
       {intent &&
-      (unknown || deployment?.state === "ACTIVATING" || deployment?.state === "STAGED") ? (
+      (unknown ||
+        deployment?.state === RuleDeploymentState.ACTIVATING ||
+        deployment?.state === RuleDeploymentState.STAGED) ? (
         <button type="button" className="ghost-button" disabled={busy} onClick={inspectActivation}>
           {t("features.inspectDeploymentOutcome")}
         </button>
@@ -287,7 +292,12 @@ export function ConfigurableRuleActivation({
       {error ? <p role="alert">{error}</p> : null}
       {intent &&
       !unknown &&
-      (observedState || !deployment || !["ACTIVATING", "STAGED"].includes(deployment.state)) ? (
+      (observedState ||
+        !deployment ||
+        !isOneOf(deployment.state, [
+          RuleDeploymentState.ACTIVATING,
+          RuleDeploymentState.STAGED,
+        ])) ? (
         <button type="button" className="ghost-button" disabled={busy} onClick={close}>
           {deployment || observedState
             ? t("features.closeReceipt")

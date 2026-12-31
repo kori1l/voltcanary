@@ -1,6 +1,6 @@
 import { t } from "../../i18n";
 import { useTranslation } from "react-i18next";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState, useEffectEvent } from "react";
 import {
   createNotificationChannel,
   deleteNotificationChannel,
@@ -8,7 +8,7 @@ import {
   enableNotificationChannel,
   listNotificationChannels,
   NotificationChannelResponse,
-} from "../../alerts/alertsApi";
+} from "../../alerts/notificationsApi";
 import {
   createNotificationChannelRequestFromDraft,
   formatEnum,
@@ -61,8 +61,9 @@ export function NotificationChannelSettings() {
   const [loaded, setLoaded] = useState(false);
   const confirmation = useActionConfirmation();
 
+  const loadInitial = useEffectEvent(loadChannels);
   useEffect(() => {
-    void loadChannels();
+    void loadInitial();
   }, []);
 
   async function loadChannels() {

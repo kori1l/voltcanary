@@ -2,8 +2,9 @@ import { DeviceStatus } from "../../../devices/devicesApi";
 import { Trans, useTranslation } from "react-i18next";
 import type { Device } from "../../../devices/devicesApi";
 import type { DatasetWorkbenchDraft } from "../model/datasetWorkbench.types";
-import { filterDevices, selectedDeviceSummary, statusLabel } from "../model/datasetWorkbench.utils";
-import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
+import { filterDevices, selectedDeviceSummary } from "../model/datasetWorkbench.utils";
+import { statusLabel } from "../model/datasetWorkbenchFormat";
+import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlDatasetPreviewContract";
 import { DeviceChoiceAdder } from "../../../devices/DeviceChoiceAdder";
 
 export function DeviceScopeSelector({

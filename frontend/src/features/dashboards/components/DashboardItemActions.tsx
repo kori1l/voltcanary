@@ -1,6 +1,7 @@
 import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
 import { DashboardMetadataStatus } from "../../../dashboards/dashboardsApi";
 import { useTranslation } from "react-i18next";
+import { t as translate } from "../../../i18n";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Dialog } from "../../../components/Dialog";
@@ -40,7 +41,7 @@ export function DashboardItemActions({
       })
       .catch((e) => {
         if (!controller.signal.aborted)
-          setError(e instanceof Error ? e.message : t("features.cannotLoadPermissions"));
+          setError(e instanceof Error ? e.message : translate("features.cannotLoadPermissions"));
       });
     return () => controller.abort();
   }, [item.id]);

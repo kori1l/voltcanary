@@ -1,13 +1,14 @@
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 import { isOneOf } from "../../../shared/valueMembership";
-import { MlHorizonLabelGenerationStatus } from "../../../analytics/mlModuleApi";
-import { useTranslation } from "react-i18next";
-import { t } from "../../../i18n";
-import { useEffect, useRef, useState } from "react";
 import {
+  MlHorizonLabelGenerationStatus,
   generateHorizonLabels,
   getHorizonLabelGenerationStatus,
-  MlHorizonLabelGenerationResponse,
-} from "../../../analytics/mlModuleApi";
+  type MlHorizonLabelGenerationResponse,
+} from "../../../analytics/mlLabelsApi";
+import { useTranslation } from "react-i18next";
+import { t as translate, t } from "../../../i18n";
+import { useRef, useState, useEffectEvent } from "react";
 import { safeMlError } from "../../../analytics/mlSettingsApi";
 import {
   draftScope,
@@ -51,21 +52,21 @@ export function useHorizonLabelGeneration({
   const generationJob = storedJob.scope === scopeKey ? storedJob.job : null;
   const setGenerationJob = (job: MlHorizonLabelGenerationResponse | null) =>
     setStoredJob({ scope: scopeKey, job });
+  const jobActive = isActiveHorizonJob(generationJob);
   const [generationStatusMessage, setGenerationStatusMessage] = useState<string | null>(null);
   const starting = useRef(false);
   const [generationStarting, setGenerationStarting] = useState(false);
 
-  useEffect(() => {
-    if (!isActiveHorizonJob(generationJob)) {
-      return undefined;
-    }
+  const pollGenerationStatus = useEffectEvent(() => refreshGenerationStatus(false));
+  useTriggeredEffect([generationJob?.jobId], [jobActive], () => {
+    if (!jobActive) return;
     const intervalId = window.setInterval(() => {
-      void refreshGenerationStatus(false);
+      void pollGenerationStatus();
     }, LABEL_GENERATION_POLL_INTERVAL_MS);
     return () => window.clearInterval(intervalId);
-  }, [generationJob?.jobId, generationJob?.status]);
+  });
 
-  useEffect(() => {
+  const restoreJob = useEffectEvent(() => {
     generation.current++;
     setGenerationJob(null);
     setGenerationStatusMessage(null);
@@ -101,10 +102,11 @@ export function useHorizonLabelGeneration({
     if (job) {
       setGenerationJob(job);
       setGenerationStatusMessage(
-        t("features.lastRecordedStateValue", { value0: horizonJobStatusMessage(job) }),
+        translate("features.lastRecordedStateValue", { value0: horizonJobStatusMessage(job) }),
       );
     }
-  }, [scopeKey]);
+  });
+  useTriggeredEffect([scopeKey], [], () => restoreJob());
 
   async function generateLabels() {
     const epoch = generation.current;

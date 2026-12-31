@@ -1,5 +1,6 @@
+import { ReadingQuality } from "../../../telemetry/telemetryEvidenceContract";
 import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
-import i18n from "../../../i18n";
+import i18n, { t as translate } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { Info } from "lucide-react";
 import { memo, useEffect, useState } from "react";
@@ -149,7 +150,7 @@ export function DashboardWidgetPanel({
           <Link to="/maintenance">{t("features.openMaintenanceCalendar")}</Link>
         </div>
       ) : null}
-      {quality && quality !== "OK" ? (
+      {quality && quality !== ReadingQuality.OK ? (
         <span className="dashboard-state-badge">
           <Trans i18nKey="features.quality4" values={{ value0: String(quality) }} />
         </span>
@@ -208,7 +209,9 @@ function Information({
       .catch((error) => {
         if (!controller.signal.aborted)
           setError(
-            error instanceof Error ? error.message : t("features.sourceInformationUnavailable"),
+            error instanceof Error
+              ? error.message
+              : translate("features.sourceInformationUnavailable"),
           );
       });
     return () => controller.abort();

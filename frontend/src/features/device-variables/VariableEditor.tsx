@@ -1,39 +1,42 @@
+import {
+  VariableRevisionState,
+  VariableEvaluationStatus,
+  VariableOrigin,
+  VariableCalculationMode,
+} from "./variableContract";
+import {
+  VariableCalculationFields,
+  type VariableField,
+  type VariableInputDraft,
+} from "./VariableCalculationFields";
 import { TelemetryFieldType } from "../../telemetry/telemetryFieldContract";
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { DataSource, Device } from "../../devices/devicesApi";
 import { getTelemetryFields } from "../../telemetry/telemetryFieldsApi";
-import { affine, formatExpression, parseExpression } from "./expressions";
+import { affine, parseExpression } from "./expressions";
 import * as api from "./variablesApi";
 import { VariableHistory } from "./VariableHistory";
 import { VariableRollout } from "./VariableRollout";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 
-interface InputDraft {
-  alias: string;
-  path: string;
-  sample: number;
-}
-interface Field {
-  path: string;
-  key: string;
-  label: string;
-  unit: string;
-}
 export function VariableEditor({ device, sources }: { device: Device; sources: DataSource[] }) {
   const { t } = useTranslation();
   const [sourceId, setSourceId] = useState(sources.length === 1 ? sources[0].id : "");
   const source = sources.find((item) => item.id === sourceId);
   const [definitions, setDefinitions] = useState<api.VariableDefinition[]>([]);
   const [detail, setDetail] = useState<api.VariableDetail | null>(null);
-  const [fields, setFields] = useState<Field[]>([]);
+  const [fields, setFields] = useState<VariableField[]>([]);
   const [key, setKey] = useState("chamberTemperature"),
     [label, setLabel] = useState(t("features.chamberTemperature"));
   const [unit, setUnit] = useState("C"),
-    [mode, setMode] = useState("scale");
+    [mode, setMode] = useState<VariableCalculationMode>(VariableCalculationMode.SCALE);
   const [scale, setScale] = useState(0.1),
     [offset, setOffset] = useState(-0.8);
   const [expression, setExpression] = useState("x * 0.1 - 0.8");
-  const [inputs, setInputs] = useState<InputDraft[]>([{ alias: "x", path: "", sample: 235 }]);
+  const [inputs, setInputs] = useState<VariableInputDraft[]>([
+    { alias: "x", path: "", sample: 235 },
+  ]);
   const [bindingState, setBindingState] = useState<api.BindingStatus | null>(null);
   const [preview, setPreview] = useState<{ signature: string; result: api.PreviewResult } | null>(
     null,
@@ -57,7 +60,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
   ]);
   const currentSignature = useRef(signature);
   currentSignature.current = signature;
-  useEffect(() => {
+  useTriggeredEffect([refresh], [device.type], () => {
     const controller = new AbortController();
     void api
       .listVariables(device.type, controller.signal)
@@ -66,8 +69,8 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
         if (!controller.signal.aborted) setMessage(String(error));
       });
     return () => controller.abort();
-  }, [device.type, refresh]);
-  useEffect(() => {
+  });
+  useTriggeredEffect([refresh], [device.id, source], () => {
     setBindingState(null);
     setFields([]);
     setPreview(null);
@@ -115,7 +118,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
     return () => {
       active = false;
     };
-  }, [device.id, source, refresh]);
+  });
 
   function draft(): api.VariableDraft {
     const metadata = Object.fromEntries(
@@ -129,15 +132,15 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
     if (Object.keys(metadata).length !== inputs.length)
       throw new Error(t("features.inputAliasesMustBeDistinct"));
     const ast =
-      mode === "saved"
-        ? revision!.contract.expression
-        : mode === "scale"
+      mode === VariableCalculationMode.SAVED && revision
+        ? revision.contract.expression
+        : mode === VariableCalculationMode.SCALE
           ? affine(scale, offset, metadata.x?.unit ?? "", unit)
           : parseExpression(expression);
     return {
       key,
       label,
-      origin: "DERIVED",
+      origin: VariableOrigin.DERIVED,
       unit,
       inputs: metadata,
       expression: ast,
@@ -177,7 +180,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
     setPreview(null);
     if (!id) {
       setDetail(null);
-      setMode("scale");
+      setMode(VariableCalculationMode.SCALE);
       return;
     }
     const loaded = await api.variableDetail(device.type, id);
@@ -186,7 +189,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
     setKey(contract.key);
     setLabel(contract.label);
     setUnit(contract.unit);
-    setMode("saved");
+    setMode(VariableCalculationMode.SAVED);
     const binding = bindingState?.bindings.find((item) => item.variableId === id);
     setInputs(
       Object.keys(contract.inputs).map((alias) => ({
@@ -197,8 +200,9 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
     );
   }
   const bound = bindingState?.bindings.find((item) => item.variableId === detail?.definition.id);
-  const published = revision?.state === "PUBLISHED";
-  const freshPreview = preview?.signature === signature && preview.result.status === "OK";
+  const published = revision?.state === VariableRevisionState.PUBLISHED;
+  const freshPreview =
+    preview?.signature === signature && preview.result.status === VariableEvaluationStatus.OK;
   const unchanged = matchesSaved();
   return (
     <div className="form-stack">
@@ -293,132 +297,39 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
               <select
                 value={mode}
                 onChange={(event) => {
-                  setMode(event.target.value);
-                  if (event.target.value === "scale")
+                  const next = event.target.value as VariableCalculationMode;
+                  setMode(next);
+                  if (next === VariableCalculationMode.SCALE)
                     setInputs((prior) => [{ ...prior[0], alias: "x" }]);
                 }}
               >
-                <option value="scale">{t("features.scaleConvertUnitsAndApplyOffset")}</option>
-                <option value="expression">{t("features.arithmeticExpression")}</option>
-                {revision ? <option value="saved">{t("features.savedExpression")}</option> : null}
+                <option value={VariableCalculationMode.SCALE}>
+                  {t("features.scaleConvertUnitsAndApplyOffset")}
+                </option>
+                <option value={VariableCalculationMode.EXPRESSION}>
+                  {t("features.arithmeticExpression")}
+                </option>
+                {revision ? (
+                  <option value={VariableCalculationMode.SAVED}>
+                    {t("features.savedExpression")}
+                  </option>
+                ) : null}
               </select>
             </label>
           </div>
-          {mode === "scale" ? (
-            <div className="form-grid">
-              <label>
-                {t("features.scale")}{" "}
-                <input
-                  type="number"
-                  step="any"
-                  value={scale}
-                  onChange={(event) => setScale(Number(event.target.value))}
-                />
-              </label>
-              <label>
-                {t("features.offsetInOutputUnit")}{" "}
-                <input
-                  type="number"
-                  step="any"
-                  value={offset}
-                  onChange={(event) => setOffset(Number(event.target.value))}
-                />
-              </label>
-            </div>
-          ) : mode === "expression" ? (
-            <label>
-              {t("features.expression")}{" "}
-              <input
-                value={expression}
-                maxLength={2048}
-                onChange={(event) => setExpression(event.target.value)}
-              />
-              <small>{t("features.useInputAliasesNumbersAndParentheses")}</small>
-            </label>
-          ) : (
-            <p>
-              <code>{revision ? formatExpression(revision.contract.expression) : ""}</code>
-            </p>
-          )}
-          {inputs.map((item, index) => (
-            <div className="form-grid-three" key={index}>
-              <label>
-                {t("features.inputAlias")}{" "}
-                <input
-                  value={item.alias}
-                  disabled={mode !== "expression"}
-                  maxLength={32}
-                  onChange={(event) =>
-                    setInputs((prior) =>
-                      prior.map((entry, i) =>
-                        i === index ? { ...entry, alias: event.target.value } : entry,
-                      ),
-                    )
-                  }
-                />
-              </label>
-              <label>
-                {t("features.retainedNumericField")}{" "}
-                <select
-                  value={item.path}
-                  onChange={(event) =>
-                    setInputs((prior) =>
-                      prior.map((entry, i) =>
-                        i === index ? { ...entry, path: event.target.value } : entry,
-                      ),
-                    )
-                  }
-                >
-                  <option value="">{t("features.chooseField")}</option>
-                  {fields.map((field) => (
-                    <option key={field.path} value={field.path}>
-                      {field.label} · {field.unit || "no unit"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {t("features.previewInput")}{" "}
-                <input
-                  type="number"
-                  step="any"
-                  value={item.sample}
-                  onChange={(event) =>
-                    setInputs((prior) =>
-                      prior.map((entry, i) =>
-                        i === index ? { ...entry, sample: Number(event.target.value) } : entry,
-                      ),
-                    )
-                  }
-                />
-              </label>
-            </div>
-          ))}
-          {mode === "expression" ? (
-            <div className="action-row">
-              <button
-                className="ghost-button"
-                type="button"
-                disabled={inputs.length >= 8}
-                onClick={() =>
-                  setInputs((prior) => [
-                    ...prior,
-                    { alias: `x${prior.length + 1}`, path: "", sample: 0 },
-                  ])
-                }
-              >
-                {t("features.addInput")}
-              </button>
-              <button
-                className="ghost-button"
-                type="button"
-                disabled={inputs.length <= 1}
-                onClick={() => setInputs((prior) => prior.slice(0, -1))}
-              >
-                {t("features.removeLastInput")}
-              </button>
-            </div>
-          ) : null}
+          <VariableCalculationFields
+            mode={mode}
+            scale={scale}
+            offset={offset}
+            expression={expression}
+            savedExpression={revision?.contract.expression}
+            inputs={inputs}
+            fields={fields}
+            onScale={setScale}
+            onOffset={setOffset}
+            onExpression={setExpression}
+            onInputs={setInputs}
+          />
           <p>{t("features.inputsAreValuesAfterProtocolDecodingAnExistingModbusScale")}</p>
           <div className="action-row">
             <button
@@ -429,7 +340,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                 void act(async () => {
                   const saved = await api.saveVariable(device.type, draft(), detail?.definition.id);
                   setDetail(saved);
-                  setMode("saved");
+                  setMode(VariableCalculationMode.SAVED);
                   setPreview(null);
                   setRefresh((value) => value + 1);
                   setMessage(t("features.draftSavedCheckItWithSampleDataBeforePublishing"));
@@ -444,11 +355,12 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
               disabled={!revision || !source || !unchanged || detail?.definition.archived}
               onClick={() =>
                 void act(async () => {
+                  if (!revision) return;
                   const captured = signature;
                   const result = await api.previewVariable(
                     device.id,
                     sourceId,
-                    revision!.contract,
+                    revision.contract,
                     Object.fromEntries(inputs.map((item) => [item.alias, item.sample])),
                   );
                   if (currentSignature.current === captured)
@@ -464,12 +376,13 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
               disabled={!freshPreview || !unchanged || published || detail?.definition.archived}
               onClick={() =>
                 void act(async () => {
+                  if (!detail || !revision) return;
                   setDetail(
                     await api.publishVariable(
                       device.type,
-                      detail!.definition.id,
-                      detail!.definition.version,
-                      revision!.revision,
+                      detail.definition.id,
+                      detail.definition.version,
+                      revision.revision,
                     ),
                   );
                   setPreview(null);
@@ -486,11 +399,12 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
               disabled={!published || !source || !unchanged || detail?.definition.archived}
               onClick={() =>
                 void act(async () => {
+                  if (!detail || !revision) return;
                   await api.bindVariable(
                     device.id,
                     sourceId,
-                    detail!.definition.id,
-                    revision!.revision,
+                    detail.definition.id,
+                    revision.revision,
                     bound?.version ?? 0,
                     Object.fromEntries(inputs.map((item) => [item.alias, item.path])),
                   );
@@ -507,7 +421,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
           {preview?.signature === signature ? (
             <div role="status">
               <strong>
-                {preview.result.status === "OK"
+                {preview.result.status === VariableEvaluationStatus.OK
                   ? `${preview.result.value} ${preview.result.unit}`
                   : preview.result.status}
               </strong>
@@ -524,12 +438,13 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                 disabled={!published || !source || detail.definition.archived}
                 onClick={() =>
                   void act(async () => {
+                    if (!revision || !source) return;
                     await api.setVariableDefault(
                       device.type,
                       detail.definition.id,
                       detail.definition.version,
-                      revision!.revision,
-                      source!.sourceType,
+                      revision.revision,
+                      source.sourceType,
                       Object.fromEntries(inputs.map((item) => [item.alias, item.path])),
                     );
                     const outcomes = await api.reconcileVariableDefault(
@@ -552,13 +467,14 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                 disabled={!bound?.enabled}
                 onClick={() =>
                   void act(async () => {
+                    if (!bound) return;
                     await api.bindVariable(
                       device.id,
                       sourceId,
                       detail.definition.id,
-                      bound!.revision,
-                      bound!.version,
-                      bound!.inputPaths,
+                      bound.revision,
+                      bound.version,
+                      bound.inputPaths,
                       false,
                     );
                     setRefresh((value) => value + 1);
@@ -589,12 +505,12 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
           ) : null}
         </fieldset>
       </section>
-      {published && detail && !detail.definition.archived && source ? (
+      {published && revision && detail && !detail.definition.archived && source ? (
         <VariableRollout
-          key={`${detail.definition.id}:${revision!.revision}`}
+          key={`${detail.definition.id}:${revision.revision}`}
           type={device.type}
           variableId={detail.definition.id}
-          revision={revision!.revision}
+          revision={revision.revision}
           inputPaths={Object.fromEntries(inputs.map((item) => [item.alias, item.path]))}
         />
       ) : null}

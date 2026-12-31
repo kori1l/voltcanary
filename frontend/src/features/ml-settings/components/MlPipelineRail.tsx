@@ -1,3 +1,4 @@
+import { MlModelFamily } from "../../../analytics/mlModelContract";
 import { Trans, useTranslation } from "react-i18next";
 import { DatasetPipelineStep } from "../../../features/ml-datasets/model/datasetWorkbench.types";
 
@@ -13,15 +14,19 @@ export function WorkflowPipelineRail(props: {
     <section className="ml-pipeline-rail" aria-label={t("features.mlLifecyclePipeline")}>
       <div className="ml-pipeline-mode" role="group" aria-label={t("features.workflowMode")}>
         <button
-          className={props.mode === "ANOMALY_DETECTION" ? "ml-pipeline-mode-active" : ""}
-          onClick={() => props.onModeChange("ANOMALY_DETECTION")}
+          className={
+            props.mode === MlModelFamily.ANOMALY_DETECTION ? "ml-pipeline-mode-active" : ""
+          }
+          onClick={() => props.onModeChange(MlModelFamily.ANOMALY_DETECTION)}
           type="button"
         >
           {t("features.anomalyDetection")}
         </button>
         <button
-          className={props.mode === "FAILURE_PREDICTION" ? "ml-pipeline-mode-active" : ""}
-          onClick={() => props.onModeChange("FAILURE_PREDICTION")}
+          className={
+            props.mode === MlModelFamily.FAILURE_PREDICTION ? "ml-pipeline-mode-active" : ""
+          }
+          onClick={() => props.onModeChange(MlModelFamily.FAILURE_PREDICTION)}
           type="button"
         >
           {t("design.failurePrediction")}

@@ -1,12 +1,5 @@
 import {
-  AlertRuleType,
   AlertRuleScopeType,
-  AlertRuleConditionType,
-  AlertSeverity,
-  alertRuleTypeSchema,
-  alertRuleScopeSchema,
-  alertRuleConditionSchema,
-  alertSeveritySchema,
   alertRuleDraftSchema,
   alertRuleEditorPolicy,
 } from "../../alerts/alertRuleContract";
@@ -17,15 +10,20 @@ import {
   AlertRuleRequest,
   AlertRuleTestResponse,
   createAlertRule,
-  NotificationChannelResponse,
   testAlertRule,
   updateAlertRule,
   listAlertRules,
   alertRulePageSize,
-} from "../../alerts/alertsApi";
+} from "../../alerts/alertRulesApi";
+import { NotificationChannelResponse } from "../../alerts/notificationsApi";
 import { Device, Location } from "../../devices/devicesApi";
-import { EntitySelector } from "../../components/EntitySelector";
-import { DEFAULT_METRIC_DEFINITIONS } from "../telemetry/model/telemetry.constants";
+import { AlertRuleFields } from "./AlertRuleFields";
+import {
+  alertRulePayload,
+  initialAlertRuleDraft,
+  isAlertRuleDraftValid,
+  ruleRequirements,
+} from "./alertRuleDraftRules";
 import { getMetricDefinition } from "../telemetry/model/telemetry.utils";
 import { TimezoneNote } from "../../components/TimeDisplay";
 import { draftScope, sessionUserId } from "../../components/scopedDrafts";
@@ -35,20 +33,6 @@ import { CommandFeedback } from "../../components/CommandFeedback";
 import { useEntityCommands } from "../../components/useEntityCommands";
 import { PageNavigation } from "../../components/PageNavigation";
 
-const conditions = Object.values(AlertRuleConditionType);
-const ruleTypes = Object.values(AlertRuleType);
-const thresholdConditions = new Set<AlertRuleConditionType>([
-  AlertRuleConditionType.ABOVE_THRESHOLD,
-  AlertRuleConditionType.BELOW_THRESHOLD,
-]);
-const pointCountConditions = new Set<AlertRuleConditionType>([
-  AlertRuleConditionType.GROWTH_RATE,
-  AlertRuleConditionType.LONG_HIGH_RUN,
-]);
-const resourceScopes = new Set<AlertRuleScopeType>([
-  AlertRuleScopeType.LOCATION,
-  AlertRuleScopeType.DEVICE,
-]);
 export function AlertRuleEditor({
   existing,
   devices,
@@ -77,43 +61,7 @@ export function AlertRuleEditor({
   const [matchingRecords, setMatchingRecords] = useState<AlertRule[]>([]);
   const [matchingPaging, setMatchingPaging] = useState({ page: 0, loaded: 0, loading: false });
   const commandKey = existing ? `rule:${existing.id}:update` : "rule:create";
-  const initial: AlertRuleRequest = existing
-    ? {
-        name: existing.name,
-        description: existing.description,
-        ruleType: existing.ruleType,
-        enabled: existing.enabled,
-        scopeType: existing.scopeType,
-        scopeId: existing.scopeId,
-        deviceType: existing.deviceType,
-        metric: existing.metric,
-        conditionType: existing.conditionType,
-        threshold: existing.threshold,
-        thresholdUnit: existing.thresholdUnit,
-        baselineMultiplier: existing.baselineMultiplier,
-        minPoints: existing.minPoints,
-        severity: existing.severity,
-        cooldownSeconds: existing.cooldownSeconds,
-        deduplicationWindowSeconds: existing.deduplicationWindowSeconds,
-        notificationChannelIds: existing.notificationChannelIds,
-        config: existing.config,
-      }
-    : {
-        name: t("features.powerSpikeRule"),
-        ruleType: AlertRuleType.POWER_SPIKE,
-        enabled: true,
-        scopeType: deviceId ? AlertRuleScopeType.DEVICE : AlertRuleScopeType.FLEET,
-        scopeId: deviceId || null,
-        metric,
-        conditionType: AlertRuleConditionType.BASELINE_MULTIPLIER,
-        threshold: null,
-        baselineMultiplier: alertRuleEditorPolicy.baselineMultiplier,
-        severity: AlertSeverity.WARNING,
-        cooldownSeconds: alertRuleEditorPolicy.cooldownSeconds,
-        deduplicationWindowSeconds: alertRuleEditorPolicy.deduplicationWindowSeconds,
-        notificationChannelIds: [],
-        config: {},
-      };
+  const initial = initialAlertRuleDraft(existing, { metric, deviceId });
   const scope = draftScope(
     existing?.accountId ?? sessionUserId(),
     existing?.id ?? "new-alert-rule",
@@ -157,35 +105,12 @@ export function AlertRuleEditor({
     setDraft((current) => ({ ...current, ...values }));
     setResult(null);
   };
-  const thresholdRequired = thresholdConditions.has(draft.conditionType);
-  const multiplierRequired = draft.conditionType === AlertRuleConditionType.BASELINE_MULTIPLIER;
-  const pointsRequired = pointCountConditions.has(draft.conditionType);
-  const valid = Boolean(
-    draft.name.trim() &&
-    draft.metric &&
-    (!thresholdRequired ||
-      (draft.threshold !== null &&
-        draft.threshold !== undefined &&
-        Number.isFinite(draft.threshold))) &&
-    (!multiplierRequired || (draft.baselineMultiplier && draft.baselineMultiplier > 0)) &&
-    (!pointsRequired || (draft.minPoints && draft.minPoints >= 1)) &&
-    (!resourceScopes.has(draft.scopeType) || draft.scopeId) &&
-    (draft.scopeType !== AlertRuleScopeType.DEVICE_TYPE || draft.deviceType),
-  );
+  const { thresholdRequired, multiplierRequired, pointsRequired } = ruleRequirements(draft);
+  const valid = isAlertRuleDraftValid(draft);
   const validInterval =
     Number.isFinite(Date.parse(testFrom)) &&
     Number.isFinite(Date.parse(testTo)) &&
     Date.parse(testFrom) < Date.parse(testTo);
-  const payload = (): AlertRuleRequest => ({
-    ...draft,
-    name: draft.name.trim(),
-    threshold: thresholdRequired ? draft.threshold : null,
-    thresholdUnit: thresholdRequired
-      ? getMetricDefinition(draft.metric).unit || draft.thresholdUnit
-      : null,
-    baselineMultiplier: multiplierRequired ? draft.baselineMultiplier : null,
-    minPoints: pointsRequired ? draft.minPoints : null,
-  });
   async function readMatching(page: number) {
     setMatchingRecords([]);
     setMatchingPaging({ page, loaded: 0, loading: true });
@@ -219,7 +144,7 @@ export function AlertRuleEditor({
               draft.scopeType === AlertRuleScopeType.DEVICE
                 ? draft.scopeId || undefined
                 : undefined,
-            rule: payload(),
+            rule: alertRulePayload(draft),
             from: new Date(testFrom).toISOString(),
             to: new Date(testTo).toISOString(),
           }),
@@ -229,7 +154,9 @@ export function AlertRuleEditor({
           label: existing ? t("features.saveRule") : t("features.createRule"),
           nonIdempotent: !existing,
           mutate: () =>
-            existing ? updateAlertRule(existing.id, payload()) : createAlertRule(payload()),
+            existing
+              ? updateAlertRule(existing.id, alertRulePayload(draft))
+              : createAlertRule(alertRulePayload(draft)),
           onCommitted: (saved) => {
             clearDraft();
             markWorkflowDraftSaved("alert-rule");
@@ -280,7 +207,9 @@ export function AlertRuleEditor({
             loading={matchingPaging.loading}
             hasMore={matchingPaging.loaded === alertRulePageSize}
             onChange={(offset) => {
-              void readMatching(offset / alertRulePageSize).catch(() => {});
+              void readMatching(offset / alertRulePageSize).catch(() => {
+                // readMatching has already shown the error.
+              });
             }}
           />
         </div>
@@ -291,172 +220,7 @@ export function AlertRuleEditor({
       <h3>
         {existing ? t("features.editValue", { value0: existing.name }) : t("features.createRule")}
       </h3>
-      <div className="form-grid-two">
-        <label>
-          {t("features.ruleName")}{" "}
-          <input
-            required
-            value={draft.name}
-            onChange={(event) => update({ name: event.target.value })}
-          />
-        </label>
-        <label>
-          {t("features.ruleType")}{" "}
-          <select
-            value={draft.ruleType}
-            onChange={(event) =>
-              update({ ruleType: alertRuleTypeSchema.parse(event.target.value) })
-            }
-          >
-            {ruleTypes.map((value) => (
-              <option key={value} value={value}>
-                {t(`alerts.ruleType.${value}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t("devices.metric")}{" "}
-          <select value={draft.metric} onChange={(event) => update({ metric: event.target.value })}>
-            {!DEFAULT_METRIC_DEFINITIONS.some((metric) => metric.key === draft.metric) ? (
-              <option value={draft.metric}>
-                <Trans i18nKey="features.savedCustomMetric2" values={{ value0: draft.metric }} />
-              </option>
-            ) : null}
-            {DEFAULT_METRIC_DEFINITIONS.map((metric) => (
-              <option key={metric.key} value={metric.key}>
-                {metric.name} {metric.unit ? `(${metric.unit})` : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t("features.condition")}{" "}
-          <select
-            value={draft.conditionType}
-            onChange={(event) =>
-              update({ conditionType: alertRuleConditionSchema.parse(event.target.value) })
-            }
-          >
-            {conditions.map((value) => (
-              <option key={value} value={value}>
-                {t(`alerts.ruleCondition.${value}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {thresholdRequired ? (
-          <label>
-            {t("features.threshold")}
-            {getMetricDefinition(draft.metric).unit || t("alerts.metricUnits")})
-            <input
-              required
-              type="number"
-              step="any"
-              value={draft.threshold ?? ""}
-              onChange={(event) =>
-                update({ threshold: event.target.value ? Number(event.target.value) : null })
-              }
-            />
-          </label>
-        ) : null}
-        {multiplierRequired ? (
-          <label>
-            {t("features.baselineMultiplier")}{" "}
-            <input
-              required
-              type="number"
-              step="0.1"
-              min="0.1"
-              value={draft.baselineMultiplier ?? ""}
-              onChange={(event) => update({ baselineMultiplier: Number(event.target.value) })}
-            />
-          </label>
-        ) : null}
-        {pointsRequired ? (
-          <label>
-            {t("features.minimumPoints")}{" "}
-            <input
-              required
-              type="number"
-              min="1"
-              step="1"
-              value={draft.minPoints ?? ""}
-              onChange={(event) => update({ minPoints: Number(event.target.value) })}
-            />
-          </label>
-        ) : null}
-        {draft.conditionType === AlertRuleConditionType.MISSING_TELEMETRY ? (
-          <p>{t("features.missingTelemetryIsEvaluatedUsingTheServerOfflineCriteriaNo")}</p>
-        ) : null}
-        <label>
-          {t("devices.severity")}{" "}
-          <select
-            value={draft.severity}
-            onChange={(event) =>
-              update({ severity: alertSeveritySchema.parse(event.target.value) })
-            }
-          >
-            {Object.values(AlertSeverity).map((value) => (
-              <option key={value} value={value}>
-                {t(`alerts.severity.${value}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t("features.scope")}{" "}
-          <select
-            value={draft.scopeType}
-            onChange={(event) =>
-              update({
-                scopeType: alertRuleScopeSchema.parse(event.target.value),
-                scopeId: null,
-                deviceType: null,
-              })
-            }
-          >
-            {Object.values(AlertRuleScopeType).map((value) => (
-              <option key={value} value={value}>
-                {t(`alerts.ruleScope.${value}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {draft.scopeType === AlertRuleScopeType.DEVICE ||
-      draft.scopeType === AlertRuleScopeType.LOCATION ? (
-        <EntitySelector
-          label={
-            draft.scopeType === AlertRuleScopeType.DEVICE
-              ? t("features.ruleDevice")
-              : t("features.ruleLocation")
-          }
-          value={draft.scopeId || ""}
-          onChange={(scopeId) => update({ scopeId })}
-          options={
-            draft.scopeType === AlertRuleScopeType.DEVICE
-              ? devices.map((device) => ({ id: device.id, name: device.name }))
-              : locations.map((location) => ({ id: location.id, name: location.name }))
-          }
-        />
-      ) : null}
-      {draft.scopeType === AlertRuleScopeType.DEVICE_TYPE ? (
-        <label>
-          {t("devices.deviceType")}{" "}
-          <input
-            required
-            list="rule-device-types"
-            value={draft.deviceType ?? ""}
-            onChange={(event) => update({ deviceType: event.target.value })}
-          />
-          <datalist id="rule-device-types">
-            {Array.from(new Set(devices.map((device) => device.type))).map((type) => (
-              <option key={type}>{type}</option>
-            ))}
-          </datalist>
-        </label>
-      ) : null}
+      <AlertRuleFields draft={draft} devices={devices} locations={locations} onChange={update} />
       <fieldset>
         <legend>{t("features.notificationChannels")}</legend>
         {channels.map((channel) => (

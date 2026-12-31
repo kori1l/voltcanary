@@ -7,7 +7,8 @@ function respond(type: unknown, section: unknown) {
   const manifest = {
     type: "future-widget",
     capabilities: {
-      dataKind: "DOMAIN_EVIDENCE", valueTypes: [],
+      dataKind: "DOMAIN_EVIDENCE",
+      valueTypes: [],
       binding: { modes: ["ALL"] },
       settings: [
         {

@@ -80,3 +80,26 @@ it("updates favorites in settings while retaining default and runtime context", 
   await screen.findByRole("button", { name: "Remove from favorites" });
   expect(saveDashboardPreferences).toHaveBeenCalledWith({ ...current, favorites: ["source"] });
 });
+
+it("explains why favorites are disabled and enables them after preferences reload", async () => {
+  vi.mocked(getDashboardPreferences).mockRejectedValueOnce(new Error("Offline")).mockResolvedValue({
+    defaultDashboardId: null,
+    favorites: [],
+    defaultContext: {},
+    etag: "prefs",
+    updatedAt: null,
+    fallbackReason: null,
+  });
+  render(
+    <MemoryRouter>
+      <DashboardManagement id="source" name="Monitoring" published />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("Personal preferences did not load");
+  expect(screen.getByRole("button", { name: "Add to favorites" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Add to favorites" })).toBeEnabled(),
+  );
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});

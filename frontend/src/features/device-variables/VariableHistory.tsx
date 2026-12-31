@@ -1,7 +1,9 @@
+import { VariableEvaluationStatus } from "./variableContract";
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { apiRequest } from "../../api/client";
 import * as api from "./variablesApi";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 
 export function VariableHistory({
   deviceId,
@@ -31,7 +33,7 @@ export function VariableHistory({
     new Date(Date.now() - 86400000).toISOString().slice(0, 16),
   );
   const [to, setTo] = useState(() => new Date().toISOString().slice(0, 16));
-  useEffect(() => {
+  useTriggeredEffect([refreshKey, refresh], [deviceId, sourceId], () => {
     const controller = new AbortController();
     setDescriptors([]);
     setSeries(null);
@@ -49,40 +51,46 @@ export function VariableHistory({
           if (!controller.signal.aborted) setError(String(failure));
         });
     return () => controller.abort();
-  }, [deviceId, sourceId, refreshKey, refresh]);
+  });
   const selected = descriptors.find((item) => item.variableId === variableId) ?? descriptors[0];
-  useEffect(() => {
-    let active = true;
-    setSeries(null);
-    setLatest(null);
-    setOutcomes([]);
-    if (!selected || !sourceId) return;
-    if (!Number.isFinite(Date.parse(from + "Z")) || !Number.isFinite(Date.parse(to + "Z"))) return;
-    const start = new Date(from + "Z").toISOString(),
-      end = new Date(to + "Z").toISOString();
-    const bucketSeconds = Math.max(
-      1,
-      Math.ceil((Date.parse(end) - Date.parse(start)) / 1000 / 1000),
-    );
-    void Promise.all([
-      api.readVariable(deviceId, selected.variableId, sourceId, start, end, { bucketSeconds }),
-      api.latestVariable(deviceId, selected.variableId, sourceId),
-      api.variableOutcomes(deviceId, sourceId),
-    ])
-      .then(([history, last, status]) => {
-        if (active) {
-          setSeries(history);
-          setLatest(last);
-          setOutcomes(status);
-        }
-      })
-      .catch((failure) => {
-        if (active) setError(String(failure));
-      });
-    return () => {
-      active = false;
-    };
-  }, [selected?.variableId, deviceId, sourceId, from, to, refreshKey, refresh, descriptors]);
+  const selectedVariableId = selected?.variableId;
+  useTriggeredEffect(
+    [refreshKey, refresh, descriptors],
+    [selectedVariableId, deviceId, sourceId, from, to],
+    () => {
+      let active = true;
+      setSeries(null);
+      setLatest(null);
+      setOutcomes([]);
+      if (!selectedVariableId || !sourceId) return;
+      if (!Number.isFinite(Date.parse(from + "Z")) || !Number.isFinite(Date.parse(to + "Z")))
+        return;
+      const start = new Date(from + "Z").toISOString(),
+        end = new Date(to + "Z").toISOString();
+      const bucketSeconds = Math.max(
+        1,
+        Math.ceil((Date.parse(end) - Date.parse(start)) / 1000 / 1000),
+      );
+      void Promise.all([
+        api.readVariable(deviceId, selectedVariableId, sourceId, start, end, { bucketSeconds }),
+        api.latestVariable(deviceId, selectedVariableId, sourceId),
+        api.variableOutcomes(deviceId, sourceId),
+      ])
+        .then(([history, last, status]) => {
+          if (active) {
+            setSeries(history);
+            setLatest(last);
+            setOutcomes(status);
+          }
+        })
+        .catch((failure) => {
+          if (active) setError(String(failure));
+        });
+      return () => {
+        active = false;
+      };
+    },
+  );
   const binding = bindings.find((item) => item.variableId === selected?.variableId);
   const outcome = outcomes.find((item) => item.variableId === selected?.variableId);
   const point = latest?.points[0];
@@ -90,7 +98,9 @@ export function VariableHistory({
     ? "UNBOUND"
     : !binding.enabled
       ? "DISABLED"
-      : outcome && outcome.status !== "OK" && outcome.generation === desiredGeneration
+      : outcome &&
+          outcome.status !== VariableEvaluationStatus.OK &&
+          outcome.generation === desiredGeneration
         ? "ERROR"
         : selected &&
             selected.generation >= desiredGeneration &&
@@ -187,7 +197,7 @@ export function VariableHistory({
           }}
         />
       </p>
-      {outcome?.status && outcome.status !== "OK" ? (
+      {outcome?.status && outcome.status !== VariableEvaluationStatus.OK ? (
         <p>
           <Trans i18nKey="features.latestCalculation2" values={{ value0: outcome.status }} />
         </p>

@@ -1,3 +1,4 @@
+import { useRowKeys } from "../components/useRowKeys";
 import { Trans, useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
 import { routeDraft, updateRouteYaml, type VehicleRouteDraft } from "./vehicleRouteYaml";
@@ -26,8 +27,9 @@ export function VehicleRouteEditor({
         error: err instanceof Error ? err.message : t("vehicles.invalidRouteYaml"),
       };
     }
-  }, [yaml]);
+  }, [yaml, t]);
   const draft = parsed.draft;
+  const rows = useRowKeys(draft?.waypoints.length ?? 0);
   function update(patch: Partial<VehicleRouteDraft>) {
     if (!draft) return;
     try {
@@ -80,7 +82,7 @@ export function VehicleRouteEditor({
         </button>
       </div>
       {draft.waypoints.map((point, i) => (
-        <div className="vehicle-movement-controls" key={i}>
+        <div className="vehicle-movement-controls" key={rows.keys[i]}>
           <span>
             <Trans i18nKey="vehicles.point2" values={{ value0: i + 1 }} />
           </span>
@@ -106,7 +108,10 @@ export function VehicleRouteEditor({
           <button
             type="button"
             className="ghost-button"
-            onClick={() => update({ waypoints: draft.waypoints.filter((_, index) => index !== i) })}
+            onClick={() => {
+              rows.removeKey(i);
+              update({ waypoints: draft.waypoints.filter((_, index) => index !== i) });
+            }}
           >
             {t("vehicles.removePoint")}
           </button>

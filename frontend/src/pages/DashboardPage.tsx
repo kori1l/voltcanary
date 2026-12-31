@@ -1,3 +1,5 @@
+import { AlertSeverity } from "../alerts/alertRuleContract";
+import { isOneOf } from "../shared/valueMembership";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -56,8 +58,9 @@ export function DashboardPage() {
           label={t("pages.highPriorityAlerts")}
           value={
             fleet.alerts.data
-              ? fleet.attention.filter((alert) => ["CRITICAL", "HIGH"].includes(alert.severity))
-                  .length
+              ? fleet.attention.filter((alert) =>
+                  isOneOf(alert.severity, [AlertSeverity.CRITICAL, AlertSeverity.HIGH]),
+                ).length
               : undefined
           }
           stale={fleet.alerts.status === "stale"}

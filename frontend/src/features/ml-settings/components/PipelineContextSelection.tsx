@@ -1,3 +1,4 @@
+import { MlModelFamily } from "../../../analytics/mlModelContract";
 import { Trans, useTranslation } from "react-i18next";
 import type { PipelineContext, PipelineEvidence } from "../model/pipelineContext";
 
@@ -41,7 +42,7 @@ export function PipelineContextSelection({
             ))}
           </select>
         </label>
-        {context.family === "FAILURE_PREDICTION" ? (
+        {context.family === MlModelFamily.FAILURE_PREDICTION ? (
           <label>
             {t("features.pipelineHorizonDays")}
             <input

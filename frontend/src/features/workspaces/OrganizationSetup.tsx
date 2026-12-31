@@ -16,11 +16,11 @@ import {
 interface Props {
   workspace: Workspace;
   members: Member[];
-  useAccount: (account: string) => void;
+  onSelectAccount: (account: string) => void;
   refresh: () => void;
 }
 
-export function OrganizationSetup({ workspace, members, useAccount, refresh }: Props) {
+export function OrganizationSetup({ workspace, members, onSelectAccount, refresh }: Props) {
   const { t } = useTranslation();
   const [binding, setBinding] = useState<OrganizationBinding | null>();
   const [subject, setSubject] = useState("");
@@ -76,7 +76,7 @@ export function OrganizationSetup({ workspace, members, useAccount, refresh }: P
     <section className="panel">
       <h2>{t("organization.title")}</h2>
       {binding && (
-        <button type="button" onClick={() => useAccount(binding.accountId)}>
+        <button type="button" onClick={() => onSelectAccount(binding.accountId)}>
           {t("organization.useAccount", { name: binding.name })} · {binding.accountId}
         </button>
       )}

@@ -1,3 +1,4 @@
+import { SimulationProfile } from "../../simulation/simulationContract";
 import { useTranslation } from "react-i18next";
 import { DurationInput } from "./DurationInput";
 import { SimulationSettings } from "./simulationYaml";
@@ -48,7 +49,7 @@ export function SimulationSettingsForm({
           <label>
             {t("devices.speed")}{" "}
             <input
-              disabled={profile === "VEHICLE_GPS"}
+              disabled={profile === SimulationProfile.VEHICLE_GPS}
               type="number"
               step="0.1"
               value={settings.speed}
@@ -57,7 +58,7 @@ export function SimulationSettingsForm({
           </label>
         </div>
       </div>
-      {profile === "VEHICLE_GPS" ? (
+      {profile === SimulationProfile.VEHICLE_GPS ? (
         <div className="sim-form-section">
           <h3>{t("devices.gpsMovement")}</h3>
           <p>{t("devices.cityLoopBelgradeStraightSegments")}</p>
@@ -73,7 +74,7 @@ export function SimulationSettingsForm({
           </label>
         </div>
       ) : null}
-      <div hidden={profile === "VEHICLE_GPS"} className="sim-form-section">
+      <div hidden={profile === SimulationProfile.VEHICLE_GPS} className="sim-form-section">
         <h3>{t("devices.normalBehavior")}</h3>
         <div className="sim-form-grid">
           <label>
@@ -123,7 +124,7 @@ export function SimulationSettingsForm({
           </label>
         </div>
       </div>
-      <div hidden={profile === "VEHICLE_GPS"} className="sim-form-section">
+      <div hidden={profile === SimulationProfile.VEHICLE_GPS} className="sim-form-section">
         <h3>{t("devices.cycleTiming")}</h3>
         <div className="sim-form-grid">
           <label>
@@ -150,7 +151,10 @@ export function SimulationSettingsForm({
           </label>
         </div>
       </div>
-      <div hidden={profile === "VEHICLE_GPS"} className="sim-form-section sim-anomaly-section">
+      <div
+        hidden={profile === SimulationProfile.VEHICLE_GPS}
+        className="sim-form-section sim-anomaly-section"
+      >
         <h3>{t("devices.anomalies")}</h3>
         <div className="sim-anomaly-grid">
           <article>

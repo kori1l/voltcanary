@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AssistantDefaultReply } from "./assistantDefaultReply";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 
 export function useAssistantAutoReply(
   planId: string | undefined,
@@ -15,13 +16,13 @@ export function useAssistantAutoReply(
     callback = useRef(onReply);
   callback.current = onReply;
   const message = reply?.message;
-  useEffect(() => {
+  useTriggeredEffect([planId], [], () => {
     stopped.current = false;
     attempted.current = false;
     deadline.current = Date.now() + 60_000;
     setCanceled(false);
     setRemaining(60);
-  }, [planId]);
+  });
   useEffect(() => {
     if (!planId || !message || busy || canceled || attempted.current) return;
     const tick = () => {

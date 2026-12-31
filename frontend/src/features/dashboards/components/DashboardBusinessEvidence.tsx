@@ -1,12 +1,14 @@
-import i18n from "../../../i18n";
+import { TelemetryAggregationMode } from "../../../telemetry/telemetryEvidenceContract";
 import { t } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { VehicleFieldWidget } from "../../../vehicles/VehicleFieldWidget";
 import { DashboardFleetMap } from "../../../vehicles/DashboardFleetMap";
-import type { LatestPosition, PositionHistory } from "../../../vehicles/positionApi";
+import type {
+  LatestPosition,
+  PositionHistory,
+  PositionEvidence,
+} from "../../../vehicles/positionApi";
 import { VehicleMap } from "../../../vehicles/VehicleMap";
-import type { PositionEvidence } from "../../../vehicles/positionApi";
-import { TelemetryChart } from "../../telemetry/components/TelemetryChart";
 import { DashboardEnergyEvidence } from "./DashboardEnergyEvidence";
 import { DashboardDiagram } from "./DashboardDiagram";
 import { DashboardSeriesDiagram } from "./DashboardSeriesDiagram";
@@ -14,258 +16,12 @@ import { DashboardCostEvidence } from "./DashboardCostEvidence";
 import { DashboardOperationalEvidence } from "./DashboardOperationalEvidence";
 import { DashboardPredictionEvidence } from "./DashboardPredictionEvidence";
 import { compatibleVisualizations, type Visualization } from "../model/dashboardVisualization";
-import type { TelemetryEnvelopeBucket } from "../../../telemetry/telemetryApi";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 import type { WidgetQueryPanel } from "../../../dashboards/dashboardQueriesApi";
+import { type Row, record, rows } from "../model/evidenceRecords";
+import { text, BusinessRows } from "./BusinessRows";
+import { SeriesEvidence } from "./SeriesEvidence";
 
-type Row = Record<string, unknown>;
-const record = (value: unknown): Row =>
-  value && typeof value === "object" && !Array.isArray(value) ? (value as Row) : {};
-const rows = (value: unknown): Row[] =>
-  Array.isArray(value) ? (value.filter((item) => item && typeof item === "object") as Row[]) : [];
-function text(value: unknown) {
-  return value === null || value === undefined
-    ? t("aiAgent.unavailable")
-    : typeof value === "number"
-      ? value.toLocaleString(i18n.resolvedLanguage)
-      : typeof value === "boolean"
-        ? value
-          ? t("vehicles.yes")
-          : t("vehicles.no")
-        : String(value);
-}
-const labels: Record<string, string> = {
-  deviceId: "Equipment",
-  get title() {
-    return t("features.title");
-  },
-  get name() {
-    return t("design.name");
-  },
-  get message() {
-    return t("features.description");
-  },
-  severity: "Severity",
-  status: "Status",
-  get level() {
-    return t("features.recordedRisk");
-  },
-  get score() {
-    return t("features.riskScore");
-  },
-  confidence: "Confidence (not accuracy)",
-  get predictionStatus() {
-    return t("features.predictionState");
-  },
-  get modelFamily() {
-    return t("design.modelFamily");
-  },
-  horizonDays: "Horizon (days)",
-  createdAt: "Created",
-  measuredAt: "Measured",
-  startAt: "Starts",
-  endAt: "Ends",
-  explanation: "Explanation",
-  get suppressAlerts() {
-    return t("maintenance.suppressAlerts");
-  },
-  get excludeFromAnalytics() {
-    return t("features.excludeFromAnalytics");
-  },
-  get excludeFromMl() {
-    return t("features.excludeFromMl");
-  },
-};
-labels.deviceIds = "Equipment";
-function rowText(field: string, value: unknown, names: Map<unknown, unknown>) {
-  if (field === "deviceIds" && Array.isArray(value))
-    return value.map((id) => text(names.get(id) ?? t("features.unavailableEquipment"))).join(", ");
-  if (
-    ["createdAt", "measuredAt", "startAt", "endAt"].includes(field) &&
-    typeof value === "string" &&
-    Number.isFinite(Date.parse(value))
-  )
-    return new Date(value).toLocaleString(i18n.resolvedLanguage);
-  return text(value);
-}
-function BusinessRows({
-  source,
-  devices,
-  widget,
-}: {
-  source: Row;
-  devices: Row[];
-  widget: DashboardWidget;
-}) {
-  const { t } = useTranslation();
-  const data = rows(source.rows);
-  const fields = Object.keys(labels).filter(
-    (key) =>
-      !(
-        widget.presentation.showRecordTime === false && ["measuredAt", "createdAt"].includes(key)
-      ) &&
-      !(
-        widget.presentation.showMaintenanceFlags === false &&
-        ["suppressAlerts", "excludeFromAnalytics", "excludeFromMl"].includes(key)
-      ) &&
-      data.some((row) => Object.prototype.hasOwnProperty.call(row, key)),
-  );
-  const names = new Map(devices.map((device) => [device.id, device.name]));
-  return (
-    <>
-      <p>
-        <Trans
-          i18nKey="features.recordedEntries2"
-          values={{
-            value0: text(source.total ?? data.length),
-            value1: source.hasNext
-              ? ` · Showing ${data.length}; open the full working view for more`
-              : "",
-          }}
-        />
-      </p>
-      {data.length ? (
-        <div
-          className="dashboard-table-scroll"
-          role="region"
-          aria-label={t("features.recordedWorkingEntries")}
-          tabIndex={0}
-        >
-          <table>
-            <thead>
-              <tr>
-                {fields.map((field) => (
-                  <th key={field}>{labels[field]}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((row, index) => (
-                <tr key={index}>
-                  {fields.map((field) => (
-                    <td key={field}>
-                      {field === "deviceId"
-                        ? text(names.get(row[field]) ?? t("features.unavailableEquipment"))
-                        : rowText(field, row[field], names)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p>{t("features.noRecordedEntriesForThisSelection")}</p>
-      )}
-    </>
-  );
-}
-function SeriesEvidence({
-  data,
-  panel,
-  widget,
-}: {
-  data: Row;
-  panel: WidgetQueryPanel;
-  widget: DashboardWidget;
-}) {
-  const { t } = useTranslation();
-  const devices = rows(data.devices);
-  const names = new Map(devices.map((device) => [device.id, device.name]));
-  return (
-    <>
-      {rows(data.series).map((series, index) => {
-        const bins = rows(series.buckets).filter(
-          (bucket) =>
-            ["minimum", "maximum", "first_value", "last_value", "sampleCount", "gapCount"].every(
-              (key) => typeof bucket[key] === "number" && Number.isFinite(bucket[key]),
-            ) &&
-            Number(bucket.sampleCount) > 0 &&
-            ["firstAt", "lastAt", "minimumAt", "maximumAt"].every(
-              (key) =>
-                typeof bucket[key] === "string" && Number.isFinite(Date.parse(String(bucket[key]))),
-            ),
-        );
-        const buckets: TelemetryEnvelopeBucket[] = bins.map((bucket) => ({
-          from: String(bucket.firstAt),
-          to: String(bucket.lastAt),
-          count: Number(bucket.sampleCount),
-          min: Number(bucket.minimum),
-          max: Number(bucket.maximum),
-          minAt: String(bucket.minimumAt),
-          maxAt: String(bucket.maximumAt),
-          firstAt: String(bucket.firstAt),
-          firstValue: Number(bucket.first_value),
-          lastAt: String(bucket.lastAt),
-          lastValue: Number(bucket.last_value),
-          gapCount: Number(bucket.gapCount ?? 0),
-        }));
-        const states =
-          series.mode === "MEASURED_STATES"
-            ? rows(series.points)
-                .filter(
-                  (point) =>
-                    typeof point.timestamp === "string" &&
-                    Number.isFinite(Date.parse(point.timestamp)) &&
-                    (point.value === 0 || point.value === 1),
-                )
-                .map((point) => ({
-                  metricKey: String(series.metric),
-                  timestamp: String(point.timestamp),
-                  value: Number(point.value),
-                }))
-            : [];
-        const unit = String(series.unit ?? bins[0]?.unit ?? "");
-        const label = `${names.get(series.deviceId) ?? t("features.recordedEquipment")} · ${series.label ?? series.metric ?? t("features.measurement")}`;
-        if (!panel.time || (!buckets.length && !states.length))
-          return (
-            <p key={index}>
-              <Trans
-                i18nKey="features.noRecordedSamplesInThisInterval2"
-                values={{ value0: label }}
-              />
-            </p>
-          );
-        return (
-          <div className="dashboard-series" key={index}>
-            {widget.presentation?.showLegend === true ? (
-              <strong>
-                {label} · {unit}
-              </strong>
-            ) : null}
-            <TelemetryChart
-              fillContainer
-              showSummary={widget.presentation?.showCalculation === true}
-              showAxes={widget.presentation?.showAxes !== false}
-              series={states}
-              label={label}
-              unit={unit}
-              range={{ from: panel.time.from, to: panel.time.to, preset: "custom" }}
-              events={[]}
-              showPoints
-              maxDisplayPoints={400}
-              evidence={
-                states.length
-                  ? undefined
-                  : {
-                      deviceId: String(series.deviceId),
-                      metric: String(series.metric),
-                      points: [],
-                      unit,
-                      buckets,
-                      rawPointCount: buckets.reduce((sum, bucket) => sum + bucket.count, 0),
-                    }
-              }
-            />
-            {widget.presentation?.showCalculation === true ? (
-              <small>{t("features.observedMinimumMaximumRangesBlankIntervalsAndGapsAreNot")}</small>
-            ) : null}
-          </div>
-        );
-      })}
-    </>
-  );
-}
 export function DashboardBusinessEvidence({
   widget,
   panel,
@@ -285,7 +41,8 @@ export function DashboardBusinessEvidence({
   if (
     widget.type === "time-series" &&
     rows(data.series).some(
-      (series) => series.mode === "MEASURED_STATES" || series.unit === "boolean",
+      (series) =>
+        series.mode === TelemetryAggregationMode.MEASURED_STATES || series.unit === "boolean",
     )
   )
     return <SeriesEvidence data={data} panel={panel} widget={widget} />;
@@ -460,6 +217,7 @@ export function DashboardBusinessEvidence({
     </p>
   );
 }
+
 function namesForDevice(devices: Row[], id: unknown) {
   return devices.find((device) => device.id === id)?.name ?? t("features.recordedEquipment");
 }

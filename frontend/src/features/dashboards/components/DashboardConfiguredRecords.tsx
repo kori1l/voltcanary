@@ -1,3 +1,5 @@
+import { NativeFieldKind } from "../../native-data/nativeFieldKind";
+import { QueryCompleteness } from "../../native-data/nativeQueryContract";
 import { t } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
@@ -29,7 +31,7 @@ export function DashboardConfiguredRecords({
     return <p role="status">{t("features.tableEvidenceUnavailable")}</p>;
   return (
     <>
-      {data.completeness !== "COMPLETE" ? (
+      {data.completeness !== QueryCompleteness.COMPLETE ? (
         <p role="status">{t("features.theResultMayBeIncomplete")}</p>
       ) : null}
       {points.length ? (
@@ -88,7 +90,11 @@ function collectPoints(
   return data.rows.flatMap((row, index) =>
     data.columns.flatMap((column) => {
       const literal = row.values?.[column];
-      if (literal?.type !== "POINT" || !literal.value || typeof literal.value !== "object")
+      if (
+        literal?.type !== NativeFieldKind.POINT ||
+        !literal.value ||
+        typeof literal.value !== "object"
+      )
         return [];
       const { longitude, latitude } = literal.value as { longitude?: unknown; latitude?: unknown };
       if (

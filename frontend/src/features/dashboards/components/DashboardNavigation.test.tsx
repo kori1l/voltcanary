@@ -139,3 +139,16 @@ it("shows authorized team dashboards as links without management controls", asyn
   );
   expect(within(menu).queryByRole("button")).not.toBeInTheDocument();
 });
+
+it("keeps personal dashboards and reports a team list that did not load", async () => {
+  vi.mocked(listTeamDashboards)
+    .mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValue([{ ...item, id: "shared", name: "Shared equipment" }]);
+  setup();
+  const menu = screen.getByRole("navigation", { name: "Available dashboards" });
+  expect(await within(menu).findByRole("alert")).toHaveTextContent("Some dashboards did not load");
+  expect(within(menu).getByRole("link", { name: "Monitoring" })).toBeVisible();
+  await userEvent.click(within(menu).getByRole("button", { name: "Retry" }));
+  expect(await within(menu).findByRole("link", { name: "Shared equipment" })).toBeVisible();
+  expect(within(menu).queryByRole("alert")).not.toBeInTheDocument();
+});

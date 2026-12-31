@@ -11,21 +11,24 @@ it("offers an owned device link without offering preparation retry", () => {
     planId: "plan",
     revision: 3,
     status: "PAUSED",
-    steps: [{
-      stepId: "device",
-      intentId: "CREATE_DEVICE",
-      status: "WAITING_INPUT",
-      dependsOn: [],
-      existingDevices: [{ deviceId, name: "Existing bus" }],
-    }],
+    steps: [
+      {
+        stepId: "device",
+        intentId: "CREATE_DEVICE",
+        status: "WAITING_INPUT",
+        dependsOn: [],
+        existingDevices: [{ deviceId, name: "Existing bus" }],
+      },
+    ],
   };
   render(
     <MemoryRouter>
       <AssistantPlanProgress plan={plan} busy={false} onControl={vi.fn()} />
     </MemoryRouter>,
   );
-  expect(screen.getByRole("link", { name: "Open Existing bus" }).getAttribute("href"))
-    .toBe(`/devices/${deviceId}`);
+  expect(screen.getByRole("link", { name: "Open Existing bus" }).getAttribute("href")).toBe(
+    `/devices/${deviceId}`,
+  );
   expect(screen.queryByRole("button", { name: "Allow preparation retry" })).toBeNull();
 });
 

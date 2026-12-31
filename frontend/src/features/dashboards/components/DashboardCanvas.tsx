@@ -1,4 +1,5 @@
 import { Trans, useTranslation } from "react-i18next";
+import { t as translate } from "../../../i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import GridLayout, { noCompactor, type Layout, type Compactor } from "react-grid-layout";
 import { GripVertical } from "lucide-react";
@@ -10,7 +11,9 @@ import { DashboardWidgetPanel } from "./DashboardWidgetPanel";
 import { restoreGestureLayout } from "../model/dashboardGestureLayout";
 import { widgetDragMime } from "./DashboardWidgetPalette";
 import { workingGrid } from "../model/dashboardGrid";
-import { resolveLayout, widgetSize } from "../model/dashboardLayout";
+import { resolveLayout } from "../model/dashboardLayout";
+import { widgetSize } from "../model/widgetSizes";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 
 type Props = {
   definition: DashboardDefinition;
@@ -61,12 +64,13 @@ export function DashboardCanvas({
     return () => window.removeEventListener("resize", resize);
   }, []);
   useLayoutEffect(() => {
-    if (!ref.current) return;
-    const measure = () => setWidth(ref.current!.getBoundingClientRect().width);
+    const element = ref.current;
+    if (!element) return;
+    const measure = () => setWidth(element.getBoundingClientRect().width);
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(ref.current);
+    observer.observe(element);
     return () => observer.disconnect();
   }, []);
   const gestureLayout = useRef<{ id: string; initial: Layout; breakpoint: Breakpoint } | null>(
@@ -80,23 +84,24 @@ export function DashboardCanvas({
         gesture.current = false;
         gestureLayout.current = null;
         setGridRevision((value) => value + 1);
-        setMessage(t("features.layoutChangeCancelled"));
+        setMessage(translate("features.layoutChangeCancelled"));
       }
     };
     document.addEventListener("keydown", cancel);
     return () => document.removeEventListener("keydown", cancel);
   }, []);
-  const widgetIds = definition.widgets.map((widget) => widget.id).join(",");
+  const widgetIds = JSON.stringify(definition.widgets.map((widget) => widget.id));
   useEffect(() => {
     if (!onVisible || !ref.current) return;
     if (typeof IntersectionObserver === "undefined") {
-      onVisible(definition.widgets.map((widget) => widget.id));
+      onVisible(JSON.parse(widgetIds) as string[]);
       return;
     }
     const visible = new Set<string>();
     const observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
-        const id = (entry.target as HTMLElement).dataset.dashboardWidget!;
+        const id = (entry.target as HTMLElement).dataset.dashboardWidget;
+        if (!id) continue;
         if (entry.isIntersecting) visible.add(id);
         else visible.delete(id);
       }
@@ -114,10 +119,10 @@ export function DashboardCanvas({
   const settings = workingGrid(definition, breakpoint),
     totalColumns = settings.columns;
   const editable = !!onLayoutCommit;
-  useEffect(() => {
+  useTriggeredEffect([breakpoint, movementDisabled], [], () => {
     gesture.current = false;
     gestureLayout.current = null;
-  }, [breakpoint, movementDisabled]);
+  });
   function grid(ids: string[], sectionId?: string) {
     const widgets = definition.widgets.filter((widget) => ids.includes(widget.id));
     const layout = resolveLayout(
@@ -126,14 +131,13 @@ export function DashboardCanvas({
       breakpoint,
       totalColumns,
     );
-    const cards = [...widgets]
-      .sort((a, b) => {
-        const first = layout.find((item) => item.widgetId === a.id)!;
-        const second = layout.find((item) => item.widgetId === b.id)!;
-        return first.y - second.y || first.x - second.x;
-      })
-      .map((widget) => {
-        const position = layout.find((item) => item.widgetId === widget.id)!;
+    const placed = layout.flatMap(({ widgetId, ...position }) => {
+      const widget = widgets.find((candidate) => candidate.id === widgetId);
+      return widget ? [{ widget, position }] : [];
+    });
+    const cards = [...placed]
+      .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+      .map(({ widget, position }) => {
         const compact =
           ["vehicle-value", "latest-value", "metric-summary"].includes(widget.type) &&
           (!widget.presentation?.visualization || widget.presentation.visualization === "number") &&
@@ -199,16 +203,11 @@ export function DashboardCanvas({
           {cards}
         </div>
       );
-    const libraryLayout = layout.map(({ widgetId, ...position }) => {
-      const minimum = widgetSize(
-        widgets.find((w) => w.id === widgetId)!.type,
-        breakpoint,
-        widgets.find((w) => w.id === widgetId)!.typeVersion,
-        totalColumns,
-      );
+    const libraryLayout = placed.map(({ widget, position }) => {
+      const minimum = widgetSize(widget.type, breakpoint, widget.typeVersion, totalColumns);
       return {
         ...position,
-        i: widgetId,
+        i: widget.id,
         minW: minimum.w,
         minH: minimum.h,
         maxW: totalColumns,

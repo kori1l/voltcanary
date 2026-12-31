@@ -1,3 +1,4 @@
+import { DataSourceProtocol, DataSourceType } from "../deviceContract";
 import { useTranslation } from "react-i18next";
 import { TelemetryTemplatePanel } from "./TelemetryTemplatePanel";
 import { formatEnum } from "./deviceDetailsFormatting";
@@ -9,6 +10,24 @@ import { SourceMappingLauncher } from "./SourceMappingLauncher";
 
 import { useDeviceRegistryActions } from "./useDeviceRegistryActions";
 import { DEFAULT_METRIC_DEFINITIONS } from "../../features/telemetry/model/telemetry.constants";
+const sourceTypes = [
+  DataSourceType.SMART_PLUG,
+  DataSourceType.SENSOR,
+  DataSourceType.SIMULATOR,
+  DataSourceType.MQTT,
+  DataSourceType.API,
+  DataSourceType.CSV,
+  DataSourceType.CUSTOM,
+];
+const sourceProtocols = [
+  DataSourceProtocol.REST,
+  DataSourceProtocol.MQTT,
+  DataSourceProtocol.CSV,
+  DataSourceProtocol.HTTP_POLLING,
+  DataSourceProtocol.WEBHOOK,
+  DataSourceProtocol.VENDOR_API,
+];
+
 export function DeviceConfigurationPanel({
   registry,
   sourceToken,
@@ -103,13 +122,11 @@ export function DeviceConfigurationPanel({
                 value={dataSourceType}
                 onChange={(event) => setDataSourceType(event.target.value)}
               >
-                {["SMART_PLUG", "SENSOR", "SIMULATOR", "MQTT", "API", "CSV", "CUSTOM"].map(
-                  (value) => (
-                    <option value={value} key={value}>
-                      {formatEnum(value)}
-                    </option>
-                  ),
-                )}
+                {sourceTypes.map((value) => (
+                  <option value={value} key={value}>
+                    {formatEnum(value)}
+                  </option>
+                ))}
               </select>
             </label>
             <label>
@@ -118,7 +135,7 @@ export function DeviceConfigurationPanel({
                 value={dataSourceProtocol}
                 onChange={(event) => setDataSourceProtocol(event.target.value)}
               >
-                {["REST", "MQTT", "CSV", "HTTP_POLLING", "WEBHOOK", "VENDOR_API"].map((value) => (
+                {sourceProtocols.map((value) => (
                   <option value={value} key={value}>
                     {formatEnum(value)}
                   </option>

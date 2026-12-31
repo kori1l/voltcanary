@@ -1,3 +1,4 @@
+import { VariableRolloutStatus } from "./variableContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useState } from "react";
 import { listDataSources, listDevices } from "../../devices/devicesApi";
@@ -141,7 +142,8 @@ export function VariableRollout({
                   result.sourceId}
                 : {result.status}
                 {result.diagnostic ? ` · ${result.diagnostic}` : ""}
-                {result.status === "FAILED" || result.status === "PENDING" ? (
+                {result.status === VariableRolloutStatus.FAILED ||
+                result.status === VariableRolloutStatus.PENDING ? (
                   <button
                     className="ghost-button"
                     type="button"

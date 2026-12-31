@@ -1,3 +1,4 @@
+import { UserRole } from "../auth/identityStates";
 import { UsageAllowance } from "../shared/UsageAllowance";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
@@ -19,8 +20,8 @@ export function SettingsPage() {
   const [isBusy, setIsBusy] = useState(false);
 
   useEffect(() => {
-    void load();
-  }, []);
+    void profileSection.load(me);
+  }, [profileSection.load]);
 
   async function load() {
     await profileSection.load(me);
@@ -122,7 +123,7 @@ export function SettingsPage() {
             >
               {t("pages.verifyEmail")}
             </button>
-            {profile?.role === "ADMIN" ? (
+            {profile?.role === UserRole.ADMIN ? (
               <Link className="ghost-button button-link" to="/ai-agent/settings">
                 {t("pages.aiModelSettings2")}
               </Link>

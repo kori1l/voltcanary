@@ -1,6 +1,7 @@
+import { ModelProviderAuthType } from "./agentToolContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useState } from "react";
-import { ModelProvider, rotateModelProviderSecret } from "./aiAgentApi";
+import { ModelProvider, rotateModelProviderSecret } from "./modelProvidersApi";
 import { useActionConfirmation } from "../components/useActionConfirmation";
 export function ProviderSecretRotation({
   provider,
@@ -15,7 +16,7 @@ export function ProviderSecretRotation({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const confirmation = useActionConfirmation();
-  if (provider.authType === "NONE")
+  if (provider.authType === ModelProviderAuthType.NONE)
     return <p className="status-note">{t("aiAgent.thisProviderDoesNotRequireAnApiCredential")}</p>;
   return (
     <section className="form-stack">

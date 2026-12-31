@@ -1,18 +1,19 @@
+import { t as translate } from "../../i18n";
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import {
   type AlertFilters,
   type AlertResponse,
   type AlertPageResponse,
   type AlertSummaryResponse,
-  type AlertRule,
-  type NotificationChannelResponse,
   listAlertPage,
   getAlertSummary,
-  listAlertRules,
-  alertRulePageSize,
-  listNotificationChannels,
 } from "../../alerts/alertsApi";
+import { type AlertRule, listAlertRules, alertRulePageSize } from "../../alerts/alertRulesApi";
+import {
+  type NotificationChannelResponse,
+  listNotificationChannels,
+} from "../../alerts/notificationsApi";
 import { type Device, type Location, listDevices, listLocations } from "../../devices/devicesApi";
 import { useSectionResource } from "../../components/useSectionResource";
 
@@ -44,19 +45,23 @@ export function useAlertConsoleData(filters: AlertFilters, page = 0) {
       request.current?.abort();
       summaryScope.current = null;
     };
-  }, []);
-  const reloadRules = () =>
-    rules.load(
-      () => listAlertRules({}, rulePage),
-      (data) => {
-        if (!Array.isArray(data))
-          throw new Error(t("features.ruleRecordsUnavailableInvalidResponse"));
-        return !data.length;
-      },
-    );
+  }, [channels.load, devices.load, locations.load]);
+  const { load: loadRules } = rules;
+  const reloadRules = useCallback(
+    () =>
+      loadRules(
+        () => listAlertRules({}, rulePage),
+        (data) => {
+          if (!Array.isArray(data))
+            throw new Error(translate("features.ruleRecordsUnavailableInvalidResponse"));
+          return !data.length;
+        },
+      ),
+    [loadRules, rulePage],
+  );
   useEffect(() => {
     void reloadRules();
-  }, [rulePage, rules.load]);
+  }, [reloadRules]);
   async function load(refreshSummary = true) {
     request.current?.abort();
     const controller = new AbortController();

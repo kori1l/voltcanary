@@ -1,3 +1,4 @@
+import { DeviceStatus } from "./devicesApi";
 import { useTranslation } from "react-i18next";
 import type { EntityOption } from "../components/EntitySelector";
 import { CompactEntityFilter } from "../components/CompactEntityFilter";
@@ -48,7 +49,7 @@ export function DeviceInventoryControls(props: Props) {
           onChange={(event) => props.onStatus(event.target.value)}
         >
           <option value="all">{t("devices.allStatuses")}</option>
-          {["ACTIVE", "DISABLED", "OFFLINE", "DECOMMISSIONED"].map((status) => (
+          {Object.values(DeviceStatus).map((status) => (
             <option key={status} value={status}>
               {status.charAt(0) + status.slice(1).toLowerCase()}
             </option>

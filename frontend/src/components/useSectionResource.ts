@@ -2,8 +2,9 @@ import { isOneOf } from "../shared/valueMembership";
 import { HttpStatus } from "../api/httpStatus";
 import { useTranslation } from "react-i18next";
 import { t } from "../i18n";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, sessionIdentityRevision, subscribeSession } from "../api/client";
+import { useTriggeredEffect } from "./useTriggeredEffect";
 
 export interface SectionResource<T> {
   data: T | null;
@@ -41,12 +42,9 @@ export function useSectionResource<T>(scope = "default") {
     state: initial<T>(),
   });
   const request = useRef(0);
-  useEffect(
-    () => () => {
-      request.current += 1;
-    },
-    [scope],
-  );
+  useTriggeredEffect([scope], [], () => () => {
+    request.current += 1;
+  });
   const load = useCallback(
     async (
       loader: () => Promise<T>,

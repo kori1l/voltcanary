@@ -1,3 +1,6 @@
+import { LocationChoice } from "./deviceContract";
+import { BuiltInDeviceType } from "./deviceContract";
+import { SimulationProfile, DefaultSimulationPreset } from "../simulation/simulationContract";
 import { t } from "../i18n";
 import { useTranslation } from "react-i18next";
 import { locationLabel, splitTags, parseMetadata } from "./deviceInventoryPresentation";
@@ -28,7 +31,7 @@ const wizardStepKeys = [
 ] as const;
 const demoPresets = [
   {
-    value: "NORMAL_OPERATION",
+    value: DefaultSimulationPreset.NORMAL_OPERATION,
     get label() {
       return t("devices.normalOperation");
     },
@@ -96,21 +99,21 @@ export function useDeviceCreation({
   const [newLocationZone, setNewLocationZone] = useState("");
   const [newLocationTags, setNewLocationTags] = useState("");
   const [name, setName] = useState("");
-  const [type, setType] = useState("FRIDGE");
+  const [type, setType] = useState<string>(BuiltInDeviceType.FRIDGE);
   const [manufacturer, setManufacturer] = useState("");
   const [model, setModel] = useState("");
   const [metadataText, setMetadataText] = useState("{}");
   const [sourceId, setSourceId] = useState("");
   const [sourceMode, setSourceMode] = useState<DeviceSourceMode>(DeviceSourceMode.API);
-  const [demoProfile, setDemoProfile] = useState("FRIDGE");
-  const [demoPreset, setDemoPreset] = useState("NORMAL_OPERATION");
+  const [demoProfile, setDemoProfile] = useState<string>(SimulationProfile.FRIDGE);
+  const [demoPreset, setDemoPreset] = useState<string>(DefaultSimulationPreset.NORMAL_OPERATION);
   const [startDemoImmediately, setStartDemoImmediately] = useState(false);
   const [wizardStep, setWizardStep] = useState(0);
   const setupProgress = useRef<DeviceSetupProgress>({});
   const [, setSetupRevision] = useState(0);
   const createdLocation = useRef<string | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
-  const [locationMode, setLocationMode] = useState("existing");
+  const [locationMode, setLocationMode] = useState<LocationChoice>(LocationChoice.EXISTING);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const presetResource = useDeviceSimulationPresets(
     isCreateOpen && sourceMode === DeviceSourceMode.SIMULATOR,
@@ -118,7 +121,7 @@ export function useDeviceCreation({
   const simulationPresets = (presetResource.data ?? []).filter((preset) =>
     preset.compatibleProfiles
       ? preset.compatibleProfiles.includes(demoProfile)
-      : demoProfile !== "VEHICLE_GPS",
+      : demoProfile !== SimulationProfile.VEHICLE_GPS,
   );
   const locationById = useMemo(
     () => new Map(locations.map((location) => [location.id, locationLabel(location)])),
@@ -143,7 +146,9 @@ export function useDeviceCreation({
     wizardStep === 0
       ? Boolean(name.trim() && type)
       : wizardStep === 1
-        ? Boolean(locationMode === "existing" ? selectedLocationId : newLocationName.trim())
+        ? Boolean(
+            locationMode === LocationChoice.EXISTING ? selectedLocationId : newLocationName.trim(),
+          )
         : wizardStep === 2
           ? Boolean(sourceMode)
           : true;
@@ -181,7 +186,7 @@ export function useDeviceCreation({
     setDemoPreset(saved.preset);
     setStartDemoImmediately(saved.startImmediately);
     setSelectedLocationId(progress.device?.locationId ?? saved.locationId ?? "");
-    setLocationMode("existing");
+    setLocationMode(LocationChoice.EXISTING);
     createdLocation.current = saved.locationId ?? null;
     setWizardStep(progress.device || progress.unknownStage ? 3 : 0);
   });
@@ -210,7 +215,7 @@ export function useDeviceCreation({
     setSourceId("");
     setSourceMode(DeviceSourceMode.API);
     setDemoProfile("FRIDGE");
-    setDemoPreset("NORMAL_OPERATION");
+    setDemoPreset(DefaultSimulationPreset.NORMAL_OPERATION);
     setStartDemoImmediately(false);
     setWizardStep(0);
     setNewLocationName("");
@@ -277,8 +282,9 @@ export function useDeviceCreation({
         if (answer === null) return;
       }
       let locationId = selectedLocationId;
-      if (locationMode === "new" && createdLocation.current) locationId = createdLocation.current;
-      else if (locationMode === "new" && newLocationName.trim()) {
+      if (locationMode === LocationChoice.NEW && createdLocation.current)
+        locationId = createdLocation.current;
+      else if (locationMode === LocationChoice.NEW && newLocationName.trim()) {
         const location = await deviceSetupStep("location", setupProgress.current, () =>
           createLocation({
             parentId: newLocationParentId || null,

@@ -1,5 +1,6 @@
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { useState, useEffectEvent } from "react";
 import { Link } from "react-router-dom";
 import { useSectionResource } from "../components/useSectionResource";
 import { SectionFeedback } from "../components/SectionFeedback";
@@ -31,11 +32,11 @@ export function DeviceSetupReconciliation({
   );
   const [location, setLocation] = useState("");
   async function readRecords() {
-    if (!progress.device || !["source", "credential", "configuration", "run"].includes(stage ?? ""))
+    const deviceId = progress.device?.id;
+    if (!deviceId || !["source", "credential", "configuration", "run"].includes(stage ?? ""))
       return;
     await resource.load(
       async () => {
-        const deviceId = progress.device!.id;
         if (stage === "source")
           return (await listDataSources(deviceId))
             .filter((source) => source.deviceId === deviceId && source.externalId === externalId)
@@ -62,22 +63,25 @@ export function DeviceSetupReconciliation({
               ]
             : [];
         }
-        return (await getSimulationRuns(deviceId, runPage)).content
-          .filter((run) => run.runId)
-          .map((run) => ({
-            id: run.runId!,
-            label: t("devices.simulatorRunValue", { value0: run.status }),
-            accept: () => {
-              progress.simulationRun = run;
-            },
-          }));
+        return (await getSimulationRuns(deviceId, runPage)).content.flatMap((run) =>
+          run.runId
+            ? [
+                {
+                  id: run.runId,
+                  label: t("devices.simulatorRunValue", { value0: run.status }),
+                  accept: () => {
+                    progress.simulationRun = run;
+                  },
+                },
+              ]
+            : [],
+        );
       },
       (records) => !records.length,
     );
   }
-  useEffect(() => {
-    void readRecords();
-  }, [stage, progress.device?.id, runPage]);
+  const readScope = useEffectEvent(readRecords);
+  useTriggeredEffect([stage, progress.device?.id, runPage], [], () => void readScope());
   function confirm(action: () => void) {
     action();
     progress.unknownStage = undefined;

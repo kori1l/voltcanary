@@ -1,3 +1,5 @@
+import { DashboardTimeMode, DashboardTimePreset } from "../../../dashboards/dashboardTimeContract";
+import { BuiltInDeviceType } from "../../../devices/deviceContract";
 import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import { t } from "../../../i18n";
 import { apiRequest } from "../../../api/client";
@@ -59,17 +61,17 @@ export function instantiateTemplate(
     ? {
         mode: DashboardScopeMode.FIXED,
         deviceIds: binding.deviceIds,
-        ...(template.id === "refrigeration" ? { deviceTypes: ["FRIDGE"] } : {}),
+        ...(template.id === "refrigeration" ? { deviceTypes: [BuiltInDeviceType.FRIDGE] } : {}),
       }
     : {
         mode: DashboardScopeMode.DYNAMIC,
         locationIds: [binding.locationId],
         includeSubtree: false,
-        ...(template.id === "refrigeration" ? { deviceTypes: ["FRIDGE"] } : {}),
+        ...(template.id === "refrigeration" ? { deviceTypes: [BuiltInDeviceType.FRIDGE] } : {}),
       };
   const time = {
-    mode: "RELATIVE" as const,
-    preset: template.period as "LAST_24_HOURS" | "LAST_7_DAYS",
+    mode: DashboardTimeMode.RELATIVE,
+    preset: template.period as DashboardTimePreset,
     timezone: "UTC",
   };
   const widgets: DashboardWidget[] = [];
@@ -95,16 +97,19 @@ export function instantiateTemplate(
           ? {
               series: deviceId ? [{ deviceId, metric: panel.metric }] : [],
               time: {
-                mode: "RELATIVE",
-                preset: template.seriesHours === 6 ? "LAST_6_HOURS" : "LAST_24_HOURS",
+                mode: DashboardTimeMode.RELATIVE,
+                preset:
+                  template.seriesHours === 6
+                    ? DashboardTimePreset.LAST_6_HOURS
+                    : DashboardTimePreset.LAST_24_HOURS,
                 timezone: "UTC",
               },
             }
           : {}),
       };
       const equipment =
-        template.id === "my-devices" && panel.type === "latest-value"
-          ? ` · ${binding.deviceNames?.[deviceId!] ?? t("features.equipmentValue", { value0: binding.deviceIds.indexOf(deviceId!) + 1 })}`
+        deviceId && template.id === "my-devices" && panel.type === "latest-value"
+          ? ` · ${binding.deviceNames?.[deviceId] ?? t("features.equipmentValue", { value0: binding.deviceIds.indexOf(deviceId) + 1 })}`
           : "";
       widgets.push({
         id: commandKey(),
@@ -119,7 +124,7 @@ export function instantiateTemplate(
           missing || (panel.metric && !deviceId)
             ? { mode: DashboardScopeMode.UNBOUND }
             : panel.slot === "primary"
-              ? { mode: DashboardScopeMode.FIXED, deviceIds: [deviceId!] }
+              ? { mode: DashboardScopeMode.FIXED, deviceIds: deviceId ? [deviceId] : [] }
               : scope,
         query,
         presentation: {

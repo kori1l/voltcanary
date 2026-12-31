@@ -1,3 +1,5 @@
+import { BuiltInDeviceType } from "../devices/deviceContract";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import { useTranslation } from "react-i18next";
 import { DeviceDetailsHeader } from "../devices/details/DeviceDetailsHeader";
 import { DeviceAnalyticsPanel } from "../devices/details/DeviceAnalyticsPanel";
@@ -11,7 +13,7 @@ import { DeviceConfigurationPanel } from "../devices/details/DeviceConfiguration
 import { VehicleMovementPanel } from "../vehicles/VehicleMovementPanel";
 import { DeviceSimulationPanel } from "../devices/details/DeviceSimulationPanel";
 import { DeviceMaintenancePanel } from "../devices/details/DeviceMaintenancePanel";
-import { useEffect, useState } from "react";
+import { useState, useEffectEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { DeviceDetailsTab, DeviceTabs } from "../devices/details/DeviceTabs";
@@ -100,9 +102,8 @@ function DeviceDetailsWorkspace({ deviceId }: { deviceId?: string }) {
     }
   }
 
-  useEffect(() => {
-    void load();
-  }, [deviceId]);
+  const loadDevice = useEffectEvent(load);
+  useTriggeredEffect([deviceId], [], () => void loadDevice());
   const insights = useDeviceInsights(deviceId, telemetry, analytics);
 
   function changeTab(tab: DeviceDetailsTab) {
@@ -168,7 +169,7 @@ function DeviceDetailsWorkspace({ deviceId }: { deviceId?: string }) {
       {!isLoading && device ? (
         <>
           <DeviceTabs
-            vehicle={device?.type === "VEHICLE"}
+            vehicle={device?.type === BuiltInDeviceType.VEHICLE}
             activeTab={activeTab}
             onChange={changeTab}
           >
@@ -247,7 +248,7 @@ function DeviceDetailsWorkspace({ deviceId }: { deviceId?: string }) {
             ) : null}
 
             {activeTab === "alerts" ? <DeviceAlertsPanel alerts={alerts} /> : null}
-            {activeTab === "movement" && device?.type === "VEHICLE" && deviceId ? (
+            {activeTab === "movement" && device?.type === BuiltInDeviceType.VEHICLE && deviceId ? (
               <VehicleMovementPanel deviceId={deviceId} />
             ) : null}
           </DeviceTabs>

@@ -1,5 +1,6 @@
 import { MonitoringReviewStatus } from "./monitoringApi";
 import { useTranslation } from "react-i18next";
+import { t as translate } from "../i18n";
 import { useEffect, useState } from "react";
 import {
   confirmMonitoring,
@@ -75,7 +76,9 @@ export function VehicleZones({
       })
       .catch((err) => {
         if (!controller.signal.aborted)
-          setError(err instanceof Error ? err.message : t("vehicles.monitoringUnavailable"));
+          setError(
+            err instanceof Error ? err.message : translate("vehicles.monitoringUnavailable"),
+          );
       });
     return () => controller.abort();
   }, [deviceId, reviewId]);

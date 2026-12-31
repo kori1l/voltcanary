@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { CommandFeedback } from "../../../components/CommandFeedback";
 import { useEntityCommands } from "../../../components/useEntityCommands";
 import { markWorkflowDraftSaved } from "../../../components/workflowDraftContext";
-import { importMlDataset, type MlDatasetSummary } from "../../../analytics/mlModuleApi";
+import { importMlDataset } from "../../../analytics/mlDatasetsApi";
+import type { MlDatasetSummary } from "../../../analytics/mlDatasetContract";
 import { safeMlError } from "../../../analytics/mlSettingsApi";
 import { readPreviewRows } from "../model/importPreview";
 const mappingFields = [
@@ -108,7 +109,7 @@ export function MlImportTab({
           await commands.run("import:create", {
             label: t("features.importDataset"),
             nonIdempotent: true,
-            mutate: () => importMlDataset(kind, file, mapping!, name, description),
+            mutate: () => importMlDataset(kind, file, mapping, name, description),
             onCommitted: (response) => {
               summary.current = `Imported ${response.acceptedRows} rows; ${response.rejectedRows} rejected. Review rejected-row details before importing again. ${(response.validationMessages ?? []).join("; ")}`;
               markWorkflowDraftSaved("ml-import");

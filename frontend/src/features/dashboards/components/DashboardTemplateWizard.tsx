@@ -1,4 +1,5 @@
 import { Trans, useTranslation } from "react-i18next";
+import { t as translate } from "../../../i18n";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Dialog } from "../../../components/Dialog";
@@ -22,6 +23,7 @@ import {
   listDashboardTemplates,
   type DashboardTemplate,
 } from "../model/dashboardTemplates";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 
 export function DashboardTemplateWizard() {
   const { t } = useTranslation();
@@ -52,17 +54,19 @@ export function DashboardTemplateWizard() {
       .catch((error) => {
         if (!controller.signal.aborted)
           setError(
-            error instanceof Error ? error.message : t("features.templateCatalogUnavailable"),
+            error instanceof Error
+              ? error.message
+              : translate("features.templateCatalogUnavailable"),
           );
       });
     return () => controller.abort();
   }, []);
-  useEffect(() => {
+  useTriggeredEffect([bindingKey], [], () => {
     setChecked(false);
     setMissing([]);
     setDevices([]);
     setIndependentMetersConfirmed(false);
-  }, [bindingKey]);
+  });
   async function inspect() {
     if (!selected || checking) return;
     setChecking(true);

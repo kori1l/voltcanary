@@ -1,3 +1,4 @@
+import { NativeFieldKind } from "../features/native-data/nativeFieldKind";
 import { Trans, useTranslation } from "react-i18next";
 import type { AgentPlan } from "./aiAgentApi";
 
@@ -36,7 +37,7 @@ export function sourceMappingExample(action: AgentPlan["actions"][number]) {
     typeof example.literal !== "object" ||
     example.literal === null ||
     !("type" in example.literal) ||
-    example.literal.type !== "BOOLEAN" ||
+    example.literal.type !== NativeFieldKind.BOOLEAN ||
     !("value" in example.literal) ||
     typeof example.literal.value !== "boolean"
   )

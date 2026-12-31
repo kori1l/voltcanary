@@ -1,15 +1,16 @@
+import type { DatasetWorkbenchModelFamily } from "../../ml-datasets/model/datasetWorkbench.types";
 import { isOneOf } from "../../../shared/valueMembership";
-import { MlModelFamily } from "../../../analytics/mlModuleApi";
+import { MlModelFamily } from "../../../analytics/mlModelContract";
+import type { MlFeatureSnapshotResponse } from "../../../analytics/mlFeatureSnapshotsApi";
 import { useTranslation } from "react-i18next";
 import { t } from "../../../i18n";
-import { MlFeatureSnapshotResponse } from "../../../analytics/mlModuleApi";
 import { decodeDraftFields, draftScope } from "../../../components/scopedDrafts";
 import { useScopedDraftValue } from "../../../components/useScopedDraftValue";
 
 export type TrainingDraft = {
   datasetVersionId: string;
   featureSnapshotId: string;
-  modelFamily: "ANOMALY_DETECTION" | "FAILURE_PREDICTION";
+  modelFamily: DatasetWorkbenchModelFamily;
   algorithm: string;
   failureHorizonDays: number;
   minimumPositiveLabels: number;
@@ -65,7 +66,7 @@ export function trainingBlockReason(
   datasetVersionId: string,
   featureSnapshotId: string,
   selectedSnapshot: MlFeatureSnapshotResponse | undefined,
-  modelFamily: "ANOMALY_DETECTION" | "FAILURE_PREDICTION",
+  modelFamily: DatasetWorkbenchModelFamily,
   failureHorizonDays: number,
 ) {
   if (!datasetVersionId) {

@@ -1,7 +1,9 @@
+import { LoadFailure } from "../../../components/LoadFailure";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 import { DashboardMetadataStatus } from "../../../dashboards/dashboardsApi";
 import { CatalogTab, catalogTabLabels } from "../model/dashboardUiStates";
 import { useTranslation } from "react-i18next";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, useEffectEvent } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../../../components/PageHeader";
 import { useSectionResource } from "../../../components/useSectionResource";
@@ -12,7 +14,7 @@ import {
   type DashboardPreferences,
 } from "../../../dashboards/dashboardsApi";
 import { Ellipsis } from "lucide-react";
-import { me } from "../../../auth/authApi";
+import { me, type MeResponse } from "../../../auth/authApi";
 import {
   dashboardCatalogRevision,
   subscribeDashboardCatalog,
@@ -24,22 +26,11 @@ import { DashboardCreation } from "./DashboardCreation";
 
 export function DashboardCatalog({ actorId: providedActor }: { actorId?: string } = {}) {
   const { t } = useTranslation();
-  const [actorId, setActorId] = useState(providedActor);
+  const profile = useSectionResource<MeResponse>("dashboard-actor");
+  const actorId = providedActor ?? profile.data?.id;
   useEffect(() => {
-    if (providedActor) {
-      setActorId(providedActor);
-      return;
-    }
-    let mounted = true;
-    void me()
-      .then((actor) => {
-        if (mounted) setActorId(actor.id);
-      })
-      .catch(() => {});
-    return () => {
-      mounted = false;
-    };
-  }, [providedActor]);
+    if (!providedActor) void profile.load(me);
+  }, [providedActor, profile.load]);
   const menu = useDashboardMenu(actorId),
     revision = useSyncExternalStore(subscribeDashboardCatalog, dashboardCatalogRevision);
   const [selected, setSelected] = useState<DashboardMetadata | null>(null);
@@ -62,10 +53,11 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
       return all;
     });
   }
-  useEffect(() => {
-    void reload();
+  const loadCatalog = useEffectEvent(reload);
+  useTriggeredEffect([resource.load, revision, tab], [preferences.load], () => {
+    void loadCatalog();
     void preferences.load(() => getDashboardPreferences());
-  }, [resource.load, preferences.load, revision, tab]);
+  });
   const visible = (resource.data ?? [])
     .filter(
       (item) =>
@@ -154,6 +146,12 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
             {t("features.retryCatalogAndPreferences")}
           </button>
         </p>
+      ) : null}
+      {profile.error ? (
+        <LoadFailure
+          message={t("features.profileDidNotLoad")}
+          onRetry={() => void profile.load(me)}
+        />
       ) : null}
       {!resource.data ? (
         <p role="status">{t("features.loadingDashboards")}</p>

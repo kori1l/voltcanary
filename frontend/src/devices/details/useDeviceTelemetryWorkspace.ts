@@ -1,3 +1,4 @@
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 import { HttpStatus } from "../../api/httpStatus";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -237,13 +238,15 @@ export function useDeviceTelemetryWorkspace({
     expandedChartMetricKey,
   ]);
 
-  useEffect(() => {
-    if (!deviceId) {
-      return;
-    }
-    void loadTelemetry(deviceId);
-    return () => request.current?.abort();
-  }, [deviceId, chartTimeRange, customChartFrom, customChartTo]);
+  useTriggeredEffect(
+    [chartTimeRange, customChartFrom, customChartTo],
+    [deviceId, loadTelemetry],
+    () => {
+      if (!deviceId) return;
+      void loadTelemetry(deviceId);
+      return () => request.current?.abort();
+    },
+  );
 
   function toggleChartMetric(metricKey: string) {
     setSelectedChartMetricKeys((current) =>

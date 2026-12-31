@@ -9,7 +9,7 @@ import {
   INITIAL_IMPORT_MAPPING_REVISION,
   MAX_IMPORT_ROW_BYTES,
 } from "./nativeImportContract";
-import { NativeImportStatus } from "./nativeImportStates";
+import { NativeImportStatus, ImportOutcomeCode } from "./nativeImportStates";
 import { t } from "../../i18n";
 import i18n from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
@@ -19,6 +19,7 @@ import { nativeDataApi, target, type Dataset, type ImportReview } from "./native
 import { importColumns, initialImportMapping, NativeImportMapping } from "./NativeImportMapping";
 import { NativeImportReviewMapping } from "./NativeImportReviewMapping";
 import { NativeImportReceipts } from "./NativeImportReceipts";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 
 const IMPORT_POLL_INTERVAL_MS = 2000;
 
@@ -94,7 +95,7 @@ export function NativeImportPane({
   const format = availableFormats.includes(preferredFormat) ? preferredFormat : availableFormats[0];
   const mode = availableModes.includes(preferredMode) ? preferredMode : availableModes[0];
 
-  useEffect(() => {
+  useTriggeredEffect([attempt], [reviewId], () => {
     if (reviewId) return;
     const controller = new AbortController();
     async function loadCapabilities() {
@@ -107,7 +108,7 @@ export function NativeImportPane({
     }
     void loadCapabilities();
     return () => controller.abort();
-  }, [reviewId, attempt]);
+  });
 
   useEffect(() => {
     if (!reviewId || busy) return;
@@ -469,7 +470,7 @@ export function NativeImportPane({
               <NativeImportReviewMapping diff={visible.typedDiff} dataset={dataset} />
               {visible.outcomeCode ? (
                 <p>
-                  {visible.outcomeCode === "ROW_LIMIT_REACHED"
+                  {visible.outcomeCode === ImportOutcomeCode.ROW_LIMIT_REACHED
                     ? t("features.validationStoppedAtTheConfiguredRecordLimit")
                     : visible.outcomeCode}
                 </p>

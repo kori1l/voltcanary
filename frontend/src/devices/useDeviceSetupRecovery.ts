@@ -1,5 +1,6 @@
-import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
+import { t as translate } from "../i18n";
+import { useRef, useState, type MutableRefObject, useEffectEvent } from "react";
 import { getSimulationConfig, getSimulationStatus } from "../simulation/simulationApi";
 import { getDevice, listDataSources, type DeviceAccount } from "./devicesApi";
 import { readDeviceSetupCheckpoint, type DeviceSetupCheckpoint } from "./deviceSetupCheckpoint";
@@ -10,7 +11,6 @@ export function useDeviceSetupRecovery(
   progress: MutableRefObject<DeviceSetupProgress>,
   onRestored: (saved: DeviceSetupCheckpoint, restored: DeviceSetupProgress) => void,
 ) {
-  const { t } = useTranslation();
   const callback = useRef(onRestored);
   callback.current = onRestored;
   const [restoring, setRestoring] = useState(false);
@@ -18,10 +18,12 @@ export function useDeviceSetupRecovery(
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [checkedAccount, setCheckedAccount] = useState<string | null>(null);
-  useEffect(() => {
-    const saved = readDeviceSetupCheckpoint(account);
+  const accountId = account?.id ?? null;
+  const readCheckpoint = useEffectEvent(() => readDeviceSetupCheckpoint(account));
+  useTriggeredEffect([attempt], [accountId, progress], () => {
+    const saved = readCheckpoint();
     if (!saved) {
-      setCheckedAccount(account?.id ?? null);
+      setCheckedAccount(accountId);
       return;
     }
     let active = true;
@@ -34,7 +36,7 @@ export function useDeviceSetupRecovery(
       if (saved.deviceId) {
         restored.device = await getDevice(saved.deviceId, controller.signal);
         if (restored.device.id !== saved.deviceId || typeof restored.device.name !== "string")
-          throw new Error(t("devices.invalidRestoredDevice"));
+          throw new Error(translate("devices.invalidRestoredDevice"));
         if (saved.sourceId) {
           restored.dataSource = (await listDataSources(saved.deviceId)).find(
             (source) => source.id === saved.sourceId && source.deviceId === saved.deviceId,
@@ -64,12 +66,12 @@ export function useDeviceSetupRecovery(
       .catch(() => {
         if (active) {
           setFailed(true);
-          setError(t("devices.savedSetupCouldNotBeAuthorizedOrLoadedRetry"));
+          setError(translate("devices.savedSetupCouldNotBeAuthorizedOrLoadedRetry"));
         }
       })
       .finally(() => {
         if (active) {
-          setCheckedAccount(account?.id ?? null);
+          setCheckedAccount(accountId);
           setRestoring(false);
         }
       });
@@ -77,7 +79,7 @@ export function useDeviceSetupRecovery(
       active = false;
       controller.abort();
     };
-  }, [account?.id, attempt]);
+  });
   const pending = Boolean(
     account && checkedAccount !== account.id && readDeviceSetupCheckpoint(account),
   );

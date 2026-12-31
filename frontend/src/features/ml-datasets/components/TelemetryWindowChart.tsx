@@ -1,20 +1,21 @@
-import { MlWorkbenchStatus } from "../../../analytics/mlModuleApi";
+import {
+  MlWorkbenchStatus,
+  type MlDatasetWorkbenchPreviewResponse,
+} from "../../../analytics/mlDatasetPreviewContract";
 import { Trans, useTranslation } from "react-i18next";
 import { type PointerEvent, useState } from "react";
-import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
 import type {
   DatasetWorkbenchDraft,
   DatasetWorkbenchPreviewStatus,
 } from "../model/datasetWorkbench.types";
+import { dateTimeLocalToIso, isoToDateTimeLocal } from "../model/datasetWorkbench.utils";
 import {
-  dateTimeLocalToIso,
   formatDateTime,
   formatNumber,
   formatPercent,
-  isoToDateTimeLocal,
   statusLabel,
   workbenchStatusClass,
-} from "../model/datasetWorkbench.utils";
+} from "../model/datasetWorkbenchFormat";
 
 export function TelemetryWindowChart({
   draft,

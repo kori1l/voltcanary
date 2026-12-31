@@ -13,9 +13,9 @@ import {
   shiftWidget,
   resizeWidget,
   placeRelative,
-  normalizeLayouts,
   removeWidget,
-} from "../model/dashboardLayout";
+} from "../model/dashboardLayoutCommands";
+import { normalizeLayouts } from "../model/dashboardLayout";
 import { transferWidget } from "../model/dashboardScreens";
 import { DashboardPanelLayoutSettings } from "./DashboardPanelLayoutSettings";
 import { WidgetConfiguration } from "./WidgetConfiguration";

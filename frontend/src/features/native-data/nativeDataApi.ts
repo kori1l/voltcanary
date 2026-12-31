@@ -41,7 +41,6 @@ export type { Page, TemporalMatch, TemporalSegment } from "./nativeQueryContract
 import { HttpStatus } from "../../api/httpStatus";
 import { apiRequest, ApiError } from "../../api/client";
 
-import type { ReferenceTarget } from "./nativeReferenceContract";
 export type { ReferenceTarget } from "./nativeReferenceContract";
 import type { Field } from "./nativeFieldContract";
 export type { Field } from "./nativeFieldContract";

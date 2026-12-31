@@ -1,3 +1,4 @@
+import { MlModelFamily } from "../analytics/mlModelContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Device, getDevice } from "../devices/devicesApi";
@@ -18,7 +19,9 @@ export function AssistantContextSummary({
         .then((device) => {
           if (live) setDevice(device);
         })
-        .catch(() => undefined);
+        .catch(() => {
+          // The summary already says that device details are unavailable.
+        });
     return () => {
       live = false;
     };
@@ -46,7 +49,7 @@ export function AssistantContextSummary({
               value0: context.names.dataset ?? t("aiAgent.datasetDetailsUnavailable"),
               value1: context.searchParams.tab ?? "settings",
               value2: context.searchParams.scope ?? "account",
-              value3: context.searchParams.family ?? "ANOMALY_DETECTION",
+              value3: context.searchParams.family ?? MlModelFamily.ANOMALY_DETECTION,
               value4: context.searchParams.horizonDays
                 ? ` · ${context.searchParams.horizonDays} days`
                 : "",

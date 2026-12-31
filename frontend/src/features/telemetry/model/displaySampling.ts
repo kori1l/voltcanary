@@ -1,6 +1,6 @@
 import { t, type MessageKey } from "../../../i18n";
 import type { TelemetryEnvelopeBucket } from "../../../telemetry/telemetryApi";
-import { splitSampleSegments } from "./chartSegments";
+import { splitSampleSegments, isMeasuredSample } from "./chartSegments";
 import type { MetricThreshold, TelemetrySample } from "./telemetry.types";
 export interface DisplayBucket {
   from: string;
@@ -55,7 +55,7 @@ export function sampleDisplayEvidence(
   const ordered = [...input]
     .filter((sample) => Number.isFinite(Date.parse(sample.timestamp)))
     .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
-  const finite = ordered.filter((sample) => sample.value !== null && Number.isFinite(sample.value));
+  const finite = ordered.filter(isMeasuredSample);
   const segments = splitSampleSegments(ordered);
   const missingRuns = ordered.filter(
     (sample, index) =>
@@ -77,7 +77,7 @@ export function sampleDisplayEvidence(
     for (let index = 1; index < segment.length; index++) {
       if (
         thresholds.some(
-          (limit) => segment[index - 1].value! <= limit !== segment[index].value! <= limit,
+          (limit) => segment[index - 1].value <= limit !== segment[index].value <= limit,
         )
       ) {
         crossingCount++;
@@ -106,15 +106,15 @@ export function sampleDisplayEvidence(
   const buckets: DisplayBucket[] = [];
   for (let index = 0; index < finite.length; index += groupSize) {
     const group = finite.slice(index, index + groupSize);
-    const low = group.reduce((a, b) => (a.value! <= b.value! ? a : b)),
-      high = group.reduce((a, b) => (a.value! >= b.value! ? a : b));
+    const low = group.reduce((a, b) => (a.value <= b.value ? a : b)),
+      high = group.reduce((a, b) => (a.value >= b.value ? a : b));
     critical.add(low);
     critical.add(high);
     buckets.push({
       from: group[0].timestamp,
       to: group[group.length - 1].timestamp,
-      min: low.value!,
-      max: high.value!,
+      min: low.value,
+      max: high.value,
       count: group.length,
       gapCount: 0,
     });
@@ -145,8 +145,8 @@ export function sampleDisplayEvidence(
     fallback.push({
       from: group[0].timestamp,
       to: group[group.length - 1].timestamp,
-      min: Math.min(...group.map((sample) => sample.value!)),
-      max: Math.max(...group.map((sample) => sample.value!)),
+      min: Math.min(...group.map((sample) => sample.value)),
+      max: Math.max(...group.map((sample) => sample.value)),
       count: group.length,
       gapCount: index === 0 ? gaps : 0,
     });

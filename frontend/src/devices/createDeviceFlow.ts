@@ -1,3 +1,5 @@
+import { SimulationProtocol } from "../simulation/simulationContract";
+import { DataSourceType, DataSourceProtocol } from "./deviceContract";
 import { HttpStatus } from "../api/httpStatus";
 import { t } from "../i18n";
 import {
@@ -110,8 +112,10 @@ export async function createDeviceWithSource(
     progress.dataSource ??
     (await deviceSetupStep("source", progress, () =>
       configureSource(device.id, {
-        sourceType: source.mode === DeviceSourceMode.MQTT ? "MQTT" : "SMART_PLUG",
-        protocol: source.mode === DeviceSourceMode.MQTT ? "MQTT" : "REST",
+        sourceType:
+          source.mode === DeviceSourceMode.MQTT ? DataSourceType.MQTT : DataSourceType.SMART_PLUG,
+        protocol:
+          source.mode === DeviceSourceMode.MQTT ? DataSourceProtocol.MQTT : DataSourceProtocol.REST,
         externalId: source.externalId,
       }),
     ));
@@ -143,8 +147,8 @@ export async function createDemoDevice(
     progress.dataSource ??
     (await deviceSetupStep("source", progress, () =>
       configureSource(device.id, {
-        sourceType: "SIMULATOR",
-        protocol: "REST",
+        sourceType: DataSourceType.SIMULATOR,
+        protocol: DataSourceProtocol.REST,
         externalId: source.externalId,
       }),
     ));
@@ -170,7 +174,7 @@ export async function createDemoDevice(
         dataSourceId: dataSource.id,
         name: `${deviceRequest.name} Simulator`,
         profile: source.profile,
-        protocol: "HTTP",
+        protocol: SimulationProtocol.HTTP,
         yamlConfig: template.yamlConfig,
         sourceToken: progress.sourceToken,
       }),

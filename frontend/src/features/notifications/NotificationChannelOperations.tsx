@@ -1,14 +1,15 @@
-import { NotificationAttemptResponseStatus } from "../../alerts/alertsApi";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
+import { NotificationAttemptResponseStatus } from "../../alerts/notificationsApi";
 import { t } from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { useState, useEffectEvent } from "react";
 import {
   getNotificationChannelDiagnostics,
   NotificationAttemptResponse,
   NotificationChannelDiagnosticsResponse,
   NotificationChannelResponse,
   testNotificationChannel,
-} from "../../alerts/alertsApi";
+} from "../../alerts/notificationsApi";
 import { CommandFeedback } from "../../components/CommandFeedback";
 import { useEntityCommands } from "../../components/useEntityCommands";
 import { sanitizeApiMessage } from "../../api/client";
@@ -33,9 +34,8 @@ export function NotificationChannelOperations({
   const isTesting = commands.isBlocked(`test:${channel.id}`);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    void loadDiagnostics();
-  }, [channel.id]);
+  const loadChannel = useEffectEvent(loadDiagnostics);
+  useTriggeredEffect([channel.id], [], () => void loadChannel());
 
   async function loadDiagnostics() {
     setIsLoading(true);

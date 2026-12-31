@@ -1,4 +1,6 @@
+import { DataSourceProtocol, DataSourceType } from "../devices/deviceContract";
 import { useTranslation } from "react-i18next";
+import { t as translate } from "../i18n";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { listDataSources, type DataSource } from "../devices/devicesApi";
@@ -18,7 +20,7 @@ export function VehicleMovementPanel({ deviceId }: { deviceId: string }) {
     void listDataSources(deviceId)
       .then((items) => {
         if (active) {
-          const gps = items.filter((item) => item.protocol === "REST");
+          const gps = items.filter((item) => item.protocol === DataSourceProtocol.REST);
           setSources(gps);
           setSource(gps.length === 1 ? gps[0].externalId : "");
           setLoaded(true);
@@ -26,7 +28,7 @@ export function VehicleMovementPanel({ deviceId }: { deviceId: string }) {
       })
       .catch((err) => {
         if (active) {
-          setError(err instanceof Error ? err.message : t("features.sourcesUnavailable"));
+          setError(err instanceof Error ? err.message : translate("features.sourcesUnavailable"));
           setLoaded(true);
         }
       });
@@ -102,7 +104,8 @@ export function VehicleMovementPanel({ deviceId }: { deviceId: string }) {
           </select>
         </label>
         <Link to={`/devices/${deviceId}?tab=configuration`}>{t("vehicles.configureSources")}</Link>
-        {sources.find((item) => item.externalId === source)?.sourceType === "SIMULATOR" ? (
+        {sources.find((item) => item.externalId === source)?.sourceType ===
+        DataSourceType.SIMULATOR ? (
           <Link to={`/devices/${deviceId}?tab=simulation`}>{t("vehicles.openDemoTools")}</Link>
         ) : null}
       </div>

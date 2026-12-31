@@ -2,7 +2,7 @@ import { NativeFieldKind } from "./nativeFieldKind";
 import { NativeReviewStatus } from "./nativeReviewContract";
 import { isOneOf } from "../../shared/valueMembership";
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { nativeDataApi, type Language, type Review, type Summary } from "./nativeDataApi";
 import {
@@ -19,6 +19,7 @@ import { NativeArchivePane } from "./NativeArchivePane";
 import { NativeSharedPane } from "./NativeSharedPane";
 import { ConfigurableRuleWorkbench } from "./ConfigurableRuleWorkbench";
 import { NativeCircleEditor } from "./NativeCircleEditor";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 import "./nativeData.css";
 
 export function NativeDataWorkbench() {
@@ -45,7 +46,7 @@ export function NativeDataWorkbench() {
   const [error, setError] = useState<string | null>(null);
   const [inspectRetry, setInspectRetry] = useState(0);
   const localReview = useRef<string | null>(null);
-  useEffect(() => {
+  useTriggeredEffect([reload], [], () => {
     const controller = new AbortController();
     setLoaded(false);
     void Promise.all([
@@ -63,8 +64,8 @@ export function NativeDataWorkbench() {
         if (!controller.signal.aborted) setError(error.message);
       });
     return () => controller.abort();
-  }, [reload]);
-  useEffect(() => {
+  });
+  useTriggeredEffect([inspectRetry], [reviewId], () => {
     if (!reviewId) {
       setReview(null);
       setUncertain(false);
@@ -91,7 +92,7 @@ export function NativeDataWorkbench() {
         if (!controller.signal.aborted) setError(error.message);
       });
     return () => controller.abort();
-  }, [reviewId, inspectRetry]);
+  });
   function remember(result: Review, key: string) {
     localReview.current = result.reviewId;
     setReview(result);

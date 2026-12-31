@@ -1,3 +1,5 @@
+import { CapabilityValueType } from "../../../dashboards/dashboardCapabilityContract";
+import { WidgetEvidenceKind, WidgetTimeBasis } from "../../../dashboards/dashboardEvidenceContract";
 import { WidgetSettingSection } from "../../../dashboards/widgetSettingContract";
 import {
   DashboardScopeMode,
@@ -19,15 +21,39 @@ import {
   workspaceDeviceOptions,
   vehicleDeviceOptions,
 } from "../model/dashboardEntityOptions";
-import { EnergyMeterSetup } from "./EnergyMeterSetup";
-import { EnergyTariffSetup } from "./EnergyTariffSetup";
-import { OperationalFactsSetup } from "./OperationalFactsSetup";
 import { WidgetPresentationSettings } from "./WidgetPresentationSettings";
 import { WidgetAppearanceSettings } from "./WidgetAppearanceSettings";
 import { ConfiguredRecordsSettings } from "./ConfiguredRecordsSettings";
-import { configuredRecordsSelection } from "../model/configuredRecordsQuery";
-import { RuleMeasurePicker } from "./RuleMeasurePicker";
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+import {
+  isWidgetConfigurationValid,
+  widgetDataNeeds,
+  type WidgetSeries,
+} from "../model/widgetConfigurationRules";
+import { RuleMeasureSettings } from "./RuleMeasureSettings";
+import { StoredVariableSelector } from "./StoredVariableSelector";
+import { ComparisonEquipmentList, SelectedEquipmentList } from "./WidgetEquipmentLists";
+import { WidgetEvidenceSetup } from "./WidgetEvidenceSetup";
+import { WidgetNavigationSettings } from "./WidgetNavigationSettings";
+import type { MessageKey } from "../../../i18n";
+
+const ConfigurationSection = {
+  GENERAL: "GENERAL",
+  DATA: "DATA",
+  CALCULATION: "CALCULATION",
+  APPEARANCE: "APPEARANCE",
+  NAVIGATION: "NAVIGATION",
+  LAYOUT: "LAYOUT",
+} as const;
+type ConfigurationSection = (typeof ConfigurationSection)[keyof typeof ConfigurationSection];
+const sectionLabels = {
+  GENERAL: "features.general",
+  DATA: "features.data",
+  CALCULATION: "features.calculation",
+  APPEARANCE: "features.appearance",
+  NAVIGATION: "app.navigation",
+  LAYOUT: "features.layout",
+} as const satisfies Record<ConfigurationSection, MessageKey>;
+
 export function WidgetConfiguration({
   widget,
   manifest,
@@ -43,7 +69,7 @@ export function WidgetConfiguration({
 }) {
   const { t } = useTranslation();
   const initialSeries = Array.isArray(widget.query?.series)
-    ? (widget.query.series as { deviceId: string; metric: string }[])
+    ? (widget.query.series as WidgetSeries[])
     : [];
   const [draft, setDraft] = useState<DashboardWidget>({
     ...widget,
@@ -53,10 +79,18 @@ export function WidgetConfiguration({
     navigation: widget.navigation ?? {},
     payload: widget.payload ?? {},
   });
-  const [section, setSection] = useState(
-    !manifest.supported && layoutControls ? "Layout" : "General",
+  const [section, setSection] = useState<ConfigurationSection>(
+    !manifest.supported && layoutControls
+      ? ConfigurationSection.LAYOUT
+      : ConfigurationSection.GENERAL,
   );
-  const positionWidget = manifest.capabilities?.binding.sourceRequired === true;
+  const {
+    configuredRecords,
+    ruleMeasure,
+    position: positionWidget,
+    metric: needsMetric,
+    binding: needsBinding,
+  } = widgetDataNeeds(manifest);
   const deviceId = draft.binding.deviceIds?.[0] ?? "";
   const loadDevices = useMemo(
     () =>
@@ -67,11 +101,7 @@ export function WidgetConfiguration({
           : dashboardDeviceOptions,
     [draft.binding.workspaceId, draft.binding.accountId, positionWidget],
   );
-  const needsMetric = manifest.capabilities?.binding.metricRequired === true;
-  const configuredRecords = manifest.resultType === "CONFIGURED_RECORDS";
-  const ruleMeasure = manifest.resultType === "RULE_WINDOW_RESULT";
   const configuredEvidence = configuredRecords || ruleMeasure;
-  const needsBinding = !configuredEvidence && manifest.capabilities?.dataKind !== "OPERATOR_TEXT";
   const [fieldCompatible, setFieldCompatible] = useState(true);
   const fieldTypes =
     manifest.capabilities?.visualizationValueTypes?.[
@@ -103,46 +133,16 @@ export function WidgetConfiguration({
     : metrics.find(
         (metric) => metric.name === draft.query.metric && !metric.name.startsWith("var_"),
       );
-  const fleetSources = draft.query.vehicleSources as Record<string, string> | undefined;
-  const fleetMap = positionWidget && !!fleetSources;
-  const invalidRecords =
-    configuredRecords &&
-    (Boolean(draft.binding.workspaceId) || !configuredRecordsSelection(draft.query).columns.length);
-  const invalidMeasure =
-    ruleMeasure &&
-    (Boolean(draft.binding.workspaceId) ||
-      !uuid.test(String(draft.query.epoch ?? "")) ||
-      !uuid.test(String(draft.query.measure ?? "")));
-  const invalid =
-    (needsBinding && !manifest.capabilities) ||
-    (needsBinding &&
-      !!manifest.capabilities &&
-      !manifest.capabilities.binding.modes.includes(
-        draft.binding.mode ?? DashboardScopeMode.ALL,
-      )) ||
-    (needsBinding &&
-      (draft.binding.deviceIds?.length ?? 0) > (manifest.capabilities?.binding.maxDevices ?? 0)) ||
-    invalidRecords ||
-    invalidMeasure ||
-    !fieldCompatible ||
-    (positionWidget &&
-      !manifest.capabilities?.valueTypes.includes("coordinates") &&
-      (!draft.presentation.vehicleField || (draft.binding.deviceIds?.length ?? 0) !== 1)) ||
-    (positionWidget &&
-      (!deviceId ||
-        (fleetMap
-          ? (draft.binding.deviceIds ?? []).some((id) => !fleetSources?.[id])
-          : !draft.query.sourceId) ||
-        draft.binding.mode !== DashboardScopeMode.FIXED)) ||
-    (needsMetric && (!selected || !deviceId)) ||
-    (draft.binding.mode === DashboardScopeMode.FIXED &&
-      ((draft.binding.deviceIds ?? []).some((id) => !id) ||
-        new Set(draft.binding.deviceIds).size !== (draft.binding.deviceIds?.length ?? 0)));
+  const fleetMap = positionWidget && Boolean(draft.query.vehicleSources);
+  const invalid = !isWidgetConfigurationValid(draft, manifest, {
+    fieldCompatible,
+    metricSelected: Boolean(selected),
+  });
   function query(patch: Record<string, unknown>) {
     setDraft((prior) => ({ ...prior, query: { ...prior.query, ...patch } }));
   }
   const comparisonSeries = Array.isArray(draft.query.series)
-    ? (draft.query.series as { deviceId: string; metric: string }[]).slice(1)
+    ? (draft.query.series as WidgetSeries[]).slice(1)
     : [];
   return (
     <form
@@ -163,34 +163,36 @@ export function WidgetConfiguration({
               { deviceId, metric: selected?.name ?? "" },
               ...comparisonSeries
                 .filter((s) => s.deviceId)
-                .map((s) => ({ ...s, metric: selected!.name })),
+                .map((s) => ({ ...s, metric: selected?.name ?? "" })),
             ];
         onSave({
           ...draft,
           binding:
-            manifest.resultType === "SERIES"
+            manifest.resultType === WidgetEvidenceKind.SERIES
               ? { ...draft.binding, deviceIds: [...new Set(series.map((s) => s.deviceId))] }
               : draft.binding,
           query: {
             ...draft.query,
             ...(selected ? { metric: selected.name, unit: selected.unit } : {}),
-            ...(manifest.resultType === "SERIES" ? { series } : {}),
+            ...(manifest.resultType === WidgetEvidenceKind.SERIES ? { series } : {}),
           },
         });
       }}
     >
       <nav className="dashboard-config-sections" aria-label={t("features.panelSettingsSections")}>
         {[
-          "General",
+          ConfigurationSection.GENERAL,
           ...(manifest.supported
             ? [
-                "Data",
-                ...(manifest.timeBasis !== "NONE" && !configuredEvidence ? ["Calculation"] : []),
-                "Appearance",
-                "Navigation",
+                ConfigurationSection.DATA,
+                ...(manifest.timeBasis !== WidgetTimeBasis.NONE && !configuredEvidence
+                  ? [ConfigurationSection.CALCULATION]
+                  : []),
+                ConfigurationSection.APPEARANCE,
+                ConfigurationSection.NAVIGATION,
               ]
             : []),
-          ...(layoutControls ? ["Layout"] : []),
+          ...(layoutControls ? [ConfigurationSection.LAYOUT] : []),
         ].map((name) => (
           <button
             type="button"
@@ -199,7 +201,7 @@ export function WidgetConfiguration({
             aria-pressed={section === name}
             onClick={() => setSection(name)}
           >
-            {name}
+            {t(sectionLabels[name])}
           </button>
         ))}
       </nav>
@@ -208,7 +210,7 @@ export function WidgetConfiguration({
           {t("features.theSelectedFieldIsIncompatibleWithThisVisualizationChooseAnother")}
         </p>
       ) : null}
-      <fieldset hidden={section !== "General"}>
+      <fieldset hidden={section !== ConfigurationSection.GENERAL}>
         <legend>{t("features.general")}</legend>
         <Field label={t("features.widgetTitle")} required>
           {(props) => (
@@ -228,7 +230,7 @@ export function WidgetConfiguration({
         />
         <small>{t("features.hidingTheTitleAffectsViewingAndPreviewTheEditorKeeps")}</small>
       </fieldset>
-      <fieldset hidden={section !== "Data"}>
+      <fieldset hidden={section !== ConfigurationSection.DATA}>
         <legend>{t("features.data")}</legend>
         {configuredRecords ? (
           <ConfiguredRecordsSettings
@@ -236,87 +238,19 @@ export function WidgetConfiguration({
             onChange={(change) => setDraft((prior) => ({ ...prior, ...change }))}
           />
         ) : null}
-        {ruleMeasure ? (
-          <>
-            {(
-              [
-                { key: "epoch", label: t("features.deploymentId") },
-                { key: "measure", label: t("features.storedMeasureId") },
-              ] as const
-            ).map(({ key, label }) => (
-              <label key={key}>
-                {label}
-                <input
-                  value={String(draft.query[key] ?? "")}
-                  onChange={(event) => {
-                    const value = event.target.value.trim().toLowerCase();
-                    setDraft((prior) => ({
-                      ...prior,
-                      query:
-                        key === "epoch"
-                          ? { epoch: value, measure: "" }
-                          : { epoch: prior.query.epoch ?? "", measure: value },
-                    }));
-                  }}
-                />
-              </label>
-            ))}
-            {!draft.binding.workspaceId && uuid.test(String(draft.query.epoch ?? "")) ? (
-              <RuleMeasurePicker
-                key={String(draft.query.epoch)}
-                epoch={String(draft.query.epoch)}
-                onSelect={(measure) =>
-                  setDraft((prior) => ({ ...prior, query: { epoch: prior.query.epoch, measure } }))
-                }
-              />
-            ) : null}
-          </>
+        {ruleMeasure ? <RuleMeasureSettings draft={draft} setDraft={setDraft} /> : null}
+        {manifest.resultType === WidgetEvidenceKind.SERIES &&
+        deviceId &&
+        !draft.binding.workspaceId ? (
+          <StoredVariableSelector
+            deviceId={deviceId}
+            selected={selectedVariable}
+            options={variableOptions}
+            error={variableError}
+            onQueryChange={query}
+          />
         ) : null}
-        {manifest.resultType === "SERIES" && deviceId && !draft.binding.workspaceId ? (
-          <label>
-            {t("features.storedVariableAndSource")}{" "}
-            <select
-              value={
-                selectedVariable
-                  ? selectedVariable.variableId + ":" + selectedVariable.dataSourceId
-                  : ""
-              }
-              onChange={(event) => {
-                const variable = variableOptions.find(
-                  (item) => item.variableId + ":" + item.dataSourceId === event.target.value,
-                );
-                query(
-                  variable
-                    ? {
-                        metric: variable.metricToken,
-                        unit: variable.unit,
-                        series: [
-                          {
-                            deviceId,
-                            metric: variable.metricToken,
-                            variableId: variable.variableId,
-                            dataSourceId: variable.dataSourceId,
-                          },
-                        ],
-                      }
-                    : { metric: undefined, series: [] },
-                );
-              }}
-            >
-              <option value="">{t("features.useARegisteredMetric")}</option>
-              {variableOptions.map((item) => (
-                <option
-                  key={item.variableId + item.dataSourceId}
-                  value={item.variableId + ":" + item.dataSourceId}
-                >
-                  {item.label} · {item.sourceId} · {item.unit}
-                </option>
-              ))}
-            </select>
-            {variableError ? <small>{variableError}</small> : null}
-          </label>
-        ) : null}
-        {manifest.resultType === "NOTE" ? (
+        {manifest.resultType === WidgetEvidenceKind.NOTE ? (
           <label>
             {t("features.contextNote")}{" "}
             <textarea
@@ -395,7 +329,8 @@ export function WidgetConfiguration({
             onChange={(sourceId) => query({ sourceId })}
           />
         ) : null}
-        {positionWidget && !manifest.capabilities?.valueTypes.includes("coordinates") ? (
+        {positionWidget &&
+        !manifest.capabilities?.valueTypes.includes(CapabilityValueType.COORDINATES) ? (
           <VehicleFieldSelection
             deviceId={deviceId}
             sourceId={String(draft.query.sourceId ?? "")}
@@ -459,198 +394,43 @@ export function WidgetConfiguration({
           </small>
         ) : null}
         {!needsMetric && !positionWidget && draft.binding.mode === DashboardScopeMode.FIXED ? (
-          <div className="dashboard-comparison-series">
-            {(draft.binding.deviceIds ?? []).slice(1).map((id, index) => (
-              <div key={index}>
-                <EntitySelector
-                  label={t("features.selectedEquipmentValue", { value0: index + 2 })}
-                  options={[]}
-                  loadOptions={loadDevices}
-                  value={id}
-                  onChange={(value) =>
-                    setDraft({
-                      ...draft,
-                      binding: {
-                        ...draft.binding,
-                        deviceIds: (draft.binding.deviceIds ?? []).map((prior, i) =>
-                          i === index + 1 ? value : prior,
-                        ),
-                      },
-                    })
-                  }
-                />
-                <button
-                  type="button"
-                  className="ghost-button"
-                  onClick={() =>
-                    setDraft({
-                      ...draft,
-                      binding: {
-                        ...draft.binding,
-                        deviceIds: (draft.binding.deviceIds ?? []).filter(
-                          (_, i) => i !== index + 1,
-                        ),
-                      },
-                    })
-                  }
-                >
-                  <Trans i18nKey="features.removeEquipment2" values={{ value0: index + 2 }} />
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              className="ghost-button"
-              disabled={
-                !deviceId ||
-                (draft.binding.deviceIds?.length ?? 0) >= 50 ||
-                draft.binding.deviceIds?.includes("")
-              }
-              onClick={() =>
-                setDraft({
-                  ...draft,
-                  binding: {
-                    ...draft.binding,
-                    deviceIds: [...(draft.binding.deviceIds ?? []), ""],
-                  },
-                })
-              }
-            >
-              {t("features.addSelectedEquipment")}
-            </button>
-          </div>
+          <SelectedEquipmentList draft={draft} onChange={setDraft} loadOptions={loadDevices} />
         ) : null}
-        {manifest.resultType === "SERIES" && !selectedVariable ? (
-          <div className="dashboard-comparison-series">
-            <small>{t("features.compareTheSameRecordedMetricAcrossEquipmentOnOneColored")}</small>
-            {comparisonSeries.map((series, index) => (
-              <div key={index}>
-                <EntitySelector
-                  label={t("features.comparisonEquipmentValue", { value0: index + 1 })}
-                  options={[]}
-                  loadOptions={loadDevices}
-                  value={series.deviceId}
-                  onChange={(id) =>
-                    query({
-                      series: [
-                        { deviceId, metric: String(draft.query.metric ?? "") },
-                        ...comparisonSeries.map((s, i) =>
-                          i === index ? { ...s, deviceId: id } : s,
-                        ),
-                      ],
-                    })
-                  }
-                />
-                <button
-                  type="button"
-                  className="ghost-button"
-                  onClick={() =>
-                    query({
-                      series: [
-                        { deviceId, metric: String(draft.query.metric ?? "") },
-                        ...comparisonSeries.filter((_, i) => i !== index),
-                      ],
-                    })
-                  }
-                >
-                  <Trans i18nKey="features.removeComparison2" values={{ value0: index + 1 }} />
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              className="ghost-button"
-              disabled={comparisonSeries.length >= 7 || !selected}
-              onClick={() =>
-                query({
-                  series: [
-                    { deviceId, metric: String(draft.query.metric ?? "") },
-                    ...comparisonSeries,
-                    { deviceId: "", metric: String(draft.query.metric ?? "") },
-                  ],
-                })
-              }
-            >
-              {t("features.addComparisonEquipment")}
-            </button>
-          </div>
-        ) : null}
-        {manifest.resultType === "COST" ? (
-          <EnergyTariffSetup
-            accountId={draft.binding.accountId}
-            workspaceId={draft.binding.workspaceId}
+        {manifest.resultType === WidgetEvidenceKind.SERIES && !selectedVariable ? (
+          <ComparisonEquipmentList
+            draft={draft}
+            series={comparisonSeries}
+            metricSelected={Boolean(selected)}
+            onSeriesChange={(series) => query({ series })}
+            loadOptions={loadDevices}
           />
         ) : null}
-        {manifest.resultType === "OPERATIONS" && deviceId ? (
-          <OperationalFactsSetup
-            key={deviceId}
-            deviceId={deviceId}
-            accountId={draft.binding.accountId}
-            workspaceId={draft.binding.workspaceId}
-          />
-        ) : null}
-        {["COST", "OPERATIONS"].includes(manifest.resultType) ? (
-          <label>
-            <input
-              type="checkbox"
-              checked={draft.query.independentMetersConfirmed === true}
-              onChange={(event) => query({ independentMetersConfirmed: event.target.checked })}
-            />{" "}
-            {t("features.iReviewedTheIndependentMeterBoundaryForTheseEnergyCalculations")}
-          </label>
-        ) : null}
-        {["ENERGY", "ENERGY_RANKING"].includes(manifest.resultType) ? (
-          <>
-            <label>
-              <input
-                type="checkbox"
-                checked={draft.query.independentMetersConfirmed === true}
-                onChange={(event) => query({ independentMetersConfirmed: event.target.checked })}
-              />{" "}
-              {t("features.iReviewedThisScopeAndSelectedIndependentPhysicalMeters")}
-            </label>
-            <p>{t("features.useOneUpstreamMeterOrItsIndependentChildrenDuplicateIdentities")}</p>
-            {deviceId ? (
-              <EnergyMeterSetup key={deviceId} deviceId={deviceId} />
-            ) : (
-              <p>{t("features.selectEquipmentToSetUpItsPhysicalMeterReviewEvery")}</p>
-            )}
-          </>
-        ) : null}
+        <WidgetEvidenceSetup
+          resultType={manifest.resultType}
+          draft={draft}
+          deviceId={deviceId}
+          onQueryChange={query}
+        />
       </fieldset>
-      <fieldset hidden={section !== "Calculation"}>
+      <fieldset hidden={section !== ConfigurationSection.CALCULATION}>
         <WidgetCalculationSettings draft={draft} manifest={manifest} query={query} />
       </fieldset>
-      <fieldset hidden={section !== "Appearance"}>
+      <fieldset hidden={section !== ConfigurationSection.APPEARANCE}>
         <legend>{t("features.appearance")}</legend>
         <WidgetAppearanceSettings widget={draft} manifest={manifest} onChange={setDraft} />
       </fieldset>
-      <fieldset hidden={section !== "Navigation"}>
+      <fieldset hidden={section !== ConfigurationSection.NAVIGATION}>
         <legend>{t("features.drillDown")}</legend>
-        <label>
-          {t("features.destination")}{" "}
-          <select
-            value={draft.navigation.href ?? ""}
-            onChange={(event) =>
-              setDraft({
-                ...draft,
-                navigation: event.target.value ? { href: event.target.value } : {},
-              })
-            }
-          >
-            <option value="">{t("features.none")}</option>
-            <option value="/devices">{t("app.devices2")}</option>
-            <option value="/alerts">{t("app.alerts2")}</option>
-            <option value="/maintenance">{t("app.maintenance2")}</option>
-            <option value="/settings/ml">{t("app.mlWorkspace")}</option>
-            {deviceId ? (
-              <option value={`/devices/${deviceId}`}>{t("features.boundDevice")}</option>
-            ) : null}
-          </select>
-        </label>
+        <WidgetNavigationSettings
+          navigation={draft.navigation}
+          deviceId={deviceId}
+          onChange={(navigation) => setDraft({ ...draft, navigation })}
+        />
       </fieldset>
-      {layoutControls ? <div hidden={section !== "Layout"}>{layoutControls}</div> : null}
-      <div className="action-row" hidden={section === "Layout"}>
+      {layoutControls ? (
+        <div hidden={section !== ConfigurationSection.LAYOUT}>{layoutControls}</div>
+      ) : null}
+      <div className="action-row" hidden={section === ConfigurationSection.LAYOUT}>
         <button type="submit" className="primary-button" disabled={invalid}>
           {t("features.applyChanges")}
         </button>

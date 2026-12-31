@@ -43,17 +43,31 @@ class DeliveryBoundary extends Component<
     );
   }
 }
-/** A new lazy instance allows an explicit retry after a rejected import. */
 export function RouteDelivery({ load, label }: { load: RouteLoader; label: string }) {
-  useTranslation();
   const [attempt, setAttempt] = useState(0);
-  const Page = useMemo(() => lazy(load), [load, attempt]);
   return (
-    <DeliveryBoundary
+    <DeliveryAttempt
       key={`${label}:${attempt}`}
+      load={load}
       label={label}
       retry={() => setAttempt((value) => value + 1)}
-    >
+    />
+  );
+}
+/** Mounted anew for each attempt: a rejected import needs a new lazy instance to run again. */
+function DeliveryAttempt({
+  load,
+  label,
+  retry,
+}: {
+  load: RouteLoader;
+  label: string;
+  retry: () => void;
+}) {
+  useTranslation();
+  const Page = useMemo(() => lazy(load), [load]);
+  return (
+    <DeliveryBoundary label={label} retry={retry}>
       <Suspense
         fallback={
           <section className="panel" aria-busy="true">

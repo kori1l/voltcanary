@@ -106,7 +106,7 @@ for (const file of files(root).filter((name) => /\.tsx?$/.test(name))) {
     }
     if (
       node.type === "CallExpression" &&
-      node.callee.name === "t" &&
+      ["t", "translate"].includes(node.callee.name) &&
       node.arguments[0]?.type === "StringLiteral"
     ) {
       const key = node.arguments[0].value;

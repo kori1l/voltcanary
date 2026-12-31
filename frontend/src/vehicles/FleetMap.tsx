@@ -1,13 +1,15 @@
 import { positionFreshnessLabel } from "./positionFreshnessPresentation";
 import { PositionFreshness } from "./positionFreshnessContract";
 import { useTranslation } from "react-i18next";
+import { t as translate } from "../i18n";
 import { Settings2 } from "lucide-react";
 import { createTransportMarker, transportKind } from "./transportMarker";
 import { fleetTrackGeometry } from "./fleetTrackGeometry";
-import { useEffect, useRef, useState, useId } from "react";
+import { useEffect, useRef, useState, useId, useEffectEvent } from "react";
 import type { Map as LibreMap, Marker, GeoJSONSource } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { LatestPosition, PositionHistory } from "./positionApi";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import "maplibre-gl/dist/maplibre-gl.css";
 export interface FleetMarker {
   deviceId: string;
@@ -75,7 +77,7 @@ export function FleetMap({
       { padding: 60, maxZoom: 15 },
     );
   };
-  useEffect(() => {
+  useTriggeredEffect([retry], [], () => {
     if (!container.current) return;
     let disposed = false;
     let observer: ResizeObserver | undefined;
@@ -141,7 +143,7 @@ export function FleetMap({
         });
         instance.on("error", () => {
           if (!disposed)
-            setError(t("vehicles.fleetMapUnavailableVehicleMeasurementsRemainInTheList"));
+            setError(translate("vehicles.fleetMapUnavailableVehicleMeasurementsRemainInTheList"));
         });
         instance.on("dragstart", (event) => {
           if (event.originalEvent) setFollow(false);
@@ -151,7 +153,7 @@ export function FleetMap({
       })
       .catch(() => {
         if (!disposed)
-          setError(t("vehicles.fleetMapUnavailableVehicleMeasurementsRemainInTheList"));
+          setError(translate("vehicles.fleetMapUnavailableVehicleMeasurementsRemainInTheList"));
       });
     return () => {
       disposed = true;
@@ -163,12 +165,13 @@ export function FleetMap({
       map.current?.remove();
       map.current = null;
     };
-  }, [retry]);
+  });
   useEffect(() => {
     if (!ready || !map.current) return;
     let active = true;
     void import("maplibre-gl").then((lib) => {
-      if (!active || !map.current) return;
+      const target = map.current;
+      if (!active || !target) return;
       const visible = new Set(
         items.filter((item) => item.latest.position).map((item) => item.deviceId),
       );
@@ -191,7 +194,7 @@ export function FleetMap({
           element.addEventListener("click", () => select.current(item.deviceId));
           marker = new lib.Marker({ element, rotationAlignment: "map" })
             .setLngLat([point.longitude, point.latitude])
-            .addTo(map.current!);
+            .addTo(target);
           markers.current.set(item.deviceId, marker);
         }
         marker.setLngLat([point.longitude, point.latitude]);
@@ -209,15 +212,16 @@ export function FleetMap({
       });
       const point = items.find((item) => item.deviceId === selected)?.latest.position;
       if (follow && point)
-        map.current.easeTo({ center: [point.longitude, point.latitude], duration: 500 });
+        target.easeTo({ center: [point.longitude, point.latitude], duration: 500 });
     });
     return () => {
       active = false;
     };
   }, [items, selected, follow, ready, t]);
+  const fitInitially = useEffectEvent(fitToVehicles);
   useEffect(() => {
     if (ready && initialFit && !fitted.current && items.some((item) => item.latest.position)) {
-      fitToVehicles();
+      fitInitially();
       fitted.current = true;
     }
   }, [ready, items, initialFit]);

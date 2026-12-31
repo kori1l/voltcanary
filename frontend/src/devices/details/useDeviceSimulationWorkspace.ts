@@ -1,7 +1,14 @@
+import { DataSourceType, DataSourceProtocol } from "../deviceContract";
+import {
+  SimulationProfile,
+  defaultSimulationPreset,
+  SimulationProtocol,
+} from "../../simulation/simulationContract";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 import { SimulationRunStatus } from "../../simulation/simulationApi";
 import { t } from "../../i18n";
 import { useTranslation } from "react-i18next";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useEffectEvent } from "react";
 import type { PageResponse } from "../../api/page";
 import {
   readDeviceSourcePreference,
@@ -65,7 +72,9 @@ export function useDeviceSimulationWorkspace({
   const simulationStatus = runtime.data?.status ?? null;
   const presetResource = useDeviceSimulationPresets(activeTab === "simulation");
   const simulationPresets = (presetResource.data ?? []).filter((item) =>
-    item.compatibleProfiles ? item.compatibleProfiles.includes(profile) : profile !== "VEHICLE_GPS",
+    item.compatibleProfiles
+      ? item.compatibleProfiles.includes(profile)
+      : profile !== SimulationProfile.VEHICLE_GPS,
   );
   const confirmation = useActionConfirmation();
   const simulationSettings = useMemo(() => readSimulationSettings(yaml), [yaml]);
@@ -99,7 +108,7 @@ export function useDeviceSimulationWorkspace({
         yaml: loaded.yamlConfig,
         profile: loaded.profile,
         protocol: loaded.protocol,
-        preset: loaded.profile === "VEHICLE_GPS" ? "CITY_LOOP" : "NORMAL_OPERATION",
+        preset: defaultSimulationPreset(loaded.profile),
       });
     if (inScope()) await refreshSimulationRuntime(currentDeviceId);
   }
@@ -112,36 +121,37 @@ export function useDeviceSimulationWorkspace({
     ]);
   }
 
-  useEffect(() => {
-    if (!deviceId || activeTab !== "simulation") return;
+  const pollRuntime = useEffectEvent(refreshSimulationRuntime);
+  const loadOrRefresh = useEffectEvent(() => {
     if (simulationConfig) void refreshSimulationRuntime();
     else void loadSimulation();
-  }, [deviceId, activeTab, config.load, historyPage]);
+  });
+  useTriggeredEffect([config.load, historyPage], [deviceId, activeTab], () => {
+    if (deviceId && activeTab === "simulation") loadOrRefresh();
+  });
 
-  useEffect(() => {
-    if (!deviceId || simulationStatus?.status !== SimulationRunStatus.RUNNING) return;
-    const interval = window.setInterval(
-      () => void refreshSimulationRuntime(),
-      SIMULATION_POLL_INTERVAL_MS,
-    );
+  const runStatus = simulationStatus?.status;
+  useTriggeredEffect([runtime.load, historyPage], [deviceId, runStatus], () => {
+    if (!deviceId || runStatus !== SimulationRunStatus.RUNNING) return;
+    const interval = window.setInterval(() => void pollRuntime(), SIMULATION_POLL_INTERVAL_MS);
     return () => window.clearInterval(interval);
-  }, [deviceId, simulationStatus?.status, runtime.load, historyPage]);
+  });
 
+  const captureDraft = useEffectEvent(() => draft.unchanged());
+  const publishValidation = useEffectEvent(
+    (result: Awaited<ReturnType<typeof validateSimulationConfig>>) =>
+      draft.update({ validation: { valid: result.valid, message: validationMessage(result) } }),
+  );
+  const configId = simulationConfig?.id;
   useEffect(() => {
-    if (!deviceId || !simulationConfig || !yaml) return;
-    const current = draft.unchanged();
+    if (!deviceId || !configId || !yaml) return;
+    const current = captureDraft();
     const timer = window.setTimeout(async () => {
       const result = await validation.load(() => validateSimulationConfig(deviceId, yaml));
-      if (result && current())
-        draft.update({
-          validation: {
-            valid: result.valid,
-            message: validationMessage(result),
-          },
-        });
+      if (result && current()) publishValidation(result);
     }, SIMULATION_SETTINGS_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [deviceId, simulationConfig?.id, yaml, validation.load]);
+  }, [deviceId, configId, yaml, validation.load]);
 
   async function validateYaml() {
     if (!deviceId) return;
@@ -168,8 +178,9 @@ export function useDeviceSimulationWorkspace({
       simulationSourceId,
     );
     await updateDataSource(deviceId, simulationConfig.dataSourceId, {
-      sourceType: "SIMULATOR",
-      protocol: protocol === "MQTT" ? "MQTT" : "REST",
+      sourceType: DataSourceType.SIMULATOR,
+      protocol:
+        protocol === SimulationProtocol.MQTT ? SimulationProtocol.MQTT : DataSourceProtocol.REST,
       externalId: simulationSourceId,
     });
     if (!current()) return null;
@@ -225,7 +236,7 @@ export function useDeviceSimulationWorkspace({
   }
 
   function changeSimulationProfile(nextProfile: string) {
-    const nextPreset = nextProfile === "VEHICLE_GPS" ? "CITY_LOOP" : "NORMAL_OPERATION";
+    const nextPreset = defaultSimulationPreset(nextProfile);
     draft.edit({
       profile: nextProfile,
       preset: nextPreset,
@@ -262,7 +273,10 @@ export function useDeviceSimulationWorkspace({
           }),
         });
         if (confirmed === null || !current() || !unchanged()) return;
-        const saved = await saveCurrentSimulationConfig(protocol === "HTTP", current);
+        const saved = await saveCurrentSimulationConfig(
+          protocol === SimulationProtocol.HTTP,
+          current,
+        );
         if (!saved || !current()) return;
         config.setData(saved);
         await startSimulation(deviceId);

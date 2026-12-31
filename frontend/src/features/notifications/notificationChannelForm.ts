@@ -1,5 +1,5 @@
 import { t } from "../../i18n";
-import { NotificationChannelRequest } from "../../alerts/alertsApi";
+import { NotificationChannelRequest } from "../../alerts/notificationsApi";
 
 export const NotificationChannelType = {
   WEBHOOK: "WEBHOOK",

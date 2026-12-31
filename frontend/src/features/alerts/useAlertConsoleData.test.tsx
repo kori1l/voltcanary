@@ -1,7 +1,9 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { StrictMode, useEffect } from "react";
+import { StrictMode, useEffect, useEffectEvent } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import * as rulesApi from "../../alerts/alertRulesApi";
 import * as api from "../../alerts/alertsApi";
+import * as notificationsApi from "../../alerts/notificationsApi";
 import * as devices from "../../devices/devicesApi";
 import { useAlertConsoleData } from "./useAlertConsoleData";
 
@@ -12,14 +14,14 @@ afterEach(() => {
 
 it("loads rule pages independently of the inbox and reference lists", async () => {
   const rules = vi
-    .spyOn(api, "listAlertRules")
+    .spyOn(rulesApi, "listAlertRules")
     .mockImplementation(async (_filters, page = 0) =>
       Array.from(
         { length: page === 0 ? 100 : 1 },
-        (_, i) => ({ id: `${page}-${i}` }) as api.AlertRule,
+        (_, i) => ({ id: `${page}-${i}` }) as rulesApi.AlertRule,
       ),
     );
-  const channels = vi.spyOn(api, "listNotificationChannels").mockResolvedValue([]);
+  const channels = vi.spyOn(notificationsApi, "listNotificationChannels").mockResolvedValue([]);
   vi.spyOn(devices, "listDevices").mockResolvedValue([]);
   vi.spyOn(devices, "listLocations").mockResolvedValue([]);
   const { result } = renderHook(() => useAlertConsoleData({}));
@@ -49,15 +51,16 @@ it("finishes summary and inbox loading after StrictMode replays the initial read
     byDevice: {},
     generatedAt: "2026-10-10T22:00:00Z",
   });
-  vi.spyOn(api, "listAlertRules").mockResolvedValue([]);
-  vi.spyOn(api, "listNotificationChannels").mockResolvedValue([]);
+  vi.spyOn(rulesApi, "listAlertRules").mockResolvedValue([]);
+  vi.spyOn(notificationsApi, "listNotificationChannels").mockResolvedValue([]);
   vi.spyOn(devices, "listDevices").mockResolvedValue([]);
   vi.spyOn(devices, "listLocations").mockResolvedValue([]);
   const { result } = renderHook(
     () => {
       const data = useAlertConsoleData({ limit: 100 });
+      const load = useEffectEvent(() => data.load(false));
       useEffect(() => {
-        void data.load(false);
+        void load();
       }, []);
       return data;
     },

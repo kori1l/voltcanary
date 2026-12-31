@@ -1,8 +1,8 @@
-import { UserStatus } from "../../auth/identityStates";
+import { UserStatus, UserRole } from "../../auth/identityStates";
 import { Trans, useTranslation } from "react-i18next";
 import { PageNavigation } from "../../components/PageNavigation";
 import { useDebouncedValue } from "../../components/useDebouncedValue";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import {
   listAdminUsers,
@@ -18,9 +18,9 @@ import { PageHeader } from "../../components/PageHeader";
 import { useActionConfirmation } from "../../components/useActionConfirmation";
 import { AdminSessions } from "./AdminSessions";
 
-const roles: AdminUserResponse["role"][] = ["USER", "SUPPORT", "ADMIN"];
+const roles: AdminUserResponse["role"][] = ["USER", "SUPPORT", UserRole.ADMIN];
 const statuses: AdminUserResponse["status"][] = [
-  "ACTIVE",
+  UserStatus.ACTIVE,
   "DISABLED",
   "LOCKED",
   "PENDING_VERIFICATION",
@@ -31,7 +31,7 @@ export function AdminWorkspace() {
   const profile = useSectionResource<MeResponse>();
   useEffect(() => {
     void profile.load(me);
-  }, []);
+  }, [profile.load]);
   return (
     <>
       <PageHeader
@@ -48,7 +48,7 @@ export function AdminWorkspace() {
         label={t("features.administratorProfile")}
         onRetry={() => void profile.load(me)}
       />
-      {profile.data?.role === "ADMIN" ? (
+      {profile.data?.role === UserRole.ADMIN ? (
         <AdminUsers currentUserId={profile.data.id} onCurrentUserChanged={() => profile.load(me)} />
       ) : profile.data ? (
         <section className="panel">
@@ -82,14 +82,18 @@ function AdminUsers({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = () =>
-    users.load(
-      () => listAdminUsers(page, appliedSearch),
-      (data) => !data.length,
-    );
+  const { load: loadUsers } = users;
+  const load = useCallback(
+    () =>
+      loadUsers(
+        () => listAdminUsers(page, appliedSearch),
+        (data) => !data.length,
+      ),
+    [loadUsers, page, appliedSearch],
+  );
   useEffect(() => {
     void load();
-  }, [page, appliedSearch]);
+  }, [load]);
   async function apply(user: AdminUserResponse, kind: "role" | "status", value: string) {
     if (busy) return;
     const accepted = await confirmation.confirm({
@@ -100,7 +104,7 @@ function AdminUsers({
         value1: user[kind],
         value2: value,
         value3:
-          kind === "status" && value !== "ACTIVE"
+          kind === "status" && value !== UserStatus.ACTIVE
             ? t("features.loginAndRefreshWillBeBlockedExistingAccessTokens")
             : t("features.futureAuthorizedActionsWillUseTheResultingAccessundefined"),
       }),

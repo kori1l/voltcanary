@@ -1,3 +1,4 @@
+import { useRowKeys } from "../../components/useRowKeys";
 import {
   MAX_TELEMETRY_FIELDS,
   TelemetryFieldType,
@@ -76,10 +77,11 @@ export function TelemetryTemplatePanel({
       active = false;
     };
   }, []);
+  const sourceDeviceId = source?.deviceId;
   useEffect(() => {
     let active = true;
-    if (source)
-      void getDevice(source.deviceId)
+    if (sourceDeviceId)
+      void getDevice(sourceDeviceId)
         .then((device) => {
           if (active) setDeviceType(device.type);
         })
@@ -89,8 +91,9 @@ export function TelemetryTemplatePanel({
     return () => {
       active = false;
     };
-  }, [source?.deviceId]);
+  }, [sourceDeviceId]);
   const fields = draft.policy?.fields ?? [];
+  const rows = useRowKeys(fields.length);
   const assigned = String(source?.mapping?.telemetryTemplateId ?? "");
   async function act(action: () => Promise<unknown>) {
     setBusy(true);
@@ -142,8 +145,9 @@ export function TelemetryTemplatePanel({
             value={assigned}
             onChange={(event) =>
               void act(async () => {
+                if (!source) return;
                 await assignTelemetryTemplate(event.target.value || null, [
-                  { deviceId: source!.deviceId, sourceId: source!.id },
+                  { deviceId: source.deviceId, sourceId: source.id },
                 ]);
                 await onAssigned();
                 setMessage(t("devices.sourceAssignmentSavedNewReadingsUseItAfterPropagation"));
@@ -199,7 +203,8 @@ export function TelemetryTemplatePanel({
           disabled={!source || busy}
           onClick={() =>
             void act(async () => {
-              const observed = await getTelemetryFields(source!.deviceId, source!.externalId);
+              if (!source) return;
+              const observed = await getTelemetryFields(source.deviceId, source.externalId);
               setDraft({
                 name: t("devices.deviceReadings"),
                 deviceType: deviceType || null,
@@ -245,7 +250,7 @@ export function TelemetryTemplatePanel({
           </thead>
           <tbody>
             {fields.map((field, index) => (
-              <tr key={index}>
+              <tr key={rows.keys[index]}>
                 <td>
                   <input
                     aria-label={t("devices.fieldPathValue", {
@@ -326,12 +331,13 @@ export function TelemetryTemplatePanel({
                     aria-label={t("devices.removeFieldValue", {
                       value0: index + FIRST_FIELD_ORDINAL,
                     })}
-                    onClick={() =>
+                    onClick={() => {
+                      rows.removeKey(index);
                       setDraft({
                         ...draft,
                         policy: { fields: fields.filter((_, i) => i !== index) },
-                      })
-                    }
+                      });
+                    }}
                   >
                     ×
                   </button>
@@ -375,7 +381,7 @@ export function TelemetryTemplatePanel({
             void act(async () => {
               const saved = await saveTelemetryTemplate({
                 id: draft.id,
-                name: draft.name!,
+                name: draft.name ?? "",
                 deviceType: draft.deviceType ?? (deviceType || null),
                 version: draft.version,
                 policy: { fields },
@@ -394,7 +400,8 @@ export function TelemetryTemplatePanel({
           disabled={busy || !draft.id || !deviceType}
           onClick={() =>
             void act(async () => {
-              const result = await assignTelemetryTemplate(draft.id!, [], deviceType);
+              if (!draft.id) return;
+              const result = await assignTelemetryTemplate(draft.id, [], deviceType);
               await onAssigned();
               setMessage(`Assigned to ${result.assigned} existing ${deviceType} sources.`);
             })

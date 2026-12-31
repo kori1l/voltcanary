@@ -9,6 +9,7 @@ import { NativeFieldKind } from "./nativeFieldKind";
 import { RowMutationOperation } from "./nativeRowMutationContract";
 import { QueryCompleteness } from "./nativeQueryContract";
 import { Trans, useTranslation } from "react-i18next";
+import { t as translate } from "../../i18n";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -28,6 +29,7 @@ import { NativeSharingPane } from "./NativeSharingPane";
 import { NativeTemporalPane } from "./NativeTemporalPane";
 import { NativeRowFilter } from "./NativeRowFilter";
 import { NativeDashboardDraft } from "./NativeDashboardDraft";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 
 export type RowIntent = {
   dataset: Dataset;
@@ -74,7 +76,7 @@ export function NativeTablePane({
     onEditingChange(Boolean(editor));
     return () => onEditingChange(false);
   }, [editor, onEditingChange]);
-  useEffect(() => {
+  useTriggeredEffect([refresh], [id, cursor, filter], () => {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
@@ -84,7 +86,7 @@ export function NativeTablePane({
       .describe(id, controller.signal)
       .then(async (description) => {
         if (!description.liveQueryReady)
-          throw new Error(t("features.liveReadingIsUnavailableForThisTable"));
+          throw new Error(translate("features.liveReadingIsUnavailableForThisTable"));
         if (controller.signal.aborted) return;
         setDataset(description);
         const result = await nativeDataApi.query(description, cursor, controller.signal, filter);
@@ -99,7 +101,7 @@ export function NativeTablePane({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [id, cursor, refresh, filter]);
+  });
   const { capabilities, error: capabilityError } = useNativeDatasetCapabilities(
     dataset,
     page !== null && !loading,
@@ -322,7 +324,9 @@ export function NativeTablePane({
           onPrepare={(cells) => {
             void onPrepare({ dataset, ...editor, cells })
               .then(() => setEditor(null))
-              .catch(() => {});
+              .catch(() => {
+                // The workbench shows the error; the editor stays open with the entered values.
+              });
           }}
         />
       ) : null}

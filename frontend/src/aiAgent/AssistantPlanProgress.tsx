@@ -76,7 +76,9 @@ export function AssistantPlanProgress({
                   </li>
                 ))}
               </ul>
-            ) : step.diagnostic ? <p role="status">{step.diagnostic.message}</p> : null}
+            ) : step.diagnostic ? (
+              <p role="status">{step.diagnostic.message}</p>
+            ) : null}
             {onContinue && plan.status === PlanStatus.ACTIVE && step.status === StepStatus.READY ? (
               <button type="button" disabled={busy} onClick={() => onContinue(step.stepId)}>
                 {t("aiAgent.continuePreparation")}

@@ -1,7 +1,9 @@
+import { AlertSeverity } from "../../alerts/alertRuleContract";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 import { isOneOf } from "../../shared/valueMembership";
-import { NotificationChannelType } from "../../alerts/alertsApi";
+import { NotificationChannelType } from "../../alerts/notificationsApi";
 import { useTranslation } from "react-i18next";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useState, useEffectEvent } from "react";
 import { useSectionResource } from "../../components/useSectionResource";
 import { SectionFeedback } from "../../components/SectionFeedback";
 import {
@@ -17,9 +19,13 @@ import {
   updateNotificationPreference,
   listNotificationChannels,
   NotificationChannelResponse,
-} from "../../alerts/alertsApi";
+} from "../../alerts/notificationsApi";
 
-const severityOptions = ["WARNING", "HIGH", "CRITICAL"];
+const severityOptions: readonly string[] = [
+  AlertSeverity.WARNING,
+  AlertSeverity.HIGH,
+  AlertSeverity.CRITICAL,
+];
 const channelTypeOptions = [
   NotificationChannelType.WEBHOOK,
   NotificationChannelType.EMAIL,
@@ -69,7 +75,7 @@ export function NotificationPreferenceSettings() {
     setRecovered(false);
     if (preference) applyPreference(preference);
   });
-  useEffect(() => {
+  const persistDraft = useEffectEvent(() => {
     if (!preference) return;
     const baseline = {
       enabled: preference.enabled,
@@ -83,17 +89,8 @@ export function NotificationPreferenceSettings() {
     };
     if (JSON.stringify(fields) === JSON.stringify(baseline)) clearScopedDraft(scope);
     else saveScopedDraft(scope, fields, Object.keys(fields));
-  }, [
-    preference,
-    enabled,
-    severities,
-    channelTypes,
-    quietHoursStart,
-    quietHoursEnd,
-    timezone,
-    criticalBypassQuietHours,
-    configurableRuleAlertsEnabled,
-  ]);
+  });
+  useTriggeredEffect([preference, JSON.stringify(fields)], [], () => persistDraft());
   const timezoneOptions = [
     ...new Set([
       timezone,
@@ -106,8 +103,9 @@ export function NotificationPreferenceSettings() {
     ]),
   ];
 
+  const loadInitialPreference = useEffectEvent(loadPreference);
   useEffect(() => {
-    void loadPreference();
+    void loadInitialPreference();
     listNotificationChannels()
       .then(setChannels)
       .catch(() => setChannels(null));

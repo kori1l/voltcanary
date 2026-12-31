@@ -3,6 +3,7 @@ const MAX_FALLBACK_LABEL_FIELDS = 2;
 import { NativeFieldKind } from "./nativeFieldKind";
 import { QueryCompleteness } from "./nativeQueryContract";
 import { useTranslation } from "react-i18next";
+import { t as translate } from "../../i18n";
 import { useEffect, useState } from "react";
 import { nativeDataApi, type Dataset, type Page, type Row } from "./nativeDataApi";
 import { displayLiteral } from "./nativeDocuments";
@@ -31,7 +32,8 @@ export function NativeReferencePicker({
     async function load() {
       try {
         const table = await nativeDataApi.describe(datasetId, signal);
-        if (!table.liveQueryReady) throw new Error(t("features.theLinkedTableCannotBeReadLive"));
+        if (!table.liveQueryReady)
+          throw new Error(translate("features.theLinkedTableCannotBeReadLive"));
         if (signal.aborted) return;
         const page = await nativeDataApi.query(table, cursor, signal);
         if (!signal.aborted) setCandidates({ table, page });

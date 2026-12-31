@@ -1,3 +1,10 @@
+import { WidgetEvidenceKind } from "../../../dashboards/dashboardEvidenceContract";
+import {
+  DashboardTimeMode,
+  DashboardTimePreset,
+  pastTimePresets,
+  upcomingTimePresets,
+} from "../../../dashboards/dashboardTimeContract";
 import { IncidentMode } from "../../../dashboards/dashboardQueriesApi";
 import { Trans, useTranslation } from "react-i18next";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
@@ -41,23 +48,29 @@ export function WidgetCalculationSettings({
       <label>
         {t("features.timeBasis")}{" "}
         <select
-          value={String((draft.query.time as { mode?: string } | undefined)?.mode ?? "INHERITED")}
+          value={String(
+            (draft.query.time as { mode?: string } | undefined)?.mode ??
+              DashboardTimeMode.INHERITED,
+          )}
           onChange={(event) =>
             query({
               time: {
                 mode: event.target.value,
-                preset: event.target.value === "CALENDAR" ? "TODAY" : "LAST_24_HOURS",
+                preset:
+                  event.target.value === DashboardTimeMode.CALENDAR
+                    ? DashboardTimePreset.TODAY
+                    : DashboardTimePreset.LAST_24_HOURS,
                 timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
               },
             })
           }
         >
-          <option value="INHERITED">{t("features.dashboardTime")}</option>
-          <option value="RELATIVE">{t("features.relativeInterval")}</option>
-          <option value="CALENDAR">{t("features.calendarDay")}</option>
+          <option value={DashboardTimeMode.INHERITED}>{t("features.dashboardTime")}</option>
+          <option value={DashboardTimeMode.RELATIVE}>{t("features.relativeInterval")}</option>
+          <option value={DashboardTimeMode.CALENDAR}>{t("features.calendarDay")}</option>
         </select>
       </label>
-      {manifest.resultType === "INCIDENTS" ? (
+      {manifest.resultType === WidgetEvidenceKind.INCIDENTS ? (
         <label>
           {t("features.incidentBasis")}{" "}
           <select
@@ -75,9 +88,13 @@ export function WidgetCalculationSettings({
           values={{ value0: manifest.timeBasis }}
         />
       </small>
-      {["RISK", "PREDICTION", "INCIDENTS", "MAINTENANCE", "ENERGY_RANKING"].includes(
-        manifest.resultType,
-      ) ? (
+      {[
+        "RISK",
+        "PREDICTION",
+        WidgetEvidenceKind.INCIDENTS,
+        WidgetEvidenceKind.MAINTENANCE,
+        "ENERGY_RANKING",
+      ].includes(manifest.resultType) ? (
         <label>
           {t("features.maximumDisplayedRows")}{" "}
           <input
@@ -94,22 +111,22 @@ export function WidgetCalculationSettings({
           />
         </label>
       ) : null}
-      {(draft.query.time as { mode?: string } | undefined)?.mode === "RELATIVE" ? (
+      {(draft.query.time as { mode?: string } | undefined)?.mode === DashboardTimeMode.RELATIVE ? (
         <label>
           {t("features.widgetRelativePeriod")}{" "}
           <select
-            value={String((draft.query.time as { preset?: string }).preset ?? "LAST_24_HOURS")}
+            value={String(
+              (draft.query.time as { preset?: string }).preset ?? DashboardTimePreset.LAST_24_HOURS,
+            )}
             onChange={(event) =>
               query({ time: { ...(draft.query.time as object), preset: event.target.value } })
             }
           >
             {[
-              "LAST_1_HOUR",
-              "LAST_6_HOURS",
-              "LAST_24_HOURS",
-              "LAST_7_DAYS",
-              "LAST_30_DAYS",
-              ...(manifest.resultType === "MAINTENANCE" ? ["NEXT_7_DAYS", "NEXT_30_DAYS"] : []),
+              ...pastTimePresets,
+              ...(manifest.resultType === WidgetEvidenceKind.MAINTENANCE
+                ? upcomingTimePresets
+                : []),
             ].map((preset) => (
               <option key={preset}>{preset}</option>
             ))}

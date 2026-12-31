@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { t as translate } from "../../../i18n";
 import { useEffect, useRef, useState } from "react";
 import {
   archiveEnergyTariff,
@@ -37,7 +38,7 @@ export function EnergyTariffSetup({
       })
       .catch((e) => {
         if (!c.signal.aborted)
-          setError(e instanceof Error ? e.message : t("features.tariffsUnavailable"));
+          setError(e instanceof Error ? e.message : translate("features.tariffsUnavailable"));
       });
     return () => c.abort();
   }, [accountId, workspaceId]);
@@ -113,8 +114,8 @@ export function EnergyTariffSetup({
             }}
           >
             <option value="">{t("features.newTariff")}</option>
-            {[...new Set(history.map((t) => t.tariffId))].map((id) => (
-              <option key={id} value={id!}>
+            {[...new Set(history.flatMap((t) => t.tariffId ?? []))].map((id) => (
+              <option key={id} value={id}>
                 {id}
               </option>
             ))}

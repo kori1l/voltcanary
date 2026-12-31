@@ -1,3 +1,4 @@
+import { SimulationProfile, SimulationProtocol } from "../../simulation/simulationContract";
 import { SimulationRunStatus } from "../../simulation/simulationApi";
 import { Trans, useTranslation } from "react-i18next";
 import { SimulatorStatusIcon } from "../../simulation/SimulatorStatusIcon";
@@ -35,7 +36,7 @@ export function DeviceSimulationPanel({
   } = simulation;
   return (
     <section className="panel simulation-panel">
-      {simulationProfile === "VEHICLE_GPS" ? (
+      {simulationProfile === SimulationProfile.VEHICLE_GPS ? (
         <VehicleRouteEditor yaml={simulationYaml} onChange={setSimulationYaml} />
       ) : null}
       {simulation.confirmationDialog}
@@ -185,9 +186,16 @@ export function DeviceSimulationPanel({
                 value={simulationProfile}
                 onChange={(event) => changeSimulationProfile(event.target.value)}
               >
-                {(simulationProfile === "VEHICLE_GPS"
-                  ? ["VEHICLE_GPS"]
-                  : ["GENERIC_APPLIANCE", "FRIDGE", "AIR_CONDITIONER", "BOILER", "PUMP", "HEATER"]
+                {(simulationProfile === SimulationProfile.VEHICLE_GPS
+                  ? [SimulationProfile.VEHICLE_GPS]
+                  : [
+                      SimulationProfile.GENERIC_APPLIANCE,
+                      SimulationProfile.FRIDGE,
+                      SimulationProfile.AIR_CONDITIONER,
+                      SimulationProfile.BOILER,
+                      SimulationProfile.PUMP,
+                      SimulationProfile.HEATER,
+                    ]
                 ).map((profile) => (
                   <option value={profile} key={profile}>
                     {formatEnum(profile)}
@@ -198,12 +206,12 @@ export function DeviceSimulationPanel({
             <label>
               {t("devices.protocol")}{" "}
               <select
-                disabled={simulationProfile === "VEHICLE_GPS"}
+                disabled={simulationProfile === SimulationProfile.VEHICLE_GPS}
                 value={simulationProtocol}
                 onChange={(event) => changeSimulationProtocol(event.target.value)}
               >
-                <option value="HTTP">{t("devices.http")}</option>
-                <option value="MQTT">{t("devices.mqtt")}</option>
+                <option value={SimulationProtocol.HTTP}>{t("devices.http")}</option>
+                <option value={SimulationProtocol.MQTT}>{t("devices.mqtt")}</option>
               </select>
             </label>
           </div>

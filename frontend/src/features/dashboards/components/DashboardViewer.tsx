@@ -1,8 +1,9 @@
+import { LoadFailure } from "../../../components/LoadFailure";
 import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
 import { DashboardMetadataStatus } from "../../../dashboards/dashboardsApi";
 import { Trans, useTranslation } from "react-i18next";
 import { useDashboardRefreshPreference } from "../model/useDashboardRefreshPreference";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { SidebarToggle } from "../../../components/NavigationVisibility";
 import { Dialog } from "../../../components/Dialog";
@@ -21,6 +22,7 @@ import { DashboardCanvas } from "./DashboardCanvas";
 import { runtimeFromUrl } from "./DashboardRuntimeControls";
 import { dashboardScreens, screenDefinition } from "../model/dashboardScreens";
 import { DashboardScreenNavigation } from "./DashboardScreenNavigation";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 
 export function DashboardViewer({
   view,
@@ -49,18 +51,23 @@ export function DashboardViewer({
   const [personalContext, setPersonalContext] = useState<
     import("../../../dashboards/dashboardsApi").RuntimeContext | null
   >(null);
-  useEffect(() => {
+  const [personalFiltersFailed, setPersonalFiltersFailed] = useState(false);
+  const [preferencesAttempt, setPreferencesAttempt] = useState(0);
+  useTriggeredEffect([view.dashboard.id, preferencesAttempt], [], () => {
     let active = true;
+    setPersonalFiltersFailed(false);
     void getDashboardPreferences()
       .then((preferences) => {
         if (active && Object.keys(preferences.defaultContext ?? {}).length)
           setPersonalContext(preferences.defaultContext);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setPersonalFiltersFailed(true);
+      });
     return () => {
       active = false;
     };
-  }, [view.dashboard.id]);
+  });
   const [visible, setVisible] = useState<string[]>([]);
   const onVisible = useCallback(
     (ids: string[]) => setVisible((prior) => (prior.join(",") === ids.join(",") ? prior : ids)),
@@ -158,6 +165,12 @@ export function DashboardViewer({
         )}
       </header>
       {message ? <p role="status">{message}</p> : null}
+      {personalFiltersFailed ? (
+        <LoadFailure
+          message={t("features.personalFiltersDidNotLoad")}
+          onRetry={() => setPreferencesAttempt((value) => value + 1)}
+        />
+      ) : null}
       {error ? (
         <p role="alert">
           {error}

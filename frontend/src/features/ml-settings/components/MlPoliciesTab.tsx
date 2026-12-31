@@ -1,24 +1,23 @@
 import type { MlResolvedPolicy } from "../../../analytics/mlDeploymentContract";
 import { predictionFallbackLabel } from "../model/predictionPresentation";
-import { MlModelStatus } from "../../../analytics/mlModuleApi";
-import { Trans, useTranslation } from "react-i18next";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { MlModelStatus, type MlModelVersion } from "../../../analytics/mlModelContract";
+import { MlDeploymentMode, MlDeploymentScope } from "../../../analytics/mlDeploymentContract";
 import {
-  MlDeploymentMode,
-  MlDeploymentPolicy,
-  MlDeploymentScope,
-  MlLifecycleStatusFilter,
-  MlModelVersion,
+  type MlDeploymentPolicy,
   resolveDeploymentPolicy,
   saveDeploymentPolicy,
-} from "../../../analytics/mlModuleApi";
+} from "../../../analytics/mlDeploymentPoliciesApi";
+import { MlLifecycleStatusFilter } from "../../../analytics/mlLifecycleContract";
+import { Trans, useTranslation } from "react-i18next";
+import { FormEvent, useEffect, useRef, useState, useEffectEvent } from "react";
 import { safeMlError } from "../../../analytics/mlSettingsApi";
 import { Device, DeviceType } from "../../../devices/devicesApi";
 import { useActionConfirmation } from "../../../components/useActionConfirmation";
 import { useEntityCommands } from "../../../components/useEntityCommands";
 import { CommandFeedback } from "../../../components/CommandFeedback";
 import { markWorkflowDraftSaved } from "../../../components/workflowDraftContext";
-import { StatusFilterSelect, modelOriginLabel } from "./mlOperationalPresentation";
+import { modelOriginLabel } from "../model/mlConsolePresentation";
+import { StatusFilterSelect } from "./MlLifecycleFilter";
 
 export function MlPoliciesTab(props: {
   selectedModelId?: string;
@@ -70,6 +69,7 @@ export function MlPoliciesTab(props: {
     (mode !== MlDeploymentMode.CANARY ||
       (Number.isFinite(canaryPercent) && canaryPercent >= 0 && canaryPercent <= 100));
 
+  const reportModel = useEffectEvent((id: string) => props.onModelSelected?.(id));
   useEffect(() => {
     if (props.selectedModelId && props.selectedModelId !== modelVersionId) {
       setModelVersionId(props.selectedModelId);
@@ -77,7 +77,7 @@ export function MlPoliciesTab(props: {
     }
     if (!modelVersionId && deployableModels[0]) {
       setModelVersionId(deployableModels[0].id);
-      props.onModelSelected?.(deployableModels[0].id);
+      reportModel(deployableModels[0].id);
     }
   }, [deployableModels, modelVersionId, props.selectedModelId]);
   useEffect(() => {

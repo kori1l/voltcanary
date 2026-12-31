@@ -1,3 +1,4 @@
+import { DataSourceProtocol, DataSourceType } from "../deviceContract";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import {
@@ -36,8 +37,8 @@ export function useDeviceRegistryActions({
     '{\n  "baselineWindowDays": 14\n}',
   );
   const [dataSourceExternalId, setDataSourceExternalId] = useState("");
-  const [dataSourceType, setDataSourceType] = useState("SMART_PLUG");
-  const [dataSourceProtocol, setDataSourceProtocol] = useState("REST");
+  const [dataSourceType, setDataSourceType] = useState<string>(DataSourceType.SMART_PLUG);
+  const [dataSourceProtocol, setDataSourceProtocol] = useState<string>(DataSourceProtocol.REST);
   const [sourceCsvText, setSourceCsvText] = useState("externalId,sourceType,protocol\n");
   const [sourceCsvMessage, setSourceCsvMessage] = useState<string | null>(null);
   const [lastSourceToken, setLastSourceToken] = useState<string | null>(null);

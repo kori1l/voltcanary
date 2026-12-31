@@ -1,3 +1,4 @@
+import { EvidenceCoverage, EvidenceReducer } from "../../../dashboards/dashboardEvidenceContract";
 import { t } from "../../../i18n";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 import type { WidgetQueryPanel } from "../../../dashboards/dashboardQueriesApi";
@@ -70,7 +71,7 @@ export function diagramEvidence(widget: DashboardWidget, panel: WidgetQueryPanel
   if (widget.type === "energy-period") {
     const energy = row(data.energy),
       devices = Array.isArray(energy.devices) ? energy.devices : [];
-    if (energy.coverage !== "COMPLETE")
+    if (energy.coverage !== EvidenceCoverage.COMPLETE)
       return { values, partial, reason: t("features.distributionRequiresCompleteCoveredEnergy") };
     for (const entry of devices) {
       const device = row(entry),
@@ -136,18 +137,18 @@ export function diagramEvidence(widget: DashboardWidget, panel: WidgetQueryPanel
     const series = Array.isArray(data.series) ? data.series : [];
     if (series.length !== 1)
       return { values, partial, reason: t("features.useTheDefaultChartForMultipleSeries") };
-    const reducer = String(data.reducer ?? "RAW").toUpperCase();
+    const reducer = String(data.reducer ?? EvidenceReducer.RAW).toUpperCase();
     for (const bucket of (Array.isArray(row(series[0]).buckets)
       ? row(series[0]).buckets
       : []) as unknown[]) {
       const bin = row(bucket),
         value =
           bin[
-            reducer === "MIN"
+            reducer === EvidenceReducer.MIN
               ? "minimum"
-              : reducer === "MAX"
+              : reducer === EvidenceReducer.MAX
                 ? "maximum"
-                : reducer === "AVG"
+                : reducer === EvidenceReducer.AVG
                   ? "mean"
                   : "last_value"
           ];

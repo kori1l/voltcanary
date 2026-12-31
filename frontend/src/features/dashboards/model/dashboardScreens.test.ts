@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
-import {
-  blankDashboard,
-  normalizeLayouts,
-  placeRelative,
-  relativePlacementReason,
-  resizeWidget,
-} from "./dashboardLayout";
+import { blankDashboard, normalizeLayouts } from "./dashboardLayout";
+import { placeRelative, relativePlacementReason, resizeWidget } from "./dashboardLayoutCommands";
 import {
   addScreen,
   dashboardScreens,

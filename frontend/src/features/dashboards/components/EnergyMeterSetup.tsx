@@ -1,5 +1,7 @@
+import { MeterEventKind, EnergyMethod } from "../../../dashboards/energyMeterContract";
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { t as translate } from "../../../i18n";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, sessionIdentityRevision } from "../../../api/client";
 import { EntitySelector } from "../../../components/EntitySelector";
@@ -12,13 +14,16 @@ import {
   type EnergyMeterDefinition,
   type EnergyMeterRequest,
 } from "../model/energyMetersApi";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 
 export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
   const { t } = useTranslation();
   const [history, setHistory] = useState<EnergyMeterDefinition[]>([]),
     [sources, setSources] = useState<DataSource[]>([]);
   const [source, setSource] = useState(""),
-    [method, setMethod] = useState<EnergyMeterRequest["authoritativeMethod"]>("COUNTER_DELTA"),
+    [method, setMethod] = useState<EnergyMeterRequest["authoritativeMethod"]>(
+      EnergyMethod.COUNTER_DELTA,
+    ),
     [gap, setGap] = useState(900);
   const [effective, setEffective] = useState(
     new Date(Date.now() - 86400000).toISOString().slice(0, 16),
@@ -33,20 +38,20 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
     [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const [resetAt, setResetAt] = useState(""),
-    [resetKind, setResetKind] = useState<"RESET" | "ROLLOVER">("RESET"),
+    [resetKind, setResetKind] = useState<MeterEventKind>(MeterEventKind.RESET),
     [rollover, setRollover] = useState("");
   const physical = useRef(commandKey()),
     lock = useRef(false),
     activeDevice = useRef(deviceId);
   activeDevice.current = deviceId;
   const latest = history[history.length - 1];
-  useEffect(() => {
+  useTriggeredEffect([reload], [deviceId], () => {
     const controller = new AbortController();
     setLoading(true);
     setHistory([]);
     setSources([]);
     setSource("");
-    setMethod("COUNTER_DELTA");
+    setMethod(EnergyMethod.COUNTER_DELTA);
     setGap(900);
     setFromNow(false);
     setEffective(new Date(Date.now() - 86400000).toISOString().slice(0, 16));
@@ -64,19 +69,21 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
         setSources(options);
         const current = epochs[epochs.length - 1];
         setSource(current?.sourceId ?? options[0]?.id ?? "");
-        setMethod(current?.authoritativeMethod ?? "COUNTER_DELTA");
+        setMethod(current?.authoritativeMethod ?? EnergyMethod.COUNTER_DELTA);
         setGap(current?.maxGapSeconds ?? 900);
         if (current) setFromNow(true);
       })
       .catch((error) => {
         if (!controller.signal.aborted)
-          setError(error instanceof Error ? error.message : t("features.meterMetadataUnavailable"));
+          setError(
+            error instanceof Error ? error.message : translate("features.meterMetadataUnavailable"),
+          );
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [deviceId, reload]);
+  });
   async function save() {
     if (lock.current || !source || !effective) return;
     lock.current = true;
@@ -101,7 +108,7 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
         events.push({
           at: new Date(`${resetAt}Z`).toISOString(),
           kind: resetKind,
-          rolloverWh: resetKind === "ROLLOVER" ? Number(rollover) : null,
+          rolloverWh: resetKind === MeterEventKind.ROLLOVER ? Number(rollover) : null,
         });
       const body: EnergyMeterRequest = {
         expectedRevision: latest?.revision ?? 0,
@@ -161,7 +168,7 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
                 values={{
                   value0: latest.revision,
                   value1:
-                    latest.authoritativeMethod === "COUNTER_DELTA"
+                    latest.authoritativeMethod === EnergyMethod.COUNTER_DELTA
                       ? t("features.cumulativeCounter")
                       : t("features.powerIntegrationEstimate"),
                   value2: latest.maxGapSeconds,
@@ -201,10 +208,12 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
                 setMethod(event.target.value as EnergyMeterRequest["authoritativeMethod"])
               }
             >
-              <option value="COUNTER_DELTA">
+              <option value={EnergyMethod.COUNTER_DELTA}>
                 {t("features.cumulativeCounterDifferenceWhKwh")}
               </option>
-              <option value="POWER_INTEGRAL">{t("features.powerOverTimeWKwEstimate")}</option>
+              <option value={EnergyMethod.POWER_INTEGRAL}>
+                {t("features.powerOverTimeWKwEstimate")}
+              </option>
             </select>
           </label>
           <label>
@@ -265,7 +274,7 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
             onChange={setParentDevice}
           />
           <p>{t("features.reuseIdentityForTheSamePhysicalMeterDeclareUpstreamRelationships")}</p>
-          {method === "COUNTER_DELTA" ? (
+          {method === EnergyMethod.COUNTER_DELTA ? (
             <details>
               <summary>{t("features.recordACounterResetOrRollover")}</summary>
               <label>
@@ -282,11 +291,13 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
                   value={resetKind}
                   onChange={(event) => setResetKind(event.target.value as typeof resetKind)}
                 >
-                  <option value="RESET">{t("features.resetUnknownDiscontinuity")}</option>
-                  <option value="ROLLOVER">{t("features.knownRollover")}</option>
+                  <option value={MeterEventKind.RESET}>
+                    {t("features.resetUnknownDiscontinuity")}
+                  </option>
+                  <option value={MeterEventKind.ROLLOVER}>{t("features.knownRollover")}</option>
                 </select>
               </label>
-              {resetKind === "ROLLOVER" ? (
+              {resetKind === MeterEventKind.ROLLOVER ? (
                 <label>
                   {t("features.rolloverModulusWh")}
                   <input
@@ -309,7 +320,7 @@ export function EnergyMeterSetup({ deviceId }: { deviceId: string }) {
               !Number.isInteger(gap) ||
               gap < 1 ||
               gap > 86400 ||
-              (!!resetAt && resetKind === "ROLLOVER" && !(Number(rollover) > 0))
+              (!!resetAt && resetKind === MeterEventKind.ROLLOVER && !(Number(rollover) > 0))
             }
             onClick={() => void save()}
           >

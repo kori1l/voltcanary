@@ -1,11 +1,12 @@
 import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Dialog } from "../../../components/Dialog";
 import { deleteDashboard, getDashboard } from "../../../dashboards/dashboardsApi";
 import { sessionIdentityRevision } from "../../../api/client";
 import { forgetDashboardLayout } from "../model/dashboardLayoutCache";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 
 export function DashboardDeletion({
   id,
@@ -26,12 +27,9 @@ export function DashboardDeletion({
     [error, setError] = useState<string | null>(null);
   const lock = useRef(false),
     generation = useRef(0);
-  useEffect(
-    () => () => {
-      generation.current++;
-    },
-    [id],
-  );
+  useTriggeredEffect([id], [], () => () => {
+    generation.current++;
+  });
 
   async function prepare() {
     if (lock.current || disabled) return;

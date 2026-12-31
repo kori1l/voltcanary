@@ -51,20 +51,18 @@ describe("condition-aware rule editing", () => {
     });
   });
   it("does not require or send a stale multiplier for missing telemetry", async () => {
-    const fetch = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            id: "created",
-            ruleType: "POWER_SPIKE",
-            scopeType: "FLEET",
-            conditionType: "MISSING_TELEMETRY",
-            severity: "WARNING",
-          }),
-          { status: 200 },
-        ),
-      );
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: "created",
+          ruleType: "POWER_SPIKE",
+          scopeType: "FLEET",
+          conditionType: "MISSING_TELEMETRY",
+          severity: "WARNING",
+        }),
+        { status: 200 },
+      ),
+    );
     const saved = vi.fn();
     render(<AlertRuleEditor devices={[]} locations={[]} channels={[]} onSaved={saved} />);
     await userEvent.selectOptions(screen.getByLabelText("Condition"), "MISSING_TELEMETRY");

@@ -1,26 +1,28 @@
+import { AlertSeverity } from "../alerts/alertRuleContract";
+import { severityRank } from "../alerts/alertSeverity";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import { AlertResponseStatus } from "../alerts/alertsApi";
 import { Trans, useTranslation } from "react-i18next";
 import {
   AlertInbox,
   formatEnum,
-  severityRank,
   fixKnownTypos,
   formatRuleScope,
 } from "../features/alerts/AlertInbox";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState, useEffectEvent } from "react";
 import { Link } from "react-router-dom";
+import { acknowledgeAlert, getAlertSummary, resolveAlert } from "../alerts/alertsApi";
 import {
-  acknowledgeAlert,
   AlertRule,
   deleteAlertRule,
   disableAlertRule,
   enableAlertRule,
-  getAlertSummary,
+} from "../alerts/alertRulesApi";
+import {
   listNotificationAttempts,
   listNotificationChannels,
   NotificationAttemptResponse,
-  resolveAlert,
-} from "../alerts/alertsApi";
+} from "../alerts/notificationsApi";
 import { listDevices, listLocations } from "../devices/devicesApi";
 import { useAlertConsoleData } from "../features/alerts/useAlertConsoleData";
 import { SectionFeedback } from "../components/SectionFeedback";
@@ -84,9 +86,12 @@ export function AlertsPage() {
   const load = data.load;
   const setRules = data.rules.update;
 
-  useEffect(() => {
-    void load(false);
-  }, [deviceFilter, severityFilter, statusFilter, ruleFilter, offset]);
+  const loadIncidents = useEffectEvent(() => load(false));
+  useTriggeredEffect(
+    [deviceFilter, severityFilter, statusFilter, ruleFilter, offset],
+    [],
+    () => void loadIncidents(),
+  );
 
   function updateRuleFilter(nextRuleId: string) {
     query.update({ ruleId: nextRuleId === "all" ? null : nextRuleId, offset: null });
@@ -200,7 +205,12 @@ export function AlertsPage() {
               : 0) || new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
       );
   }, [alerts, statusFilter, sortOrder]);
-  const severities = ["CRITICAL", "HIGH", "WARNING", "INFO"];
+  const severities = [
+    AlertSeverity.CRITICAL,
+    AlertSeverity.HIGH,
+    AlertSeverity.WARNING,
+    AlertSeverity.INFO,
+  ];
 
   return (
     <>

@@ -1,15 +1,15 @@
 import { Trans, useTranslation } from "react-i18next";
-import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
+import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlDatasetPreviewContract";
 import type { DatasetWorkbenchDraft } from "../model/datasetWorkbench.types";
 import {
   formatDateTime,
   formatNumber,
   formatPercent,
   formatSeconds,
-  isoToDateTimeLocal,
   statusLabel,
   workbenchStatusClass,
-} from "../model/datasetWorkbench.utils";
+} from "../model/datasetWorkbenchFormat";
+import { isoToDateTimeLocal } from "../model/datasetWorkbench.utils";
 
 export function CandidateWindowList({
   draft,

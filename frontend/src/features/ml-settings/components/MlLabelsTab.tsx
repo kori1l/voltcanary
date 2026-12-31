@@ -1,19 +1,16 @@
-import { MlDatasetStatus } from "../../../analytics/mlModuleApi";
-import { MlHorizonLabelGenerationStatus } from "../../../analytics/mlModuleApi";
-import i18n from "../../../i18n";
+import { MlDatasetStatus, type MlDatasetSummary } from "../../../analytics/mlDatasetContract";
+import {
+  correctMlLabel,
+  createMlLabel,
+  type MlLabel,
+  type MlLabelAudit,
+  MlLabelType,
+} from "../../../analytics/mlLabelsApi";
 import { Trans, useTranslation } from "react-i18next";
 import { EntitySelector } from "../../../components/EntitySelector";
 import { TimezoneNote } from "../../../components/TimeDisplay";
 import { DEFAULT_METRIC_DEFINITIONS } from "../../../features/telemetry/model/telemetry.constants";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import {
-  correctMlLabel,
-  createMlLabel,
-  MlDatasetSummary,
-  MlLabel,
-  MlLabelAudit,
-  MlLabelType,
-} from "../../../analytics/mlModuleApi";
 import { safeMlError } from "../../../analytics/mlSettingsApi";
 import { Device } from "../../../devices/devicesApi";
 import { useHorizonLabelGeneration } from "../../../features/ml-settings/hooks/useHorizonLabelGeneration";
@@ -22,7 +19,9 @@ import { useEntityCommands } from "../../../components/useEntityCommands";
 import { CommandFeedback } from "../../../components/CommandFeedback";
 import { markWorkflowDraftSaved } from "../../../components/workflowDraftContext";
 import { sessionUserId } from "../../../components/scopedDrafts";
-import { summarizeLabels, labelOptions, toInstant } from "../model/mlConsolePresentation";
+import { DatasetLabelList } from "./DatasetLabelList";
+import { HorizonLabelGeneration } from "./HorizonLabelGeneration";
+import { labelOptions, toInstant } from "../model/mlConsolePresentation";
 
 export function LabelsTab(props: {
   selectedDatasetVersionId?: string;
@@ -63,14 +62,7 @@ export function LabelsTab(props: {
   const labelConfirmation = useActionConfirmation();
   const [horizonDays, setHorizonDays] = useState(30);
   const [includePreventiveMaintenance, setIncludePreventiveMaintenance] = useState(false);
-  const {
-    generationJob,
-    generationStatusMessage,
-    generationResult,
-    generationActive,
-    generateLabels,
-    refreshGenerationStatus,
-  } = useHorizonLabelGeneration({
+  const generation = useHorizonLabelGeneration({
     accountId:
       props.datasets.find((dataset) => dataset.datasetVersionId === datasetVersionId)?.accountId ??
       (props.datasets.some((dataset) => dataset.datasetVersionId === datasetVersionId)
@@ -164,10 +156,6 @@ export function LabelsTab(props: {
   }
 
   const scopedLabels = props.labels.filter((item) => item.datasetVersionId === datasetVersionId);
-  const scopedAudit = props.audit.filter((item) =>
-    scopedLabels.some((label) => label.id === item.labelId),
-  );
-  const coverage = summarizeLabels(scopedLabels);
 
   return (
     <div className="ml-workflow-grid">
@@ -297,239 +285,28 @@ export function LabelsTab(props: {
             {t("features.refreshLabels")}
           </button>
         </div>
-        <section className="ml-inline-panel">
-          <h3>{t("features.horizonLabels")}</h3>
-          <div className="ml-form-grid">
-            <label>
-              {t("features.horizonDays")}{" "}
-              <input
-                min="1"
-                max="365"
-                type="number"
-                value={horizonDays}
-                onChange={(event) => {
-                  setHorizonDays(Number(event.target.value));
-                  props.onHorizonChange?.(Number(event.target.value));
-                }}
-              />
-            </label>
-            <label className="checkbox-label">
-              <input
-                checked={includePreventiveMaintenance}
-                onChange={(event) => setIncludePreventiveMaintenance(event.target.checked)}
-                type="checkbox"
-              />{" "}
-              {t("features.includePreventiveMaintenance")}
-            </label>
-          </div>
-          <div className="action-row action-row-start">
-            <button
-              className="ghost-button"
-              disabled={generationActive}
-              onClick={() => void generateLabels()}
-              type="button"
-            >
-              {generationActive
-                ? t("features.generationActive")
-                : generationJob?.status === MlHorizonLabelGenerationStatus.FAILED
-                  ? t("features.retryHorizonLabels")
-                  : t("features.generateHorizonLabels")}
-            </button>
-            {generationJob && (
-              <button
-                className="ghost-button"
-                onClick={() => void refreshGenerationStatus()}
-                type="button"
-              >
-                {t("features.checkGenerationStatus")}
-              </button>
-            )}
-          </div>
-          {generationStatusMessage && (
-            <div
-              className={
-                generationJob?.status === MlHorizonLabelGenerationStatus.COMPLETED
-                  ? "success-message"
-                  : "warning-message"
-              }
-            >
-              {generationStatusMessage}
-            </div>
-          )}
-          {generationJob && (
-            <dl className="ml-quality-grid">
-              <div>
-                <dt>{t("devices.status")}</dt>
-                <dd>{generationJob.status}</dd>
-              </div>
-              <div>
-                <dt>{t("devices.job")}</dt>
-                <dd className="mono-value">{generationJob.jobId}</dd>
-              </div>
-              <div>
-                <dt>{t("features.submitted")}</dt>
-                <dd>{new Date(generationJob.submittedAt).toLocaleString(i18n.resolvedLanguage)}</dd>
-              </div>
-              <div>
-                <dt>{t("features.progress")}</dt>
-                <dd>
-                  {generationJob.progress === null
-                    ? t("aiAgent.unavailable")
-                    : `${generationJob.progress}%`}
-                </dd>
-              </div>
-              <div>
-                <dt>{t("features.generationScope")}</dt>
-                <dd>
-                  <Trans
-                    i18nKey="features.dayHorizon2"
-                    values={{
-                      value0:
-                        props.datasets.find(
-                          (dataset) => dataset.datasetVersionId === generationJob.datasetVersionId,
-                        )?.name ?? t("features.datasetContextUnavailable"),
-                      value1: generationJob.horizonDays,
-                    }}
-                  />
-                </dd>
-              </div>
-            </dl>
-          )}
-          {generationResult && (
-            <dl className="ml-quality-grid">
-              <div>
-                <dt>{t("features.generated")}</dt>
-                <dd>{generationResult.generatedLabels}</dd>
-              </div>
-              <div>
-                <dt>{t("features.positive2")}</dt>
-                <dd>{generationResult.positiveLabels}</dd>
-              </div>
-              <div>
-                <dt>{t("features.normal3")}</dt>
-                <dd>{generationResult.normalLabels}</dd>
-              </div>
-              <div>
-                <dt>{t("features.unobservable2")}</dt>
-                <dd>{generationResult.unobservableRows}</dd>
-              </div>
-              <div>
-                <dt>{t("features.lineage")}</dt>
-                <dd className="mono-value">{generationResult.lineageHash}</dd>
-              </div>
-            </dl>
-          )}
-        </section>
+        <HorizonLabelGeneration
+          generation={generation}
+          datasets={props.datasets}
+          horizonDays={horizonDays}
+          onHorizonChange={(days) => {
+            setHorizonDays(days);
+            props.onHorizonChange?.(days);
+          }}
+          includePreventiveMaintenance={includePreventiveMaintenance}
+          onIncludePreventiveMaintenanceChange={setIncludePreventiveMaintenance}
+        />
       </form>
-      <section className="panel">
-        <h2>{t("features.datasetLabels")}</h2>
-        {scopedLabels.length > 0 && (
-          <dl className="ml-quality-grid">
-            <div>
-              <dt>{t("features.labelCoverage")}</dt>
-              <dd>
-                <Trans i18nKey="features.labels3" values={{ value0: scopedLabels.length }} />
-              </dd>
-            </div>
-            <div>
-              <dt>{t("features.positiveLabels")}</dt>
-              <dd>{coverage.positive}</dd>
-            </div>
-            <div>
-              <dt>{t("features.outcomeLabels")}</dt>
-              <dd>{coverage.outcome}</dd>
-            </div>
-            <div>
-              <dt>{t("features.unknownUnresolved")}</dt>
-              <dd>{coverage.unresolved}</dd>
-            </div>
-            <div>
-              <dt>{t("features.falsePositives")}</dt>
-              <dd>{coverage.falsePositive}</dd>
-            </div>
-          </dl>
-        )}
-        {scopedLabels.length === 0 ? (
-          <div className="empty-state">{t("features.noLabelsLoadedForTheSelectedDataset")}</div>
-        ) : (
-          scopedLabels.map((item) => (
-            <div className="ml-model-row" key={item.id}>
-              <div>
-                <strong>
-                  {item.label.replace(/_/g, " ")} / {item.metricName ?? "metric"}
-                </strong>
-                <span>
-                  {props.devices.find((device) => device.id === item.deviceId)?.name ??
-                    item.externalDeviceKey ??
-                    t("features.deviceContextUnavailable")}{" "}
-                  / {item.source} / {item.reason ?? t("features.noReason")}
-                </span>
-                <small>
-                  {new Date(item.labelStartAt).toLocaleString(i18n.resolvedLanguage)} -{" "}
-                  {new Date(item.labelEndAt).toLocaleString(i18n.resolvedLanguage)}
-                </small>
-                {item.lineageHash && (
-                  <small className="mono-value">
-                    <Trans
-                      i18nKey="features.h3"
-                      values={{
-                        value0: item.horizonDays,
-                        value1: item.generationVersion,
-                        value2: item.lineageHash,
-                      }}
-                    />
-                  </small>
-                )}
-              </div>
-              <div className="action-row">
-                <select
-                  disabled={commands.isPending(`label:${item.id}:correct`)}
-                  aria-label={t("features.correctLabelValue", { value0: item.id })}
-                  value={item.label}
-                  onChange={(event) => void correct(item, event.target.value as MlLabelType)}
-                >
-                  {labelOptions.map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  className="ghost-button"
-                  onClick={() => void props.onAudit(item.id)}
-                  type="button"
-                >
-                  {t("features.audit")}
-                </button>
-                <button
-                  className="ghost-button"
-                  disabled={props.isDeletePending?.(item.id)}
-                  onClick={() => void props.onDelete(item)}
-                  type="button"
-                >
-                  {t("devices.delete")}
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-        {scopedAudit.length > 0 && (
-          <>
-            <h3>{t("features.auditTrail")}</h3>
-            {scopedAudit.map((item) => (
-              <div className="ml-readout" key={item.id}>
-                <strong>
-                  {item.previousLabel ?? "NEW"} {"->"} {item.newLabel}
-                </strong>
-                <span>
-                  {item.reason ?? t("features.noReason")} /{" "}
-                  {new Date(item.editedAt).toLocaleString(i18n.resolvedLanguage)}
-                </span>
-              </div>
-            ))}
-          </>
-        )}
-      </section>
+      <DatasetLabelList
+        labels={scopedLabels}
+        audit={props.audit}
+        devices={props.devices}
+        commands={commands}
+        onCorrect={correct}
+        onAudit={props.onAudit}
+        onDelete={props.onDelete}
+        isDeletePending={props.isDeletePending}
+      />
     </div>
   );
 }

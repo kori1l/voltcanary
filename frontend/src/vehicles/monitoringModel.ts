@@ -1,3 +1,4 @@
+import { VehicleEventType } from "./vehicleContract";
 import { PositionFreshness } from "./positionApi";
 import type { LatestPosition, PositionPoint } from "./positionApi";
 
@@ -142,9 +143,10 @@ export function observedTrips(points: PositionPoint[], idleMinutes: number): Obs
   return trips;
 }
 export interface VehicleEvent {
-  type: "ENTER" | "EXIT" | "OVERSPEED";
+  type: VehicleEventType;
   recordedAt: string;
   label: string;
+  zoneId?: string;
   pointIndex: number;
 }
 export function monitoringEvents(
@@ -164,9 +166,10 @@ export function monitoringEvents(
         previous = inside.get(zone.id);
       if (previous !== undefined && previous !== current)
         events.push({
-          type: current ? "ENTER" : "EXIT",
+          type: current ? VehicleEventType.ENTER : VehicleEventType.EXIT,
           recordedAt: point.recordedAt,
           label: zone.name,
+          zoneId: zone.id,
           pointIndex: i,
         });
       inside.set(zone.id, current);
@@ -175,7 +178,7 @@ export function monitoringEvents(
       const current = point.speedKmh > settings.speedLimitKmh;
       if (current && over === false)
         events.push({
-          type: "OVERSPEED",
+          type: VehicleEventType.OVERSPEED,
           recordedAt: point.recordedAt,
           label: `${point.speedKmh.toFixed(1)} km/h > ${settings.speedLimitKmh}`,
           pointIndex: i,

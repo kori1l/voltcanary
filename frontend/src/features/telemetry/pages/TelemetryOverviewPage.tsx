@@ -1,3 +1,4 @@
+import { TelemetryAggregationMode } from "../../../telemetry/telemetryEvidenceContract";
 import { Trans, useTranslation } from "react-i18next";
 import { MetricDetailPanel } from "../components/MetricDetailPanel";
 import { MetricGrid } from "../components/MetricGrid";
@@ -79,6 +80,7 @@ export function TelemetryOverviewPage({
     onRangeChange("custom");
   };
 
+  const { lastSampleAt } = overview.health;
   return (
     <section className="panel telemetry-monitoring-panel compact-telemetry-panel">
       {range === "custom" &&
@@ -130,12 +132,12 @@ export function TelemetryOverviewPage({
           {t("features.noSamplesForTheSelectedMetricsAndIntervalChangeThe")}
         </p>
       ) : null}
-      {overview.health.lastSampleAt ? (
+      {lastSampleAt ? (
         <button
           type="button"
           className="ghost-button"
           onClick={() => {
-            const end = new Date(overview.health.lastSampleAt!);
+            const end = new Date(lastSampleAt);
             applyDetailRangeSelection(
               new Date(end.getTime() - 3_600_000).toISOString(),
               new Date(end.getTime() + 60_000).toISOString(),
@@ -174,7 +176,8 @@ export function TelemetryOverviewPage({
       <EventTimeline
         events={overview.events}
         incompleteEvidence={overview.metrics.some(
-          (metric) => metric.evidence?.aggregationMode === "MIN_MAX_ENVELOPE",
+          (metric) =>
+            metric.evidence?.aggregationMode === TelemetryAggregationMode.MIN_MAX_ENVELOPE,
         )}
         selectedEventId={selectedEventId}
         onSelectEvent={onSelectEvent}

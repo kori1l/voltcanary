@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { nativeDataApi, type Summary } from "./nativeDataApi";
 import { NativeHistoryPane } from "./NativeHistoryPane";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 
 export function NativeArchivePane({ revision }: { revision: number }) {
   const { t } = useTranslation();
@@ -9,7 +10,7 @@ export function NativeArchivePane({ revision }: { revision: number }) {
   const [selected, setSelected] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useTriggeredEffect([revision], [], () => {
     const controller = new AbortController();
     setError(null);
     void nativeDataApi
@@ -23,7 +24,7 @@ export function NativeArchivePane({ revision }: { revision: number }) {
         if (!controller.signal.aborted) setError(failure.message);
       });
     return () => controller.abort();
-  }, [revision]);
+  });
 
   return (
     <section className="panel form-stack" aria-label={t("features.archivedTables")}>

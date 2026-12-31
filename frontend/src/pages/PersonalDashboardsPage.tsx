@@ -1,7 +1,8 @@
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import { DashboardPermission } from "../dashboards/dashboardAccessContract";
 import { Trans, useTranslation } from "react-i18next";
 import { SidebarToggle } from "../components/NavigationVisibility";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import {
   getDashboard,
@@ -56,11 +57,12 @@ export function PersonalDashboardPage() {
         );
       return { view, draft, definitionReadyAt: performance.now() };
     });
-  useEffect(() => {
+  const loadDashboard = useEffectEvent(reload);
+  useTriggeredEffect([resource.load, dashboardId, editing], [], () => {
     const controller = new AbortController();
-    void reload(controller.signal);
+    void loadDashboard(controller.signal);
     return () => controller.abort();
-  }, [resource.load, dashboardId, editing]);
+  });
   useEffect(() => {
     if (resource.status === "no-access") forgetDashboardLayout(dashboardId);
   }, [resource.status, dashboardId]);

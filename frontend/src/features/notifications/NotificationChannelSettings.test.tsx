@@ -1,11 +1,11 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import * as api from "../../alerts/alertsApi";
+import * as api from "../../alerts/notificationsApi";
 import { NotificationChannelSettings } from "./NotificationChannelSettings";
 vi.mock("./NotificationChannelOperations", () => ({ NotificationChannelOperations: () => null }));
-vi.mock("../../alerts/alertsApi", async () => ({
-  ...(await vi.importActual<typeof api>("../../alerts/alertsApi")),
+vi.mock("../../alerts/notificationsApi", async () => ({
+  ...(await vi.importActual<typeof api>("../../alerts/notificationsApi")),
   listNotificationChannels: vi.fn(),
   createNotificationChannel: vi.fn(),
   disableNotificationChannel: vi.fn(),

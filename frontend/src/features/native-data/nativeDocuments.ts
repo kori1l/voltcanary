@@ -27,7 +27,8 @@ import {
   type Row,
 } from "./nativeDataApi";
 
-const NATIVE_LANGUAGE_VERSION = "VCL/1";
+export const NATIVE_LANGUAGE_VERSION = "VCL/1";
+export const NATIVE_COLLECTION_KIND = "COLLECTION";
 const INITIAL_COLLECTION_SCHEMA_REVISION = 1;
 const nativeFieldDefaults = {
   maxTextCharacters: 120,
@@ -85,12 +86,20 @@ export const newField = (key: string): FieldDraft => ({
   indexed: false,
   businessKey: false,
 });
+function reservedFieldId(
+  reserved: Pick<Review, "fieldIdsByKey">,
+  field: Pick<FieldDraft, "key" | "label">,
+): string {
+  const id = reserved.fieldIdsByKey?.[field.key];
+  if (!id) throw new Error(t("features.fieldIdentifierWasNotReserved", { value0: field.label }));
+  return id;
+}
 export function collectionDocument(
   draft: CollectionDraft,
   reserved: Pick<Review, "resourceId" | "fieldIdsByKey">,
 ): Document {
   const fields = draft.fields.map((field) => ({
-    id: reserved.fieldIdsByKey![field.key],
+    id: reservedFieldId(reserved, field),
     label: field.label,
     type: field.type,
     nullable: field.businessKey ? false : field.nullable,
@@ -113,7 +122,7 @@ export function collectionDocument(
   }));
   return {
     language: NATIVE_LANGUAGE_VERSION,
-    kind: "COLLECTION",
+    kind: NATIVE_COLLECTION_KIND,
     spec: {
       id: reserved.resourceId,
       revision: INITIAL_COLLECTION_SCHEMA_REVISION,
@@ -121,13 +130,13 @@ export function collectionDocument(
       fields,
       keyFieldIds: draft.fields
         .filter((field) => field.businessKey)
-        .map((field) => reserved.fieldIdsByKey![field.key]),
+        .map((field) => reservedFieldId(reserved, field)),
       storage: {
         mode: NativeStorageMode.NATIVE,
         history: draft.history ? NativeHistoryMode.REVISIONS : NativeHistoryMode.NONE,
         indexedFieldIds: draft.fields
           .filter((field) => field.indexed)
-          .map((field) => reserved.fieldIdsByKey![field.key]),
+          .map((field) => reservedFieldId(reserved, field)),
       },
     },
   };
@@ -144,15 +153,12 @@ export function mutationDocument(
 ): Document {
   operation = parseRowMutationOperation(operation);
   const keys = dataset.definition.keyFieldIds;
-  const keyPairs = keys.map((id) => ({
-    fieldId: id,
-    literal: row
-      ? row.values[id]
-      : literal(
-          dataset.definition.fields.find((field) => field.id === id)!,
-          cells[id],
-        ),
-  }));
+  const keyPairs = keys.map((id) => {
+    if (row) return { fieldId: id, literal: row.values[id] };
+    const field = dataset.definition.fields.find((candidate) => candidate.id === id);
+    if (!field) throw new Error(t("features.keyFieldIsMissingFromTheTable"));
+    return { fieldId: id, literal: literal(field, cells[id]) };
+  });
   if (!keys.length && row)
     keyPairs.push({
       fieldId: dataset.definition.systemFields.recordIdFieldId,

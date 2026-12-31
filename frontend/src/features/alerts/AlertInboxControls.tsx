@@ -3,7 +3,7 @@ import { CompactEntityFilter } from "../../components/CompactEntityFilter";
 import { ReadRefresh } from "../../components/ReadRefresh";
 import { loadDeviceOptions } from "../../devices/fleetEntityOptions";
 import type { Device } from "../../devices/devicesApi";
-import type { AlertRule } from "../../alerts/alertsApi";
+import type { AlertRule } from "../../alerts/alertRulesApi";
 import { formatEnum } from "./AlertInbox";
 
 interface Props {

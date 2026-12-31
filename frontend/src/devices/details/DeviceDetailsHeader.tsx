@@ -1,8 +1,11 @@
+import { formatShortTime } from "../../shared/shortTime";
+import { isOneOf } from "../../shared/valueMembership";
+import { AnalyticsJobStatus } from "../../analytics/analyticsApi";
 import { DeviceStatus } from "../devicesApi";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { DeviceDeletionAction } from "./DeviceDeletionAction";
-import { formatEnum, formatShortTime } from "./deviceDetailsFormatting";
+import { formatEnum } from "./deviceDetailsFormatting";
 import { useDeviceDetailsData } from "./useDeviceDetailsData";
 import { useDeviceAnalyticsWorkspace } from "./useDeviceAnalyticsWorkspace";
 import { useDeviceTelemetryWorkspace } from "./useDeviceTelemetryWorkspace";
@@ -47,7 +50,8 @@ export function DeviceDetailsHeader({
   if (device && device.status !== DeviceStatus.DECOMMISSIONED)
     statusActions.push({ action: "decommission", label: t("devices.decommission") });
   const calculationPending = Boolean(
-    analyticsJob && ["PENDING", "RUNNING"].includes(analyticsJob.status),
+    analyticsJob &&
+    isOneOf(analyticsJob.status, [AnalyticsJobStatus.PENDING, AnalyticsJobStatus.RUNNING]),
   );
   return (
     <header className="page-header page-header-row">

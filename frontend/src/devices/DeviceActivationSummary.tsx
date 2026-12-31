@@ -1,6 +1,8 @@
+import { DataSourceType, DataSourceProtocol } from "./deviceContract";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import { HttpStatus } from "../api/httpStatus";
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState, useEffectEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { SectionFeedback } from "../components/SectionFeedback";
@@ -25,7 +27,7 @@ export function DeviceActivationSummary({
   const scope = `${device.id}:${source.id}`;
   const telemetry = useSectionResource<LatestTelemetry | null>(scope);
   const simulator = useSectionResource<SimulationRun>(scope);
-  const simulatorSource = source.sourceType === "SIMULATOR";
+  const simulatorSource = source.sourceType === DataSourceType.SIMULATOR;
   const [stopped, setStopped] = useState(false);
   const observed =
     telemetry.data &&
@@ -63,11 +65,15 @@ export function DeviceActivationSummary({
       reading.current = false;
     }
   }
-  useEffect(() => {
+  const adoptKnownRun = useEffectEvent(() => {
+    if (run) simulator.setData(run);
+  });
+  const readMeasurements = useEffectEvent(refresh);
+  useTriggeredEffect([scope], [], () => {
     measured.current = false;
     setStopped(false);
-    if (run) simulator.setData(run);
-    void refresh();
+    adoptKnownRun();
+    void readMeasurements();
     const started = Date.now();
     const interval = window.setInterval(() => {
       if (Date.now() - started >= 60_000) {
@@ -75,13 +81,13 @@ export function DeviceActivationSummary({
         window.clearInterval(interval);
         return;
       }
-      if (!document.hidden && !measured.current) void refresh();
+      if (!document.hidden && !measured.current) void readMeasurements();
     }, 5_000);
     return () => {
       window.clearInterval(interval);
       request.current?.abort();
     };
-  }, [scope]);
+  });
   const base = new URL(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080");
   base.username = "";
   base.password = "";
@@ -90,7 +96,9 @@ export function DeviceActivationSummary({
   const endpoint = `${base.toString().replace(/\/$/, "")}/ingestion/readings`;
   const sample = JSON.stringify(
     {
-      ...(source.protocol === "MQTT" ? {} : { deviceId: device.id, sourceId: source.externalId }),
+      ...(source.protocol === DataSourceProtocol.MQTT
+        ? {}
+        : { deviceId: device.id, sourceId: source.externalId }),
       timestamp: "<ISO-8601 UTC timestamp>",
       metrics: { activePowerW: 120 },
     },
@@ -110,7 +118,7 @@ export function DeviceActivationSummary({
       </p>
       <p role="status">
         {observed
-          ? t("devices.deviceMeasurementObservedValue", { value0: telemetry.data!.timestamp })
+          ? t("devices.deviceMeasurementObservedValue", { value0: telemetry.data?.timestamp })
           : telemetry.status === "no-access"
             ? t("devices.measurementAccessUnavailable")
             : t("devices.awaitingFirstConfirmedMeasurement")}
@@ -161,8 +169,8 @@ export function DeviceActivationSummary({
         </>
       ) : (
         <>
-          <h3>{source.protocol === "MQTT" ? "MQTT sender" : "API sender"}</h3>
-          {source.protocol === "MQTT" ? (
+          <h3>{source.protocol === DataSourceProtocol.MQTT ? "MQTT sender" : "API sender"}</h3>
+          {source.protocol === DataSourceProtocol.MQTT ? (
             <>
               <p>
                 {t("devices.useTheAdministratorProvidedBrokerAndMqttAuthorizationSettingsBroker")}

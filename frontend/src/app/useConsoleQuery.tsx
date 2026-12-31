@@ -127,13 +127,15 @@ export function useConsoleQuery() {
     ];
   }
   function dateState(key: string, fallback: Date): readonly [Date, Dispatch<SetStateAction<Date>>] {
-    const value = params.has(key) ? new Date(params.get(key)!) : fallback;
+    const read = (source: URLSearchParams) => {
+      const saved = source.get(key);
+      return saved === null ? fallback : new Date(saved);
+    };
+    const value = read(params);
     return [
       value,
       (next) => {
-        const previous = pending.current.params.has(key)
-          ? new Date(pending.current.params.get(key)!)
-          : fallback;
+        const previous = read(pending.current.params);
         update({ [key]: (typeof next === "function" ? next(previous) : next).toISOString() });
       },
     ];

@@ -1,0 +1,61 @@
+import type { Breakpoint } from "../../../dashboards/dashboardsApi";
+import type { WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
+import { columns } from "./dashboardLayout";
+
+const manifestSizes = new Map<string, NonNullable<WidgetManifest["sizeConstraints"]>>();
+
+export function registerManifestSizes(manifests: WidgetManifest[]) {
+  for (const manifest of manifests)
+    if (manifest.sizeConstraints)
+      manifestSizes.set(`${manifest.type}:${manifest.typeVersion}`, manifest.sizeConstraints);
+}
+
+export function widgetSize(
+  type: string,
+  breakpoint: Breakpoint,
+  version = 1,
+  maxColumns = columns[breakpoint],
+) {
+  const size = manifestSizes.get(`${type}:${version}`);
+  if (size)
+    return {
+      w: Math.min(
+        maxColumns,
+        size[
+          breakpoint === "desktop"
+            ? "desktopMinColumns"
+            : breakpoint === "tablet"
+              ? "tabletMinColumns"
+              : "mobileMinColumns"
+        ],
+      ),
+      h: size.minRows,
+    };
+  return { w: 1, h: 1 };
+}
+
+export function widgetDefaultSize(
+  type: string,
+  breakpoint: Breakpoint,
+  version = 1,
+  maxColumns = columns[breakpoint],
+) {
+  const minimum = widgetSize(type, breakpoint, version, maxColumns);
+  if (type === "vehicle-map")
+    return { w: Math.max(minimum.w, Math.min(maxColumns, 6)), h: Math.max(minimum.h, 6) };
+  const table = [
+    "configured-records",
+    "incident-list",
+    "maintenance-agenda",
+    "risk-list",
+    "location-matrix",
+    "vehicle-timeline",
+    "time-series",
+    "prediction-evidence",
+    "peak-and-ranking",
+  ].includes(type);
+  return {
+    w: Math.max(minimum.w, Math.min(maxColumns, table ? 6 : 3)),
+    h: Math.max(minimum.h, table ? 5 : 3),
+  };
+}

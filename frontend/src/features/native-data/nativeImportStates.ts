@@ -10,3 +10,9 @@ export const NativeImportStatus = {
   CANCELLED: "CANCELLED",
 } as const;
 export type NativeImportStatus = (typeof NativeImportStatus)[keyof typeof NativeImportStatus];
+
+/** Outcome codes with their own explanation. Other codes are shown as received. */
+export const ImportOutcomeCode = {
+  ROW_LIMIT_REACHED: "ROW_LIMIT_REACHED",
+} as const;
+export type ImportOutcomeCode = (typeof ImportOutcomeCode)[keyof typeof ImportOutcomeCode];

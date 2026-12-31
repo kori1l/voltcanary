@@ -1,12 +1,26 @@
+import { ControlAction } from "./assistantStates";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import {
   ConversationRequestStatus,
   CONVERSATION_MESSAGE_MAX_CHARACTERS,
 } from "./conversationProtocol";
-import { ReviewedPlanStatus, ConversationResourceStatus } from "./aiAgentApi";
+import {
+  ReviewedPlanStatus,
+  ConversationResourceStatus,
+  AgentPlanPlanningStatus,
+} from "./aiAgentApi";
 import { HttpStatus } from "../api/httpStatus";
 import { isOneOf } from "../shared/valueMembership";
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { t as translate } from "../i18n";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useCallback,
+  useEffectEvent,
+} from "react";
 import {
   ApiError,
   isAuthenticated,
@@ -93,27 +107,32 @@ export function useServerConversation() {
       generation.current++;
     };
   }, []);
-  function active(version: number, actor: number) {
-    return mounted.current && version === generation.current && actor === sessionIdentityRevision();
-  }
-  async function refreshHistory(version: number, actor: number, before?: string) {
-    const result = await listConversations(before);
-    if (active(version, actor)) {
-      setHistory((items) =>
-        before
-          ? [
-              ...items,
-              ...result.conversations.items.filter(
-                (item) => !items.some((old) => old.id === item.id),
-              ),
-            ]
-          : result.conversations.items,
-      );
-      setHistoryCursor(result.conversations.nextCursor);
-    }
-    return result;
-  }
-  useEffect(() => {
+  const active = useCallback(
+    (version: number, actor: number) =>
+      mounted.current && version === generation.current && actor === sessionIdentityRevision(),
+    [],
+  );
+  const refreshHistory = useCallback(
+    async (version: number, actor: number, before?: string) => {
+      const result = await listConversations(before);
+      if (active(version, actor)) {
+        setHistory((items) =>
+          before
+            ? [
+                ...items,
+                ...result.conversations.items.filter(
+                  (item) => !items.some((old) => old.id === item.id),
+                ),
+              ]
+            : result.conversations.items,
+        );
+        setHistoryCursor(result.conversations.nextCursor);
+      }
+      return result;
+    },
+    [active],
+  );
+  useTriggeredEffect([identity], [active, refreshHistory], () => {
     const version = ++generation.current,
       actor = sessionIdentityRevision();
     pending.current = false;
@@ -144,7 +163,7 @@ export function useServerConversation() {
           setError(
             failure instanceof Error
               ? failure.message
-              : t("aiAgent.historyUnavailableRefreshTheConversation"),
+              : translate("aiAgent.historyUnavailableRefreshTheConversation"),
           );
       } finally {
         if (active(version, actor)) {
@@ -153,7 +172,7 @@ export function useServerConversation() {
         }
       }
     })();
-  }, [identity]);
+  });
   function patch(values: Partial<Conversation>) {
     if (values.draft !== undefined)
       setDraftSaved(
@@ -248,11 +267,15 @@ export function useServerConversation() {
       }
     }
   }
-  useEffect(() => {
+  const pollPendingRequest = useEffectEvent(reload);
+  useTriggeredEffect([conversation.id], [conversation.pendingStatus], () => {
     if (conversation.pendingStatus !== ConversationRequestStatus.PENDING) return;
-    const timer = window.setInterval(() => void reload(), PENDING_REQUEST_POLL_INTERVAL_MS);
+    const timer = window.setInterval(
+      () => void pollPendingRequest(),
+      PENDING_REQUEST_POLL_INTERVAL_MS,
+    );
     return () => window.clearInterval(timer);
-  }, [conversation.id, conversation.pendingStatus]);
+  });
   async function answerTypedName(
     previous: Conversation,
     text: string,
@@ -365,7 +388,7 @@ export function useServerConversation() {
             expectedRevision: previous.revision,
             text,
             context: previous.context,
-            ...(continuation && !continueStepId ? { parentPlanId: previous.plan!.planId } : {}),
+            ...(continuation && !continueStepId ? { parentPlanId: previous.plan?.planId } : {}),
             automatic,
             displayText,
             continueStepId,
@@ -415,7 +438,7 @@ export function useServerConversation() {
         response.pendingStatus === ConversationRequestStatus.COMPLETED &&
         plan.actions.length &&
         !planMutates(plan) &&
-        plan.planningStatus !== "NEEDS_INPUT" &&
+        plan.planningStatus !== AgentPlanPlanningStatus.NEEDS_INPUT &&
         !plan.execution
       ) {
         setPhase("reading");
@@ -541,10 +564,10 @@ export function useServerConversation() {
     );
     void reload();
   }
-  async function control(action: "CANCEL" | "RETRY" | "RESUME", stepId: string | null = null) {
+  async function control(action: ControlAction, stepId: string | null = null) {
     const previous = current.current,
       plan = previous.orchestration;
-    if (!plan || (pending.current && action !== "CANCEL")) return;
+    if (!plan || (pending.current && action !== ControlAction.CANCEL)) return;
     const version = ++generation.current,
       actor = sessionIdentityRevision();
     pending.current = true;

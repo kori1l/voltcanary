@@ -45,6 +45,21 @@ function DataNavigationGuard({
   );
 }
 
+function snapshot(form: HTMLFormElement) {
+  // Comparison is in memory only, including volatile password fields; no DOM draft is serialized.
+  return JSON.stringify(
+    [
+      ...form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+        "input:not([data-evidence-control]),select,textarea",
+      ),
+    ].map((input) =>
+      input instanceof HTMLInputElement && ["checkbox", "radio"].includes(input.type)
+        ? input.checked
+        : input.value,
+    ),
+  );
+}
+
 export function WorkflowDraftProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const dataRouter = useContext(UNSAFE_DataRouterContext);
@@ -126,20 +141,6 @@ export function WorkflowDraftProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(DRAFT_SAVED, saved);
     };
   }, [hasDirty]);
-  function snapshot(form: HTMLFormElement) {
-    // Comparison is in memory only, including volatile password fields; no DOM draft is serialized.
-    return JSON.stringify(
-      [
-        ...form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
-          "input:not([data-evidence-control]),select,textarea",
-        ),
-      ].map((input) =>
-        input instanceof HTMLInputElement && ["checkbox", "radio"].includes(input.type)
-          ? input.checked
-          : input.value,
-      ),
-    );
-  }
   function formOf(target: EventTarget) {
     return target instanceof HTMLElement ? target.closest("form") : null;
   }

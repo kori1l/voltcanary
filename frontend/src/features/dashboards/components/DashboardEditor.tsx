@@ -1,4 +1,3 @@
-import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
 import { EditorStatus } from "../model/dashboardUiStates";
 
@@ -6,11 +5,11 @@ import { Trans, useTranslation } from "react-i18next";
 import { DashboardEditorToolbar } from "./DashboardEditorToolbar";
 import { DashboardSettingsDialog } from "./DashboardSettingsDialog";
 import { DashboardWidgetConfigurationDialog } from "./DashboardWidgetConfigurationDialog";
-import { visualizationLabels, type Visualization } from "../model/dashboardVisualization";
+import type { Visualization } from "../model/dashboardVisualization";
 import { resizeScreenGrid } from "../model/dashboardGridResize";
 import { workingGrid } from "../model/dashboardGrid";
 import { compactGridLayout } from "../model/dashboardGridCompaction";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { SidebarToggle } from "../../../components/NavigationVisibility";
@@ -18,26 +17,31 @@ import { Dialog } from "../../../components/Dialog";
 import { useConsoleQuery } from "../../../app/useConsoleQuery";
 import { sessionIdentityRevision } from "../../../api/client";
 import { useDashboardQuery } from "../../../dashboards/useDashboardQuery";
-import {
-  listWidgetTypes,
-  validateDashboardQuery,
-  type WidgetManifest,
-} from "../../../dashboards/dashboardQueriesApi";
+import { validateDashboardQuery } from "../../../dashboards/dashboardQueriesApi";
 import {
   commandKey,
   createDashboard,
-  type Breakpoint,
   type DashboardDefinition,
   type DashboardDraft,
   type DashboardMetadata,
 } from "../../../dashboards/dashboardsApi";
 import { useDashboardEditor } from "../hooks/useDashboardEditor";
-import { widgetDefaultSize, registerManifestSizes } from "../model/dashboardLayout";
+import { widgetDefaultSize } from "../model/widgetSizes";
 import {
   dashboardScreens,
   replaceScreenContent,
   screenDefinition,
 } from "../model/dashboardScreens";
+import {
+  availableWidgetTypes,
+  MAX_DASHBOARD_WIDGETS,
+  newWidget,
+} from "../model/newDashboardWidget";
+import { useEditorInteractiveTime } from "../hooks/useEditorInteractiveTime";
+import { useWidgetCatalog } from "../hooks/useWidgetCatalog";
+import { useWindowBreakpoint } from "../hooks/useWindowBreakpoint";
+import { DashboardConflictPanel } from "./DashboardConflictPanel";
+import { DashboardPublicationDialog } from "./DashboardPublicationDialog";
 import { DashboardWidgetPalette } from "./DashboardWidgetPalette";
 import { insertWidget } from "../model/dashboardWidgetInsertion";
 import type { Placement, DashboardGrid } from "../../../dashboards/dashboardsApi";
@@ -58,24 +62,12 @@ export function DashboardEditor({
   permissions?: DashboardPermission[];
 }) {
   const { t } = useTranslation();
-  const [interactiveMs, setInteractiveMs] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    if (definitionReadyAt !== undefined) {
-      const end = performance.now();
-      setInteractiveMs(end - definitionReadyAt);
-      if (typeof performance.measure === "function")
-        performance.measure("voltcanary.dashboard.editor-interactive", {
-          start: definitionReadyAt,
-          end,
-        });
-    }
-  }, [definitionReadyAt]);
+  const interactiveMs = useEditorInteractiveTime(definitionReadyAt);
   const editor = useDashboardEditor(metadata, initial),
     navigate = useNavigate(),
     query = useConsoleQuery();
   const canPublish = permissions === undefined || permissions.includes(DashboardPermission.PUBLISH);
-  const [manifests, setManifests] = useState<WidgetManifest[]>([]),
-    [catalogError, setCatalogError] = useState<string | null>(null);
+  const { manifests, catalogError } = useWidgetCatalog(metadata.id);
   const [screenToolbar, setScreenToolbar] = useState<HTMLDivElement | null>(null);
   const [dragVisualization, setDragVisualization] = useState<Visualization | undefined>();
   const [paletteOpen, setPaletteOpen] = useState(false),
@@ -87,19 +79,9 @@ export function DashboardEditor({
   const [publishOpen, setPublishOpen] = useState(false),
     [confirmationBusy, setConfirmationBusy] = useState(false),
     [commandError, setCommandError] = useState<string | null>(null);
-  const [breakpoint, setBreakpoint] = useState<Breakpoint>(
-      window.innerWidth >= 1200 ? "desktop" : window.innerWidth >= 768 ? "tablet" : "mobile",
-    ),
-    [textScale, setTextScale] = useState("100"),
+  const [breakpoint, setBreakpoint] = useWindowBreakpoint();
+  const [textScale, setTextScale] = useState("100"),
     [announcement, setAnnouncement] = useState("");
-  useEffect(() => {
-    const responsive = () =>
-      setBreakpoint(
-        window.innerWidth >= 1200 ? "desktop" : window.innerWidth >= 768 ? "tablet" : "mobile",
-      );
-    window.addEventListener("resize", responsive);
-    return () => window.removeEventListener("resize", responsive);
-  }, []);
   const copyLock = useRef(false),
     copyKey = useRef<{ body: string; key: string } | null>(null);
   const screenFocus = useRef<{ id: string; screenId: string } | null>(null);
@@ -131,23 +113,8 @@ export function DashboardEditor({
   );
   const busy = editor.state === EditorStatus.Saving || confirmationBusy,
     locked = busy || editor.conflict || !!editor.recovery;
-  useEffect(() => {
-    const controller = new AbortController();
-    void listWidgetTypes(controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted) {
-          registerManifestSizes(items);
-          setManifests(items);
-        }
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          setCatalogError(
-            error instanceof Error ? error.message : t("features.catalogUnavailable"),
-          );
-      });
-    return () => controller.abort();
-  }, [metadata.id]);
+  const available = availableWidgetTypes(manifests, editor.definition.defaultContext),
+    limitReached = editor.definition.widgets.length >= MAX_DASHBOARD_WIDGETS;
   function editCanvas(next: DashboardDefinition) {
     editor.edit(replaceScreenContent(editor.definition, active.id, next));
   }
@@ -161,51 +128,14 @@ export function DashboardEditor({
     drop?: { positions: Placement[]; temporaryId: string; sectionId?: string },
     visualization?: Visualization,
   ) {
-    if (
-      locked ||
-      editor.definition.widgets.length >= 24 ||
-      (["configured-records", "rule-window-result"].includes(type) &&
-        editor.definition.defaultContext.scope?.workspaceId)
-    )
-      return;
-    const chosen = manifests.find((m) => m.type === type && m.supported);
+    if (locked || limitReached || !available.some((item) => item.type === type)) return;
+    const chosen = available.find((m) => m.type === type && m.supported);
     if (!chosen) return;
-    const id = commandKey();
-    const collaboration = editor.definition.defaultContext.scope?.workspaceId
-      ? {
-          workspaceId: editor.definition.defaultContext.scope.workspaceId,
-          accountId: editor.definition.defaultContext.scope.accountId,
-        }
-      : {};
-    const added = {
-      id,
-      type,
-      typeVersion: chosen.typeVersion,
-      title: visualization
-        ? `${visualizationLabels[visualization]} · ${chosen.title}`
-        : chosen.title,
-      binding: {
-        ...collaboration,
-        mode: [
-          "latest-value",
-          "time-series",
-          "metric-summary",
-          "vehicle-map",
-          "vehicle-value",
-          "vehicle-timeline",
-        ].includes(type)
-          ? DashboardScopeMode.UNBOUND
-          : DashboardScopeMode.DYNAMIC,
-      },
-      query: { rows: 20 },
-      presentation: visualization ? { visualization } : {},
-      navigation: {},
-      payload: {},
-    };
+    const added = newWidget(chosen, editor.definition.defaultContext, visualization);
     editCanvas(insertWidget(canvas, added, breakpoint, drop));
     setDragType(null);
     setPaletteOpen(false);
-    setConfigured(id);
+    setConfigured(added.id);
     setAnnouncement(
       t("features.addedValueOnValue", { value0: chosen.title, value1: active.title }),
     );
@@ -332,69 +262,7 @@ export function DashboardEditor({
           </button>
         </section>
       ) : null}
-      {editor.conflict ? (
-        <section className="panel" role="alert">
-          <h2>{t("features.concurrentRevisionConflict")}</h2>
-          <p>{t("features.yourLocalScreensArePreservedReviewTheLatestServerDraft")}</p>
-          {editor.latestConflict ? (
-            <dl>
-              <dt>{t("features.latestServerDraft")}</dt>
-              <dd>
-                <Trans
-                  i18nKey="features.baseScreens"
-                  values={{
-                    value0: editor.latestConflict.definition.name,
-                    value1: editor.latestConflict.baseRevision,
-                    value2: dashboardScreens(editor.latestConflict.definition).length,
-                  }}
-                />
-              </dd>
-              <dt>{t("features.yourLocalDraft")}</dt>
-              <dd>
-                <Trans
-                  i18nKey="features.screens3"
-                  values={{ value0: editor.definition.name, value1: screens.length }}
-                />
-              </dd>
-              <dt>{t("features.changedFields")}</dt>
-              <dd>
-                {(
-                  [
-                    "name",
-                    "description",
-                    "widgets",
-                    "layouts",
-                    "sections",
-                    "screens",
-                    "defaultContext",
-                  ] as const
-                )
-                  .filter(
-                    (field) =>
-                      JSON.stringify(editor.definition[field]) !==
-                      JSON.stringify(editor.latestConflict!.definition[field]),
-                  )
-                  .join(", ") || t("features.none")}
-              </dd>
-            </dl>
-          ) : (
-            <p>{t("features.loadingLatestDraftForComparison")}</p>
-          )}
-          <button className="ghost-button" onClick={() => void editor.resolve(false)}>
-            {t("features.loadLatestAndDiscardLocalChanges")}
-          </button>
-          <button
-            className="ghost-button"
-            disabled={!editor.latestConflict}
-            onClick={() => void editor.resolve(true)}
-          >
-            {t("features.reapplyReviewedLocalDraftToLatest")}
-          </button>
-          <button className="ghost-button" onClick={() => void copyLocal()}>
-            {t("features.createIndependentCopyOfLocalDraft")}
-          </button>
-        </section>
-      ) : null}
+      {editor.conflict ? <DashboardConflictPanel editor={editor} onCopy={copyLocal} /> : null}
 
       {evidence.error ? (
         <p role="alert">
@@ -466,10 +334,11 @@ export function DashboardEditor({
               }}
               onRetry={() => void evidence.refresh()}
               tools={(id) => {
-                const item = canvas.widgets.find((value) => value.id === id)!,
-                  supported = manifests.find(
-                    (value) => value.type === item.type && value.typeVersion === item.typeVersion,
-                  )?.supported;
+                const item = canvas.widgets.find((value) => value.id === id);
+                if (!item) return null;
+                const supported = manifests.find(
+                  (value) => value.type === item.type && value.typeVersion === item.typeVersion,
+                )?.supported;
                 return (
                   <fieldset className="dashboard-widget-tools" disabled={locked}>
                     <legend className="sr-only">
@@ -502,15 +371,9 @@ export function DashboardEditor({
         </div>
         {paletteOpen ? (
           <DashboardWidgetPalette
-            manifests={
-              editor.definition.defaultContext.scope?.workspaceId
-                ? manifests.filter(
-                    (item) => !["configured-records", "rule-window-result"].includes(item.type),
-                  )
-                : manifests
-            }
+            manifests={available}
             disabled={locked}
-            limitReached={editor.definition.widgets.length >= 24}
+            limitReached={limitReached}
             onClose={() => {
               setPaletteOpen(false);
               setDragType(null);
@@ -573,57 +436,24 @@ export function DashboardEditor({
         />
       ) : null}
       {publishOpen ? (
-        <Dialog
-          title={
-            editor.definition.defaultContext.scope?.workspaceId
-              ? t("features.publishTeamDashboard")
-              : t("features.publishPrivateDashboard")
-          }
+        <DashboardPublicationDialog
+          editor={editor}
+          asOf={evidence.data?.asOf}
           busy={confirmationBusy}
           onClose={() => setPublishOpen(false)}
-        >
-          <p>
-            <Trans
-              i18nKey="features.screensWidgetsEveryScreenWasCheckedForConfigurationAnd"
-              values={{
-                value0: editor.definition.name,
-                value1: screens.length,
-                value2: editor.definition.widgets.length,
-              }}
-            />
-          </p>
-          <ul>
-            {screens.map((screen) => (
-              <li key={screen.id}>
-                {screen.title} · {screen.widgetIds.length} {t("features.widgets")}
-              </li>
-            ))}
-          </ul>
-          <p>
-            <Trans
-              i18nKey="features.publishCreatesAnImmutableRevisionPreviewSnapshotInactiveScreen"
-              values={{ value0: evidence.data?.asOf ?? t("features.noActiveScreenMeasurements") }}
-            />
-          </p>
-          <button
-            className="primary-button"
-            disabled={confirmationBusy || editor.dirty}
-            onClick={() => {
-              setConfirmationBusy(true);
-              void editor
-                .publish()
-                .then((success) => {
-                  if (success) {
-                    setPublishOpen(false);
-                    navigate(`/dashboards/${metadata.id}?screenId=${active.id}`);
-                  }
-                })
-                .finally(() => setConfirmationBusy(false));
-            }}
-          >
-            {t("features.confirmPublish")}
-          </button>
-        </Dialog>
+          onConfirm={() => {
+            setConfirmationBusy(true);
+            void editor
+              .publish()
+              .then((success) => {
+                if (success) {
+                  setPublishOpen(false);
+                  navigate(`/dashboards/${metadata.id}?screenId=${active.id}`);
+                }
+              })
+              .finally(() => setConfirmationBusy(false));
+          }}
+        />
       ) : null}
     </div>
   );

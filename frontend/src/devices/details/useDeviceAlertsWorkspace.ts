@@ -1,3 +1,4 @@
+import { severityRank } from "../../alerts/alertSeverity";
 import { AlertResponseStatus } from "../../alerts/alertsApi";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
@@ -81,13 +82,4 @@ export function useDeviceAlertsWorkspace(deviceId: string | undefined) {
     loadDeviceAlerts,
     updateDeviceAlert,
   };
-}
-
-function severityRank(value: string) {
-  const normalized = value.toUpperCase();
-  if (normalized === "CRITICAL") return 4;
-  if (normalized === "HIGH") return 3;
-  if (normalized === "MEDIUM" || normalized === "WARNING") return 2;
-  if (normalized === "LOW") return 1;
-  return 0;
 }

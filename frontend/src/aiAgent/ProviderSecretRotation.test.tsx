@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { ProviderSecretRotation } from "./ProviderSecretRotation";
-import { ModelProvider } from "./aiAgentApi";
+import { ModelProvider } from "./modelProvidersApi";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();

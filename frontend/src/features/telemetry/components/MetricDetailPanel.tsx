@@ -1,3 +1,4 @@
+import { TelemetryAggregationMode } from "../../../telemetry/telemetryEvidenceContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Dialog } from "../../../components/Dialog";
@@ -16,6 +17,16 @@ import { TelemetryChart } from "./TelemetryChart";
 import { ThresholdLegend } from "./ThresholdLegend";
 import { TelemetryValuesTable } from "./TelemetryValuesTable";
 import { formatMetricValue } from "../model/telemetry.utils";
+
+const MILLISECONDS_PER_MINUTE = 60_000;
+const LOCAL_DATE_TIME_LENGTH = "YYYY-MM-DDTHH:mm:ss".length;
+
+function localTime(value: string) {
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * MILLISECONDS_PER_MINUTE)
+    .toISOString()
+    .slice(0, LOCAL_DATE_TIME_LENGTH);
+}
 
 export function MetricDetailPanel({
   detail,
@@ -43,10 +54,6 @@ export function MetricDetailPanel({
   const { t } = useTranslation();
   const [isBrushZoomEnabled, setIsBrushZoomEnabled] = useState(true);
   const lastSample = detail.series[detail.series.length - 1];
-  const localTime = (value: string) => {
-    const date = new Date(value);
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
-  };
   const [exactFrom, setExactFrom] = useState(localTime(range.from));
   const [exactTo, setExactTo] = useState(localTime(range.to));
   useEffect(() => {
@@ -216,7 +223,9 @@ export function MetricDetailPanel({
 
         <EventTimeline
           events={detail.events}
-          incompleteEvidence={detail.evidence?.aggregationMode === "MIN_MAX_ENVELOPE"}
+          incompleteEvidence={
+            detail.evidence?.aggregationMode === TelemetryAggregationMode.MIN_MAX_ENVELOPE
+          }
           selectedEventId={selectedEventId}
           onSelectEvent={onSelectEvent}
         />

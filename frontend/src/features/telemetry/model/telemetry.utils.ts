@@ -59,10 +59,6 @@ export function formatShortDateTime(value: string) {
   });
 }
 
-export function formatShortTime(value: string) {
-  return new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
-
 export function humanizeMetricKey(key: string) {
   return key
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")

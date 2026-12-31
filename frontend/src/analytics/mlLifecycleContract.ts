@@ -13,3 +13,11 @@ export type MlLifecycleStatusFilter =
   (typeof MlLifecycleStatusFilter)[keyof typeof MlLifecycleStatusFilter];
 export const mlLifecycleStatusFilterSchema = z.enum(MlLifecycleStatusFilter);
 export const lifecycleStatusFilters = Object.values(MlLifecycleStatusFilter);
+
+export const MlSnapshotLifecycleStatus = {
+  ACTIVE: "ACTIVE",
+  ARCHIVED: "ARCHIVED",
+  DELETED: "DELETED",
+} as const;
+export type MlSnapshotLifecycleStatus =
+  (typeof MlSnapshotLifecycleStatus)[keyof typeof MlSnapshotLifecycleStatus];

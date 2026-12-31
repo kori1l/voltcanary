@@ -1,9 +1,10 @@
+import { DeviceSetupState } from "./agentToolContract";
 import { apiRequest } from "../api/client";
 
 export interface DeviceSetupStatus {
   deviceId: string;
   sourceId: string;
-  setupStatus: "WAITING_FOR_DATA" | "TELEMETRY_READY";
+  setupStatus: DeviceSetupState;
   freshness: string;
 }
 

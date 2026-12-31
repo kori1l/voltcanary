@@ -1,8 +1,10 @@
-import { MlModelFamily } from "../../../analytics/mlModuleApi";
-import { MlWorkbenchStatus } from "../../../analytics/mlModuleApi";
+import { MlModelFamily } from "../../../analytics/mlModelContract";
+import {
+  MlWorkbenchStatus,
+  type MlDatasetWorkbenchPreviewResponse,
+} from "../../../analytics/mlDatasetPreviewContract";
 import i18n from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
-import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
 import type {
   DatasetWorkbenchDraft,
   DatasetWorkbenchPreviewStatus,
@@ -14,7 +16,7 @@ import {
   humanizeModelFamily,
   statusLabel,
   workbenchStatusClass,
-} from "../model/datasetWorkbench.utils";
+} from "../model/datasetWorkbenchFormat";
 
 export function DatasetReadinessPanel({
   draft,

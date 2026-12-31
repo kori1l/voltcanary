@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { blankDashboard, normalizeLayouts, resizeWidget } from "./dashboardLayout";
+import { blankDashboard, normalizeLayouts } from "./dashboardLayout";
+import { resizeWidget } from "./dashboardLayoutCommands";
 import { workingGrid } from "./dashboardGrid";
 import { resizeScreenGrid } from "./dashboardGridResize";
 import { screenDefinition, replaceScreenContent } from "./dashboardScreens";

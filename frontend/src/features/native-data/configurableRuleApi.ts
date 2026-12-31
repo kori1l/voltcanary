@@ -1,3 +1,4 @@
+import { type RuleDeploymentState } from "./ruleDeploymentContract";
 import { t } from "../../i18n";
 import { apiRequest } from "../../api/client";
 
@@ -39,7 +40,7 @@ type RuleDeployment = {
   grant: string;
   bundle: string;
   bundleDigest: string;
-  state: "STAGED" | "ACTIVATING" | "ACTIVE" | "DRAINING" | "PAUSED" | "REVOKED";
+  state: RuleDeploymentState;
 };
 
 const cutoverReviewPath = "/alert-rules/configurable/cutover-reviews";

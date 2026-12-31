@@ -1,20 +1,15 @@
 import { PredictionPath, hasInferenceEvidence } from "../../../analytics/predictionContract";
 import { predictionFallbackLabel, predictionPathLabel } from "../model/predictionPresentation";
-import { MlDatasetStatus } from "../../../analytics/mlModuleApi";
-import { MlTrainingRunStatus } from "../../../analytics/mlModuleApi";
-import { MlModelStatus } from "../../../analytics/mlModuleApi";
-import { MlDeploymentMode } from "../../../analytics/mlModuleApi";
+import { MlDatasetStatus, type MlDatasetSummary } from "../../../analytics/mlDatasetContract";
+import { MlTrainingRunStatus, type MlTrainingRun } from "../../../analytics/mlTrainingApi";
+import { MlModelStatus, type MlModelVersion } from "../../../analytics/mlModelContract";
+import { MlDeploymentMode } from "../../../analytics/mlDeploymentContract";
+import type { MlDeploymentPolicy } from "../../../analytics/mlDeploymentPoliciesApi";
 import { useTranslation } from "react-i18next";
 import { statusText, formatCanaryState } from "../model/mlConsolePresentation";
 import { MlStatus } from "./MlPredictionStatus";
 import { useMemo } from "react";
 import { PredictionResponse } from "../../../analytics/analyticsApi";
-import {
-  MlDatasetSummary,
-  MlDeploymentPolicy,
-  MlModelVersion,
-  MlTrainingRun,
-} from "../../../analytics/mlModuleApi";
 
 export function MlMonitoringTab(props: {
   dataAvailable?: {

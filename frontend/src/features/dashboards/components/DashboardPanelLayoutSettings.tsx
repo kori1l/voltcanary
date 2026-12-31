@@ -6,13 +6,9 @@ import type {
   DashboardScreen,
 } from "../../../dashboards/dashboardsApi";
 import { workingGrid } from "../model/dashboardGrid";
-import {
-  relativePlacementReason,
-  resolveLayout,
-  widgetSize,
-  widgetDefaultSize,
-  type RelativePosition,
-} from "../model/dashboardLayout";
+import { relativePlacementReason, type RelativePosition } from "../model/dashboardLayoutCommands";
+import { resolveLayout } from "../model/dashboardLayout";
+import { widgetSize, widgetDefaultSize } from "../model/widgetSizes";
 
 type Props = {
   definition: DashboardDefinition;

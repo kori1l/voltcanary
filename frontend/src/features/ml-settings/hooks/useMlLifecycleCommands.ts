@@ -1,4 +1,4 @@
-import type { MlLifecycleImpact } from "../../../analytics/mlModuleApi";
+import type { MlLifecycleImpact } from "../../../analytics/mlLifecycleActionContract";
 import type { ConfirmationRequest } from "../../../components/useActionConfirmation";
 import { useEntityCommands } from "../../../components/useEntityCommands";
 import { sanitizeApiMessage } from "../../../api/client";

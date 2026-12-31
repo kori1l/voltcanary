@@ -42,55 +42,59 @@ export function DeviceInventoryTable({
           </tr>
         </thead>
         <tbody>
-          {devices.map((device) => (
-            <tr key={device.id}>
-              <td data-label="Device">
-                <Link to={`/devices/${device.id}`}>{device.name}</Link>
-              </td>
-              <td data-label="Location">
-                {locationById.get(device.locationId ?? "") ?? t("devices.unassigned")}
-              </td>
-              <td data-label="Type">{typeByCode.get(device.type) ?? formatEnum(device.type)}</td>
-              <td data-label="Registration">{formatEnum(device.status)}</td>
-              <td data-label={t("devices.lastTelemetry")}>
-                {latestByDevice[device.id] ? (
-                  <TimeDisplay value={latestByDevice[device.id]!.timestamp} />
-                ) : !evidence.telemetry[device.id] ||
-                  evidence.telemetry[device.id].status === "loading" ? (
-                  t("devices.pendingTelemetry")
-                ) : evidence.telemetry[device.id].status === "empty" ? (
-                  t("devices.noReadings")
-                ) : (
-                  t("aiAgent.unavailable")
-                )}
-                {evidence.telemetry[device.id] ? (
-                  <SectionFeedback
-                    resource={evidence.telemetry[device.id]}
-                    label={t("devices.telemetry3")}
-                    context={device.name}
-                    onRetry={() => void evidence.reloadTelemetry(device.id)}
-                  />
-                ) : null}
-              </td>
-              <td data-label="Risk">
-                {riskByDevice[device.id]
-                  ? `${formatEnum(riskByDevice[device.id]!.level)} · ${riskByDevice[device.id]!.score} / 100`
-                  : !evidence.risk[device.id] || evidence.risk[device.id].status === "loading"
-                    ? t("devices.pendingRisk")
-                    : evidence.risk[device.id].status === "empty"
-                      ? t("devices.notCalculated")
-                      : t("aiAgent.unavailable")}
-                {evidence.risk[device.id] ? (
-                  <SectionFeedback
-                    resource={evidence.risk[device.id]}
-                    label={t("devices.risk")}
-                    context={device.name}
-                    onRetry={() => void evidence.reloadRisk(device.id)}
-                  />
-                ) : null}
-              </td>
-            </tr>
-          ))}
+          {devices.map((device) => {
+            const latest = latestByDevice[device.id],
+              risk = riskByDevice[device.id];
+            return (
+              <tr key={device.id}>
+                <td data-label="Device">
+                  <Link to={`/devices/${device.id}`}>{device.name}</Link>
+                </td>
+                <td data-label="Location">
+                  {locationById.get(device.locationId ?? "") ?? t("devices.unassigned")}
+                </td>
+                <td data-label="Type">{typeByCode.get(device.type) ?? formatEnum(device.type)}</td>
+                <td data-label="Registration">{formatEnum(device.status)}</td>
+                <td data-label={t("devices.lastTelemetry")}>
+                  {latest ? (
+                    <TimeDisplay value={latest.timestamp} />
+                  ) : !evidence.telemetry[device.id] ||
+                    evidence.telemetry[device.id].status === "loading" ? (
+                    t("devices.pendingTelemetry")
+                  ) : evidence.telemetry[device.id].status === "empty" ? (
+                    t("devices.noReadings")
+                  ) : (
+                    t("aiAgent.unavailable")
+                  )}
+                  {evidence.telemetry[device.id] ? (
+                    <SectionFeedback
+                      resource={evidence.telemetry[device.id]}
+                      label={t("devices.telemetry3")}
+                      context={device.name}
+                      onRetry={() => void evidence.reloadTelemetry(device.id)}
+                    />
+                  ) : null}
+                </td>
+                <td data-label="Risk">
+                  {risk
+                    ? `${formatEnum(risk.level)} · ${risk.score} / 100`
+                    : !evidence.risk[device.id] || evidence.risk[device.id].status === "loading"
+                      ? t("devices.pendingRisk")
+                      : evidence.risk[device.id].status === "empty"
+                        ? t("devices.notCalculated")
+                        : t("aiAgent.unavailable")}
+                  {evidence.risk[device.id] ? (
+                    <SectionFeedback
+                      resource={evidence.risk[device.id]}
+                      label={t("devices.risk")}
+                      context={device.name}
+                      onRetry={() => void evidence.reloadRisk(device.id)}
+                    />
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

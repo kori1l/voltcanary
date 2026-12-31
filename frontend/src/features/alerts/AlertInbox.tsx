@@ -1,8 +1,12 @@
+import { isOneOf } from "../../shared/valueMembership";
+import { AlertRuleScopeType } from "../../alerts/alertRuleContract";
 import { AlertResponseStatus } from "../../alerts/alertsApi";
 import { t } from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { AlertResponse, AlertRule, NotificationAttemptResponse } from "../../alerts/alertsApi";
+import { AlertResponse } from "../../alerts/alertsApi";
+import { AlertRule } from "../../alerts/alertRulesApi";
+import { NotificationAttemptResponse } from "../../alerts/notificationsApi";
 import { Device } from "../../devices/devicesApi";
 import { SectionFeedback } from "../../components/SectionFeedback";
 import { initialResource, type SectionResource } from "../../components/useSectionResource";
@@ -278,30 +282,16 @@ function formatRuleLabel(ruleId?: string | null) {
 }
 
 export function formatRuleScope(rule: AlertRule) {
-  if (rule.scopeType === "DEVICE_TYPE" && rule.deviceType) {
+  if (rule.scopeType === AlertRuleScopeType.DEVICE_TYPE && rule.deviceType) {
     return t("features.deviceTypeValue", { value0: formatEnum(rule.deviceType) });
   }
-  if ((rule.scopeType === "LOCATION" || rule.scopeType === "DEVICE") && rule.scopeId) {
+  if (
+    isOneOf(rule.scopeType, [AlertRuleScopeType.LOCATION, AlertRuleScopeType.DEVICE]) &&
+    rule.scopeId
+  ) {
     return `${formatEnum(rule.scopeType)} ${shortId(rule.scopeId)}`;
   }
   return formatEnum(rule.scopeType);
-}
-
-export function severityRank(value: string) {
-  const normalized = value.toUpperCase();
-  if (normalized === "CRITICAL") {
-    return 4;
-  }
-  if (normalized === "HIGH") {
-    return 3;
-  }
-  if (normalized === "WARNING" || normalized === "MEDIUM") {
-    return 2;
-  }
-  if (normalized === "INFO" || normalized === "LOW") {
-    return 1;
-  }
-  return 0;
 }
 
 export function formatEnum(value: string) {

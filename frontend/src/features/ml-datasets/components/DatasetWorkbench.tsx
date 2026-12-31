@@ -1,18 +1,21 @@
-import { MlModelFamily } from "../../../analytics/mlModuleApi";
-import { MlMetricSelectionMode } from "../../../analytics/mlModuleApi";
-import { t } from "../../../i18n";
-import { Trans, useTranslation } from "react-i18next";
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { MlModelFamily } from "../../../analytics/mlModelContract";
 import {
   createInternalTelemetryDataset,
   previewInternalTelemetryDataset,
-} from "../../../analytics/mlModuleApi";
+} from "../../../analytics/mlDatasetsApi";
+import type {
+  MlDatasetSummary,
+  MlInternalDatasetResponse,
+} from "../../../analytics/mlDatasetContract";
+import { t } from "../../../i18n";
+import { Trans, useTranslation } from "react-i18next";
+import { type FormEvent, useEffect, useMemo, useRef, useState, useEffectEvent } from "react";
 import { CommandFeedback } from "../../../components/CommandFeedback";
 import { useEntityCommands } from "../../../components/useEntityCommands";
-import type { MlDatasetSummary, MlInternalDatasetResponse } from "../../../analytics/mlModuleApi";
 import type { Device } from "../../../devices/devicesApi";
 import { CandidateWindowList } from "./CandidateWindowList";
 import { DatasetReadinessPanel } from "./DatasetReadinessPanel";
+import { DatasetQualityControls, DatasetScopeControls } from "./DatasetDraftControls";
 import { DeviceScopeSelector } from "./DeviceScopeSelector";
 import { MetricCoverageMatrix } from "./MetricCoverageMatrix";
 import { TelemetryWindowChart } from "./TelemetryWindowChart";
@@ -23,21 +26,24 @@ import type {
   DatasetWorkbenchDefaults,
   DatasetWorkbenchDraft,
   DatasetWorkbenchPreviewState,
-  DatasetWorkbenchQuickRange,
 } from "../model/datasetWorkbench.types";
 import {
-  applyQuickRange,
+  canAutoPreview,
   buildPreviewRequest,
   datasetWorkbenchDraftKey,
+  DEFAULT_HORIZON_DAYS,
   dateTimeLocalToIso,
   defaultDatasetWorkbenchDraft,
-  humanizeModelFamily,
   isSupportedPreviewRange,
   isValidRange,
   maxPreviewRangeDays,
   reconcileDraftWithPreview,
+  restoreWorkbenchDraft,
   validateWorkbench,
 } from "../model/datasetWorkbench.utils";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
+
+const AUTO_PREVIEW_DELAY_MS = 450;
 
 export function DatasetWorkbench({
   accountId,
@@ -79,7 +85,7 @@ export function DatasetWorkbench({
     defaultDatasetWorkbenchDraft,
     (value) => {
       const fields = decodeDraftFields(value, defaultDatasetWorkbenchDraft);
-      return fields ? mergeDraft(fields) : null;
+      return fields ? restoreWorkbenchDraft(fields) : null;
     },
     datasetWorkbenchDraftKey(accountId),
   );
@@ -93,10 +99,10 @@ export function DatasetWorkbench({
   const [createSummary, setCreateSummary] = useState<string | null>(null);
   const previewVersion = useRef(0);
 
-  useEffect(() => {
+  useTriggeredEffect([draftKey], [], () => {
     setPreviewState({ preview: null, status: "idle", error: null });
     setCreateSummary(null);
-  }, [draftKey]);
+  });
 
   useEffect(() => {
     setDraft((current) =>
@@ -106,7 +112,9 @@ export function DatasetWorkbench({
             ...current,
             modelFamily: workflowMode,
             horizonDays:
-              workflowMode === MlModelFamily.FAILURE_PREDICTION ? current.horizonDays : 30,
+              workflowMode === MlModelFamily.FAILURE_PREDICTION
+                ? current.horizonDays
+                : DEFAULT_HORIZON_DAYS,
           },
     );
     setPreviewState((current) =>
@@ -114,29 +122,34 @@ export function DatasetWorkbench({
         ? { ...current, status: "stale", error: null }
         : current,
     );
-  }, [workflowMode]);
+  }, [workflowMode, setDraft]);
 
-  useEffect(() => {
+  const schedulePreview = useEffectEvent(() => {
     if (!canAutoPreview(draft)) {
       return;
     }
     const handle = window.setTimeout(() => {
       void runPreview();
-    }, 450);
+    }, AUTO_PREVIEW_DELAY_MS);
     return () => window.clearTimeout(handle);
-  }, [
-    draft.deviceIds.join("|"),
-    draft.from,
-    draft.to,
-    draft.modelFamily,
-    draft.horizonDays,
-    draft.metricSelectionMode,
-    draft.selectedMetrics.join("|"),
-    draft.splitStrategy,
-    draft.featureConfigVersion,
-    draft.minSamplesPerMetric,
-    draft.maxSamplingGapSeconds,
-  ]);
+  });
+  useTriggeredEffect(
+    [
+      draft.deviceIds.join("|"),
+      draft.from,
+      draft.to,
+      draft.modelFamily,
+      draft.horizonDays,
+      draft.metricSelectionMode,
+      draft.selectedMetrics.join("|"),
+      draft.splitStrategy,
+      draft.featureConfigVersion,
+      draft.minSamplesPerMetric,
+      draft.maxSamplingGapSeconds,
+    ],
+    [],
+    () => schedulePreview(),
+  );
 
   const validation = useMemo(
     () => validateWorkbench(draft, devices, previewState.preview, previewState.status),
@@ -156,14 +169,6 @@ export function DatasetWorkbench({
         ? { ...current, status: "stale", error: null }
         : current,
     );
-  }
-
-  function selectQuickRange(quickRange: DatasetWorkbenchQuickRange) {
-    if (quickRange === "custom") {
-      patchDraft({ quickRange });
-      return;
-    }
-    patchDraft(applyQuickRange(quickRange));
   }
 
   async function runPreview() {
@@ -343,85 +348,11 @@ export function DatasetWorkbench({
       )}
       {createSummary && <div className="success-message">{createSummary}</div>}
 
-      <section
-        className="workbench-section workbench-header-controls"
-        aria-label={t("features.workbenchControls")}
-      >
-        <div className="workbench-control-grid workbench-control-grid-wide">
-          <label>
-            {t("features.datasetName")}{" "}
-            <input
-              value={draft.name}
-              onChange={(event) => patchDraft({ name: event.target.value }, false)}
-              required
-            />
-          </label>
-          <label>
-            {t("features.description")}{" "}
-            <input
-              value={draft.description}
-              onChange={(event) => patchDraft({ description: event.target.value }, false)}
-            />
-          </label>
-          <label>
-            {t("design.modelFamily")}{" "}
-            <select
-              value={draft.modelFamily}
-              onChange={(event) => {
-                const modelFamily = event.target.value as DatasetWorkbenchDraft["modelFamily"];
-                patchDraft({
-                  modelFamily,
-                  horizonDays:
-                    modelFamily === MlModelFamily.FAILURE_PREDICTION ? draft.horizonDays : 30,
-                });
-                onWorkflowModeChange(modelFamily);
-              }}
-            >
-              <option value="ANOMALY_DETECTION">{t("features.anomalyDetection")}</option>
-              <option value="FAILURE_PREDICTION">{t("design.failurePrediction")}</option>
-            </select>
-          </label>
-          {draft.modelFamily === MlModelFamily.FAILURE_PREDICTION && (
-            <label>
-              {t("features.failureHorizon")}{" "}
-              <input
-                min="1"
-                max="365"
-                type="number"
-                value={draft.horizonDays}
-                onChange={(event) => patchDraft({ horizonDays: Number(event.target.value) })}
-              />
-            </label>
-          )}
-          <label>
-            {t("features.quickRange")}{" "}
-            <select
-              value={draft.quickRange}
-              onChange={(event) =>
-                selectQuickRange(event.target.value as DatasetWorkbenchQuickRange)
-              }
-            >
-              <option value="24h">{t("features.last24Hours")}</option>
-              <option value="7d">{t("features.last7Days")}</option>
-              <option value="30d">{t("features.last30Days")}</option>
-              <option value="custom">{t("devices.custom")}</option>
-            </select>
-          </label>
-        </div>
-        <div className="workbench-current-intent">
-          <strong>{humanizeModelFamily(draft.modelFamily)}</strong>
-          <span>
-            <Trans
-              i18nKey="features.devicesMetrics"
-              values={{
-                value0: draft.deviceIds.length,
-                value1: draft.selectedMetrics.length,
-                value2: draft.splitStrategy,
-              }}
-            />
-          </span>
-        </div>
-      </section>
+      <DatasetScopeControls
+        draft={draft}
+        onPatch={patchDraft}
+        onModelFamilyChange={onWorkflowModeChange}
+      />
 
       <div className="workbench-scope-grid">
         <div className="workbench-scope-devices">
@@ -468,50 +399,7 @@ export function DatasetWorkbench({
       </div>
 
       <section className="workbench-section" aria-label={t("features.datasetCommitControls")}>
-        <div className="workbench-control-grid">
-          <label>
-            {t("features.split")}{" "}
-            <select
-              value={draft.splitStrategy}
-              onChange={(event) =>
-                patchDraft({
-                  splitStrategy: event.target.value as DatasetWorkbenchDraft["splitStrategy"],
-                })
-              }
-            >
-              <option value="TIME_BASED">{t("features.timeBased")}</option>
-              <option value="DEVICE_BASED">{t("features.deviceBased")}</option>
-              <option value="RANDOM">{t("features.random")}</option>
-            </select>
-          </label>
-          <label>
-            {t("features.featureConfig")}{" "}
-            <input
-              value={draft.featureConfigVersion}
-              onChange={(event) => patchDraft({ featureConfigVersion: event.target.value })}
-            />
-          </label>
-          <label>
-            {t("features.minSamples")}{" "}
-            <input
-              min="1"
-              type="number"
-              value={draft.minSamplesPerMetric}
-              onChange={(event) => patchDraft({ minSamplesPerMetric: Number(event.target.value) })}
-            />
-          </label>
-          <label>
-            {t("features.maxGapSeconds")}{" "}
-            <input
-              min="1"
-              type="number"
-              value={draft.maxSamplingGapSeconds}
-              onChange={(event) =>
-                patchDraft({ maxSamplingGapSeconds: Number(event.target.value) })
-              }
-            />
-          </label>
-        </div>
+        <DatasetQualityControls draft={draft} onPatch={patchDraft} />
         {validation.createDisabledReason && (
           <div className="warning-message">{validation.createDisabledReason}</div>
         )}
@@ -544,22 +432,6 @@ export function DatasetWorkbench({
   );
 }
 
-function mergeDraft(stored: Partial<DatasetWorkbenchDraft> | null): DatasetWorkbenchDraft {
-  return {
-    ...defaultDatasetWorkbenchDraft,
-    ...(stored ?? {}),
-    modelFamily:
-      stored?.modelFamily === MlModelFamily.FAILURE_PREDICTION
-        ? MlModelFamily.FAILURE_PREDICTION
-        : MlModelFamily.ANOMALY_DETECTION,
-    metricSelectionMode:
-      stored?.metricSelectionMode === MlMetricSelectionMode.ALL_AVAILABLE
-        ? MlMetricSelectionMode.ALL_AVAILABLE
-        : MlMetricSelectionMode.COMMON,
-    selectedCandidateId: stored?.selectedCandidateId ?? null,
-  };
-}
-
 function readableError(error: unknown) {
   if (error instanceof Error && error.message.trim()) {
     if (/service unavailable|503|temporarily unavailable/i.test(error.message)) {
@@ -570,18 +442,4 @@ function readableError(error: unknown) {
     return error.message;
   }
   return t("features.datasetPreviewIsUnavailableTryAgainAfterDependenciesRecover");
-}
-
-function canAutoPreview(draft: DatasetWorkbenchDraft) {
-  if (
-    draft.deviceIds.length === 0 ||
-    !isValidRange(draft.from, draft.to) ||
-    !isSupportedPreviewRange(draft.from, draft.to)
-  ) {
-    return false;
-  }
-  return (
-    draft.modelFamily !== MlModelFamily.FAILURE_PREDICTION ||
-    Boolean(draft.horizonDays && draft.horizonDays > 0)
-  );
 }

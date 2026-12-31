@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { MlModelVersion } from "../../../analytics/mlModuleApi";
-import { approvalGateSummary } from "./mlConsolePresentation";
+import type { MlModelVersion } from "../../../analytics/mlModelContract";
+import { approvalGateSummary } from "./approvalGateSummary";
 
 const model = (evaluationMetrics: Record<string, unknown>) =>
   ({ evaluationMetrics }) as MlModelVersion;

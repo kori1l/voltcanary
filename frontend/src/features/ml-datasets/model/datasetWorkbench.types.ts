@@ -1,14 +1,14 @@
 import type {
   MlDatasetWorkbenchPreviewResponse,
   MlMetricSelectionMode,
-  MlModelFamily,
-  MlTrainingSplitStrategy,
-} from "../../../analytics/mlModuleApi";
+} from "../../../analytics/mlDatasetPreviewContract";
+import type { MlModelFamily } from "../../../analytics/mlModelContract";
+import type { MlTrainingSplitStrategy } from "../../../analytics/mlDatasetContract";
 
 export type DatasetWorkbenchPreviewStatus = "idle" | "loading" | "ready" | "stale" | "error";
 export type DatasetWorkbenchModelFamily = Extract<
   MlModelFamily,
-  "ANOMALY_DETECTION" | "FAILURE_PREDICTION"
+  typeof MlModelFamily.ANOMALY_DETECTION | typeof MlModelFamily.FAILURE_PREDICTION
 >;
 export type DatasetWorkbenchQuickRange = "24h" | "7d" | "30d" | "custom";
 export type DatasetPipelineStepStatus =
