@@ -4,7 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.analytics.vcl.CompilationBundle;
+import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind;
+import com.voltcanary.analytics.vcl.RuleDatasetDependencies;
 import com.voltcanary.analytics.vcl.RuleDependencyKind;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
@@ -19,7 +22,7 @@ import org.springframework.stereotype.Repository;
 /** Dependency discovery uses verified typed IR and actual deployment state, never a text search. */
 @Repository
 @RequiredArgsConstructor
-public class NativeDatasetDependencies {
+public class NativeDatasetDependencies implements RuleDatasetDependencies {
 
     private static final String OWNER = "analytics";
     private static final int MAX_SCAN_ROWS = 500;
@@ -29,6 +32,7 @@ public class NativeDatasetDependencies {
 
     private final DataSource source;
 
+    @Override
     public JsonNode inspect(UUID account, UUID dataset, long revision) {
         if (revision < 1) throw new VclException("SCHEMA_REVISION_CONFLICT", "");
         var output = JsonNodeFactory.instance
@@ -61,7 +65,7 @@ public class NativeDatasetDependencies {
         return scan(account, output, bundle -> {
             for (var pin : bundle.json().at("/ownerValidation/execution/resourceRevisions")) {
                 if (
-                    "SPATIAL_FEATURE".equals(pin.path("kind").textValue()) &&
+                    ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind")) &&
                     circle.toString().equals(pin.path("id").textValue()) &&
                     revision == pin.path("revision").longValue()
                 ) return true;
@@ -91,8 +95,8 @@ public class NativeDatasetDependencies {
                 )
             ) {
                 query.setInt(1, CompilationBundle.MAX_BYTES);
-                query.setString(2, JdbcRuleDeployments.State.ACTIVE.name());
-                query.setString(3, JdbcRuleDeployments.State.STAGED.name());
+                query.setString(2, RuleDeploymentState.ACTIVE.name());
+                query.setString(3, RuleDeploymentState.STAGED.name());
                 query.setObject(4, account);
                 query.setInt(5, MAX_SCAN_ROWS + OVERFLOW_PROBE_ROWS);
                 query.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
@@ -140,10 +144,7 @@ public class NativeDatasetDependencies {
                             );
                             dependency
                                 .put("ruleId", rows.getObject(6, UUID.class).toString())
-                                .put(
-                                    "state",
-                                    JdbcRuleDeployments.State.valueOf(rows.getString(7)).name()
-                                )
+                                .put("state", RuleDeploymentState.valueOf(rows.getString(7)).name())
                                 .put("revision", Long.toString(rows.getLong(8)));
                         }
                     }

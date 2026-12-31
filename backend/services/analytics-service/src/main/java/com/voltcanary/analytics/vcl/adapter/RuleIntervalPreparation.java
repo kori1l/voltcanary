@@ -3,6 +3,7 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.ScalarDecimalPolicy;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclIntervalUnionKernel;
@@ -24,6 +25,7 @@ import com.voltcanary.vcl.VclLookupTemporalMode;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclWindowEmission;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -85,7 +87,7 @@ final class RuleIntervalPreparation {
         VclCompiler compiler,
         String nodeId,
         SourceBindingSnapshots.Target target,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcKeyedStateStore store,
         JsonNode event,
         UUID holder
@@ -109,7 +111,7 @@ final class RuleIntervalPreparation {
         RulePreparedLookups prepared,
         String nodeId,
         SourceBindingSnapshots.Target target,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcKeyedStateStore store,
         JsonNode event,
         UUID holder
@@ -879,7 +881,7 @@ final class RuleIntervalPreparation {
             var literal =
                 outcome == null ? null : outcome.path("row").path("values").get(field.textValue());
             ScalarValue value;
-            if (outcome == null || "UNKNOWN".equals(outcome.path("status").textValue())) {
+            if (outcome == null || ScalarValue.Status.UNKNOWN.matches(outcome.path("status"))) {
                 value = ScalarValue.unknown(
                     unresolved == null ? outcome.path("reason").textValue() : unresolved,
                     List.of(row.observation())

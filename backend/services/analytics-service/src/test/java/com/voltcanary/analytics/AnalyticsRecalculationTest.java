@@ -8,9 +8,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.AnalyticsJobStatus;
 import com.voltcanary.analytics.domain.FailureRiskBand;
 import com.voltcanary.analytics.domain.FailureRiskDriver;
+import com.voltcanary.analytics.domain.FindingStatus;
 import com.voltcanary.analytics.domain.MaintenanceMlBehavior;
 import com.voltcanary.analytics.domain.MlDeploymentMode;
 import com.voltcanary.analytics.domain.MlDeploymentPolicy;
@@ -51,6 +53,7 @@ import com.voltcanary.analytics.service.DeviceMetadataClient;
 import com.voltcanary.analytics.service.MaintenanceWindowProjectionService;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.device.MaintenanceWindowChangedEvent;
 import com.voltcanary.common.events.device.MaintenanceWindowEventType;
 import java.nio.charset.StandardCharsets;
@@ -90,6 +93,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
 
     @org.junit.jupiter.api.BeforeEach
     void authenticateUserReads() {
+        TelemetryClientStubs.answerBatches(telemetryClient);
         when(telemetryClient.metrics(any(), any(), any())).thenReturn(
             List.of(
                 new com.voltcanary.analytics.telemetry.TelemetryMetricResponse(
@@ -165,8 +169,8 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             .orElseThrow()
             .getId();
         when(alertRuleClient.effectiveRules(eq(device), any())).thenThrow(
-            new org.springframework.web.server.ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            new ApplicationFailure(
+                AnalyticsFailure.ALERT_RULES_UNAVAILABLE,
                 "Rule snapshot unavailable"
             )
         );
@@ -240,7 +244,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                     .toList()
             );
         assertThat(
-            anomalyRepository.findTop100ByDeviceIdAndStatusOrderByDetectedAtDesc(device, "ACTIVE")
+            anomalyRepository.findTop100ByDeviceIdAndStatusOrderByDetectedAtDesc(
+                device,
+                FindingStatus.ACTIVE
+            )
         ).hasSize(originalAnomalies.size());
         assertThat(
             riskRepository.findFirstByDeviceIdOrderByCalculatedAtDesc(device).orElseThrow().getId()
@@ -426,7 +433,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
         );
 
         assertThat(
-            anomalyRepository.findTop100ByDeviceIdAndStatusOrderByDetectedAtDesc(deviceId, "ACTIVE")
+            anomalyRepository.findTop100ByDeviceIdAndStatusOrderByDetectedAtDesc(
+                deviceId,
+                FindingStatus.ACTIVE
+            )
         )
             .hasSize(2)
             .allSatisfy(anomaly -> {
@@ -436,19 +446,19 @@ class AnalyticsRecalculationTest extends SignedUserTest {
         assertThat(
             anomalyRepository.findTop100ByDeviceIdAndStatusOrderByDetectedAtDesc(
                 deviceId,
-                "SUPERSEDED"
+                FindingStatus.SUPERSEDED
             )
         ).hasSize(2);
         assertThat(
             recommendationRepository.findTop100ByDeviceIdAndStatusOrderByCreatedAtDesc(
                 deviceId,
-                "ACTIVE"
+                FindingStatus.ACTIVE
             )
         ).hasSize(2);
         assertThat(
             recommendationRepository.findTop100ByDeviceIdAndStatusOrderByCreatedAtDesc(
                 deviceId,
-                "SUPERSEDED"
+                FindingStatus.SUPERSEDED
             )
         ).hasSize(2);
     }

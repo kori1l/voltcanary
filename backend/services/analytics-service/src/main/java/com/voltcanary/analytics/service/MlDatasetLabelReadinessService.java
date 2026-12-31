@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -81,12 +82,10 @@ public class MlDatasetLabelReadinessService {
                 .computeIfAbsent(outcome.getDeviceId(), ignored -> new ArrayList<>())
                 .add(outcome);
         }
-        Map<UUID, List<MaintenanceWindowReadModel>> windowsByDevice = new LinkedHashMap<>();
-        for (MlDatasetTelemetryRow row : rows) {
-            windowsByDevice.computeIfAbsent(row.deviceId(), deviceId ->
-                maintenanceWindowRepository.findActiveOverlapping(deviceId, from, to)
-            );
-        }
+        Map<UUID, List<MaintenanceWindowReadModel>> windowsByDevice = maintenanceWindowRepository
+            .findActiveOverlappingDevices(observedThroughByDevice.keySet(), from, to)
+            .stream()
+            .collect(Collectors.groupingBy(MaintenanceWindowReadModel::getDeviceId));
 
         long positive = 0;
         long normal = 0;
@@ -146,12 +145,7 @@ public class MlDatasetLabelReadinessService {
         }
         long labeled = positive + normal + unresolved + maintenanceExcluded;
         double coverageRatio = rows.isEmpty() ? 0.0 : (double) labeled / rows.size();
-        MlWorkbenchStatus status =
-            positive == 0
-                ? MlWorkbenchStatus.BLOCKED
-                : coverageRatio < MIN_LABEL_COVERAGE || normal == 0
-                  ? MlWorkbenchStatus.READY_WITH_WARNINGS
-                  : MlWorkbenchStatus.READY;
+        MlWorkbenchStatus status = status(positive, normal, coverageRatio);
         return new MlDatasetLabelReadinessDto(
             horizonDays,
             positive,
@@ -162,5 +156,12 @@ public class MlDatasetLabelReadinessService {
             coverageRatio,
             status
         );
+    }
+
+    private static MlWorkbenchStatus status(long positive, long normal, double coverageRatio) {
+        if (positive == 0) return MlWorkbenchStatus.BLOCKED;
+        return coverageRatio < MIN_LABEL_COVERAGE || normal == 0
+            ? MlWorkbenchStatus.READY_WITH_WARNINGS
+            : MlWorkbenchStatus.READY;
     }
 }

@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry.variable;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.telemetry.config.VariableProcessingProperties;
@@ -8,15 +9,17 @@ import com.voltcanary.telemetry.variable.domain.PendingVariableEventStatus;
 import com.voltcanary.telemetry.variable.domain.VariableParkingReason;
 import com.voltcanary.telemetry.variable.domain.VariablePendingPolicy;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
+@RequiredArgsConstructor
 public class PendingVariableEvents {
 
     private record ParkedEvent(String payload, int attempts, PendingVariableEventStatus status) {}
@@ -27,22 +30,7 @@ public class PendingVariableEvents {
     private final TelemetryDeadLetterPublisher deadLetters;
     private final VariableProcessingProperties properties;
     private final TransactionTemplate transactions;
-
-    public PendingVariableEvents(
-        JdbcTemplate jdbc,
-        ObjectMapper mapper,
-        ConfiguredTelemetryHandler handler,
-        TelemetryDeadLetterPublisher deadLetters,
-        VariableProcessingProperties properties,
-        org.springframework.transaction.PlatformTransactionManager manager
-    ) {
-        this.jdbc = jdbc;
-        this.mapper = mapper;
-        this.handler = handler;
-        this.deadLetters = deadLetters;
-        this.properties = properties;
-        this.transactions = new TransactionTemplate(manager);
-    }
+    private final Clock clock;
 
     @Scheduled(
         fixedDelay = VariablePendingPolicy.RETRY_INTERVAL_MILLIS,
@@ -85,7 +73,7 @@ public class PendingVariableEvents {
                         jdbc.update(
                             "update variable_pending_events set status=?,updated_at=? where event_id=?",
                             PendingVariableEventStatus.DLQ.name(),
-                            Timestamp.from(Instant.now()),
+                            Timestamp.from(clock.instant()),
                             id
                         );
                         return;
@@ -93,7 +81,7 @@ public class PendingVariableEvents {
                     handler.process(event);
                     jdbc.update(
                         "update variable_pending_events set attempts=attempts+1,updated_at=? where event_id=?",
-                        Timestamp.from(Instant.now()),
+                        Timestamp.from(clock.instant()),
                         id
                     );
                 });
@@ -110,7 +98,7 @@ public class PendingVariableEvents {
     private TelemetryReceivedEvent decode(String json) {
         try {
             return mapper.readValue(json, TelemetryReceivedEvent.class);
-        } catch (Exception failure) {
+        } catch (JsonProcessingException failure) {
             throw new IllegalStateException("Invalid parked event", failure);
         }
     }

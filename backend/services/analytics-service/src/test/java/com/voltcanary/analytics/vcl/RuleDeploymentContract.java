@@ -38,7 +38,7 @@ abstract class RuleDeploymentContract {
         var original = bundle(account);
         var epoch = UUID.randomUUID();
         var staged = deployments().stage(actor, original, epoch);
-        assertEquals(JdbcRuleDeployments.State.STAGED, staged.state());
+        assertEquals(RuleDeploymentState.STAGED, staged.state());
         assertEquals(staged, deployments().stage(actor, original, epoch));
         assertEquals(staged, deployments().find(account, epoch).orElseThrow());
         assertTrue(deployments().find(UUID.randomUUID(), epoch).isEmpty());
@@ -72,13 +72,13 @@ abstract class RuleDeploymentContract {
             ).code()
         );
         assertEquals(
-            JdbcRuleDeployments.State.STAGED,
+            RuleDeploymentState.STAGED,
             deployments().find(account, first.epoch()).orElseThrow().state()
         );
         var active = deployments().activate(account, first.epoch(), value ->
             assertEquals(first, value)
         );
-        assertEquals(JdbcRuleDeployments.State.ACTIVE, active.state());
+        assertEquals(RuleDeploymentState.ACTIVE, active.state());
         assertEquals(1, active.revision());
         assertEquals(
             active,
@@ -91,7 +91,7 @@ abstract class RuleDeploymentContract {
             ).code()
         );
         assertEquals(
-            JdbcRuleDeployments.State.STAGED,
+            RuleDeploymentState.STAGED,
             deployments().find(account, second.epoch()).orElseThrow().state()
         );
         assertEquals(
@@ -105,11 +105,11 @@ abstract class RuleDeploymentContract {
         assertTrue(deployments().activePage(128, 0).contains(active));
         assertTrue(deployments().activePage(128, 128).isEmpty());
         assertEquals(
-            JdbcRuleDeployments.State.REVOKED,
+            RuleDeploymentState.REVOKED,
             deployments().revoke(account, first.epoch()).state()
         );
         assertEquals(
-            JdbcRuleDeployments.State.ACTIVE,
+            RuleDeploymentState.ACTIVE,
             deployments()
                 .activate(account, second.epoch(), ignored -> {})
                 .state()
@@ -181,17 +181,11 @@ abstract class RuleDeploymentContract {
             assertTrue(entered.await(10, TimeUnit.SECONDS));
             var revoking = pool.submit(() -> deployments().revoke(account, staged.epoch()));
             release.countDown();
-            assertEquals(
-                JdbcRuleDeployments.State.ACTIVE,
-                activating.get(15, TimeUnit.SECONDS).state()
-            );
-            assertEquals(
-                JdbcRuleDeployments.State.REVOKED,
-                revoking.get(15, TimeUnit.SECONDS).state()
-            );
+            assertEquals(RuleDeploymentState.ACTIVE, activating.get(15, TimeUnit.SECONDS).state());
+            assertEquals(RuleDeploymentState.REVOKED, revoking.get(15, TimeUnit.SECONDS).state());
         }
         assertEquals(
-            JdbcRuleDeployments.State.REVOKED,
+            RuleDeploymentState.REVOKED,
             deployments().find(account, staged.epoch()).orElseThrow().state()
         );
         assertTrue(

@@ -4,6 +4,7 @@ import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclEvidencePolicyDescription;
 import com.voltcanary.vcl.VclException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -15,11 +16,14 @@ import org.springframework.web.client.RestClient;
 public class EvidencePolicySnapshots {
 
     private final ConfigurableOwnerReads reads;
+    private final Clock clock;
 
     public EvidencePolicySnapshots(
         RestClient.Builder builder,
-        AnalyticsDownstreamProperties properties
+        AnalyticsDownstreamProperties properties,
+        Clock clock
     ) {
+        this.clock = clock;
         var settings = properties.getAlertService();
         reads = new ConfigurableOwnerReads(builder, settings.getBaseUrl(), settings.getTimeout());
     }
@@ -69,7 +73,7 @@ public class EvidencePolicySnapshots {
                 throw new VclException("OWNER_SNAPSHOT_INVALID", "");
             }
             if (
-                !value.usable() || !Instant.now().isBefore(value.expiresAt())
+                !value.usable() || !clock.instant().isBefore(value.expiresAt())
             ) throw new VclException("EVIDENCE_POLICY_INACTIVE", "");
             grant.requirePolicy(value);
             return value;

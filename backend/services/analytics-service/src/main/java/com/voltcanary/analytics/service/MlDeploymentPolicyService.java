@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlDeploymentMode;
 import com.voltcanary.analytics.domain.MlDeploymentPolicy;
 import com.voltcanary.analytics.domain.MlDeploymentScope;
@@ -11,8 +12,12 @@ import com.voltcanary.analytics.dto.MlDeploymentPolicyDto;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyRequest;
 import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
 import com.voltcanary.analytics.dto.MlLifecycleImpactResponse;
+import com.voltcanary.analytics.repository.ManagedRows;
 import com.voltcanary.analytics.repository.MlDeploymentPolicyRepository;
 import com.voltcanary.analytics.repository.MlModelVersionRepository;
+import com.voltcanary.analytics.repository.MlRegistryFence;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,10 +26,8 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -34,11 +37,12 @@ public class MlDeploymentPolicyService {
     private static final int MAX_CANARY_PERCENT = 100;
 
     private final MlRegistryFence fence;
-    private final jakarta.persistence.EntityManager entityManager;
+    private final ManagedRows rows;
     private final MlDeploymentPolicyRepository policyRepository;
     private final MlModelVersionRepository modelVersionRepository;
     private final MlDeploymentAuditWriter auditWriter;
     private final MlModelRegistryResponseMapper mapper;
+    private final Clock clock;
 
     @Transactional
     public MlDeploymentPolicyDto disablePolicy(
@@ -51,15 +55,15 @@ public class MlDeploymentPolicyService {
         MlDeploymentPolicy policy = findOwnedPolicy(accountId, policyId);
         String reason = requiredReason(request);
         if (policy.getDeletedAt() != null) {
-            throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DEPLOYMENT_POLICY_NOT_FOUND,
                 "ML deployment policy not found"
             );
         }
         policy.setMode(MlDeploymentMode.DISABLED);
         policy.setFallbackEnabled(true);
         policy.setUpdatedBy(actorId);
-        policy.setUpdatedAt(Instant.now());
+        policy.setUpdatedAt(clock.instant());
         policyRepository.save(policy);
         auditWriter.audit(
             accountId,
@@ -90,8 +94,8 @@ public class MlDeploymentPolicyService {
         MlDeploymentPolicy policy = findOwnedPolicy(accountId, policyId);
         String reason = requiredReason(request);
         if (policy.getDeletedAt() != null) {
-            throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DEPLOYMENT_POLICY_NOT_FOUND,
                 "ML deployment policy not found"
             );
         }
@@ -106,7 +110,7 @@ public class MlDeploymentPolicyService {
                 )
             );
         }
-        policy.setDeletedAt(Instant.now());
+        policy.setDeletedAt(clock.instant());
         policy.setDeletedBy(actorId);
         policy.setDeletionReason(reason);
         policy.setUpdatedBy(actorId);
@@ -177,8 +181,8 @@ public class MlDeploymentPolicyService {
                 model.getStatus() != MlModelStatus.APPROVED &&
                 model.getStatus() != MlModelStatus.ACTIVE
             ) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
+                throw new ApplicationFailure(
+                    AnalyticsFailure.DEPLOYMENT_POLICY_INVALID,
                     "Deployment policy requires approved or active model"
                 );
             }
@@ -198,7 +202,7 @@ public class MlDeploymentPolicyService {
         policy.setCanaryPercent(request.canaryPercent());
         policy.setFallbackEnabled(request.fallbackEnabled() == null || request.fallbackEnabled());
         policy.setUpdatedBy(actorId);
-        policy.setUpdatedAt(Instant.now());
+        policy.setUpdatedAt(clock.instant());
         policyRepository.save(policy);
 
         if (model != null && request.mode() == MlDeploymentMode.ACTIVE) {
@@ -258,14 +262,17 @@ public class MlDeploymentPolicyService {
                 reason
             )
         ).orElseThrow(() ->
-            new ResponseStatusException(HttpStatus.NOT_FOUND, "ML deployment policy not found")
+            new ApplicationFailure(
+                AnalyticsFailure.DEPLOYMENT_POLICY_NOT_FOUND,
+                "ML deployment policy not found"
+            )
         );
         UUID previousModelId = policy.getModelVersionId();
         policy.setModelVersionId(null);
         policy.setMode(MlDeploymentMode.DISABLED);
         policy.setFallbackEnabled(true);
         policy.setUpdatedBy(actorId);
-        policy.setUpdatedAt(Instant.now());
+        policy.setUpdatedAt(clock.instant());
         policyRepository.save(policy);
         auditWriter.audit(
             accountId,
@@ -308,22 +315,28 @@ public class MlDeploymentPolicyService {
         var policy = policyRepository
             .findById(policyId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML deployment policy not found")
+                new ApplicationFailure(
+                    AnalyticsFailure.DEPLOYMENT_POLICY_NOT_FOUND,
+                    "ML deployment policy not found"
+                )
             );
         if (policy.getScope() == MlDeploymentScope.SYSTEM) fence.systemPolicy();
         fence.account(accountId);
-        entityManager.refresh(policy);
+        rows.reload(policy);
     }
 
     private MlDeploymentPolicy findOwnedPolicy(UUID accountId, UUID policyId) {
         MlDeploymentPolicy policy = policyRepository
             .findById(policyId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML deployment policy not found")
+                new ApplicationFailure(
+                    AnalyticsFailure.DEPLOYMENT_POLICY_NOT_FOUND,
+                    "ML deployment policy not found"
+                )
             );
         if (policy.getAccountId() != null && !accountId.equals(policy.getAccountId())) {
-            throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DEPLOYMENT_POLICY_NOT_FOUND,
                 "ML deployment policy not found"
             );
         }
@@ -334,11 +347,17 @@ public class MlDeploymentPolicyService {
         MlModelVersion model = modelVersionRepository
             .findById(modelVersionId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML model version not found")
+                new ApplicationFailure(
+                    AnalyticsFailure.MODEL_NOT_FOUND,
+                    "ML model version not found"
+                )
             );
-        entityManager.refresh(model);
+        rows.reload(model);
         if (!accountId.equals(model.getAccountId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML model version not found");
+            throw new ApplicationFailure(
+                AnalyticsFailure.MODEL_NOT_FOUND,
+                "ML model version not found"
+            );
         }
         return model;
     }
@@ -370,8 +389,8 @@ public class MlDeploymentPolicyService {
 
     private void validatePolicyRequest(MlDeploymentPolicyRequest request) {
         if (request.scope() == MlDeploymentScope.DEVICE && request.deviceId() == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DEPLOYMENT_POLICY_INVALID,
                 "Device policy requires deviceId"
             );
         }
@@ -379,8 +398,8 @@ public class MlDeploymentPolicyService {
             request.scope() == MlDeploymentScope.DEVICE_TYPE &&
             (request.deviceType() == null || request.deviceType().isBlank())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DEPLOYMENT_POLICY_INVALID,
                 "Device type policy requires deviceType"
             );
         }
@@ -390,14 +409,14 @@ public class MlDeploymentPolicyService {
                 request.canaryPercent() < 0 ||
                 request.canaryPercent() > MAX_CANARY_PERCENT)
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DEPLOYMENT_POLICY_INVALID,
                 "Canary policy requires percent between 0 and 100"
             );
         }
         if (request.mode() != MlDeploymentMode.DISABLED && request.modelVersionId() == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DEPLOYMENT_POLICY_INVALID,
                 "Enabled deployment policy requires modelVersionId"
             );
         }
@@ -410,8 +429,8 @@ public class MlDeploymentPolicyService {
     private String requiredReason(MlLifecycleActionRequest request) {
         String value = request == null ? null : request.reason();
         if (value == null || value.isBlank()) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.LIFECYCLE_REASON_REQUIRED,
                 "Lifecycle reason is required"
             );
         }

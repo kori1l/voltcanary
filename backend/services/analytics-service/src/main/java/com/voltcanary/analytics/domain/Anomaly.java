@@ -2,6 +2,8 @@ package com.voltcanary.analytics.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -51,8 +53,9 @@ public class Anomaly {
     @Column(name = "input_hash")
     private String inputHash;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
-    private String status;
+    private FindingStatus status;
 
     @Column(name = "detected_at", nullable = false)
     private Instant detectedAt;

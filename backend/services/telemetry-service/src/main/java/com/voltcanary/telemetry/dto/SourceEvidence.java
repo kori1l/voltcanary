@@ -1,6 +1,6 @@
 package com.voltcanary.telemetry.dto;
 
-import com.voltcanary.common.events.telemetry.ObservationClock;
+import com.voltcanary.telemetry.domain.SourceReading;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -10,14 +10,5 @@ public record SourceEvidence(
     UUID deviceId,
     UUID dataSourceId,
     Instant evaluatedAt,
-    List<Reading> readings
-) {
-    public record Reading(
-        String metric,
-        double value,
-        String unit,
-        Instant recordedAt,
-        Instant receivedAt,
-        ObservationClock clock
-    ) {}
-}
+    List<SourceReading> readings
+) {}

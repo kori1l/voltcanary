@@ -931,12 +931,18 @@ abstract class ObservationCaptureContract {
         var rebuiltGenerations = new com.voltcanary.telemetry.observation.ObservationGenerations(
             jdbc
         );
+        var fence = new com.voltcanary.common.web.JdbcDeviceFence(jdbc);
         var rebuilt = new ObservationCapture(
             jdbc,
             mapper,
-            new ObservationSchemas(jdbc),
+            new ObservationSchemas(jdbc, fence),
             properties,
-            new com.voltcanary.telemetry.producer.TelemetryOutboxService(jdbc, mapper),
+            new com.voltcanary.telemetry.producer.TelemetryOutboxService(
+                jdbc,
+                mapper,
+                java.time.Clock.systemUTC()
+            ),
+            fence,
             rebuiltGenerations
         );
         var after = event(fixture, UUID.randomUUID(), true, "after");

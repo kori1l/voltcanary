@@ -8,7 +8,8 @@ import com.voltcanary.analytics.vcl.KeyedStateStore.Lease;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Output;
 import com.voltcanary.analytics.vcl.KeyedStateStore.OutputKind;
 import com.voltcanary.analytics.vcl.KeyedStateStore.OutputStatus;
-import com.voltcanary.analytics.vcl.KeyedStateStore.State;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.PendingAlert;
 import com.voltcanary.vcl.VclException;
 import java.sql.SQLException;
@@ -122,13 +123,13 @@ final class JdbcKeyedDelivery {
                 return java.util.List.copyOf(result);
             }
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
     void deliverAlert(
         PendingAlert pending,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         java.util.function.BiFunction<Output, Output, Acknowledgement> send
     ) {
         var key = pending.key();
@@ -141,8 +142,8 @@ final class JdbcKeyedDelivery {
         );
         store.transaction(connection -> {
             if (
-                deployment.state() == JdbcRuleDeployments.State.REVOKED ||
-                deployment.state() == JdbcRuleDeployments.State.PAUSED
+                deployment.state() == RuleDeploymentState.REVOKED ||
+                deployment.state() == RuleDeploymentState.PAUSED
             ) {
                 JdbcRuleDeployments.lockCurrent(connection, deployment);
             } else {

@@ -11,6 +11,7 @@ import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import com.voltcanary.common.web.EventOutboxPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ public class AnalyticsOutboxService {
     private final AnalyticsEventOutboxRepository repository;
     private final ObjectMapper objectMapper;
     private final MeterRegistry meterRegistry;
+    private final Clock clock;
 
     @Transactional
     public void enqueueAnomaly(Anomaly anomaly) {
@@ -80,7 +82,7 @@ public class AnalyticsOutboxService {
             riskScore.getInputHash(),
             previousScore,
             riskScore.getScore(),
-            riskScore.getLevel(),
+            riskScore.getLevel().name(),
             riskScore.getCalculatedAt(),
             "v1",
             null,
@@ -153,7 +155,7 @@ public class AnalyticsOutboxService {
         outbox.setPayloadJson(writeJson(payload));
         outbox.setStatus(EventOutboxStatus.PENDING);
         outbox.setAttempts(EventOutboxPolicy.INITIAL_ATTEMPTS);
-        outbox.setCreatedAt(Instant.now());
+        outbox.setCreatedAt(clock.instant());
         outbox.setNextAttemptAt(outbox.getCreatedAt());
         repository.save(outbox);
         meterRegistry.counter("analytics.events.enqueued", "topic", topic).increment();

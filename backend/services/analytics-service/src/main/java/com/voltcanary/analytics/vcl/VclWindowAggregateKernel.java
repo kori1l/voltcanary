@@ -364,7 +364,7 @@ public final class VclWindowAggregateKernel {
     private static JsonNode validate(ScalarValue value, VclType type) {
         if (value.status() == ScalarValue.Status.UNKNOWN) return null;
         var literal = PARSER.literal(value.literal().toString());
-        if (literal.path("type").asText().equals("NULL")) {
+        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) {
             require(type.nullable(), "NULL_NOT_ALLOWED");
             return null;
         }

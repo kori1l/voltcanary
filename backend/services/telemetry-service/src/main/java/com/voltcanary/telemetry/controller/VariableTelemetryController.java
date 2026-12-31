@@ -1,8 +1,9 @@
 package com.voltcanary.telemetry.controller;
 
 import com.voltcanary.common.events.telemetry.VariableContract;
-import com.voltcanary.telemetry.adapter.VariableSourceAccess;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
+import com.voltcanary.telemetry.service.VariableCatalogue;
+import com.voltcanary.telemetry.service.VariableSources;
 import com.voltcanary.telemetry.variable.VariableSeriesQueries;
 import com.voltcanary.telemetry.variable.domain.VariableEvaluator;
 import com.voltcanary.telemetry.variable.domain.VariableSeriesReducer;
@@ -38,9 +39,10 @@ public class VariableTelemetryController {
     ) {}
 
     private final TelemetryAccessService access;
-    private final VariableSourceAccess sources;
+    private final VariableSources sources;
+    private final VariableCatalogue catalogue;
     private final VariableSeriesQueries queries;
-    private final VariableEvaluator evaluator = new VariableEvaluator();
+    private final VariableEvaluator evaluator;
 
     @PostMapping("/telemetry/variables/preview")
     public VariableEvaluator.Result preview(
@@ -60,27 +62,7 @@ public class VariableTelemetryController {
         @PathVariable("deviceId") UUID device
     ) {
         authorizeDevice(headers, device);
-        var descriptors = queries.descriptors(device);
-        var active = sources.activeBatch(device, descriptors);
-        return descriptors
-            .stream()
-            .map(item ->
-                new VariableSeriesQueries.Descriptor(
-                    item.variableId(),
-                    item.dataSourceId(),
-                    item.sourceId(),
-                    item.key(),
-                    item.label(),
-                    item.origin(),
-                    item.unit(),
-                    item.revision(),
-                    item.generation(),
-                    item.enabled() &&
-                        active.contains(item.dataSourceId() + ":" + item.variableId()),
-                    item.metricToken()
-                )
-            )
-            .toList();
+        return catalogue.descriptors(device);
     }
 
     @GetMapping(

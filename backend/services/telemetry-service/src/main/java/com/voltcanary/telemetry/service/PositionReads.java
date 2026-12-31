@@ -1,42 +1,72 @@
 package com.voltcanary.telemetry.service;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.position.PositionFreshness;
+import com.voltcanary.telemetry.domain.PositionPoint;
 import com.voltcanary.telemetry.domain.PositionReadPolicy;
+import com.voltcanary.telemetry.domain.PositionTarget;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.dto.PositionEvidence;
 import com.voltcanary.telemetry.repository.PositionRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
 public class PositionReads {
 
     private final PositionRepository repository;
+    private final Clock clock;
 
+    /** @param asOf null means the current time */
     public PositionEvidence.Latest latest(UUID device, String source, Instant asOf) {
-        var point = repository.latest(device, source, asOf);
-        PositionFreshness freshness =
-            point == null
-                ? PositionFreshness.NO_DATA
-                : Duration.between(point.recordedAt(), asOf).compareTo(
-                        PositionReadPolicy.STALE_AFTER
-                    ) > 0
-                  ? PositionFreshness.STALE
-                  : PositionFreshness.FRESH;
-        return new PositionEvidence.Latest(device, source, asOf, freshness, point);
+        return latest(List.of(new PositionTarget(device, source)), asOf).getFirst();
+    }
+
+    /** One answer for every target, in the given order. All of them are read together. */
+    public List<PositionEvidence.Latest> latest(List<PositionTarget> targets, Instant asOf) {
+        Instant time = asOf == null ? clock.instant() : asOf;
+        var points = repository.latest(targets, time);
+        return targets
+            .stream()
+            .map(target -> latest(target, time, points.get(target)))
+            .toList();
+    }
+
+    private static PositionEvidence.Latest latest(
+        PositionTarget target,
+        Instant asOf,
+        PositionPoint point
+    ) {
+        return new PositionEvidence.Latest(
+            target.deviceId(),
+            target.sourceId(),
+            asOf,
+            freshness(point, asOf),
+            point
+        );
+    }
+
+    private static PositionFreshness freshness(PositionPoint point, Instant asOf) {
+        if (point == null) return PositionFreshness.NO_DATA;
+        Duration age = Duration.between(point.recordedAt(), asOf);
+        return age.compareTo(PositionReadPolicy.STALE_AFTER) > 0
+            ? PositionFreshness.STALE
+            : PositionFreshness.FRESH;
     }
 
     /** Call after every fleet device/source has been authorized. */
     public PositionEvidence.Fleet fleetEvidence(
-        java.util.Map<UUID, String> targets,
+        Map<UUID, String> targets,
         Instant from,
         Instant to,
         Instant asOf
@@ -44,19 +74,38 @@ public class PositionReads {
         Instant end = asOf.isAfter(to) ? to : asOf;
         Instant start = end.minus(PositionReadPolicy.FLEET_TRACK_WINDOW);
         if (from.isAfter(start)) start = from;
-        requireRange(start, end);
-        var latest = new ArrayList<PositionEvidence.Latest>();
-        var tracks = new ArrayList<PositionEvidence.History>();
-        for (var target : new java.util.TreeMap<>(targets).entrySet()) {
-            latest.add(latest(target.getKey(), target.getValue(), end));
-            tracks.add(history(target.getKey(), target.getValue(), start, end));
-        }
-        return new PositionEvidence.Fleet(List.copyOf(latest), List.copyOf(tracks));
+        List<PositionTarget> streams = new TreeMap<>(targets)
+            .entrySet()
+            .stream()
+            .map(target -> new PositionTarget(target.getKey(), target.getValue()))
+            .toList();
+        var tracks = history(streams, start, end);
+        return new PositionEvidence.Fleet(latest(streams, end), tracks);
     }
 
     public PositionEvidence.History history(UUID device, String source, Instant from, Instant to) {
+        return history(List.of(new PositionTarget(device, source)), from, to).getFirst();
+    }
+
+    private List<PositionEvidence.History> history(
+        List<PositionTarget> targets,
+        Instant from,
+        Instant to
+    ) {
         requireRange(from, to);
-        var descending = repository.history(device, source, from, to);
+        var found = repository.history(targets, from, to);
+        return targets
+            .stream()
+            .map(target -> history(target, from, to, found.getOrDefault(target, List.of())))
+            .toList();
+    }
+
+    private static PositionEvidence.History history(
+        PositionTarget target,
+        Instant from,
+        Instant to,
+        List<PositionPoint> descending
+    ) {
         var points = new ArrayList<>(
             descending.subList(
                 0,
@@ -65,8 +114,8 @@ public class PositionReads {
         );
         Collections.reverse(points);
         return new PositionEvidence.History(
-            device,
-            source,
+            target.deviceId(),
+            target.sourceId(),
             from,
             to,
             points,
@@ -95,8 +144,8 @@ public class PositionReads {
             !from.isBefore(to) ||
             Duration.between(from, to).compareTo(PositionReadPolicy.MAX_HISTORY_RANGE) > 0
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                TelemetryFailure.POSITION_RANGE_INVALID,
                 "Position range must be positive and at most " +
                     PositionReadPolicy.MAX_HISTORY_RANGE.toHours() +
                     " hours"
@@ -116,13 +165,13 @@ public class PositionReads {
             from == null ||
             to == null ||
             !from.isBefore(to) ||
-            Duration.between(from, to).compareTo(Duration.ofDays(31)) > 0 ||
+            Duration.between(from, to).compareTo(PositionReadPolicy.MAX_RECORDING_RANGE) > 0 ||
             limit < 1 ||
-            limit > 2000 ||
+            limit > PositionReadPolicy.MAX_RECORDING_PAGE_POINTS ||
             (cursor != null && (cursor.isBefore(from) || !cursor.isBefore(to)))
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                TelemetryFailure.RECORDING_PAGE_INVALID,
                 "Recordings require positive range <=31 days, cursor in range, limit 1–2000"
             );
         }

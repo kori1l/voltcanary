@@ -173,10 +173,11 @@ class DashboardLatestSqlTest {
         var repository = new com.voltcanary.telemetry.repository.DashboardTelemetryRepository(
             mock,
             new com.fasterxml.jackson.databind.ObjectMapper(),
-            new com.voltcanary.telemetry.service.MetricCatalog(),
+            new com.voltcanary.telemetry.domain.MetricCatalog(),
             org.mockito.Mockito.mock(
                 com.voltcanary.telemetry.variable.VariableDashboardSeries.class
-            )
+            ),
+            java.time.Clock.systemUTC()
         );
         var request = new com.voltcanary.common.web.DashboardOwnerReadRequest(
             UUID.randomUUID(),
@@ -259,10 +260,11 @@ class DashboardLatestSqlTest {
         var repository = new com.voltcanary.telemetry.repository.DashboardTelemetryRepository(
             jdbc,
             new com.fasterxml.jackson.databind.ObjectMapper(),
-            new com.voltcanary.telemetry.service.MetricCatalog(),
+            new com.voltcanary.telemetry.domain.MetricCatalog(),
             org.mockito.Mockito.mock(
                 com.voltcanary.telemetry.variable.VariableDashboardSeries.class
-            )
+            ),
+            java.time.Clock.systemUTC()
         );
         var result = repository.read(request, List.of(bus));
         assertThat(result.path("registeredMetrics").toString())

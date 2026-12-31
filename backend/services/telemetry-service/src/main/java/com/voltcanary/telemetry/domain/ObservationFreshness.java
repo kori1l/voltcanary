@@ -1,4 +1,4 @@
-package com.voltcanary.telemetry.dto;
+package com.voltcanary.telemetry.domain;
 
 import java.time.Instant;
 

@@ -1,12 +1,13 @@
 package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.config.AnalyticsRetentionProperties;
+import com.voltcanary.analytics.repository.AnalyticsRetentionRepository;
+import com.voltcanary.analytics.repository.RetainedHistory;
 import com.voltcanary.common.web.SchedulerLockService;
-import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -17,9 +18,10 @@ public class AnalyticsRetentionCleanupService {
     private static final String LOCK_NAME = "analytics.retention-cleanup";
     private static final Duration LOCK_LEASE = Duration.ofMinutes(30);
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AnalyticsRetentionRepository records;
     private final AnalyticsRetentionProperties properties;
     private final SchedulerLockService schedulerLockService;
+    private final Clock clock;
 
     @Scheduled(cron = "${app.analytics.retention.cleanup-cron:0 20 3 * * *}")
     public void cleanup() {
@@ -37,24 +39,18 @@ public class AnalyticsRetentionCleanupService {
     }
 
     private void cleanupRecords() {
-        Instant now = Instant.now();
-        deleteOlderThan("device_baselines", "calculated_at", now, properties.getBaselines());
-        deleteOlderThan("feature_sets", "window_end", now, properties.getFeatureSets());
-        deleteOlderThan("prediction_results", "created_at", now, properties.getPredictions());
-        deleteOlderThan("anomalies", "detected_at", now, properties.getAnomalies());
-        deleteOlderThan("risk_scores", "calculated_at", now, properties.getRiskScores());
-        deleteOlderThan("recommendations", "created_at", now, properties.getRecommendations());
-        deleteOlderThan("analytics_jobs", "created_at", now, properties.getJobs());
-        jdbcTemplate.update(
-            "DELETE FROM analytics_event_outbox WHERE status IN ('PUBLISHED', 'FAILED') AND created_at < ?",
-            Timestamp.from(now.minus(properties.getOutbox()))
-        );
+        Instant now = clock.instant();
+        delete(RetainedHistory.BASELINES, now, properties.getBaselines());
+        delete(RetainedHistory.FEATURE_SETS, now, properties.getFeatureSets());
+        delete(RetainedHistory.PREDICTIONS, now, properties.getPredictions());
+        delete(RetainedHistory.ANOMALIES, now, properties.getAnomalies());
+        delete(RetainedHistory.RISK_SCORES, now, properties.getRiskScores());
+        delete(RetainedHistory.RECOMMENDATIONS, now, properties.getRecommendations());
+        delete(RetainedHistory.JOBS, now, properties.getJobs());
+        records.deleteFinishedEventsBefore(now.minus(properties.getOutbox()));
     }
 
-    private void deleteOlderThan(String table, String column, Instant now, Duration retention) {
-        jdbcTemplate.update(
-            "DELETE FROM " + table + " WHERE " + column + " < ?",
-            Timestamp.from(now.minus(retention))
-        );
+    private void delete(RetainedHistory history, Instant now, Duration retention) {
+        records.deleteBefore(history, now.minus(retention));
     }
 }

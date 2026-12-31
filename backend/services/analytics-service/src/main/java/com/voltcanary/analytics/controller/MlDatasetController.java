@@ -18,6 +18,7 @@ import com.voltcanary.analytics.dto.MlInternalDatasetResponse;
 import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
 import com.voltcanary.analytics.dto.MlLifecycleImpactResponse;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
+import com.voltcanary.analytics.service.AuthenticatedUser;
 import com.voltcanary.analytics.service.MlDatasetService;
 import com.voltcanary.analytics.service.MlExternalDatasetImportService;
 import com.voltcanary.analytics.service.MlFeaturePipelineService;
@@ -99,7 +100,12 @@ public class MlDatasetController {
         requireWrite(role);
         UUID resolvedAccountId =
             accountId != null ? accountId : accessService.accountIdForUser(userId, correlationId);
-        return service.archive(resolvedAccountId, parseUserId(userId), datasetVersionId, request);
+        return service.archive(
+            resolvedAccountId,
+            AuthenticatedUser.id(userId),
+            datasetVersionId,
+            request
+        );
     }
 
     @GetMapping("/versions/{datasetVersionId}/lifecycle-impact")
@@ -130,7 +136,12 @@ public class MlDatasetController {
         requireWrite(role);
         UUID resolvedAccountId =
             accountId != null ? accountId : accessService.accountIdForUser(userId, correlationId);
-        return service.delete(resolvedAccountId, parseUserId(userId), datasetVersionId, request);
+        return service.delete(
+            resolvedAccountId,
+            AuthenticatedUser.id(userId),
+            datasetVersionId,
+            request
+        );
     }
 
     @PostMapping("/internal-telemetry")
@@ -147,7 +158,11 @@ public class MlDatasetController {
         for (UUID deviceId : request.deviceIds()) {
             accessService.requireReadAccess(deviceId, userId, role, correlationId);
         }
-        return service.createFromInternalTelemetry(resolvedAccountId, parseUserId(userId), request);
+        return service.createFromInternalTelemetry(
+            resolvedAccountId,
+            AuthenticatedUser.id(userId),
+            request
+        );
     }
 
     @PostMapping("/internal-telemetry/preview")
@@ -182,7 +197,7 @@ public class MlDatasetController {
             accountId != null ? accountId : accessService.accountIdForUser(userId, correlationId);
         return importService.importCsv(
             resolvedAccountId,
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             datasetName,
             description,
             file,
@@ -206,7 +221,7 @@ public class MlDatasetController {
             accountId != null ? accountId : accessService.accountIdForUser(userId, correlationId);
         return importService.importJsonl(
             resolvedAccountId,
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             datasetName,
             description,
             file,
@@ -225,7 +240,7 @@ public class MlDatasetController {
         requireWrite(role);
         UUID resolvedAccountId =
             accountId != null ? accountId : accessService.accountIdForUser(userId, correlationId);
-        parseUserId(userId);
+        AuthenticatedUser.id(userId);
         return featurePipelineService.generate(resolvedAccountId, request);
     }
 
@@ -255,7 +270,7 @@ public class MlDatasetController {
             accountId != null ? accountId : accessService.accountIdForUser(userId, correlationId);
         return featurePipelineService.archive(
             resolvedAccountId,
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             featureSnapshotId,
             request
         );
@@ -291,7 +306,7 @@ public class MlDatasetController {
             accountId != null ? accountId : accessService.accountIdForUser(userId, correlationId);
         return featurePipelineService.delete(
             resolvedAccountId,
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             featureSnapshotId,
             request
         );
@@ -309,7 +324,11 @@ public class MlDatasetController {
         UUID resolvedAccountId =
             accountId != null ? accountId : accessService.accountIdForUser(userId, correlationId);
         return ResponseEntity.accepted().body(
-            horizonLabelGenerationService.start(resolvedAccountId, parseUserId(userId), request)
+            horizonLabelGenerationService.start(
+                resolvedAccountId,
+                AuthenticatedUser.id(userId),
+                request
+            )
         );
     }
 
@@ -327,17 +346,6 @@ public class MlDatasetController {
 
     private void requireWrite(UserRole role) {
         MlWriteAccess.require(role, "ML dataset write access denied");
-    }
-
-    private UUID parseUserId(String userId) {
-        try {
-            return UUID.fromString(userId);
-        } catch (Exception exception) {
-            throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
-                "Missing authenticated user"
-            );
-        }
     }
 
     private MlCsvSchemaMapping parseMapping(String mappingJson) {

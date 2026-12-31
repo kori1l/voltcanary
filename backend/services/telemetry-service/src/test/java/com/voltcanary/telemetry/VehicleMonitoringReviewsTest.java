@@ -12,7 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.test.SignedUserTokens;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
 import com.voltcanary.telemetry.vehicle.ReviewedVehicleMonitoring;
 import com.voltcanary.telemetry.vehicle.VehicleMonitoringSettings;
@@ -167,7 +169,9 @@ class VehicleMonitoringReviewsTest extends SignedUserTest {
                 device,
                 new ReviewedVehicleMonitoring.Proposal(0, "a", settings(20))
             )
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.code()).isEqualTo(TelemetryFailure.MONITORING_PROPOSAL_REUSED)
+        );
     }
 
     @Test

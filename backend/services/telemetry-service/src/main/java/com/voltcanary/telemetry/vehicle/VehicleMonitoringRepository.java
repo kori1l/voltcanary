@@ -1,8 +1,9 @@
 package com.voltcanary.telemetry.vehicle;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.UUID;
 import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,10 +16,12 @@ public class VehicleMonitoringRepository {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final boolean postgres;
+    private final Clock clock;
 
-    public VehicleMonitoringRepository(JdbcTemplate jdbc, ObjectMapper mapper) {
+    public VehicleMonitoringRepository(JdbcTemplate jdbc, ObjectMapper mapper, Clock clock) {
         this.jdbc = jdbc;
         this.mapper = mapper;
+        this.clock = clock;
         this.postgres = Boolean.TRUE.equals(
             jdbc.execute(
                 (org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection ->
@@ -36,7 +39,7 @@ public class VehicleMonitoringRepository {
                 (row, index) -> {
                     try {
                         return mapper.readValue(row.getString(1), VehicleMonitoringSettings.class);
-                    } catch (Exception exception) {
+                    } catch (JsonProcessingException exception) {
                         throw new IllegalStateException(
                             "Invalid saved monitoring settings",
                             exception
@@ -61,13 +64,13 @@ public class VehicleMonitoringRepository {
         final String json;
         try {
             json = mapper.writeValueAsString(settings);
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Invalid monitoring settings", exception);
         }
         String sql = postgres
             ? "insert into telemetry.vehicle_monitoring (user_id,device_id,settings,updated_at) values (?,?,?,?) on conflict (user_id,device_id) do update set settings=excluded.settings,updated_at=excluded.updated_at"
             : "merge into telemetry.vehicle_monitoring (user_id,device_id,settings,updated_at) key(user_id,device_id) values (?,?,?,?)";
-        jdbc.update(sql, user, device, json, Timestamp.from(Instant.now()));
+        jdbc.update(sql, user, device, json, Timestamp.from(clock.instant()));
         return settings;
     }
 }

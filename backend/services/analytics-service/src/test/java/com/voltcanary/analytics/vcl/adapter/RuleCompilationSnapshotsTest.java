@@ -11,6 +11,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
+import com.voltcanary.analytics.vcl.RuleCutovers;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.common.web.JacksonRestClients;
@@ -33,6 +37,7 @@ import com.voltcanary.vcl.VclSourceCoverageStatus;
 import com.voltcanary.vcl.VclUnits;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -203,8 +208,16 @@ class RuleCompilationSnapshotsTest {
         snapshots = new RuleCompilationSnapshots(
             new NativeDatasetSnapshots(JacksonRestClients.builder(), properties),
             new SourceBindingSnapshots(JacksonRestClients.builder(), properties),
-            new AutomationGrantSnapshots(JacksonRestClients.builder(), properties),
-            new EvidencePolicySnapshots(JacksonRestClients.builder(), properties),
+            new AutomationGrantSnapshots(
+                JacksonRestClients.builder(),
+                properties,
+                Clock.systemUTC()
+            ),
+            new EvidencePolicySnapshots(
+                JacksonRestClients.builder(),
+                properties,
+                Clock.systemUTC()
+            ),
             new SourceCaptureSnapshots(JacksonRestClients.builder(), properties),
             asOfOwner
         );
@@ -453,7 +466,7 @@ class RuleCompilationSnapshotsTest {
             .getDeviceService()
             .setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
         properties.getAlertService().setBaseUrl(properties.getDeviceService().getBaseUrl());
-        var service = new ReviewedRuleCutovers(
+        var service = ReviewedRuleCutoversFixture.create(
             database,
             snapshots,
             JacksonRestClients.builder(),
@@ -854,21 +867,18 @@ class RuleCompilationSnapshotsTest {
             .getResponse();
         assertEquals(404, unavailableImpact.getStatus());
         responses.put(circlePath, JSON.valueToTree(circle));
-        var preview = new ReviewedRuleCutovers.Preview(
+        var preview = new RuleCutovers.Preview(
             ACCOUNT,
             zoneBundle,
             from,
             until,
-            List.of(new RuleCompilationSnapshot.SourceStartProof(BINDING, 1, proof)),
+            List.of(new RuleStartCheckpoint.SourceProof(BINDING, 1, proof)),
             Map.of()
         );
         var previewed = service.preview(AUTH, ACTOR, preview);
         var returned = JSON.copy()
             .findAndRegisterModules()
-            .treeToValue(
-                zoneReceipt.path("checkpoint"),
-                RuleCompilationSnapshots.StartCheckpoint.class
-            );
+            .treeToValue(zoneReceipt.path("checkpoint"), RuleStartCheckpoint.class);
         assertEquals(previewed, returned);
         augmentObservation = row -> {
             long checkpoint = row.path("checkpoint").asLong();
@@ -986,7 +996,7 @@ class RuleCompilationSnapshotsTest {
         ReviewedRuleCutovers service,
         ObjectNode request,
         com.voltcanary.analytics.vcl.CompilationBundle bundle,
-        RuleCompilationSnapshots.StartCheckpoint checkpoint,
+        RuleStartCheckpoint checkpoint,
         ObjectNode coverage
     ) {
         var deployments = new JdbcRuleDeployments(
@@ -995,7 +1005,7 @@ class RuleCompilationSnapshotsTest {
         );
         var initial = activate(deployments, bundle, checkpoint);
         assertEquals(
-            JdbcRuleDeployments.State.PAUSED,
+            RuleDeploymentState.PAUSED,
             deployments.pause(ACCOUNT, initial.epoch(), value -> {}).state()
         );
         code("DEPLOYMENT_RESUME_BOUNDARY_INVALID", () -> activate(deployments, bundle, checkpoint));
@@ -1027,7 +1037,7 @@ class RuleCompilationSnapshotsTest {
             .find(ACCOUNT, receipt.bundleId())
             .orElseThrow();
         var resumed = activate(deployments, resumedBundle, receipt.checkpoint());
-        assertEquals(JdbcRuleDeployments.State.ACTIVE, resumed.state());
+        assertEquals(RuleDeploymentState.ACTIVE, resumed.state());
         assertNotEquals(initial.epoch(), resumed.epoch());
         assertTrue(resumed.resumeFrom().isAfter(boundary));
         assertFalse(resumed.includesSessionObservation(boundary));
@@ -1038,19 +1048,19 @@ class RuleCompilationSnapshotsTest {
         );
         assertTrue(resumed.includesSessionObservation(resumed.resumeFrom()));
         assertEquals(
-            JdbcRuleDeployments.State.PAUSED,
+            RuleDeploymentState.PAUSED,
             deployments.find(ACCOUNT, initial.epoch()).orElseThrow().state()
         );
     }
 
-    private static JdbcRuleDeployments.Deployment activate(
+    private static RuleDeployment activate(
         JdbcRuleDeployments deployments,
         com.voltcanary.analytics.vcl.CompilationBundle bundle,
-        RuleCompilationSnapshots.StartCheckpoint checkpoint
+        RuleStartCheckpoint checkpoint
     ) {
         var epoch = UUID.randomUUID();
         var staged = deployments.stage(ACTOR, bundle, epoch);
-        var start = new JdbcRuleDeployments.CutoverStart(
+        var start = new RuleDeployment.CutoverStart(
             null,
             checkpoint.source().boundary(),
             checkpoint.digest()
@@ -1480,11 +1490,10 @@ class RuleCompilationSnapshotsTest {
                 policy.toString().getBytes(StandardCharsets.UTF_8)
             )
         );
-        var machineBundles = org.mockito.Mockito.mock(JdbcCompilationBundleStore.class);
         var machineRegistry = org.mockito.Mockito.mock(JdbcRuleDeployments.class);
         UUID bundleId = UUID.randomUUID();
         String bundleDigest = "a".repeat(64);
-        var deployment = new JdbcRuleDeployments.Deployment(
+        var deployment = new RuleDeployment(
             ACTOR,
             ACCOUNT,
             RULE,
@@ -1492,7 +1501,7 @@ class RuleCompilationSnapshotsTest {
             bundleId,
             bundleDigest,
             GRANT,
-            JdbcRuleDeployments.State.ACTIVE,
+            RuleDeploymentState.ACTIVE,
             1
         );
         org.mockito.Mockito.when(machineRegistry.find(ACCOUNT, epoch)).thenReturn(
@@ -1505,11 +1514,8 @@ class RuleCompilationSnapshotsTest {
         var bundlePayload = JSON.createObjectNode();
         bundlePayload.set("compilation", JSON.valueToTree(captured.compile(COMPILER)));
         org.mockito.Mockito.when(sealedBundle.json()).thenReturn(bundlePayload);
-        org.mockito.Mockito.when(machineBundles.find(ACCOUNT, bundleId)).thenReturn(
-            java.util.Optional.of(sealedBundle)
-        );
+        org.mockito.Mockito.when(machineRegistry.bundle(deployment)).thenReturn(sealedBundle);
         var machine = new WorkerRuleCompilationSnapshots(
-            machineBundles,
             machineRegistry,
             new WorkerSourceCaptureSnapshots(machineReads),
             machineGrant,
@@ -1681,7 +1687,7 @@ class RuleCompilationSnapshotsTest {
             new WorkerDueWindows(workerAdmission, machine, store, COMPILER).drain(10, 10).isEmpty()
         );
         assertEquals(1, store.dueTimers(ACCOUNT, RULE, epoch, 10).size());
-        var revokedDeployment = new JdbcRuleDeployments.Deployment(
+        var revokedDeployment = new RuleDeployment(
             ACTOR,
             ACCOUNT,
             RULE,
@@ -1689,7 +1695,7 @@ class RuleCompilationSnapshotsTest {
             bundleId,
             bundleDigest,
             GRANT,
-            JdbcRuleDeployments.State.REVOKED,
+            RuleDeploymentState.REVOKED,
             2
         );
         org.mockito.Mockito.when(machineRegistry.find(ACCOUNT, epoch)).thenReturn(
@@ -2178,7 +2184,7 @@ class RuleCompilationSnapshotsTest {
                 "db/migration/V034__vcl_compilation_bundles.sql"
             )
         ).execute(database);
-        var service = new ReviewedRuleCutovers(
+        var service = ReviewedRuleCutoversFixture.create(
             database,
             snapshots,
             JacksonRestClients.builder(),

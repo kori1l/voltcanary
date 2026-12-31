@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.ml;
 
+import com.voltcanary.analytics.domain.MlModelFamily;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -308,10 +309,10 @@ public record MlInferenceRequest(
         String modelFamily = text(
             modelPreference == null ? null : modelPreference.modelFamily()
         ).isBlank()
-            ? "ANOMALY_DETECTION"
+            ? MlModelFamily.ANOMALY_DETECTION.name()
             : text(modelPreference == null ? null : modelPreference.modelFamily());
         Integer horizonDays = integerValue(metrics, "horizonDays");
-        if (horizonDays == null && "FAILURE_PREDICTION".equals(modelFamily)) {
+        if (horizonDays == null && MlModelFamily.FAILURE_PREDICTION.name().equals(modelFamily)) {
             horizonDays = 1;
         }
         String templateId = stringValue(metrics, "featureTemplateId").isBlank()
@@ -330,7 +331,7 @@ public record MlInferenceRequest(
     }
 
     private static List<String> onlineFeatureFamilies(String modelFamily) {
-        if ("FAILURE_PREDICTION".equals(modelFamily)) {
+        if (MlModelFamily.FAILURE_PREDICTION.name().equals(modelFamily)) {
             return List.of(
                 "rolling_stats",
                 "baseline_deviation",

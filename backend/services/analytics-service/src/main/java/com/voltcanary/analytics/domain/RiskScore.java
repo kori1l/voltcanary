@@ -2,6 +2,8 @@ package com.voltcanary.analytics.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -27,8 +29,9 @@ public class RiskScore {
     @Column(name = "score", nullable = false)
     private double score;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "level", nullable = false)
-    private String level;
+    private RiskLevel level;
 
     @Column(name = "explanation_json", columnDefinition = "text")
     private String explanationJson;

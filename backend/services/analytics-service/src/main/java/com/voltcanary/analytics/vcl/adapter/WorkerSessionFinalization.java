@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.DurableWindowSession;
 import com.voltcanary.analytics.vcl.DurableZoneSession;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.VclSessionAbsenceKernel;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.adapter.WorkerRuleCompilationSnapshots.ReviewedInput;
@@ -26,7 +27,7 @@ final class WorkerSessionFinalization {
     }
 
     void timeoutSession(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         JdbcKeyedStateStore store,
         KeyedStateStore.DueTimer due,
         VclCompiler compiler,
@@ -75,7 +76,7 @@ final class WorkerSessionFinalization {
     }
 
     void finishSessionAbsence(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         JdbcKeyedStateStore store,
         KeyedStateStore.DueTimer due,
         VclCompiler compiler,
@@ -366,7 +367,7 @@ final class WorkerSessionFinalization {
     }
 
     RuleCompilationSnapshot.SessionAbsenceInput readSessionFacts(
-        JdbcRuleDeployments.Deployment active,
+        RuleDeployment active,
         ReviewedInput input,
         RuleCompilationSnapshot snapshot,
         VclSessionAbsenceKernel.Plan plan,

@@ -6,6 +6,7 @@ import com.voltcanary.common.web.EventOutboxPolicy;
 import com.voltcanary.common.web.SchedulerLockService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +27,7 @@ public class AnalyticsOutboxReconciliationService {
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
     private final MeterRegistry meterRegistry;
+    private final Clock clock;
 
     @Scheduled(fixedDelayString = "#{@analyticsOutboxReconciliationProperties.interval.toMillis()}")
     public void reconcile() {
@@ -36,7 +38,7 @@ public class AnalyticsOutboxReconciliationService {
             return;
         }
         try {
-            ReconciliationResult result = reconcileDueRows(Instant.now());
+            ReconciliationResult result = reconcileDueRows(clock.instant());
             if (result.total() > 0) {
                 log.info(
                     "analyticsOutboxReconciliation failedReset={} processingReset={}",

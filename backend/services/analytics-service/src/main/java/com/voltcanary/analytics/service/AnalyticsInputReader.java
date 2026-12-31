@@ -5,6 +5,8 @@ import com.voltcanary.analytics.domain.MaintenanceWindowReadModel;
 import com.voltcanary.analytics.dto.AlertRuleSnapshot;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
+import com.voltcanary.analytics.telemetry.TelemetrySeries;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -40,13 +42,14 @@ public class AnalyticsInputReader {
     private final AlertRuleClient alertRules;
     private final AnalyticsMaintenanceTelemetryFilterService filter;
     private final AnalyticsPredictionTraceService trace;
+    private final Clock clock;
 
     public Instant windowStart(Instant end) {
         return end.minus(properties.getDefaultWindow());
     }
 
     public Input read(UUID device, Instant end) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Instant from = windowStart(end);
         var context = resources.read(device, from, end);
         var exclusions = context
@@ -68,8 +71,9 @@ public class AnalyticsInputReader {
         var charts = new ArrayList<TelemetryChartResponse>();
         var byMetric = new HashMap<String, TelemetryChartResponse>();
         int excluded = 0;
+        var readings = readings(device, metrics, from, end);
         for (String metric : metrics) {
-            var raw = telemetry.readings(device, metric, from, end);
+            var raw = readings.get(new TelemetrySeries(device, metric));
             var chart = filter.filterChart(raw, exclusions);
             excluded += filter.excludedSampleCount(raw, chart);
             charts.add(chart);
@@ -77,21 +81,15 @@ public class AnalyticsInputReader {
         }
         String hash = trace.inputHash(device, from, end, charts, context.windows());
         var rules = alertRules.effectiveRules(device, hash);
-        for (var rule : rules) {
-            if (
-                rule.metric() != null &&
-                !rule.metric().isBlank() &&
-                !byMetric.containsKey(rule.metric())
-            ) {
-                byMetric.put(
-                    rule.metric(),
-                    filter.filterChart(
-                        telemetry.readings(device, rule.metric(), from, end),
-                        exclusions
-                    )
-                );
-            }
-        }
+        List<String> ruleMetrics = rules
+            .stream()
+            .map(AlertRuleSnapshot::metric)
+            .filter(metric -> metric != null && !metric.isBlank() && !byMetric.containsKey(metric))
+            .distinct()
+            .toList();
+        readings(device, ruleMetrics, from, end).forEach((series, chart) ->
+            byMetric.put(series.metric(), filter.filterChart(chart, exclusions))
+        );
         return new Input(
             device,
             now,
@@ -105,6 +103,23 @@ public class AnalyticsInputReader {
             List.copyOf(rules),
             excluded,
             hash
+        );
+    }
+
+    private Map<TelemetrySeries, TelemetryChartResponse> readings(
+        UUID device,
+        List<String> metrics,
+        Instant from,
+        Instant to
+    ) {
+        if (metrics.isEmpty()) return Map.of();
+        return telemetry.readings(
+            metrics
+                .stream()
+                .map(metric -> new TelemetrySeries(device, metric))
+                .toList(),
+            from,
+            to
         );
     }
 }

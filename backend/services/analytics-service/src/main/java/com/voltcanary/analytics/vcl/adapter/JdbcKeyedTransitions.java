@@ -8,6 +8,7 @@ import com.voltcanary.analytics.vcl.KeyedStateStore.Lease;
 import com.voltcanary.analytics.vcl.KeyedStateStore.OutputKind;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Receipt;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Transition;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import java.time.Instant;
 import java.util.List;
 
@@ -29,7 +30,7 @@ final class JdbcKeyedTransitions {
         Lease lease,
         Transition transition,
         Instant openedAt,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcJournalWatermarks.Candidate watermark
     ) {
         return commit(
@@ -49,7 +50,7 @@ final class JdbcKeyedTransitions {
         Lease lease,
         Transition transition,
         Instant openedAt,
-        JdbcRuleDeployments.Deployment deployment
+        RuleDeployment deployment
     ) {
         return commit(key, lease, transition, new KeyedCommit.Session(deployment, openedAt));
     }
@@ -59,7 +60,7 @@ final class JdbcKeyedTransitions {
         Lease lease,
         Transition transition,
         Instant openedAt,
-        JdbcRuleDeployments.Deployment deployment
+        RuleDeployment deployment
     ) {
         return commit(key, lease, transition, new KeyedCommit.ReviewedInput(deployment, openedAt));
     }
@@ -69,7 +70,7 @@ final class JdbcKeyedTransitions {
         Lease lease,
         Transition transition,
         Instant openedAt,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         Acknowledgement measure
     ) {
         return commit(
@@ -85,7 +86,7 @@ final class JdbcKeyedTransitions {
         Lease lease,
         Transition transition,
         Instant openedAt,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcJournalWatermarks.Candidate watermark
     ) {
         return commit(

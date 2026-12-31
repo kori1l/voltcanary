@@ -9,6 +9,8 @@ import com.voltcanary.analytics.vcl.KeyedStateStore.OutputKind;
 import com.voltcanary.analytics.vcl.KeyedStateStore.State;
 import com.voltcanary.analytics.vcl.KeyedStateStore.TimerKind;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Transition;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.PausedWindow;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.PendingSustained;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.Row;
@@ -31,7 +33,7 @@ final class JdbcPausedRuleState {
     }
 
     java.util.List<PendingSustained> pendingSustained(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         int limit,
         int offset
     ) {
@@ -84,7 +86,7 @@ final class JdbcPausedRuleState {
                 return java.util.List.copyOf(result);
             }
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
@@ -131,14 +133,14 @@ final class JdbcPausedRuleState {
                 return java.util.List.copyOf(result);
             }
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
-    void closePausedSustained(PendingSustained pending, JdbcRuleDeployments.Deployment deployment) {
+    void closePausedSustained(PendingSustained pending, RuleDeployment deployment) {
         var key = pending.key();
         JdbcKeyedStateStore.require(
-            deployment.state() == JdbcRuleDeployments.State.PAUSED &&
+            deployment.state() == RuleDeploymentState.PAUSED &&
                 key.accountId().equals(deployment.account()) &&
                 key.ruleId().equals(deployment.rule()) &&
                 key.deploymentEpoch().equals(deployment.epoch()),
@@ -265,14 +267,14 @@ final class JdbcPausedRuleState {
                 return java.util.List.copyOf(result);
             }
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
-    void closePausedWindow(PausedWindow pending, JdbcRuleDeployments.Deployment deployment) {
+    void closePausedWindow(PausedWindow pending, RuleDeployment deployment) {
         var key = pending.key();
         JdbcKeyedStateStore.require(
-            deployment.state() == JdbcRuleDeployments.State.PAUSED &&
+            deployment.state() == RuleDeploymentState.PAUSED &&
                 key.accountId().equals(deployment.account()) &&
                 key.ruleId().equals(deployment.rule()) &&
                 key.deploymentEpoch().equals(deployment.epoch()),

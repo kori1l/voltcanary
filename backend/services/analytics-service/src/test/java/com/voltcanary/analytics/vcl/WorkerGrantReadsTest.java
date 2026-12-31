@@ -226,21 +226,26 @@ class WorkerGrantReadsTest {
                 .setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
             properties.getAlertService().setTimeout(Duration.ofSeconds(2));
             var worker = new WorkerGrantReads(
-                database,
-                JacksonRestClients.builder(),
-                properties,
-                new VclWorkerIdentityProperties(Base64.getEncoder().encodeToString(key), "worker-1")
-            );
-            assertEquals(grant, worker.read(account, active.epoch()).id());
-            var policies = new WorkerPolicyReads(
-                database,
+                registry,
                 JacksonRestClients.builder(),
                 properties,
                 new VclWorkerIdentityProperties(
                     Base64.getEncoder().encodeToString(key),
                     "worker-1"
                 ),
-                worker
+                Clock.systemUTC()
+            );
+            assertEquals(grant, worker.read(account, active.epoch()).id());
+            var policies = new WorkerPolicyReads(
+                registry,
+                JacksonRestClients.builder(),
+                properties,
+                new VclWorkerIdentityProperties(
+                    Base64.getEncoder().encodeToString(key),
+                    "worker-1"
+                ),
+                worker,
+                Clock.systemUTC()
             );
             assertEquals(policy, policies.read(account, active.epoch(), policy).id());
             assertEquals(

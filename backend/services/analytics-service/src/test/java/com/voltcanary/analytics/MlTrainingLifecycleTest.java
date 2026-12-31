@@ -13,6 +13,7 @@ import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.domain.MlFeatureRow;
 import com.voltcanary.analytics.domain.MlFeatureSnapshot;
+import com.voltcanary.analytics.domain.MlFeatureSnapshotStatus;
 import com.voltcanary.analytics.domain.MlInferenceRiskLevel;
 import com.voltcanary.analytics.domain.MlInferenceStatus;
 import com.voltcanary.analytics.domain.MlModelFamily;
@@ -29,15 +30,21 @@ import com.voltcanary.analytics.ml.MlInferenceModelPreference;
 import com.voltcanary.analytics.ml.MlInferenceResponse;
 import com.voltcanary.analytics.ml.MlTrainingRequest;
 import com.voltcanary.analytics.ml.MlTrainingResponse;
+import com.voltcanary.analytics.repository.ManagedRows;
 import com.voltcanary.analytics.repository.MlDatasetVersionRepository;
 import com.voltcanary.analytics.repository.MlFeatureRowRepository;
 import com.voltcanary.analytics.repository.MlFeatureSnapshotRepository;
 import com.voltcanary.analytics.repository.MlModelVersionRepository;
+import com.voltcanary.analytics.repository.MlRegistryFence;
 import com.voltcanary.analytics.repository.MlTrainingRunRepository;
+import com.voltcanary.analytics.service.MlCandidateModels;
 import com.voltcanary.analytics.service.MlLifecycleConflictException;
+import com.voltcanary.analytics.service.MlTrainingInput;
 import com.voltcanary.analytics.service.MlTrainingService;
 import com.voltcanary.analytics.service.MlTrainingWorker;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -66,15 +73,17 @@ class MlTrainingLifecycleTest {
         datasetVersionRepository,
         featureSnapshotRepository,
         trainingRunRepository,
-        mock(jakarta.persistence.EntityManager.class),
+        mock(ManagedRows.class),
         modelVersionRepository,
-        new ObjectMapper().findAndRegisterModules()
+        new ObjectMapper().findAndRegisterModules(),
+        Clock.systemUTC()
     );
     private final java.util.Map<UUID, MlTrainingRun> storedRuns = new java.util.HashMap<>();
     private final com.voltcanary.analytics.service.MlTrainingLeases leases =
         new com.voltcanary.analytics.service.MlTrainingLeases(
             trainingRunRepository,
-            mock(jakarta.persistence.EntityManager.class)
+            mock(ManagedRows.class),
+            Clock.systemUTC()
         );
 
     @org.junit.jupiter.api.BeforeEach
@@ -109,17 +118,27 @@ class MlTrainingLifecycleTest {
         );
     }
 
+    private final MlTrainingInput trainingInput = new MlTrainingInput(
+        featureSnapshotRepository,
+        featureRowRepository,
+        new ObjectMapper()
+    );
     private final MlTrainingWorker worker = new MlTrainingWorker(
         trainingRunRepository,
         leases,
         datasetVersionRepository,
-        featureSnapshotRepository,
-        featureRowRepository,
-        modelVersionRepository,
-        mock(com.voltcanary.analytics.service.MlRegistryFence.class),
+        trainingInput,
+        new MlCandidateModels(
+            trainingRunRepository,
+            modelVersionRepository,
+            mock(MlRegistryFence.class),
+            trainingInput,
+            new ObjectMapper(),
+            Clock.systemUTC()
+        ),
         mlClient,
-        new ObjectMapper(),
-        new SimpleMeterRegistry()
+        new SimpleMeterRegistry(),
+        Clock.systemUTC()
     );
 
     @Test
@@ -163,7 +182,7 @@ class MlTrainingLifecycleTest {
             featureSnapshotId,
             10
         );
-        snapshot.setLifecycleStatus("ARCHIVED");
+        snapshot.setLifecycleStatus(MlFeatureSnapshotStatus.ARCHIVED);
         when(datasetVersionRepository.findById(datasetVersionId)).thenReturn(
             Optional.of(datasetVersion(accountId, datasetVersionId))
         );
@@ -184,7 +203,7 @@ class MlTrainingLifecycleTest {
                 )
             )
         )
-            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("Feature snapshot must be active");
     }
 
@@ -269,7 +288,7 @@ class MlTrainingLifecycleTest {
         ).thenReturn(
             new MlTrainingResponse(
                 UUID.randomUUID().toString(),
-                "SUCCEEDED",
+                MlTrainingRunStatus.SUCCEEDED,
                 datasetVersionId.toString(),
                 modelVersionId.toString(),
                 "sklearn-isolation-forest-v1-test",
@@ -419,7 +438,7 @@ class MlTrainingLifecycleTest {
         ).thenReturn(
             new MlTrainingResponse(
                 UUID.randomUUID().toString(),
-                "SUCCEEDED",
+                MlTrainingRunStatus.SUCCEEDED,
                 datasetVersionId.toString(),
                 modelVersionId.toString(),
                 "sklearn-isolation-forest-v1-test",
@@ -497,7 +516,7 @@ class MlTrainingLifecycleTest {
         ).thenReturn(
             new MlTrainingResponse(
                 UUID.randomUUID().toString(),
-                "SUCCEEDED",
+                MlTrainingRunStatus.SUCCEEDED,
                 datasetVersionId.toString(),
                 modelVersionId.toString(),
                 "failure-v1-test",

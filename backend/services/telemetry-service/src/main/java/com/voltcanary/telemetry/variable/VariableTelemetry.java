@@ -5,44 +5,44 @@ import com.voltcanary.common.events.telemetry.ConfiguredFields;
 import com.voltcanary.common.events.telemetry.MeasurementEligibility;
 import com.voltcanary.common.events.telemetry.MeasurementsAcceptedEvent;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
+import com.voltcanary.common.web.JdbcDeviceFence;
 import com.voltcanary.telemetry.domain.QualityFlag;
 import com.voltcanary.telemetry.domain.TelemetryMeasurement;
 import com.voltcanary.telemetry.producer.TelemetryOutboxService;
 import com.voltcanary.telemetry.repository.TelemetryMeasurementRepository;
 import com.voltcanary.telemetry.variable.domain.VariableEvaluationStatus;
 import com.voltcanary.telemetry.variable.domain.VariableEvaluator;
+import com.voltcanary.telemetry.variable.domain.VariableMetricToken;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
+@RequiredArgsConstructor
 public class VariableTelemetry {
 
-    private final com.voltcanary.common.web.JdbcDeviceFence fence;
+    private static final String INSERT_LINEAGE = """
+    insert into variable_measurement_lineage
+    (id,source_event_id,account_id,device_id,data_source_id,external_source_id,variable_id,
+     revision,bundle_generation,bundle_digest,evaluator_version,metric_token,unit,
+     recorded_at,received_at,input_snapshot_json,status,eligibility)
+    values(?,?,?,?,?,?,?,?,?,?,'v1',?,?,?,?,?,?,?)
+    """;
+
+    private final JdbcDeviceFence fence;
     private final JdbcTemplate jdbc;
     private final ProcessingBundles bundles;
     private final TelemetryMeasurementRepository measurements;
     private final TelemetryOutboxService outbox;
-    private final VariableEvaluator evaluator = new VariableEvaluator();
-
-    public VariableTelemetry(
-        JdbcTemplate jdbc,
-        ProcessingBundles bundles,
-        TelemetryMeasurementRepository measurements,
-        TelemetryOutboxService outbox
-    ) {
-        this.jdbc = jdbc;
-        this.fence = new com.voltcanary.common.web.JdbcDeviceFence(jdbc);
-        this.bundles = bundles;
-        this.measurements = measurements;
-        this.outbox = outbox;
-    }
+    private final VariableEvaluator evaluator;
+    private final Clock clock;
 
     public boolean alreadyProcessed(TelemetryReceivedEvent event) {
         // Serialize all configured processing of this source/generation, including duplicate deliveries.
@@ -69,6 +69,7 @@ public class VariableTelemetry {
         if (!fence.writable(event.deviceId())) return 0;
         List<MeasurementsAcceptedEvent.Measurement> accepted = new ArrayList<>();
         List<TelemetryMeasurement> rows = new ArrayList<>();
+        List<Object[]> lineages = new ArrayList<>();
         if (inputAccepted && bundle.enabled()) {
             var configured = ConfiguredFields.values(event.metrics());
             for (var binding : bundle.bindings()) {
@@ -83,7 +84,7 @@ public class VariableTelemetry {
                     );
                 }
                 var result = evaluator.evaluate(binding.contract(), inputs);
-                String token = "var_" + binding.contract().variableId().toString().replace("-", "");
+                String token = VariableMetricToken.of(binding.contract().variableId());
                 UUID lineage = UUID.nameUUIDFromBytes(
                     (
                         event.eventId() +
@@ -93,7 +94,9 @@ public class VariableTelemetry {
                         binding.contract().revision()
                     ).getBytes(java.nio.charset.StandardCharsets.UTF_8)
                 );
-                persistLineage(event, bundle, binding, result, token, lineage, inputs);
+                lineages.add(
+                    lineageRow(event, bundle, binding, result.status(), token, lineage, inputs)
+                );
                 if (result.status() != VariableEvaluationStatus.OK) continue;
                 rows.add(
                     new TelemetryMeasurement(
@@ -105,7 +108,7 @@ public class VariableTelemetry {
                         result.unit().symbol(),
                         QualityFlag.OK,
                         event.receivedAt(),
-                        Instant.now()
+                        clock.instant()
                     )
                 );
                 accepted.add(
@@ -122,12 +125,13 @@ public class VariableTelemetry {
                 );
             }
         }
+        if (!lineages.isEmpty()) jdbc.batchUpdate(INSERT_LINEAGE, lineages);
         int inserted = measurements.insertAll(event.accountId(), rows);
         jdbc.update(
             "insert into processed_variable_events(event_id,data_source_id,processed_at) values(?,?,?)",
             event.eventId(),
             bundle.dataSourceId(),
-            Timestamp.from(Instant.now())
+            Timestamp.from(clock.instant())
         );
         if (!accepted.isEmpty()) {
             UUID eventId = UUID.nameUUIDFromBytes(
@@ -148,7 +152,7 @@ public class VariableTelemetry {
                     ? MeasurementEligibility.BACKFILL
                     : MeasurementEligibility.LIVE,
                 accepted,
-                Instant.now(),
+                clock.instant(),
                 "telemetry-service"
             );
             outbox.enqueue(
@@ -161,23 +165,16 @@ public class VariableTelemetry {
         return inserted;
     }
 
-    private void persistLineage(
+    private Object[] lineageRow(
         TelemetryReceivedEvent event,
         SourceProcessingConfigEvent bundle,
         SourceProcessingConfigEvent.Binding binding,
-        VariableEvaluator.Result result,
+        VariableEvaluationStatus status,
         String token,
         UUID lineage,
         Map<String, Double> inputs
     ) {
-        jdbc.update(
-            """
-            insert into variable_measurement_lineage
-            (id,source_event_id,account_id,device_id,data_source_id,external_source_id,variable_id,
-             revision,bundle_generation,bundle_digest,evaluator_version,metric_token,unit,
-             recorded_at,received_at,input_snapshot_json,status,eligibility)
-            values(?,?,?,?,?,?,?,?,?,?,'v1',?,?,?,?,?,?,?)
-            """,
+        return new Object[] {
             lineage,
             event.eventId(),
             event.accountId(),
@@ -193,11 +190,11 @@ public class VariableTelemetry {
             Timestamp.from(event.timestamp()),
             Timestamp.from(event.receivedAt()),
             bundles.json(inputs),
-            result.status().name(),
+            status.name(),
             (event.processingContext().historicalImport()
                 ? MeasurementEligibility.BACKFILL
                 : MeasurementEligibility.LIVE
-            ).name()
-        );
+            ).name(),
+        };
     }
 }

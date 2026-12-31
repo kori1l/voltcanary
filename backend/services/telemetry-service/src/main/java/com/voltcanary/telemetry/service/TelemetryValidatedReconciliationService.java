@@ -3,22 +3,20 @@ package com.voltcanary.telemetry.service;
 import com.voltcanary.common.events.telemetry.TelemetryValidatedEvent;
 import com.voltcanary.telemetry.config.TelemetryReconciliationProperties;
 import com.voltcanary.telemetry.config.TelemetryValidationProperties;
+import com.voltcanary.telemetry.domain.MetricCatalog;
+import com.voltcanary.telemetry.domain.QualityFlag;
 import com.voltcanary.telemetry.producer.TelemetryValidatedPublisher;
+import com.voltcanary.telemetry.repository.ValidatedReconciliationRepository;
+import com.voltcanary.telemetry.repository.ValidatedReconciliationRepository.CandidateReading;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.sql.ResultSet;
-import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,22 +26,23 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 public class TelemetryValidatedReconciliationService {
 
-    private static final List<String> NO_QUALITY_PROBLEMS = List.of("OK");
+    private static final List<QualityFlag> NO_QUALITY_PROBLEMS = List.of(QualityFlag.OK);
 
     private final TransactionTemplate transactions;
-    private final JdbcTemplate jdbcTemplate;
+    private final ValidatedReconciliationRepository readings;
     private final TelemetryValidatedPublisher validatedPublisher;
     private final TelemetryReconciliationProperties properties;
     private final TelemetryValidationProperties validationProperties;
     private final MeterRegistry meterRegistry;
     private final MetricCatalog metricCatalog;
+    private final Clock clock;
 
     @Scheduled(fixedDelayString = "#{@telemetryReconciliationProperties.interval.toMillis()}")
     public void reconcile() {
         if (!properties.isEnabled()) {
             return;
         }
-        ReconciliationResult result = reconcileMissingValidatedEvents(Instant.now());
+        ReconciliationResult result = reconcileMissingValidatedEvents(clock.instant());
         if (result.enqueued() > 0 || result.skipped() > 0) {
             log.info(
                 "telemetryValidatedReconciliation enqueued={} skipped={}",
@@ -59,17 +58,20 @@ public class TelemetryValidatedReconciliationService {
     }
 
     private ReconciliationResult reconcileBatch(Instant now) {
-        List<CandidateReading> candidates = findCandidates(
-            now.minus(properties.getReadingGracePeriod())
+        List<CandidateReading> candidates = readings.candidates(
+            now.minus(properties.getReadingGracePeriod()),
+            metricCatalog.all().stream().map(Map.Entry::getKey).toList(),
+            validationProperties.getBackfillSourcePrefixes(),
+            properties.getBatchSize()
         );
-        Map<UUID, Map<String, Object>> metricsByReading = metricsFor(candidates);
-        Map<UUID, List<String>> flagsByReading = qualityFlagsFor(candidates);
+        List<UUID> identifiers = candidates.stream().map(CandidateReading::readingId).toList();
+        Map<UUID, Map<String, Double>> valuesByReading = readings.values(identifiers);
+        Map<UUID, List<QualityFlag>> flagsByReading = readings.qualityFlags(identifiers);
         int enqueued = 0;
         int skipped = 0;
         for (CandidateReading candidate : candidates) {
-            Map<String, Object> metrics = metricsByReading.getOrDefault(
-                candidate.readingId(),
-                Map.of()
+            Map<String, Object> metrics = supported(
+                valuesByReading.getOrDefault(candidate.readingId(), Map.of())
             );
             if (metrics.isEmpty()) {
                 skipped++;
@@ -82,7 +84,11 @@ public class TelemetryValidatedReconciliationService {
                     candidate.sourceId(),
                     candidate.recordedAt(),
                     metrics,
-                    flagsByReading.getOrDefault(candidate.readingId(), NO_QUALITY_PROBLEMS),
+                    flagsByReading
+                        .getOrDefault(candidate.readingId(), NO_QUALITY_PROBLEMS)
+                        .stream()
+                        .map(QualityFlag::name)
+                        .toList(),
                     now,
                     "v1",
                     null,
@@ -99,130 +105,12 @@ public class TelemetryValidatedReconciliationService {
         return new ReconciliationResult(enqueued, skipped);
     }
 
-    private List<CandidateReading> findCandidates(Instant receivedBefore) {
-        QueryParts query = candidateQuery();
-        return jdbcTemplate.query(
-            query.sql(),
-            ps -> {
-                ps.setTimestamp(1, Timestamp.from(receivedBefore));
-                int index = 2;
-                for (String prefix : validationProperties.getBackfillSourcePrefixes()) {
-                    ps.setString(index++, prefix + "%");
-                }
-                ps.setInt(index, properties.getBatchSize());
-            },
-            (rs, rowNum) -> candidate(rs)
-        );
-    }
-
-    private QueryParts candidateQuery() {
-        StringBuilder sql = new StringBuilder(
-            """
-            select r.id, r.device_id, r.source_id, r.recorded_at
-            from telemetry_readings r
-            where r.received_at <= ?
-              and not exists (
-                select 1 from variable_measurement_lineage l
-                where l.device_id=r.device_id and l.external_source_id=r.source_id
-                  and l.recorded_at=r.recorded_at
-              )
-              and not exists (
-                select 1
-                from telemetry_event_outbox o
-                where o.reading_id = r.id
-                  and o.topic = 'telemetry.validated.v1'
-              )
-              and exists (
-                select 1
-                from telemetry.measurements m
-                where m.device_id = r.device_id
-                  and m.source_id = r.source_id
-                  and m.recorded_at = r.recorded_at
-                  and m.metric_name in (%s)
-              )
-            """.formatted(
-                metricCatalog
-                    .all()
-                    .stream()
-                    .map(entry -> "'" + entry.getKey() + "'")
-                    .collect(java.util.stream.Collectors.joining(","))
-            )
-        );
-        for (int i = 0; i < validationProperties.getBackfillSourcePrefixes().size(); i++) {
-            sql.append("  and (r.source_id is null or r.source_id not like ?)\n");
-        }
-        sql.append("order by r.received_at asc limit ?");
-        return new QueryParts(sql.toString());
-    }
-
-    private CandidateReading candidate(ResultSet rs) throws java.sql.SQLException {
-        return new CandidateReading(
-            rs.getObject("id", UUID.class),
-            rs.getObject("device_id", UUID.class),
-            rs.getString("source_id"),
-            rs.getTimestamp("recorded_at").toInstant()
-        );
-    }
-
-    private Map<UUID, Map<String, Object>> metricsFor(List<CandidateReading> candidates) {
-        Map<UUID, Map<String, Object>> metrics = new HashMap<>();
-        if (candidates.isEmpty()) {
-            return metrics;
-        }
-        jdbcTemplate.query(
-            """
-            select r.id, m.metric_name, m.metric_value
-            from telemetry_readings r
-            join telemetry.measurements m on m.device_id = r.device_id
-              and m.source_id = r.source_id
-              and m.recorded_at = r.recorded_at
-            where r.id in (%s)
-            order by r.id, m.metric_name
-            """.formatted(placeholders(candidates)),
-            (RowCallbackHandler) row -> {
-                String name = row.getString("metric_name");
-                if (metricCatalog.isSupported(name)) {
-                    metrics
-                        .computeIfAbsent(row.getObject("id", UUID.class), ignored ->
-                            new LinkedHashMap<>()
-                        )
-                        .put(name, row.getDouble("metric_value"));
-                }
-            },
-            identifiers(candidates)
-        );
+    private Map<String, Object> supported(Map<String, Double> values) {
+        Map<String, Object> metrics = new LinkedHashMap<>();
+        values.forEach((name, value) -> {
+            if (metricCatalog.isSupported(name)) metrics.put(name, value);
+        });
         return metrics;
-    }
-
-    private Map<UUID, List<String>> qualityFlagsFor(List<CandidateReading> candidates) {
-        Map<UUID, List<String>> flags = new HashMap<>();
-        if (candidates.isEmpty()) {
-            return flags;
-        }
-        jdbcTemplate.query(
-            """
-            select reading_id, flag
-            from telemetry_quality_flags
-            where reading_id in (%s)
-            order by reading_id, flag
-            """.formatted(placeholders(candidates)),
-            (RowCallbackHandler) row ->
-                flags
-                    .computeIfAbsent(row.getObject("reading_id", UUID.class), ignored ->
-                        new ArrayList<>()
-                    )
-                    .add(row.getString("flag")),
-            identifiers(candidates)
-        );
-        return flags;
-    }
-
-    private static String placeholders(List<CandidateReading> candidates) {
-        return String.join(",", Collections.nCopies(candidates.size(), "?"));
-    }
-
-    private static Object[] identifiers(List<CandidateReading> candidates) {
-        return candidates.stream().map(CandidateReading::readingId).toArray();
     }
 
     private void record(String outcome, int count) {
@@ -232,15 +120,6 @@ public class TelemetryValidatedReconciliationService {
                 .increment(count);
         }
     }
-
-    private record QueryParts(String sql) {}
-
-    private record CandidateReading(
-        UUID readingId,
-        UUID deviceId,
-        String sourceId,
-        Instant recordedAt
-    ) {}
 
     public record ReconciliationResult(int enqueued, int skipped) {}
 }

@@ -1,7 +1,9 @@
 package com.voltcanary.telemetry.repository;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Reading;
 import com.voltcanary.telemetry.domain.EnergyReadPolicy;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -12,10 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import org.springframework.web.server.ResponseStatusException;
 
 /** One bounded SQL read of canonical streams; unqualified samples remain barriers. */
 @Repository
@@ -52,8 +52,8 @@ public class EnergyReadingRepository {
             query.sql(),
             row -> {
                 if (++count[0] > EnergyReadPolicy.MAX_RAW_SAMPLES) {
-                    throw new ResponseStatusException(
-                        HttpStatus.UNPROCESSABLE_CONTENT,
+                    throw new ApplicationFailure(
+                        TelemetryFailure.ENERGY_SAMPLES_EXCEEDED,
                         "Energy selected read exceeds" +
                             EnergyReadPolicy.MAX_RAW_SAMPLES +
                             " samples; narrow the intervals"
@@ -82,8 +82,8 @@ public class EnergyReadingRepository {
     public static ReadQuery selectedQuery(UUID accountId, List<Range> ranges) {
         List<Range> merged = merge(ranges);
         if (merged.size() > EnergyReadPolicy.MAX_CANONICAL_RANGES) {
-            throw new ResponseStatusException(
-                HttpStatus.UNPROCESSABLE_CONTENT,
+            throw new ApplicationFailure(
+                TelemetryFailure.ENERGY_RANGES_EXCEEDED,
                 "Energy selection exceeds" +
                     EnergyReadPolicy.MAX_CANONICAL_RANGES +
                     " canonical ranges; narrow the scope"

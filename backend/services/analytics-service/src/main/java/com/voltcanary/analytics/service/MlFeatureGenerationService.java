@@ -1,12 +1,12 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlDatasetSourceType;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.ml.FeatureVectorContract;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -35,8 +35,8 @@ public class MlFeatureGenerationService {
         if (datasetVersion.getSourceType() == MlDatasetSourceType.EXTERNAL_IMPORT) {
             return importedDatasetFeatureBuilder.generate(datasetVersion, config, contract, inputs);
         }
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
+        throw new ApplicationFailure(
+            AnalyticsFailure.FEATURE_SOURCE_UNSUPPORTED,
             "Unsupported ML dataset source type for feature generation"
         );
     }

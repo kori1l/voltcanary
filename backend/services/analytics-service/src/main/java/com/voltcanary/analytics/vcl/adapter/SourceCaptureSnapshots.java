@@ -1,6 +1,8 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
+import com.voltcanary.analytics.json.PlainJson;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
@@ -39,7 +41,7 @@ public class SourceCaptureSnapshots {
         UUID account,
         UUID binding,
         long revision,
-        SourceCaptureSnapshot.Cut cut
+        RuleStartCheckpoint.JournalCut cut
     ) {
         if (actor == null || account == null) throw new VclException(
             "OWNER_AUTHENTICATION_REQUIRED",
@@ -68,10 +70,7 @@ public class SourceCaptureSnapshots {
             },
             proof -> {
                 try {
-                    byte[] pin =
-                        new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsBytes(
-                            initial.capture().pin()
-                        );
+                    byte[] pin = PlainJson.MAPPER.writeValueAsBytes(initial.capture().pin());
                     return com.voltcanary.vcl.VclSourceCoverage.parse(
                         reads.sourceCoverage(authorization, binding, proof, pin, deadline)
                     );

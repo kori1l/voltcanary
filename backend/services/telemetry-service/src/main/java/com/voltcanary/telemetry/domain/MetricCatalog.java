@@ -1,4 +1,4 @@
-package com.voltcanary.telemetry.service;
+package com.voltcanary.telemetry.domain;
 
 import java.util.Collection;
 import java.util.Comparator;
@@ -42,6 +42,13 @@ public class MetricCatalog {
     }
 
     public record MetricDefinition(String unit, double min, double max) {
+        private static final double UNKNOWN_METRIC_BOUND = 1e12;
+
+        /** Definition of a metric that a source configured itself. */
+        public static MetricDefinition unbounded(String unit) {
+            return new MetricDefinition(unit, -UNKNOWN_METRIC_BOUND, UNKNOWN_METRIC_BOUND);
+        }
+
         public boolean accepts(double value) {
             return value >= min && value <= max;
         }

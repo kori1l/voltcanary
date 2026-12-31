@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.dto;
 
+import com.voltcanary.analytics.domain.MlFeatureSnapshotStatus;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -20,6 +21,6 @@ public record MlFeatureSnapshotResponse(
     Integer horizonDays,
     String featureTemplateId,
     String featureTemplateVersion,
-    String lifecycleStatus,
+    MlFeatureSnapshotStatus lifecycleStatus,
     Instant createdAt
 ) {}

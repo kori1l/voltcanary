@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclJournalInputPlan;
 import com.voltcanary.analytics.vcl.VclTimingPlan;
@@ -119,7 +120,7 @@ final class RuleZoneBatch {
     }
 
     List<VclZoneSessionKernel.Observation> replayHistory(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         KeyedStateStore.Key key,
         String checkpoint,
         Instant from,
@@ -139,7 +140,7 @@ final class RuleZoneBatch {
 
     com.voltcanary.analytics.vcl.DurableZoneSession durable(
         JdbcKeyedStateStore store,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         com.voltcanary.analytics.vcl.KeyedStateStore.Key key,
         UUID zone,
         long revision,
@@ -162,7 +163,7 @@ final class RuleZoneBatch {
 
     com.voltcanary.analytics.vcl.DurableZoneSession durable(
         JdbcKeyedStateStore store,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         KeyedStateStore.Key key,
         UUID zone,
         long revision,

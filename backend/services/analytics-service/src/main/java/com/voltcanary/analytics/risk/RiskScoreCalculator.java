@@ -2,7 +2,9 @@ package com.voltcanary.analytics.risk;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.analytics.anomaly.BuiltInAnomalyRule;
 import com.voltcanary.analytics.domain.Anomaly;
+import com.voltcanary.analytics.domain.RiskLevel;
 import com.voltcanary.analytics.domain.RiskScore;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -16,6 +18,9 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class RiskScoreCalculator {
+
+    private static final int STRONG_ANOMALY_WEIGHT = 30;
+    private static final int MODERATE_ANOMALY_WEIGHT = 20;
 
     private final ObjectMapper objectMapper;
 
@@ -31,11 +36,9 @@ public class RiskScoreCalculator {
         int score = 0;
         List<Map<String, Object>> factors = new ArrayList<>();
         for (Anomaly anomaly : anomalies) {
-            int weight = switch (anomaly.getType()) {
-                case "POWER_SPIKE", "CONSUMPTION_GROWTH" -> 30;
-                case "LONG_CYCLE" -> 20;
-                default -> 0;
-            };
+            int weight = BuiltInAnomalyRule.of(anomaly.getType())
+                .map(RiskScoreCalculator::weight)
+                .orElse(0);
             score += weight;
             factors.add(
                 Map.of(
@@ -72,7 +75,7 @@ public class RiskScoreCalculator {
         );
         riskScore.setDeviceId(deviceId);
         riskScore.setScore(score);
-        riskScore.setLevel(level(score));
+        riskScore.setLevel(RiskLevel.of(score));
         riskScore.setExplanationJson(
             writeJson(
                 Map.of(
@@ -94,17 +97,11 @@ public class RiskScoreCalculator {
         return riskScore;
     }
 
-    private String level(int score) {
-        if (score <= 30) {
-            return "LOW";
-        }
-        if (score <= 60) {
-            return "MEDIUM";
-        }
-        if (score <= 80) {
-            return "HIGH";
-        }
-        return "CRITICAL";
+    private static int weight(BuiltInAnomalyRule rule) {
+        return switch (rule) {
+            case POWER_SPIKE, CONSUMPTION_GROWTH -> STRONG_ANOMALY_WEIGHT;
+            case LONG_CYCLE -> MODERATE_ANOMALY_WEIGHT;
+        };
     }
 
     private String writeJson(Map<String, Object> values) {

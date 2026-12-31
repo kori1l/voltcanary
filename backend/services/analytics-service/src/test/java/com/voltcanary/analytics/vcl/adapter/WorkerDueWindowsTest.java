@@ -11,6 +11,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import java.time.Instant;
@@ -26,7 +28,7 @@ class WorkerDueWindowsTest {
     private final UUID account = UUID.randomUUID(),
         rule = UUID.randomUUID(),
         epoch = UUID.randomUUID();
-    private final JdbcRuleDeployments.Deployment active = new JdbcRuleDeployments.Deployment(
+    private final RuleDeployment active = new RuleDeployment(
         UUID.randomUUID(),
         account,
         rule,
@@ -34,7 +36,7 @@ class WorkerDueWindowsTest {
         UUID.randomUUID(),
         "a".repeat(64),
         UUID.randomUUID(),
-        JdbcRuleDeployments.State.ACTIVE,
+        RuleDeploymentState.ACTIVE,
         1
     );
     private final WorkerDeploymentAdmission admission = mock(WorkerDeploymentAdmission.class);
@@ -140,7 +142,7 @@ class WorkerDueWindowsTest {
 
     @Test
     void visitsLaterActiveDeploymentsOnTheNextBoundedScan() {
-        var later = new JdbcRuleDeployments.Deployment(
+        var later = new RuleDeployment(
             UUID.randomUUID(),
             UUID.randomUUID(),
             UUID.randomUUID(),
@@ -148,7 +150,7 @@ class WorkerDueWindowsTest {
             UUID.randomUUID(),
             "a".repeat(64),
             UUID.randomUUID(),
-            JdbcRuleDeployments.State.ACTIVE,
+            RuleDeploymentState.ACTIVE,
             1
         );
         when(admission.candidates(1, 0)).thenReturn(List.of(active));

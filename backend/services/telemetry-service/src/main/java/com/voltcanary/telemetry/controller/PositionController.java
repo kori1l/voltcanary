@@ -1,8 +1,8 @@
 package com.voltcanary.telemetry.controller;
 
-import com.voltcanary.telemetry.adapter.PositionSourceAccess;
 import com.voltcanary.telemetry.dto.PositionEvidence;
 import com.voltcanary.telemetry.service.PositionReads;
+import com.voltcanary.telemetry.service.PositionSources;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
 import java.time.Instant;
 import java.util.UUID;
@@ -23,7 +23,7 @@ public class PositionController {
 
     private final PositionReads reads;
     private final TelemetryAccessService access;
-    private final PositionSourceAccess sources;
+    private final PositionSources sources;
 
     @GetMapping("/latest")
     public PositionEvidence.Latest latest(
@@ -35,7 +35,7 @@ public class PositionController {
     ) {
         access.requireReadAccess(deviceId, user, null, correlation);
         sources.require(deviceId, sourceId);
-        return reads.latest(deviceId, sourceId, asOf == null ? Instant.now() : asOf);
+        return reads.latest(deviceId, sourceId, asOf);
     }
 
     @GetMapping

@@ -1,25 +1,24 @@
 package com.voltcanary.telemetry.variable;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
 import com.voltcanary.common.events.telemetry.ProcessingContext;
+import com.voltcanary.common.web.JdbcDeviceFence;
+import com.voltcanary.telemetry.variable.domain.VariableMetricToken;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
+@RequiredArgsConstructor
 public class ProcessingBundles {
 
-    private final com.voltcanary.common.web.JdbcDeviceFence fence;
+    private final JdbcDeviceFence fence;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
-
-    public ProcessingBundles(JdbcTemplate jdbc, ObjectMapper mapper) {
-        this.jdbc = jdbc;
-        this.fence = new com.voltcanary.common.web.JdbcDeviceFence(jdbc);
-        this.mapper = mapper;
-    }
 
     @Transactional
     public void apply(SourceProcessingConfigEvent event) {
@@ -90,34 +89,43 @@ public class ProcessingBundles {
             event.generation(),
             event.dataSourceId()
         );
-        for (var binding : event.bindings()) {
-            var contract = binding.contract();
-            jdbc.update(
-                "delete from variable_series_catalog where data_source_id=? and variable_id=?",
-                event.dataSourceId(),
-                contract.variableId()
-            );
-            jdbc.update(
-                """
-                insert into variable_series_catalog
-                (data_source_id,variable_id,account_id,device_id,external_source_id,variable_key,label,origin,unit,
-                 revision,generation,enabled,metric_token) values(?,?,?,?,?,?,?,?,?,?,?,?,?)
-                """,
-                event.dataSourceId(),
-                contract.variableId(),
-                event.accountId(),
-                event.deviceId(),
-                event.sourceId(),
-                contract.key(),
-                contract.label(),
-                contract.origin().name(),
-                contract.unit().symbol(),
-                contract.revision(),
-                event.generation(),
-                event.enabled(),
-                "var_" + contract.variableId().toString().replace("-", "")
-            );
-        }
+        var contracts = event
+            .bindings()
+            .stream()
+            .map(SourceProcessingConfigEvent.Binding::contract)
+            .toList();
+        jdbc.batchUpdate(
+            "delete from variable_series_catalog where data_source_id=? and variable_id=?",
+            contracts
+                .stream()
+                .map(contract -> new Object[] { event.dataSourceId(), contract.variableId() })
+                .toList()
+        );
+        jdbc.batchUpdate(
+            """
+            insert into variable_series_catalog
+            (data_source_id,variable_id,account_id,device_id,external_source_id,variable_key,label,origin,unit,
+             revision,generation,enabled,metric_token) values(?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            contracts
+                .stream()
+                .map(contract -> new Object[] {
+                    event.dataSourceId(),
+                    contract.variableId(),
+                    event.accountId(),
+                    event.deviceId(),
+                    event.sourceId(),
+                    contract.key(),
+                    contract.label(),
+                    contract.origin().name(),
+                    contract.unit().symbol(),
+                    contract.revision(),
+                    event.generation(),
+                    event.enabled(),
+                    VariableMetricToken.of(contract.variableId()),
+                })
+                .toList()
+        );
     }
 
     public Optional<SourceProcessingConfigEvent> find(ProcessingContext context) {
@@ -140,7 +148,7 @@ public class ProcessingBundles {
     public String json(Object value) {
         try {
             return mapper.writeValueAsString(value);
-        } catch (Exception failure) {
+        } catch (JsonProcessingException failure) {
             throw new IllegalStateException("Cannot encode processing data", failure);
         }
     }
@@ -148,7 +156,7 @@ public class ProcessingBundles {
     private SourceProcessingConfigEvent decode(String json) {
         try {
             return mapper.readValue(json, SourceProcessingConfigEvent.class);
-        } catch (Exception failure) {
+        } catch (JsonProcessingException failure) {
             throw new IllegalStateException("Invalid persisted processing bundle", failure);
         }
     }

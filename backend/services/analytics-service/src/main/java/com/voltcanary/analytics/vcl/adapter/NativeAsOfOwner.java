@@ -3,6 +3,7 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
+import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclAsOfProfile;
 import com.voltcanary.vcl.VclAsOfReason;
@@ -16,6 +17,7 @@ import com.voltcanary.vcl.VclLookupTemporalMode;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclQueryConsistency;
 import com.voltcanary.vcl.VclQueryReadMode;
+import com.voltcanary.vcl.VclType;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -181,7 +183,7 @@ public final class NativeAsOfOwner {
         for (var pair : config.path("keyPairs")) {
             var field = UUID.fromString(pair.path("recordFieldId").textValue());
             var value = eventFields.get(UUID.fromString(pair.path("eventFieldId").textValue()));
-            if (value == null || "NULL".equals(value.path("type").textValue())) {
+            if (value == null || ScalarValue.hasType(value, VclType.Kind.NULL)) {
                 throw new VclException("ASOF_KEY_UNKNOWN", "");
             }
             keys.put(field, value);
@@ -205,7 +207,7 @@ public final class NativeAsOfOwner {
 
     private static Instant eventInstant(Map<UUID, JsonNode> fields, JsonNode fieldId) {
         var value = fields.get(UUID.fromString(fieldId.textValue()));
-        if (value == null || !"INSTANT".equals(value.path("type").textValue())) {
+        if (value == null || !ScalarValue.hasType(value, VclType.Kind.INSTANT)) {
             throw new VclException("ASOF_TIME_INVALID", "");
         }
         return timestamp(value.path("value"));

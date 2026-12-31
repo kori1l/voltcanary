@@ -15,7 +15,8 @@ class TelemetryIngestionRateLimiterTest {
         properties.setMaxEventsPerDevicePerMinute(2);
         TelemetryIngestionRateLimiter limiter = new TelemetryIngestionRateLimiter(
             properties,
-            Optional.empty()
+            Optional.empty(),
+            java.time.Clock.systemUTC()
         );
         UUID deviceId = UUID.randomUUID();
 

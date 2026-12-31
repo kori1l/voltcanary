@@ -9,6 +9,7 @@ import com.voltcanary.analytics.vcl.VclDurationWitnessKernel.Result;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclType;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -321,7 +322,7 @@ public final class DurableDurationWitness {
                 "WITNESS_OUTPUT_CHANGED"
             );
             if (scalar.status() == ScalarValue.Status.OK) require(
-                scalar.literal().path("type").asText().equals("BOOLEAN") &&
+                ScalarValue.hasType(scalar.literal(), VclType.Kind.BOOLEAN) &&
                     scalar.literal().path("value").asBoolean(),
                 "WITNESS_OUTPUT_CHANGED"
             );
@@ -356,12 +357,12 @@ public final class DurableDurationWitness {
     private static ScalarValue restoreScalar(JsonNode value) {
         fields(value, Set.of("status", "reason", "literal", "evidence"));
         var evidence = evidence(value.path("evidence"));
-        if (value.path("status").asText().equals("UNKNOWN")) {
+        if (ScalarValue.Status.UNKNOWN.matches(value.path("status"))) {
             require(value.path("literal").isNull(), "WITNESS_STATE_CORRUPT");
             return ScalarValue.unknown(value.path("reason").textValue(), evidence);
         }
         require(
-            value.path("status").asText().equals("OK") &&
+            ScalarValue.Status.OK.matches(value.path("status")) &&
                 value.path("reason").isNull() &&
                 evidence.isEmpty(),
             "WITNESS_STATE_CORRUPT"

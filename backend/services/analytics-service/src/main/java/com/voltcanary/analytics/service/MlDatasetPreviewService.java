@@ -12,6 +12,7 @@ import com.voltcanary.analytics.dto.MlDatasetWorkbenchPreviewResponse;
 import com.voltcanary.analytics.dto.MlInternalDatasetRequest;
 import com.voltcanary.analytics.dto.MlMetricSelectionMode;
 import com.voltcanary.analytics.service.MlPreviewDecisions.PreviewDecision;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +34,7 @@ public class MlDatasetPreviewService {
     private final MlDatasetValidationService validationService;
     private final MlDatasetLabelReadinessService labelReadinessService;
     private final MlDatasetSupportService support;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public MlDatasetWorkbenchPreviewResponse previewInternalTelemetryDataset(
@@ -108,7 +110,7 @@ public class MlDatasetPreviewService {
         return new MlDatasetWorkbenchPreviewResponse(
             support.previewId(previewHash),
             previewHash,
-            Instant.now().plus(MlDatasetSupportService.PREVIEW_TTL),
+            clock.instant().plus(MlDatasetSupportService.PREVIEW_TTL),
             decision.status(),
             recommendedCandidateId,
             new MlDatasetWindowDto(

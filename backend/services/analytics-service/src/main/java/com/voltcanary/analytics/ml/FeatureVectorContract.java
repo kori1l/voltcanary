@@ -1,13 +1,13 @@
 package com.voltcanary.analytics.ml;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlModelFamily;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 public record FeatureVectorContract(
     String contractVersion,
@@ -34,8 +34,8 @@ public record FeatureVectorContract(
     ) {
         MlModelFamily family = parseFamily(modelFamily);
         if (family == MlModelFamily.FAILURE_PREDICTION && horizonDays == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.FEATURE_HORIZON_REQUIRED,
                 "FAILURE_PREDICTION features require horizonDays"
             );
         }
@@ -154,8 +154,8 @@ public record FeatureVectorContract(
         try {
             return MlModelFamily.valueOf(modelFamily.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException exception) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.MODEL_FAMILY_UNSUPPORTED,
                 "Unsupported ML model family: " + modelFamily
             );
         }

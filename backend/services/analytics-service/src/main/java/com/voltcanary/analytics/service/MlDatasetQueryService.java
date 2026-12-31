@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlDataset;
 import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
@@ -10,14 +11,13 @@ import com.voltcanary.analytics.repository.MlDatasetLineageRepository;
 import com.voltcanary.analytics.repository.MlDatasetRepository;
 import com.voltcanary.analytics.repository.MlDatasetVersionRepository;
 import com.voltcanary.analytics.repository.MlValidationReportRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -51,8 +51,8 @@ public class MlDatasetQueryService {
         int size
     ) {
         if (page < FIRST_PAGE_INDEX || size < MIN_PAGE_SIZE || size > MAX_PAGE_SIZE) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.PAGE_INVALID,
                 "page must be non-negative and size must be between 1 and 100"
             );
         }
@@ -83,15 +83,21 @@ public class MlDatasetQueryService {
         MlDatasetVersion version = datasetVersionRepository
             .findById(datasetVersionId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML dataset version not found")
+                new ApplicationFailure(
+                    AnalyticsFailure.DATASET_NOT_FOUND,
+                    "ML dataset version not found"
+                )
             );
         if (!accountId.equals(version.getAccountId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML dataset version not found");
+            throw new ApplicationFailure(
+                AnalyticsFailure.DATASET_NOT_FOUND,
+                "ML dataset version not found"
+            );
         }
         MlDataset dataset = datasetRepository
             .findById(version.getDatasetId())
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML dataset not found")
+                new ApplicationFailure(AnalyticsFailure.DATASET_NOT_FOUND, "ML dataset not found")
             );
         return new MlDatasetDetailDto(
             mapper.summary(dataset, version),

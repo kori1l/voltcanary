@@ -6,6 +6,7 @@ import com.voltcanary.analytics.vcl.KeyedStateStore.Lease;
 import com.voltcanary.analytics.vcl.KeyedStateStore.OutputKind;
 import com.voltcanary.analytics.vcl.KeyedStateStore.RekeyReceipt;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Transition;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.vcl.VclException;
 import java.time.Instant;
 import java.util.List;
@@ -35,7 +36,7 @@ final class JdbcKeyedRekeyTransactions {
         Key targetKey,
         Lease targetLease,
         Transition transition,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         Instant openedAt
     ) {
         JdbcKeyedStateStore.require(
@@ -61,7 +62,7 @@ final class JdbcKeyedRekeyTransactions {
         Key targetKey,
         Lease targetLease,
         Transition transition,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         Instant openedAt
     ) {
         JdbcKeyedStateStore.require(

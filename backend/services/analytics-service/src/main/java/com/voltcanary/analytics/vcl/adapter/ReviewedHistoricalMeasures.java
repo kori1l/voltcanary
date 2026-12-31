@@ -1,21 +1,26 @@
 package com.voltcanary.analytics.vcl.adapter;
 
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.CompilationReceipt;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.DeployedRuleCheckpoint;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.DeployedRuleRequest;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.HistoricalMeasure;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.HistoricalMeasureChoice;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.HistoricalMeasurePage;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.HistoricalMeasurePageRequest;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.HistoricalMeasureRequest;
+import com.voltcanary.analytics.vcl.RuleCutovers.CompilationReceipt;
+import com.voltcanary.analytics.vcl.RuleCutovers.DeployedRuleCheckpoint;
+import com.voltcanary.analytics.vcl.RuleCutovers.DeployedRuleRequest;
+import com.voltcanary.analytics.vcl.RuleCutovers.HistoricalMeasure;
+import com.voltcanary.analytics.vcl.RuleCutovers.HistoricalMeasureChoice;
+import com.voltcanary.analytics.vcl.RuleCutovers.HistoricalMeasurePage;
+import com.voltcanary.analytics.vcl.RuleCutovers.HistoricalMeasurePageRequest;
+import com.voltcanary.analytics.vcl.RuleCutovers.HistoricalMeasureRequest;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.stereotype.Component;
 
 /** Reads retained historical measures under fresh deployment authority. */
+@Component
 final class ReviewedHistoricalMeasures {
 
     private final JdbcRuleDeployments deployments;
@@ -24,6 +29,7 @@ final class ReviewedHistoricalMeasures {
     private final VclParser parser;
     private final VclCompiler compiler;
     private final ReviewedRuleCompilation compilationReads;
+    private final Clock clock;
 
     ReviewedHistoricalMeasures(
         JdbcRuleDeployments deployments,
@@ -31,8 +37,10 @@ final class ReviewedHistoricalMeasures {
         RuleCompilationSnapshots snapshots,
         VclParser parser,
         VclCompiler compiler,
-        ReviewedRuleCompilation compilationReads
+        ReviewedRuleCompilation compilationReads,
+        Clock clock
     ) {
+        this.clock = clock;
         this.deployments = deployments;
         this.keyed = keyed;
         this.snapshots = snapshots;
@@ -42,9 +50,9 @@ final class ReviewedHistoricalMeasures {
     }
 
     record MeasureAuthority(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         RuleCompilationSnapshot snapshot,
-        RuleCompilationSnapshots.StartCheckpoint checkpoint
+        RuleStartCheckpoint checkpoint
     ) {}
 
     HistoricalMeasure readHistoricalMeasure(
@@ -85,7 +93,7 @@ final class ReviewedHistoricalMeasures {
         }
         var evidence = authority
             .snapshot()
-            .retainedWindowReferences(result, window.startInclusive(), Instant.now());
+            .retainedWindowReferences(result, window.startInclusive(), clock.instant());
         verifyMeasureDeployment(deployment);
         UUID supersedes = result.hasNonNull("supersedes")
             ? UUID.fromString(result.path("supersedes").textValue())
@@ -215,7 +223,7 @@ final class ReviewedHistoricalMeasures {
         return new MeasureAuthority(deployment, snapshot, checkpoint);
     }
 
-    void verifyMeasureDeployment(JdbcRuleDeployments.Deployment deployment) {
+    void verifyMeasureDeployment(RuleDeployment deployment) {
         if (
             deployments
                 .find(deployment.account(), deployment.epoch())

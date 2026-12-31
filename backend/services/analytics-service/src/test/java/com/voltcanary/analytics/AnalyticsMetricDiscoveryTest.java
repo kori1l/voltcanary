@@ -8,9 +8,11 @@ import com.voltcanary.analytics.config.AnalyticsMetricProperties;
 import com.voltcanary.analytics.service.*;
 import com.voltcanary.analytics.telemetry.*;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class AnalyticsMetricDiscoveryTest {
@@ -20,7 +22,9 @@ class AnalyticsMetricDiscoveryTest {
     private final Instant from = Instant.parse("2026-12-07T12:00:00Z");
     private final AnalyticsMetricProperties properties = new AnalyticsMetricProperties();
     private final AnalyticsResourceContext resources = mock(AnalyticsResourceContext.class);
-    private final TelemetryClient telemetry = mock(TelemetryClient.class);
+    private final TelemetryClient telemetry = TelemetryClientStubs.answerBatches(
+        mock(TelemetryClient.class)
+    );
     private final AlertRuleClient rules = mock(AlertRuleClient.class);
     private final AnalyticsPredictionTraceService trace = mock(
         AnalyticsPredictionTraceService.class
@@ -38,7 +42,8 @@ class AnalyticsMetricDiscoveryTest {
             telemetry,
             rules,
             new AnalyticsMaintenanceTelemetryFilterService(new SimpleMeterRegistry()),
-            trace
+            trace,
+            Clock.systemUTC()
         );
     }
 
@@ -61,6 +66,22 @@ class AnalyticsMetricDiscoveryTest {
             .containsExactly("brakePressure", "speedKmh");
         verify(telemetry, never()).readings(eq(device), eq("activePowerW"), any(), any());
         verify(telemetry, never()).readings(eq(device), eq("ignitionOn"), any(), any());
+    }
+
+    @Test
+    void allDiscoveredMetricsAreReadWithOneRequest() {
+        when(telemetry.metrics(device, from, end)).thenReturn(
+            IntStream.range(0, 12)
+                .mapToObj(index ->
+                    new TelemetryMetricResponse("metric" + index, "V", "number", 0, 1, "Metric")
+                )
+                .toList()
+        );
+        when(telemetry.readings(eq(device), anyString(), eq(from), eq(end))).thenAnswer(call ->
+            new TelemetryChartResponse(device, call.getArgument(1), List.of())
+        );
+        assertThat(reader().read(device, end).charts()).hasSize(12);
+        verify(telemetry, times(1)).readings(anyCollection(), eq(from), eq(end));
     }
 
     @Test

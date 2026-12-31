@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.vcl.VclException;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +18,7 @@ public final class WorkerSourceCaptureSnapshots {
         UUID epoch,
         UUID binding,
         long revision,
-        SourceCaptureSnapshot.Cut cut
+        RuleStartCheckpoint.JournalCut cut
     ) {
         if (account == null || epoch == null || binding == null || revision < 1) {
             throw new VclException("WORKER_TARGET_INVALID", "");

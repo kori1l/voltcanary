@@ -2,15 +2,17 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.vcl.CompilationBundle;
+import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleCutovers.CompilationReceipt;
+import com.voltcanary.analytics.vcl.RuleCutovers.Lookup;
+import com.voltcanary.analytics.vcl.RuleCutovers.Preview;
+import com.voltcanary.analytics.vcl.RuleCutovers.SessionPreview;
+import com.voltcanary.analytics.vcl.RuleCutovers.SessionPreviewRequest;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.CompilationReceipt;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.Lookup;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.Preview;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.SessionPreview;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.SessionPreviewRequest;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
@@ -23,8 +25,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Component;
 
 /** Prepares and verifies owner-bound compilation checkpoints. */
+@Component
 final class ReviewedRuleCompilation {
 
     private final JdbcCompilationBundleStore bundles;
@@ -38,7 +43,7 @@ final class ReviewedRuleCompilation {
         JdbcCompilationBundleStore bundles,
         NativeDatasetDependencies dependencies,
         RuleCompilationSnapshots snapshots,
-        ConfigurableOwnerReads device,
+        @Qualifier(VclRuleWiring.DEVICE_OWNER_READS) ConfigurableOwnerReads device,
         VclParser parser,
         VclCompiler compiler
     ) {
@@ -55,11 +60,7 @@ final class ReviewedRuleCompilation {
         return dependencies.inspectCircle(owned.accountId(), owned.id(), owned.revision());
     }
 
-    RuleCompilationSnapshots.StartCheckpoint preview(
-        String authorization,
-        UUID actor,
-        Preview preview
-    ) {
+    RuleStartCheckpoint preview(String authorization, UUID actor, Preview preview) {
         var bundle = bundle(preview.account(), preview.bundle());
         var checkpoint = snapshots.prepareStartCheckpoint(
             authorization,
@@ -193,7 +194,7 @@ final class ReviewedRuleCompilation {
         if (id == null) return null;
         for (var pin : bundle.json().at("/ownerValidation/execution/resourceRevisions")) {
             if (
-                !"SPATIAL_FEATURE".equals(pin.path("kind").textValue()) ||
+                !ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind")) ||
                 !id.toString().equals(pin.path("id").textValue())
             ) continue;
             var revision = circle(
@@ -239,12 +240,12 @@ final class ReviewedRuleCompilation {
         UUID account;
         Instant from;
         Instant boundary;
-        RuleCompilationSnapshot.SourceStartProof proof;
+        RuleStartCheckpoint.SourceProof proof;
         try {
             account = UUID.fromString(readSet.path("account").textValue());
             from = Instant.parse(readSet.path("from").textValue());
             boundary = Instant.parse(readSet.path("boundary").textValue());
-            proof = new RuleCompilationSnapshot.SourceStartProof(
+            proof = new RuleStartCheckpoint.SourceProof(
                 UUID.fromString(readSet.path("binding").textValue()),
                 readSet.path("schemaRevision").longValue(),
                 UUID.fromString(readSet.path("proofId").textValue())
@@ -345,7 +346,7 @@ final class ReviewedRuleCompilation {
 
     void verifyBundleCircles(String authorization, CompilationBundle bundle) {
         for (var pin : bundle.json().at("/ownerValidation/execution/resourceRevisions")) {
-            if (!"SPATIAL_FEATURE".equals(pin.path("kind").textValue())) continue;
+            if (!ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind"))) continue;
             var current = circle(
                 authorization,
                 bundle.accountId(),

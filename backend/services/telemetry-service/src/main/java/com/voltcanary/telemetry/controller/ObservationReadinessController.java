@@ -1,9 +1,9 @@
 package com.voltcanary.telemetry.controller;
 
+import com.voltcanary.common.web.InternalServiceToken;
 import com.voltcanary.telemetry.observation.ObservationReadiness;
 import com.voltcanary.telemetry.observation.SourcePositionProgress;
 import com.voltcanary.vcl.VclObservationReadiness;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -128,14 +128,7 @@ public class ObservationReadinessController {
     }
 
     private void requireToken(String actual) {
-        if (
-            token.isBlank() ||
-            actual == null ||
-            !java.security.MessageDigest.isEqual(
-                token.getBytes(StandardCharsets.UTF_8),
-                actual.getBytes(StandardCharsets.UTF_8)
-            )
-        ) {
+        if (!InternalServiceToken.matches(token, actual)) {
             throw new ResponseStatusException(
                 HttpStatus.UNAUTHORIZED,
                 "Internal service token required"

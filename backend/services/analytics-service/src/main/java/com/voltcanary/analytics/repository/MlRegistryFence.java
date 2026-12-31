@@ -1,15 +1,15 @@
-package com.voltcanary.analytics.service;
+package com.voltcanary.analytics.repository;
 
 import java.util.UUID;
 import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Registry decisions and writes for an account share a database transaction fence. */
-@Service
+@Repository
 public class MlRegistryFence {
 
     private final JdbcTemplate jdbc;

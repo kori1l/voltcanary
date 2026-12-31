@@ -2,9 +2,6 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
-import com.voltcanary.vcl.VclParser;
-import com.voltcanary.vcl.VclRegistry;
-import com.voltcanary.vcl.VclUnits;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -14,14 +11,12 @@ final class WorkerEvaluatorReadiness {
 
     private static final int PAGE_SIZE = 8;
     private final WorkerStartCheckpoints checkpoints;
-    private final VclCompiler compiler = new VclCompiler(
-        new VclRegistry(new VclParser()),
-        VclUnits.standard()
-    );
+    private final VclCompiler compiler;
     private int offset;
 
-    WorkerEvaluatorReadiness(WorkerStartCheckpoints checkpoints) {
+    WorkerEvaluatorReadiness(WorkerStartCheckpoints checkpoints, VclCompiler compiler) {
         this.checkpoints = checkpoints;
+        this.compiler = compiler;
     }
 
     @Scheduled(fixedDelayString = "${app.vcl.worker.delay:5s}")

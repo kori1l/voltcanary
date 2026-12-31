@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.domain.MlImportedMetricRow;
@@ -25,17 +26,19 @@ import com.voltcanary.analytics.repository.MlValidationReportRepository;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
 import com.voltcanary.analytics.service.MlDatasetWrites;
 import com.voltcanary.analytics.service.MlExternalDatasetImportService;
+import com.voltcanary.analytics.service.MlExternalDatasetRecords;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 class MlExternalDatasetImportServiceTest {
 
@@ -58,15 +61,18 @@ class MlExternalDatasetImportServiceTest {
     private final AnalyticsAccessService accessService = mock(AnalyticsAccessService.class);
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final MlExternalDatasetImportService service = new MlExternalDatasetImportService(
-        datasetRepository,
-        datasetVersionRepository,
-        importedFileRepository,
-        rowRepository,
-        deviceMappingRepository,
-        reportRepository,
         new com.voltcanary.analytics.service.MlExternalImportParser(
             accessService,
             new com.voltcanary.analytics.service.MlImportCsv(),
+            objectMapper
+        ),
+        new MlExternalDatasetRecords(
+            datasetRepository,
+            datasetVersionRepository,
+            importedFileRepository,
+            rowRepository,
+            deviceMappingRepository,
+            reportRepository,
             objectMapper
         ),
         new MlDatasetWrites(
@@ -82,7 +88,7 @@ class MlExternalDatasetImportServiceTest {
                 protected void doRollback(DefaultTransactionStatus status) {}
             }
         ),
-        objectMapper
+        Clock.systemUTC()
     );
 
     @Test
@@ -410,10 +416,10 @@ class MlExternalDatasetImportServiceTest {
                     mapping()
                 )
             )
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(ApplicationFailure.class)
                 .satisfies(error ->
-                    assertThat(((ResponseStatusException) error).getStatusCode().value()).isEqualTo(
-                        400
+                    assertThat(((ApplicationFailure) error).kind()).isEqualTo(
+                        FailureKind.INVALID_REQUEST
                     )
                 );
         }
@@ -464,8 +470,8 @@ class MlExternalDatasetImportServiceTest {
     void downstreamOutageAbortsCsvAndJsonlWithoutSavingPartialImport() {
         UUID device = UUID.randomUUID();
         when(accessService.accountIdForDevice(device, null)).thenThrow(
-            new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            new ApplicationFailure(
+                AnalyticsFailure.DEVICE_OWNERSHIP_UNAVAILABLE,
                 "Device ownership unavailable"
             )
         );
@@ -499,10 +505,10 @@ class MlExternalDatasetImportServiceTest {
                     mapping()
                 );
             })
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(ApplicationFailure.class)
                 .satisfies(error ->
-                    assertThat(((ResponseStatusException) error).getStatusCode().value()).isEqualTo(
-                        503
+                    assertThat(((ApplicationFailure) error).kind()).isEqualTo(
+                        FailureKind.UNAVAILABLE
                     )
                 );
         }
@@ -535,7 +541,7 @@ class MlExternalDatasetImportServiceTest {
         );
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             service.importCsv(UUID.randomUUID(), UUID.randomUUID(), "strict", null, file, strict)
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         org.mockito.Mockito.verifyNoInteractions(
             datasetRepository,
             importedFileRepository,

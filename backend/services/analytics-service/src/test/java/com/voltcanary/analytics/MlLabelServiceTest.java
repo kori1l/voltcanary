@@ -17,6 +17,7 @@ import com.voltcanary.analytics.repository.MlLabelAuditRepository;
 import com.voltcanary.analytics.repository.MlLabelRepository;
 import com.voltcanary.analytics.service.MlLabelService;
 import com.voltcanary.analytics.service.MlLifecycleConflictException;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -28,7 +29,11 @@ class MlLabelServiceTest {
 
     private final MlLabelRepository labelRepository = mock(MlLabelRepository.class);
     private final MlLabelAuditRepository auditRepository = mock(MlLabelAuditRepository.class);
-    private final MlLabelService service = new MlLabelService(labelRepository, auditRepository);
+    private final MlLabelService service = new MlLabelService(
+        labelRepository,
+        auditRepository,
+        Clock.systemUTC()
+    );
 
     @Test
     void createsAndCorrectsManualLabelsWithAuditTrail() {

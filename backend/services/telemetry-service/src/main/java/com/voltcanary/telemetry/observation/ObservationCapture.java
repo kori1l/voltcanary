@@ -13,6 +13,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Dense immutable event journal, independent of latest measurements and timestamp coalescing. */
 @Service
+@RequiredArgsConstructor
 public class ObservationCapture {
 
     private static final int MAX_INPUT_BYTES = 1_048_576;
@@ -51,23 +53,6 @@ public class ObservationCapture {
     private final JdbcDeviceFence fence;
     private final ObservationGenerations generations;
 
-    public ObservationCapture(
-        JdbcTemplate jdbc,
-        ObjectMapper mapper,
-        ObservationSchemas schemas,
-        ObservationCaptureProperties properties,
-        TelemetryOutboxService outbox,
-        ObservationGenerations generations
-    ) {
-        this.jdbc = jdbc;
-        this.mapper = mapper;
-        this.schemas = schemas;
-        this.properties = properties;
-        this.outbox = outbox;
-        this.generations = generations;
-        fence = new JdbcDeviceFence(jdbc);
-    }
-
     @Transactional
     public Outcome capture(TelemetryReceivedEvent event) {
         if (
@@ -81,7 +66,8 @@ public class ObservationCapture {
             throw failure;
         } catch (RuntimeException | java.io.IOException failure) {
             throw new ObservationCaptureUnavailable(
-                ObservationFailureCode.OBSERVATION_STORAGE_UNAVAILABLE
+                ObservationFailureCode.OBSERVATION_STORAGE_UNAVAILABLE,
+                failure
             );
         }
     }
@@ -104,7 +90,8 @@ public class ObservationCapture {
             throw failure;
         } catch (RuntimeException | java.io.IOException failure) {
             throw new ObservationCaptureUnavailable(
-                ObservationFailureCode.OBSERVATION_STORAGE_UNAVAILABLE
+                ObservationFailureCode.OBSERVATION_STORAGE_UNAVAILABLE,
+                failure
             );
         }
     }
@@ -199,7 +186,8 @@ public class ObservationCapture {
             new com.voltcanary.vcl.VclParser().readJson(mapper.writeValueAsBytes(value));
         } catch (java.io.IOException | RuntimeException invalid) {
             throw new ObservationCaptureUnavailable(
-                ObservationFailureCode.OBSERVATION_VALUE_INVALID
+                ObservationFailureCode.OBSERVATION_VALUE_INVALID,
+                invalid
             );
         }
         // Values retain pinned source types; legacy numeric-to-exact conversion is never inferred.

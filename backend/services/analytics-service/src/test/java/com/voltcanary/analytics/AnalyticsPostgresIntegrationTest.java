@@ -54,6 +54,7 @@ class AnalyticsPostgresIntegrationTest extends SignedUserTest {
 
     @org.junit.jupiter.api.BeforeEach
     void authenticateUserReads() {
+        TelemetryClientStubs.answerBatches(telemetryClient);
         when(alertRuleClient.effectiveRules(any(), any())).thenReturn(List.of());
         restTemplate.getRestTemplate().setInterceptors(
             java.util.List.of((request, body, execution) -> {

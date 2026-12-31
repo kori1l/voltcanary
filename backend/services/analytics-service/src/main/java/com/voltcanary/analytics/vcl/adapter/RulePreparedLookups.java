@@ -1,6 +1,8 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclIntervalUnionPlan;
 import com.voltcanary.analytics.vcl.VclTimingPlan;
@@ -10,7 +12,6 @@ import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.CorrectionCa
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.IntervalFinalization;
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.LookupPin;
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.Metadata;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.ReferenceStartPin;
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.WindowPreview;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
@@ -50,12 +51,12 @@ public final class RulePreparedLookups {
         return compilation;
     }
 
-    Map<String, ReferenceStartPin> referenceStartPins() {
-        var result = new java.util.TreeMap<String, ReferenceStartPin>();
+    Map<String, RuleStartCheckpoint.ReferencePin> referenceStartPins() {
+        var result = new java.util.TreeMap<String, RuleStartCheckpoint.ReferencePin>();
         pins.forEach((node, pin) ->
             result.put(
                 node,
-                new ReferenceStartPin(
+                new RuleStartCheckpoint.ReferencePin(
                     VclCanonical.encode(pin.selection().query().json()),
                     pin.selection().intervalField(),
                     VclCanonical.sha256(VclCanonical.encode(pin.manifest()))
@@ -192,7 +193,7 @@ public final class RulePreparedLookups {
         String nodeId,
         String subjectDigest,
         VclWindowPlan.Window window,
-        Map<String, ReferenceStartPin> expected,
+        Map<String, RuleStartCheckpoint.ReferencePin> expected,
         long minimumCheckpoint,
         java.util.function.BiFunction<Instant, Instant, UUID> discoverProof
     ) {
@@ -218,7 +219,7 @@ public final class RulePreparedLookups {
         String subjectDigest,
         VclWindowPlan.Window window,
         Instant through,
-        Map<String, ReferenceStartPin> expected,
+        Map<String, RuleStartCheckpoint.ReferencePin> expected,
         long minimumCheckpoint,
         java.util.function.BiFunction<Instant, Instant, UUID> discoverProof
     ) {
@@ -243,7 +244,7 @@ public final class RulePreparedLookups {
     void stageIntervalWindows(
         String nodeId,
         SourceBindingSnapshots.Target target,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcKeyedStateStore store,
         JsonNode event,
         UUID holder

@@ -9,24 +9,22 @@ import com.voltcanary.analytics.domain.MlLabelSource;
 import com.voltcanary.analytics.domain.MlLabelType;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
 
-final class MlHorizonLabelPolicy {
-
-    private final MaintenanceWindowProjectionService maintenanceWindowProjectionService;
-
-    MlHorizonLabelPolicy(MaintenanceWindowProjectionService maintenanceWindowProjectionService) {
-        this.maintenanceWindowProjectionService = maintenanceWindowProjectionService;
-    }
+@Component
+public final class MlHorizonLabelPolicy {
 
     PlannedLabel labelFor(
         MlCanonicalMetricRow row,
         List<MaintenanceOutcomeReadModel> outcomes,
+        List<MaintenanceWindowReadModel> maintenanceWindows,
         Instant observedThroughForDevice,
         MlHorizonLabelGenerationJob job
     ) {
@@ -35,13 +33,16 @@ final class MlHorizonLabelPolicy {
         }
         Instant predictionAt = row.getTimestamp();
         Instant horizonEnd = predictionAt.plus(job.getHorizonDays(), ChronoUnit.DAYS);
-        List<MaintenanceWindowReadModel> maintenanceWindows =
-            maintenanceWindowProjectionService.activeOverlapping(
-                row.getDeviceId(),
-                predictionAt,
-                predictionAt.plusMillis(1)
-            );
-        if (maintenanceWindows.stream().anyMatch(MaintenanceWindowReadModel::isExcludeFromMl)) {
+        Instant sampleEnd = predictionAt.plusMillis(1);
+        boolean excluded = maintenanceWindows
+            .stream()
+            .filter(
+                window ->
+                    window.getStartAt().isBefore(sampleEnd) &&
+                    window.getEndAt().isAfter(predictionAt)
+            )
+            .anyMatch(MaintenanceWindowReadModel::isExcludeFromMl);
+        if (excluded) {
             return new PlannedLabel(
                 row,
                 MlLabelType.MAINTENANCE,
@@ -200,7 +201,7 @@ final class MlHorizonLabelPolicy {
                 "sha256:" +
                 HexFormat.of().formatHex(digest.digest(payload.getBytes(StandardCharsets.UTF_8)))
             );
-        } catch (Exception exception) {
+        } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("Unable to hash label lineage", exception);
         }
     }

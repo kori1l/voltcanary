@@ -3,6 +3,7 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.vcl.DurableSustained;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclDurationWitnessKernel;
 import com.voltcanary.analytics.vcl.VclSustainedPlan;
@@ -88,7 +89,7 @@ final class RuleSustainedPreparation {
     void observeSustained(
         VclSustainedPlan plan,
         String nodeId,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcKeyedStateStore store,
         JsonNode event,
         UUID holder,

@@ -8,6 +8,7 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
+import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -459,8 +460,8 @@ public final class VclDurationWitnessKernel {
     private static Truth truth(ScalarValue value) {
         if (value.status() == ScalarValue.Status.UNKNOWN) return Truth.UNKNOWN;
         var literal = PARSER.literal(value.literal().toString());
-        if (literal.path("type").asText().equals("NULL")) return Truth.UNKNOWN;
-        require(literal.path("type").asText().equals("BOOLEAN"), "TYPE_MISMATCH");
+        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) return Truth.UNKNOWN;
+        require(ScalarValue.hasType(literal, VclType.Kind.BOOLEAN), "TYPE_MISMATCH");
         return literal.path("value").booleanValue() ? Truth.TRUE : Truth.FALSE;
     }
 

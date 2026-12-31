@@ -14,6 +14,7 @@ import com.voltcanary.analytics.dto.RecommendationResponse;
 import com.voltcanary.analytics.dto.RiskResponse;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -36,10 +37,11 @@ public class AnalyticsRecalculationService {
     private final AnalyticsReadService reads;
     private final MeterRegistry meterRegistry;
     private final DeviceHistoryDeletion deletions;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public RecalculationResult recalculate(UUID deviceId) {
-        return recalculate(deviceId, Instant.now(), null);
+        return recalculate(deviceId, clock.instant(), null);
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)

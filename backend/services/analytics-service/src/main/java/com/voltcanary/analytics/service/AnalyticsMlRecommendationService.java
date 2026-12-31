@@ -1,7 +1,10 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.FindingStatus;
+import com.voltcanary.analytics.domain.MlInferenceRiskLevel;
 import com.voltcanary.analytics.domain.PredictionResult;
 import com.voltcanary.analytics.domain.Recommendation;
+import com.voltcanary.analytics.domain.RecommendationPriority;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -24,11 +27,12 @@ public class AnalyticsMlRecommendationService {
             return List.of();
         }
         Map<String, Object> values = traceService.readJson(prediction.getPredictionJson());
-        String riskLevel =
+        RecommendationPriority priority = priority(
             prediction.getRiskLevel() == null
                 ? string(values.get("riskLevel"))
-                : prediction.getRiskLevel();
-        if (!List.of("MEDIUM", "HIGH", "CRITICAL").contains(riskLevel)) {
+                : prediction.getRiskLevel()
+        );
+        if (priority == null) {
             return List.of();
         }
         Object actions = values.get("recommendedActions");
@@ -44,7 +48,7 @@ public class AnalyticsMlRecommendationService {
             .stream()
             .map(Object::toString)
             .filter(action -> !action.isBlank())
-            .map(action -> mlRecommendation(deviceId, action, signalDescriptions, riskLevel, now))
+            .map(action -> mlRecommendation(deviceId, action, signalDescriptions, priority, now))
             .toList();
     }
 
@@ -52,7 +56,7 @@ public class AnalyticsMlRecommendationService {
         UUID deviceId,
         String action,
         List<String> signalDescriptions,
-        String riskLevel,
+        RecommendationPriority priority,
         Instant now
     ) {
         Recommendation recommendation = new Recommendation();
@@ -64,12 +68,23 @@ public class AnalyticsMlRecommendationService {
                 ? action
                 : action + " Signals: " + String.join("; ", signalDescriptions)
         );
-        recommendation.setPriority(
-            "CRITICAL".equals(riskLevel) || "HIGH".equals(riskLevel) ? "HIGH" : "MEDIUM"
-        );
-        recommendation.setStatus("ACTIVE");
+        recommendation.setPriority(priority);
+        recommendation.setStatus(FindingStatus.ACTIVE);
         recommendation.setCreatedAt(now);
         return recommendation;
+    }
+
+    /** Returns null for a risk that needs no recommendation: low, unknown or missing. */
+    private RecommendationPriority priority(String riskLevel) {
+        if (
+            MlInferenceRiskLevel.CRITICAL.name().equals(riskLevel) ||
+            MlInferenceRiskLevel.HIGH.name().equals(riskLevel)
+        ) {
+            return RecommendationPriority.HIGH;
+        }
+        return MlInferenceRiskLevel.MEDIUM.name().equals(riskLevel)
+            ? RecommendationPriority.MEDIUM
+            : null;
     }
 
     private String string(Object value) {

@@ -3,6 +3,7 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.DurableSustained;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.adapter.WorkerRuleCompilationSnapshots.SustainedFinalization;
 import com.voltcanary.vcl.VclCanonical;
@@ -23,7 +24,7 @@ final class WorkerSustainedFinalization {
     }
 
     void finishSustained(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         JdbcKeyedStateStore store,
         JdbcKeyedStateStore.PendingSustained pending,
         VclCompiler compiler,
@@ -136,7 +137,7 @@ final class WorkerSustainedFinalization {
     }
 
     java.util.Optional<SustainedFinalization> finalizeSustained(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         JdbcKeyedStateStore store,
         KeyedStateStore.Key key,
         KeyedStateStore.Output measure,

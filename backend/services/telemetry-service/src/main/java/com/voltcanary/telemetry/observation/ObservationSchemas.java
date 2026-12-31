@@ -9,11 +9,13 @@ import com.voltcanary.vcl.VclParser;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Append-only schema replicas are typing evidence, never current resource authority. */
+@RequiredArgsConstructor
 @Component
 public class ObservationSchemas {
 
@@ -21,11 +23,6 @@ public class ObservationSchemas {
     private final JdbcTemplate jdbc;
     private final JdbcDeviceFence fence;
     private final VclParser parser = new VclParser();
-
-    public ObservationSchemas(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
-        fence = new JdbcDeviceFence(jdbc);
-    }
 
     @Transactional
     public void apply(SourceBindingSchemaEvent event) {

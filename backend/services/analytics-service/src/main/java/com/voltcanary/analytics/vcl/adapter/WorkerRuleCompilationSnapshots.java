@@ -2,6 +2,8 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
 import com.voltcanary.analytics.vcl.VclSessionAbsenceKernel;
 import com.voltcanary.analytics.vcl.VclSustainedPlan;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
@@ -16,14 +18,12 @@ import com.voltcanary.vcl.VclSourceCoverage;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import javax.sql.DataSource;
 
 /**
  * Rebuilds one direct-journal diagnostic window from its durable recipe under machine authority.
  */
 public final class WorkerRuleCompilationSnapshots {
 
-    private final JdbcCompilationBundleStore bundles;
     private final JdbcRuleDeployments deployments;
     final WorkerSourceCaptureSnapshots captures;
     private final WorkerGrantReads grants;
@@ -32,24 +32,23 @@ public final class WorkerRuleCompilationSnapshots {
     final WorkerStartCheckpoints checkpoints;
 
     public WorkerRuleCompilationSnapshots(
-        DataSource source,
+        JdbcRuleDeployments deployments,
         WorkerSourceCaptureSnapshots captures,
         WorkerGrantReads grants,
         WorkerPolicyReads policies
     ) {
-        this(source, captures, grants, policies, null, null);
+        this(deployments, captures, grants, policies, null, null);
     }
 
     WorkerRuleCompilationSnapshots(
-        DataSource source,
+        JdbcRuleDeployments deployments,
         WorkerSourceCaptureSnapshots captures,
         WorkerGrantReads grants,
         WorkerPolicyReads policies,
         WorkerCircleReads circles,
         WorkerStartCheckpoints checkpoints
     ) {
-        bundles = new JdbcCompilationBundleStore(source);
-        deployments = new JdbcRuleDeployments(source, bundles);
+        this.deployments = deployments;
         this.captures = captures;
         this.grants = grants;
         this.policies = policies;
@@ -57,28 +56,12 @@ public final class WorkerRuleCompilationSnapshots {
         this.checkpoints = checkpoints;
     }
 
-    WorkerRuleCompilationSnapshots(
-        JdbcCompilationBundleStore bundles,
-        JdbcRuleDeployments deployments,
-        WorkerSourceCaptureSnapshots captures,
-        WorkerGrantReads grants,
-        WorkerPolicyReads policies
-    ) {
-        this.bundles = bundles;
-        this.deployments = deployments;
-        this.captures = captures;
-        this.grants = grants;
-        this.policies = policies;
-        circles = null;
-        checkpoints = null;
-    }
-
-    List<JdbcRuleDeployments.Deployment> openingCandidates(int limit, int offset) {
+    List<RuleDeployment> openingCandidates(int limit, int offset) {
         return deployments.journalPage(limit, offset);
     }
 
     void openPage(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         JdbcKeyedStateStore store,
         VclCompiler compiler,
         UUID holder
@@ -86,7 +69,7 @@ public final class WorkerRuleCompilationSnapshots {
         var active = current(candidate);
         if (active.start() == null) return;
         var input = reviewedInput(active);
-        boolean draining = active.state() == JdbcRuleDeployments.State.DRAINING;
+        boolean draining = active.state() == RuleDeploymentState.DRAINING;
         if (draining && input.session() == null) return;
         var latest = input.start().atCurrentHead();
         UUID generation = latest.inputGeneration();
@@ -144,7 +127,7 @@ public final class WorkerRuleCompilationSnapshots {
     ) {}
 
     OpeningPlans prepareOpeningPlans(
-        JdbcRuleDeployments.Deployment active,
+        RuleDeployment active,
         ReviewedInput input,
         VclCompiler compiler
     ) {
@@ -174,7 +157,7 @@ public final class WorkerRuleCompilationSnapshots {
     }
 
     void openObservation(
-        JdbcRuleDeployments.Deployment active,
+        RuleDeployment active,
         ReviewedInput input,
         SourceCaptureSnapshot latest,
         JsonNode observation,
@@ -401,7 +384,7 @@ public final class WorkerRuleCompilationSnapshots {
     }
 
     void reconsiderSessions(
-        JdbcRuleDeployments.Deployment active,
+        RuleDeployment active,
         ReviewedInput input,
         RuleCompilationSnapshot snapshot,
         JdbcKeyedStateStore store,
@@ -474,7 +457,7 @@ public final class WorkerRuleCompilationSnapshots {
     }
 
     void finishIntervalWindow(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         JdbcKeyedStateStore store,
         KeyedStateStore.DueTimer due,
         VclCompiler compiler,
@@ -499,7 +482,7 @@ public final class WorkerRuleCompilationSnapshots {
     }
 
     private java.util.function.BiFunction<java.time.Instant, java.time.Instant, UUID> intervalProof(
-        JdbcRuleDeployments.Deployment active,
+        RuleDeployment active,
         ReviewedInput input,
         IntervalWindowSchedule.Recipe recipe,
         java.time.Instant expectedDue
@@ -513,7 +496,7 @@ public final class WorkerRuleCompilationSnapshots {
     }
 
     RuleCompilationSnapshots.PreparedStart windowReferences(
-        JdbcRuleDeployments.Deployment active,
+        RuleDeployment active,
         VclCompiler compiler
     ) {
         if (checkpoints == null) throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
@@ -521,7 +504,7 @@ public final class WorkerRuleCompilationSnapshots {
     }
 
     void timeoutSession(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         JdbcKeyedStateStore store,
         KeyedStateStore.DueTimer due,
         VclCompiler compiler,
@@ -531,7 +514,7 @@ public final class WorkerRuleCompilationSnapshots {
     }
 
     void finishSessionAbsence(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         JdbcKeyedStateStore store,
         KeyedStateStore.DueTimer due,
         VclCompiler compiler,
@@ -563,7 +546,7 @@ public final class WorkerRuleCompilationSnapshots {
     }
 
     private RuleCompilationSnapshot.SessionAbsenceInput readSessionFacts(
-        JdbcRuleDeployments.Deployment active,
+        RuleDeployment active,
         ReviewedInput input,
         RuleCompilationSnapshot snapshot,
         VclSessionAbsenceKernel.Plan plan,
@@ -622,7 +605,7 @@ public final class WorkerRuleCompilationSnapshots {
     ) {}
 
     void finishSustained(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         JdbcKeyedStateStore store,
         JdbcKeyedStateStore.PendingSustained pending,
         VclCompiler compiler,
@@ -638,7 +621,7 @@ public final class WorkerRuleCompilationSnapshots {
     }
 
     java.util.Optional<SustainedFinalization> finalizeSustained(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         JdbcKeyedStateStore store,
         KeyedStateStore.Key key,
         KeyedStateStore.Output measure,
@@ -701,15 +684,9 @@ public final class WorkerRuleCompilationSnapshots {
         }
     }
 
-    ReviewedInput reviewedInput(JdbcRuleDeployments.Deployment active) {
+    ReviewedInput reviewedInput(RuleDeployment active) {
         if (active.start() == null) throw new VclException("START_CHECKPOINT_UNAVAILABLE", "");
-        var bundle = bundles
-            .find(active.account(), active.bundle())
-            .orElseThrow(() -> new VclException("DEPLOYMENT_BUNDLE_UNAVAILABLE", ""));
-        if (!bundle.digest().equals(active.bundleDigest())) throw new VclException(
-            "DEPLOYMENT_BUNDLE_CHANGED",
-            ""
-        );
+        var bundle = deployments.bundle(active);
         var parser = new VclParser();
         var compiled = bundle.json().path("compilation");
         var document = parser.parse(compiled.path("canonicalDocument").textValue());
@@ -809,7 +786,7 @@ public final class WorkerRuleCompilationSnapshots {
     }
 
     public DurableJournalWindow restoreWindow(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         KeyedStateStore store,
         KeyedStateStore.Key key,
         String pins,
@@ -828,13 +805,7 @@ public final class WorkerRuleCompilationSnapshots {
             throw new VclException("WORKER_TARGET_INVALID", "");
         }
         var active = current(candidate);
-        var bundle = bundles
-            .find(active.account(), active.bundle())
-            .orElseThrow(() -> new VclException("DEPLOYMENT_BUNDLE_UNAVAILABLE", ""));
-        if (!bundle.digest().equals(active.bundleDigest())) throw new VclException(
-            "DEPLOYMENT_BUNDLE_CHANGED",
-            ""
-        );
+        var bundle = deployments.bundle(active);
         var root = bundle.json();
         var compiled = root.path("compilation");
         var recipe = DurableJournalWindow.recipe(store.inspect(key, pins).state());
@@ -953,7 +924,7 @@ public final class WorkerRuleCompilationSnapshots {
         return restored;
     }
 
-    JdbcRuleDeployments.Deployment current(JdbcRuleDeployments.Deployment expected) {
+    RuleDeployment current(RuleDeployment expected) {
         var current = deployments
             .find(expected.account(), expected.epoch())
             .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""));

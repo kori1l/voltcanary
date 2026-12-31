@@ -181,7 +181,7 @@ class WorkerDatasetAsOfReadsTest {
             ).thenReturn(description);
             var asOf = new NativeAsOfOwner(JacksonRestClients.builder(), properties);
             var worker = new WorkerDatasetAsOfReads(
-                database,
+                registry,
                 JacksonRestClients.builder(),
                 properties,
                 new VclWorkerIdentityProperties(

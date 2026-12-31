@@ -23,12 +23,14 @@ import org.springframework.web.client.RestClientResponseException;
 @Slf4j
 public class MlClient {
 
+    /** The ML service receives times as epoch seconds; the application mapper writes text. */
+    private static final ObjectMapper EPOCH_TIME_JSON = new ObjectMapper().findAndRegisterModules();
+
     private final RestClient restClient;
     private final RestClient trainingClient;
     private final MeterRegistry meterRegistry;
     private final String internalServiceToken;
     private final String internalServiceName;
-    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
     public MlClient(
         @Qualifier("mlRestClientBuilder") RestClient.Builder restClientBuilder,
@@ -65,7 +67,7 @@ public class MlClient {
         Timer.Sample sample = Timer.start(meterRegistry);
         String correlationId = UUID.randomUUID().toString();
         try {
-            String body = objectMapper.writeValueAsString(request);
+            String body = EPOCH_TIME_JSON.writeValueAsString(request);
             MlTrainingResponse response = trainingClient
                 .post()
                 .uri("/train")
@@ -179,7 +181,7 @@ public class MlClient {
         Timer.Sample sample = Timer.start(meterRegistry);
         String correlationId = UUID.randomUUID().toString();
         try {
-            String body = objectMapper.writeValueAsString(
+            String body = EPOCH_TIME_JSON.writeValueAsString(
                 new MlInferenceRequest(
                     deviceId,
                     timestamp,

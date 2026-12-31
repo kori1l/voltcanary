@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.DashboardEnergyBatchReadRequest;
 import com.voltcanary.common.web.DashboardEnergyReadRequest;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
@@ -141,7 +142,7 @@ class EnergyReadingSelectionTest {
         insert(account, 600, 999999, "source", "OK", "Wh");
         jdbc.execute("VACUUM ANALYZE telemetry.measurements");
         repository = spy(new EnergyReadingRepository(jdbc));
-        service = new EnergyPeriodReadService(repository, mapper);
+        service = new EnergyPeriodReadService(repository, mapper, java.time.Clock.systemUTC());
     }
 
     private static Connection counted(Connection connection) {
@@ -451,7 +452,7 @@ class EnergyReadingSelectionTest {
             true
         );
         assertThatThrownBy(() -> repository.readSelected(account, List.of(range)))
-            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("500000");
         var tooMany = java.util.stream.IntStream.range(0, 10001)
             .mapToObj(index ->
@@ -467,7 +468,7 @@ class EnergyReadingSelectionTest {
             .toList();
         selects.set(0);
         assertThatThrownBy(() -> repository.readSelected(account, tooMany))
-            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("10000");
         assertThat(selects.get()).isZero();
     }

@@ -7,13 +7,13 @@ import com.voltcanary.analytics.dto.MlLabelRequest;
 import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
 import com.voltcanary.analytics.dto.MlLifecycleImpactResponse;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
+import com.voltcanary.analytics.service.AuthenticatedUser;
 import com.voltcanary.analytics.service.MlLabelService;
 import com.voltcanary.common.security.UserRole;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,7 +23,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/analytics/ml/labels")
@@ -54,7 +53,7 @@ public class MlLabelController {
         requireWrite(role);
         return service.create(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             request
         );
     }
@@ -71,7 +70,7 @@ public class MlLabelController {
         requireWrite(role);
         return service.correct(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             labelId,
             request
         );
@@ -113,7 +112,7 @@ public class MlLabelController {
         requireWrite(role);
         return service.delete(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             labelId,
             request
         );
@@ -127,16 +126,5 @@ public class MlLabelController {
 
     private void requireWrite(UserRole role) {
         MlWriteAccess.require(role, "ML label write access denied");
-    }
-
-    private UUID parseUserId(String userId) {
-        try {
-            return UUID.fromString(userId);
-        } catch (Exception exception) {
-            throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
-                "Missing authenticated user"
-            );
-        }
     }
 }

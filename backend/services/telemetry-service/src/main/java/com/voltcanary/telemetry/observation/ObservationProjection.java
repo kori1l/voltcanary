@@ -10,6 +10,8 @@ import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclObservationKnowledge;
 import com.voltcanary.vcl.VclObservationProfile;
+import com.voltcanary.vcl.VclReferenceResourceKind;
+import com.voltcanary.vcl.VclReferenceTarget;
 import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclSourceFieldType;
 import com.voltcanary.vcl.VclSourceMappingGap;
@@ -89,7 +91,7 @@ public final class ObservationProjection {
             if (type == VclSourceFieldType.DECIMAL) {
                 try {
                     UNITS.require(field.path("unit").textValue(), "");
-                } catch (RuntimeException invalidUnit) {
+                } catch (IllegalArgumentException invalidUnit) {
                     invalid();
                 }
             }
@@ -97,8 +99,12 @@ public final class ObservationProjection {
                 var target = field.path("target");
                 fields(target, Set.of("kind", "resourceKind"));
                 if (
-                    !"RESOURCE".equals(target.path("kind").textValue()) ||
-                    !"SPATIAL_FEATURE".equals(target.path("resourceKind").textValue())
+                    !VclReferenceTarget.Kind.RESOURCE.name().equals(
+                        target.path("kind").textValue()
+                    ) ||
+                    !VclReferenceResourceKind.SPATIAL_FEATURE.name().equals(
+                        target.path("resourceKind").textValue()
+                    )
                 ) invalid();
             }
         }
@@ -305,7 +311,7 @@ public final class ObservationProjection {
             var id = UUID.fromString(node.textValue());
             if (!id.toString().equals(node.textValue())) invalid();
             return id;
-        } catch (RuntimeException failure) {
+        } catch (IllegalArgumentException | NullPointerException failure) {
             throw new ObservationCaptureUnavailable(
                 ObservationFailureCode.OBSERVATION_SCHEMA_INVALID
             );

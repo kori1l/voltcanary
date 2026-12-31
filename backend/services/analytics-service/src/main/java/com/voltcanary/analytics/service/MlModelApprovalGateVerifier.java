@@ -2,15 +2,15 @@ package com.voltcanary.analytics.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlModelVersion;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @RequiredArgsConstructor
@@ -25,26 +25,26 @@ public class MlModelApprovalGateVerifier {
 
     private void verifyArtifactMetadata(MlModelVersion model) {
         if (model.getArtifactUri() == null || model.getArtifactUri().isBlank()) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.MODEL_APPROVAL_BLOCKED,
                 "Model artifact URI is required before approval"
             );
         }
         if (model.getArtifactManifestUri() == null || model.getArtifactManifestUri().isBlank()) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.MODEL_APPROVAL_BLOCKED,
                 "Model artifact manifest URI is required before approval"
             );
         }
         if (model.getArtifactHash() == null || !model.getArtifactHash().startsWith("sha256:")) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.MODEL_APPROVAL_BLOCKED,
                 "Model artifact hash must be a sha256 value before approval"
             );
         }
         if (model.getArtifactSizeBytes() == null || model.getArtifactSizeBytes() <= 0) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.MODEL_APPROVAL_BLOCKED,
                 "Model artifact size must be recorded before approval"
             );
         }
@@ -57,8 +57,8 @@ public class MlModelApprovalGateVerifier {
         Map<String, Object> metrics = readJsonObject(model.getEvaluationMetricsJson());
         Object approval = metrics.get("approvalGates");
         if (!(approval instanceof Map<?, ?> gates)) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.MODEL_APPROVAL_BLOCKED,
                 "Failure model approval gates are missing; retrain or repair the model with auditable gate metadata"
             );
         }
@@ -66,15 +66,15 @@ public class MlModelApprovalGateVerifier {
         Object profileVersion = gates.get("profileVersion");
         Object thresholdSource = gates.get("thresholdSource");
         if (isBlank(profileId) || isBlank(profileVersion) || isBlank(thresholdSource)) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.MODEL_APPROVAL_BLOCKED,
                 "Failure model approval gate profile metadata is missing; retrain or repair the model with auditable gate metadata"
             );
         }
         Object criteria = gates.get("criteria");
         if (!(criteria instanceof List<?> items) || items.isEmpty()) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.MODEL_APPROVAL_BLOCKED,
                 "Failure model approval gates are empty"
             );
         }
@@ -95,8 +95,8 @@ public class MlModelApprovalGateVerifier {
         }
         if (!failed.isEmpty() || !Boolean.TRUE.equals(gates.get("promotionEligible"))) {
             String source = String.valueOf(thresholdSource);
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.MODEL_APPROVAL_BLOCKED,
                 "Failure model approval blocked by " +
                     source +
                     " gates: " +
@@ -114,9 +114,10 @@ public class MlModelApprovalGateVerifier {
             Object parsed = objectMapper.readValue(value, Object.class);
             return parsed instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
         } catch (JsonProcessingException exception) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Could not parse ML model evaluation metrics"
+            throw new ApplicationFailure(
+                AnalyticsFailure.MODEL_APPROVAL_BLOCKED,
+                "Could not parse ML model evaluation metrics",
+                exception
             );
         }
     }

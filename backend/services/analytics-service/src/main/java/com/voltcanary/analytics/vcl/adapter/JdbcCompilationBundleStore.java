@@ -8,8 +8,10 @@ import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
 /** Insert-only adapter; duplicate identity can replay identical bytes but cannot overwrite them. */
+@Component
 @RequiredArgsConstructor
 public final class JdbcCompilationBundleStore implements CompilationBundleStore {
 

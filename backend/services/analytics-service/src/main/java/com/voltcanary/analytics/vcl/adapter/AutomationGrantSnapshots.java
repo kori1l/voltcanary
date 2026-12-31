@@ -4,6 +4,7 @@ import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclAutomationGrantDescription;
 import com.voltcanary.vcl.VclException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -15,11 +16,14 @@ import org.springframework.web.client.RestClient;
 public class AutomationGrantSnapshots {
 
     private final ConfigurableOwnerReads reads;
+    private final Clock clock;
 
     public AutomationGrantSnapshots(
         RestClient.Builder builder,
-        AnalyticsDownstreamProperties properties
+        AnalyticsDownstreamProperties properties,
+        Clock clock
     ) {
+        this.clock = clock;
         var settings = properties.getAlertService();
         reads = new ConfigurableOwnerReads(builder, settings.getBaseUrl(), settings.getTimeout());
     }
@@ -64,7 +68,7 @@ public class AutomationGrantSnapshots {
                 throw new VclException("OWNER_SNAPSHOT_INVALID", "");
             }
             if (
-                !value.status().equals("ACTIVE") || !Instant.now().isBefore(value.expiresAt())
+                !value.status().equals("ACTIVE") || !clock.instant().isBefore(value.expiresAt())
             ) throw new VclException("AUTOMATION_GRANT_INACTIVE", "");
             return value;
         } catch (ConfigurableOwnerReads.Failure failure) {

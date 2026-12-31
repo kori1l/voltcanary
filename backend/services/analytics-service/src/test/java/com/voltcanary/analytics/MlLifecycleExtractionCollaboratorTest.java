@@ -36,12 +36,12 @@ import com.voltcanary.analytics.service.MlInternalTelemetryFeatureBuilder;
 import com.voltcanary.analytics.service.MlModelApprovalGateVerifier;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class MlLifecycleExtractionCollaboratorTest {
 
@@ -55,8 +55,12 @@ class MlLifecycleExtractionCollaboratorTest {
         MaintenanceWindowReadModelRepository maintenanceRepository = mock(
             MaintenanceWindowReadModelRepository.class
         );
-        TelemetryClient telemetryClient = mock(TelemetryClient.class);
-        when(maintenanceRepository.findActiveOverlapping(deviceId, from, to)).thenReturn(List.of());
+        TelemetryClient telemetryClient = TelemetryClientStubs.answerBatches(
+            mock(TelemetryClient.class)
+        );
+        when(
+            maintenanceRepository.findActiveOverlappingDevices(List.of(deviceId), from, to)
+        ).thenReturn(List.of());
         when(telemetryClient.readings(deviceId, "activePowerW", from, to)).thenReturn(
             new TelemetryChartResponse(
                 deviceId,
@@ -191,7 +195,7 @@ class MlLifecycleExtractionCollaboratorTest {
         model.setEvaluationMetricsJson("{}");
 
         assertThatThrownBy(() -> new MlModelApprovalGateVerifier(objectMapper).verify(model))
-            .isInstanceOf(ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("approval gates are missing");
     }
 

@@ -1,10 +1,10 @@
 package com.voltcanary.telemetry.vehicle;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 public record VehicleMonitoringSettings(double speedLimitKmh, int idleMinutes, List<Zone> zones) {
     public record Zone(
@@ -46,8 +46,8 @@ public record VehicleMonitoringSettings(double speedLimitKmh, int idleMinutes, L
                 zone.radiusMetres() <= 50000;
             if (!valid) break;
         }
-        if (!valid) throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
+        if (!valid) throw new ApplicationFailure(
+            TelemetryFailure.MONITORING_SETTINGS_INVALID,
             "Invalid monitoring settings or zones"
         );
     }

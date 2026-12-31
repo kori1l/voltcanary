@@ -3,6 +3,7 @@ package com.voltcanary.analytics.vcl;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclType;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -172,8 +173,8 @@ public final class VclIntervalUnionKernel {
     private static Truth truth(ScalarValue value) {
         if (value.status() == ScalarValue.Status.UNKNOWN) return Truth.UNKNOWN;
         var literal = PARSER.literal(value.literal().toString());
-        if (literal.path("type").asText().equals("NULL")) return Truth.UNKNOWN;
-        if (!literal.path("type").asText().equals("BOOLEAN")) throw new VclException(
+        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) return Truth.UNKNOWN;
+        if (!ScalarValue.hasType(literal, VclType.Kind.BOOLEAN)) throw new VclException(
             "TYPE_MISMATCH",
             ""
         );
@@ -184,8 +185,8 @@ public final class VclIntervalUnionKernel {
     private static Span interval(ScalarValue value) {
         if (value.status() == ScalarValue.Status.UNKNOWN) return null;
         var literal = PARSER.literal(value.literal().toString());
-        if (literal.path("type").asText().equals("NULL")) return null;
-        if (!literal.path("type").asText().equals("INTERVAL")) throw new VclException(
+        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) return null;
+        if (!ScalarValue.hasType(literal, VclType.Kind.INTERVAL)) throw new VclException(
             "TYPE_MISMATCH",
             ""
         );

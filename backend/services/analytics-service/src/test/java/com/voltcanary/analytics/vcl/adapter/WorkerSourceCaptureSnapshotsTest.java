@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCaptureCoverageReason;
 import com.voltcanary.vcl.VclException;
@@ -64,7 +65,7 @@ class WorkerSourceCaptureSnapshotsTest {
                     epoch,
                     binding,
                     1,
-                    new SourceCaptureSnapshot.Cut("5", "0".repeat(64))
+                    new RuleStartCheckpoint.JournalCut("5", "0".repeat(64))
                 )
             ).code()
         );

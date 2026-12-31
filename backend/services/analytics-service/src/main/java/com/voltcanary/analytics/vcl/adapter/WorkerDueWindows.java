@@ -1,16 +1,13 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
-import com.voltcanary.vcl.VclParser;
-import com.voltcanary.vcl.VclRegistry;
-import com.voltcanary.vcl.VclUnits;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
-import javax.sql.DataSource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -40,19 +37,6 @@ public final class WorkerDueWindows {
         0.75f,
         true
     );
-
-    public WorkerDueWindows(
-        DataSource source,
-        WorkerDeploymentAdmission admission,
-        WorkerRuleCompilationSnapshots recovery
-    ) {
-        this(
-            admission,
-            recovery,
-            new JdbcKeyedStateStore(source),
-            new VclCompiler(new VclRegistry(new VclParser()), VclUnits.standard())
-        );
-    }
 
     WorkerDueWindows(
         WorkerDeploymentAdmission admission,
@@ -180,7 +164,7 @@ public final class WorkerDueWindows {
     }
 
     private List<KeyedStateStore.DueTimer> page(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         KeyedStateStore.TimerKind kind,
         int limit
     ) {

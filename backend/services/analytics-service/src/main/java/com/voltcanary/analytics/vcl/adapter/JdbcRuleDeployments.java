@@ -3,7 +3,9 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.vcl.CompilationBundle;
 import com.voltcanary.analytics.vcl.CompilationBundleStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.RuleDeploymentPolicy;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.sql.Connection;
@@ -17,103 +19,26 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.springframework.stereotype.Component;
 
 /** Durable deployment identities. Activation requires a fresh owner check; this is not a worker or effect port. */
+@Component
 public final class JdbcRuleDeployments {
 
-    public enum State {
-        STAGED,
-        ACTIVATING,
-        ACTIVE,
-        DRAINING,
-        PAUSED,
-        REVOKED,
-    }
-
-    public record CutoverStart(UUID predecessor, Instant boundary, String checkpointDigest) {
-        public CutoverStart {
-            Objects.requireNonNull(boundary);
-            require(boundary.getNano() % 1000 == 0, "DEPLOYMENT_BOUNDARY_INVALID");
-            require(
-                checkpointDigest != null && checkpointDigest.matches("[0-9a-f]{64}"),
-                "DEPLOYMENT_CHECKPOINT_INVALID"
-            );
-        }
-    }
-
-    public record Deployment(
-        UUID actor,
-        UUID account,
-        UUID rule,
-        UUID epoch,
-        UUID bundle,
-        String bundleDigest,
-        UUID grant,
-        State state,
-        long revision,
-        Instant drainBefore,
-        CutoverStart start,
-        Instant resumeFrom
-    ) {
-        public Deployment(
-            UUID actor,
-            UUID account,
-            UUID rule,
-            UUID epoch,
-            UUID bundle,
-            String bundleDigest,
-            UUID grant,
-            State state,
-            long revision
-        ) {
-            this(
-                actor,
-                account,
-                rule,
-                epoch,
-                bundle,
-                bundleDigest,
-                grant,
-                state,
-                revision,
-                null,
-                null,
-                null
-            );
-        }
-
-        boolean acceptsExistingWork() {
-            return state == State.ACTIVE || state == State.DRAINING;
-        }
-
-        boolean permitsOwnerInspection() {
-            return acceptsExistingWork() || state == State.ACTIVATING;
-        }
-
-        boolean includesWindow(Instant openedAt) {
-            return (
-                includesSessionObservation(openedAt) &&
-                (drainBefore == null || openedAt.isBefore(drainBefore))
-            );
-        }
-
-        boolean includesSessionObservation(Instant at) {
-            return (
-                acceptsExistingWork() &&
-                (start == null || !at.isBefore(start.boundary())) &&
-                (resumeFrom == null || !at.isBefore(resumeFrom))
-            );
-        }
-    }
+    private static final String STORAGE_UNAVAILABLE = "DEPLOYMENT_STORAGE_UNAVAILABLE";
 
     @FunctionalInterface
     public interface FreshAuthority {
-        void verify(Deployment deployment);
+        void verify(RuleDeployment deployment);
     }
 
     @FunctionalInterface
     public interface CutoverAuthority {
-        void verify(Deployment previous, Deployment next, CutoverStart start);
+        void verify(
+            RuleDeployment previous,
+            RuleDeployment next,
+            RuleDeployment.CutoverStart start
+        );
     }
 
     record EvaluatorReadiness(
@@ -139,7 +64,7 @@ public final class JdbcRuleDeployments {
         this.bundles = Objects.requireNonNull(bundles);
     }
 
-    public Deployment stage(UUID actor, CompilationBundle bundle, UUID epoch) {
+    public RuleDeployment stage(UUID actor, CompilationBundle bundle, UUID epoch) {
         Objects.requireNonNull(actor);
         Objects.requireNonNull(bundle);
         Objects.requireNonNull(epoch);
@@ -151,7 +76,7 @@ public final class JdbcRuleDeployments {
             "DEPLOYMENT_BUNDLE_CHANGED"
         );
         var identity = identity(bundle);
-        var candidate = new Deployment(
+        var candidate = new RuleDeployment(
             actor,
             bundle.accountId(),
             identity.rule(),
@@ -159,7 +84,7 @@ public final class JdbcRuleDeployments {
             bundle.id(),
             bundle.digest(),
             identity.grant(),
-            State.STAGED,
+            RuleDeploymentState.STAGED,
             0
         );
         try (var connection = source.getConnection()) {
@@ -183,30 +108,26 @@ public final class JdbcRuleDeployments {
                 return candidate;
             }
         } catch (SQLException error) {
-            if (!"23505".equals(error.getSQLState())) throw invalid(
-                "DEPLOYMENT_STORAGE_UNAVAILABLE"
-            );
+            if (!"23505".equals(error.getSQLState())) throw storageFailure(error);
         }
         var existing = find(candidate.account(), candidate.epoch()).orElseThrow(() ->
-            invalid("DEPLOYMENT_STORAGE_UNAVAILABLE")
+            invalid(STORAGE_UNAVAILABLE)
         );
         require(sameIdentity(existing, candidate), "DEPLOYMENT_EPOCH_REUSED");
         return existing;
     }
 
     /** A caller must perform fresh owner/grant/bundle admission inside the locked transaction. */
-    public Deployment activate(UUID account, UUID epoch, FreshAuthority authority) {
+    public RuleDeployment activate(UUID account, UUID epoch, FreshAuthority authority) {
         Objects.requireNonNull(authority);
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             try {
                 var current = locked(connection, account, epoch);
-                com.voltcanary.analytics.vcl.RuleDeploymentPolicy.requireActivation(
-                    current.state().name()
-                );
+                RuleDeploymentPolicy.requireActivation(current.state());
                 verifyBundle(current);
                 authority.verify(current);
-                if (current.state() == State.ACTIVE) {
+                if (current.state() == RuleDeploymentState.ACTIVE) {
                     connection.commit();
                     return current;
                 }
@@ -224,7 +145,7 @@ public final class JdbcRuleDeployments {
                     require(update.executeUpdate() == 1, "DEPLOYMENT_REVISION_CHANGED");
                 }
                 connection.commit();
-                return new Deployment(
+                return new RuleDeployment(
                     current.actor(),
                     current.account(),
                     current.rule(),
@@ -232,25 +153,28 @@ public final class JdbcRuleDeployments {
                     current.bundle(),
                     current.bundleDigest(),
                     current.grant(),
-                    State.ACTIVE,
+                    RuleDeploymentState.ACTIVE,
                     current.revision() + 1
                 );
             } catch (SQLException | RuntimeException error) {
                 connection.rollback();
-                if (error instanceof SQLException) throw invalid("DEPLOYMENT_STORAGE_UNAVAILABLE");
+                if (error instanceof SQLException cause) throw storageFailure(cause);
                 throw error;
             }
         } catch (SQLException error) {
-            throw invalid("DEPLOYMENT_STORAGE_UNAVAILABLE");
+            throw storageFailure(error);
         }
     }
 
-    public Deployment revoke(UUID account, UUID epoch) {
+    public RuleDeployment revoke(UUID account, UUID epoch) {
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             try {
                 var current = locked(connection, account, epoch);
-                if (current.state() == State.REVOKED || current.state() == State.PAUSED) {
+                if (
+                    current.state() == RuleDeploymentState.REVOKED ||
+                    current.state() == RuleDeploymentState.PAUSED
+                ) {
                     connection.commit();
                     return current;
                 }
@@ -268,7 +192,7 @@ public final class JdbcRuleDeployments {
                     require(update.executeUpdate() == 1, "DEPLOYMENT_REVISION_CHANGED");
                 }
                 connection.commit();
-                return new Deployment(
+                return new RuleDeployment(
                     current.actor(),
                     current.account(),
                     current.rule(),
@@ -276,7 +200,7 @@ public final class JdbcRuleDeployments {
                     current.bundle(),
                     current.bundleDigest(),
                     current.grant(),
-                    State.REVOKED,
+                    RuleDeploymentState.REVOKED,
                     current.revision() + 1,
                     null,
                     current.start(),
@@ -284,28 +208,29 @@ public final class JdbcRuleDeployments {
                 );
             } catch (SQLException | RuntimeException error) {
                 connection.rollback();
-                if (error instanceof SQLException) throw invalid("DEPLOYMENT_STORAGE_UNAVAILABLE");
+                if (error instanceof SQLException cause) throw storageFailure(cause);
                 throw error;
             }
         } catch (SQLException error) {
-            throw invalid("DEPLOYMENT_STORAGE_UNAVAILABLE");
+            throw storageFailure(error);
         }
     }
 
     /** A confirmed owner pause stops the logical rule, including draining and pending epochs. */
-    Deployment pause(UUID account, UUID epoch, FreshAuthority authority) {
+    RuleDeployment pause(UUID account, UUID epoch, FreshAuthority authority) {
         Objects.requireNonNull(authority);
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             try {
                 var current = locked(connection, account, epoch);
                 require(
-                    current.state() == State.ACTIVE || current.state() == State.PAUSED,
+                    current.state() == RuleDeploymentState.ACTIVE ||
+                        current.state() == RuleDeploymentState.PAUSED,
                     "DEPLOYMENT_CHANGED"
                 );
                 verifyBundle(current);
                 authority.verify(current);
-                if (current.state() == State.ACTIVE) {
+                if (current.state() == RuleDeploymentState.ACTIVE) {
                     try (
                         var update = JdbcKeyedStateStore.prepare(
                             connection,
@@ -331,18 +256,16 @@ public final class JdbcRuleDeployments {
                 return paused;
             } catch (SQLException | RuntimeException failure) {
                 connection.rollback();
-                if (failure instanceof SQLException) throw invalid(
-                    "DEPLOYMENT_STORAGE_UNAVAILABLE"
-                );
+                if (failure instanceof SQLException cause) throw storageFailure(cause);
                 throw failure;
             }
         } catch (SQLException failure) {
-            throw invalid("DEPLOYMENT_STORAGE_UNAVAILABLE");
+            throw storageFailure(failure);
         }
     }
 
     /** Persist the evaluator-owned ACK once the exact epoch has been prepared for execution. */
-    void acknowledgeEvaluatorReadiness(Deployment expected, EvaluatorReadiness readiness) {
+    void acknowledgeEvaluatorReadiness(RuleDeployment expected, EvaluatorReadiness readiness) {
         UUID account = expected.account();
         UUID epoch = expected.epoch();
         try (var connection = source.getConnection()) {
@@ -359,7 +282,10 @@ public final class JdbcRuleDeployments {
                 if (existing.isPresent()) {
                     require(existing.get().equals(readiness), "EVALUATOR_READINESS_CHANGED");
                 } else {
-                    require(current.state() == State.ACTIVATING, "DEPLOYMENT_CHANGED");
+                    require(
+                        current.state() == RuleDeploymentState.ACTIVATING,
+                        "DEPLOYMENT_CHANGED"
+                    );
                     require(
                         current.start().checkpointDigest().equals(readiness.checkpointDigest()),
                         "EVALUATOR_READINESS_CHANGED"
@@ -384,15 +310,15 @@ public final class JdbcRuleDeployments {
                 connection.commit();
             } catch (SQLException | RuntimeException error) {
                 connection.rollback();
-                if (error instanceof SQLException) throw invalid("DEPLOYMENT_STORAGE_UNAVAILABLE");
+                if (error instanceof SQLException cause) throw storageFailure(cause);
                 throw error;
             }
         } catch (SQLException error) {
-            throw invalid("DEPLOYMENT_STORAGE_UNAVAILABLE");
+            throw storageFailure(error);
         }
     }
 
-    List<Deployment> pendingEvaluatorReadiness(int limit, int offset) {
+    List<RuleDeployment> pendingEvaluatorReadiness(int limit, int offset) {
         require(
             limit >= 1 && limit <= 128 && offset >= 0 && offset <= 1_000_000,
             "DEPLOYMENT_SCAN_LIMIT"
@@ -413,12 +339,12 @@ public final class JdbcRuleDeployments {
             query.setInt(1, limit);
             query.setInt(2, offset);
             try (var rows = query.executeQuery()) {
-                var result = new java.util.ArrayList<Deployment>();
+                var result = new java.util.ArrayList<RuleDeployment>();
                 while (rows.next()) result.add(read(rows));
                 return List.copyOf(result);
             }
         } catch (SQLException error) {
-            throw invalid("DEPLOYMENT_STORAGE_UNAVAILABLE");
+            throw storageFailure(error);
         }
     }
 
@@ -453,10 +379,10 @@ public final class JdbcRuleDeployments {
     }
 
     /** Stage or finish a reviewed slot transfer. Only finishing can move the active slot. */
-    Deployment cutover(
+    RuleDeployment cutover(
         UUID account,
         UUID nextEpoch,
-        CutoverStart start,
+        RuleDeployment.CutoverStart start,
         RuleStartCheckpointRecipe recipe,
         CutoverAuthority authority,
         boolean finish
@@ -484,11 +410,12 @@ public final class JdbcRuleDeployments {
                 var bundle = verifyBundle(next);
                 var mode = RuleDeploymentPolicy.cutover(
                     previous == null ? null : previous.rule(),
-                    policyHead(next),
-                    policyStart(start),
+                    next,
+                    start,
                     inputs.documentDigest(),
                     bundle.json().path("compilation").path("documentDigest").textValue(),
-                    (next.state() != State.ACTIVATING && next.state() != State.ACTIVE) ||
+                    (next.state() != RuleDeploymentState.ACTIVATING &&
+                        next.state() != RuleDeploymentState.ACTIVE) ||
                         recipe.equals(readStartRecipe(connection, account, nextEpoch)),
                     finish
                 );
@@ -500,7 +427,7 @@ public final class JdbcRuleDeployments {
                 verifyPredecessor(connection, previous, next, start.boundary());
                 authority.verify(previous, next, start);
                 if (mode == RuleDeploymentPolicy.CutoverMode.PREPARE) {
-                    if (next.state() == State.STAGED) saveStartRecipe(
+                    if (next.state() == RuleDeploymentState.STAGED) saveStartRecipe(
                         connection,
                         next,
                         start,
@@ -553,18 +480,18 @@ public final class JdbcRuleDeployments {
                 if (error instanceof SQLException sql && "23505".equals(sql.getSQLState())) {
                     throw invalid("DEPLOYMENT_ACTIVE_SLOT_TAKEN");
                 }
-                if (error instanceof SQLException) throw invalid("DEPLOYMENT_STORAGE_UNAVAILABLE");
+                if (error instanceof SQLException cause) throw storageFailure(cause);
                 throw error;
             }
         } catch (SQLException error) {
-            throw invalid("DEPLOYMENT_STORAGE_UNAVAILABLE");
+            throw storageFailure(error);
         }
     }
 
     private void verifyPredecessor(
         Connection connection,
-        Deployment previous,
-        Deployment next,
+        RuleDeployment previous,
+        RuleDeployment next,
         Instant boundary
     ) throws SQLException {
         if (previous == null) {
@@ -586,7 +513,7 @@ public final class JdbcRuleDeployments {
             RuleDeploymentPolicy.requireResumeBoundary(pausedAt, boundary);
             return;
         }
-        RuleDeploymentPolicy.requirePredecessor(policyHead(previous), boundary);
+        RuleDeploymentPolicy.requirePredecessor(previous, boundary);
         var reservation = pendingCutover(connection, previous.account(), previous.epoch());
         require(
             reservation.isEmpty() || reservation.get().epoch().equals(next.epoch()),
@@ -596,25 +523,10 @@ public final class JdbcRuleDeployments {
         verifyBundle(previous);
     }
 
-    private static RuleDeploymentPolicy.Head policyHead(Deployment deployment) {
-        return new RuleDeploymentPolicy.Head(
-            deployment.rule(),
-            deployment.state().name(),
-            policyStart(deployment.start())
-        );
-    }
-
-    private static RuleDeploymentPolicy.Start policyStart(CutoverStart start) {
-        return start == null
-            ? null
-            : new RuleDeploymentPolicy.Start(
-                  start.predecessor(),
-                  start.boundary(),
-                  start.checkpointDigest()
-              );
-    }
-
-    private static Instant lastPause(Connection connection, Deployment next) throws SQLException {
+    private static Instant lastPause(
+        Connection connection,
+        RuleDeployment next
+    ) throws SQLException {
         try (
             var query = JdbcKeyedStateStore.prepare(
                 connection,
@@ -635,7 +547,7 @@ public final class JdbcRuleDeployments {
 
     private static void requireNoPendingRoutes(
         Connection connection,
-        Deployment previous
+        RuleDeployment previous
     ) throws SQLException {
         try (
             var query = JdbcKeyedStateStore.prepare(
@@ -660,7 +572,7 @@ public final class JdbcRuleDeployments {
 
     private static void beginDrain(
         Connection connection,
-        Deployment previous,
+        RuleDeployment previous,
         Instant boundary
     ) throws SQLException {
         try (
@@ -681,8 +593,8 @@ public final class JdbcRuleDeployments {
 
     private static void saveStartRecipe(
         Connection connection,
-        Deployment next,
-        CutoverStart start,
+        RuleDeployment next,
+        RuleDeployment.CutoverStart start,
         RuleStartCheckpointRecipe recipe
     ) throws SQLException {
         try (
@@ -719,7 +631,7 @@ public final class JdbcRuleDeployments {
         try (var connection = source.getConnection()) {
             return readStartRecipe(connection, account, epoch);
         } catch (SQLException error) {
-            throw invalid("DEPLOYMENT_STORAGE_UNAVAILABLE");
+            throw storageFailure(error);
         }
     }
 
@@ -745,7 +657,7 @@ public final class JdbcRuleDeployments {
         }
     }
 
-    public Optional<Deployment> find(UUID account, UUID epoch) {
+    public Optional<RuleDeployment> find(UUID account, UUID epoch) {
         try (
             var connection = source.getConnection();
             var query = connection.prepareStatement(
@@ -764,29 +676,29 @@ public final class JdbcRuleDeployments {
                 return Optional.of(value);
             }
         } catch (SQLException error) {
-            throw invalid("DEPLOYMENT_STORAGE_UNAVAILABLE");
+            throw storageFailure(error);
         }
     }
 
     /** Discovery is a candidate list, never authorization to execute. */
-    public List<Deployment> active(int limit) {
+    public List<RuleDeployment> active(int limit) {
         return activePage(limit, 0);
     }
 
     /** Bounded ordered page; callers restart at zero after the last page. */
-    public List<Deployment> activePage(int limit, int offset) {
+    public List<RuleDeployment> activePage(int limit, int offset) {
         return page(limit, offset, false, false);
     }
 
-    List<Deployment> executablePage(int limit, int offset) {
+    List<RuleDeployment> executablePage(int limit, int offset) {
         return page(limit, offset, true, false);
     }
 
-    List<Deployment> journalPage(int limit, int offset) {
+    List<RuleDeployment> journalPage(int limit, int offset) {
         return page(limit, offset, true, true);
     }
 
-    private List<Deployment> page(
+    private List<RuleDeployment> page(
         int limit,
         int offset,
         boolean includeDraining,
@@ -824,7 +736,7 @@ public final class JdbcRuleDeployments {
             query.setInt(2, limit);
             query.setInt(3, offset);
             try (var rows = query.executeQuery()) {
-                var result = new java.util.ArrayList<Deployment>();
+                var result = new java.util.ArrayList<RuleDeployment>();
                 while (rows.next()) {
                     var value = read(rows);
                     verifyBundle(value);
@@ -833,24 +745,24 @@ public final class JdbcRuleDeployments {
                 return List.copyOf(result);
             }
         } catch (SQLException error) {
-            throw invalid("DEPLOYMENT_STORAGE_UNAVAILABLE");
+            throw storageFailure(error);
         }
     }
 
     static void lockExecutable(
         Connection connection,
-        Deployment expected,
+        RuleDeployment expected,
         boolean continuingWork
     ) throws SQLException {
         require(
-            expected.state() == State.ACTIVE ||
-                (expected.state() == State.DRAINING && continuingWork),
+            expected.state() == RuleDeploymentState.ACTIVE ||
+                (expected.state() == RuleDeploymentState.DRAINING && continuingWork),
             "DEPLOYMENT_CHANGED"
         );
         lockCurrent(connection, expected);
     }
 
-    static void lockCurrent(Connection connection, Deployment expected) throws SQLException {
+    static void lockCurrent(Connection connection, RuleDeployment expected) throws SQLException {
         require(
             expected.equals(locked(connection, expected.account(), expected.epoch())),
             "DEPLOYMENT_CHANGED"
@@ -875,7 +787,7 @@ public final class JdbcRuleDeployments {
         require(
             current.rule().equals(rule) &&
                 current.includesWindow(openedAt) &&
-                (consumingTimer || current.state() == State.ACTIVE),
+                (consumingTimer || current.state() == RuleDeploymentState.ACTIVE),
             "DEPLOYMENT_CHANGED"
         );
         if (consumingTimer) {
@@ -893,13 +805,13 @@ public final class JdbcRuleDeployments {
 
     static void fenceSession(
         Connection connection,
-        Deployment current,
+        RuleDeployment current,
         Instant openedAt,
         boolean opening
     ) throws SQLException {
         require(current.start() != null && current.includesWindow(openedAt), "DEPLOYMENT_CHANGED");
         if (opening) {
-            require(current.state() == State.ACTIVE, "DEPLOYMENT_CHANGED");
+            require(current.state() == RuleDeploymentState.ACTIVE, "DEPLOYMENT_CHANGED");
             var reservation = pendingCutover(connection, current.account(), current.epoch());
             require(
                 reservation.isEmpty() || openedAt.isBefore(reservation.get().boundary()),
@@ -942,7 +854,7 @@ public final class JdbcRuleDeployments {
 
     private static void verifyUnopenedBoundary(
         Connection connection,
-        Deployment previous,
+        RuleDeployment previous,
         Instant boundary
     ) throws SQLException {
         try (
@@ -979,7 +891,7 @@ public final class JdbcRuleDeployments {
         }
     }
 
-    private static Deployment locked(
+    private static RuleDeployment locked(
         Connection connection,
         UUID account,
         UUID epoch
@@ -989,7 +901,7 @@ public final class JdbcRuleDeployments {
         );
     }
 
-    private static Optional<Deployment> findLocked(
+    private static Optional<RuleDeployment> findLocked(
         Connection connection,
         UUID account,
         UUID epoch
@@ -1011,11 +923,22 @@ public final class JdbcRuleDeployments {
         }
     }
 
-    private CompilationBundle verifyBundle(Deployment deployment) {
-        var bundle = bundles
+    /** The stored bundle of a deployment, proven by the digest the deployment was staged with. */
+    CompilationBundle bundle(RuleDeployment deployment) {
+        var bundle = storedBundle(deployment);
+        require(bundle.digest().equals(deployment.bundleDigest()), "DEPLOYMENT_BUNDLE_CHANGED");
+        return bundle;
+    }
+
+    /** The caller compares the digest itself, together with the other inputs of the start. */
+    CompilationBundle storedBundle(RuleDeployment deployment) {
+        return bundles
             .find(deployment.account(), deployment.bundle())
             .orElseThrow(() -> invalid("DEPLOYMENT_BUNDLE_UNAVAILABLE"));
-        require(bundle.digest().equals(deployment.bundleDigest()), "DEPLOYMENT_BUNDLE_CHANGED");
+    }
+
+    private CompilationBundle verifyBundle(RuleDeployment deployment) {
+        var bundle = bundle(deployment);
         var identity = identity(bundle);
         require(
             identity.rule().equals(deployment.rule()) &&
@@ -1040,7 +963,7 @@ public final class JdbcRuleDeployments {
         }
     }
 
-    private static Deployment read(ResultSet row) throws SQLException {
+    private static RuleDeployment read(ResultSet row) throws SQLException {
         try {
             var actor = row.getObject("actor_id", UUID.class);
             if (actor == null) throw invalid("DEPLOYMENT_ACTOR_UNAVAILABLE");
@@ -1050,16 +973,17 @@ public final class JdbcRuleDeployments {
             var start =
                 starts == null
                     ? null
-                    : new CutoverStart(
+                    : new RuleDeployment.CutoverStart(
                           row.getObject("predecessor_epoch", UUID.class),
                           starts.toInstant(),
                           row.getString("start_checkpoint_digest")
                       );
-            var state = State.valueOf(row.getString("state"));
-            if (row.getObject("paused_at") != null) state = State.PAUSED;
-            else if (drain != null) state = State.DRAINING;
-            else if (state == State.STAGED && start != null) state = State.ACTIVATING;
-            return new Deployment(
+            var state = RuleDeploymentState.valueOf(row.getString("state"));
+            if (row.getObject("paused_at") != null) state = RuleDeploymentState.PAUSED;
+            else if (drain != null) state = RuleDeploymentState.DRAINING;
+            else if (state == RuleDeploymentState.STAGED && start != null) state =
+                RuleDeploymentState.ACTIVATING;
+            return new RuleDeployment(
                 actor,
                 row.getObject("account_id", UUID.class),
                 row.getObject("rule_id", UUID.class),
@@ -1078,7 +1002,7 @@ public final class JdbcRuleDeployments {
         }
     }
 
-    private static boolean sameIdentity(Deployment a, Deployment b) {
+    private static boolean sameIdentity(RuleDeployment a, RuleDeployment b) {
         return (
             a.actor().equals(b.actor()) &&
             a.account().equals(b.account()) &&
@@ -1092,6 +1016,10 @@ public final class JdbcRuleDeployments {
 
     private static void require(boolean valid, String code) {
         if (!valid) throw invalid(code);
+    }
+
+    private static VclException storageFailure(SQLException cause) {
+        return StorageFailure.of(STORAGE_UNAVAILABLE, cause);
     }
 
     private static VclException invalid(String code) {

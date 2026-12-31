@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.DashboardEnergyBatchReadRequest;
 import com.voltcanary.common.web.DashboardEnergyReadRequest;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
@@ -15,7 +16,9 @@ import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.EventKind;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Method;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Policy;
 import com.voltcanary.telemetry.domain.EnergyReadPolicy;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.repository.EnergyReadingRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,11 +28,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Pure meter math composed with freshly authorized registry snapshots and raw telemetry. */
 @Service
@@ -54,6 +55,7 @@ public class EnergyPeriodReadService {
 
     private final EnergyReadingRepository readings;
     private final ObjectMapper mapper;
+    private final Clock clock;
     private final EnergyPeriodCalculator calculator = new EnergyPeriodCalculator();
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -92,7 +94,7 @@ public class EnergyPeriodReadService {
             .put("evaluatedCount", meters.size())
             .put("deniedBindingCount", request.scope().deviceIds().size() - meters.size())
             .put("asOf", frame.asOf().toString())
-            .put("queryAt", Instant.now().toString())
+            .put("queryAt", clock.instant().toString())
             .put("intervalBasis", "HALF_OPEN_UTC_RECORDED_AT")
             .put("weighting", "ELAPSED_TIME_WITHIN_STABLE_CANONICAL_METER_EPOCHS")
             .put("maintenancePolicy", "RAW_CONSUMPTION_INCLUDES_MAINTENANCE")
@@ -351,7 +353,7 @@ public class EnergyPeriodReadService {
                         inclusive
                     )
                 );
-                if ("COUNTER_DELTA".equals(epoch.authoritativeMethod())) {
+                if (Method.COUNTER_DELTA.name().equals(epoch.authoritativeMethod())) {
                     ranges.add(
                         new EnergyReadingRepository.Range(
                             meter.deviceId(),
@@ -612,8 +614,8 @@ public class EnergyPeriodReadService {
     }
 
     private void budget(long deadline) {
-        if (System.nanoTime() >= deadline) throw new ResponseStatusException(
-            HttpStatus.SERVICE_UNAVAILABLE,
+        if (System.nanoTime() >= deadline) throw new ApplicationFailure(
+            TelemetryFailure.ENERGY_READ_BUDGET_EXCEEDED,
             "Energy full-scope read exceeded its budget"
         );
     }
@@ -629,7 +631,7 @@ public class EnergyPeriodReadService {
         return Duration.between(from, to).toNanos() / NANOS_PER_SECOND;
     }
 
-    private ResponseStatusException invalid(String explanation) {
-        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, explanation);
+    private static ApplicationFailure invalid(String explanation) {
+        return new ApplicationFailure(TelemetryFailure.ENERGY_REQUEST_INVALID, explanation);
     }
 }

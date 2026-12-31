@@ -1,7 +1,7 @@
 package com.voltcanary.analytics.vcl.adapter;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
+import com.voltcanary.analytics.json.PlainJson;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
@@ -33,7 +33,6 @@ public class NativeDatasetSnapshots {
 
     private final RestClient client;
     private final VclParser parser = new VclParser();
-    private final ObjectMapper mapper = new ObjectMapper();
 
     public NativeDatasetSnapshots(
         RestClient.Builder builder,
@@ -124,7 +123,7 @@ public class NativeDatasetSnapshots {
                     ) {
                         throw new VclException("OWNER_SNAPSHOT_INVALID", "");
                     }
-                    var value = mapper.treeToValue(json, VclDatasetDescription.class);
+                    var value = PlainJson.MAPPER.treeToValue(json, VclDatasetDescription.class);
                     if (
                         !target.id().equals(value.id()) ||
                         target.revision() != value.schemaRevision() ||
@@ -140,8 +139,7 @@ public class NativeDatasetSnapshots {
                     ) {
                         throw new VclException("OWNER_SNAPSHOT_INVALID", "");
                     }
-                    var schema = mapper
-                        .createObjectNode()
+                    var schema = PlainJson.MAPPER.createObjectNode()
                         .put("language", "VCL/1")
                         .put("kind", "COLLECTION");
                     var definition =

@@ -17,6 +17,7 @@ public class ObservationReconciliation {
     private final JdbcTemplate jdbc;
     private final ObservationCapture capture;
     private final ObservationCaptureProperties properties;
+    private final java.time.Clock clock;
 
     @Scheduled(
         fixedDelayString = "${app.observations.reconcile-delay:5s}",
@@ -43,7 +44,7 @@ public class ObservationReconciliation {
             } finally {
                 jdbc.update(
                     "UPDATE cfg_observation_input SET retry_after=? WHERE event_id=? AND status=?",
-                    java.sql.Timestamp.from(java.time.Instant.now().plus(RECOVERY_RETRY_DELAY)),
+                    java.sql.Timestamp.from(clock.instant().plus(RECOVERY_RETRY_DELAY)),
                     id,
                     ObservationInputStatus.PENDING.name()
                 );

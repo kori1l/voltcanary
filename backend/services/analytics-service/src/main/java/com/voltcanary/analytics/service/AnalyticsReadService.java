@@ -3,6 +3,7 @@ package com.voltcanary.analytics.service;
 import com.voltcanary.analytics.domain.Anomaly;
 import com.voltcanary.analytics.domain.DeviceBaseline;
 import com.voltcanary.analytics.domain.FeatureSet;
+import com.voltcanary.analytics.domain.FindingStatus;
 import com.voltcanary.analytics.domain.PredictionFallbackReason;
 import com.voltcanary.analytics.domain.PredictionModelType;
 import com.voltcanary.analytics.domain.PredictionPath;
@@ -52,7 +53,7 @@ public class AnalyticsReadService {
     @Transactional(readOnly = true)
     public List<AnomalyResponse> anomalies(UUID deviceId) {
         return anomalyRepository
-            .findTop100ByDeviceIdAndStatusOrderByDetectedAtDesc(deviceId, "ACTIVE")
+            .findTop100ByDeviceIdAndStatusOrderByDetectedAtDesc(deviceId, FindingStatus.ACTIVE)
             .stream()
             .map(this::toAnomalyResponse)
             .toList();
@@ -77,7 +78,7 @@ public class AnalyticsReadService {
     @Transactional(readOnly = true)
     public List<RecommendationResponse> recommendations(UUID deviceId) {
         return recommendationRepository
-            .findTop100ByDeviceIdAndStatusOrderByCreatedAtDesc(deviceId, "ACTIVE")
+            .findTop100ByDeviceIdAndStatusOrderByCreatedAtDesc(deviceId, FindingStatus.ACTIVE)
             .stream()
             .map(this::toRecommendationResponse)
             .toList();

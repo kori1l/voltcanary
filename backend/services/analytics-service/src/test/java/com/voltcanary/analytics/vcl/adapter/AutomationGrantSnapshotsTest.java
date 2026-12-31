@@ -15,6 +15,7 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -66,7 +67,11 @@ class AutomationGrantSnapshotsTest {
             .getAlertService()
             .setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
         properties.getAlertService().setTimeout(Duration.ofSeconds(1));
-        snapshots = new AutomationGrantSnapshots(JacksonRestClients.builder(), properties);
+        snapshots = new AutomationGrantSnapshots(
+            JacksonRestClients.builder(),
+            properties,
+            Clock.systemUTC()
+        );
     }
 
     @AfterEach

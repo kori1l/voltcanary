@@ -6,24 +6,22 @@ import com.voltcanary.telemetry.variable.domain.PendingVariableEventStatus;
 import com.voltcanary.telemetry.variable.domain.VariableParkingReason;
 import com.voltcanary.telemetry.variable.domain.VariablePendingPolicy;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /** Joins the handler transaction; the guard makes pending capacity atomic across partitions. */
 @Repository
+@RequiredArgsConstructor
 public class ConfiguredTelemetryStore {
 
     private final JdbcTemplate jdbc;
     private final JdbcDeviceFence fence;
     private final VariableProcessingProperties properties;
-
-    public ConfiguredTelemetryStore(JdbcTemplate jdbc, VariableProcessingProperties properties) {
-        this.jdbc = jdbc;
-        this.fence = new JdbcDeviceFence(jdbc);
-        this.properties = properties;
-    }
+    private final Clock clock;
 
     public boolean writable(UUID device) {
         return device == null || fence.writable(device);
@@ -48,7 +46,7 @@ public class ConfiguredTelemetryStore {
         jdbc.update(
             "update variable_pending_events set status=?,updated_at=? where event_id=?",
             PendingVariableEventStatus.PROCESSED.name(),
-            Timestamp.from(Instant.now()),
+            Timestamp.from(clock.instant()),
             event
         );
     }
@@ -79,7 +77,7 @@ public class ConfiguredTelemetryStore {
                 "Variable pending event capacity exceeded; retry required"
             );
         }
-        Timestamp now = Timestamp.from(Instant.now());
+        Timestamp now = Timestamp.from(clock.instant());
         jdbc.update(
             """
             insert into variable_pending_events(event_id,payload_json,attempts,status,diagnostic,created_at,updated_at)

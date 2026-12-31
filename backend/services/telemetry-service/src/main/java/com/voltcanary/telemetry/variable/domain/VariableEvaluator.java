@@ -8,8 +8,10 @@ import com.voltcanary.common.events.telemetry.VariableUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.springframework.stereotype.Component;
 
 /** Pure, bounded evaluator shared by live processing and preview in telemetry. */
+@Component
 public final class VariableEvaluator {
 
     private static final double FAHRENHEIT_FREEZING_POINT = 32;

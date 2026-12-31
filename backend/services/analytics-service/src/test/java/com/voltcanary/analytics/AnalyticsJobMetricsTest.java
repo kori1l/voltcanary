@@ -11,6 +11,7 @@ import com.voltcanary.analytics.service.AnalyticsJobState;
 import com.voltcanary.analytics.service.AnalyticsRecalculationService;
 import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
+import java.time.Clock;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +31,7 @@ class AnalyticsJobMetricsTest {
             .thenThrow(new IllegalStateException("private provider body"));
         var registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
         try {
-            var runner = new AnalyticsJobRunner(state, recalculation, registry);
+            var runner = new AnalyticsJobRunner(state, recalculation, registry, Clock.systemUTC());
             runner.run(job.getId());
             runner.run(job.getId());
             assertThat(registry.scrape())

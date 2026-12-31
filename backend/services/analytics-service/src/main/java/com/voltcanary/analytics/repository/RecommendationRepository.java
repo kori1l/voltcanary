@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.repository;
 
+import com.voltcanary.analytics.domain.FindingStatus;
 import com.voltcanary.analytics.domain.Recommendation;
 import java.time.Instant;
 import java.util.List;
@@ -14,7 +15,7 @@ public interface RecommendationRepository extends JpaRepository<Recommendation, 
 
     List<Recommendation> findTop100ByDeviceIdAndStatusOrderByCreatedAtDesc(
         UUID deviceId,
-        String status
+        FindingStatus status
     );
 
     void deleteByDeviceId(UUID deviceId);
@@ -23,10 +24,10 @@ public interface RecommendationRepository extends JpaRepository<Recommendation, 
     @Query(
         """
         update Recommendation recommendation
-        set recommendation.status = 'SUPERSEDED',
+        set recommendation.status = com.voltcanary.analytics.domain.FindingStatus.SUPERSEDED,
             recommendation.supersededAt = :supersededAt
         where recommendation.deviceId = :deviceId
-          and recommendation.status = 'ACTIVE'
+          and recommendation.status = com.voltcanary.analytics.domain.FindingStatus.ACTIVE
         """
     )
     int supersedeActiveByDeviceId(

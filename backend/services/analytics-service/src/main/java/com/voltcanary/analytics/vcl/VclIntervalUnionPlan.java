@@ -278,8 +278,8 @@ public final class VclIntervalUnionPlan {
             return ScalarValue.unknown("INTERVAL_BOUND_UNKNOWN", List.of(row.observation()));
         }
         if (
-            !"INSTANT".equals(start.literal().path("type").textValue()) ||
-            !"INSTANT".equals(end.literal().path("type").textValue())
+            !ScalarValue.hasType(start.literal(), VclType.Kind.INSTANT) ||
+            !ScalarValue.hasType(end.literal(), VclType.Kind.INSTANT)
         ) {
             return ScalarValue.failure(ScalarValue.Status.INVALID_INPUT, "TYPE_MISMATCH");
         }

@@ -8,13 +8,14 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.service.AlertRuleClient;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.server.ResponseStatusException;
 
 class AlertRuleClientTest {
 
@@ -39,8 +40,8 @@ class AlertRuleClientTest {
         server.reset();
         server.expect(requestTo(uri)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         assertThatThrownBy(() -> client.effectiveRules(device, "test")).isInstanceOfSatisfying(
-            ResponseStatusException.class,
-            error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+            ApplicationFailure.class,
+            error -> assertThat(error.kind()).isEqualTo(FailureKind.UNAVAILABLE)
         );
         server.verify();
     }

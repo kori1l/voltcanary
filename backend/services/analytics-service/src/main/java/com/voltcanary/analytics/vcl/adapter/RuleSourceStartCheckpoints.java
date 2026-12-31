@@ -1,8 +1,7 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.SourceStartCheckpoint;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.SourceStartProof;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.time.Instant;
@@ -32,7 +31,11 @@ final class RuleSourceStartCheckpoints {
     }
 
     /** Build the source part of a start checkpoint from the exact journal cuts. */
-    SourceStartCheckpoint prepare(Instant from, Instant boundary, List<SourceStartProof> proofs) {
+    RuleStartCheckpoint.SourceCut prepare(
+        Instant from,
+        Instant boundary,
+        List<RuleStartCheckpoint.SourceProof> proofs
+    ) {
         if (
             from == null ||
             boundary == null ||
@@ -74,7 +77,7 @@ final class RuleSourceStartCheckpoints {
                 )
             )
             .toList();
-        var checkpoints = new ArrayList<SourceCaptureSnapshot.CoveredCheckpoint>();
+        var checkpoints = new ArrayList<RuleStartCheckpoint.CoveredSource>();
         var payload = JsonNodeFactory.instance
             .objectNode()
             .put("profile", "RULE_SOURCE_START/1")
@@ -118,7 +121,7 @@ final class RuleSourceStartCheckpoints {
             }
         }
         reauthorize.run();
-        return new SourceStartCheckpoint(
+        return new RuleStartCheckpoint.SourceCut(
             from,
             boundary,
             checkpoints,
@@ -126,13 +129,13 @@ final class RuleSourceStartCheckpoints {
         );
     }
 
-    void verify(SourceStartCheckpoint expected) {
+    void verify(RuleStartCheckpoint.SourceCut expected) {
         if (expected == null) throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
         var proofs = expected
             .sources()
             .stream()
             .map(source ->
-                new SourceStartProof(
+                new RuleStartCheckpoint.SourceProof(
                     source.binding(),
                     source.schemaRevision(),
                     source.proof().proofId()

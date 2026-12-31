@@ -3,22 +3,24 @@ package com.voltcanary.telemetry.repository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
-import com.voltcanary.telemetry.service.MetricCatalog;
+import com.voltcanary.telemetry.domain.DisplayAggregation;
+import com.voltcanary.telemetry.domain.MetricCatalog;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Full qualified reducers and bounded display bins, all within the telemetry owner. */
 @Repository
@@ -29,6 +31,7 @@ public class DashboardTelemetryRepository {
     private final ObjectMapper mapper;
     private final MetricCatalog catalog;
     private final com.voltcanary.telemetry.variable.VariableDashboardSeries variables;
+    private final Clock clock;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ObjectNode read(DashboardOwnerReadRequest request, List<UUID> allowed) {
@@ -39,7 +42,7 @@ public class DashboardTelemetryRepository {
             .put("requestedCount", request.deviceIds().size())
             .put("evaluatedCount", allowed.size())
             .put("deniedBindingCount", request.deviceIds().size() - allowed.size())
-            .put("queryAt", Instant.now().toString())
+            .put("queryAt", clock.instant().toString())
             .put("asOf", request.time().asOf().toString())
             .put("intervalBasis", "HALF_OPEN_UTC_RECORDED_AT")
             .put("weighting", "ONE_ACCEPTED_SAMPLE_ONE_WEIGHT")
@@ -126,8 +129,8 @@ public class DashboardTelemetryRepository {
             ? request.series()
             : List.<DashboardOwnerReadRequest.Series>of()) {
             if (System.nanoTime() >= deadline) {
-                throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
+                throw new ApplicationFailure(
+                    TelemetryFailure.DISPLAY_READ_BUDGET_EXCEEDED,
                     "Telemetry display read exceeded its budget"
                 );
             }
@@ -255,7 +258,7 @@ public class DashboardTelemetryRepository {
             .createObjectNode()
             .put("deviceId", selection.deviceId().toString())
             .put("metric", selection.metric())
-            .put("mode", "MIN_MAX_ENVELOPE")
+            .put("mode", DisplayAggregation.MIN_MAX_ENVELOPE.name())
             .put("displayBucketLimit", 200);
         ArrayNode buckets = result.putArray("buckets");
         jdbc.query(
@@ -328,7 +331,7 @@ public class DashboardTelemetryRepository {
             Timestamp.from(to)
         );
         if (!states.isEmpty() && states.size() <= 1000) {
-            result.put("mode", "MEASURED_STATES").put("unit", "boolean");
+            result.put("mode", DisplayAggregation.MEASURED_STATES.name()).put("unit", "boolean");
             result.set("points", states);
         }
         return result;

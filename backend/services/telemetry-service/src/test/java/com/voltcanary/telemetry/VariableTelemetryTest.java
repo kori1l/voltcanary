@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry;
 
+import static com.voltcanary.common.test.SqlStatementCounter.statementsOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -11,6 +12,7 @@ import com.voltcanary.common.events.telemetry.VariableExpression;
 import com.voltcanary.common.events.telemetry.VariableOperation;
 import com.voltcanary.common.events.telemetry.VariableOrigin;
 import com.voltcanary.common.events.telemetry.VariableUnit;
+import com.voltcanary.common.test.SqlStatementCounter;
 import com.voltcanary.telemetry.adapter.VariableSourceAccess;
 import com.voltcanary.telemetry.variable.ConfiguredTelemetryHandler;
 import com.voltcanary.telemetry.variable.PendingVariableEvents;
@@ -24,9 +26,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -42,6 +46,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
         "management.health.redis.enabled=false",
     }
 )
+@Import(SqlStatementCounter.class)
 class VariableTelemetryTest {
 
     @Autowired
@@ -507,6 +512,71 @@ class VariableTelemetryTest {
             ),
             Instant.now(),
             "device-service"
+        );
+    }
+
+    @Test
+    void numberOfVariablesDoesNotChangeTheNumberOfStatements() throws Exception {
+        var one = withBindings(1);
+        var many = withBindings(20);
+        assertThat(statementsOf(() -> bundles.apply(many))).hasSameSizeAs(
+            statementsOf(() -> bundles.apply(one))
+        );
+        assertThat(
+            jdbc.queryForObject(
+                "select count(*) from variable_series_catalog where data_source_id=?",
+                Integer.class,
+                many.dataSourceId()
+            )
+        ).isEqualTo(20);
+        var at = Instant.now().minusSeconds(2);
+        assertThat(statementsOf(() -> handler.process(event(many, at, false)))).hasSameSizeAs(
+            statementsOf(() -> handler.process(event(one, at, false)))
+        );
+        assertThat(
+            jdbc.queryForObject(
+                "select count(*) from variable_measurement_lineage where data_source_id=?",
+                Integer.class,
+                many.dataSourceId()
+            )
+        ).isEqualTo(20);
+    }
+
+    private SourceProcessingConfigEvent withBindings(int count) {
+        var template = bundle(1, UUID.randomUUID(), UUID.randomUUID(), 0.8);
+        var contract = template.bindings().getFirst().contract();
+        return new SourceProcessingConfigEvent(
+            template.eventId(),
+            template.eventVersion(),
+            template.accountId(),
+            template.deviceId(),
+            template.dataSourceId(),
+            template.sourceId(),
+            template.generation(),
+            template.digest(),
+            true,
+            IntStream.range(0, count)
+                .mapToObj(index ->
+                    new SourceProcessingConfigEvent.Binding(
+                        new VariableContract(
+                            UUID.randomUUID(),
+                            1,
+                            contract.key() + index,
+                            contract.label(),
+                            contract.origin(),
+                            contract.unit(),
+                            "v1",
+                            contract.inputs(),
+                            contract.expression(),
+                            null,
+                            null
+                        ),
+                        template.bindings().getFirst().inputPaths()
+                    )
+                )
+                .toList(),
+            template.occurredAt(),
+            template.producer()
         );
     }
 

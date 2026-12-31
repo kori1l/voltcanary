@@ -1,13 +1,13 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.voltcanary.analytics.vcl.RuleCutovers.ComparedWindow;
+import com.voltcanary.analytics.vcl.RuleCutovers.WindowComparison;
+import com.voltcanary.analytics.vcl.RuleCutovers.WindowComparisonRequest;
+import com.voltcanary.analytics.vcl.RuleCutovers.WindowPreview;
+import com.voltcanary.analytics.vcl.RuleCutovers.WindowPreviewRequest;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.ComparedWindow;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowComparison;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowComparisonRequest;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowPreview;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowPreviewRequest;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
@@ -15,8 +15,10 @@ import com.voltcanary.vcl.VclParser;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.stereotype.Component;
 
 /** Compares reviewed window evaluations against exact compilation pins. */
+@Component
 final class ReviewedWindowComparisons {
 
     private final RuleCompilationSnapshots snapshots;

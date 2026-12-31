@@ -13,6 +13,7 @@ import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.domain.MlFeatureRow;
 import com.voltcanary.analytics.domain.MlFeatureSnapshot;
+import com.voltcanary.analytics.domain.MlFeatureSnapshotStatus;
 import com.voltcanary.analytics.domain.MlImportedFile;
 import com.voltcanary.analytics.domain.MlImportedMetricRow;
 import com.voltcanary.analytics.domain.MlLabel;
@@ -28,6 +29,7 @@ import com.voltcanary.analytics.ml.MlInferenceBaseline;
 import com.voltcanary.analytics.ml.MlInferenceModelPreference;
 import com.voltcanary.analytics.ml.MlInferenceRecentWindow;
 import com.voltcanary.analytics.ml.MlInferenceRequest;
+import com.voltcanary.analytics.repository.ManagedRows;
 import com.voltcanary.analytics.repository.MlCanonicalMetricRowRepository;
 import com.voltcanary.analytics.repository.MlDatasetVersionRepository;
 import com.voltcanary.analytics.repository.MlFeatureRowRepository;
@@ -47,7 +49,9 @@ import com.voltcanary.analytics.service.MlFeatureTemplateAppender;
 import com.voltcanary.analytics.service.MlImportedDatasetFeatureBuilder;
 import com.voltcanary.analytics.service.MlInternalTelemetryFeatureBuilder;
 import com.voltcanary.analytics.service.MlLifecycleConflictException;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +59,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.web.server.ResponseStatusException;
 
 class MlFeaturePipelineServiceTest {
 
@@ -226,13 +229,14 @@ class MlFeaturePipelineServiceTest {
             inputReader,
             featureGenerationService,
             new com.voltcanary.analytics.service.MlFeatureSnapshotAssembler(
-                new MlFeatureHashService(new ObjectMapper())
+                new MlFeatureHashService(new ObjectMapper()),
+                Clock.systemUTC()
             ),
             new com.voltcanary.analytics.service.MlFeatureSnapshotWrites(
                 datasetVersionRepository,
                 snapshotRepository,
                 featureRowRepository,
-                mock(jakarta.persistence.EntityManager.class),
+                mock(ManagedRows.class),
                 mapper,
                 new SimpleMeterRegistry()
             )
@@ -241,7 +245,8 @@ class MlFeaturePipelineServiceTest {
             snapshotRepository,
             trainingRunRepository,
             modelVersionRepository,
-            mapper
+            mapper,
+            Clock.systemUTC()
         ),
         snapshotRepository,
         mapper
@@ -300,7 +305,7 @@ class MlFeaturePipelineServiceTest {
         MlFeatureSnapshot snapshot = new MlFeatureSnapshot();
         snapshot.setId(snapshotId);
         snapshot.setAccountId(accountId);
-        snapshot.setLifecycleStatus("ACTIVE");
+        snapshot.setLifecycleStatus(MlFeatureSnapshotStatus.ACTIVE);
         when(snapshotRepository.findById(snapshotId)).thenReturn(Optional.of(snapshot));
         when(trainingRunRepository.countByFeatureSnapshotId(snapshotId)).thenReturn(1L);
 
@@ -340,7 +345,7 @@ class MlFeaturePipelineServiceTest {
             snapshotRepository.findByAccountIdAndDatasetVersionIdAndLifecycleStatusOrderByCreatedAtDesc(
                 accountId,
                 datasetVersionId,
-                "ACTIVE"
+                MlFeatureSnapshotStatus.ACTIVE
             )
         ).thenReturn(List.of(newest, older));
 
@@ -351,13 +356,13 @@ class MlFeaturePipelineServiceTest {
             .containsExactly(newest.getId(), older.getId());
         assertThat(response.getFirst().modelFamily()).isEqualTo("FAILURE_PREDICTION");
         assertThat(response.getFirst().horizonDays()).isEqualTo(30);
-        assertThat(response.getFirst().lifecycleStatus()).isEqualTo("ACTIVE");
+        assertThat(response.getFirst().lifecycleStatus()).isEqualTo(MlFeatureSnapshotStatus.ACTIVE);
         verify(
             snapshotRepository
         ).findByAccountIdAndDatasetVersionIdAndLifecycleStatusOrderByCreatedAtDesc(
             accountId,
             datasetVersionId,
-            "ACTIVE"
+            MlFeatureSnapshotStatus.ACTIVE
         );
     }
 
@@ -385,7 +390,7 @@ class MlFeaturePipelineServiceTest {
         when(
             snapshotRepository.findByAccountIdAndLifecycleStatusOrderByCreatedAtDesc(
                 accountId,
-                "ACTIVE"
+                MlFeatureSnapshotStatus.ACTIVE
             )
         ).thenReturn(List.of(newest, older));
 
@@ -399,7 +404,7 @@ class MlFeaturePipelineServiceTest {
             .containsExactly(secondDatasetVersionId, firstDatasetVersionId);
         verify(snapshotRepository).findByAccountIdAndLifecycleStatusOrderByCreatedAtDesc(
             accountId,
-            "ACTIVE"
+            MlFeatureSnapshotStatus.ACTIVE
         );
     }
 
@@ -675,7 +680,7 @@ class MlFeaturePipelineServiceTest {
         );
 
         assertThatThrownBy(() -> service.generate(accountId, request))
-            .isInstanceOf(ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("FAILURE_PREDICTION features require horizonDays");
     }
 
@@ -736,7 +741,7 @@ class MlFeaturePipelineServiceTest {
                 List.of("rolling_stats")
             )
         )
-            .isInstanceOf(ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("Unsupported ML feature template");
     }
 
@@ -1332,7 +1337,7 @@ class MlFeaturePipelineServiceTest {
         snapshot.setFeatureTemplateId("generic-appliance");
         snapshot.setFeatureTemplateVersion("template-v1");
         snapshot.setCreatedAt(Instant.parse("2026-07-30T00:00:00Z"));
-        snapshot.setLifecycleStatus("ACTIVE");
+        snapshot.setLifecycleStatus(MlFeatureSnapshotStatus.ACTIVE);
         return snapshot;
     }
 

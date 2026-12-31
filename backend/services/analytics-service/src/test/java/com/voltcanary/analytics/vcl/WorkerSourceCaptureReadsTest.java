@@ -289,7 +289,7 @@ class WorkerSourceCaptureReadsTest {
             properties.getDeviceService().setTimeout(Duration.ofSeconds(2));
             var grants = org.mockito.Mockito.mock(WorkerGrantReads.class);
             var worker = new WorkerSourceCaptureReads(
-                database,
+                registry,
                 JacksonRestClients.builder(),
                 properties,
                 new VclWorkerIdentityProperties(

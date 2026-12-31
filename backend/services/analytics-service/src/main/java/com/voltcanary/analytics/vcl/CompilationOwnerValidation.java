@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclExpressionOperation;
@@ -33,7 +34,11 @@ public record CompilationOwnerValidation(
         SOURCE_MAPPING,
         QUALITY_POLICY,
         REFERENCE_CHECKPOINT,
-        RULE_START_CHECKPOINT,
+        RULE_START_CHECKPOINT;
+
+        public boolean matches(JsonNode wireKind) {
+            return name().equals(wireKind.textValue());
+        }
     }
 
     public record ResourcePin(ResourceKind kind, UUID id, long revision, String snapshotDigest) {

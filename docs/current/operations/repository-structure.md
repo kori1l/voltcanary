@@ -36,9 +36,20 @@ From the repository root, run `npm run format:check` and
 `.editorconfig` and `.gitattributes` keep whitespace and line endings consistent.
 The architecture check parses production Java imports and qualified references,
 checks shared business contract dependencies, and rejects runtime Maven dependencies
-between service modules. The structure risk report includes feature-package
-services and Lombok constructor dependencies; its size thresholds flag review
-risks rather than establishing correctness.
+between service modules.
+
+It also counts places that break a layer or size rule: SQL, `EntityManager`, Kafka
+or HTTP types in services, adapters in controllers, services or DTOs in
+repositories, injection annotations, mappers and clients created by hand, large
+classes, methods and constructors, case conversion without a locale, direct reads
+of the system clock, empty catch blocks, and package cycles. Places that existed
+when a rule was added are listed in `scripts/java-quality-baseline.json`. The check
+fails for a new place, and also when the list is longer than needed: run
+`npm run architecture:reduce-baseline`, which never accepts new places. A limit
+flags a review risk and does not prove that code is correct or wrong.
+
+Services throw `ApplicationFailure` with a code from their own enum. The shared
+`ApplicationFailureHandler` turns the kind of the code into an HTTP status.
 
 Frontend uses `npm run lint`, `npm run typecheck`, `npm run test`, and
 `npm run build` from `frontend`. ML uses Python 3.12 with

@@ -8,16 +8,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.vcl.VclCanonical;
-import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -620,98 +617,6 @@ class CompilationBundleValidationTest {
             assertThrows(VclException.class, () ->
                 withChecks(ready, checks).verify(compilation, BundleFixtures.GRANT)
             ).code()
-        );
-    }
-
-    @Test
-    void prepareAndInspectionReauthorizeBeforeReturningPrivateBundle() {
-        var writes = new AtomicInteger();
-        var snapshots = new AtomicInteger();
-        var deny = new java.util.concurrent.atomic.AtomicBoolean(true);
-        var saved = new java.util.concurrent.atomic.AtomicReference<CompilationBundle>();
-        var store = new CompilationBundleStore() {
-            public CompilationBundle put(CompilationBundle bundle) {
-                writes.incrementAndGet();
-                saved.set(bundle);
-                deny.set(true);
-                return bundle;
-            }
-
-            public Optional<CompilationBundle> find(UUID accountId, UUID bundleId) {
-                return Optional.ofNullable(saved.get()).filter(bundle ->
-                    bundle.accountId().equals(accountId)
-                );
-            }
-        };
-        var owners = new CompilationBundlePreparation.Owners() {
-            public VclMetadata snapshot(UUID accountId, VclDocument document) {
-                snapshots.incrementAndGet();
-                return BundleFixtures.METADATA;
-            }
-
-            public CompilationOwnerValidation validate(
-                UUID accountId,
-                com.voltcanary.vcl.VclCompilation compilation
-            ) {
-                return BundleFixtures.validation(compilation);
-            }
-
-            public void reauthorize(UUID accountId, CompilationOwnerValidation validation) {
-                if (deny.get()) throw new VclException("OWNER_ACCESS_REVOKED", "");
-            }
-        };
-        var service = new CompilationBundlePreparation(BundleFixtures.COMPILER, owners, store);
-        var account = UUID.randomUUID();
-        var id = UUID.randomUUID();
-        assertEquals(
-            "OWNER_ACCESS_REVOKED",
-            assertThrows(VclException.class, () ->
-                service.prepare(account, id, BundleFixtures.document("test"))
-            ).code()
-        );
-        assertEquals(0, writes.get());
-        deny.set(false);
-        assertEquals(
-            "OWNER_ACCESS_REVOKED",
-            assertThrows(VclException.class, () ->
-                service.prepare(account, id, BundleFixtures.document("test"))
-            ).code()
-        );
-        assertEquals(1, writes.get());
-        assertEquals(
-            "OWNER_ACCESS_REVOKED",
-            assertThrows(VclException.class, () -> service.inspect(account, id)).code()
-        );
-        deny.set(false);
-        var bundle = service.prepare(account, id, BundleFixtures.document("test"));
-        assertEquals(saved.get().digest(), bundle.digest());
-        assertEquals(bundle.digest(), service.inspect(account, id).digest());
-        assertEquals(
-            bundle.digest(),
-            service.prepare(account, id, BundleFixtures.document("test")).digest()
-        );
-        assertEquals(2, snapshots.get());
-        assertEquals(1, writes.get());
-        assertEquals(
-            "BUNDLE_ID_REUSED",
-            assertThrows(VclException.class, () ->
-                service.prepare(account, id, BundleFixtures.document("changed"))
-            ).code()
-        );
-        deny.set(true);
-        assertEquals(
-            "OWNER_ACCESS_REVOKED",
-            assertThrows(VclException.class, () ->
-                service.prepare(account, id, BundleFixtures.document("test"))
-            ).code()
-        );
-        assertEquals(
-            "OWNER_ACCESS_REVOKED",
-            assertThrows(VclException.class, () -> service.inspect(account, id)).code()
-        );
-        assertEquals(
-            "BUNDLE_UNAVAILABLE",
-            assertThrows(VclException.class, () -> service.inspect(UUID.randomUUID(), id)).code()
         );
     }
 

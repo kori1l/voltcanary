@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.analytics.config.AnalyticsDlqProperties;
 import com.voltcanary.analytics.config.AnalyticsKafkaProperties;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -17,13 +18,16 @@ public class AnalyticsDeadLetterPublisher {
     private final ObjectMapper objectMapper;
     private final String topic;
     private final boolean publishEnabled;
+    private final Clock clock;
 
     public AnalyticsDeadLetterPublisher(
         KafkaTemplate<String, String> kafkaTemplate,
         ObjectMapper objectMapper,
         AnalyticsDlqProperties dlqProperties,
-        AnalyticsKafkaProperties kafkaProperties
+        AnalyticsKafkaProperties kafkaProperties,
+        Clock clock
     ) {
+        this.clock = clock;
         this.kafkaTemplate = kafkaTemplate;
         this.objectMapper = objectMapper;
         this.topic = dlqProperties.getTopic();
@@ -55,7 +59,7 @@ public class AnalyticsDeadLetterPublisher {
                             "originalPayload",
                             originalPayload == null ? "" : originalPayload,
                             "failedAt",
-                            Instant.now().toString()
+                            clock.instant().toString()
                         )
                     )
                 )

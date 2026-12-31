@@ -2,24 +2,31 @@ package com.voltcanary.telemetry.repository;
 
 import com.voltcanary.common.events.telemetry.ObservationClock;
 import com.voltcanary.common.events.telemetry.ObservationProvenance;
-import com.voltcanary.telemetry.dto.ObservationFreshness;
-import com.voltcanary.telemetry.dto.SourceEvidence;
+import com.voltcanary.telemetry.domain.MetricSeries;
+import com.voltcanary.telemetry.domain.ObservationFreshness;
 import com.voltcanary.telemetry.domain.QualityFlag;
+import com.voltcanary.telemetry.domain.SeriesValue;
+import com.voltcanary.telemetry.domain.SourceReading;
 import com.voltcanary.telemetry.domain.TelemetryMeasurement;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.ObjDoubleConsumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +38,7 @@ public class TelemetryMeasurementRepository {
     private static final int BINDINGS_PER_MEASUREMENT = 14;
     private static final int LATEST_RESULT_ROWS = 1;
     private static final int SERIES_PAGE_ROWS = 1000;
+    private static final int SERIES_FETCH_ROWS = 5_000;
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -46,6 +54,112 @@ public class TelemetryMeasurementRepository {
             .stream()
             .findFirst()
             .orElse("");
+    }
+
+    /** Unit of the newest stored value of every given series. */
+    public Map<MetricSeries, String> findUnits(List<MetricSeries> series) {
+        Map<MetricSeries, String> units = new HashMap<>();
+        for (int start = 0; start < series.size(); start += MAX_BATCH_ROWS) {
+            var chunk = series.subList(start, Math.min(series.size(), start + MAX_BATCH_ROWS));
+            List<Object> arguments = new ArrayList<>();
+            arguments.add(LATEST_RESULT_ROWS);
+            arguments.addAll(seriesArguments(chunk));
+            jdbcTemplate.query(
+                """
+                select requested.device_id, requested.metric_name, (
+                  select m.unit from telemetry.measurements m
+                  where m.device_id=requested.device_id and m.metric_name=requested.metric_name
+                  order by m.recorded_at desc limit ?
+                ) unit
+                from (values %s) requested(device_id, metric_name)
+                """.formatted(seriesTuples(chunk)),
+                row -> {
+                    units.put(series(row), row.getString("unit"));
+                },
+                arguments.toArray()
+            );
+        }
+        return units;
+    }
+
+    /**
+     * The first {@value #SERIES_PAGE_ROWS} values of every series in time order. The time of the
+     * last value that fits is found first, so a dense series is not read to its end.
+     */
+    public Map<MetricSeries, List<SeriesValue>> findSeries(
+        List<MetricSeries> series,
+        Instant from,
+        Instant to
+    ) {
+        Map<MetricSeries, List<SeriesValue>> found = new HashMap<>();
+        if (series.isEmpty()) return found;
+        Timestamp start = Timestamp.from(from);
+        Timestamp end = Timestamp.from(to);
+        List<Object> arguments = new ArrayList<>(
+            List.of(start, end, LATEST_RESULT_ROWS, SERIES_PAGE_ROWS - 1)
+        );
+        arguments.addAll(seriesArguments(series));
+        arguments.addAll(List.of(start, end, end));
+        jdbcTemplate.query(
+            """
+            select bounds.device_id, bounds.metric_name, m.recorded_at, m.metric_value
+            from (
+              select requested.device_id, requested.metric_name, (
+                select b.recorded_at from telemetry.measurements b
+                where b.device_id=requested.device_id and b.metric_name=requested.metric_name
+                  and b.recorded_at>=? and b.recorded_at<=?
+                order by b.recorded_at limit ? offset ?
+              ) last_at
+              from (values %s) requested(device_id, metric_name)
+            ) bounds
+            join telemetry.measurements m
+              on m.device_id=bounds.device_id and m.metric_name=bounds.metric_name
+            where m.recorded_at>=? and m.recorded_at<=?
+              and m.recorded_at<=coalesce(bounds.last_at, ?)
+            order by m.recorded_at
+            """.formatted(seriesTuples(series)),
+            row -> {
+                var values = found.computeIfAbsent(series(row), ignored -> new ArrayList<>());
+                // Several sources can share the time of the last value that fits.
+                if (values.size() < SERIES_PAGE_ROWS) values.add(
+                    new SeriesValue(toInstant(row, "recorded_at"), row.getDouble("metric_value"))
+                );
+            },
+            arguments.toArray()
+        );
+        return found;
+    }
+
+    private static String seriesTuples(List<MetricSeries> series) {
+        return String.join(
+            ",",
+            Collections.nCopies(series.size(), "(cast(? as uuid),cast(? as varchar))")
+        );
+    }
+
+    private static List<Object> seriesArguments(List<MetricSeries> series) {
+        List<Object> arguments = new ArrayList<>();
+        for (MetricSeries item : series) {
+            arguments.add(item.deviceId());
+            arguments.add(item.metric());
+        }
+        return arguments;
+    }
+
+    private static MetricSeries series(ResultSet row) throws SQLException {
+        return new MetricSeries(
+            row.getObject("device_id", UUID.class),
+            row.getString("metric_name")
+        );
+    }
+
+    public int deleteBefore(UUID accountId, UUID deviceId, Instant before) {
+        return jdbcTemplate.update(
+            "delete from telemetry.measurements where account_id=? and device_id=? and recorded_at<?",
+            accountId,
+            deviceId,
+            Timestamp.from(before)
+        );
     }
 
     @Transactional
@@ -193,6 +307,24 @@ public class TelemetryMeasurementRepository {
         );
     }
 
+    public List<TelemetryMeasurement> findByDeviceIdTimestampAndMetric(
+        UUID deviceId,
+        Instant timestamp,
+        String metric
+    ) {
+        return jdbcTemplate.query(
+            """
+            select device_id, source_id, recorded_at, metric_name, metric_value, unit, quality, received_at, created_at
+            from telemetry.measurements
+            where device_id = ? and recorded_at = ? and metric_name = ?
+            """,
+            this::mapRow,
+            deviceId,
+            Timestamp.from(timestamp),
+            metric
+        );
+    }
+
     public Optional<Instant> latestTimestamp(UUID deviceId, String metric) {
         return jdbcTemplate
             .query(
@@ -232,27 +364,41 @@ public class TelemetryMeasurementRepository {
         );
     }
 
-    public List<TelemetryMeasurement> findSeriesRaw(
+    /**
+     * Passes every stored value in time order without holding the range in memory. PostgreSQL uses
+     * a cursor for the fetch size only inside a transaction.
+     */
+    @Transactional(readOnly = true)
+    public void forEachValue(
         UUID deviceId,
         String metricName,
         Instant from,
-        Instant to
+        Instant to,
+        ObjDoubleConsumer<Instant> consumer
     ) {
-        return jdbcTemplate.query(
-            """
-            select device_id, source_id, recorded_at, metric_name, metric_value, unit, quality, received_at, created_at
-            from telemetry.measurements
-            where device_id = ?
-              and metric_name = ?
-              and recorded_at >= ?
-              and recorded_at <= ?
-            order by recorded_at asc
-            """,
-            this::mapRow,
-            deviceId,
-            metricName,
-            Timestamp.from(from),
-            Timestamp.from(to)
+        jdbcTemplate.query(
+            connection -> {
+                PreparedStatement statement = connection.prepareStatement(
+                    """
+                    select recorded_at, metric_value
+                    from telemetry.measurements
+                    where device_id = ?
+                      and metric_name = ?
+                      and recorded_at >= ?
+                      and recorded_at <= ?
+                    order by recorded_at asc
+                    """
+                );
+                statement.setFetchSize(SERIES_FETCH_ROWS);
+                int parameter = 1;
+                statement.setObject(parameter++, deviceId);
+                statement.setString(parameter++, metricName);
+                statement.setTimestamp(parameter++, Timestamp.from(from));
+                statement.setTimestamp(parameter, Timestamp.from(to));
+                return statement;
+            },
+            (RowCallbackHandler) row ->
+                consumer.accept(toInstant(row, "recorded_at"), row.getDouble("metric_value"))
         );
     }
 
@@ -342,7 +488,7 @@ public class TelemetryMeasurementRepository {
     }
 
     /** The latest accepted live value of one metric from exactly this source revision. */
-    public Optional<SourceEvidence.Reading> latestLive(
+    public Optional<SourceReading> latestLive(
         UUID accountId,
         UUID deviceId,
         UUID dataSourceId,
@@ -361,7 +507,7 @@ public class TelemetryMeasurementRepository {
                 limit ?
                 """,
                 (row, index) ->
-                    new SourceEvidence.Reading(
+                    new SourceReading(
                         row.getString("metric_name"),
                         row.getDouble("metric_value"),
                         row.getString("unit"),
@@ -407,17 +553,39 @@ public class TelemetryMeasurementRepository {
         );
     }
 
-    public List<String> findMetricNamesByDeviceId(UUID deviceId) {
-        return jdbcTemplate.queryForList(
+    /** @param from null, together with {@code to}, searches the whole stored history */
+    public Map<UUID, List<String>> findMetricNames(
+        List<UUID> devices,
+        Instant from,
+        Instant to
+    ) {
+        Map<UUID, List<String>> names = new HashMap<>();
+        if (devices.isEmpty()) return names;
+        List<Object> arguments = new ArrayList<>(devices);
+        if (from != null) {
+            arguments.add(Timestamp.from(from));
+            arguments.add(Timestamp.from(to));
+        }
+        jdbcTemplate.query(
             """
-            select distinct metric_name
+            select distinct device_id, metric_name
             from telemetry.measurements
-            where device_id = ?
-            order by metric_name
-            """,
-            String.class,
-            deviceId
+            where device_id in (%s)%s
+            order by device_id, metric_name
+            """.formatted(
+                String.join(",", Collections.nCopies(devices.size(), "?")),
+                from == null ? "" : " and recorded_at>=? and recorded_at<=?"
+            ),
+            row -> {
+                names
+                    .computeIfAbsent(row.getObject("device_id", UUID.class), ignored ->
+                        new ArrayList<>()
+                    )
+                    .add(row.getString("metric_name"));
+            },
+            arguments.toArray()
         );
+        return names;
     }
 
     public long countByDeviceSourceTimestamp(UUID deviceId, String sourceId, Instant timestamp) {
@@ -433,19 +601,6 @@ public class TelemetryMeasurementRepository {
             Timestamp.from(timestamp)
         );
         return count == null ? 0 : count;
-    }
-
-    public List<String> findMetricNamesByDeviceIdAndRange(UUID deviceId, Instant from, Instant to) {
-        return jdbcTemplate.queryForList(
-            """
-            select distinct metric_name from telemetry.measurements
-            where device_id=? and recorded_at>=? and recorded_at<=? order by metric_name
-            """,
-            String.class,
-            deviceId,
-            Timestamp.from(from),
-            Timestamp.from(to)
-        );
     }
 
     private TelemetryMeasurement mapRow(ResultSet rs, int rowNum) throws SQLException {

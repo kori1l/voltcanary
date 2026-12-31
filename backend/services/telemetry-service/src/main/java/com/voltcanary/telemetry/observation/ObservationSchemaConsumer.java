@@ -89,7 +89,8 @@ public class ObservationSchemaConsumer {
             throw failure;
         } catch (RuntimeException | java.io.IOException failure) {
             throw new ObservationCaptureUnavailable(
-                ObservationFailureCode.OBSERVATION_SCHEMA_INVALID
+                ObservationFailureCode.OBSERVATION_SCHEMA_INVALID,
+                failure
             );
         }
     }

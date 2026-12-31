@@ -1,9 +1,8 @@
 package com.voltcanary.telemetry.repository;
 
-import com.voltcanary.telemetry.dto.TelemetryChartPointResponse;
-import com.voltcanary.telemetry.dto.TelemetryEnvelopeResponse;
-import com.voltcanary.telemetry.dto.TelemetryEnvelopeResponse.Bucket;
-import com.voltcanary.telemetry.dto.TelemetryEnvelopeResponse.Summary;
+import com.voltcanary.telemetry.domain.TelemetryEnvelope;
+import com.voltcanary.telemetry.domain.TelemetryEnvelope.Bucket;
+import com.voltcanary.telemetry.domain.TelemetryEnvelope.Summary;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -12,7 +11,6 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -43,7 +41,7 @@ public class TelemetryEnvelopeRepository {
     """;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public TelemetryEnvelopeResponse read(
+    public TelemetryEnvelope read(
         UUID deviceId,
         String metric,
         Instant from,
@@ -132,27 +130,7 @@ public class TelemetryEnvelopeRepository {
             },
             params
         );
-        TreeMap<Instant, Double> points = new TreeMap<>();
-        for (Bucket bucket : buckets) {
-            points.put(bucket.firstAt(), bucket.firstValue());
-            points.put(bucket.lastAt(), bucket.lastValue());
-            points.put(bucket.minAt(), bucket.min());
-            points.put(bucket.maxAt(), bucket.max());
-        }
-        return new TelemetryEnvelopeResponse(
-            deviceId,
-            metric,
-            points
-                .entrySet()
-                .stream()
-                .map(entry -> new TelemetryChartPointResponse(entry.getKey(), entry.getValue()))
-                .toList(),
-            summary.count(),
-            "MIN_MAX_ENVELOPE",
-            buckets,
-            summary,
-            quality
-        );
+        return new TelemetryEnvelope(buckets, summary, quality);
     }
 
     private static Instant time(ResultSet rs, String key) throws SQLException {

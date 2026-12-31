@@ -1,22 +1,23 @@
 package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.anomaly.ConfiguredRulePolicy;
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.dto.RuleEvaluationRequest;
 import com.voltcanary.analytics.dto.RuleEvaluationResponse;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.alert.RuleEvaluationStatus;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -25,16 +26,20 @@ public class RuleEvaluationService {
     private static final int MAX_EVIDENCE = ConfiguredRulePolicy.MAX_PREVIEW_EVIDENCE;
 
     private final TelemetryClient telemetryClient;
+    private final Clock clock;
 
     public RuleEvaluationResponse evaluate(RuleEvaluationRequest request) {
         validate(request);
-        Instant to = request.to() == null ? Instant.now() : request.to();
+        Instant to = request.to() == null ? clock.instant() : request.to();
         Instant from =
             request.from() == null
                 ? to.minus(ConfiguredRulePolicy.DEFAULT_PREVIEW_RANGE)
                 : request.from();
         if (!from.isBefore(to)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "from must be before to");
+            throw new ApplicationFailure(
+                AnalyticsFailure.TIME_WINDOW_INVALID,
+                "from must be before to"
+            );
         }
         TelemetryChartResponse chart = telemetryClient.readings(
             request.deviceId(),
@@ -206,20 +211,26 @@ public class RuleEvaluationService {
 
     private void validate(RuleEvaluationRequest request) {
         if (request == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.RULE_EVALUATION_INVALID,
                 "Rule evaluation request is required"
             );
         }
         if (request.deviceId() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "deviceId is required");
+            throw new ApplicationFailure(
+                AnalyticsFailure.RULE_EVALUATION_INVALID,
+                "deviceId is required"
+            );
         }
         if (request.metric() == null || request.metric().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "metric is required");
+            throw new ApplicationFailure(
+                AnalyticsFailure.RULE_EVALUATION_INVALID,
+                "metric is required"
+            );
         }
         AlertRuleConditionType condition = request.conditionType();
-        if (condition == null) throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
+        if (condition == null) throw new ApplicationFailure(
+            AnalyticsFailure.RULE_EVALUATION_INVALID,
             "conditionType is required"
         );
         if (
@@ -227,14 +238,17 @@ public class RuleEvaluationService {
                 condition == AlertRuleConditionType.BELOW_THRESHOLD) &&
             request.threshold() == null
         ) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "threshold is required");
+            throw new ApplicationFailure(
+                AnalyticsFailure.RULE_EVALUATION_INVALID,
+                "threshold is required"
+            );
         }
         if (
             condition == AlertRuleConditionType.BASELINE_MULTIPLIER &&
             request.baselineMultiplier() == null
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.RULE_EVALUATION_INVALID,
                 "baselineMultiplier is required"
             );
         }

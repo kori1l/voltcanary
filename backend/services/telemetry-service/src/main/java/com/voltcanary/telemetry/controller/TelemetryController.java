@@ -1,7 +1,7 @@
 package com.voltcanary.telemetry.controller;
 
-import com.voltcanary.telemetry.dto.ObservationFreshness;
 import com.voltcanary.telemetry.config.TelemetryValidationProperties;
+import com.voltcanary.telemetry.domain.ObservationFreshness;
 import com.voltcanary.telemetry.dto.TelemetryChartResponse;
 import com.voltcanary.telemetry.dto.TelemetryEnvelopeResponse;
 import com.voltcanary.telemetry.dto.TelemetryExportResponse;
@@ -10,7 +10,7 @@ import com.voltcanary.telemetry.dto.TelemetryMetricResponse;
 import com.voltcanary.telemetry.dto.TelemetryQualityResponse;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
 import com.voltcanary.telemetry.service.TelemetryQueryService;
-import java.time.Duration;
+import com.voltcanary.telemetry.service.TelemetryReadWindow;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -37,6 +37,7 @@ public class TelemetryController {
     private final TelemetryQueryService telemetryQueryService;
     private final TelemetryAccessService telemetryAccessService;
     private final TelemetryValidationProperties validationProperties;
+    private final TelemetryReadWindow window;
 
     @GetMapping("/freshness")
     public ObservationFreshness freshness(
@@ -76,11 +77,8 @@ public class TelemetryController {
             correlationId,
             internalServiceToken
         );
-        Instant effectiveTo = to == null ? Instant.now() : to;
-        Instant effectiveFrom =
-            from == null ? effectiveTo.minus(validationProperties.getMaxChartRange()) : from;
-        requireAcceptedRange(effectiveFrom, effectiveTo);
-        return telemetryQueryService.chart(deviceId, metric, effectiveFrom, effectiveTo, interval);
+        var range = window.resolve(from, to);
+        return telemetryQueryService.chart(deviceId, metric, range.from(), range.to(), interval);
     }
 
     @GetMapping("/readings/export")
@@ -111,7 +109,7 @@ public class TelemetryController {
             correlationId,
             internalServiceToken
         );
-        requireAcceptedRange(from, to);
+        window.requireAccepted(from, to);
         int effectiveLimit = Math.max(
             1,
             Math.min(limit, validationProperties.getMaxExportPageSize())
@@ -149,7 +147,7 @@ public class TelemetryController {
             correlationId,
             internalServiceToken
         );
-        requireAcceptedRange(from, to);
+        window.requireAccepted(from, to);
         if (buckets < 1 || buckets > MAX_ENVELOPE_BUCKETS) throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "buckets must be between 1 and 250"
@@ -228,23 +226,7 @@ public class TelemetryController {
             internalServiceToken
         );
         if (from == null && to == null) return telemetryQueryService.getMetrics(deviceId);
-        Instant effectiveTo = to == null ? Instant.now() : to;
-        Instant effectiveFrom =
-            from == null ? effectiveTo.minus(validationProperties.getMaxChartRange()) : from;
-        requireAcceptedRange(effectiveFrom, effectiveTo);
-        return telemetryQueryService.getMetrics(deviceId, effectiveFrom, effectiveTo);
-    }
-
-    private void requireAcceptedRange(Instant from, Instant to) {
-        if (from.isAfter(to)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "from must be before to");
-        }
-        Duration range = Duration.between(from, to);
-        if (range.compareTo(validationProperties.getMaxChartRange()) > 0) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Telemetry query range exceeds configured limit"
-            );
-        }
+        var range = window.resolve(from, to);
+        return telemetryQueryService.getMetrics(deviceId, range.from(), range.to());
     }
 }

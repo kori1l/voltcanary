@@ -1,15 +1,11 @@
 package com.voltcanary.telemetry.controller;
 
-import com.voltcanary.common.events.telemetry.SourcePosition;
+import com.voltcanary.common.web.InternalServiceToken;
 import com.voltcanary.telemetry.config.ObservationOwnerProperties;
 import com.voltcanary.telemetry.observation.ObservationCaptureUnavailable;
 import com.voltcanary.telemetry.observation.SourceCoverageAttestations;
+import com.voltcanary.telemetry.observation.SourceCoverageStatement;
 import com.voltcanary.vcl.VclObservationReadiness;
-import com.voltcanary.vcl.VclParser;
-import com.voltcanary.vcl.VclSourceEventTimeBasis;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -26,13 +22,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class SourceCoverageController {
 
-    private static final int MAX_COVERAGE_PROOF_BYTES = 8_192;
-    private static final int BASE_PROOF_FIELD_COUNT = 7;
-    private static final int EXTENDED_PROOF_FIELD_COUNT = 8;
-
     private final SourceCoverageAttestations coverage;
     private final ObservationOwnerProperties properties;
-    private final VclParser parser = new VclParser();
 
     @PostMapping
     public SourceCoverageAttestations.Result attest(
@@ -42,43 +33,17 @@ public class SourceCoverageController {
         String expected = properties.getCoverageAttestorToken();
         if (expected.equals(properties.getServiceToken())) unauthorized();
         requireToken(expected, token);
-        VclObservationReadiness.Pin pin;
-        SourceCoverageAttestations.Proof proof;
+        SourceCoverageStatement statement;
         try {
-            if (body.length > MAX_COVERAGE_PROOF_BYTES) throw new IllegalArgumentException();
-            var json = parser.readJson(body);
-            if (
-                !json.isObject() ||
-                !(
-                    (json.size() == BASE_PROOF_FIELD_COUNT && !json.has("eventTimeBasis")) ||
-                    (json.size() == EXTENDED_PROOF_FIELD_COUNT &&
-                        json.path("eventTimeBasis").isTextual())
-                )
-            ) throw new IllegalArgumentException();
-            pin = VclObservationReadiness.parsePin(
-                json.path("pin").toString().getBytes(StandardCharsets.UTF_8)
-            );
-            proof = new SourceCoverageAttestations.Proof(
-                UUID.fromString(json.path("proofId").asText()),
-                UUID.fromString(json.path("inputGeneration").asText()),
-                new SourcePosition(
-                    UUID.fromString(json.path("producerEpoch").asText()),
-                    json.path("throughSequence").textValue()
-                ),
-                Instant.parse(json.path("from").asText()),
-                Instant.parse(json.path("until").asText()),
-                json.has("eventTimeBasis")
-                    ? VclSourceEventTimeBasis.fromWire(json.path("eventTimeBasis").textValue())
-                    : null
-            );
-        } catch (IllegalArgumentException | java.time.DateTimeException invalid) {
+            statement = SourceCoverageStatement.parse(body);
+        } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "SOURCE_COVERAGE_PROOF_INVALID"
             );
         }
         try {
-            return coverage.attest(pin, proof);
+            return coverage.attest(statement.pin(), statement.proof());
         } catch (ObservationCaptureUnavailable unavailable) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, unavailable.code().name());
         } catch (org.springframework.dao.DuplicateKeyException conflict) {
@@ -119,14 +84,7 @@ public class SourceCoverageController {
     }
 
     private static void requireToken(String expected, String actual) {
-        if (
-            expected.isBlank() ||
-            actual == null ||
-            !MessageDigest.isEqual(
-                expected.getBytes(StandardCharsets.UTF_8),
-                actual.getBytes(StandardCharsets.UTF_8)
-            )
-        ) unauthorized();
+        if (!InternalServiceToken.matches(expected, actual)) unauthorized();
     }
 
     private static void unauthorized() {

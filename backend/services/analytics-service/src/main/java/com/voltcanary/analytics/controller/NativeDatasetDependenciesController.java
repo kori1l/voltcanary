@@ -2,7 +2,7 @@ package com.voltcanary.analytics.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.config.AnalyticsInternalProperties;
-import com.voltcanary.analytics.vcl.adapter.NativeDatasetDependencies;
+import com.voltcanary.analytics.vcl.RuleDatasetDependencies;
 import com.voltcanary.common.web.InternalServiceToken;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -18,12 +18,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class NativeDatasetDependenciesController {
 
-    private final NativeDatasetDependencies dependencies;
+    private final RuleDatasetDependencies dependencies;
     private final AnalyticsInternalProperties internal;
 
     @GetMapping("/internal/native-datasets/{dataset}/dependencies")
     public JsonNode inspect(
-        @RequestHeader(value = "X-Internal-Service-Token", required = false) String token,
+        @RequestHeader(value = InternalServiceToken.HEADER, required = false) String token,
         @PathVariable UUID dataset,
         @RequestParam UUID accountId,
         @RequestParam long schemaRevision

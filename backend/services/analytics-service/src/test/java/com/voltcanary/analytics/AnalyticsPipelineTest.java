@@ -20,6 +20,7 @@ import com.voltcanary.analytics.config.AnalyticsInternalProperties;
 import com.voltcanary.analytics.config.AnalyticsKafkaProperties;
 import com.voltcanary.analytics.consumer.TelemetryValidatedConsumer;
 import com.voltcanary.analytics.domain.Anomaly;
+import com.voltcanary.analytics.domain.RiskLevel;
 import com.voltcanary.analytics.domain.RiskScore;
 import com.voltcanary.analytics.ml.MlClient;
 import com.voltcanary.analytics.ml.MlInferenceBaseline;
@@ -32,6 +33,8 @@ import com.voltcanary.analytics.producer.AnalyticsEventPublisher;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
 import com.voltcanary.analytics.service.TelemetryValidatedEventHandler;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import com.voltcanary.common.events.telemetry.TelemetryValidatedEvent;
@@ -46,12 +49,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
 
 class AnalyticsPipelineTest {
 
@@ -119,7 +120,7 @@ class AnalyticsPipelineTest {
         risk.setId(UUID.randomUUID());
         risk.setDeviceId(deviceId);
         risk.setScore(60);
-        risk.setLevel("MEDIUM");
+        risk.setLevel(RiskLevel.MEDIUM);
         risk.setCalculatedAt(Instant.parse("2026-05-29T10:01:00Z"));
 
         publisher.publishAnomaly(anomaly);
@@ -187,8 +188,8 @@ class AnalyticsPipelineTest {
 
         assertThatThrownBy(() ->
             accessService.requireReadAccess(deviceId, userId.toString(), UserRole.USER, "corr-1")
-        ).isInstanceOfSatisfying(ResponseStatusException.class, exception ->
-            assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, exception ->
+            assertThat(exception.kind()).isEqualTo(FailureKind.FORBIDDEN)
         );
         server.verify();
     }
@@ -231,8 +232,8 @@ class AnalyticsPipelineTest {
                 Instant.parse("2026-05-29T00:00:00Z"),
                 Instant.parse("2026-05-29T01:00:00Z")
             )
-        ).isInstanceOfSatisfying(ResponseStatusException.class, exception ->
-            assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, exception ->
+            assertThat(exception.kind()).isEqualTo(FailureKind.UNAVAILABLE)
         );
         server.verify();
     }

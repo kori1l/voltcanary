@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -43,7 +42,6 @@ public final class WorkerDatasetAsOfReads {
         }
     }
 
-    private final JdbcCompilationBundleStore bundles;
     private final JdbcRuleDeployments deployments;
     private final ConfigurableOwnerReads reads;
     private final VclWorkerAssertion signer;
@@ -51,15 +49,14 @@ public final class WorkerDatasetAsOfReads {
     private final NativeAsOfOwner asOf;
 
     public WorkerDatasetAsOfReads(
-        DataSource source,
+        JdbcRuleDeployments deployments,
         RestClient.Builder builder,
         AnalyticsDownstreamProperties properties,
         VclWorkerIdentityProperties identity,
         WorkerSourceCaptureReads metadata,
         NativeAsOfOwner asOf
     ) {
-        bundles = new JdbcCompilationBundleStore(source);
-        deployments = new JdbcRuleDeployments(source, bundles);
+        this.deployments = deployments;
         var target = properties.getDeviceService();
         reads = new ConfigurableOwnerReads(builder, target.getBaseUrl(), target.getTimeout());
         signer = identity.forAudience("device-service");
@@ -140,13 +137,7 @@ public final class WorkerDatasetAsOfReads {
         ) {
             throw new VclException("DEPLOYMENT_INACTIVE", "");
         }
-        var bundle = bundles
-            .find(account, active.bundle())
-            .orElseThrow(() -> new VclException("DEPLOYMENT_BUNDLE_UNAVAILABLE", ""));
-        if (!bundle.digest().equals(active.bundleDigest())) throw new VclException(
-            "DEPLOYMENT_BUNDLE_CHANGED",
-            ""
-        );
+        var bundle = deployments.bundle(active);
         var request = new VclParser().readJson(body);
         var query = new VclParser().parse(request.path("document").toString());
         if (

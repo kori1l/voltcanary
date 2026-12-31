@@ -9,7 +9,10 @@ import static org.mockito.Mockito.*;
 import com.voltcanary.analytics.config.MlFeatureGenerationProperties;
 import com.voltcanary.analytics.domain.*;
 import com.voltcanary.analytics.repository.*;
+import com.voltcanary.analytics.repository.ManagedRows;
 import com.voltcanary.analytics.service.*;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -18,12 +21,10 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 class MlFeatureGenerationBoundariesTest {
 
@@ -45,7 +46,7 @@ class MlFeatureGenerationBoundariesTest {
         versions,
         snapshots,
         rows,
-        entities,
+        new ManagedRows(entities),
         mock(MlFeatureSnapshotResponseMapper.class),
         metrics
     );
@@ -70,8 +71,8 @@ class MlFeatureGenerationBoundariesTest {
 
         assertThatThrownBy(() ->
             reader().capture(version.getAccountId(), version.getId())
-        ).isInstanceOfSatisfying(ResponseStatusException.class, failure ->
-            assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.kind()).isEqualTo(FailureKind.UNPROCESSABLE)
         );
         verify(canonical).findByDatasetVersionIdOrderByTimestampAsc(
             version.getId(),
@@ -103,9 +104,8 @@ class MlFeatureGenerationBoundariesTest {
         ).thenReturn(List.of(new MlImportedMetricRow()));
 
         assertThatThrownBy(() -> reader().captureRows(version)).isInstanceOfSatisfying(
-            ResponseStatusException.class,
-            failure ->
-                assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+            ApplicationFailure.class,
+            failure -> assertThat(failure.kind()).isEqualTo(FailureKind.UNPROCESSABLE)
         );
         verify(imported).findByImportedFileIdOrderBySourceRowNumber(
             second.getId(),
@@ -122,8 +122,8 @@ class MlFeatureGenerationBoundariesTest {
 
         assertThatThrownBy(() ->
             writes.save(inputs(captured), prepared(captured))
-        ).isInstanceOfSatisfying(ResponseStatusException.class, failure ->
-            assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.kind()).isEqualTo(FailureKind.CONFLICT)
         );
         verifyNoInteractions(snapshots, rows, entities);
         assertThat(metrics.find("analytics.ml.feature.generation.completed").counter()).isNull();

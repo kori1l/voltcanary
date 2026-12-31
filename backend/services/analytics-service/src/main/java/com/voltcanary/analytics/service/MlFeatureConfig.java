@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.dto.MlFeatureSnapshotRequest;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,7 +45,7 @@ public record MlFeatureConfig(
                 ? DEFAULT_FEATURE_FAMILIES
                 : List.copyOf(request.enabledFeatureFamilies()),
             request.modelFamily() == null || request.modelFamily().isBlank()
-                ? "ANOMALY_DETECTION"
+                ? MlModelFamily.ANOMALY_DETECTION.name()
                 : request.modelFamily(),
             request.horizonDays(),
             request.featureTemplateId() == null || request.featureTemplateId().isBlank()

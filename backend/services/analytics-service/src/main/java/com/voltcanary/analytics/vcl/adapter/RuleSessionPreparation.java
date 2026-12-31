@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.SpatialFeatureSnapshot;
 import com.voltcanary.analytics.vcl.VclDurationWitnessKernel;
@@ -101,7 +102,7 @@ final class RuleSessionPreparation {
 
     <T> List<T> sessionReplayRows(
         SourceCaptureSnapshot journal,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         Instant from,
         Instant through,
         java.util.function.Function<JsonNode, Optional<T>> route

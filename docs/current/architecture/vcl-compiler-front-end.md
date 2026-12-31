@@ -36,7 +36,7 @@ write is enabled by adding it to the reactor.
   NFC and comparisons are case sensitive (ordering is by Unicode code point).
 - distance_m and inside use the versioned WGS84 kernel and immutable local circle
   snapshots described below. Geometry calculations alone use double coordinates.
-- CompilationBundlePreparation accepts trusted owner ports, checks a closed typed
+- ReviewedRuleCompilation accepts trusted owner ports, checks a closed typed
   validation manifest and stores sealed IR through CompilationBundleStore.
   JdbcCompilationBundleStore implements insert-only persistence in analytics.
 
@@ -132,7 +132,7 @@ derived from the sealed canonical bytes with a zero placeholder ID, including
 owner manifest and account. Normal storage still checks exact bytes on conflict.
 Compiler and registry changes require a newly qualified package.
 
-CompilationBundlePreparation compiles a RULE, asks trusted actor-scoped Owners
+ReviewedRuleCompilation compiles a RULE, asks trusted actor-scoped Owners
 ports for readiness and reauthorization, and seals a versioned OWNER_VALIDATED_IR
 envelope. Owner manifest checks exact document/scope/dependency pins, access and
 readiness, lookup indexes, state/work estimates against owner budgets, grant and

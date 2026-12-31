@@ -3,7 +3,7 @@ package com.voltcanary.telemetry.controller;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.web.DashboardEnergyBatchReadRequest;
 import com.voltcanary.common.web.DashboardEnergyReadRequest;
-import com.voltcanary.telemetry.adapter.DashboardReadAuthorization;
+import com.voltcanary.telemetry.service.DashboardScopes;
 import com.voltcanary.telemetry.service.EnergyPeriodReadService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class DashboardEnergyController {
 
-    private final DashboardReadAuthorization access;
+    private final DashboardScopes access;
     private final EnergyPeriodReadService energy;
 
     @PostMapping("/internal/dashboard/energy")

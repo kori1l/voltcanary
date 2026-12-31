@@ -7,6 +7,7 @@ import com.voltcanary.analytics.vcl.KeyedStateStore.OutputKind;
 import com.voltcanary.analytics.vcl.KeyedStateStore.State;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Timer;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Transition;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.CorrectedWindow;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.HistoricalMeasureCandidate;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.HistoricalWindow;
@@ -28,7 +29,7 @@ final class JdbcKeyedCorrections {
     }
 
     List<HistoricalMeasureCandidate> finalizedIntervalMeasures(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         UUID after
     ) {
         try (
@@ -63,12 +64,12 @@ final class JdbcKeyedCorrections {
                 return List.copyOf(results);
             }
         } catch (SQLException failure) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(failure);
         }
     }
 
     UUID appendWindowCorrection(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         HistoricalWindow historical,
         UUID correction,
         String confirmationDigest,
@@ -281,7 +282,7 @@ final class JdbcKeyedCorrections {
     }
 
     java.util.List<CorrectedWindow> correctedWindows(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         Instant from,
         Instant until
     ) {
@@ -325,12 +326,12 @@ final class JdbcKeyedCorrections {
                 return java.util.List.copyOf(result);
             }
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
     java.util.List<CorrectedWindow> registeredWindows(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         java.util.List<String> occurrences
     ) {
         if (occurrences.isEmpty()) return java.util.List.of();
@@ -375,11 +376,11 @@ final class JdbcKeyedCorrections {
                 return java.util.List.copyOf(result);
             }
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
-    HistoricalWindow historicalWindow(JdbcRuleDeployments.Deployment deployment, UUID measure) {
+    HistoricalWindow historicalWindow(RuleDeployment deployment, UUID measure) {
         try (
             var connection = ownerContext.connection();
             var query = JdbcKeyedStateStore.prepare(
@@ -425,7 +426,7 @@ final class JdbcKeyedCorrections {
             );
             return new HistoricalWindow(key, row.pins(), row.snapshot().state(), output.output());
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 }

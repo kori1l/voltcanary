@@ -1,7 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.vcl.VclException;
-import javax.sql.DataSource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -15,9 +14,9 @@ final class WorkerPausedWindows {
     private int offset;
     private int sustainedOffset;
 
-    WorkerPausedWindows(DataSource source) {
-        store = new JdbcKeyedStateStore(source);
-        deployments = new JdbcRuleDeployments(source, new JdbcCompilationBundleStore(source));
+    WorkerPausedWindows(JdbcKeyedStateStore store, JdbcRuleDeployments deployments) {
+        this.store = store;
+        this.deployments = deployments;
     }
 
     @Scheduled(fixedDelayString = "${app.vcl.worker.delay:5s}")

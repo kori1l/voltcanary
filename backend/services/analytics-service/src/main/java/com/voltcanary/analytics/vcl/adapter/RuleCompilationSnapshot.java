@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourcePin;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.ScalarDecimalPolicy;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.SpatialFeatureSnapshot;
@@ -24,9 +26,11 @@ import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclJournalCoverage;
 import com.voltcanary.vcl.VclJournalTimeProvenance;
 import com.voltcanary.vcl.VclMetadata;
+import com.voltcanary.vcl.VclObservationKnowledge;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceCoverage;
+import com.voltcanary.vcl.VclType;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -123,19 +127,6 @@ public final class RuleCompilationSnapshot {
         return result;
     }
 
-    public record SourceStartProof(UUID binding, long schemaRevision, UUID proofId) {}
-
-    public record SourceStartCheckpoint(
-        Instant from,
-        Instant boundary,
-        List<SourceCaptureSnapshot.CoveredCheckpoint> sources,
-        String digest
-    ) {
-        public SourceStartCheckpoint {
-            sources = List.copyOf(sources);
-        }
-    }
-
     private RuleSourceStartCheckpoints sourceStartCheckpoints() {
         return new RuleSourceStartCheckpoints(
             journals,
@@ -145,15 +136,15 @@ public final class RuleCompilationSnapshot {
         );
     }
 
-    public SourceStartCheckpoint sourceStartCheckpoint(
+    public RuleStartCheckpoint.SourceCut sourceStartCheckpoint(
         Instant from,
         Instant boundary,
-        List<SourceStartProof> proofs
+        List<RuleStartCheckpoint.SourceProof> proofs
     ) {
         return sourceStartCheckpoints().prepare(from, boundary, proofs);
     }
 
-    public void verifySourceStartCheckpoint(SourceStartCheckpoint expected) {
+    public void verifySourceStartCheckpoint(RuleStartCheckpoint.SourceCut expected) {
         sourceStartCheckpoints().verify(expected);
     }
 
@@ -163,12 +154,6 @@ public final class RuleCompilationSnapshot {
     }
 
     public record LookupSelection(VclDocument query, UUID intervalField) {}
-
-    public record ReferenceStartPin(
-        String canonicalQuery,
-        UUID intervalField,
-        String manifestDigest
-    ) {}
 
     record LookupPin(LookupSelection selection, JsonNode manifest) {}
 
@@ -252,13 +237,13 @@ public final class RuleCompilationSnapshot {
     }
 
     static ScalarValue observationValue(JsonNode field, UUID eventId) {
-        if ("UNKNOWN".equals(field.path("knowledge").textValue())) {
+        if (VclObservationKnowledge.UNKNOWN.name().equals(field.path("knowledge").textValue())) {
             return ScalarValue.unknown("AGGREGATE_INPUT_UNKNOWN", List.of(eventId));
         }
         var literal = JsonNodeFactory.instance
             .objectNode()
             .put("type", field.path("type").textValue());
-        if ("DECIMAL".equals(field.path("type").textValue())) literal.put(
+        if (ScalarValue.hasType(field, VclType.Kind.DECIMAL)) literal.put(
             "unit",
             field.path("unit").textValue()
         );
@@ -407,7 +392,7 @@ public final class RuleCompilationSnapshot {
 
     <T> List<T> sessionReplayRows(
         SourceCaptureSnapshot journal,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         Instant from,
         Instant through,
         java.util.function.Function<JsonNode, Optional<T>> route
@@ -489,7 +474,7 @@ public final class RuleCompilationSnapshot {
         VclCompiler compiler,
         String nodeId,
         SourceBindingSnapshots.Target target,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcKeyedStateStore store,
         JsonNode event,
         UUID holder
@@ -511,7 +496,7 @@ public final class RuleCompilationSnapshot {
         RulePreparedLookups prepared,
         String nodeId,
         SourceBindingSnapshots.Target target,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcKeyedStateStore store,
         JsonNode event,
         UUID holder
@@ -713,7 +698,7 @@ public final class RuleCompilationSnapshot {
 
     String evaluatorPlanDigest(
         VclCompiler compiler,
-        RuleCompilationSnapshots.StartCheckpoint checkpoint,
+        RuleStartCheckpoint checkpoint,
         RulePreparedLookups lookups,
         java.util.function.Supplier<List<SpatialFeatureSnapshot>> circles,
         String bundleDigest
@@ -783,7 +768,7 @@ public final class RuleCompilationSnapshot {
     void observeSustained(
         VclSustainedPlan plan,
         String nodeId,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcKeyedStateStore store,
         JsonNode event,
         UUID holder,

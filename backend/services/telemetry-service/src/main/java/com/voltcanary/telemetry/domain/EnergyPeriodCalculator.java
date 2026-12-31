@@ -175,7 +175,7 @@ public final class EnergyPeriodCalculator {
             }
             int[] count = counts.computeIfAbsent(reading.measuredAt(), ignored -> new int[2]);
             Double value = canonical(reading, method);
-            boolean qualified = value != null && "OK".equals(reading.quality());
+            boolean qualified = value != null && QualityFlag.OK.name().equals(reading.quality());
             if (!qualified) count[0]++;
             Point previous = normalized.get(reading.measuredAt());
             Point current = new Point(reading.measuredAt(), qualified ? value : 0, qualified);

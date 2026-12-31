@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlCanonicalMetricRow;
 import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
@@ -8,25 +9,23 @@ import com.voltcanary.analytics.domain.MlHorizonLabelGenerationStatus;
 import com.voltcanary.analytics.dto.MlHorizonLabelGenerationRequest;
 import com.voltcanary.analytics.dto.MlHorizonLabelGenerationResponse;
 import com.voltcanary.analytics.dto.MlHorizonLabelGenerationResult;
-import com.voltcanary.analytics.repository.MaintenanceOutcomeReadModelRepository;
 import com.voltcanary.analytics.repository.MlCanonicalMetricRowRepository;
 import com.voltcanary.analytics.repository.MlDatasetVersionRepository;
 import com.voltcanary.analytics.repository.MlHorizonLabelGenerationJobRepository;
-import com.voltcanary.analytics.repository.MlLabelRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.TaskExecutor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @lombok.extern.slf4j.Slf4j
@@ -49,29 +48,26 @@ public class MlHorizonLabelGenerationService {
     private final MlHorizonLabelGenerationJobRepository jobRepository;
     private final TaskExecutor taskExecutor;
     private final TransactionTemplate transactionTemplate;
+    private final Clock clock;
 
     public MlHorizonLabelGenerationService(
         MlDatasetVersionRepository datasetVersionRepository,
         MlCanonicalMetricRowRepository canonicalMetricRowRepository,
-        MaintenanceOutcomeReadModelRepository outcomeRepository,
-        MaintenanceWindowProjectionService maintenanceWindowProjectionService,
-        MlLabelRepository labelRepository,
+        MlHorizonLabelMaterialization materialization,
+        MlHorizonLabelPolicy labelPolicy,
         MlHorizonLabelGenerationJobRepository jobRepository,
         @Qualifier("applicationTaskExecutor") TaskExecutor taskExecutor,
-        PlatformTransactionManager transactionManager
+        PlatformTransactionManager transactionManager,
+        Clock clock
     ) {
         this.datasetVersionRepository = datasetVersionRepository;
         this.canonicalMetricRowRepository = canonicalMetricRowRepository;
-        this.labelPolicy = new MlHorizonLabelPolicy(maintenanceWindowProjectionService);
-        this.materialization = new MlHorizonLabelMaterialization(
-            canonicalMetricRowRepository,
-            outcomeRepository,
-            labelRepository,
-            labelPolicy
-        );
+        this.materialization = materialization;
+        this.labelPolicy = labelPolicy;
         this.jobRepository = jobRepository;
         this.taskExecutor = taskExecutor;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.clock = clock;
     }
 
     @Transactional
@@ -81,15 +77,15 @@ public class MlHorizonLabelGenerationService {
         MlHorizonLabelGenerationRequest request
     ) {
         if (request.horizonDays() < 1) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.LABEL_HORIZON_INVALID,
                 "horizonDays must be positive"
             );
         }
         MlDatasetVersion datasetVersion = datasetVersion(accountId, request.datasetVersionId());
         if (datasetVersion.getStatus() != MlDatasetStatus.READY) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DATASET_NOT_READY,
                 "Dataset version must be READY before label generation"
             );
         }
@@ -98,8 +94,8 @@ public class MlHorizonLabelGenerationService {
                 datasetVersion.getId()
             );
         if (rows.isEmpty()) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DATASET_EMPTY,
                 "Dataset version has no canonical rows"
             );
         }
@@ -125,7 +121,7 @@ public class MlHorizonLabelGenerationService {
             return dto(existing.get());
         }
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         MlHorizonLabelGenerationJob job = new MlHorizonLabelGenerationJob();
         job.setId(UUID.randomUUID());
         job.setAccountId(accountId);
@@ -151,8 +147,8 @@ public class MlHorizonLabelGenerationService {
             jobRepository
                 .findByIdAndAccountId(jobId, accountId)
                 .orElseThrow(() ->
-                    new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
+                    new ApplicationFailure(
+                        AnalyticsFailure.LABEL_JOB_NOT_FOUND,
                         "Horizon label generation job not found"
                     )
                 )
@@ -181,14 +177,14 @@ public class MlHorizonLabelGenerationService {
                         job.getStatus() != MlHorizonLabelGenerationStatus.RUNNING)
                 ) return;
                 job.setStatus(MlHorizonLabelGenerationStatus.RUNNING);
-                job.setStartedAt(Instant.now());
+                job.setStartedAt(clock.instant());
                 job.setProgressPercent(10);
                 job.setMessage("Generating horizon labels");
                 var result = generateLabels(job);
                 // Result replacement and terminal job state are one commit. A crash rolls
                 // back to QUEUED.
                 job.setStatus(MlHorizonLabelGenerationStatus.COMPLETED);
-                job.setCompletedAt(Instant.now());
+                job.setCompletedAt(clock.instant());
                 job.setProgressPercent(COMPLETE_PROGRESS_PERCENT);
                 job.setMessage("Horizon label generation completed");
                 job.setFailureReason(null);
@@ -209,7 +205,7 @@ public class MlHorizonLabelGenerationService {
                         job.getStatus() != MlHorizonLabelGenerationStatus.RUNNING
                     ) return;
                     job.setStatus(MlHorizonLabelGenerationStatus.FAILED);
-                    job.setCompletedAt(Instant.now());
+                    job.setCompletedAt(clock.instant());
                     job.setProgressPercent(COMPLETE_PROGRESS_PERCENT);
                     job.setMessage("Horizon label generation failed");
                     job.setFailureReason(sanitizedFailure(exception));
@@ -257,10 +253,16 @@ public class MlHorizonLabelGenerationService {
         MlDatasetVersion datasetVersion = datasetVersionRepository
             .findById(datasetVersionId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Dataset version not found")
+                new ApplicationFailure(
+                    AnalyticsFailure.DATASET_NOT_FOUND,
+                    "Dataset version not found"
+                )
             );
         if (!accountId.equals(datasetVersion.getAccountId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Dataset version not found");
+            throw new ApplicationFailure(
+                AnalyticsFailure.DATASET_NOT_FOUND,
+                "Dataset version not found"
+            );
         }
         return datasetVersion;
     }
@@ -362,11 +364,7 @@ public class MlHorizonLabelGenerationService {
     }
 
     private String sanitizedFailure(Exception exception) {
-        String message =
-            exception instanceof ResponseStatusException responseStatusException &&
-            responseStatusException.getReason() != null
-                ? responseStatusException.getReason()
-                : exception.getMessage();
+        String message = exception.getMessage();
         if (message == null || message.isBlank()) {
             return "Horizon label generation failed";
         }

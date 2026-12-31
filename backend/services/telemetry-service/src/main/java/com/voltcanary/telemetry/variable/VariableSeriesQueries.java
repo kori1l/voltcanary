@@ -1,7 +1,9 @@
 package com.voltcanary.telemetry.variable;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.telemetry.VariableOrigin;
 import com.voltcanary.common.events.telemetry.VariableUnit;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.variable.domain.VariableAggregationMode;
 import com.voltcanary.telemetry.variable.domain.VariableEvaluationStatus;
 import com.voltcanary.telemetry.variable.domain.VariableSeriesPolicy;
@@ -31,7 +33,23 @@ public class VariableSeriesQueries {
         long generation,
         boolean enabled,
         String metricToken
-    ) {}
+    ) {
+        public Descriptor withEnabled(boolean value) {
+            return new Descriptor(
+                variableId,
+                dataSourceId,
+                sourceId,
+                key,
+                label,
+                origin,
+                unit,
+                revision,
+                generation,
+                value,
+                metricToken
+            );
+        }
+    }
 
     public record Point(
         Instant timestamp,
@@ -94,8 +112,8 @@ public class VariableSeriesQueries {
             )
             .findFirst()
             .orElseThrow(() ->
-                new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.NOT_FOUND,
+                new ApplicationFailure(
+                    TelemetryFailure.VARIABLE_SERIES_MISSING,
                     "Variable series not found"
                 )
             );

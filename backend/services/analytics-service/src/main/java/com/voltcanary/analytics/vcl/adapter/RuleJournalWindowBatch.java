@@ -3,6 +3,8 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.ScalarDecimalPolicy;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclIntervalUnionPlan;
@@ -23,6 +25,7 @@ import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclReducer;
 import com.voltcanary.vcl.VclSourceCoverage;
 import com.voltcanary.vcl.VclSourceEventTimeBasis;
+import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclWindowEmission;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -242,7 +245,7 @@ public final class RuleJournalWindowBatch {
 
     record CoveredAggregate(
         Instant through,
-        SourceCaptureSnapshot.Cut cut,
+        RuleStartCheckpoint.JournalCut cut,
         String inputDigest,
         VclSourceCoverage proof,
         ScalarValue value,
@@ -259,7 +262,7 @@ public final class RuleJournalWindowBatch {
 
     void stageAggregateWindow(
         JdbcKeyedStateStore store,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         ScalarValue scalar,
         VclWindowPlan.Window window,
         long checkpoint,
@@ -304,7 +307,7 @@ public final class RuleJournalWindowBatch {
     }
 
     String aggregateSubjectDigest(ScalarValue subject) {
-        return usesCountPrefixes() || !"TEXT".equals(subject.literal().path("type").textValue())
+        return usesCountPrefixes() || !ScalarValue.hasType(subject.literal(), VclType.Kind.TEXT)
             ? VclWindowSessionKernel.identity(subject)
             : VclCanonical.sha256(subject.literal().path("value").textValue());
     }
@@ -384,7 +387,7 @@ public final class RuleJournalWindowBatch {
         long minimumCheckpoint,
         java.util.function.BiFunction<Instant, Instant, UUID> discoverProof
     ) {
-        boolean text = "TEXT".equals(subject.literal().path("type").textValue());
+        boolean text = ScalarValue.hasType(subject.literal(), VclType.Kind.TEXT);
         validateWindow(text ? subject.literal().path("value").textValue() : "", window);
         boolean lowerBound = through.isBefore(window.endExclusive());
         if (
@@ -635,7 +638,7 @@ public final class RuleJournalWindowBatch {
 
     WindowPreview preview(ScalarValue subject, VclWindowPlan.Window window, long byteBudget) {
         validateWindow(
-            "TEXT".equals(subject.literal().path("type").textValue())
+            ScalarValue.hasType(subject.literal(), VclType.Kind.TEXT)
                 ? subject.literal().path("value").textValue()
                 : "",
             window

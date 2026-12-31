@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MaintenanceWindowReadModel;
 import com.voltcanary.analytics.dto.MlDatasetWorkbenchPreviewRequest;
 import com.voltcanary.analytics.dto.MlInternalDatasetRequest;
@@ -7,16 +8,17 @@ import com.voltcanary.analytics.dto.MlMetricSelectionMode;
 import com.voltcanary.analytics.repository.MaintenanceWindowReadModelRepository;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
+import com.voltcanary.analytics.telemetry.TelemetrySeries;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -28,8 +30,8 @@ public class MlDatasetValidationService {
 
     public void validateCreateRequest(MlInternalDatasetRequest request) {
         if (!request.to().isAfter(request.from())) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.TIME_WINDOW_INVALID,
                 "Dataset time window must end after it starts"
             );
         }
@@ -39,22 +41,31 @@ public class MlDatasetValidationService {
                 .stream()
                 .anyMatch(metric -> metric == null || metric.isBlank())
         ) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Metrics must not be blank");
+            throw new ApplicationFailure(
+                AnalyticsFailure.DATASET_SELECTION_INVALID,
+                "Metrics must not be blank"
+            );
         }
         if (request.deviceIds().stream().distinct().count() != request.deviceIds().size()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Device ids must be unique");
+            throw new ApplicationFailure(
+                AnalyticsFailure.DATASET_SELECTION_INVALID,
+                "Device ids must be unique"
+            );
         }
     }
 
     public void validatePreviewRequest(MlDatasetWorkbenchPreviewRequest request) {
         if (!request.to().isAfter(request.from())) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.TIME_WINDOW_INVALID,
                 "Dataset preview time window must end after it starts"
             );
         }
         if (support.normalizedDeviceIds(request.deviceIds()).size() != request.deviceIds().size()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Device ids must be unique");
+            throw new ApplicationFailure(
+                AnalyticsFailure.DATASET_SELECTION_INVALID,
+                "Device ids must be unique"
+            );
         }
     }
 
@@ -77,13 +88,29 @@ public class MlDatasetValidationService {
         Map<UUID, List<UUID>> maintenanceWindowIdsByDevice = new LinkedHashMap<>();
         List<MlDatasetTelemetryRow> extractedRows = new ArrayList<>();
 
-        for (UUID deviceId : support.normalizedDeviceIds(request.deviceIds())) {
-            List<MaintenanceWindowReadModel> maintenanceWindows =
-                maintenanceWindowRepository.findActiveOverlapping(
-                    deviceId,
-                    request.from(),
-                    request.to()
-                );
+        List<UUID> deviceIds = support.normalizedDeviceIds(request.deviceIds());
+        Map<UUID, List<MaintenanceWindowReadModel>> windowsByDevice = maintenanceWindowRepository
+            .findActiveOverlappingDevices(deviceIds, request.from(), request.to())
+            .stream()
+            .collect(Collectors.groupingBy(MaintenanceWindowReadModel::getDeviceId));
+        Map<TelemetrySeries, TelemetryChartResponse> charts = telemetryClient.readings(
+            deviceIds
+                .stream()
+                .flatMap(device ->
+                    request
+                        .metrics()
+                        .stream()
+                        .map(metric -> new TelemetrySeries(device, metric))
+                )
+                .toList(),
+            request.from(),
+            request.to()
+        );
+        for (UUID deviceId : deviceIds) {
+            List<MaintenanceWindowReadModel> maintenanceWindows = windowsByDevice.getOrDefault(
+                deviceId,
+                List.of()
+            );
             if (!maintenanceWindows.isEmpty()) {
                 maintenanceWindowIdsByDevice.put(
                     deviceId,
@@ -102,18 +129,8 @@ public class MlDatasetValidationService {
                 );
             }
             for (String metric : request.metrics()) {
-                TelemetryChartResponse readings;
-                try {
-                    readings = telemetryClient.readings(
-                        deviceId,
-                        metric,
-                        request.from(),
-                        request.to()
-                    );
-                } catch (ResponseStatusException exception) {
-                    if (exception.getStatusCode().value() != HttpStatus.NOT_FOUND.value()) {
-                        throw exception;
-                    }
+                TelemetryChartResponse readings = charts.get(new TelemetrySeries(deviceId, metric));
+                if (readings == null) {
                     if (metricSelectionMode == MlMetricSelectionMode.ALL_AVAILABLE) {
                         warnings++;
                         messages.add(
@@ -137,7 +154,7 @@ public class MlDatasetValidationService {
                     continue;
                 }
                 List<TelemetryChartResponse.Point> points =
-                    readings == null || readings.points() == null
+                    readings.points() == null
                         ? List.of()
                         : readings
                               .points()

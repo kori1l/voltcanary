@@ -28,6 +28,8 @@ import com.voltcanary.analytics.repository.PredictionResultRepository;
 import com.voltcanary.analytics.service.MlDatasetQueryService;
 import com.voltcanary.analytics.service.MlDeploymentPolicyService;
 import com.voltcanary.analytics.service.MlHorizonLabelGenerationService;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.util.List;
@@ -158,7 +160,7 @@ class MlAuditPersistenceTest {
         assertThat(queries.list(account, MlLifecycleFilter.ALL, 0, 100)).hasSize(4);
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             queries.list(account, MlLifecycleFilter.ALL, 0, 101)
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             MlLifecycleFilter.parse("unknown")
         ).isInstanceOf(IllegalArgumentException.class);
@@ -323,16 +325,14 @@ class MlAuditPersistenceTest {
         assertThat(training.list(UUID.randomUUID(), MlLifecycleFilter.ALL, 0, 100)).isEmpty();
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             training.get(UUID.randomUUID(), completed.getId())
-        ).isInstanceOfSatisfying(
-            org.springframework.web.server.ResponseStatusException.class,
-            failure -> assertThat(failure.getStatusCode().value()).isEqualTo(404)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.kind()).isEqualTo(FailureKind.NOT_FOUND)
         );
         for (MlLifecycleFilter filter : MlLifecycleFilter.values()) {
             org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                 training.list(account, filter, -1, 100)
-            ).isInstanceOfSatisfying(
-                org.springframework.web.server.ResponseStatusException.class,
-                failure -> assertThat(failure.getStatusCode().value()).isEqualTo(400)
+            ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                assertThat(failure.kind()).isEqualTo(FailureKind.INVALID_REQUEST)
             );
         }
     }

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.KeyedStateStore.State;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
+import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclTimingPlan;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.vcl.VclCanonical;
@@ -13,6 +15,7 @@ import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceCoverage;
 import com.voltcanary.vcl.VclSourceCoverageStatus;
 import com.voltcanary.vcl.VclSourceEventTimeBasis;
+import com.voltcanary.vcl.VclType;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -58,7 +61,7 @@ public final class DurableJournalWindow {
     }
 
     record FinalInput(
-        SourceCaptureSnapshot.Cut cut,
+        RuleStartCheckpoint.JournalCut cut,
         String inputDigest,
         com.voltcanary.analytics.vcl.ScalarValue value
     ) {}
@@ -78,7 +81,7 @@ public final class DurableJournalWindow {
         String nodeId,
         UUID binding,
         long schemaRevision,
-        SourceCaptureSnapshot.Cut cut,
+        RuleStartCheckpoint.JournalCut cut,
         long membershipBudget,
         String subject,
         VclWindowPlan.Window window,
@@ -419,8 +422,8 @@ public final class DurableJournalWindow {
         var verdict = result.at("/decision/literal");
         if (
             alertIntent != null &&
-            "OK".equals(result.at("/decision/status").textValue()) &&
-            "BOOLEAN".equals(verdict.path("type").textValue()) &&
+            ScalarValue.Status.OK.matches(result.at("/decision/status")) &&
+            ScalarValue.hasType(verdict, VclType.Kind.BOOLEAN) &&
             verdict.path("value").isBoolean() &&
             verdict.path("value").booleanValue()
         ) {
@@ -543,7 +546,7 @@ public final class DurableJournalWindow {
                 value.path("nodeId").textValue(),
                 UUID.fromString(value.path("binding").textValue()),
                 Long.parseLong(value.path("schemaRevision").textValue()),
-                new SourceCaptureSnapshot.Cut(
+                new RuleStartCheckpoint.JournalCut(
                     value.path("head").textValue(),
                     value.path("cutDigest").textValue()
                 ),

@@ -386,7 +386,7 @@ public final class VclWindowSessionKernel {
         if (value.status() == ScalarValue.Status.UNKNOWN || value.isNull()) return Truth.UNKNOWN;
         require(
             value.status() == ScalarValue.Status.OK &&
-                "BOOLEAN".equals(value.literal().path("type").textValue()),
+                ScalarValue.hasType(value.literal(), VclType.Kind.BOOLEAN),
             "SESSION_PREDICATE_INVALID"
         );
         return value.literal().path("value").booleanValue() ? Truth.TRUE : Truth.FALSE;

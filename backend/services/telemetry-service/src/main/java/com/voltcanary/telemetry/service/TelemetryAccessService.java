@@ -1,15 +1,20 @@
 package com.voltcanary.telemetry.service;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.InternalServiceToken;
-import com.voltcanary.telemetry.config.TelemetryAuthorizationProperties;
 import com.voltcanary.common.web.OrganizationSelection;
+import com.voltcanary.telemetry.config.TelemetryAuthorizationProperties;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @Service
 @Slf4j
@@ -38,8 +43,8 @@ public class TelemetryAccessService {
             return;
         }
         if (userId == null || userId.isBlank()) {
-            throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
+            throw new ApplicationFailure(
+                TelemetryFailure.USER_REQUIRED,
                 "Missing authenticated user"
             );
         }
@@ -51,24 +56,25 @@ public class TelemetryAccessService {
                 .header("X-Internal-Service-Token", internalServiceToken)
                 .retrieve()
                 .onStatus(HttpStatusCode::is4xxClientError, (request, response) -> {
-                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Device access denied");
+                    throw denied();
                 })
                 .body(com.fasterxml.jackson.databind.JsonNode.class);
             if (
                 decision == null || !decision.path("allowed").asBoolean(false)
-            ) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Device access denied");
-        } catch (ResponseStatusException exception) {
+            ) throw denied();
+        } catch (ApplicationFailure exception) {
             throw exception;
-        } catch (Exception exception) {
+        } catch (RuntimeException exception) {
             log.warn(
                 "telemetryAccessCheckFailed deviceId={} userId={} reason={}",
                 deviceId,
                 userId,
                 exception.getClass().getSimpleName()
             );
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "Device authorization unavailable"
+            throw new ApplicationFailure(
+                TelemetryFailure.DEVICE_AUTHORIZATION_UNAVAILABLE,
+                "Device authorization unavailable",
+                exception
             );
         }
     }
@@ -86,23 +92,63 @@ public class TelemetryAccessService {
         requireReadAccess(deviceId, userId, role, correlationId);
     }
 
-    private void requireCompanyRead(UUID workspace, UUID device) {
-        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-        if (!(attributes instanceof org.springframework.web.context.request.ServletRequestAttributes request)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    /** For routes that only other services call. A user has no way around the token here. */
+    public void requireInternalService(String callerInternalServiceToken) {
+        if (!isValidInternalServiceToken(callerInternalServiceToken)) {
+            throw new ApplicationFailure(
+                TelemetryFailure.INTERNAL_TOKEN_REQUIRED,
+                "Internal service token required"
+            );
         }
-        String bearer = request.getRequest().getHeader(org.springframework.http.HttpHeaders.AUTHORIZATION);
-        if (bearer == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+    }
+
+    private static ApplicationFailure denied() {
+        return new ApplicationFailure(
+            TelemetryFailure.DEVICE_ACCESS_DENIED,
+            "Device access denied"
+        );
+    }
+
+    private void requireCompanyRead(UUID workspace, UUID device) {
+        if (
+            !(RequestContextHolder.getRequestAttributes() instanceof
+                ServletRequestAttributes request)
+        ) throw new ApplicationFailure(
+            TelemetryFailure.ORGANIZATION_REQUEST_REQUIRED,
+            "Organization access requires a current request"
+        );
+        String bearer = request.getRequest().getHeader(HttpHeaders.AUTHORIZATION);
+        if (bearer == null) throw new ApplicationFailure(
+            TelemetryFailure.ORGANIZATION_TOKEN_REQUIRED,
+            "Organization access requires a user token"
+        );
         try {
-            Boolean allowed = restClient.get()
-                .uri("/workspaces/{workspace}/resource-accounts/organization/telemetry/{device}", workspace, device)
-                .header(org.springframework.http.HttpHeaders.AUTHORIZATION, bearer)
-                .retrieve().body(Boolean.class);
-            if (!Boolean.TRUE.equals(allowed)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        } catch (org.springframework.web.client.HttpClientErrorException denied) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        } catch (org.springframework.web.client.RestClientException unavailable) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+            Boolean allowed = restClient
+                .get()
+                .uri(
+                    "/workspaces/{workspace}/resource-accounts/organization/telemetry/{device}",
+                    workspace,
+                    device
+                )
+                .header(HttpHeaders.AUTHORIZATION, bearer)
+                .retrieve()
+                .body(Boolean.class);
+            if (!Boolean.TRUE.equals(allowed)) throw new ApplicationFailure(
+                TelemetryFailure.ORGANIZATION_ACCESS_DENIED,
+                "Organization device access denied"
+            );
+        } catch (HttpClientErrorException refused) {
+            throw new ApplicationFailure(
+                TelemetryFailure.ORGANIZATION_ACCESS_DENIED,
+                "Organization device access denied",
+                refused
+            );
+        } catch (RestClientException unavailable) {
+            throw new ApplicationFailure(
+                TelemetryFailure.ORGANIZATION_AUTHORIZATION_UNAVAILABLE,
+                "Organization authorization unavailable",
+                unavailable
+            );
         }
     }
 

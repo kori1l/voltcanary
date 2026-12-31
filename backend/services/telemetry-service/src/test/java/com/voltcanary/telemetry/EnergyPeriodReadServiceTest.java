@@ -11,19 +11,21 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.DashboardEnergyReadRequest;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Reading;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.repository.EnergyReadingRepository;
 import com.voltcanary.telemetry.repository.EnergyReadingRepository.StoredReading;
 import com.voltcanary.telemetry.service.EnergyPeriodReadService;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class EnergyPeriodReadServiceTest {
 
@@ -114,13 +116,19 @@ class EnergyPeriodReadServiceTest {
                 ),
                 scope(Map.of(device, List.of()))
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.code()).isEqualTo(TelemetryFailure.ENERGY_REQUEST_INVALID)
+        );
         verifyNoInteractions(repository);
     }
 
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
     private final EnergyReadingRepository repository = mock(EnergyReadingRepository.class);
-    private final EnergyPeriodReadService service = new EnergyPeriodReadService(repository, mapper);
+    private final EnergyPeriodReadService service = new EnergyPeriodReadService(
+        repository,
+        mapper,
+        Clock.systemUTC()
+    );
     private final Instant from = Instant.parse("2026-10-08T00:00:00Z");
     private final UUID account = UUID.randomUUID();
     private final UUID user = UUID.randomUUID();
@@ -273,7 +281,9 @@ class EnergyPeriodReadServiceTest {
         );
         assertThatThrownBy(() ->
             service.read(request(List.of(left, right), true), scope(duplicate))
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.code()).isEqualTo(TelemetryFailure.ENERGY_REQUEST_INVALID)
+        );
         var child = new EnergyMeterDefinition(
             1,
             UUID.randomUUID(),
@@ -290,7 +300,9 @@ class EnergyPeriodReadServiceTest {
         var related = Map.of(left, List.of(epoch(physical, from, null, 1)), right, List.of(child));
         assertThatThrownBy(() ->
             service.read(request(List.of(left, right), true), scope(related))
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.code()).isEqualTo(TelemetryFailure.ENERGY_REQUEST_INVALID)
+        );
         verifyNoInteractions(repository);
     }
 
@@ -306,7 +318,9 @@ class EnergyPeriodReadServiceTest {
         );
         assertThatThrownBy(() ->
             service.read(request(List.of(known, missing), false), scope(history))
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.code()).isEqualTo(TelemetryFailure.ENERGY_REQUEST_INVALID)
+        );
         when(repository.readSelected(any(), anyList())).thenReturn(
             Map.of(
                 known,

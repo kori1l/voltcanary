@@ -1,5 +1,9 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.SpatialFeatureSnapshot;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
@@ -10,14 +14,12 @@ import com.voltcanary.vcl.VclParser;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
 
 /** Restores the exact reviewed start inputs using scoped machine owner reads. */
 @Component
 final class WorkerStartCheckpoints {
 
-    private final JdbcCompilationBundleStore bundles;
     private final JdbcRuleDeployments deployments;
     private final WorkerSourceCaptureSnapshots captures;
     private final WorkerSourceCaptureReads metadata;
@@ -28,7 +30,7 @@ final class WorkerStartCheckpoints {
     private final WorkerCircleReads circles;
 
     WorkerStartCheckpoints(
-        DataSource source,
+        JdbcRuleDeployments deployments,
         WorkerSourceCaptureSnapshots captures,
         WorkerSourceCaptureReads metadata,
         WorkerDatasetAsOfReads references,
@@ -37,8 +39,7 @@ final class WorkerStartCheckpoints {
         NativeAsOfOwner asOf,
         WorkerCircleReads circles
     ) {
-        bundles = new JdbcCompilationBundleStore(source);
-        deployments = new JdbcRuleDeployments(source, bundles);
+        this.deployments = deployments;
         this.captures = captures;
         this.metadata = metadata;
         this.references = references;
@@ -48,12 +49,7 @@ final class WorkerStartCheckpoints {
         this.circles = circles;
     }
 
-    RuleCompilationSnapshots.StartCheckpoint restore(
-        UUID account,
-        UUID epoch,
-        VclCompiler compiler,
-        long inputBudget
-    ) {
+    RuleStartCheckpoint restore(UUID account, UUID epoch, VclCompiler compiler, long inputBudget) {
         var candidate = deployments
             .find(account, epoch)
             .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""));
@@ -63,21 +59,21 @@ final class WorkerStartCheckpoints {
         return restore(candidate, compiler, inputBudget).checkpoint();
     }
 
-    List<JdbcRuleDeployments.Deployment> pending(int limit, int offset) {
+    List<RuleDeployment> pending(int limit, int offset) {
         return deployments.pendingEvaluatorReadiness(limit, offset);
     }
 
     RuleCompilationSnapshots.PreparedStart restoreWindowReferences(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         VclCompiler compiler
     ) {
         return restoreWindowReferences(candidate, compiler, java.util.Map.of());
     }
 
     RuleCompilationSnapshots.PreparedStart restoreWindowReferences(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         VclCompiler compiler,
-        java.util.Map<String, RuleCompilationSnapshot.ReferenceStartPin> override
+        java.util.Map<String, RuleStartCheckpoint.ReferencePin> override
     ) {
         var restored = restore(candidate, compiler, Long.MAX_VALUE);
         if (
@@ -113,10 +109,8 @@ final class WorkerStartCheckpoints {
         );
     }
 
-    void acknowledge(JdbcRuleDeployments.Deployment candidate, VclCompiler compiler) {
-        if (
-            candidate.state() != JdbcRuleDeployments.State.ACTIVATING || candidate.start() == null
-        ) {
+    void acknowledge(RuleDeployment candidate, VclCompiler compiler) {
+        if (candidate.state() != RuleDeploymentState.ACTIVATING || candidate.start() == null) {
             throw new VclException("DEPLOYMENT_CHANGED", "");
         }
         var restored = restore(candidate, compiler, Long.MAX_VALUE);
@@ -144,7 +138,7 @@ final class WorkerStartCheckpoints {
     }
 
     private List<SpatialFeatureSnapshot> circleSnapshots(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         Restored restored
     ) {
         if (restored.circles().isEmpty() || restored.circles().size() > 16) {
@@ -172,7 +166,7 @@ final class WorkerStartCheckpoints {
     private record CirclePin(UUID id, long revision) {}
 
     private record Restored(
-        RuleCompilationSnapshots.StartCheckpoint checkpoint,
+        RuleStartCheckpoint checkpoint,
         RuleCompilationSnapshot snapshot,
         List<String> windowNodes,
         List<String> intervalNodes,
@@ -180,17 +174,11 @@ final class WorkerStartCheckpoints {
         RulePreparedLookups lookups
     ) {}
 
-    private Restored restore(
-        JdbcRuleDeployments.Deployment candidate,
-        VclCompiler compiler,
-        long inputBudget
-    ) {
+    private Restored restore(RuleDeployment candidate, VclCompiler compiler, long inputBudget) {
         UUID account = candidate.account();
         UUID epoch = candidate.epoch();
         var inputs = deployments.readStartRecipe(account, epoch).inputs();
-        var bundle = bundles
-            .find(account, candidate.bundle())
-            .orElseThrow(() -> new VclException("DEPLOYMENT_BUNDLE_UNAVAILABLE", ""));
+        var bundle = deployments.storedBundle(candidate);
         var parser = new VclParser();
         var payload = bundle.json();
         var compiled = payload.path("compilation");
@@ -304,7 +292,7 @@ final class WorkerStartCheckpoints {
         }
         var spatial = new java.util.ArrayList<CirclePin>();
         for (var pin : payload.at("/ownerValidation/execution/resourceRevisions")) {
-            if ("SPATIAL_FEATURE".equals(pin.path("kind").textValue())) {
+            if (ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind"))) {
                 spatial.add(
                     new CirclePin(
                         UUID.fromString(pin.path("id").textValue()),

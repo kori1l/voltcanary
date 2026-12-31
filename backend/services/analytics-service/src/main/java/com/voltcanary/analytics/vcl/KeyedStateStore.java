@@ -62,7 +62,7 @@ public interface KeyedStateStore {
     /** Immutable bounded canonical state; exact numeric values use typed string literals, not JSON numbers. */
     final class State {
 
-        private static final ObjectMapper JSON = new ObjectMapper(
+        private static final ObjectMapper STRICT_JSON = new ObjectMapper(
             JsonFactory.builder()
                 .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .streamReadConstraints(
@@ -80,8 +80,8 @@ public interface KeyedStateStore {
             if (
                 payload == null || payload.getBytes(StandardCharsets.UTF_8).length > MAX_STATE_BYTES
             ) fail("KEY_STATE_LIMIT");
-            try (var parser = JSON.createParser(payload)) {
-                JsonNode node = JSON.readTree(parser);
+            try (var parser = STRICT_JSON.createParser(payload)) {
+                JsonNode node = STRICT_JSON.readTree(parser);
                 if (node == null || !node.isObject() || parser.nextToken() != null) fail(
                     "KEY_STATE_INVALID"
                 );

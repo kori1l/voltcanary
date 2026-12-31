@@ -2,6 +2,8 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.adapter.WorkerRuleCompilationSnapshots.ReviewedInput;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
@@ -21,7 +23,7 @@ final class WorkerIntervalFinalization {
     }
 
     void finishIntervalWindow(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         JdbcKeyedStateStore store,
         KeyedStateStore.DueTimer due,
         VclCompiler compiler,
@@ -291,7 +293,7 @@ final class WorkerIntervalFinalization {
             measure.set("decision", verdict);
             if (
                 result.status() == com.voltcanary.analytics.vcl.ScalarValue.Status.OK &&
-                "OK".equals(verdict.path("status").textValue()) &&
+                ScalarValue.Status.OK.matches(verdict.path("status")) &&
                 verdict.at("/literal/value").isBoolean()
             ) {
                 boolean matched = verdict.at("/literal/value").booleanValue();
@@ -455,7 +457,7 @@ final class WorkerIntervalFinalization {
                 .equals(earlier.path("windowEnd").textValue()) ||
             !earlier.path("finalized").isBoolean() ||
             earlier.path("finalized").booleanValue() ||
-            !"OK".equals(earlier.at("/decision/status").textValue()) ||
+            !ScalarValue.Status.OK.matches(earlier.at("/decision/status")) ||
             !earlier.at("/decision/literal/value").isBoolean() ||
             !earlier.at("/decision/literal/value").booleanValue()
         ) {
@@ -464,7 +466,7 @@ final class WorkerIntervalFinalization {
     }
 
     java.util.function.BiFunction<java.time.Instant, java.time.Instant, UUID> intervalProof(
-        JdbcRuleDeployments.Deployment active,
+        RuleDeployment active,
         ReviewedInput input,
         IntervalWindowSchedule.Recipe recipe,
         java.time.Instant expectedDue

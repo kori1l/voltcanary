@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclJournalInputPlan;
 import com.voltcanary.analytics.vcl.VclTimingPlan;
@@ -86,7 +87,7 @@ final class RuleSessionBatch {
     }
 
     List<VclWindowSessionKernel.Observation> replayHistory(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         KeyedStateStore.Key key,
         String checkpoint,
         Instant from,
@@ -106,7 +107,7 @@ final class RuleSessionBatch {
 
     com.voltcanary.analytics.vcl.DurableWindowSession durable(
         JdbcKeyedStateStore store,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         com.voltcanary.analytics.vcl.KeyedStateStore.Key key,
         Runnable deploymentCheck
     ) {
@@ -115,7 +116,7 @@ final class RuleSessionBatch {
 
     com.voltcanary.analytics.vcl.DurableWindowSession durable(
         JdbcKeyedStateStore store,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         KeyedStateStore.Key key,
         Runnable deploymentCheck,
         String absence,

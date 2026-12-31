@@ -3,9 +3,11 @@ package com.voltcanary.analytics.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.domain.MlFeatureSnapshot;
+import com.voltcanary.analytics.domain.MlFeatureSnapshotStatus;
 import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.domain.MlLifecycleFilter;
 import com.voltcanary.analytics.domain.MlModelFamily;
@@ -15,20 +17,21 @@ import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
 import com.voltcanary.analytics.dto.MlLifecycleImpactResponse;
 import com.voltcanary.analytics.dto.MlTrainingRunDto;
 import com.voltcanary.analytics.dto.MlTrainingRunRequest;
+import com.voltcanary.analytics.repository.ManagedRows;
 import com.voltcanary.analytics.repository.MlDatasetVersionRepository;
 import com.voltcanary.analytics.repository.MlFeatureSnapshotRepository;
 import com.voltcanary.analytics.repository.MlModelVersionRepository;
 import com.voltcanary.analytics.repository.MlTrainingRunRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -46,46 +49,56 @@ public class MlTrainingService {
     private final MlDatasetVersionRepository datasetVersionRepository;
     private final MlFeatureSnapshotRepository featureSnapshotRepository;
     private final MlTrainingRunRepository trainingRunRepository;
-    private final jakarta.persistence.EntityManager entityManager;
+    private final ManagedRows rows;
     private final MlModelVersionRepository modelVersionRepository;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     @Transactional
     public MlTrainingRunDto create(UUID accountId, UUID userId, MlTrainingRunRequest request) {
         MlDatasetVersion datasetVersion = datasetVersionRepository
             .findById(request.datasetVersionId())
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML dataset version not found")
+                new ApplicationFailure(
+                    AnalyticsFailure.DATASET_NOT_FOUND,
+                    "ML dataset version not found"
+                )
             );
         if (!accountId.equals(datasetVersion.getAccountId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML dataset version not found");
+            throw new ApplicationFailure(
+                AnalyticsFailure.DATASET_NOT_FOUND,
+                "ML dataset version not found"
+            );
         }
         if (datasetVersion.getStatus() != MlDatasetStatus.READY) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DATASET_NOT_READY,
                 "ML dataset version must be READY"
             );
         }
         MlFeatureSnapshot featureSnapshot = featureSnapshotRepository
             .findById(request.featureSnapshotId())
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML feature snapshot not found")
+                new ApplicationFailure(
+                    AnalyticsFailure.FEATURE_SNAPSHOT_NOT_FOUND,
+                    "ML feature snapshot not found"
+                )
             );
         if (!datasetVersion.getId().equals(featureSnapshot.getDatasetVersionId())) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_REQUEST_INVALID,
                 "Feature snapshot must belong to the dataset version"
             );
         }
-        if (!"ACTIVE".equals(featureSnapshot.getLifecycleStatus())) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+        if (featureSnapshot.getLifecycleStatus() != MlFeatureSnapshotStatus.ACTIVE) {
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_REQUEST_INVALID,
                 "Feature snapshot must be active"
             );
         }
         validateTrainingRequest(request, featureSnapshot);
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         MlTrainingRun run = new MlTrainingRun();
         run.setId(UUID.randomUUID());
         run.setAccountId(accountId);
@@ -109,8 +122,8 @@ public class MlTrainingService {
             request.modelFamily() != MlModelFamily.ANOMALY_DETECTION &&
             request.modelFamily() != MlModelFamily.FAILURE_PREDICTION
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_REQUEST_INVALID,
                 "Only ANOMALY_DETECTION and FAILURE_PREDICTION training are implemented"
             );
         }
@@ -118,20 +131,20 @@ public class MlTrainingService {
             return;
         }
         if (request.failureHorizonDays() == null || request.failureHorizonDays() < 1) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_REQUEST_INVALID,
                 "FAILURE_PREDICTION training requires failureHorizonDays"
             );
         }
         if (!MlModelFamily.FAILURE_PREDICTION.name().equals(featureSnapshot.getModelFamily())) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_REQUEST_INVALID,
                 "Failure prediction training requires a FAILURE_PREDICTION feature snapshot"
             );
         }
         if (!request.failureHorizonDays().equals(featureSnapshot.getHorizonDays())) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_REQUEST_INVALID,
                 "Failure prediction training horizon must match the feature snapshot horizon"
             );
         }
@@ -146,10 +159,12 @@ public class MlTrainingService {
             : DEFAULT_ANOMALY_ALGORITHM;
     }
 
+    @Transactional(readOnly = true)
     public List<MlTrainingRunDto> list(UUID accountId) {
         return list(accountId, MlLifecycleFilter.DEFAULT);
     }
 
+    @Transactional(readOnly = true)
     public List<MlTrainingRunDto> list(UUID accountId, MlLifecycleFilter statusFilter) {
         return list(accountId, statusFilter, FIRST_PAGE_INDEX, DEFAULT_PAGE_SIZE);
     }
@@ -163,8 +178,8 @@ public class MlTrainingService {
     ) {
         MlLifecycleFilter filter = MlLifecycleFilter.orDefault(statusFilter);
         if (page < FIRST_PAGE_INDEX || size < MIN_PAGE_SIZE || size > MAX_PAGE_SIZE) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.PAGE_INVALID,
                 "page must be nonnegative and size must be between 1 and 200"
             );
         }
@@ -194,19 +209,22 @@ public class MlTrainingService {
         MlTrainingRun run = trainingRunRepository
             .lockById(runId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML training run not found")
+                new ApplicationFailure(
+                    AnalyticsFailure.TRAINING_RUN_NOT_FOUND,
+                    "ML training run not found"
+                )
             );
-        entityManager.refresh(run);
-        if (!accountId.equals(run.getAccountId())) throw new ResponseStatusException(
-            HttpStatus.NOT_FOUND,
+        rows.reload(run);
+        if (!accountId.equals(run.getAccountId())) throw new ApplicationFailure(
+            AnalyticsFailure.TRAINING_RUN_NOT_FOUND,
             "ML training run not found"
         );
         if (
             run.getStatus() != MlTrainingRunStatus.QUEUED &&
             run.getStatus() != MlTrainingRunStatus.RUNNING
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_STATE_INVALID,
                 "Only queued or running training runs can be canceled"
             );
         }
@@ -215,7 +233,7 @@ public class MlTrainingService {
             run.setLogsSummary("Training run cancellation requested by operator.");
         } else {
             run.setStatus(MlTrainingRunStatus.CANCELED);
-            run.setCompletedAt(Instant.now());
+            run.setCompletedAt(clock.instant());
             run.setLogsSummary("Training run canceled by operator.");
         }
         trainingRunRepository.save(run);
@@ -229,8 +247,8 @@ public class MlTrainingService {
             failed.getStatus() != MlTrainingRunStatus.FAILED &&
             failed.getStatus() != MlTrainingRunStatus.CANCELED
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_STATE_INVALID,
                 "Only failed or canceled training runs can be retried"
             );
         }
@@ -245,7 +263,7 @@ public class MlTrainingService {
         retry.setStatus(MlTrainingRunStatus.QUEUED);
         retry.setRetryCount(failed.getRetryCount() + 1);
         retry.setCreatedBy(failed.getCreatedBy());
-        retry.setCreatedAt(Instant.now());
+        retry.setCreatedAt(clock.instant());
         trainingRunRepository.save(retry);
         return response(retry);
     }
@@ -260,14 +278,17 @@ public class MlTrainingService {
         MlTrainingRun run = findOwned(accountId, runId);
         String reason = requiredReason(request);
         if (run.getStatus() == MlTrainingRunStatus.DELETED) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML training run not found");
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_RUN_NOT_FOUND,
+                "ML training run not found"
+            );
         }
         if (
             run.getStatus() == MlTrainingRunStatus.QUEUED ||
             run.getStatus() == MlTrainingRunStatus.RUNNING
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_STATE_INVALID,
                 "Queued or running training runs must be canceled before archive"
             );
         }
@@ -309,7 +330,10 @@ public class MlTrainingService {
         MlTrainingRun run = findOwned(accountId, runId);
         String reason = requiredReason(request);
         if (run.getStatus() == MlTrainingRunStatus.DELETED) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML training run not found");
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_RUN_NOT_FOUND,
+                "ML training run not found"
+            );
         }
         long modelReferences = modelVersionRepository.countByTrainingRunId(runId);
         if (modelReferences > 0 || run.getStatus() == MlTrainingRunStatus.SUCCEEDED) {
@@ -327,8 +351,8 @@ public class MlTrainingService {
             run.getStatus() != MlTrainingRunStatus.FAILED &&
             run.getStatus() != MlTrainingRunStatus.CANCELED
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DELETION_NOT_ALLOWED,
                 "Only failed or canceled unreferenced training runs can be deleted"
             );
         }
@@ -342,10 +366,16 @@ public class MlTrainingService {
         MlTrainingRun run = trainingRunRepository
             .findById(runId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML training run not found")
+                new ApplicationFailure(
+                    AnalyticsFailure.TRAINING_RUN_NOT_FOUND,
+                    "ML training run not found"
+                )
             );
         if (!accountId.equals(run.getAccountId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML training run not found");
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_RUN_NOT_FOUND,
+                "ML training run not found"
+            );
         }
         return run;
     }
@@ -385,8 +415,8 @@ public class MlTrainingService {
                     objectMapper.readValue(request.hyperparametersJson(), new TypeReference<>() {})
                 );
             } catch (JsonProcessingException exception) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
+                throw new ApplicationFailure(
+                    AnalyticsFailure.TRAINING_REQUEST_INVALID,
                     "hyperparametersJson must be valid JSON object"
                 );
             }
@@ -414,8 +444,8 @@ public class MlTrainingService {
     private String requiredReason(MlLifecycleActionRequest request) {
         String value = request == null ? null : request.reason();
         if (value == null || value.isBlank()) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.LIFECYCLE_REASON_REQUIRED,
                 "Lifecycle reason is required"
             );
         }
@@ -424,7 +454,7 @@ public class MlTrainingService {
 
     private void stampLifecycle(MlTrainingRun run, UUID actorId, String reason) {
         run.setLifecycleActorId(actorId);
-        run.setLifecycleAt(Instant.now());
+        run.setLifecycleAt(clock.instant());
         run.setLifecycleReason(reason);
     }
 

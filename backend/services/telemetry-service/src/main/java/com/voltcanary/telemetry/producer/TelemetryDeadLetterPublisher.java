@@ -3,7 +3,7 @@ package com.voltcanary.telemetry.producer;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.telemetry.event.TelemetryDeadLetterEvent;
 import com.voltcanary.telemetry.event.TelemetryTopics;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 public class TelemetryDeadLetterPublisher {
 
     private final TelemetryOutboxService outboxService;
+    private final Clock clock;
 
     public void publish(TelemetryReceivedEvent event, String reason, List<String> qualityFlags) {
         TelemetryDeadLetterEvent deadLetterEvent = new TelemetryDeadLetterEvent(
@@ -23,7 +24,7 @@ public class TelemetryDeadLetterPublisher {
             reason,
             qualityFlags,
             event,
-            Instant.now()
+            clock.instant()
         );
         String key =
             event == null || event.deviceId() == null

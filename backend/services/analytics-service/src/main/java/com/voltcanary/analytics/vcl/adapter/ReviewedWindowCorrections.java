@@ -1,17 +1,19 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.analytics.json.PlainJson;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleCutovers.ComparedWindow;
+import com.voltcanary.analytics.vcl.RuleCutovers.HistoricalWindowComparison;
+import com.voltcanary.analytics.vcl.RuleCutovers.HistoricalWindowComparisonRequest;
+import com.voltcanary.analytics.vcl.RuleCutovers.WindowComparison;
+import com.voltcanary.analytics.vcl.RuleCutovers.WindowCorrection;
+import com.voltcanary.analytics.vcl.RuleCutovers.WindowCorrectionRequest;
+import com.voltcanary.analytics.vcl.RuleCutovers.WindowPreview;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.ComparedWindow;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.HistoricalWindowComparison;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.HistoricalWindowComparisonRequest;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowComparison;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowCorrection;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowCorrectionRequest;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowPreview;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
@@ -21,11 +23,13 @@ import com.voltcanary.vcl.VclParser;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Component;
 
 /** Reconstructs, confirms and atomically publishes historical corrections. */
+@Component
 final class ReviewedWindowCorrections {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     private final JdbcRuleDeployments deployments;
     private final JdbcKeyedStateStore keyed;
     private final RuleCompilationSnapshots snapshots;
@@ -38,7 +42,7 @@ final class ReviewedWindowCorrections {
         JdbcRuleDeployments deployments,
         JdbcKeyedStateStore keyed,
         RuleCompilationSnapshots snapshots,
-        ConfigurableOwnerReads alert,
+        @Qualifier(VclRuleWiring.ALERT_OWNER_READS) ConfigurableOwnerReads alert,
         VclParser parser,
         VclCompiler compiler,
         ReviewedRuleCompilation compilationReads
@@ -53,7 +57,7 @@ final class ReviewedWindowCorrections {
     }
 
     record PreparedCorrection(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcKeyedStateStore.HistoricalWindow original,
         WindowComparison comparison,
         String payload,
@@ -138,7 +142,7 @@ final class ReviewedWindowCorrections {
         var evaluation = prepared.corrected();
         var decision = evaluation.decision();
         var literal = decision.at("/literal/value");
-        if (!"OK".equals(decision.path("status").textValue()) || !literal.isBoolean()) {
+        if (!ScalarValue.Status.OK.matches(decision.path("status")) || !literal.isBoolean()) {
             throw new VclException("WINDOW_CORRECTION_EFFECT_UNKNOWN", "");
         }
         boolean matched = literal.booleanValue();
@@ -151,7 +155,7 @@ final class ReviewedWindowCorrections {
         var schedule = prepared.schedule();
         var value = evaluation.value();
         var proof = evaluation.proof();
-        var data = JSON.createObjectNode()
+        var data = PlainJson.MAPPER.createObjectNode()
             .put("profile", "vcl-interval-final-measure-1")
             .put("node", schedule.node())
             .put("finalized", true)
@@ -168,10 +172,10 @@ final class ReviewedWindowCorrections {
             .put("reviewedCorrection", correction.toString());
         data.set("literal", value.literal());
         data.set("decision", decision);
-        data.set("evidence", JSON.valueToTree(value.evidence()));
+        data.set("evidence", PlainJson.MAPPER.valueToTree(value.evidence()));
         data.set(
             "referenceOverride",
-            JSON.valueToTree(prepared.correctedLookups().referenceStartPins())
+            PlainJson.MAPPER.valueToTree(prepared.correctedLookups().referenceStartPins())
         );
         UUID measureId = IntervalWindowSchedule.id(
             original.pins(),
@@ -299,7 +303,7 @@ final class ReviewedWindowCorrections {
             schedule.subjectLiteral() == null
         ) throw new VclException("WINDOW_MEASURE_CHANGED", "");
         var source = start.source().sources().getFirst();
-        var cut = new SourceCaptureSnapshot.Cut(
+        var cut = new RuleStartCheckpoint.JournalCut(
             result.path("checkpoint").textValue(),
             result.path("cutDigest").textValue()
         );
@@ -375,7 +379,7 @@ final class ReviewedWindowCorrections {
             throw new VclException("DEPLOYMENT_CHANGED", "");
         }
         var comparison = new WindowComparison(cut.digest(), originalValue, correctedValue.value());
-        var audit = JSON.createObjectNode()
+        var audit = PlainJson.MAPPER.createObjectNode()
             .put("profile", "VCL_REVIEWED_WINDOW_CORRECTION/1")
             .put("actor", actor.toString())
             .put("account", deployment.account().toString())
@@ -389,8 +393,11 @@ final class ReviewedWindowCorrections {
             .put("checkpoint", cut.head())
             .put("proof", proof.toString())
             .put("proofDigest", proofDigest);
-        audit.set("comparison", JSON.valueToTree(comparison));
-        audit.set("correctedReferences", JSON.valueToTree(corrected.referenceStartPins()));
+        audit.set("comparison", PlainJson.MAPPER.valueToTree(comparison));
+        audit.set(
+            "correctedReferences",
+            PlainJson.MAPPER.valueToTree(corrected.referenceStartPins())
+        );
         String payload = VclCanonical.encode(audit);
         return new PreparedCorrection(
             deployment,
@@ -411,7 +418,7 @@ final class ReviewedWindowCorrections {
         RulePreparedLookups lookup,
         KeyedStateStore.Key key,
         IntervalWindowSchedule.Recipe schedule,
-        SourceCaptureSnapshot.Cut cut,
+        RuleStartCheckpoint.JournalCut cut,
         UUID proof,
         String proofDigest
     ) {

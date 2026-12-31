@@ -1,6 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
-import javax.sql.DataSource;
+import com.voltcanary.vcl.VclCompiler;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,17 +11,21 @@ public class VclWorkerWiring {
 
     @Bean
     @ConditionalOnProperty(prefix = "app.vcl.worker", name = "enabled", havingValue = "true")
-    WorkerPausedWindows workerPausedWindows(DataSource source) {
-        return new WorkerPausedWindows(source);
+    WorkerPausedWindows workerPausedWindows(
+        JdbcKeyedStateStore store,
+        JdbcRuleDeployments deployments
+    ) {
+        return new WorkerPausedWindows(store, deployments);
     }
 
     @Bean
     @ConditionalOnProperty(prefix = "app.vcl.worker", name = "enabled", havingValue = "true")
     WorkerJournalWindowOpening workerJournalWindowOpening(
-        DataSource source,
-        WorkerRuleCompilationSnapshots snapshots
+        JdbcKeyedStateStore store,
+        WorkerRuleCompilationSnapshots snapshots,
+        VclCompiler compiler
     ) {
-        return new WorkerJournalWindowOpening(source, snapshots);
+        return new WorkerJournalWindowOpening(store, snapshots, compiler);
     }
 
     @Bean
@@ -31,33 +35,37 @@ public class VclWorkerWiring {
         havingValue = "true"
     )
     WorkerWindowAlertDelivery workerWindowAlertDelivery(
-        DataSource source,
+        JdbcKeyedStateStore store,
+        JdbcRuleDeployments deployments,
         org.springframework.web.client.RestClient.Builder builder,
         com.voltcanary.analytics.config.AnalyticsDownstreamProperties downstream,
         com.voltcanary.common.web.VclWorkerIdentityProperties identity
     ) {
-        return new WorkerWindowAlertDelivery(source, builder, downstream, identity);
+        return new WorkerWindowAlertDelivery(store, deployments, builder, downstream, identity);
     }
 
     @Bean
     @ConditionalOnProperty(prefix = "app.vcl.worker", name = "enabled", havingValue = "true")
-    WorkerEvaluatorReadiness workerEvaluatorReadiness(WorkerStartCheckpoints checkpoints) {
-        return new WorkerEvaluatorReadiness(checkpoints);
+    WorkerEvaluatorReadiness workerEvaluatorReadiness(
+        WorkerStartCheckpoints checkpoints,
+        VclCompiler compiler
+    ) {
+        return new WorkerEvaluatorReadiness(checkpoints, compiler);
     }
 
     @Bean
     WorkerDeploymentAdmission workerDeploymentAdmission(
-        DataSource source,
+        JdbcRuleDeployments deployments,
         WorkerGrantReads grants,
         WorkerPolicyReads policies,
         WorkerSourceCaptureReads owners
     ) {
-        return new WorkerDeploymentAdmission(source, grants, policies, owners);
+        return new WorkerDeploymentAdmission(deployments, grants, policies, owners);
     }
 
     @Bean
     WorkerRuleCompilationSnapshots workerRuleCompilationSnapshots(
-        DataSource source,
+        JdbcRuleDeployments deployments,
         WorkerSourceCaptureSnapshots captures,
         WorkerGrantReads grants,
         WorkerPolicyReads policies,
@@ -65,7 +73,7 @@ public class VclWorkerWiring {
         WorkerStartCheckpoints checkpoints
     ) {
         return new WorkerRuleCompilationSnapshots(
-            source,
+            deployments,
             captures,
             grants,
             policies,
@@ -77,10 +85,11 @@ public class VclWorkerWiring {
     @Bean
     @ConditionalOnProperty(prefix = "app.vcl.worker", name = "enabled", havingValue = "true")
     WorkerDueWindows workerDueWindows(
-        DataSource source,
         WorkerDeploymentAdmission admission,
-        WorkerRuleCompilationSnapshots recovery
+        WorkerRuleCompilationSnapshots recovery,
+        JdbcKeyedStateStore store,
+        VclCompiler compiler
     ) {
-        return new WorkerDueWindows(source, admission, recovery);
+        return new WorkerDueWindows(admission, recovery, store, compiler);
     }
 }

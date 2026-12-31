@@ -1,5 +1,7 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
@@ -8,9 +10,7 @@ import java.util.List;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVRecord;
 import org.apache.commons.csv.DuplicateHeaderMode;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Parses logical CSV records, including quoted newlines, before persistence begins. */
 @Component
@@ -31,13 +31,16 @@ public class MlImportCsv {
             .get();
         try (var parser = format.parse(new StringReader(text))) {
             var headers = parser.getHeaderNames();
-            if (headers.isEmpty()) throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            if (headers.isEmpty()) throw new ApplicationFailure(
+                AnalyticsFailure.IMPORT_FILE_INVALID,
                 "CSV import file is empty"
             );
             return new Table(List.copyOf(headers), parser.getRecords());
         } catch (IOException | UncheckedIOException | IllegalArgumentException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Malformed CSV import file");
+            throw new ApplicationFailure(
+                AnalyticsFailure.IMPORT_FILE_INVALID,
+                "Malformed CSV import file"
+            );
         }
     }
 }
