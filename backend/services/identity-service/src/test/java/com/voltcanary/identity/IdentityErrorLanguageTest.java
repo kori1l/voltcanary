@@ -6,7 +6,7 @@ import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.CsvFileSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
@@ -31,18 +31,7 @@ class IdentityErrorLanguageTest {
     private TestRestTemplate rest;
 
     @ParameterizedTest
-    @CsvSource(
-        delimiter = '|',
-        textBlock = """
-        en | /auth/login           | 401 | authentication_failed  | Invalid email or password
-        ru | /auth/login           | 401 | authentication_failed  | Неверный email или пароль.
-        de | /auth/login           | 401 | authentication_failed  | Invalid email or password
-        en | /auth/browser/6f1c1c1e-6a53-4d0c-9d3b-0f6b5f2f4a11/refresh | 403 | downstream_unavailable | Browser session origin is not allowed
-        ru | /auth/browser/6f1c1c1e-6a53-4d0c-9d3b-0f6b5f2f4a11/refresh | 403 | downstream_unavailable | Сессия браузера с этого адреса не разрешена.
-        en | /auth/register        | 400 | validation_failed      | password: password must contain uppercase, lowercase, digit, and special character
-        ru | /auth/register        | 400 | validation_failed      | password: пароль должен содержать заглавную и строчную буквы, цифру и специальный символ
-        """
-    )
+    @CsvFileSource(resources = "/error-language.csv", delimiter = '|')
     void answersInTheLanguageOfTheRequest(
         String language,
         String path,
