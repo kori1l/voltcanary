@@ -3,8 +3,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import java from "prettier-plugin-java";
 import { javaViolations } from "./lib/java-boundaries.mjs";
+import {
+  compareWithBaseline,
+  countByRule,
+  packageCycles,
+  packageDependencies,
+  qualityFindings,
+} from "./lib/java-quality.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const baselineFile = path.join(root, "scripts/java-quality-baseline.json");
+const reduceBaseline = process.argv.includes("--reduce-baseline");
 
 async function filesUnder(directory, suffix) {
   const files = [];
@@ -19,11 +28,19 @@ async function filesUnder(directory, suffix) {
 
 const violations = [];
 let sources = 0;
+const findings = new Map();
+const serviceSources = [];
 for (const filename of await filesUnder(path.join(root, "backend"), ".java")) {
   if (!filename.replaceAll("\\", "/").includes("/src/main/java/")) continue;
   const source = await fs.readFile(filename, "utf8");
   const ast = await java.parsers.java.parse(source);
-  violations.push(...javaViolations(path.relative(root, filename).replaceAll("\\", "/"), ast));
+  const relative = path.relative(root, filename).replaceAll("\\", "/");
+  violations.push(...javaViolations(relative, ast));
+  const fileFindings = qualityFindings(relative, source, ast);
+  if (fileFindings.length) findings.set(relative, fileFindings);
+  const packageName = source.match(/^package ([\w.]+);/m)?.[1];
+  if (packageName && relative.startsWith("backend/services/"))
+    serviceSources.push({ packageName, source });
   sources++;
 }
 
@@ -42,6 +59,27 @@ for (const filename of await filesUnder(path.join(root, "backend/services"), "po
       );
     }
   }
+}
+
+const baseline = JSON.parse(await fs.readFile(baselineFile, "utf8"));
+const { failures, outdated } = compareWithBaseline(findings, baseline.places);
+violations.push(...failures);
+const cycles = packageCycles(packageDependencies(serviceSources));
+for (const cycle of cycles)
+  if (!baseline.packageCycles.includes(cycle)) violations.push(`new package cycle: ${cycle}`);
+outdated.push(
+  ...baseline.packageCycles
+    .filter((cycle) => !cycles.includes(cycle))
+    .map((cycle) => `package cycle is gone: ${cycle}`),
+);
+if (outdated.length && reduceBaseline && !violations.length) {
+  const reduced = { places: countByRule(findings), packageCycles: cycles };
+  await fs.writeFile(baselineFile, `${JSON.stringify(reduced, null, 2)}\n`);
+  console.log(`Baseline reduced: ${outdated.length} entries.`);
+} else {
+  violations.push(
+    ...outdated.map((entry) => `${entry}; run npm run architecture:reduce-baseline`),
+  );
 }
 
 if (violations.length) {

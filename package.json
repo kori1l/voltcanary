@@ -20,10 +20,11 @@
     "vcl:check": "pwsh -NoProfile -File scripts/verify-vcl-contracts.ps1",
     "ai-contracts:check": "pwsh -NoProfile -File scripts/verify-ai-collaboration-contracts.ps1",
     "test": "npm run quality-tools:test && npm run structure:check && npm run docs:check && npm run openspec:validate",
-    "quality-tools:test": "python scripts/test_docker_lease.py && node --test scripts/check-architecture.test.mjs scripts/check-project-structure.test.mjs scripts/check-docs.test.mjs scripts/render-local-k8s.test.mjs",
+    "quality-tools:test": "python scripts/test_docker_lease.py && node --test scripts/check-architecture.test.mjs scripts/java-quality.test.mjs scripts/prometheus-alerts.test.mjs scripts/check-project-structure.test.mjs scripts/check-docs.test.mjs scripts/render-local-k8s.test.mjs",
     "format": "prettier --write \"frontend/src/**/*.{ts,tsx,css}\" \"backend/**/src/**/*.java\"",
     "format:check": "prettier --check \"frontend/src/**/*.{ts,tsx,css}\" \"backend/**/src/**/*.java\"",
     "architecture:check": "node scripts/check-architecture.mjs",
+    "architecture:reduce-baseline": "node scripts/check-architecture.mjs --reduce-baseline",
     "docs:check": "node scripts/check-docs.mjs"
   },
   "repository": {

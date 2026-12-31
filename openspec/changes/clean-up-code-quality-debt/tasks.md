@@ -28,6 +28,8 @@ Write a test that fails before each fix.
 - [ ] 2.12 D12, D13: move shared settings out of the local profile, set `open-in-view: false` in every JPA service, and give Kubernetes its own profile. Test startup without the local profile.
 - [ ] 2.13 D14: leave a gap of one label horizon between training and test periods, in Java and Python. Test rows on the border. Compare model metrics before and after.
 
+- [ ] 2.14 D17: tag every container test and keep tests away from the default localhost addresses.
+
 ## 3. Queries and remote calls in loops
 
 Each task includes a test that counts queries or calls for 1 and for many items.
