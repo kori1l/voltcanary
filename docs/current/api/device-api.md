@@ -574,6 +574,8 @@ deleted device. Existing decommission routes keep their retirement semantics.
 repeated requests return the existing receipt; changing the confirmed history
 policy returns 409. A receipt with `PENDING` means accepted cleanup, not completed
 erasure. The coordinator records participant progress and retries outages.
+An attempt that fails, including the final registry step, moves behind the other
+pending deletions, so failing receipts cannot block the queue.
 `COMPLETED` is returned only after all required cleanup participants finish.
 
 The console exposes **Удалить устройство** in the upper-right device actions.
@@ -585,8 +587,8 @@ requires an active owner account.
 
 Telemetry, analytics, alerts and simulator each close a permanent transactional
 write fence. Purge removes their device-owned history, pending payloads and
-simulation configuration; the registry row and dependent source records are then
-physically removed. Retain preserves historical rows behind an irreversible
+simulation configuration; the registry row and dependent source records, including
+source binding snapshots and mapping receipts, are then physically removed. Retain preserves historical rows behind an irreversible
 registry deletion marker. The HSL connector removes only the selected binding
 and its private token, preserving other vehicles. Late/replayed event processing
 cannot reopen a closed fence. Pending analytics jobs are cancelled and retained

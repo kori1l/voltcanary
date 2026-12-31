@@ -1,5 +1,6 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.device.domain.DeviceDeletionStatus;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +30,11 @@ public class DeviceDeletionFinalization {
                     device
                 );
             }
+            // Mapping receipts point at binding snapshots by value, so both are erased together.
+            // Snapshots also block the device row: their device key does not cascade.
             for (String table : List.of(
+                "cfg_source_mapping_receipt",
+                "cfg_source_binding_snapshot",
                 "source_processing_bundles",
                 "operating_schedule_revisions",
                 "operational_fact_revisions"
@@ -39,7 +44,8 @@ public class DeviceDeletionFinalization {
             jdbc.update("delete from devices where id=? and deleted_at is not null", device);
         }
         jdbc.update(
-            "update device_deletions set status='COMPLETED',last_error=null,updated_at=CURRENT_TIMESTAMP where device_id=?",
+            "update device_deletions set status=?,last_error=null,updated_at=CURRENT_TIMESTAMP where device_id=?",
+            DeviceDeletionStatus.COMPLETED.name(),
             device
         );
     }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.device.domain.DeviceDeletionStatus;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
 import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
@@ -32,7 +33,7 @@ public class DeviceDeletionService {
         String name,
         String deviceType,
         boolean deleteHistory,
-        String status,
+        DeviceDeletionStatus status,
         String completedSteps,
         String lastError,
         Instant createdAt
@@ -149,7 +150,7 @@ public class DeviceDeletionService {
         registry.save(device);
         jdbc.update(
             "insert into device_deletions(device_id,account_id,user_id,name,device_type,delete_history,source_ids_json,status,completed_steps,created_at,updated_at) " +
-                "values (?,?,?,?,?,?,?,'PENDING','',?,?)",
+                "values (?,?,?,?,?,?,?,?,'',?,?)",
             id,
             account,
             user.id(),
@@ -157,6 +158,7 @@ public class DeviceDeletionService {
             snapshot.type(),
             deleteHistory,
             json(sourceIds),
+            DeviceDeletionStatus.PENDING.name(),
             Timestamp.from(now),
             Timestamp.from(now)
         );
@@ -173,7 +175,7 @@ public class DeviceDeletionService {
                     rs.getString("name"),
                     rs.getString("device_type"),
                     rs.getBoolean("delete_history"),
-                    rs.getString("status"),
+                    DeviceDeletionStatus.valueOf(rs.getString("status")),
                     rs.getString("completed_steps"),
                     rs.getString("last_error"),
                     rs.getTimestamp("created_at").toInstant()

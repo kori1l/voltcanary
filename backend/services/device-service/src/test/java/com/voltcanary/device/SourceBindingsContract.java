@@ -14,6 +14,7 @@ import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
 import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DataSourceType;
+import com.voltcanary.device.domain.DeviceDeletionStatus;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -101,6 +102,15 @@ abstract class SourceBindingsContract extends SignedUserTest {
 
     @org.springframework.boot.test.web.server.LocalServerPort
     int port;
+
+    @Autowired
+    com.voltcanary.device.configurable.port.SourceMappingReceipts mappingReceipts;
+
+    @Autowired
+    com.voltcanary.device.service.DeviceDeletionService deletions;
+
+    @Autowired
+    com.voltcanary.device.service.DeviceDeletionFinalization finalization;
 
     private record Fixture(AuthenticatedUser actor, UUID device, UUID source, String external) {}
 
@@ -715,6 +725,76 @@ abstract class SourceBindingsContract extends SignedUserTest {
         var response = get(fixture.actor(), "/data/source-bindings/" + fixture.source());
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
         assertEquals("BINDING_SNAPSHOT_INTEGRITY", response.getBody().path("code").asText());
+    }
+
+    @Test
+    void historyErasureRemovesOnlyTheDeletedDeviceBindingSnapshotsAndMappingReceipts() {
+        Fixture erased = fixtureWithMappingReceipt();
+        Fixture retained = fixtureWithMappingReceipt();
+        int retainedSnapshots = count(retained.source());
+        assertTrue(count(erased.source()) > 0);
+
+        deletions.begin(erased.actor(), erased.device(), true);
+        finalization.complete(erased.device());
+
+        assertEquals(0, count(erased.source()));
+        assertEquals(0, mappingReceiptCount(erased.device()));
+        assertEquals(0, rows("devices", "id", erased.device()));
+        assertEquals(0, rows("data_sources", "id", erased.source()));
+        assertEquals(
+            DeviceDeletionStatus.COMPLETED.name(),
+            jdbc.queryForObject(
+                "SELECT status FROM device_deletions WHERE device_id=?",
+                String.class,
+                erased.device()
+            )
+        );
+        assertEquals(retainedSnapshots, count(retained.source()));
+        assertEquals(1, mappingReceiptCount(retained.device()));
+        assertEquals(1, rows("devices", "id", retained.device()));
+    }
+
+    @Test
+    void retainingHistoryKeepsBindingSnapshotsAndMappingReceipts() {
+        Fixture fixture = fixtureWithMappingReceipt();
+        deletions.begin(fixture.actor(), fixture.device(), false);
+        int snapshots = count(fixture.source());
+        finalization.complete(fixture.device());
+        assertTrue(snapshots > 0);
+        assertEquals(snapshots, count(fixture.source()));
+        assertEquals(1, mappingReceiptCount(fixture.device()));
+        assertEquals(1, rows("devices", "id", fixture.device()));
+    }
+
+    private Fixture fixtureWithMappingReceipt() {
+        Fixture fixture = fixture();
+        var description = catalog.describe(fixture.actor().id(), fixture.source(), null);
+        mappingReceipts.append(
+            description,
+            new com.voltcanary.device.configurable.domain.SourceMappingReceipt(
+                fixture.source(),
+                fixture.device(),
+                UUID.randomUUID(),
+                VclCanonical.sha256(fixture.source().toString()),
+                description.schemaRevision(),
+                description.snapshotId(),
+                description.definitionDigest()
+            ),
+            "{}"
+        );
+        return fixture;
+    }
+
+    private int mappingReceiptCount(UUID device) {
+        return rows("cfg_source_mapping_receipt", "device_id", device);
+    }
+
+    private int rows(String table, String column, UUID id) {
+        return jdbc.queryForObject(
+            "SELECT COUNT(*) FROM " + table + " WHERE " + column + "=?",
+            Integer.class,
+            id
+        );
     }
 
     private Fixture fixture() {

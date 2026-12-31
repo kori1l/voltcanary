@@ -6,6 +6,7 @@ import com.voltcanary.common.web.Commercial.Phase;
 import com.voltcanary.common.web.Commercial.Reason;
 import com.voltcanary.common.web.Commercial.Recovery;
 import com.voltcanary.device.commercial.Agreements.Allocation;
+import com.voltcanary.device.domain.DeviceDeletionStatus;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -17,11 +18,6 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class UsageBalances {
-
-    private enum DeletionStatus {
-        PENDING,
-        COMPLETED,
-    }
 
     static final UUID GLOBAL = new UUID(0, 0);
     private static final String CURRENT_ACCOUNTS = """
@@ -101,7 +97,7 @@ class UsageBalances {
         Object[] scope = a == null ? new Object[] {} : new Object[] { a.agreement(), time, time };
         if (meter == Meter.DEVICE) {
             var liveArgs = new java.util.ArrayList<Object>(
-                java.util.List.of(DeletionStatus.COMPLETED.name())
+                java.util.List.of(DeviceDeletionStatus.COMPLETED.name())
             );
             liveArgs.addAll(java.util.List.of(scope));
             long live = agreements.count(
