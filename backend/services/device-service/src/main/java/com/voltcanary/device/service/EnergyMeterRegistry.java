@@ -1,13 +1,16 @@
 package com.voltcanary.device.service;
 
 import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.EnergyMeterRequest;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.repository.EnergyMeterRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,10 +19,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Owner-managed canonical meter revisions; raw measurements and maintenance policies are untouched. */
 @Service
@@ -30,6 +31,7 @@ public class EnergyMeterRegistry {
     private final DeviceRepository devices;
     private final EnergyMeterRepository meters;
     private final DeviceAuditService audit;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public List<EnergyMeterDefinition> read(AuthenticatedUser actor, UUID deviceId) {
@@ -47,8 +49,7 @@ public class EnergyMeterRegistry {
     ) {
         Account account = ownedAccount(actor, deviceId);
         validate(request);
-        if (!meters.lockAccount(account.getId())) throw new ResponseStatusException(
-            HttpStatus.FORBIDDEN,
+        if (!meters.lockAccount(account.getId())) throw DeviceFailure.ACCOUNT_SCOPE_CHANGED.because(
             "Account access changed before saving"
         );
         UUID source;
@@ -66,8 +67,7 @@ public class EnergyMeterRegistry {
         EnergyMeterDefinition latest = history.isEmpty() ? null : history.getLast();
         long revision = latest == null ? 0 : latest.revision();
         if (request.expectedRevision() != revision) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
+            throw DeviceFailure.ENERGY_METER_CHANGED.because(
                 "Meter metadata changed; reload before saving"
             );
         }
@@ -80,12 +80,18 @@ public class EnergyMeterRegistry {
             );
         }
         validateTopology(request, meters.current(account.getId()), latest);
-        EnergyMeterDefinition saved = meters.append(
-            account.getId(),
-            deviceId,
-            request,
-            revision + 1
+        EnergyMeterDefinition saved = new EnergyMeterDefinition(
+            revision + 1,
+            request.physicalMeterId(),
+            request.parentPhysicalMeterId(),
+            request.sourceId(),
+            request.authoritativeMethod(),
+            request.maxGapSeconds(),
+            request.effectiveFrom(),
+            null,
+            request.counterEvents() == null ? List.of() : request.counterEvents()
         );
+        meters.append(account.getId(), deviceId, saved);
         audit.record(actor, account.getId(), "ENERGY_METER_REVISION", "device", deviceId);
         return saved;
     }
@@ -95,10 +101,10 @@ public class EnergyMeterRegistry {
             .findByUserId(actor.id())
             .filter(value -> value.getStatus() == AccountStatus.ACTIVE)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.FORBIDDEN, "Active account required")
+                DeviceFailure.ACTIVE_ACCOUNT_REQUIRED.because("Active account required")
             );
         if (devices.findByIdAndAccountId(deviceId, account.getId()).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Device not found");
+            throw DeviceFailure.DEVICE_NOT_FOUND.because("Device not found");
         }
         return account;
     }
@@ -117,7 +123,7 @@ public class EnergyMeterRegistry {
             request.maxGapSeconds() > 86400 ||
             request.effectiveFrom() == null ||
             request.effectiveFrom().isBefore(Instant.EPOCH) ||
-            request.effectiveFrom().isAfter(Instant.now()) ||
+            request.effectiveFrom().isAfter(clock.instant()) ||
             (request.counterEvents() != null && request.counterEvents().size() > 32)
         ) {
             throw invalid(
@@ -130,7 +136,7 @@ public class EnergyMeterRegistry {
                 event == null ||
                 event.at() == null ||
                 event.at().isBefore(Instant.EPOCH) ||
-                event.at().isAfter(Instant.now()) ||
+                event.at().isAfter(clock.instant()) ||
                 !times.add(event.at()) ||
                 event.kind() == null ||
                 !List.of("RESET", "ROLLOVER", "REPLACEMENT").contains(event.kind()) ||
@@ -201,7 +207,7 @@ public class EnergyMeterRegistry {
         }
     }
 
-    private ResponseStatusException invalid(String explanation) {
-        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, explanation);
+    private ApplicationFailure invalid(String explanation) {
+        return DeviceFailure.ENERGY_METER_INVALID.because(explanation);
     }
 }

@@ -1,7 +1,6 @@
 package com.voltcanary.device.configurable.domain;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
 import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
 import com.voltcanary.common.events.telemetry.TelemetryFieldType;
@@ -20,15 +19,13 @@ import java.util.UUID;
 /** Projects only explicit stored source fields. It cannot infer a field, unit, conversion or coverage. */
 public final class SourceBindingDefinition {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
-
     private SourceBindingDefinition() {}
 
     public static List<TelemetryFieldPolicy.Field> fields(DataSource source) {
         var mapping = object(source.getMappingJson());
         if (!mapping.has(TelemetryFieldPolicy.CONFIGURATION_KEY)) return List.of();
         try {
-            return MAPPER.treeToValue(
+            return PlainJson.MAPPER.treeToValue(
                 mapping.path(TelemetryFieldPolicy.CONFIGURATION_KEY),
                 TelemetryFieldPolicy.class
             )
@@ -42,7 +39,7 @@ public final class SourceBindingDefinition {
     }
 
     public static String configurationDigest(DataSource source, String processingDigest) {
-        var value = MAPPER.createObjectNode()
+        var value = PlainJson.MAPPER.createObjectNode()
             .put("profile", VclSourceBindingProfile.VERSION)
             .put("sourceId", source.getId().toString())
             .put("deviceId", source.getDeviceId().toString())
@@ -64,7 +61,7 @@ public final class SourceBindingDefinition {
         Map<String, UUID> ids,
         String configurationDigest
     ) {
-        var definition = MAPPER.createObjectNode()
+        var definition = PlainJson.MAPPER.createObjectNode()
             .put("id", source.getId().toString())
             .put("schemaRevision", revision)
             .put("profile", VclSourceBindingProfile.VERSION)
@@ -152,9 +149,9 @@ public final class SourceBindingDefinition {
     }
 
     private static JsonNode object(String json) {
-        if (json == null || json.isBlank()) return MAPPER.createObjectNode();
+        if (json == null || json.isBlank()) return PlainJson.MAPPER.createObjectNode();
         try {
-            var value = MAPPER.readTree(json);
+            var value = PlainJson.MAPPER.readTree(json);
             if (!value.isObject()) throw new VclException("BINDING_CONFIGURATION_INVALID", "");
             return value;
         } catch (java.io.IOException failure) {

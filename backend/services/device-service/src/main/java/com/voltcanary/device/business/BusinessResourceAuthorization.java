@@ -3,6 +3,7 @@ package com.voltcanary.device.business;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.device.domain.Account;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
@@ -10,9 +11,7 @@ import com.voltcanary.device.workspace.WorkspaceResourceAccess;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @RequiredArgsConstructor
@@ -32,19 +31,17 @@ public class BusinessResourceAuthorization {
             .findByUserId(actor.id())
             .filter(a -> a.getStatus() == AccountStatus.ACTIVE)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.FORBIDDEN, "Active account required")
+                DeviceFailure.ACTIVE_ACCOUNT_REQUIRED.because("Active account required")
             );
         UUID account = accountId == null ? own.getId() : accountId;
         if (workspaceId == null) {
-            if (!own.getId().equals(account)) throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
+            if (!own.getId().equals(account)) throw DeviceFailure.ACCOUNT_ACCESS_DENIED.because(
                 "Account access unavailable"
             );
         } else if (
             workspace.resolve(workspaceId, account, actor.id(), action).deviceIds().isEmpty()
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
+            throw DeviceFailure.SCOPED_CAPABILITY_REQUIRED.because(
                 "Explicit scoped capability required"
             );
         }
@@ -67,10 +64,7 @@ public class BusinessResourceAuthorization {
                     .deviceIds()
                     .contains(deviceId))
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "Device capability unavailable"
-            );
+            throw DeviceFailure.DEVICE_ACCESS_DENIED.because("Device capability unavailable");
         }
     }
 
@@ -82,11 +76,9 @@ public class BusinessResourceAuthorization {
         Set<UUID> requested
     ) {
         UUID account = account(actor, accountId, workspaceId, action);
+        if (workspaceId == null) return devices.findIdsInAccount(account, requested);
         Set<UUID> result = new java.util.HashSet<>(requested);
-        if (workspaceId != null) result.retainAll(
-            workspace.resolve(workspaceId, account, actor.id(), action).deviceIds()
-        );
-        else result.removeIf(id -> devices.findByIdAndAccountId(id, account).isEmpty());
+        result.retainAll(workspace.resolve(workspaceId, account, actor.id(), action).deviceIds());
         return Set.copyOf(result);
     }
 }

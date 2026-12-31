@@ -8,7 +8,9 @@ import com.voltcanary.common.security.ResourceAuthorizationPolicy;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.contract.QueryTypes.Scope;
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardCoverage;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import java.io.IOException;
 import java.net.URI;
@@ -26,10 +28,14 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
     private final HttpClient client;
     private final DashboardBusinessReads business;
 
-    public HttpDashboardEvidenceReads(DashboardReadProperties properties, ObjectMapper mapper) {
+    public HttpDashboardEvidenceReads(
+        DashboardReadProperties properties,
+        ObjectMapper mapper,
+        DashboardBusinessReads business
+    ) {
         this.properties = properties;
         this.mapper = mapper;
-        this.business = new DashboardBusinessReads(mapper);
+        this.business = business;
         this.client = HttpClient.newBuilder().connectTimeout(properties.timeout()).build();
     }
 
@@ -46,14 +52,20 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
             !response.path("devices").isArray() ||
             !response.path("devices").isEmpty() ||
             response.path("evaluatedCount").asLong(-1) != 0
-        ) throw failed("INVALID_READ_RESPONSE", "Invalid active actor scope response");
+        ) throw failed(
+            DashboardFailureCode.INVALID_READ_RESPONSE,
+            "Invalid active actor scope response"
+        );
         try {
             return new DashboardActor(
                 userId,
                 java.util.UUID.fromString(response.path("accountId").asText())
             );
         } catch (IllegalArgumentException invalid) {
-            throw failed("INVALID_READ_RESPONSE", "Invalid active account identifier");
+            throw failed(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Invalid active account identifier"
+            );
         }
     }
 
@@ -81,7 +93,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
         try {
             snapshot = mapper.convertValue(response, ScopeSnapshot.class);
         } catch (IllegalArgumentException exception) {
-            throw failed("INVALID_READ_RESPONSE", "Invalid device scope response");
+            throw failed(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Invalid device scope response"
+            );
         }
         if (
             !actor.userId().equals(snapshot.userId()) ||
@@ -93,7 +108,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
             snapshot.devices().size() != snapshot.evaluatedCount() ||
             snapshot.requestedCount() < snapshot.evaluatedCount()
         ) {
-            throw failed("INVALID_READ_RESPONSE", "Device scope ownership/count mismatch");
+            throw failed(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Device scope ownership/count mismatch"
+            );
         }
         return snapshot;
     }
@@ -305,8 +323,12 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
                 for (var previous : baseline.path("operations"))
                     if (current.path("deviceId").equals(previous.path("deviceId"))) {
                         boolean comparable =
-                            "COMPLETE".equals(current.path("uptime").path("coverage").asText()) &&
-                            "COMPLETE".equals(previous.path("uptime").path("coverage").asText()) &&
+                            DashboardCoverage.COMPLETE.matches(
+                                current.path("uptime").path("coverage")
+                            ) &&
+                            DashboardCoverage.COMPLETE.matches(
+                                previous.path("uptime").path("coverage")
+                            ) &&
                             current
                                 .path("uptime")
                                 .path("observedSeconds")
@@ -325,8 +347,8 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
                             )
                         );
                         boolean cycles =
-                            "COMPLETE".equals(current.path("cycleCoverage").asText()) &&
-                            "COMPLETE".equals(previous.path("cycleCoverage").asText());
+                            DashboardCoverage.COMPLETE.matches(current.path("cycleCoverage")) &&
+                            DashboardCoverage.COMPLETE.matches(previous.path("cycleCoverage"));
                         ((com.fasterxml.jackson.databind.node.ObjectNode) current).set(
                             "cycleComparison",
                             mapper.valueToTree(
@@ -389,46 +411,70 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
                 HttpResponse.BodyHandlers.ofString()
             );
             if (response.statusCode() == 401 || response.statusCode() == 403) {
-                throw failed("NO_ACCESS", "Current resource access is unavailable");
+                throw failed(
+                    DashboardFailureCode.NO_ACCESS,
+                    "Current resource access is unavailable"
+                );
             }
             if (path.startsWith("/data/datasets/") && response.statusCode() == 404) {
-                throw failed("NO_ACCESS", "The selected resource is unavailable");
+                throw failed(
+                    DashboardFailureCode.NO_ACCESS,
+                    "The selected resource is unavailable"
+                );
             }
             if (
                 path.endsWith("/historical-measure") &&
                 (response.statusCode() == 404 || response.statusCode() == 410)
             ) {
-                throw failed("MEASURE_UNAVAILABLE", "The saved rule measure is unavailable");
+                throw failed(
+                    DashboardFailureCode.MEASURE_UNAVAILABLE,
+                    "The saved rule measure is unavailable"
+                );
             }
             if (
                 path.startsWith("/data/datasets/") &&
                 (response.statusCode() == 400 || response.statusCode() == 409)
             ) {
-                throw failed("VALIDATION_ERROR", "Review the table schema and selected fields");
+                throw failed(
+                    DashboardFailureCode.VALIDATION_ERROR,
+                    "Review the table schema and selected fields"
+                );
             }
             if (response.statusCode() == 422) {
                 if (path.startsWith("/internal/dashboard/energy")) throw failed(
-                    "VALIDATION_ERROR",
+                    DashboardFailureCode.VALIDATION_ERROR,
                     "Review distinct physical meters and their independence; use a supported non-overlapping scope and period"
                 );
                 throw failed(
-                    "LIMIT_EXCEEDED",
+                    DashboardFailureCode.LIMIT_EXCEEDED,
                     "Typed owner read requires a narrower supported scope"
                 );
             }
             if (response.statusCode() != 200) {
-                throw failed("DEPENDENCY_UNAVAILABLE", "Evidence owner is unavailable");
+                throw failed(
+                    DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
+                    "Evidence owner is unavailable"
+                );
             }
             JsonNode result = mapper.readTree(response.body());
             if (result == null || !result.isObject()) {
-                throw failed("INVALID_READ_RESPONSE", "Invalid evidence owner response");
+                throw failed(
+                    DashboardFailureCode.INVALID_READ_RESPONSE,
+                    "Invalid evidence owner response"
+                );
             }
             return result;
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw failed("READ_TIMEOUT", "Evidence read was interrupted or exceeded its budget");
+            throw failed(
+                DashboardFailureCode.READ_TIMEOUT,
+                "Evidence read was interrupted or exceeded its budget"
+            );
         } catch (IOException exception) {
-            throw failed("DEPENDENCY_UNAVAILABLE", "Evidence owner is unavailable");
+            throw failed(
+                DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
+                "Evidence owner is unavailable"
+            );
         }
     }
 
@@ -439,7 +485,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
         java.util.List<ReadRequest> intervals
     ) {
         if (intervals.size() > 64) throw failed(
-            "LIMIT_EXCEEDED",
+            DashboardFailureCode.LIMIT_EXCEEDED,
             "At most64 energy intervals are supported"
         );
         var body = mapper.createObjectNode().set("scope", requestBody(actor, scope));
@@ -465,7 +511,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
         if (
             !scope.time().asOf().toString().equals(response.path("asOf").asText()) ||
             response.path("intervals").size() != intervals.size()
-        ) throw failed("INVALID_READ_RESPONSE", "Energy batch watermark or interval count differs");
+        ) throw failed(
+            DashboardFailureCode.INVALID_READ_RESPONSE,
+            "Energy batch watermark or interval count differs"
+        );
         var results = new java.util.ArrayList<JsonNode>();
         for (int i = 0; i < intervals.size(); i++) results.add(
             response.path("intervals").path(Integer.toString(i))
@@ -475,7 +524,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
 
     private void qualifiedBusinessSource(ReadRequest request, JsonNode source) {
         if (source.path("deniedBindingCount").asLong() > 0) throw failed(
-            "NO_ACCESS",
+            DashboardFailureCode.NO_ACCESS,
             "Business input scope changed"
         );
         var ids = new java.util.HashSet<String>();
@@ -490,10 +539,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
             source.path("authorizedDeviceIds").size() != ids.size() ||
             !ids.equals(expected) ||
             source.path("evaluatedCount").asInt(-1) != expected.size()
-        ) throw failed("INVALID_READ_RESPONSE", "Business input scope differs");
+        ) throw failed(DashboardFailureCode.INVALID_READ_RESPONSE, "Business input scope differs");
     }
 
-    private DashboardFailure failed(String code, String message) {
+    private DashboardFailure failed(DashboardFailureCode code, String message) {
         return new DashboardFailure(code, message);
     }
 }

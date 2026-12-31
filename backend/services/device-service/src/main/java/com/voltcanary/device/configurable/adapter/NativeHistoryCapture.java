@@ -2,7 +2,9 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeHistoryCaptureKind;
 import com.voltcanary.device.configurable.domain.NativeRow;
+import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
@@ -15,8 +17,6 @@ final class NativeHistoryCapture {
     static final int MAX_BASELINE_ROWS = 10_000;
     static final int MAX_STATE_BYTES = 16 * 1_048_576;
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
-    private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER =
-        new com.fasterxml.jackson.databind.ObjectMapper();
 
     private NativeHistoryCapture() {}
 
@@ -54,12 +54,19 @@ final class NativeHistoryCapture {
                         false
                     );
                     require(
-                        VclCanonical.encode(MAPPER.valueToTree(current)).equals(
-                            VclCanonical.encode(MAPPER.valueToTree(captured))
+                        VclCanonical.encode(PlainJson.MAPPER.valueToTree(current)).equals(
+                            VclCanonical.encode(PlainJson.MAPPER.valueToTree(captured))
                         ),
                         "HISTORY_INTEGRITY"
                     );
-                    append(connection, dataset, current, dataset.dataVersion(), false, "BASELINE");
+                    append(
+                        connection,
+                        dataset,
+                        current,
+                        dataset.dataVersion(),
+                        false,
+                        NativeHistoryCaptureKind.BASELINE
+                    );
                 }
             }
         }
@@ -83,7 +90,14 @@ final class NativeHistoryCapture {
         if (!dataset.schema().history()) return;
         require(registered(connection, dataset), "HISTORY_INTEGRITY");
         var row = history(connection, dataset, record, version, deleted);
-        append(connection, dataset, row, dataset.dataVersion() + 1, deleted, "MUTATION");
+        append(
+            connection,
+            dataset,
+            row,
+            dataset.dataVersion() + 1,
+            deleted,
+            NativeHistoryCaptureKind.MUTATION
+        );
     }
 
     static void retirement(
@@ -99,7 +113,7 @@ final class NativeHistoryCapture {
             history(connection, dataset, record, version, true),
             dataset.dataVersion() + 1,
             true,
-            "RETIREMENT"
+            NativeHistoryCaptureKind.RETIREMENT
         );
     }
 
@@ -160,12 +174,12 @@ final class NativeHistoryCapture {
             .put("generation", dataset.generation().toString())
             .put("schemaDigest", dataset.schema().digest())
             .put("deleted", deleted);
-        value.set("row", MAPPER.valueToTree(row));
+        value.set("row", PlainJson.MAPPER.valueToTree(row));
         return VclCanonical.sha256(VclCanonical.encode(value));
     }
 
     static int bytes(NativeRow row) {
-        return VclCanonical.encode(MAPPER.valueToTree(row))
+        return VclCanonical.encode(PlainJson.MAPPER.valueToTree(row))
             .getBytes(java.nio.charset.StandardCharsets.UTF_8)
             .length;
     }
@@ -206,7 +220,7 @@ final class NativeHistoryCapture {
         NativeRow row,
         long cut,
         boolean deleted,
-        String kind
+        NativeHistoryCaptureKind kind
     ) throws SQLException {
         JdbcNativeDatasetCatalog.execute(
             connection,
@@ -220,7 +234,7 @@ final class NativeHistoryCapture {
             Long.parseLong(row.recordVersion()),
             cut,
             deleted,
-            kind,
+            kind.name(),
             digest(dataset, row, deleted)
         );
     }

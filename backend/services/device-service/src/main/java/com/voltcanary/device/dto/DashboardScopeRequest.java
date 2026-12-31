@@ -1,6 +1,7 @@
 package com.voltcanary.device.dto;
 
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.device.domain.DashboardScopeSelection;
 import java.util.Set;
 import java.util.UUID;
 
@@ -51,5 +52,16 @@ public record DashboardScopeRequest(
         locationIds = locationIds == null ? Set.of() : Set.copyOf(locationIds);
         deviceTypes = deviceTypes == null ? Set.of() : Set.copyOf(deviceTypes);
         locationTags = locationTags == null ? Set.of() : Set.copyOf(locationTags);
+    }
+
+    public DashboardScopeSelection selection() {
+        return new DashboardScopeSelection(
+            mode,
+            deviceIds,
+            locationIds,
+            includeSubtree,
+            deviceTypes,
+            locationTags
+        );
     }
 }

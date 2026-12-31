@@ -5,14 +5,13 @@ import com.voltcanary.common.business.dashboard.DashboardScopePolicy;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.ResourceAuthorizationPolicy;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DashboardScopeRequest;
 import com.voltcanary.device.dto.DashboardScopeResponse;
 import com.voltcanary.device.repository.DashboardScopeRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -43,8 +42,7 @@ public class DashboardScopeReadService {
                     value -> value.length() > DashboardScopePolicy.MAX_METADATA_KEY_CHARACTERS
                 )
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.UNPROCESSABLE_CONTENT,
+            throw DeviceFailure.DASHBOARD_SCOPE_INVALID.because(
                 "Invalid or oversized typed dashboard scope"
             );
         }
@@ -53,8 +51,7 @@ public class DashboardScopeReadService {
             request.deviceIds().isEmpty() &&
             request.locationIds().isEmpty()
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.UNPROCESSABLE_CONTENT,
+            throw DeviceFailure.DASHBOARD_SCOPE_INVALID.because(
                 "Fixed scope requires explicit resource IDs"
             );
         }
@@ -62,11 +59,12 @@ public class DashboardScopeReadService {
             .findByUserId(actor.id())
             .filter(candidate -> candidate.getStatus() == AccountStatus.ACTIVE)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.FORBIDDEN, "Active account is required")
+                DeviceFailure.ACTIVE_ACCOUNT_REQUIRED.because("Active account is required")
             );
         if (request.workspaceId() != null) {
-            if (request.accountId() == null || workspace == null) throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
+            if (
+                request.accountId() == null || workspace == null
+            ) throw DeviceFailure.WORKSPACE_CONTEXT_REQUIRED.because(
                 "Explicit workspace account required"
             );
             var decision = workspace.resolve(
@@ -75,26 +73,18 @@ public class DashboardScopeReadService {
                 actor.id(),
                 request.action() == null ? ResourceAction.DEVICE_READ : request.action()
             );
-            var result = repository.resolve(
+            return DashboardScopeResponse.ofMember(
                 actor.id(),
                 request.accountId(),
-                request,
-                decision.deviceIds()
-            );
-            return new DashboardScopeResponse(
-                result.userId(),
-                result.accountId(),
-                result.evaluatedCount(),
-                result.evaluatedCount(),
-                0,
-                result.devices(),
-                result.locations(),
-                false,
-                result.resolvedAt(),
+                repository.resolve(request.accountId(), request.selection(), decision.deviceIds()),
                 request.workspaceId(),
                 decision.fingerprint()
             );
         }
-        return repository.resolve(actor.id(), account.getId(), request);
+        return DashboardScopeResponse.ofOwner(
+            actor.id(),
+            account.getId(),
+            repository.resolve(account.getId(), request.selection(), null)
+        );
     }
 }

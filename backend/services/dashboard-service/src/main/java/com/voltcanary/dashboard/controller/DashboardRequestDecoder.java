@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.application.DefinitionValidation;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardIdentifiers;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,7 @@ public class DashboardRequestDecoder {
             );
         } catch (IllegalArgumentException exception) {
             throw new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Invalid definition structure",
                 "definition"
             );
@@ -51,7 +52,11 @@ public class DashboardRequestDecoder {
             }
             return UUID.fromString(value.asText());
         } catch (IllegalArgumentException exception) {
-            throw new DashboardFailure("VALIDATION_ERROR", "Expected a UUID", field);
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Expected a UUID",
+                field
+            );
         }
     }
 
@@ -63,7 +68,11 @@ public class DashboardRequestDecoder {
             !value.canConvertToInt() ||
             value.asInt() < 0
         ) {
-            throw new DashboardFailure("VALIDATION_ERROR", "Expected a nonnegative integer", field);
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Expected a nonnegative integer",
+                field
+            );
         }
         return value.asInt();
     }

@@ -6,6 +6,7 @@ import com.voltcanary.common.business.nativeops.NativeFieldReservationLimits;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeFailureCodes;
 import com.voltcanary.device.configurable.domain.NativeReviewLimits;
 import com.voltcanary.device.configurable.domain.NativeSchema;
 import com.voltcanary.device.configurable.domain.NativeSchemaDataMode;
@@ -173,7 +174,7 @@ final class NativeSchemaMigrationReviews {
         require(
             canonicalRequest.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <=
                 NativeSchemaMigrationLimits.MAX_REQUEST_BYTES,
-            "MIGRATION_PLAN_LIMIT"
+            NativeFailureCodes.MIGRATION_PLAN_LIMIT
         );
         var savedHead = NativeRowUnitOfWork.run(source, account, actor, (connection, scope) ->
             load(connection, account, actor, dataset, review)
@@ -302,7 +303,7 @@ final class NativeSchemaMigrationReviews {
             require(
                 plan.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <=
                     NativeImportPlans.MAX_PLAN_BYTES,
-                "MIGRATION_PLAN_LIMIT"
+                NativeFailureCodes.MIGRATION_PLAN_LIMIT
             );
             String impactJson = VclCanonical.encode(impact);
             NativeReviewStatus status =

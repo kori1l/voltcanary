@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.contract.MatrixColumn;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import com.voltcanary.dashboard.query.WidgetQueryDecoder;
 import java.util.List;
@@ -62,7 +63,7 @@ class WidgetQueryContractTest {
         var input = mapper.readTree("{\"columns\":[" + value + "]}");
         assertThatThrownBy(() -> decode(input)).isInstanceOfSatisfying(
             DashboardFailure.class,
-            failure -> assertThat(failure.code()).isEqualTo("VALIDATION_ERROR")
+            failure -> assertThat(failure.code()).isEqualTo(DashboardFailureCode.VALIDATION_ERROR)
         );
     }
 
@@ -92,7 +93,7 @@ class WidgetQueryContractTest {
         assertThatThrownBy(() ->
             decode(mapper.createObjectNode().put(field, value))
         ).isInstanceOfSatisfying(DashboardFailure.class, failure ->
-            assertThat(failure.code()).isEqualTo("LIMIT_EXCEEDED")
+            assertThat(failure.code()).isEqualTo(DashboardFailureCode.LIMIT_EXCEEDED)
         );
     }
 

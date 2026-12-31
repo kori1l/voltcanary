@@ -1,5 +1,6 @@
 package com.voltcanary.dashboard.templates;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -7,8 +8,10 @@ import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -117,16 +120,16 @@ public class DashboardTemplateAssembler {
             }
         }
         if (widgets.size() > 12) throw new DashboardFailure(
-            "LIMIT_EXCEEDED",
+            DashboardFailureCode.LIMIT_EXCEEDED,
             "Template expands beyond 12 widgets; select fewer devices"
         );
         if (widgets.isEmpty()) throw new DashboardFailure(
-            "VALIDATION_ERROR",
+            DashboardFailureCode.VALIDATION_ERROR,
             "Select at least one compatible panel"
         );
         Map<String, Object> layout = new LinkedHashMap<>();
-        for (String breakpoint : List.of("desktop", "tablet", "mobile")) {
-            int width = breakpoint.equals("desktop") ? 12 : breakpoint.equals("tablet") ? 6 : 1;
+        for (LayoutBreakpoint breakpoint : LayoutBreakpoint.values()) {
+            int width = breakpoint.columns();
             List<Map<String, Object>> items = new ArrayList<>();
             int x = 0;
             int y = 0;
@@ -144,7 +147,7 @@ public class DashboardTemplateAssembler {
                 x += w;
                 rowHeight = Math.max(rowHeight, h);
             }
-            layout.put(breakpoint, items);
+            layout.put(breakpoint.key(), items);
         }
         return new DashboardDefinition(
             1,
@@ -161,7 +164,7 @@ public class DashboardTemplateAssembler {
         try {
             byte[] body = mapper.writeValueAsBytes(canonical(mapper.valueToTree(definition)));
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body));
-        } catch (Exception failure) {
+        } catch (JsonProcessingException | NoSuchAlgorithmException failure) {
             throw new IllegalStateException("Cannot encode prepared template", failure);
         }
     }

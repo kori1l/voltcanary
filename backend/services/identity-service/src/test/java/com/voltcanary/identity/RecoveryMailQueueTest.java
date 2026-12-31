@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.identity.config.IdentityAuthProperties;
+import com.voltcanary.identity.repository.RecoveryMailRepository;
 import com.voltcanary.identity.service.RecoveryMail;
 import com.voltcanary.identity.service.RecoveryMailCipher;
 import com.voltcanary.identity.service.RecoveryMailQueue;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -69,7 +71,11 @@ class RecoveryMailQueueTest {
 
         @Bean
         RecoveryMailQueue queue(JdbcTemplate jdbc, RecoveryMailCipher cipher) {
-            return new RecoveryMailQueue(jdbc, cipher);
+            return new RecoveryMailQueue(
+                new RecoveryMailRepository(jdbc),
+                cipher,
+                Clock.systemUTC()
+            );
         }
     }
 
@@ -132,7 +138,11 @@ class RecoveryMailQueueTest {
             id
         );
         // A new service instance has no process-local knowledge of the earlier claim.
-        var restarted = new RecoveryMailQueue(jdbc, cipher);
+        var restarted = new RecoveryMailQueue(
+            new RecoveryMailRepository(jdbc),
+            cipher,
+            Clock.systemUTC()
+        );
         var replacement = transactions.execute(status -> restarted.claim());
         assertThat(replacement.attempt()).isEqualTo(original.attempt() + 1);
         assertThat(replacement.owner()).isNotEqualTo(original.owner());

@@ -1,5 +1,6 @@
 package com.voltcanary.device.controller;
 
+import com.voltcanary.device.domain.DeviceDeletionReceipt;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.device.service.DeviceDeletionService;
 import jakarta.validation.Valid;
@@ -28,7 +29,7 @@ public class DeviceDeletionController {
 
     @PostMapping("/devices/{id}/deletion")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public DeviceDeletionService.Receipt delete(
+    public DeviceDeletionReceipt delete(
         @RequestHeader HttpHeaders headers,
         @PathVariable("id") UUID id,
         @Valid @RequestBody Request request
@@ -37,12 +38,12 @@ public class DeviceDeletionController {
     }
 
     @GetMapping("/devices/deletions")
-    public List<DeviceDeletionService.Receipt> list(@RequestHeader HttpHeaders headers) {
+    public List<DeviceDeletionReceipt> list(@RequestHeader HttpHeaders headers) {
         return deletions.list(users.resolve(headers, com.voltcanary.common.security.OrganizationCapability.EQUIPMENT));
     }
 
     @GetMapping("/devices/{id}/deletion")
-    public DeviceDeletionService.Receipt status(
+    public DeviceDeletionReceipt status(
         @RequestHeader HttpHeaders headers,
         @PathVariable("id") UUID id
     ) {

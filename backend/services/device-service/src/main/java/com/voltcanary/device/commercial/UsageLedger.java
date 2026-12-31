@@ -3,6 +3,7 @@ package com.voltcanary.device.commercial;
 import static com.voltcanary.device.commercial.Agreements.check;
 import static com.voltcanary.device.commercial.Agreements.conflict;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.web.Commercial.Allowance;
 import com.voltcanary.common.web.Commercial.Decision;
@@ -15,18 +16,31 @@ import com.voltcanary.common.web.Commercial.Recovery;
 import com.voltcanary.common.web.Commercial.Request;
 import com.voltcanary.common.web.Commercial.Settlement;
 import com.voltcanary.common.web.Commercial.State;
+import com.voltcanary.common.web.CommercialClient;
 import com.voltcanary.device.commercial.Agreements.Allocation;
+import com.voltcanary.device.domain.DeviceFailure;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,25 +51,40 @@ import org.springframework.transaction.annotation.Transactional;
 public class UsageLedger {
 
     private static final int MAX_DIGEST = 128;
+    private static final int MAX_SIMULATOR_RUNS = 100;
     private final Agreements agreements;
     private final CommercialPolicy policy;
     private final UsageBalances balances;
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate named;
     private final Clock clock;
 
     private Decision blocked(UUID account, Allocation a, Instant now, boolean stopped) {
+        return blocked(
+            a,
+            now,
+            stopped,
+            () ->
+                agreements.count(
+                    "select count(*) from accounts where id=? and status=?",
+                    account,
+                    AccountStatus.ACTIVE.name()
+                ) > 0
+        );
+    }
+
+    private Decision blocked(
+        Allocation a,
+        Instant now,
+        boolean stopped,
+        BooleanSupplier accountActive
+    ) {
         Reason reason = null;
         if (stopped) reason = Reason.STOPPED;
         else if (a == null) reason = Reason.UNASSIGNED;
         else if (!now.isBefore(a.until())) reason = Reason.EXPIRED;
-        else if (
-            a.state() == State.SUSPENDED ||
-            agreements.count(
-                "select count(*) from accounts where id=? and status=?",
-                account,
-                AccountStatus.ACTIVE.name()
-            ) == 0
-        ) reason = Reason.SUSPENDED;
+        else if (a.state() == State.SUSPENDED || !accountActive.getAsBoolean()) reason =
+            Reason.SUSPENDED;
         return reason == null
             ? null
             : new Decision(reason, Recovery.CONTACT_OPERATOR, null, 0, null);
@@ -89,6 +118,86 @@ public class UsageLedger {
         return new Allowance(a.plan(), a.period(now), decision, left);
     }
 
+    public record SimulatorRun(UUID account, UUID operation) {
+        Request request() {
+            return Request.one(account, operation, Meter.SIMULATOR);
+        }
+    }
+
+    public record SimulatorPermit(UUID account, UUID operation, Permit permit) {}
+
+    /**
+     * Gives every run the answer that {@link #reserve} gives for one simulator run. A conflict is
+     * an answer for its own run and does not affect the others.
+     */
+    @Transactional
+    public List<SimulatorPermit> reserveSimulatorRuns(List<SimulatorRun> runs) {
+        check(
+            runs != null &&
+                !runs.isEmpty() &&
+                runs.size() <= MAX_SIMULATOR_RUNS &&
+                runs
+                    .stream()
+                    .allMatch(
+                        run -> run != null && run.account() != null && run.operation() != null
+                    )
+        );
+        boolean stopped = agreements.lock();
+        Instant now = clock.instant();
+        Set<UUID> accounts = runs.stream().map(SimulatorRun::account).collect(Collectors.toSet());
+        var allocations = agreements.at(accounts, now);
+        var active = agreements.activeAccounts(accounts);
+        var prior = operations(runs);
+        Map<UUID, UsageBalances.Balance> balances = new HashMap<>();
+        List<SimulatorPermit> permits = new ArrayList<>();
+        for (SimulatorRun run : runs) {
+            Allocation a = allocations.get(run.account());
+            Decision denied = blocked(a, now, stopped, () -> active.contains(run.account()));
+            Permit permit;
+            if (denied != null) {
+                permit = Permit.denied(denied);
+            } else {
+                Operation known = prior.get(run);
+                try {
+                    permit =
+                        known != null
+                            ? replay(run.request(), known, now, () ->
+                                  balances.computeIfAbsent(a.agreement(), agreement ->
+                                      this.balances.balance(a, Meter.SIMULATOR, now)
+                                  )
+                              )
+                            : reserve(run.request());
+                } catch (ApplicationFailure conflict) {
+                    if (conflict.code() != DeviceFailure.USAGE_CONFLICT) throw conflict;
+                    permit = Permit.denied(CommercialClient.conflict(Meter.SIMULATOR).decision());
+                }
+                // A new reservation uses a slot, so later answers need a new count.
+                if (known == null) balances.clear();
+            }
+            permits.add(new SimulatorPermit(run.account(), run.operation(), permit));
+        }
+        return permits;
+    }
+
+    private Permit replay(
+        Request request,
+        Operation prior,
+        Instant now,
+        Supplier<UsageBalances.Balance> balance
+    ) {
+        if (!prior.request().equals(request)) conflict();
+        if (
+            prior.phase() == Phase.RELEASED ||
+            (prior.phase() == Phase.RESERVED && !now.isBefore(prior.deadline()))
+        ) conflict();
+        return new Permit(
+            balance.get().check(request.meter(), 0),
+            prior.phase(),
+            prior.deadline(),
+            true
+        );
+    }
+
     @Transactional
     public Permit reserve(Request request) {
         check(
@@ -111,19 +220,9 @@ public class UsageLedger {
         Meter meter = request.meter();
         if (!balances.rate(meter)) {
             var prior = find(request.account(), request.operation());
-            if (prior != null) {
-                if (!prior.request().equals(request)) conflict();
-                if (
-                    prior.phase() == Phase.RELEASED ||
-                    (prior.phase() == Phase.RESERVED && !now.isBefore(prior.deadline()))
-                ) conflict();
-                return new Permit(
-                    balances.balance(a, meter, now).check(meter, 0),
-                    prior.phase(),
-                    prior.deadline(),
-                    true
-                );
-            }
+            if (prior != null) return replay(request, prior, now, () ->
+                balances.balance(a, meter, now)
+            );
         }
         var decision = balances.balance(a, meter, now).check(meter, request.units());
         if (!decision.allowed()) return Permit.denied(decision);
@@ -177,8 +276,8 @@ public class UsageLedger {
             }
             case TURN, NOTIFICATION -> {
             }
-            default -> throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.BAD_REQUEST
+            default -> throw DeviceFailure.USAGE_METER_UNSUPPORTED.because(
+                "This meter cannot be reserved"
             );
         }
         jdbc.update(
@@ -216,37 +315,65 @@ public class UsageLedger {
         return jdbc
             .query(
                 "select * from usage_operation where account_id=? and operation_id=?",
-                (r, i) ->
-                    new Operation(
-                        new Request(
-                            account,
-                            id,
-                            Meter.valueOf(r.getString("meter")),
-                            r.getLong("units"),
-                            r.getLong("reserved_tokens"),
-                            r.getLong("reserved_micros"),
-                            r.getString("digest")
-                        ),
-                        Phase.valueOf(r.getString("phase")),
-                        r.getTimestamp("deadline").toInstant(),
-                        r.getLong("remaining"),
-                        r.getString("outcome") == null
-                            ? null
-                            : new Settlement(
-                                  account,
-                                  id,
-                                  Outcome.valueOf(r.getString("outcome")),
-                                  r.getObject("input_tokens", Long.class),
-                                  r.getObject("output_tokens", Long.class),
-                                  r.getObject("actual_micros", Long.class)
-                              )
-                    ),
+                (row, index) -> operation(row),
                 account,
                 id
             )
             .stream()
             .findFirst()
             .orElse(null);
+    }
+
+    private Map<SimulatorRun, Operation> operations(List<SimulatorRun> runs) {
+        return named
+            .query(
+                "select * from usage_operation where (account_id,operation_id) in (:keys)",
+                Map.of(
+                    "keys",
+                    runs
+                        .stream()
+                        .map(run -> new Object[] { run.account(), run.operation() })
+                        .toList()
+                ),
+                (row, index) -> operation(row)
+            )
+            .stream()
+            .collect(
+                Collectors.toMap(
+                    found ->
+                        new SimulatorRun(found.request().account(), found.request().operation()),
+                    Function.identity()
+                )
+            );
+    }
+
+    private static Operation operation(ResultSet r) throws SQLException {
+        UUID account = r.getObject("account_id", UUID.class);
+        UUID id = r.getObject("operation_id", UUID.class);
+        return new Operation(
+            new Request(
+                account,
+                id,
+                Meter.valueOf(r.getString("meter")),
+                r.getLong("units"),
+                r.getLong("reserved_tokens"),
+                r.getLong("reserved_micros"),
+                r.getString("digest")
+            ),
+            Phase.valueOf(r.getString("phase")),
+            r.getTimestamp("deadline").toInstant(),
+            r.getLong("remaining"),
+            r.getString("outcome") == null
+                ? null
+                : new Settlement(
+                      account,
+                      id,
+                      Outcome.valueOf(r.getString("outcome")),
+                      r.getObject("input_tokens", Long.class),
+                      r.getObject("output_tokens", Long.class),
+                      r.getObject("actual_micros", Long.class)
+                  )
+        );
     }
 
     @Transactional
@@ -273,9 +400,7 @@ public class UsageLedger {
             case PROVIDER -> result.outcome() == Outcome.CANCELLED
                 ? Phase.RELEASED
                 : Phase.COMMITTED;
-            default -> throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.CONFLICT
-            );
+            default -> throw DeviceFailure.USAGE_CONFLICT.because("This meter cannot be settled");
         };
         jdbc.update(
             """

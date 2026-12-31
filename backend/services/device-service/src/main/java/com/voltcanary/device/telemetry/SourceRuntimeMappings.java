@@ -8,6 +8,7 @@ import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.variable.application.VariableRetentionGuard;
 import com.voltcanary.vcl.VclSourceMappingReview;
+import java.util.Locale;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -160,7 +161,7 @@ public class SourceRuntimeMappings {
             return;
         }
         values.forEach((key, value) -> {
-            String normalized = key == null ? "" : key.toLowerCase();
+            String normalized = key == null ? "" : key.toLowerCase(Locale.ROOT);
             if (
                 normalized.contains("password") ||
                 normalized.contains("secret") ||

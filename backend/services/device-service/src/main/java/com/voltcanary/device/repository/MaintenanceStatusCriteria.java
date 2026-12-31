@@ -1,14 +1,14 @@
-package com.voltcanary.device.service;
+package com.voltcanary.device.repository;
 
 import com.voltcanary.common.events.device.MaintenanceStatus;
 import java.time.Instant;
 import org.springframework.data.jpa.domain.Specification;
 
-final class MaintenanceStatusCriteria {
+public final class MaintenanceStatusCriteria {
 
     private MaintenanceStatusCriteria() {}
 
-    static <T> Specification<T> matching(MaintenanceStatus status, Instant now) {
+    public static <T> Specification<T> matching(MaintenanceStatus status, Instant now) {
         if (status == null) return Specification.unrestricted();
         return (root, query, cb) ->
             switch (status) {

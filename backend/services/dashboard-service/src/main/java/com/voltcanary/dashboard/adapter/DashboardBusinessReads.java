@@ -10,12 +10,15 @@ import com.voltcanary.common.business.OperationalFactCompleteness;
 import com.voltcanary.common.business.OperationalFactKind;
 import com.voltcanary.dashboard.contract.ComparisonIntervalBasis;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
+import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.domain.DashboardCoverage;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.OperationalWindows;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ReadRequest;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.TreeSet;
@@ -31,6 +34,7 @@ public class DashboardBusinessReads {
     private static final int ENERGY_PER_CYCLE_SCALE = 8;
 
     private final ObjectMapper mapper;
+    private final Clock clock;
     private final OperationalWindows windows = new OperationalWindows();
 
     public ObjectNode batched(
@@ -48,14 +52,14 @@ public class DashboardBusinessReads {
         });
         var results = batch.apply(requests);
         if (results.size() != requests.size()) throw new DashboardFailure(
-            "INVALID_READ_RESPONSE",
+            DashboardFailureCode.INVALID_READ_RESPONSE,
             "Energy batch interval count differs"
         );
         var memo = new java.util.HashMap<ReadRequest, JsonNode>();
         for (int i = 0; i < requests.size(); i++) {
             JsonNode result = results.get(i);
             if (result.path("deniedBindingCount").asLong() > 0) throw new DashboardFailure(
-                "NO_ACCESS",
+                DashboardFailureCode.NO_ACCESS,
                 "Energy interval scope changed"
             );
             var ids = new java.util.HashSet<String>();
@@ -68,7 +72,10 @@ public class DashboardBusinessReads {
                 .collect(java.util.stream.Collectors.toSet());
             if (
                 !ids.equals(expected) || result.path("evaluatedCount").asInt(-1) != expected.size()
-            ) throw new DashboardFailure("INVALID_READ_RESPONSE", "Energy interval scope differs");
+            ) throw new DashboardFailure(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Energy interval scope differs"
+            );
             memo.put(requests.get(i), result);
         }
         return calculation.apply(memo::get);
@@ -166,7 +173,7 @@ public class DashboardBusinessReads {
             ) boundaries.add(tariff.effectiveTo());
         }
         if (boundaries.size() > 33) throw new DashboardFailure(
-            "LIMIT_EXCEEDED",
+            DashboardFailureCode.LIMIT_EXCEEDED,
             "At most32 tariff intervals are supported per read"
         );
         var result = envelope(request);
@@ -209,7 +216,10 @@ public class DashboardBusinessReads {
             EnergyTariff tariff = active.getFirst();
             if (
                 active.stream().anyMatch(t -> !t.tariffId().equals(tariff.tariffId()))
-            ) throw new DashboardFailure("INVALID_READ_RESPONSE", "Tariff intervals overlap");
+            ) throw new DashboardFailure(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Tariff intervals overlap"
+            );
             JsonNode period = energy.apply(interval(request, from, to)).path("period");
             var segment = segments
                 .addObject()
@@ -228,7 +238,7 @@ public class DashboardBusinessReads {
             }
             BigDecimal kwh = period.path("energyKWh").decimalValue();
             if (kwh.signum() < 0) throw new DashboardFailure(
-                "INVALID_READ_RESPONSE",
+                DashboardFailureCode.INVALID_READ_RESPONSE,
                 "Negative qualified energy"
             );
             BigDecimal amount = kwh.multiply(tariff.ratePerKWh());
@@ -239,17 +249,7 @@ public class DashboardBusinessReads {
             partial |= !DashboardCoverage.COMPLETE.matches(period.path("coverage"));
             segment.put("amount", amount).put("state", period.path("coverage").asText());
         }
-        estimate.put(
-            "coverage",
-            (mixed
-                ? DashboardCoverage.MIXED_CURRENCY
-                : !known
-                  ? DashboardCoverage.UNKNOWN
-                  : partial
-                    ? DashboardCoverage.PARTIAL
-                    : DashboardCoverage.COMPLETE
-            ).name()
-        );
+        estimate.put("coverage", costCoverage(mixed, known, partial).name());
         if (mixed || !known) estimate.putNull("amount").putNull("currency");
         else {
             estimate
@@ -316,7 +316,7 @@ public class DashboardBusinessReads {
                     }
                     completed++;
                     if (++energyReads > MAX_CYCLE_ENERGY_READS) throw new DashboardFailure(
-                        "LIMIT_EXCEEDED",
+                        DashboardFailureCode.LIMIT_EXCEEDED,
                         "Choose at most " + MAX_CYCLE_ENERGY_READS + " confirmed cycles per read"
                     );
                     var scoped = interval(request, fact.startAt(), fact.endAt());
@@ -328,7 +328,7 @@ public class DashboardBusinessReads {
                         List.of(),
                         scoped.rows(),
                         0,
-                        "ACTIVE",
+                        IncidentMode.ACTIVE,
                         List.of(),
                         true,
                         scoped.workspaceId()
@@ -360,18 +360,16 @@ public class DashboardBusinessReads {
                 )
             );
             else item.putNull("energyPerCycleKWh");
-            item.put(
-                "cycleCoverage",
-                (qualified == 0
-                    ? DashboardCoverage.UNKNOWN
-                    : qualified < completed
-                      ? DashboardCoverage.PARTIAL
-                      : DashboardCoverage.COMPLETE
-                ).name()
-            );
+            item.put("cycleCoverage", DashboardCoverage.of(qualified, completed).name());
         }
         result.put("factPolicy", "CONFIRMED_EVENTS_NO_SPIKE_OR_GAP_INFERENCE");
         return result;
+    }
+
+    private static DashboardCoverage costCoverage(boolean mixed, boolean known, boolean partial) {
+        if (mixed) return DashboardCoverage.MIXED_CURRENCY;
+        if (!known) return DashboardCoverage.UNKNOWN;
+        return partial ? DashboardCoverage.PARTIAL : DashboardCoverage.COMPLETE;
     }
 
     private ObjectNode envelope(ReadRequest request) {
@@ -379,7 +377,7 @@ public class DashboardBusinessReads {
             .createObjectNode()
             .put("evaluatedCount", request.deviceIds().size())
             .put("deniedBindingCount", 0)
-            .put("queryAt", Instant.now().toString());
+            .put("queryAt", clock.instant().toString());
         node.set("authorizedDeviceIds", mapper.valueToTree(request.deviceIds()));
         return node;
     }

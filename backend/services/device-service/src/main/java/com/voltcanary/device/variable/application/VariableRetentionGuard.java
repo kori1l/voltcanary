@@ -3,14 +3,13 @@ package com.voltcanary.device.variable.application;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
 import com.voltcanary.common.events.telemetry.TelemetryFieldType;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.variable.port.VariableRetentionReads;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @RequiredArgsConstructor
@@ -28,8 +27,7 @@ public class VariableRetentionGuard {
         for (var paths : snapshot.inputPaths()) {
             for (String path : paths.values()) {
                 if (!retained(policy, path)) {
-                    throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
+                    throw DeviceFailure.VARIABLE_INPUT_NOT_RETAINED.because(
                         "Input " + path + " is required by an enabled variable"
                     );
                 }
@@ -54,8 +52,7 @@ public class VariableRetentionGuard {
                         !java.util.Objects.equals(before.key(), after.key()) ||
                         !java.util.Objects.equals(before.unit(), after.unit())
                     ) {
-                        throw new ResponseStatusException(
-                            HttpStatus.CONFLICT,
+                        throw DeviceFailure.VARIABLE_INPUT_IN_USE.because(
                             "Disable dependent variables before changing input identity or unit"
                         );
                     }

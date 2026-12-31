@@ -158,11 +158,7 @@ public final class OperationalWindows {
             down,
             planned,
             duration == 0 ? null : (duration - down) / duration,
-            duration == 0
-                ? DashboardCoverage.UNKNOWN
-                : duration < expected
-                  ? DashboardCoverage.PARTIAL
-                  : DashboardCoverage.COMPLETE,
+            DashboardCoverage.of(duration, expected),
             "GAP_SHIFT_FORWARD_OVERLAP_EARLIER_OFFSET_HALF_OPEN"
         );
     }

@@ -2,21 +2,19 @@ package com.voltcanary.dashboard.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.dashboard.application.DashboardCatalog;
-import com.voltcanary.dashboard.application.DashboardDrafts;
 import com.voltcanary.dashboard.application.DashboardLifecycle;
-import com.voltcanary.dashboard.domain.DashboardCapability;
-import com.voltcanary.dashboard.domain.DashboardCatalogLimits;
-import com.voltcanary.dashboard.domain.DashboardDefinition;
+import com.voltcanary.dashboard.application.DashboardViews;
+import com.voltcanary.dashboard.application.DashboardViews.DashboardView;
 import com.voltcanary.dashboard.domain.DashboardFailure;
-import com.voltcanary.dashboard.domain.DashboardPermission;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardRecords.Cursor;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
-import com.voltcanary.dashboard.domain.DashboardStatus;
 import com.voltcanary.dashboard.domain.DashboardStatusFilter;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import java.beans.PropertyEditorSupport;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -49,22 +47,11 @@ public class DashboardCatalogController {
 
     public record CatalogPage(List<Dashboard> items, boolean hasNext, String nextCursor) {}
 
-    public record DashboardView(
-        Dashboard dashboard,
-        DashboardDefinition definition,
-        int revision,
-        List<DashboardPermission> permissions,
-        UUID draftEtag,
-        List<String> unsupportedWidgetIds
-    ) {}
-
     private final DashboardOwnership ownership;
     private final DashboardCatalog catalog;
-    private final DashboardDrafts drafts;
+    private final DashboardViews views;
     private final DashboardLifecycle lifecycle;
     private final DashboardRequestDecoder decoder;
-    private final com.voltcanary.dashboard.query.WidgetManifests manifests;
-    private final com.voltcanary.dashboard.sharing.DashboardSharing sharing;
 
     @InitBinder
     public void bindCatalogFilter(WebDataBinder binder) {
@@ -124,72 +111,10 @@ public class DashboardCatalogController {
         @PathVariable("id") UUID id,
         @RequestParam(value = "revision", required = false) Integer revision
     ) {
-        var actor = ownership.resolve(authorization);
-        Dashboard dashboard = catalog.get(actor, id);
-        int requested = revision == null ? dashboard.publishedRevision() : revision;
-        List<DashboardPermission> permissions = catalog
-            .permissions(actor, id)
-            .stream()
-            .map(DashboardCapability::permission)
-            .toList();
-        if (
-            dashboard.ownerUserId().equals(actor.userId()) &&
-            dashboard.accountId().equals(actor.accountId())
-        ) {
-            permissions = java.util.stream.Stream.concat(
-                permissions.stream(),
-                java.util.stream.Stream.of(DashboardPermission.DELETE)
-            )
-                .distinct()
-                .toList();
-        }
-        DashboardDefinition definition =
-            requested == DashboardCatalogLimits.UNPUBLISHED_REVISION
-                ? null
-                : catalog.definition(actor, id, requested);
-        if (sharing != null && definition != null) definition = sharing.viewerDefinition(
-            actor,
-            id,
-            definition
-        );
-        UUID draftEtag = permissions.contains(DashboardPermission.EDIT)
-            ? drafts.get(actor, id).etag()
-            : permissions.contains(DashboardPermission.ARCHIVE)
-              ? drafts.lifecycleEtag(actor, id)
-              : null;
-        if (
-            dashboard.status() != DashboardStatus.ACTIVE &&
-            permissions.contains(DashboardPermission.ARCHIVE)
-        ) permissions = java.util.stream.Stream.concat(
-            permissions.stream(),
-            java.util.stream.Stream.of(DashboardPermission.RESTORE)
-        )
-            .distinct()
-            .toList();
+        var view = views.read(ownership.resolve(authorization), id, revision);
         return ResponseEntity.ok()
-            .eTag(id + "-r" + requested + "-" + dashboard.status())
-            .body(
-                new DashboardView(
-                    dashboard,
-                    definition,
-                    requested,
-                    permissions,
-                    draftEtag,
-                    definition == null
-                        ? List.of()
-                        : definition
-                              .widgets()
-                              .stream()
-                              .filter(widget ->
-                                  manifests
-                                      .find(widget.type(), widget.typeVersion())
-                                      .map(manifest -> !manifest.supported())
-                                      .orElse(true)
-                              )
-                              .map(DashboardDefinition.Widget::id)
-                              .toList()
-                )
-            );
+            .eTag(id + "-r" + view.revision() + "-" + view.dashboard().status())
+            .body(view);
     }
 
     @GetMapping("/creation-receipt")
@@ -259,8 +184,12 @@ public class DashboardCatalogController {
                 throw new IllegalArgumentException();
             }
             return new Cursor(Instant.parse(parts[0]), UUID.fromString(parts[1]));
-        } catch (RuntimeException exception) {
-            throw new DashboardFailure("VALIDATION_ERROR", "Invalid catalog cursor", "cursor");
+        } catch (IllegalArgumentException | DateTimeParseException exception) {
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Invalid catalog cursor",
+                "cursor"
+            );
         }
     }
 }

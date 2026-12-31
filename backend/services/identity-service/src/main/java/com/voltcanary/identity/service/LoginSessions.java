@@ -7,8 +7,6 @@ import com.voltcanary.identity.exception.AuthenticationFailedException;
 import com.voltcanary.identity.repository.UserRepository;
 import com.voltcanary.identity.security.JwtService;
 import com.voltcanary.identity.security.RefreshTokenService;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class LoginSessions {
 
     private final UserRepository users;
-    private final EntityManager entities;
     private final JwtService jwt;
     private final RefreshTokenService refresh;
 
@@ -35,7 +32,7 @@ public class LoginSessions {
         ) {
             throw new AuthenticationFailedException("Invalid email or password");
         }
-        entities.lock(current, LockModeType.OPTIMISTIC);
+        users.requireUnchangedAtCommit(current);
         var token = refresh.issue(current);
         return new AuthTokenResponse(
             jwt.createAccessToken(current),

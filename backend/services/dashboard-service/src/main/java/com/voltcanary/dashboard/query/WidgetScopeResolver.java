@@ -5,6 +5,7 @@ import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.dashboard.contract.QueryTypes.Scope;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ScopeSnapshot;
 import java.util.LinkedHashSet;
@@ -44,19 +45,7 @@ public class WidgetScopeResolver {
             runtime = collaboration(runtime, dashboard);
             widget = collaboration(widget, dashboard);
         }
-        // Start with the narrowest explicit binding, so a fixed one-device panel does not read the whole fleet.
-        Scope start =
-            widget.mode() == DashboardScopeMode.FIXED || widget.mode() == DashboardScopeMode.UNBOUND
-                ? widget
-                : !runtime.deviceIds().isEmpty()
-                  ? runtime
-                  : !widget.deviceIds().isEmpty()
-                    ? widget
-                    : runtime.mode() != DashboardScopeMode.ALL
-                      ? runtime
-                      : widget.mode() != DashboardScopeMode.ALL
-                        ? widget
-                        : dashboard;
+        Scope start = narrowest(dashboard, runtime, widget);
         ScopeSnapshot snapshot = load(authorization, actor, start, memo);
         LinkedHashSet<UUID> ids = new LinkedHashSet<>();
         snapshot.devices().forEach(device -> ids.add(device.id()));
@@ -94,7 +83,7 @@ public class WidgetScopeResolver {
                 .collect(java.util.stream.Collectors.toSet());
             ids.retainAll(allowedIds);
             if (allowed.deniedBindingCount() > 0) throw new DashboardFailure(
-                "NO_ACCESS",
+                DashboardFailureCode.NO_ACCESS,
                 "Resource binding is no longer accessible"
             );
         }
@@ -116,6 +105,18 @@ public class WidgetScopeResolver {
             snapshot.workspaceId(),
             snapshot.authorizationFingerprint()
         );
+    }
+
+    /** A fixed panel for one device must not read the whole fleet first. */
+    private static Scope narrowest(Scope dashboard, Scope runtime, Scope widget) {
+        if (
+            widget.mode() == DashboardScopeMode.FIXED || widget.mode() == DashboardScopeMode.UNBOUND
+        ) return widget;
+        if (!runtime.deviceIds().isEmpty()) return runtime;
+        if (!widget.deviceIds().isEmpty()) return widget;
+        if (runtime.mode() != DashboardScopeMode.ALL) return runtime;
+        if (widget.mode() != DashboardScopeMode.ALL) return widget;
+        return dashboard;
     }
 
     private Scope collaboration(Scope value, Scope dashboard) {
@@ -196,7 +197,7 @@ public class WidgetScopeResolver {
             fingerprint.append(':').append(allowed.authorizationFingerprint());
         }
         if (ids.isEmpty() && !"context-note".equals(type)) throw new DashboardFailure(
-            "NO_ACCESS",
+            DashboardFailureCode.NO_ACCESS,
             "Current resource capabilities are unavailable"
         );
         var devices = snapshot
@@ -249,12 +250,12 @@ public class WidgetScopeResolver {
                     .count() != result.devices().size()
             ) {
                 throw new DashboardFailure(
-                    "INVALID_READ_RESPONSE",
+                    DashboardFailureCode.INVALID_READ_RESPONSE,
                     "Owner scope response is inconsistent"
                 );
             }
             if (result.evaluatedCount() > 500) throw new DashboardFailure(
-                "LIMIT_EXCEEDED",
+                DashboardFailureCode.LIMIT_EXCEEDED,
                 "Scope exceeds 500 devices"
             );
             return result;

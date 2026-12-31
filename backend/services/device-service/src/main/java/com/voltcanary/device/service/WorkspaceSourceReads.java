@@ -2,6 +2,7 @@ package com.voltcanary.device.service;
 
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DashboardScopeRequest;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
@@ -11,8 +12,6 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 @org.springframework.stereotype.Service
 @RequiredArgsConstructor
@@ -54,10 +53,7 @@ public class WorkspaceSourceReads {
                 .devices()
                 .stream()
                 .noneMatch(d -> d.id().equals(device))
-        ) throw new ResponseStatusException(
-            HttpStatus.FORBIDDEN,
-            "Current device capability unavailable"
-        );
+        ) throw DeviceFailure.DEVICE_ACCESS_DENIED.because("Current device capability unavailable");
         return sources
             .findByDeviceId(device)
             .stream()

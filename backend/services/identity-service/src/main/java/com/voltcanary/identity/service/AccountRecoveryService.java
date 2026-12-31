@@ -18,7 +18,9 @@ import com.voltcanary.identity.security.OpaqueTokenPolicy;
 import com.voltcanary.identity.security.RefreshTokenService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -41,6 +43,7 @@ public class AccountRecoveryService {
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final EmailVerificationTokenRepository emailVerificationTokenRepository;
     private final IdentityAuthProperties properties;
+    private final Clock clock;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Transactional
@@ -57,7 +60,7 @@ public class AccountRecoveryService {
         resetToken.setId(UUID.randomUUID());
         resetToken.setUser(user);
         resetToken.setTokenHash(hash(token));
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         resetToken.setCreatedAt(now);
         resetToken.setExpiresAt(now.plusSeconds(properties.getPasswordResetTokenTtlSeconds()));
         passwordResetTokenRepository.save(resetToken);
@@ -70,7 +73,7 @@ public class AccountRecoveryService {
         PasswordResetToken resetToken = passwordResetTokenRepository
             .findByTokenHash(hash(request.token()))
             .orElseThrow(() -> new AuthenticationFailedException("Invalid password reset token"));
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         if (resetToken.getUsedAt() != null || !resetToken.getExpiresAt().isAfter(now)) {
             throw new AuthenticationFailedException("Invalid password reset token");
         }
@@ -98,7 +101,7 @@ public class AccountRecoveryService {
         verificationToken.setId(UUID.randomUUID());
         verificationToken.setUser(user);
         verificationToken.setTokenHash(hash(token));
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         verificationToken.setCreatedAt(now);
         verificationToken.setExpiresAt(
             now.plusSeconds(properties.getEmailVerificationTokenTtlSeconds())
@@ -115,7 +118,7 @@ public class AccountRecoveryService {
             .orElseThrow(() ->
                 new AuthenticationFailedException("Invalid email verification token")
             );
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         if (
             verificationToken.getUsedAt() != null || !verificationToken.getExpiresAt().isAfter(now)
         ) {
@@ -151,7 +154,7 @@ public class AccountRecoveryService {
                 token.getBytes(StandardCharsets.UTF_8)
             );
             return HexFormat.of().formatHex(digest);
-        } catch (Exception exception) {
+        } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("Failed to hash token", exception);
         }
     }

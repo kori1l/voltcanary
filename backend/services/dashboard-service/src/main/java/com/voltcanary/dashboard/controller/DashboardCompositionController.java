@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.application.DefinitionValidation;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.templates.DashboardCompositionPreparation;
 import lombok.RequiredArgsConstructor;
@@ -71,7 +72,7 @@ public class DashboardCompositionController {
             )) {
                 if (widget.hasNonNull(flag) && !widget.path(flag).isBoolean()) {
                     throw new DashboardFailure(
-                        "VALIDATION_ERROR",
+                        DashboardFailureCode.VALIDATION_ERROR,
                         "Visibility must be a boolean",
                         flag
                     );
@@ -87,7 +88,7 @@ public class DashboardCompositionController {
             return preparation.prepare(actor, authorization, request);
         } catch (java.io.IOException invalid) {
             throw new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Unsupported composition fields or values"
             );
         }

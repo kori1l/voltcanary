@@ -1,5 +1,6 @@
 package com.voltcanary.device.variable.adapter;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.source.SourceStatus;
@@ -8,6 +9,7 @@ import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.exception.NotFoundException;
 import com.voltcanary.device.variable.domain.VariableBinding;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -23,6 +25,7 @@ public class VariableBindingRows
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     public Source source(UUID account, UUID device, UUID source, boolean lock) {
         if (lock) {
@@ -86,7 +89,7 @@ public class VariableBindingRows
     public Map<String, String> paths(String json) {
         try {
             return mapper.readValue(json, new TypeReference<Map<String, String>>() {});
-        } catch (Exception failure) {
+        } catch (JsonProcessingException failure) {
             throw new IllegalStateException("Invalid variable input paths", failure);
         }
     }
@@ -96,10 +99,10 @@ public class VariableBindingRows
         String inputPaths;
         try {
             inputPaths = mapper.writeValueAsString(binding.inputPaths());
-        } catch (Exception failure) {
+        } catch (JsonProcessingException failure) {
             throw new IllegalArgumentException("Invalid binding", failure);
         }
-        var now = java.sql.Timestamp.from(java.time.Instant.now());
+        var now = java.sql.Timestamp.from(clock.instant());
         if (insert) {
             jdbc.update(
                 """

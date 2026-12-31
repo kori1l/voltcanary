@@ -26,6 +26,7 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
 
     private record Resolution(UUID id, long version, String failure) {}
 
+    /** Leaves the conversion of one column early; it is not a failure. */
     private static final class Pending extends RuntimeException {}
 
     private final Map<UUID, NativeDataset> owners;
@@ -97,8 +98,9 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
                     try {
                         NativeImportInput.convert(row, column, references);
                     } catch (Pending notResolvedYet) {
+                        // The missing key is recorded in `pending`; this pass loads it below.
                     } catch (VclException invalidRow) {
-                        /* The ordinary row pass records safe complete error counts. */
+                        // The ordinary row pass records safe complete error counts.
                     }
                 }
             if (references.pending.isEmpty()) return references;

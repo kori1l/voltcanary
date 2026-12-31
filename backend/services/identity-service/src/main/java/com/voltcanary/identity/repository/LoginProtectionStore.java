@@ -1,4 +1,4 @@
-package com.voltcanary.identity.service;
+package com.voltcanary.identity.repository;
 
 import java.time.Instant;
 import java.util.List;

@@ -1,6 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.voltcanary.common.events.JsonIntegerRange;
+import com.voltcanary.device.configurable.domain.NativeHistoryLeaseStatus;
 import com.voltcanary.device.configurable.port.NativeHistoryLeases;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
@@ -109,7 +110,14 @@ public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
                 durationSeconds,
                 expiry.atOffset(ZoneOffset.UTC)
             );
-            return new Lease(id, dataset, generation, through, expiry, "ACTIVE");
+            return new Lease(
+                id,
+                dataset,
+                generation,
+                through,
+                expiry,
+                NativeHistoryLeaseStatus.ACTIVE
+            );
         });
     }
 
@@ -118,7 +126,7 @@ public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             Instant now = clock.instant();
             var lease = load(connection, account, actor, dataset, leaseId, now);
-            if (!lease.status().equals("ACTIVE")) return lease;
+            if (lease.status() != NativeHistoryLeaseStatus.ACTIVE) return lease;
             JdbcNativeDatasetCatalog.execute(
                 connection,
                 "UPDATE cfg_native_history_lease SET released_at=? WHERE id=?",
@@ -155,20 +163,21 @@ public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
 
     private static Lease view(ResultSet row, Instant now) throws SQLException {
         Instant expiry = row.getObject("expires_at", OffsetDateTime.class).toInstant();
-        String status =
-            row.getObject("released_at") != null
-                ? "RELEASED"
-                : now.isBefore(expiry)
-                  ? "ACTIVE"
-                  : "EXPIRED";
         return new Lease(
             row.getObject("id", UUID.class),
             row.getObject("dataset_id", UUID.class),
             row.getObject("generation", UUID.class),
             row.getLong("through_data_version"),
             expiry,
-            status
+            status(row.getObject("released_at") != null, expiry, now)
         );
+    }
+
+    private static NativeHistoryLeaseStatus status(boolean released, Instant expiry, Instant now) {
+        if (released) return NativeHistoryLeaseStatus.RELEASED;
+        return now.isBefore(expiry)
+            ? NativeHistoryLeaseStatus.ACTIVE
+            : NativeHistoryLeaseStatus.EXPIRED;
     }
 
     private static void require(boolean condition, String code) {

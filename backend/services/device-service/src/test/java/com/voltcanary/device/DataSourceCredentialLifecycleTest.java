@@ -8,6 +8,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.audit.DeviceAuditService;
@@ -23,11 +25,11 @@ import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.DataSourceService;
 import com.voltcanary.device.service.DeviceService;
 import com.voltcanary.device.telemetry.SourceRuntimeMappings;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class DataSourceCredentialLifecycleTest {
 
@@ -44,7 +46,8 @@ class DataSourceCredentialLifecycleTest {
         mock(DeviceRegistryEventPublisher.class),
         events,
         mock(DeviceAuditService.class),
-        mock(SourceRuntimeMappings.class)
+        mock(SourceRuntimeMappings.class),
+        Clock.systemUTC()
     );
     private final AuthenticatedUser owner = new AuthenticatedUser(
         UUID.randomUUID(),
@@ -100,9 +103,11 @@ class DataSourceCredentialLifecycleTest {
             DeviceStatus.DECOMMISSIONED,
         }) {
             device.setStatus(status);
-            assertThatThrownBy(() -> service.rotateToken(owner, device.getId(), source.getId()))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("409");
+            assertThatThrownBy(() ->
+                service.rotateToken(owner, device.getId(), source.getId())
+            ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                assertThat(failure.kind()).isEqualTo(FailureKind.CONFLICT)
+            );
         }
         assertThat(source.getIngestionTokenHash()).isEqualTo("old-hash");
         assertThat(source.getStatus()).isEqualTo(SourceStatus.REVOKED);

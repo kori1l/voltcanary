@@ -1,5 +1,6 @@
 package com.voltcanary.dashboard.templates;
 
+import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import java.util.List;
 import java.util.Map;
@@ -292,7 +293,7 @@ public class DashboardTaskTemplates {
             "equipment",
             null,
             null,
-            Map.of("incidentMode", "ACTIVE", "rows", 20),
+            Map.of("incidentMode", IncidentMode.ACTIVE.name(), "rows", 20),
             "/alerts"
         );
     }

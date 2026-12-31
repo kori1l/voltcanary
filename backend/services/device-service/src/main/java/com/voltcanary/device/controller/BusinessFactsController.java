@@ -13,6 +13,7 @@ import com.voltcanary.device.business.OperationalFacts;
 import com.voltcanary.device.config.InternalServiceAuth;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -33,7 +34,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class BusinessFactsController {
 
-    private static final int MAX_OPERATIONAL_FACTS = 500;
     private static final int MAX_SCOPE_DEVICES = 50;
     private static final java.time.Duration MAX_EVIDENCE_RANGE = java.time.Duration.ofDays(31);
 
@@ -66,6 +66,7 @@ public class BusinessFactsController {
     private final AuthenticatedUserResolver users;
     private final InternalServiceAuth internal;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     @GetMapping("/energy-tariffs")
     public List<EnergyTariff> tariffs(
@@ -191,43 +192,16 @@ public class BusinessFactsController {
         @RequestBody DashboardOwnerReadRequest request
     ) {
         AuthenticatedUser actor = internalActor(token, authorization, request);
-        var allowed = access.subset(
+        var evidence = operations.read(
             actor,
             request.accountId(),
             request.workspaceId(),
-            ResourceAction.OPERATIONAL_READ,
-            Set.copyOf(request.deviceIds())
-        );
-        if (allowed.size() != request.deviceIds().size()) throw new ResponseStatusException(
-            HttpStatus.FORBIDDEN,
-            "Operational scope changed"
+            request.deviceIds(),
+            request.time().from(),
+            request.time().to()
         );
         var result = envelope(request);
-        var devices = result.putArray("operations");
-        int count = 0;
-        for (UUID device : request.deviceIds()) {
-            var facts = operations.read(
-                actor,
-                request.accountId(),
-                request.workspaceId(),
-                device,
-                request.time().from(),
-                request.time().to()
-            );
-            count += facts.size();
-            if (count > MAX_OPERATIONAL_FACTS) throw new ResponseStatusException(
-                HttpStatus.UNPROCESSABLE_CONTENT,
-                "Choose a narrower operational scope"
-            );
-            var item = devices.addObject().put("deviceId", device.toString());
-            item.set("facts", mapper.valueToTree(facts));
-            item.set(
-                "schedules",
-                mapper.valueToTree(
-                    operations.schedules(actor, request.accountId(), request.workspaceId(), device)
-                )
-            );
-        }
+        result.set("operations", mapper.valueToTree(evidence));
         result
             .put("factPolicy", "CONFIRMED_EXPLICIT_EVENTS_ONLY")
             .put("maintenancePolicy", "PLANNED_AND_OBSERVED_DOWNTIME_SEPARATE")
@@ -240,7 +214,7 @@ public class BusinessFactsController {
             .createObjectNode()
             .put("evaluatedCount", request.deviceIds().size())
             .put("deniedBindingCount", 0)
-            .put("queryAt", Instant.now().toString());
+            .put("queryAt", clock.instant().toString());
         result.set("authorizedDeviceIds", mapper.valueToTree(request.deviceIds()));
         return result;
     }

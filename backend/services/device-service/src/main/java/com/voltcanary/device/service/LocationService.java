@@ -13,6 +13,7 @@ import com.voltcanary.device.exception.NotFoundException;
 import com.voltcanary.device.repository.LocationRepository;
 import com.voltcanary.device.repository.RegistryQueries;
 import com.voltcanary.device.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import com.voltcanary.common.web.OrganizationAudit.Action;
@@ -34,11 +35,12 @@ public class LocationService {
     private final DeviceRegistryEventPublisher eventPublisher;
     private final DeviceAuditService auditService;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     @Transactional
     public LocationResponse create(AuthenticatedUser user, LocationRequest request) {
         Account account = accountService.currentAccount(user);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
 
         Snapshot previous = null;
         Location location = new Location();
@@ -86,7 +88,7 @@ public class LocationService {
         Location location = findOwned(user, id);
         var previous = Snapshot.related(location.getParentId());
         applyRequest(user, location, request);
-        location.setUpdatedAt(Instant.now());
+        location.setUpdatedAt(clock.instant());
         Location saved = locationRepository.save(location);
         auditService.change(user, saved.getAccountId(), saved.getId(), Action.LOCATION_CHANGED,
             previous, Snapshot.related(saved.getParentId()));
@@ -199,7 +201,7 @@ public class LocationService {
             .toList();
         try {
             return objectMapper.writeValueAsString(normalized);
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Invalid location tags");
         }
     }

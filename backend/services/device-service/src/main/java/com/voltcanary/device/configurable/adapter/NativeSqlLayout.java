@@ -85,6 +85,12 @@ public final class NativeSqlLayout {
         return id.toString().replace("-", "");
     }
 
+    /** Condition that continues a page behind the last record; empty for the first page. */
+    static String after(UUID record, boolean ascending) {
+        if (record == null) return "";
+        return ascending ? " AND record_id>?" : " AND record_id<?";
+    }
+
     public static String identifier(String name) {
         if (!name.matches("[a-z][a-z0-9_]{0,62}")) throw new VclException(
             "PHYSICAL_IDENTIFIER_INVALID",

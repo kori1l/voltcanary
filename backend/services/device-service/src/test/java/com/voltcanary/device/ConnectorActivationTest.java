@@ -9,6 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.audit.DeviceAuditService;
@@ -16,6 +18,7 @@ import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.domain.Device;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
 import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
@@ -28,13 +31,13 @@ import com.voltcanary.device.service.DataSourceService;
 import com.voltcanary.device.service.DeviceService;
 import com.voltcanary.device.telemetry.SourceRuntimeMappings;
 import com.voltcanary.device.variable.application.VariableRetentionGuard;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class ConnectorActivationTest {
     private final DeviceService devices = mock(DeviceService.class);
@@ -42,7 +45,7 @@ class ConnectorActivationTest {
     private final DataSourceService service = new DataSourceService(devices, mock(AccountRepository.class),
         mock(DeviceRepository.class), sources, mock(DeviceRegistryEventPublisher.class),
         mock(SourceRuntimeConfigEventPublisher.class), mock(DeviceAuditService.class),
-        new SourceRuntimeMappings(new ObjectMapper(), mock(VariableRetentionGuard.class)));
+        new SourceRuntimeMappings(new ObjectMapper(), mock(VariableRetentionGuard.class)), Clock.systemUTC());
     private final AuthenticatedUser owner = new AuthenticatedUser(UUID.randomUUID(), "owner@example.invalid",
         DeviceActorRole.USER);
     private final Device device = new Device();
@@ -77,7 +80,7 @@ class ConnectorActivationTest {
         assertThat(saved.get().getStatus()).isEqualTo(SourceStatus.ACTIVE);
         var revision = saved.get().runtimeConfigVersion();
         assertThatThrownBy(() -> service.update(owner, device.getId(), id, draft))
-            .isInstanceOf(ResponseStatusException.class);
+            .isInstanceOf(ApplicationFailure.class);
         assertThat(saved.get().runtimeConfigVersion()).isEqualTo(revision);
         service.disable(owner, device.getId(), id);
         service.update(owner, device.getId(), id, configured);
@@ -96,7 +99,8 @@ class ConnectorActivationTest {
 
         var changed = request(DataSourceProtocol.MQTT, Map.of(), Map.of(), Map.of());
         assertThatThrownBy(() -> service.create(owner, device.getId(), changed, "row-1"))
-            .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                assertThat(failure.code()).isEqualTo(DeviceFailure.IDEMPOTENCY_KEY_REUSED));
         assertThat(service.create(owner, device.getId(), request, "row-2").id()).isNotEqualTo(first.id());
     }
 
@@ -122,7 +126,8 @@ class ConnectorActivationTest {
             request(DataSourceProtocol.MODBUS_TCP, Map.of("host", "meter"), Map.of(), Map.of("basicAuth", "fixture-secret"))
         )) {
             assertThatThrownBy(() -> service.create(owner, device.getId(), invalid))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400")
+                .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                    assertThat(failure.kind()).isEqualTo(FailureKind.INVALID_REQUEST))
                 .hasMessageNotContaining("fixture-secret");
             assertThat(saved.get()).isNull();
         }

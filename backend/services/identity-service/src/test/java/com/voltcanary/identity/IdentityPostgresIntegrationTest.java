@@ -3,6 +3,8 @@ package com.voltcanary.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.identity.dto.RegisterResponse;
 import com.voltcanary.identity.workspace.WorkspaceAdministration;
@@ -23,7 +25,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -85,12 +86,12 @@ class IdentityPostgresIntegrationTest {
         );
         var before = workspaces.snapshot(installer, workspace);
         assertThatThrownBy(() -> workspaces.remove(installer, workspace, installer))
-            .isInstanceOfSatisfying(ResponseStatusException.class, error ->
-                assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT)
+            .isInstanceOfSatisfying(ApplicationFailure.class, error ->
+                assertThat(error.kind()).isEqualTo(FailureKind.CONFLICT)
             );
         assertThatThrownBy(() -> workspaces.transfer(installer, workspace, successor, false))
-            .isInstanceOfSatisfying(ResponseStatusException.class, error ->
-                assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN)
+            .isInstanceOfSatisfying(ApplicationFailure.class, error ->
+                assertThat(error.kind()).isEqualTo(FailureKind.FORBIDDEN)
             );
         assertThat(workspaces.snapshot(installer, workspace)).isEqualTo(before);
 
@@ -102,8 +103,8 @@ class IdentityPostgresIntegrationTest {
             assertThat(value.ownerUserId()).isEqualTo(successor)
         );
         assertThatThrownBy(() -> workspaces.snapshot(installer, workspace))
-            .isInstanceOfSatisfying(ResponseStatusException.class, error ->
-                assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN)
+            .isInstanceOfSatisfying(ApplicationFailure.class, error ->
+                assertThat(error.kind()).isEqualTo(FailureKind.FORBIDDEN)
             );
     }
 

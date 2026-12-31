@@ -9,6 +9,7 @@ import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardCatalogLimits;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardRecipientKind;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardSharingAuditAction;
@@ -67,9 +68,11 @@ public class DashboardSharing {
     public Dashboard require(DashboardActor actor, UUID id, DashboardCapability capability) {
         Dashboard dashboard = storage
             .findAny(id)
-            .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Dashboard unavailable"));
+            .orElseThrow(() ->
+                new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Dashboard unavailable")
+            );
         if (!permissions(actor, dashboard).contains(capability)) throw new DashboardFailure(
-            "NO_ACCESS",
+            DashboardFailureCode.NO_ACCESS,
             "Dashboard capability unavailable"
         );
         return dashboard;
@@ -91,10 +94,12 @@ public class DashboardSharing {
         audience.lock(id);
         Dashboard dashboard = storage
             .findOwned(actor, id)
-            .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Dashboard unavailable"));
+            .orElseThrow(() ->
+                new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Dashboard unavailable")
+            );
         authority.member(workspace, actor.userId());
         if (!reviewed || shared(id)) throw new DashboardFailure(
-            "CONFLICT",
+            DashboardFailureCode.CONFLICT,
             "Review an unshared dashboard before workspace association"
         );
         audience.attach(id, workspace);
@@ -128,7 +133,10 @@ public class DashboardSharing {
             recipients == null ||
             recipients.size() > DashboardSharingPolicy.MAX_AUDIENCE_RECIPIENTS ||
             collaboration.version() != expectedVersion
-        ) throw new DashboardFailure("CONFLICT", "Audience changed; reload and review");
+        ) throw new DashboardFailure(
+            DashboardFailureCode.CONFLICT,
+            "Audience changed; reload and review"
+        );
         Set<RecipientIdentity> identities = new java.util.HashSet<>();
         for (Audience entry : recipients) {
             if (
@@ -142,7 +150,7 @@ public class DashboardSharing {
                 entry.capabilities().stream().distinct().count() != entry.capabilities().size() ||
                 !identities.add(new RecipientIdentity(entry.subjectKind(), entry.subjectId()))
             ) throw new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Review an explicit recipient grant matrix"
             );
             switch (entry.subjectKind()) {
@@ -151,7 +159,7 @@ public class DashboardSharing {
                     if (
                         !authority.team(collaboration.workspaceId(), entry.subjectId())
                     ) throw new DashboardFailure(
-                        "VALIDATION_ERROR",
+                        DashboardFailureCode.VALIDATION_ERROR,
                         "Recipient team unavailable in this workspace"
                     );
                 }
@@ -165,7 +173,7 @@ public class DashboardSharing {
         require(actor, id, DashboardCapability.MANAGE_SHARING);
         var collaboration = audience.collaboration(id);
         if (collaboration == null) throw new DashboardFailure(
-            "NOT_FOUND",
+            DashboardFailureCode.NOT_FOUND,
             "Collaboration unavailable"
         );
         return mapper.valueToTree(collaboration);
@@ -182,7 +190,7 @@ public class DashboardSharing {
                 try {
                     return permissions(actor, dashboard).contains(DashboardCapability.VIEW);
                 } catch (DashboardFailure denied) {
-                    if (!"NO_ACCESS".equals(denied.code())) throw denied;
+                    if (denied.code() != DashboardFailureCode.NO_ACCESS) throw denied;
                     return false;
                 }
             })
@@ -196,7 +204,10 @@ public class DashboardSharing {
             collaboration == null ||
             recipients == null ||
             recipients.size() > DashboardSharingPolicy.MAX_PREVIEW_RECIPIENTS
-        ) throw new DashboardFailure("VALIDATION_ERROR", "Choose active workspace recipients");
+        ) throw new DashboardFailure(
+            DashboardFailureCode.VALIDATION_ERROR,
+            "Choose active workspace recipients"
+        );
         var definition =
             dashboard.publishedRevision() > DashboardCatalogLimits.UNPUBLISHED_REVISION
                 ? storage.revision(id, dashboard.publishedRevision()).orElseThrow().definition()
@@ -228,7 +239,7 @@ public class DashboardSharing {
                             if (allowed.contains(UUID.fromString(device.asText()))) usable = true;
                     }
                 } catch (DashboardFailure denied) {
-                    if (!"NO_ACCESS".equals(denied.code())) throw denied;
+                    if (denied.code() != DashboardFailureCode.NO_ACCESS) throw denied;
                     usable = false;
                 }
                 widgets
@@ -246,12 +257,12 @@ public class DashboardSharing {
         audience.lock(id);
         var collaboration = audience.collaboration(id);
         if (collaboration == null || !reviewed) throw new DashboardFailure(
-            "VALIDATION_ERROR",
+            DashboardFailureCode.VALIDATION_ERROR,
             "Reviewed workspace transfer required"
         );
         var manager = authority.member(collaboration.workspaceId(), actor.userId());
         if (!manager.role().canManage()) throw new DashboardFailure(
-            "NO_ACCESS",
+            DashboardFailureCode.NO_ACCESS,
             "Workspace manager required for ownership transfer"
         );
         authority.member(collaboration.workspaceId(), newOwner);
@@ -320,7 +331,7 @@ public class DashboardSharing {
                 )
                 .deviceIds();
         } catch (DashboardFailure denied) {
-            if (!"NO_ACCESS".equals(denied.code())) throw denied;
+            if (denied.code() != DashboardFailureCode.NO_ACCESS) throw denied;
             current = Set.of();
         }
         final Set<UUID> allowed = current;

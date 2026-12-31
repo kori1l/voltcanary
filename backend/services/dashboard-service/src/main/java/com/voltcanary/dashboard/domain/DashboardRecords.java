@@ -45,7 +45,7 @@ public final class DashboardRecords {
         JsonNode defaultContext,
         UUID etag,
         Instant updatedAt,
-        String fallbackReason
+        DefaultDashboardFallback fallbackReason
     ) {}
 
     public record Idempotency(String bodyHash, JsonNode outcome, Instant expiresAt) {}

@@ -11,9 +11,10 @@ import com.voltcanary.common.security.OrganizationCapability;
 import com.voltcanary.common.web.OrganizationAccess;
 import com.voltcanary.common.web.OrganizationSelection;
 import com.voltcanary.dashboard.config.DashboardHttpProperties;
-import com.voltcanary.dashboard.config.DashboardJwtProperties;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import java.io.IOException;
 import java.net.URI;
@@ -39,30 +40,16 @@ public class HttpDashboardOwnership implements DashboardOwnership {
     private final JwtAccessTokenService jwt;
     private final ObjectMapper mapper;
     private final HttpClient client;
-    private final com.voltcanary.dashboard.port.DashboardEvidenceReads evidenceReads;
+    private final DashboardEvidenceReads evidenceReads;
 
     public HttpDashboardOwnership(
         DashboardHttpProperties properties,
-        DashboardJwtProperties jwtProperties,
-        ObjectMapper mapper
-    ) {
-        this(properties, jwtProperties, mapper, null);
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired
-    public HttpDashboardOwnership(
-        DashboardHttpProperties properties,
-        DashboardJwtProperties jwtProperties,
+        JwtAccessTokenService jwt,
         ObjectMapper mapper,
-        com.voltcanary.dashboard.port.DashboardEvidenceReads evidenceReads
+        DashboardEvidenceReads evidenceReads
     ) {
         this.properties = properties;
-        this.jwt = new JwtAccessTokenService(
-            jwtProperties.keyId(),
-            jwtProperties.publicKeys(),
-            jwtProperties.issuer(),
-            jwtProperties.audience()
-        );
+        this.jwt = jwt;
         this.mapper = mapper;
         this.client = HttpClient.newBuilder().connectTimeout(properties.ownershipTimeout()).build();
         this.evidenceReads = evidenceReads;
@@ -77,9 +64,11 @@ public class HttpDashboardOwnership implements DashboardOwnership {
         );
         if (
             !userId.equals(identity.id()) || identity.status() != UserStatus.ACTIVE
-        ) throw new DashboardFailure("ACTOR_INACTIVE", "Active user is required");
+        ) throw new DashboardFailure(
+            DashboardFailureCode.ACTOR_INACTIVE,
+            "Active user is required"
+        );
         if (OrganizationSelection.current() != null) return organizationActor(authorization, userId);
-        if (evidenceReads == null) throw unavailable();
         return evidenceReads.activeActor(authorization, userId);
     }
 
@@ -91,7 +80,10 @@ public class HttpDashboardOwnership implements DashboardOwnership {
             IdentitySnapshot.class
         );
         if (!userId.equals(identity.id()) || identity.status() != UserStatus.ACTIVE) {
-            throw new DashboardFailure("ACTOR_INACTIVE", "Active user is required");
+            throw new DashboardFailure(
+                DashboardFailureCode.ACTOR_INACTIVE,
+                "Active user is required"
+            );
         }
         if (OrganizationSelection.current() != null) return organizationActor(authorization, userId);
         AccountSnapshot account = decode(
@@ -99,7 +91,10 @@ public class HttpDashboardOwnership implements DashboardOwnership {
             AccountSnapshot.class
         );
         if (!userId.equals(account.userId()) || account.status() != AccountStatus.ACTIVE) {
-            throw new DashboardFailure("ACTOR_INACTIVE", "Active device account is required");
+            throw new DashboardFailure(
+                DashboardFailureCode.ACTOR_INACTIVE,
+                "Active device account is required"
+            );
         }
         try {
             if (account.id() == null) throw unavailable();
@@ -137,7 +132,10 @@ public class HttpDashboardOwnership implements DashboardOwnership {
 
     private UUID authenticatedId(String authorization) {
         if (authorization == null || !authorization.startsWith(BEARER_PREFIX)) {
-            throw new DashboardFailure("UNAUTHENTICATED", "Authentication is required");
+            throw new DashboardFailure(
+                DashboardFailureCode.UNAUTHENTICATED,
+                "Authentication is required"
+            );
         }
         try {
             JwtAccessTokenClaims claims = jwt.validate(
@@ -145,7 +143,10 @@ public class HttpDashboardOwnership implements DashboardOwnership {
             );
             return UUID.fromString(claims.subject());
         } catch (IllegalArgumentException exception) {
-            throw new DashboardFailure("UNAUTHENTICATED", "Invalid access token");
+            throw new DashboardFailure(
+                DashboardFailureCode.UNAUTHENTICATED,
+                "Invalid access token"
+            );
         }
     }
 
@@ -161,7 +162,10 @@ public class HttpDashboardOwnership implements DashboardOwnership {
                 HttpResponse.BodyHandlers.ofString()
             );
             if (response.statusCode() == HttpStatus.UNAUTHORIZED.value()) {
-                throw new DashboardFailure("UNAUTHENTICATED", "Authentication is required");
+                throw new DashboardFailure(
+                    DashboardFailureCode.UNAUTHENTICATED,
+                    "Authentication is required"
+                );
             }
             if (
                 resource &&
@@ -171,7 +175,10 @@ public class HttpDashboardOwnership implements DashboardOwnership {
                 return null;
             }
             if (response.statusCode() == HttpStatus.FORBIDDEN.value()) {
-                throw new DashboardFailure("ACTOR_INACTIVE", "Active ownership is required");
+                throw new DashboardFailure(
+                    DashboardFailureCode.ACTOR_INACTIVE,
+                    "Active ownership is required"
+                );
             }
             if (response.statusCode() != HttpStatus.OK.value()) {
                 throw unavailable();
@@ -202,7 +209,7 @@ public class HttpDashboardOwnership implements DashboardOwnership {
 
     private DashboardFailure unavailable() {
         return new DashboardFailure(
-            "OWNERSHIP_UNAVAILABLE",
+            DashboardFailureCode.OWNERSHIP_UNAVAILABLE,
             "Ownership service is unavailable; retry later"
         );
     }

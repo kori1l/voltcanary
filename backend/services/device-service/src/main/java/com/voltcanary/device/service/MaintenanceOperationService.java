@@ -1,14 +1,12 @@
 package com.voltcanary.device.service;
 
 import com.voltcanary.common.events.device.DeviceStatus;
-import com.voltcanary.common.events.device.MaintenanceStatus;
 import com.voltcanary.common.events.device.MaintenanceWindowEventType;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.MaintenanceOperation;
 import com.voltcanary.device.domain.MaintenancePolicy;
-import com.voltcanary.device.domain.MaintenanceStatusFilter;
 import com.voltcanary.device.domain.MaintenanceWindow;
 import com.voltcanary.device.dto.CancelMaintenanceWindowRequest;
 import com.voltcanary.device.dto.MaintenanceOperationRequest;
@@ -16,8 +14,10 @@ import com.voltcanary.device.dto.MaintenanceOperationResponse;
 import com.voltcanary.device.event.MaintenanceWindowEventPublisher;
 import com.voltcanary.device.exception.NotFoundException;
 import com.voltcanary.device.repository.MaintenanceOperationRepository;
+import com.voltcanary.device.repository.MaintenanceQueries;
 import com.voltcanary.device.repository.MaintenanceWindowRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -41,35 +41,28 @@ public class MaintenanceOperationService {
     private final MaintenanceWindowRepository windowRepository;
     private final DeviceAuditService auditService;
     private final MaintenanceWindowEventPublisher eventPublisher;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<MaintenanceOperationResponse> list(
         AuthenticatedUser user,
-        Instant from,
-        Instant to,
-        List<UUID> deviceIds,
-        UUID locationId,
-        MaintenanceStatusFilter status,
-        boolean includeCancelled,
-        Integer limit,
-        Integer offset
+        MaintenanceOperationQuery query
     ) {
         Account account = accountService.currentAccount(user);
-        MaintenanceValues.validateQueryRange(from, to);
-        MaintenanceStatus normalizedStatus = status == null ? null : status.selected();
-        List<UUID> normalizedDeviceIds = MaintenanceValues.normalizeDeviceIds(deviceIds);
+        MaintenanceValues.validateQueryRange(query.from(), query.to());
         var operations = queries.operations(
             MaintenanceOperationFilters.matching(
                 account.getId(),
-                from,
-                to,
-                normalizedStatus,
-                includeCancelled,
-                normalizedDeviceIds,
-                locationId
+                query.from(),
+                query.to(),
+                query.status() == null ? null : query.status().selected(),
+                query.includeCancelled(),
+                MaintenanceValues.normalizeDeviceIds(query.deviceIds()),
+                query.locationId(),
+                clock.instant()
             ),
-            MaintenanceValues.normalizedOffset(offset),
-            MaintenanceValues.normalizedLimit(limit)
+            MaintenanceValues.normalizedOffset(query.offset()),
+            MaintenanceValues.normalizedLimit(query.limit())
         );
         var children = views.devices(operations);
         return operations
@@ -94,7 +87,7 @@ public class MaintenanceOperationService {
         Account account = accountService.currentAccount(user);
         MaintenanceValues.validateRange(request.startAt(), request.endAt());
         List<Device> devices = loadOwnedDevices(user, request.deviceIds());
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         MaintenanceOperation operation = new MaintenanceOperation();
         operation.setId(UUID.randomUUID());
         operation.setAccountId(account.getId());
@@ -145,7 +138,7 @@ public class MaintenanceOperationService {
                 "Cancelled maintenance operations cannot be updated"
             );
         }
-        if (MaintenanceValues.isFinished(operation, Instant.now())) {
+        if (MaintenanceValues.isFinished(operation, clock.instant())) {
             throw new IllegalArgumentException("Finished maintenance operations cannot be updated");
         }
         MaintenanceValues.validateRange(request.startAt(), request.endAt());
@@ -161,7 +154,7 @@ public class MaintenanceOperationService {
         applyRequest(operation, request);
         touch(operation, user.id());
         MaintenanceOperation savedOperation = operationRepository.save(operation);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
 
         for (MaintenanceWindow window : windows) {
             if (
@@ -246,7 +239,7 @@ public class MaintenanceOperationService {
         Account account = accountService.currentAccount(user);
         MaintenanceOperation operation = loadOwned(account.getId(), operationId);
         if (operation.getCancelledAt() == null) {
-            Instant now = Instant.now();
+            Instant now = clock.instant();
             operation.setCancelledAt(now);
             operation.setCancellationReason(
                 MaintenanceValues.normalizeOptional(
@@ -294,7 +287,7 @@ public class MaintenanceOperationService {
     public MaintenanceOperationResponse finishNow(AuthenticatedUser user, UUID operationId) {
         Account account = accountService.currentAccount(user);
         MaintenanceOperation operation = loadOwned(account.getId(), operationId);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         if (operation.getCancelledAt() != null) {
             throw new IllegalArgumentException(
                 "Cancelled maintenance operations cannot be finished"
@@ -425,13 +418,13 @@ public class MaintenanceOperationService {
 
     private void touch(MaintenanceOperation operation, UUID userId) {
         operation.setUpdatedBy(userId);
-        operation.setUpdatedAt(Instant.now());
+        operation.setUpdatedAt(clock.instant());
         operation.setVersion(operation.getVersion() + 1);
     }
 
     private void touch(MaintenanceWindow window, UUID userId) {
         window.setUpdatedBy(userId);
-        window.setUpdatedAt(Instant.now());
+        window.setUpdatedAt(clock.instant());
         window.setVersion(window.getVersion() + 1);
     }
 }

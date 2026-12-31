@@ -12,7 +12,8 @@ import org.springframework.data.repository.query.Param;
 public interface UserRepository
     extends
         JpaRepository<User, UUID>,
-        org.springframework.data.jpa.repository.JpaSpecificationExecutor<User>
+        org.springframework.data.jpa.repository.JpaSpecificationExecutor<User>,
+        UserRevisionGuard
 {
     @Query("select user from User user where :after is null or user.id > :after order by user.id")
     List<User> reconciliationBatch(@Param("after") UUID after, Pageable page);

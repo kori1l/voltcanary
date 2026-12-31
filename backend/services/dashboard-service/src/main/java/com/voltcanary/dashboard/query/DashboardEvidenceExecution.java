@@ -3,14 +3,18 @@ package com.voltcanary.dashboard.query;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.dashboard.contract.PanelStatus;
 import com.voltcanary.dashboard.contract.QueryTypes.Batch;
 import com.voltcanary.dashboard.contract.QueryTypes.Config;
+import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.contract.QueryTypes.Panel;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ReadRequest;
 import com.voltcanary.dashboard.query.WidgetQueryPreparation.Prepared;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,30 +24,24 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
 /** Bounded owner reads, completion handling and result projection for already authorized widgets. */
-final class DashboardEvidenceExecution {
+@Component
+@RequiredArgsConstructor
+public class DashboardEvidenceExecution {
 
     private final WidgetManifests manifests;
     private final QueryReadScheduler scheduler;
     private final WidgetEvidenceProjection projection;
     private final ObjectMapper mapper;
     private final CompactDashboardEvidence compact;
-
-    DashboardEvidenceExecution(
-        WidgetManifests manifests,
-        QueryReadScheduler scheduler,
-        WidgetEvidenceProjection projection,
-        ObjectMapper mapper,
-        CompactDashboardEvidence compact
-    ) {
-        this.manifests = manifests;
-        this.scheduler = scheduler;
-        this.projection = projection;
-        this.mapper = mapper;
-        this.compact = compact;
-    }
+    private final Clock clock;
 
     record CacheContext(List<Object> fingerprint, boolean safe) {}
 
@@ -63,24 +61,15 @@ final class DashboardEvidenceExecution {
         return fingerprint;
     }
 
-    Batch validation(
-        DashboardActor actor,
-        UUID id,
-        int revision,
-        DashboardWidgetQueries.Request request,
-        Instant asOf,
-        List<Prepared> prepared
-    ) {
+    Batch validation(QueryRun run, List<Prepared> prepared) {
         var fingerprint = scopeFingerprint(prepared);
-        String hash = QueryHash.of(mapper, List.of(actor, id, revision, fingerprint, asOf));
-        return new Batch(
-            id,
-            revision,
-            request.draftEtag(),
+        String hash = QueryHash.of(
+            mapper,
+            List.of(run.actor(), run.dashboardId(), run.revision(), fingerprint, run.asOf())
+        );
+        return batch(
+            run,
             hash,
-            asOf,
-            Instant.now(),
-            false,
             prepared
                 .stream()
                 .map(panel ->
@@ -88,13 +77,13 @@ final class DashboardEvidenceExecution {
                         ? failed(panel, hash, panel.failure())
                         : new Panel(
                               panel.widget().id(),
-                              "valid",
+                              PanelStatus.VALID,
                               null,
                               hash,
                               panel.frame(),
                               Math.toIntExact(panel.scope().requestedCount()),
                               Math.toIntExact(panel.scope().evaluatedCount()),
-                              Instant.now(),
+                              clock.instant(),
                               null,
                               mapper
                                   .createObjectNode()
@@ -147,17 +136,15 @@ final class DashboardEvidenceExecution {
         return new CacheContext(List.copyOf(fingerprint), safe);
     }
 
+    /** @param progress receives every finished panel; null when the caller waits for all of them */
     Batch query(
-        String authorization,
-        DashboardActor actor,
-        UUID id,
-        int revision,
-        DashboardWidgetQueries.Request request,
-        Instant asOf,
+        QueryRun run,
         String contextHash,
         List<Prepared> prepared,
-        java.util.function.Consumer<Batch> progress
+        Consumer<Batch> progress
     ) {
+        String authorization = run.authorization();
+        DashboardActor actor = run.actor();
         Map<QueryReadScheduler.Key, CompletableFuture<JsonNode>> reads = new HashMap<>();
         List<Map<String, CompletableFuture<JsonNode>>> pending = new ArrayList<>();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
@@ -176,7 +163,7 @@ final class DashboardEvidenceExecution {
                         "configured",
                         CompletableFuture.failedFuture(
                             new DashboardFailure(
-                                "DEPENDENCY_UNAVAILABLE",
+                                DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
                                 "Read concurrency budget is busy"
                             )
                         )
@@ -192,7 +179,7 @@ final class DashboardEvidenceExecution {
                             owner,
                             CompletableFuture.failedFuture(
                                 new DashboardFailure(
-                                    "DEPENDENCY_UNAVAILABLE",
+                                    DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
                                     "Read concurrency budget is busy"
                                 )
                             )
@@ -225,12 +212,7 @@ final class DashboardEvidenceExecution {
                             ).handle((value, error) -> null)
                         )
                         .toArray(CompletableFuture[]::new);
-                    try {
-                        CompletableFuture.anyOf(completions).get(
-                            Math.max(1, deadline - System.nanoTime()),
-                            TimeUnit.NANOSECONDS
-                        );
-                    } catch (Exception ignored) {}
+                    awaitOne(completions, deadline);
                     ready = remaining
                         .stream()
                         .filter(i ->
@@ -303,8 +285,10 @@ final class DashboardEvidenceExecution {
                                 }
                             )
                             .put("cachedSnapshotMaxAgeSeconds", 0);
-                        String status =
-                            !configured && noData(panel, data, evidence) ? "no_data" : "ready";
+                        PanelStatus status =
+                            !configured && noData(panel, data, evidence)
+                                ? PanelStatus.NO_DATA
+                                : PanelStatus.READY;
                         panels.add(
                             new Panel(
                                 panel.widget().id(),
@@ -314,16 +298,18 @@ final class DashboardEvidenceExecution {
                                 panel.frame(),
                                 Math.toIntExact(panel.scope().requestedCount()),
                                 Math.toIntExact(panel.scope().evaluatedCount()),
-                                Instant.now(),
+                                clock.instant(),
                                 configured ? null : measuredAt(panel, data, evidence),
                                 provenance,
                                 null,
                                 null
                             )
                         );
-                    } catch (Exception exception) {
+                    } catch (InterruptedException interrupted) {
+                        throw QueryFailureDiagnostics.interrupted();
+                    } catch (RuntimeException | ExecutionException | TimeoutException exception) {
                         QueryFailureDiagnostics.unexpected(
-                            id,
+                            run.dashboardId(),
                             panel.widget().id(),
                             "project",
                             exception
@@ -335,9 +321,9 @@ final class DashboardEvidenceExecution {
                             cause instanceof DashboardFailure typed
                                 ? typed
                                 : new DashboardFailure(
-                                      exception instanceof java.util.concurrent.TimeoutException
-                                          ? "READ_TIMEOUT"
-                                          : "DEPENDENCY_UNAVAILABLE",
+                                      exception instanceof TimeoutException
+                                          ? DashboardFailureCode.READ_TIMEOUT
+                                          : DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
                                       "Owner evidence is unavailable"
                                   );
                         panels.add(failed(panel, contextHash, failure));
@@ -346,17 +332,8 @@ final class DashboardEvidenceExecution {
                 if (progress != null) progress.accept(
                     compact.compact(
                         actor,
-                        request,
-                        new Batch(
-                            id,
-                            revision,
-                            request.draftEtag(),
-                            contextHash,
-                            asOf,
-                            Instant.now(),
-                            false,
-                            List.of(panels.getLast())
-                        )
+                        run.request(),
+                        batch(run, contextHash, List.of(panels.getLast()))
                     )
                 );
             }
@@ -373,20 +350,36 @@ final class DashboardEvidenceExecution {
         var order = new HashMap<String, Integer>();
         for (int i = 0; i < prepared.size(); i++) order.put(prepared.get(i).widget().id(), i);
         panels.sort(java.util.Comparator.comparingInt(panel -> order.get(panel.widgetId())));
-        Batch batch = new Batch(
-            id,
-            revision,
-            request.draftEtag(),
+        return batch(run, contextHash, List.copyOf(panels));
+    }
+
+    private Batch batch(QueryRun run, String contextHash, List<Panel> panels) {
+        return new Batch(
+            run.dashboardId(),
+            run.revision(),
+            run.request().draftEtag(),
             contextHash,
-            asOf,
-            Instant.now(),
+            run.asOf(),
+            clock.instant(),
             false,
-            List.copyOf(panels)
+            panels
         );
-        reads.values().forEach(future -> {
-            if (!future.isDone()) future.cancel(false);
-        });
-        return batch;
+    }
+
+    /** Returns at the deadline too; the caller then marks the panels that are not ready. */
+    private static void awaitOne(CompletableFuture<?>[] completions, long deadline) {
+        try {
+            CompletableFuture.anyOf(completions).get(
+                Math.max(1, deadline - System.nanoTime()),
+                TimeUnit.NANOSECONDS
+            );
+        } catch (TimeoutException expired) {
+            // Each remaining panel reports the timeout itself.
+        } catch (InterruptedException interrupted) {
+            throw QueryFailureDiagnostics.interrupted();
+        } catch (ExecutionException impossible) {
+            throw new IllegalStateException("Read completions do not fail", impossible);
+        }
     }
 
     private ReadRequest readRequest(DashboardActor actor, Prepared panel) {
@@ -414,7 +407,7 @@ final class DashboardEvidenceExecution {
                 : List.of(),
             config.rows(),
             config.offset(),
-            config.incidentMode() == null ? "ACTIVE" : config.incidentMode().name(),
+            config.incidentMode() == null ? IncidentMode.ACTIVE : config.incidentMode(),
             config.series(),
             config.independentMetersConfirmed(),
             panel.scope().workspaceId(),
@@ -442,12 +435,12 @@ final class DashboardEvidenceExecution {
     }
 
     private Panel failed(Prepared panel, String hash, DashboardFailure failure) {
-        String status = switch (failure.code()) {
-            case "UNBOUND_RESOURCE" -> "no_data";
-            case "NO_ACCESS" -> "no_access";
-            case "UNSUPPORTED_WIDGET" -> "unsupported";
-            case "VALIDATION_ERROR", "LIMIT_EXCEEDED" -> "invalid";
-            default -> "unavailable";
+        PanelStatus status = switch (failure.code()) {
+            case UNBOUND_RESOURCE -> PanelStatus.NO_DATA;
+            case NO_ACCESS -> PanelStatus.NO_ACCESS;
+            case UNSUPPORTED_WIDGET -> PanelStatus.UNSUPPORTED;
+            case VALIDATION_ERROR, LIMIT_EXCEEDED -> PanelStatus.INVALID;
+            default -> PanelStatus.UNAVAILABLE;
         };
         return new Panel(
             panel.widget().id(),
@@ -457,10 +450,10 @@ final class DashboardEvidenceExecution {
             panel.frame(),
             0,
             0,
-            Instant.now(),
+            clock.instant(),
             null,
             mapper.createObjectNode().put("readOnly", true),
-            failure.code(),
+            failure.code().name(),
             failure.getMessage()
         );
     }

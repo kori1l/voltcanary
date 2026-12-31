@@ -1,22 +1,24 @@
-package com.voltcanary.device.service;
+package com.voltcanary.device.repository;
 
 import com.voltcanary.common.events.device.MaintenanceStatus;
 import com.voltcanary.device.domain.MaintenanceOperation;
 import com.voltcanary.device.domain.MaintenanceWindow;
 import jakarta.persistence.EntityManager;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-@Service
+@Repository
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class MaintenanceQueries {
 
     private final EntityManager entityManager;
+    private final Clock clock;
 
     public List<MaintenanceOperation> operations(
         Specification<MaintenanceOperation> spec,
@@ -32,7 +34,7 @@ public class MaintenanceQueries {
         int offset,
         int limit
     ) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Specification<MaintenanceWindow> state = MaintenanceStatusCriteria.matching(status, now);
         return page(MaintenanceWindow.class, spec.and(state), offset, limit, false);
     }

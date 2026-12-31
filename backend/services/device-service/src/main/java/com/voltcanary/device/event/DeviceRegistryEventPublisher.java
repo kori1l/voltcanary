@@ -2,7 +2,7 @@ package com.voltcanary.device.event;
 
 import com.voltcanary.common.events.device.DeviceRegistryChangedEvent;
 import com.voltcanary.device.config.DeviceKafkaProperties;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -16,13 +16,16 @@ public class DeviceRegistryEventPublisher {
 
     private final DeviceOutboxService outboxService;
     private final boolean publishEnabled;
+    private final Clock clock;
 
     public DeviceRegistryEventPublisher(
         DeviceOutboxService outboxService,
-        DeviceKafkaProperties kafkaProperties
+        DeviceKafkaProperties kafkaProperties,
+        Clock clock
     ) {
         this.outboxService = outboxService;
         this.publishEnabled = kafkaProperties.isPublishEnabled();
+        this.clock = clock;
     }
 
     public void publish(
@@ -45,7 +48,7 @@ public class DeviceRegistryEventPublisher {
             deviceId,
             resourceId,
             status,
-            Instant.now(),
+            clock.instant(),
             null,
             "device-service"
         );

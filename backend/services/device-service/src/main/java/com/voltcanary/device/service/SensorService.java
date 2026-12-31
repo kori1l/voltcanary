@@ -1,5 +1,6 @@
 package com.voltcanary.device.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.device.audit.DeviceAuditService;
@@ -11,17 +12,20 @@ import com.voltcanary.device.event.DeviceRegistryEventPublisher;
 import com.voltcanary.device.exception.NotFoundException;
 import com.voltcanary.device.repository.SensorRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class SensorService {
 
     private final DeviceService deviceService;
@@ -29,6 +33,7 @@ public class SensorService {
     private final ObjectMapper objectMapper;
     private final DeviceRegistryEventPublisher eventPublisher;
     private final DeviceAuditService auditService;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<SensorResponse> list(AuthenticatedUser user, UUID deviceId) {
@@ -49,7 +54,7 @@ public class SensorService {
     @Transactional
     public SensorResponse create(AuthenticatedUser user, UUID deviceId, SensorRequest request) {
         Device device = deviceService.findOwned(user, deviceId);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Sensor sensor = new Sensor();
         sensor.setId(UUID.randomUUID());
         sensor.setDeviceId(device.getId());
@@ -79,7 +84,7 @@ public class SensorService {
         Device device = deviceService.findOwned(user, deviceId);
         Sensor sensor = findOwnedSensor(device, sensorId);
         apply(sensor, request);
-        sensor.setUpdatedAt(Instant.now());
+        sensor.setUpdatedAt(clock.instant());
         Sensor saved = sensorRepository.save(sensor);
         auditService.record(user, device.getAccountId(), "SENSOR_UPDATED", "SENSOR", saved.getId());
         eventPublisher.publish(
@@ -154,7 +159,7 @@ public class SensorService {
     private String toJson(Map<String, Object> metadata) {
         try {
             return objectMapper.writeValueAsString(metadata);
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Invalid sensor metadata");
         }
     }
@@ -165,7 +170,8 @@ public class SensorService {
         }
         try {
             return objectMapper.readValue(json, new TypeReference<>() {});
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
+            log.warn("storedSensorMetadataUnreadable");
             return Map.of();
         }
     }

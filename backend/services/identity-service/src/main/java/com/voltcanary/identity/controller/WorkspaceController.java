@@ -1,5 +1,6 @@
 package com.voltcanary.identity.controller;
 
+import com.voltcanary.common.web.InternalServiceToken;
 import com.voltcanary.identity.service.AuthService;
 import com.voltcanary.identity.workspace.WorkspaceAdministration;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Member;
@@ -150,14 +151,7 @@ public class WorkspaceController {
     }
 
     private void requireService(String token) {
-        if (
-            token == null ||
-            serviceToken.isBlank() ||
-            !java.security.MessageDigest.isEqual(
-                token.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                serviceToken.getBytes(java.nio.charset.StandardCharsets.UTF_8)
-            )
-        ) {
+        if (!InternalServiceToken.matches(serviceToken, token)) {
             throw new ResponseStatusException(
                 HttpStatus.UNAUTHORIZED,
                 "Service authentication required"

@@ -6,6 +6,7 @@ import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.domain.NativeAccessAction;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
+import com.voltcanary.device.configurable.domain.NativeHistoryCaptureKind;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
 import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.device.configurable.domain.NativeSharedAccess;
@@ -206,8 +207,8 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
                 dataset.dataVersion(),
                 false,
                 dataset.dataVersion() == NativeHistoryEvidence.range(connection, dataset).first()
-                    ? "BASELINE"
-                    : "MUTATION"
+                    ? NativeHistoryCaptureKind.BASELINE
+                    : NativeHistoryCaptureKind.MUTATION
             );
             return true;
         } catch (SQLException | VclException unavailable) {
@@ -372,7 +373,7 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
                         dataset,
                         rows.getLong("captured_cut"),
                         rows.getBoolean("deleted"),
-                        rows.getString("capture_kind")
+                        NativeHistoryCaptureKind.valueOf(rows.getString("capture_kind"))
                     );
                     var projected = NativeRowCodec.read(rows, dataset, select);
                     require(
@@ -560,7 +561,7 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
             " FROM historical_state WHERE deleted=FALSE AND (" +
             predicate +
             ")" +
-            (after == null ? "" : ascending ? " AND record_id>?" : " AND record_id<?") +
+            NativeSqlLayout.after(after, ascending) +
             " ORDER BY record_id " +
             (ascending ? "ASC" : "DESC") +
             " LIMIT ?";

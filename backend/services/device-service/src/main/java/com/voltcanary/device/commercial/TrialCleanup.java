@@ -3,7 +3,10 @@ package com.voltcanary.device.commercial;
 import com.voltcanary.common.web.Commercial.Plan;
 import com.voltcanary.device.service.DeviceDeletionService;
 import java.time.Clock;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -42,8 +45,9 @@ public class TrialCleanup {
             com.voltcanary.common.events.device.DataSourceType.SIMULATOR.name()
         );
         var result = new java.util.ArrayList<com.voltcanary.common.web.Commercial.Retention>();
+        var allocations = agreements.at(accounts(candidates), now);
         for (var demo : candidates) {
-            var current = agreements.at(demo.account(), now);
+            var current = allocations.get(demo.account());
             if (current != null && current.revision().equals(demo.revision())) {
                 var meter = com.voltcanary.common.web.Commercial.Meter.RETENTION_DAYS;
                 var days = Math.min(current.limits().get(meter), policy.getGlobal().get(meter));
@@ -62,6 +66,10 @@ public class TrialCleanup {
     private final CommercialPolicy policy;
 
     private record Demo(UUID account, UUID device, UUID revision) {}
+
+    private static Set<UUID> accounts(List<Demo> demos) {
+        return demos.stream().map(Demo::account).collect(Collectors.toSet());
+    }
 
     @Transactional
     @Scheduled(
@@ -89,8 +97,10 @@ public class TrialCleanup {
             java.sql.Timestamp.from(now),
             Plan.TRIAL.name()
         );
+        // The usage guard is held, so the allocations stay the same during the sweep.
+        var allocations = agreements.at(accounts(expired), now);
         for (var demo : expired) {
-            var current = agreements.at(demo.account(), now);
+            var current = allocations.get(demo.account());
             if (
                 current == null ||
                 !current.revision().equals(demo.revision()) ||

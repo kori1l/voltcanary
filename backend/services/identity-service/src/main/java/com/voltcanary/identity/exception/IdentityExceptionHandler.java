@@ -1,6 +1,10 @@
 package com.voltcanary.identity.exception;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.web.ApplicationFailureHandler;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Clock;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -12,8 +16,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
+@RequiredArgsConstructor
 @Slf4j
 public class IdentityExceptionHandler {
+
+    private final Clock clock;
 
     @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
     ResponseEntity<ApiErrorResponse> handleConcurrentUpdate(HttpServletRequest request) {
@@ -98,6 +105,16 @@ public class IdentityExceptionHandler {
         );
     }
 
+    @ExceptionHandler(ApplicationFailure.class)
+    ResponseEntity<ApiErrorResponse> handleApplicationFailure(
+        ApplicationFailure failure,
+        HttpServletRequest request
+    ) {
+        return ResponseEntity.status(ApplicationFailureHandler.status(failure.kind())).body(
+            error("downstream_unavailable", failure.getMessage(), request)
+        );
+    }
+
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
     ResponseEntity<ApiErrorResponse> handleResponseStatus(
         org.springframework.web.server.ResponseStatusException exception,
@@ -129,7 +146,7 @@ public class IdentityExceptionHandler {
             message,
             request.getRequestURI(),
             correlationId(request),
-            java.time.Instant.now()
+            clock.instant()
         );
     }
 

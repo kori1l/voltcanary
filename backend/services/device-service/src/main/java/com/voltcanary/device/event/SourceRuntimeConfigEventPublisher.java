@@ -1,5 +1,6 @@
 package com.voltcanary.device.event;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.source.SourceStatus;
@@ -9,6 +10,7 @@ import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.config.DeviceKafkaProperties;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.common.events.device.DataSourceProtocol;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -31,19 +33,22 @@ public class SourceRuntimeConfigEventPublisher {
     private final ObjectMapper objectMapper;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final com.voltcanary.device.configurable.port.SourceBindingCatalog bindings;
+    private final Clock clock;
 
     public SourceRuntimeConfigEventPublisher(
         DeviceOutboxService outboxService,
         DeviceKafkaProperties kafkaProperties,
         ObjectMapper objectMapper,
         org.springframework.jdbc.core.JdbcTemplate jdbc,
-        com.voltcanary.device.configurable.port.SourceBindingCatalog bindings
+        com.voltcanary.device.configurable.port.SourceBindingCatalog bindings,
+        Clock clock
     ) {
         this.outboxService = outboxService;
         this.publishEnabled = kafkaProperties.isPublishEnabled();
         this.objectMapper = objectMapper;
         this.jdbc = jdbc;
         this.bindings = bindings;
+        this.clock = clock;
     }
 
     public void publish(UUID accountId, DataSource source) {
@@ -51,7 +56,7 @@ public class SourceRuntimeConfigEventPublisher {
         if (!publishEnabled) {
             return;
         }
-        Instant occurredAt = Instant.now();
+        Instant occurredAt = clock.instant();
         var runtimeStatus = runtimeStatus(accountId, source);
         var publication = bindings.publication(accountId, source.getId());
         SourceRuntimeConfigEvent event = new SourceRuntimeConfigEvent(
@@ -214,7 +219,7 @@ public class SourceRuntimeConfigEventPublisher {
         }
         try {
             return objectMapper.readValue(json, OBJECT_MAP);
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Invalid source runtime config JSON", exception);
         }
     }
@@ -225,7 +230,7 @@ public class SourceRuntimeConfigEventPublisher {
         }
         try {
             return objectMapper.readValue(json, STRING_MAP);
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Invalid source credential references JSON", exception);
         }
     }

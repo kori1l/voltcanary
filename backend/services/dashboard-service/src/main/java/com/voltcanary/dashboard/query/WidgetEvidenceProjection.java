@@ -11,11 +11,14 @@ import com.voltcanary.dashboard.contract.QueryTypes.Config;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.DeviceRiskLevel;
 import com.voltcanary.dashboard.domain.MeasurementFreshness;
 import com.voltcanary.dashboard.domain.WidgetEvidenceKind;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.Device;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ScopeSnapshot;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -36,13 +39,17 @@ public class WidgetEvidenceProjection {
     private final ObjectMapper mapper;
     private final WidgetQueryDecoder decoder;
 
+    private static final String HIGH_OR_UNKNOWN_RISK_FILTER = "HIGH_OR_UNKNOWN";
     private static final WidgetManifests MANIFESTS = new WidgetManifests();
 
     private WidgetEvidenceKind kind(String type) {
         return MANIFESTS.find(type, WIDGET_MANIFEST_VERSION)
             .map(manifest -> manifest.resultType())
             .orElseThrow(() ->
-                new DashboardFailure("UNSUPPORTED_WIDGET", "Widget manifest is unavailable")
+                new DashboardFailure(
+                    DashboardFailureCode.UNSUPPORTED_WIDGET,
+                    "Widget manifest is unavailable"
+                )
             );
     }
 
@@ -61,14 +68,14 @@ public class WidgetEvidenceProjection {
     ) {
         for (JsonNode source : evidence.values()) {
             if (source.path("deniedBindingCount").asLong() > 0) throw new DashboardFailure(
-                "NO_ACCESS",
+                DashboardFailureCode.NO_ACCESS,
                 "Resource access changed during the read"
             );
             if (
                 source.path("evaluatedCount").asLong(UNKNOWN_EVALUATED_COUNT) !=
                 scope.devices().size()
             ) throw new DashboardFailure(
-                "INVALID_READ_RESPONSE",
+                DashboardFailureCode.INVALID_READ_RESPONSE,
                 "Owner evaluated a different scope"
             );
             var expected = scope
@@ -83,7 +90,7 @@ public class WidgetEvidenceProjection {
                 actual.size() != source.path("authorizedDeviceIds").size() ||
                 !actual.equals(expected)
             ) throw new DashboardFailure(
-                "INVALID_READ_RESPONSE",
+                DashboardFailureCode.INVALID_READ_RESPONSE,
                 "Owner response resource IDs differ from the authorized scope"
             );
         }
@@ -154,7 +161,7 @@ public class WidgetEvidenceProjection {
     private void energy(ObjectNode result, JsonNode source) {
         JsonNode period = source.path("period");
         if (!period.isObject()) throw new DashboardFailure(
-            "INVALID_READ_RESPONSE",
+            DashboardFailureCode.INVALID_READ_RESPONSE,
             "Energy owner period is missing"
         );
         result.set("energy", period);
@@ -173,7 +180,7 @@ public class WidgetEvidenceProjection {
         if (
             !value.isNumber() || !Double.isFinite(value.asDouble()) || value.asDouble() < 0
         ) throw new DashboardFailure(
-            "INVALID_READ_RESPONSE",
+            DashboardFailureCode.INVALID_READ_RESPONSE,
             "Energy evidence must be finite nonnegative recorded values"
         );
         return value.asDouble();
@@ -243,7 +250,7 @@ public class WidgetEvidenceProjection {
         if (
             scope.devices().size() != SINGLE_DEVICE_REQUIRED || config.metric() == null
         ) throw new DashboardFailure(
-            "VALIDATION_ERROR",
+            DashboardFailureCode.VALIDATION_ERROR,
             "Latest value requires one device and a metric"
         );
         JsonNode found = null;
@@ -262,7 +269,7 @@ public class WidgetEvidenceProjection {
                 String current = bucket.path("unit").asText();
                 unit(config, current);
                 if (commonUnit != null && !commonUnit.equals(current)) throw new DashboardFailure(
-                    "VALIDATION_ERROR",
+                    DashboardFailureCode.VALIDATION_ERROR,
                     "Series have incompatible canonical units"
                 );
                 commonUnit = current;
@@ -275,7 +282,7 @@ public class WidgetEvidenceProjection {
 
     private void summary(ObjectNode result, Config config, JsonNode source) {
         if (config.metric() == null) throw new DashboardFailure(
-            "VALIDATION_ERROR",
+            DashboardFailureCode.VALIDATION_ERROR,
             "Summary requires a metric"
         );
         JsonNode current = null,
@@ -283,7 +290,7 @@ public class WidgetEvidenceProjection {
         for (JsonNode row : source.path("summaries"))
             if (config.metric().equals(row.path("metric").asText())) {
                 if (current != null) throw new DashboardFailure(
-                    "VALIDATION_ERROR",
+                    DashboardFailureCode.VALIDATION_ERROR,
                     "Mixed units cannot be reduced together"
                 );
                 unit(config, row.path("unit").asText());
@@ -292,7 +299,7 @@ public class WidgetEvidenceProjection {
         for (JsonNode row : source.path("baselineSummaries"))
             if (config.metric().equals(row.path("metric").asText())) {
                 if (baseline != null) throw new DashboardFailure(
-                    "VALIDATION_ERROR",
+                    DashboardFailureCode.VALIDATION_ERROR,
                     "Mixed baseline units"
                 );
                 baseline = row;
@@ -330,25 +337,27 @@ public class WidgetEvidenceProjection {
 
     private void unit(Config config, String unit) {
         if (config.unit() != null && !config.unit().equals(unit)) throw new DashboardFailure(
-            "VALIDATION_ERROR",
+            DashboardFailureCode.VALIDATION_ERROR,
             "Source unit differs from the selected canonical unit"
         );
+    }
+
+    /** Every level of the enum is one that the operator should look at. */
+    private static boolean needsAttention(JsonNode level) {
+        return Arrays.stream(DeviceRiskLevel.values()).anyMatch(value -> value.matches(level));
     }
 
     private JsonNode taskRisks(Widget widget, ScopeSnapshot scope, JsonNode source) {
         if (
             widget.presentation() == null ||
-            !"HIGH_OR_UNKNOWN".equals(widget.presentation().path("riskFilter").asText())
+            !HIGH_OR_UNKNOWN_RISK_FILTER.equals(widget.presentation().path("riskFilter").asText())
         ) return source;
         ObjectNode selected = source.deepCopy();
         ArrayNode rows = selected.putArray("risks");
         java.util.Set<String> known = new java.util.HashSet<>();
         source.path("risks").forEach(row -> {
             known.add(row.path("deviceId").asText());
-            if (
-                List.of("HIGH", "CRITICAL", "UNKNOWN").contains(row.path("level").asText()) ||
-                !row.path("score").isNumber()
-            ) rows.add(row);
+            if (needsAttention(row.path("level")) || !row.path("score").isNumber()) rows.add(row);
         });
         scope
             .devices()
@@ -358,7 +367,7 @@ public class WidgetEvidenceProjection {
                 rows
                     .addObject()
                     .put("deviceId", device.id().toString())
-                    .put("level", "UNKNOWN")
+                    .put("level", DeviceRiskLevel.UNKNOWN.name())
                     .putNull("score")
                     .putNull("measuredAt")
                     .put("explanation", "No stored risk record; unknown is not healthy")
@@ -535,7 +544,7 @@ public class WidgetEvidenceProjection {
     private void note(ObjectNode result, Widget widget) {
         String text = widget.payload() == null ? "" : widget.payload().path("text").asText();
         if (text.length() > MAX_NOTE_CHARACTERS) throw new DashboardFailure(
-            "LIMIT_EXCEEDED",
+            DashboardFailureCode.LIMIT_EXCEEDED,
             "Notes are limited to " + MAX_NOTE_CHARACTERS + " characters"
         );
         result.put("text", text).put("format", "PLAIN_TEXT");
@@ -556,7 +565,7 @@ public class WidgetEvidenceProjection {
                 .anyMatch(series -> !keys.contains(series.metric()))
         ) {
             throw new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Metric key is not registered by the telemetry owner"
             );
         }
@@ -569,7 +578,7 @@ public class WidgetEvidenceProjection {
                         .anyMatch(series -> series.metric().equals(metric.path("key").asText()))) &&
                 !config.unit().equals(metric.path("unit").asText())
             ) throw new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Selected unit differs from the registered canonical unit"
             );
         }

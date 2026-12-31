@@ -1,8 +1,8 @@
 package com.voltcanary.device.configurable.adapter;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
+import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclReferenceTarget;
 import com.voltcanary.vcl.VclType;
@@ -14,8 +14,6 @@ import java.util.UUID;
 
 /** No edge store is introduced for ordinary inline references. Deletion checks require actual bounded indexes. */
 final class NativeReferenceGuards {
-
-    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private record Reference(UUID dataset, long revision, UUID field) {}
 
@@ -70,7 +68,7 @@ final class NativeReferenceGuards {
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
                     try {
-                        var field = MAPPER.readTree(rows.getString("definition_json"));
+                        var field = PlainJson.MAPPER.readTree(rows.getString("definition_json"));
                         if (
                             VclType.from(field).referenceTarget() instanceof
                                 VclReferenceTarget.Dataset reference &&

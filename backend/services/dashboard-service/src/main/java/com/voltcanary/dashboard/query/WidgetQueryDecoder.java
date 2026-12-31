@@ -15,6 +15,8 @@ import com.voltcanary.dashboard.contract.QueryTypes.Scope;
 import com.voltcanary.dashboard.contract.QueryTypes.Time;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -69,7 +71,7 @@ public class WidgetQueryDecoder {
                     ))
         ) {
             throw failure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Scope contains an invalid resource or metadata key",
                 "scope"
             );
@@ -93,7 +95,7 @@ public class WidgetQueryDecoder {
             parsed.accountId()
         );
         if ((normalized.workspaceId() == null) != (normalized.accountId() == null)) throw failure(
-            "VALIDATION_ERROR",
+            DashboardFailureCode.VALIDATION_ERROR,
             "Workspace binding requires an associated account",
             "scope"
         );
@@ -107,7 +109,11 @@ public class WidgetQueryDecoder {
                 normalized.deviceIds().isEmpty() &&
                 normalized.locationIds().isEmpty())
         ) {
-            throw failure("LIMIT_EXCEEDED", "Invalid or oversized resource binding", "scope");
+            throw failure(
+                DashboardFailureCode.LIMIT_EXCEEDED,
+                "Invalid or oversized resource binding",
+                "scope"
+            );
         }
         return normalized;
     }
@@ -130,7 +136,7 @@ public class WidgetQueryDecoder {
             !widget.query().path("independentMetersConfirmed").isBoolean()
         ) {
             throw failure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Meter independence must be an explicit boolean",
                 "independentMetersConfirmed"
             );
@@ -165,7 +171,7 @@ public class WidgetQueryDecoder {
                     ).matches())
             ) {
                 throw failure(
-                    "VALIDATION_ERROR",
+                    DashboardFailureCode.VALIDATION_ERROR,
                     "Vehicle field widgets require one vehicle, one source and a field key",
                     "query"
                 );
@@ -201,7 +207,7 @@ public class WidgetQueryDecoder {
                 parsed.offset() != DashboardReadPolicy.MIN_OFFSET
             ) {
                 throw failure(
-                    "VALIDATION_ERROR",
+                    DashboardFailureCode.VALIDATION_ERROR,
                     "Vehicle map requires fixed vehicles with explicit sources, without reducers or comparison",
                     "query"
                 );
@@ -219,16 +225,32 @@ public class WidgetQueryDecoder {
                 (parsed.cadenceSeconds() < MIN_CADENCE_SECONDS ||
                     parsed.cadenceSeconds() > MAX_CADENCE.toSeconds()))
         ) {
-            throw failure("LIMIT_EXCEEDED", "Widget exceeds row/series/cadence bounds", "query");
+            throw failure(
+                DashboardFailureCode.LIMIT_EXCEEDED,
+                "Widget exceeds row/series/cadence bounds",
+                "query"
+            );
         }
         if (parsed.reducer() != null && !manifest.reducers().contains(parsed.reducer())) {
-            throw failure("VALIDATION_ERROR", "Reducer is unsupported by this widget", "reducer");
+            throw failure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Reducer is unsupported by this widget",
+                "reducer"
+            );
         }
         if (parsed.unit() != null && !manifest.units().contains(parsed.unit())) {
-            throw failure("VALIDATION_ERROR", "Unit is unsupported by this widget", "unit");
+            throw failure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Unit is unsupported by this widget",
+                "unit"
+            );
         }
         if (parsed.metric() != null && !DATA_FIELD_KEY.matcher(parsed.metric()).matches()) {
-            throw failure("VALIDATION_ERROR", "Metric must be a registered key", "metric");
+            throw failure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Metric must be a registered key",
+                "metric"
+            );
         }
         if (
             series
@@ -242,7 +264,7 @@ public class WidgetQueryDecoder {
                 )
         ) {
             throw failure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Series require an owned device and a metric key",
                 "series"
             );
@@ -266,7 +288,7 @@ public class WidgetQueryDecoder {
                 )
         ) {
             throw failure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Variable series require an explicit variable and source",
                 "series"
             );
@@ -276,7 +298,11 @@ public class WidgetQueryDecoder {
             (parsed.columns().size() > MAX_MATRIX_COLUMNS ||
                 parsed.columns().stream().anyMatch(java.util.Objects::isNull))
         ) {
-            throw failure("VALIDATION_ERROR", "Unsupported matrix columns", "columns");
+            throw failure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Unsupported matrix columns",
+                "columns"
+            );
         }
         return new Config(
             parsed.metric(),
@@ -305,12 +331,16 @@ public class WidgetQueryDecoder {
                 .with(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
                 .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
                 .readValue(value);
-        } catch (Exception exception) {
-            throw failure("VALIDATION_ERROR", "Unsupported typed fields or values", field);
+        } catch (IOException | IllegalArgumentException exception) {
+            throw failure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Unsupported typed fields or values",
+                field
+            );
         }
     }
 
-    private DashboardFailure failure(String code, String message, String field) {
+    private DashboardFailure failure(DashboardFailureCode code, String message, String field) {
         return new DashboardFailure(code, message, field);
     }
 }

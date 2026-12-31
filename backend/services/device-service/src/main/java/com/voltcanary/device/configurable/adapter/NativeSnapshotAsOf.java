@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
 import com.voltcanary.device.configurable.domain.NativeRow;
+import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.device.configurable.port.NativeRowQueries.AsOf;
 import com.voltcanary.device.configurable.port.NativeRowQueries.AsOfProjection;
 import com.voltcanary.device.configurable.port.NativeRowQueries.AsOfSegment;
@@ -40,8 +41,6 @@ final class NativeSnapshotAsOf {
     private static final int KNOWN_INTERVAL_PRIORITY = 1;
     private static final String PROJECTION_DIGEST_PREFIX = "NATIVE_ASOF_PROJECTION/1\n";
     private static final VclParser PARSER = new VclParser();
-    private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
-        new com.fasterxml.jackson.databind.ObjectMapper();
     private static final Instant MIN_TIME = Instant.parse("0001-01-01T00:00:00Z");
     private static final Instant MAX_TIME = Instant.parse("9999-12-31T23:59:59.999999Z");
 
@@ -245,16 +244,10 @@ final class NativeSnapshotAsOf {
                 .filter(interval -> interval.contains(at))
                 .limit(EXACT_ONE_PROBE_ROWS)
                 .toList();
-            VclAsOfReason reason = unknown
-                ? VclAsOfReason.ASOF_INTERVAL_UNKNOWN
-                : matching.isEmpty()
-                  ? VclAsOfReason.ASOF_MISSING
-                  : matching.size() >= EXACT_ONE_PROBE_ROWS
-                    ? VclAsOfReason.ASOF_AMBIGUOUS
-                    : null;
+            VclAsOfReason reason = unusable(unknown, matching.size());
             NativeRow row = reason == null ? matching.getFirst().row() : null;
             if (row != null) {
-                remainingRowBytes -= VclCanonical.encode(JSON.valueToTree(row))
+                remainingRowBytes -= VclCanonical.encode(PlainJson.MAPPER.valueToTree(row))
                     .getBytes(java.nio.charset.StandardCharsets.UTF_8)
                     .length;
                 if (remainingRowBytes < 0) throw new VclException("SNAPSHOT_BUDGET_EXCEEDED", "");
@@ -314,5 +307,12 @@ final class NativeSnapshotAsOf {
         var values = JsonNodeFactory.instance.objectNode();
         keys.forEach((id, value) -> values.set(id.toString(), value));
         return VclCanonical.sha256(VclCanonical.encode(values));
+    }
+
+    /** Null when exactly one row applies. */
+    private static VclAsOfReason unusable(boolean unknown, int matches) {
+        if (unknown) return VclAsOfReason.ASOF_INTERVAL_UNKNOWN;
+        if (matches == 0) return VclAsOfReason.ASOF_MISSING;
+        return matches >= EXACT_ONE_PROBE_ROWS ? VclAsOfReason.ASOF_AMBIGUOUS : null;
     }
 }

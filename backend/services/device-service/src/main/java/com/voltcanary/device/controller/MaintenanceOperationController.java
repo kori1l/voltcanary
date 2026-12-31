@@ -5,6 +5,7 @@ import com.voltcanary.device.dto.CancelMaintenanceWindowRequest;
 import com.voltcanary.device.dto.MaintenanceOperationRequest;
 import com.voltcanary.device.dto.MaintenanceOperationResponse;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
+import com.voltcanary.device.service.MaintenanceOperationQuery;
 import com.voltcanary.device.service.MaintenanceOperationService;
 import jakarta.validation.Valid;
 import java.time.Instant;
@@ -44,14 +45,16 @@ public class MaintenanceOperationController {
     ) {
         return service.list(
             userResolver.resolve(headers),
-            from,
-            to,
-            deviceIds,
-            locationId,
-            status,
-            includeCancelled,
-            limit,
-            offset
+            new MaintenanceOperationQuery(
+                from,
+                to,
+                deviceIds,
+                locationId,
+                status,
+                includeCancelled,
+                limit,
+                offset
+            )
         );
     }
 

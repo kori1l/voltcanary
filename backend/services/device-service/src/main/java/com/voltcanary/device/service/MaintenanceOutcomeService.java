@@ -15,6 +15,7 @@ import com.voltcanary.device.repository.MaintenanceOperationRepository;
 import com.voltcanary.device.repository.MaintenanceOutcomeRepository;
 import com.voltcanary.device.repository.MaintenanceWindowRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -35,6 +36,7 @@ public class MaintenanceOutcomeService {
     private final MaintenanceWindowRepository windowRepository;
     private final MaintenanceOutcomeRepository outcomeRepository;
     private final DeviceAuditService auditService;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<MaintenanceOutcomeResponse> list(AuthenticatedUser user, UUID operationId) {
@@ -69,7 +71,7 @@ public class MaintenanceOutcomeService {
         );
         validateRequest(request);
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         MaintenanceOutcome outcome = new MaintenanceOutcome();
         outcome.setId(UUID.randomUUID());
         outcome.setAccountId(account.getId());
@@ -115,7 +117,7 @@ public class MaintenanceOutcomeService {
         outcome.setMaintenanceWindowId(window == null ? null : window.getId());
         applyRequest(outcome, request);
         outcome.setUpdatedBy(user.id());
-        outcome.setUpdatedAt(Instant.now());
+        outcome.setUpdatedAt(clock.instant());
         outcome.setVersion(outcome.getVersion() + 1);
 
         MaintenanceOutcome saved = outcomeRepository.save(outcome);

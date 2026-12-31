@@ -3,6 +3,7 @@ package com.voltcanary.dashboard.query;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import java.util.UUID;
 
 public record DashboardRuleMeasure(UUID epoch, UUID measure) {
@@ -29,7 +30,7 @@ public record DashboardRuleMeasure(UUID epoch, UUID measure) {
             response.path("evidence").size() > 100
         ) {
             throw new DashboardFailure(
-                "INVALID_READ_RESPONSE",
+                DashboardFailureCode.INVALID_READ_RESPONSE,
                 "Analytics returned an unexpected measure"
             );
         }
@@ -44,6 +45,9 @@ public record DashboardRuleMeasure(UUID epoch, UUID measure) {
     }
 
     private static DashboardFailure invalid() {
-        return new DashboardFailure("VALIDATION_ERROR", "Select a deployment and a saved measure");
+        return new DashboardFailure(
+            DashboardFailureCode.VALIDATION_ERROR,
+            "Select a deployment and a saved measure"
+        );
     }
 }

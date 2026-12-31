@@ -2,6 +2,7 @@ package com.voltcanary.identity.service;
 
 import com.voltcanary.identity.config.IdentityAuthProperties;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
+import com.voltcanary.identity.repository.LoginProtectionStore;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

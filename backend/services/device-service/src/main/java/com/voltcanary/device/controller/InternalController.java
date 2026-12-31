@@ -7,6 +7,7 @@ import com.voltcanary.device.dto.AccountLifecycleRequest;
 import com.voltcanary.device.dto.AccountLifecycleStatusResponse;
 import com.voltcanary.device.service.InternalDeviceQueries;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -73,6 +74,16 @@ public class InternalController {
         @Valid @RequestBody AccountLifecycleRequest request
     ) {
         return useCase.syncAccountLifecycle(internalToken, userId, request);
+    }
+
+    public record LifecycleUsers(List<UUID> userIds) {}
+
+    @PostMapping("/accounts/users/lifecycle-statuses")
+    public List<AccountLifecycleStatusResponse> accountLifecycles(
+        @RequestHeader(value = InternalServiceAuth.HEADER, required = false) String internalToken,
+        @RequestBody LifecycleUsers request
+    ) {
+        return useCase.accountLifecycles(internalToken, request.userIds());
     }
 
     @GetMapping("/accounts/users/{userId}/lifecycle")

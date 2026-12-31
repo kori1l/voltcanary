@@ -9,6 +9,7 @@ import com.voltcanary.common.web.OrganizationAudit.Snapshot;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.domain.DeviceType;
 import com.voltcanary.device.dto.DeviceImportResponse;
 import com.voltcanary.device.dto.DeviceRequest;
@@ -20,17 +21,16 @@ import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.repository.DeviceTypeRepository;
 import com.voltcanary.device.repository.RegistryQueries;
 import com.voltcanary.device.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -67,6 +67,7 @@ public class DeviceService {
     private final ObjectMapper objectMapper;
     private final DeviceOperationalMetrics metrics;
     private final SourceRuntimeLifecycle sourceRuntimeLifecycle;
+    private final Clock clock;
 
     @Transactional
     public DeviceResponse create(AuthenticatedUser user, DeviceRequest request) {
@@ -85,7 +86,7 @@ public class DeviceService {
             locationService.findOwned(user, request.locationId());
         }
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Snapshot previous = null;
         Device device = new Device();
         device.setId(UUID.randomUUID());
@@ -239,8 +240,7 @@ public class DeviceService {
             !device.getDeviceTypeId().equals(deviceType.getId()) &&
             deviceRepository.countEnabledVariableBindings(device.getId()) > 0
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
+            throw DeviceFailure.DEVICE_TYPE_IN_USE.because(
                 "Disable device variable bindings before changing device type"
             );
         }
@@ -254,7 +254,7 @@ public class DeviceService {
         device.setManufacturer(normalizeOptional(request.manufacturer()));
         device.setModel(normalizeOptional(request.model()));
         device.setMetadataJson(toJson(safeMetadata(request.metadata())));
-        device.setUpdatedAt(Instant.now());
+        device.setUpdatedAt(clock.instant());
 
         Device saved = deviceRepository.save(device);
         auditService.change(
@@ -365,7 +365,7 @@ public class DeviceService {
         DeviceStatus previousStatus = device.getStatus();
         var previous = deviceSnapshot(device);
         device.setStatus(targetStatus);
-        device.setUpdatedAt(Instant.now());
+        device.setUpdatedAt(clock.instant());
         Device saved = deviceRepository.saveAndFlush(device);
         auditService.change(
             user,
@@ -480,7 +480,7 @@ public class DeviceService {
     private String toJson(Map<String, Object> metadata) {
         try {
             return objectMapper.writeValueAsString(metadata);
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Invalid device metadata");
         }
     }

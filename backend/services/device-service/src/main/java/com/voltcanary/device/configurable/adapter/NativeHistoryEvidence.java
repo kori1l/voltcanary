@@ -2,6 +2,7 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeHistoryCaptureKind;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
@@ -64,10 +65,10 @@ final class NativeHistoryEvidence {
         NativeDataset dataset,
         long cut,
         boolean deleted,
-        String kind
+        NativeHistoryCaptureKind kind
     ) throws SQLException {
         var range = range(connection, dataset);
-        if (kind.equals("RETIREMENT")) {
+        if (kind == NativeHistoryCaptureKind.RETIREMENT) {
             require(
                 deleted && range.last() != null && cut == range.last() + 1,
                 "HISTORY_INTEGRITY"
@@ -77,8 +78,8 @@ final class NativeHistoryEvidence {
         require(
             range.first() <= cut &&
                 cut <= range.through() &&
-                ((kind.equals("BASELINE") && cut == range.first()) ||
-                    (kind.equals("MUTATION") && cut > range.first())),
+                ((kind == NativeHistoryCaptureKind.BASELINE && cut == range.first()) ||
+                    (kind == NativeHistoryCaptureKind.MUTATION && cut > range.first())),
             "HISTORY_INTEGRITY"
         );
         verifyPrefix(connection, dataset, cut, cut);

@@ -3,6 +3,7 @@ package com.voltcanary.device.configurable.adapter;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.device.config.SourceCaptureProperties;
+import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.device.configurable.port.SourceCaptureJournal;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclObservationReadiness;
@@ -14,8 +15,6 @@ public class HttpSourceCaptureJournal implements SourceCaptureJournal {
 
     private final ConfigurableOwnerReads reads;
     private final SourceCaptureProperties properties;
-    private final com.fasterxml.jackson.databind.ObjectMapper mapper =
-        new com.fasterxml.jackson.databind.ObjectMapper();
 
     public HttpSourceCaptureJournal(SourceCaptureProperties properties) {
         this.properties = properties;
@@ -29,7 +28,7 @@ public class HttpSourceCaptureJournal implements SourceCaptureJournal {
     @Override
     public VclObservationReadiness read(VclObservationReadiness.Pin pin) {
         try {
-            byte[] request = mapper.writeValueAsBytes(pin);
+            byte[] request = PlainJson.MAPPER.writeValueAsBytes(pin);
             var value = VclObservationReadiness.parse(
                 reads.observationReadiness(
                     properties.getInternalServiceToken(),
@@ -78,7 +77,7 @@ public class HttpSourceCaptureJournal implements SourceCaptureJournal {
                 reads.observationCoverage(
                     properties.getInternalServiceToken(),
                     proof,
-                    mapper.writeValueAsBytes(pin),
+                    PlainJson.MAPPER.writeValueAsBytes(pin),
                     System.nanoTime() + Duration.ofSeconds(10).toNanos()
                 )
             );

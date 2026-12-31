@@ -1,8 +1,10 @@
 package com.voltcanary.dashboard.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,7 +48,7 @@ public class HttpTemplateDeviceCatalogue implements TemplateDeviceCatalogue {
             sources.size() > 100
         ) {
             throw new DashboardFailure(
-                "INVALID_READ_RESPONSE",
+                DashboardFailureCode.INVALID_READ_RESPONSE,
                 "Template capability catalogue is invalid or exceeds limits"
             );
         }
@@ -57,7 +59,8 @@ public class HttpTemplateDeviceCatalogue implements TemplateDeviceCatalogue {
         for (JsonNode source : sources) {
             if (
                 !source.path("enabled").asBoolean(true) ||
-                !"ACTIVE".equals(source.path("status").asText("ACTIVE"))
+                (source.hasNonNull("status") &&
+                    !SourceStatus.ACTIVE.name().equals(source.path("status").asText()))
             ) continue;
             active.add(
                 new Source(
@@ -85,12 +88,18 @@ public class HttpTemplateDeviceCatalogue implements TemplateDeviceCatalogue {
                 .body(JsonNode.class);
         } catch (RestClientResponseException failure) {
             if (failure.getStatusCode().is4xxClientError()) throw new DashboardFailure(
-                "NO_ACCESS",
+                DashboardFailureCode.NO_ACCESS,
                 "Template binding is unavailable"
             );
-            throw new DashboardFailure("DEPENDENCY_UNAVAILABLE", "Template catalogue unavailable");
+            throw new DashboardFailure(
+                DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
+                "Template catalogue unavailable"
+            );
         } catch (RestClientException failure) {
-            throw new DashboardFailure("DEPENDENCY_UNAVAILABLE", "Template catalogue unavailable");
+            throw new DashboardFailure(
+                DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
+                "Template catalogue unavailable"
+            );
         }
     }
 }

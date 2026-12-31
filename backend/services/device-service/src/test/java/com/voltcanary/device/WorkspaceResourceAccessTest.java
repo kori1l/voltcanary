@@ -4,12 +4,13 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.workspace.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class WorkspaceResourceAccessTest {
 
@@ -101,7 +102,7 @@ class WorkspaceResourceAccessTest {
         when(repository.version(workspace, account, false)).thenReturn(null);
         assertThatThrownBy(() ->
             access.resolve(workspace, account, user, ResourceAction.TELEMETRY_READ)
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
     }
 
     @Test
@@ -110,14 +111,14 @@ class WorkspaceResourceAccessTest {
         when(repository.activeActor(user)).thenReturn(false);
         assertThatThrownBy(() ->
             access.resolve(workspace, account, user, ResourceAction.TELEMETRY_READ)
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         when(repository.activeActor(user)).thenReturn(true);
         when(membership.require(workspace, user)).thenThrow(
-            new ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN)
+            DeviceFailure.WORKSPACE_MEMBERSHIP_REQUIRED.because("Not a member")
         );
         assertThatThrownBy(() ->
             access.resolve(workspace, account, user, ResourceAction.TELEMETRY_READ)
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         verify(repository, never()).devices(any(), any());
     }
 
@@ -131,6 +132,6 @@ class WorkspaceResourceAccessTest {
         when(repository.associated(workspace, account)).thenReturn(false);
         assertThatThrownBy(() ->
             access.associate(user, workspace, account, true, false)
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
     }
 }

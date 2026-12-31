@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.web.DashboardReadPolicy;
 import com.voltcanary.dashboard.contract.ComparisonIntervalBasis;
 import com.voltcanary.dashboard.contract.QueryTypes;
+import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ReadRequest;
@@ -132,7 +133,7 @@ public class QueryReadScheduler {
                 : java.util.List.of(),
             paged ? request.rows() : DashboardReadPolicy.MIN_ROWS,
             paged ? request.offset() : DashboardReadPolicy.MIN_OFFSET,
-            "incidents".equals(owner) ? request.incidentMode() : "ACTIVE",
+            "incidents".equals(owner) ? request.incidentMode() : IncidentMode.ACTIVE,
             seriesRead ? request.series() : java.util.List.of(),
             java.util.List.of("energy", "energy-validation", "cost", "operations").contains(
                 owner

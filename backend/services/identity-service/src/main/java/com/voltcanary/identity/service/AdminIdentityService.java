@@ -2,6 +2,7 @@ package com.voltcanary.identity.service;
 
 import com.voltcanary.common.events.identity.UserStatus;
 import com.voltcanary.common.security.UserRole;
+import com.voltcanary.identity.domain.IdentityFailure;
 import com.voltcanary.identity.domain.IdentityPagePolicy;
 import com.voltcanary.identity.domain.RefreshToken;
 import com.voltcanary.identity.domain.User;
@@ -17,6 +18,7 @@ import com.voltcanary.identity.repository.UserRepository;
 import com.voltcanary.identity.security.AuthenticatedUser;
 import com.voltcanary.identity.security.JwtService;
 import com.voltcanary.identity.security.RefreshTokenService;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -36,6 +38,7 @@ public class AdminIdentityService {
     private final RefreshTokenService refreshTokenService;
     private final RefreshTokenRepository refreshTokenRepository;
     private final IdentityLifecycleOutboxService identityLifecycleOutboxService;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public List<AdminUserResponse> listUsers(String authorizationHeader) {
@@ -51,8 +54,7 @@ public class AdminIdentityService {
     ) {
         requireAdmin(authorizationHeader);
         if (page < 0 || size < 1 || size > IdentityPagePolicy.MAX_SIZE) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.BAD_REQUEST,
+            throw IdentityFailure.INVALID_PAGE.because(
                 "page must be nonnegative and size must be between 1 and 200"
             );
         }
@@ -92,7 +94,7 @@ public class AdminIdentityService {
             .findById(userId)
             .orElseThrow(() -> new AuthenticationFailedException("User not found"));
         user.setStatus(request.status());
-        user.setUpdatedAt(Instant.now());
+        user.setUpdatedAt(clock.instant());
         if (request.status() != UserStatus.ACTIVE) {
             refreshTokenService.revokeAllForUser(user.getId());
         }
@@ -107,7 +109,7 @@ public class AdminIdentityService {
             .findById(userId)
             .orElseThrow(() -> new AuthenticationFailedException("User not found"));
         user.setStatus(UserStatus.DELETED);
-        user.setUpdatedAt(Instant.now());
+        user.setUpdatedAt(clock.instant());
         refreshTokenService.revokeAllForUser(user.getId());
         identityLifecycleOutboxService.enqueueAccountLifecycle(user);
         return toAdminUserResponse(user);
@@ -124,7 +126,7 @@ public class AdminIdentityService {
             .findById(userId)
             .orElseThrow(() -> new AuthenticationFailedException("User not found"));
         user.setRole(request.role());
-        user.setUpdatedAt(Instant.now());
+        user.setUpdatedAt(clock.instant());
         refreshTokenService.revokeAllForUser(user.getId());
         return toAdminUserResponse(user);
     }
@@ -181,7 +183,7 @@ public class AdminIdentityService {
     }
 
     private AdminRefreshSessionResponse toAdminRefreshSessionResponse(RefreshToken token) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         boolean active = token.getRevokedAt() == null && token.getExpiresAt().isAfter(now);
         return new AdminRefreshSessionResponse(
             token.getId(),

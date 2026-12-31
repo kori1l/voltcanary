@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -21,6 +21,7 @@ public class DashboardMaintenanceRepository {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ObjectNode read(DashboardOwnerReadRequest request, List<UUID> allowed) {
@@ -30,7 +31,7 @@ public class DashboardMaintenanceRepository {
             .put("requestedCount", request.deviceIds().size())
             .put("evaluatedCount", allowed.size())
             .put("deniedBindingCount", request.deviceIds().size() - allowed.size())
-            .put("queryAt", Instant.now().toString())
+            .put("queryAt", clock.instant().toString())
             .put("timeBasis", "HALF_OPEN_WINDOW_OVERLAP");
         result.set("authorizedDeviceIds", mapper.valueToTree(allowed));
         ArrayNode rows = result.putArray("rows");

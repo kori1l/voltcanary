@@ -14,14 +14,8 @@ public class JwtService {
     private final JwtAccessTokenService accessTokenService;
     private final long accessTokenTtlSeconds;
 
-    public JwtService(IdentityJwtProperties properties) {
-        this.accessTokenService = new JwtAccessTokenService(
-            properties.getKeyId(),
-            properties.getPrivateKey(),
-            properties.getPublicKeys(),
-            properties.getIssuer(),
-            properties.getAudience()
-        );
+    public JwtService(JwtAccessTokenService accessTokenService, IdentityJwtProperties properties) {
+        this.accessTokenService = accessTokenService;
         this.accessTokenTtlSeconds = properties.getAccessTokenTtlSeconds();
     }
 
@@ -42,7 +36,7 @@ public class JwtService {
                 claims.email(),
                 claims.role()
             );
-        } catch (Exception exception) {
+        } catch (IllegalArgumentException invalid) {
             throw new AuthenticationFailedException("Invalid access token");
         }
     }

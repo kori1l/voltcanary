@@ -7,6 +7,9 @@ import com.voltcanary.common.business.OperationalFactCompleteness;
 import com.voltcanary.common.business.OperationalFactKind;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +19,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor
 public class OperationalRepository {
+
+    static final int MAX_FACTS_PER_READ = 500;
+    static final int MAX_SCHEDULE_REVISIONS = 100;
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -39,14 +45,26 @@ public class OperationalRepository {
         );
     }
 
-    public List<OperationalFact> facts(UUID account, UUID device, Instant from, Instant to) {
+    /** The current revision of the facts that touch the interval; one fact more than allowed shows an overflow. */
+    public List<OperationalFact> facts(
+        UUID account,
+        Collection<UUID> devices,
+        Instant from,
+        Instant to
+    ) {
+        if (devices.isEmpty()) return List.of();
+        List<Object> arguments = new ArrayList<>(List.of(account));
+        arguments.addAll(devices);
+        arguments.addAll(List.of(Timestamp.from(to), Timestamp.from(from), MAX_FACTS_PER_READ + 1));
         return jdbc.query(
-            "SELECT f.* FROM operational_fact_revisions f WHERE account_id=? AND device_id=? AND start_at<? AND (end_at IS NULL OR end_at>?) AND version=(SELECT max(version) FROM operational_fact_revisions v WHERE v.event_id=f.event_id) ORDER BY start_at,event_id LIMIT 501",
+            "SELECT f.* FROM operational_fact_revisions f WHERE account_id=? AND device_id IN (" +
+                placeholders(devices) +
+                ") AND start_at<? AND (end_at IS NULL OR end_at>?) AND version=(SELECT max(version) FROM operational_fact_revisions v WHERE v.event_id=f.event_id) ORDER BY start_at,event_id LIMIT ?",
             (r, i) ->
                 new OperationalFact(
                     r.getObject("event_id", UUID.class),
                     r.getInt("version"),
-                    device,
+                    r.getObject("device_id", UUID.class),
                     r.getObject("source_id", UUID.class),
                     r.getString("source_event_id"),
                     OperationalFactKind.valueOf(r.getString("kind")),
@@ -56,10 +74,7 @@ public class OperationalRepository {
                     r.getString("reason"),
                     r.getString("evidence")
                 ),
-            account,
-            device,
-            Timestamp.from(to),
-            Timestamp.from(from)
+            arguments.toArray()
         );
     }
 
@@ -106,14 +121,21 @@ public class OperationalRepository {
         );
     }
 
-    public List<OperatingSchedule> schedules(UUID account, UUID device) {
+    /** Every revision; a device keeps at most {@link #MAX_SCHEDULE_REVISIONS} of them. */
+    public List<OperatingSchedule> schedules(UUID account, Collection<UUID> devices) {
+        if (devices.isEmpty()) return List.of();
+        List<Object> arguments = new ArrayList<>(List.of(account));
+        arguments.addAll(devices);
+        arguments.add(devices.size() * (MAX_SCHEDULE_REVISIONS + 1));
         return jdbc.query(
-            "SELECT * FROM operating_schedule_revisions WHERE account_id=? AND device_id=? ORDER BY schedule_id,version LIMIT 101",
+            "SELECT * FROM operating_schedule_revisions WHERE account_id=? AND device_id IN (" +
+                placeholders(devices) +
+                ") ORDER BY schedule_id,version LIMIT ?",
             (r, i) ->
                 new OperatingSchedule(
                     r.getObject("schedule_id", UUID.class),
                     r.getInt("version"),
-                    device,
+                    r.getObject("device_id", UUID.class),
                     r.getString("timezone"),
                     r.getTimestamp("effective_from").toInstant(),
                     r.getTimestamp("effective_to").toInstant(),
@@ -121,8 +143,7 @@ public class OperationalRepository {
                     decode(r.getString("holidays"), java.time.LocalDate.class),
                     r.getString("reason")
                 ),
-            account,
-            device
+            arguments.toArray()
         );
     }
 
@@ -141,6 +162,10 @@ public class OperationalRepository {
             schedule.reason(),
             actor
         );
+    }
+
+    private static String placeholders(Collection<UUID> values) {
+        return String.join(",", Collections.nCopies(values.size(), "?"));
     }
 
     private String encode(Object value) {

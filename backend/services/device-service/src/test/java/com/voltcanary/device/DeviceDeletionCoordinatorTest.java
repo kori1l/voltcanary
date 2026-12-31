@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.sun.net.httpserver.HttpServer;
+import com.voltcanary.device.repository.DeviceDeletionRepository;
 import com.voltcanary.device.service.DeviceDeletionCoordinator;
 import com.voltcanary.device.service.DeviceDeletionFinalization;
 import java.net.InetSocketAddress;
@@ -53,7 +54,7 @@ class DeviceDeletionCoordinatorTest {
             .complete(argThat(device -> !healthy.equals(device)));
         String unused = "http://127.0.0.1:1";
         var coordinator = new DeviceDeletionCoordinator(
-            jdbc,
+            new DeviceDeletionRepository(jdbc),
             finalization,
             "test-internal",
             unused,
@@ -112,7 +113,7 @@ class DeviceDeletionCoordinatorTest {
             }
             var finalization = mock(DeviceDeletionFinalization.class);
             var coordinator = new DeviceDeletionCoordinator(
-                jdbc,
+                new DeviceDeletionRepository(jdbc),
                 finalization,
                 "test-internal",
                 urls.get(0),

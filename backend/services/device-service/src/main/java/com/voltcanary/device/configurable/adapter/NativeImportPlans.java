@@ -24,7 +24,7 @@ final class NativeImportPlans {
     private static final int MAX_PLAN_NUMBER_LENGTH = 64;
 
     static final int MAX_PLAN_BYTES = NativeImportLimits.MAX_PLAN_BYTES;
-    private static final com.fasterxml.jackson.databind.ObjectMapper PLAN_JSON =
+    private static final com.fasterxml.jackson.databind.ObjectMapper STRICT_PLAN_JSON =
         new com.fasterxml.jackson.databind.ObjectMapper(
             com.fasterxml.jackson.core.JsonFactory.builder()
                 .enable(com.fasterxml.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -60,8 +60,8 @@ final class NativeImportPlans {
                     MAX_PLAN_BYTES,
             "IMPORT_INTEGRITY"
         );
-        try (var parser = PLAN_JSON.createParser(canonical)) {
-            JsonNode plan = PLAN_JSON.readTree(parser);
+        try (var parser = STRICT_PLAN_JSON.createParser(canonical)) {
+            JsonNode plan = STRICT_PLAN_JSON.readTree(parser);
             require(
                 plan != null &&
                     (array ? plan.isArray() && plan.size() <= 10_001 : plan.isObject()) &&

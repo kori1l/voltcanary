@@ -1,5 +1,7 @@
 package com.voltcanary.device.variable.application;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.variable.domain.VariablePolicy;
@@ -11,10 +13,8 @@ import com.voltcanary.device.variable.port.VariableStore;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class VariableRollouts {
@@ -63,10 +63,9 @@ public class VariableRollouts {
             UUID account = accounts.currentAccount(user).getId();
             variables.lockAccount(account);
             var definition = variables.get(account, type, variable);
-            if (definition.archived() && request.enabled()) throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Variable archived"
-            );
+            if (
+                definition.archived() && request.enabled()
+            ) throw DeviceFailure.VARIABLE_ARCHIVED.because("Variable archived");
             if (
                 request.targets() == null ||
                 request.targets().isEmpty() ||
@@ -158,7 +157,7 @@ public class VariableRollouts {
                 store.update(targetId, VariableRolloutStatus.APPLIED, null);
                 return new Result(targetId, source, VariableRolloutStatus.APPLIED, null);
             });
-        } catch (IllegalArgumentException | ResponseStatusException failure) {
+        } catch (IllegalArgumentException | ApplicationFailure failure) {
             String diagnostic = failure.getMessage();
             diagnostic =
                 diagnostic == null

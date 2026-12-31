@@ -2,7 +2,6 @@ package com.voltcanary.identity.repository;
 
 import com.voltcanary.identity.config.IdentityAuthProperties;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
-import com.voltcanary.identity.service.LoginProtectionStore;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;

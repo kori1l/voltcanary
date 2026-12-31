@@ -1,16 +1,22 @@
 package com.voltcanary.dashboard.query;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.dashboard.contract.PanelStatus;
 import com.voltcanary.dashboard.contract.QueryTypes.Batch;
 import com.voltcanary.dashboard.contract.QueryTypes.Panel;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
-@org.springframework.stereotype.Service
+@Service
+@RequiredArgsConstructor
 public class DashboardWidgetQueries {
 
     public record Request(
@@ -30,68 +36,23 @@ public class DashboardWidgetQueries {
         }
     }
 
+    private enum Mode {
+        /** Checks access and configuration; reads no evidence. */
+        VALIDATION,
+        SAVED,
+        /** Neither cached nor compacted: details of an unsaved definition cannot be opened later. */
+        PREVIEW,
+    }
+
+    private static final int UNSAVED_REVISION = 0;
+
     private final QueryDefinitionReader definitions;
-    private final ObjectMapper mapper;
-    private final CompactDashboardEvidence compact;
     private final WidgetQueryPreparation preparation;
     private final DashboardEvidenceExecution execution;
-    private final DashboardQueryCache cache = new DashboardQueryCache();
-
-    public DashboardWidgetQueries(
-        QueryDefinitionReader definitions,
-        WidgetManifests manifests,
-        WidgetQueryDecoder decoder,
-        WidgetScopeResolver scopes,
-        QueryTimeResolver time,
-        QueryReadScheduler scheduler,
-        WidgetEvidenceProjection projection,
-        ObjectMapper mapper
-    ) {
-        this(
-            definitions,
-            manifests,
-            decoder,
-            scopes,
-            time,
-            scheduler,
-            projection,
-            mapper,
-            new CompactDashboardEvidence(mapper)
-        );
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired
-    public DashboardWidgetQueries(
-        QueryDefinitionReader definitions,
-        WidgetManifests manifests,
-        WidgetQueryDecoder decoder,
-        WidgetScopeResolver scopes,
-        QueryTimeResolver time,
-        QueryReadScheduler scheduler,
-        WidgetEvidenceProjection projection,
-        ObjectMapper mapper,
-        CompactDashboardEvidence compact
-    ) {
-        this.definitions = definitions;
-        this.mapper = mapper;
-        this.compact = compact;
-        this.preparation = new WidgetQueryPreparation(
-            manifests,
-            decoder,
-            scopes,
-            time,
-            scheduler,
-            projection,
-            mapper
-        );
-        this.execution = new DashboardEvidenceExecution(
-            manifests,
-            scheduler,
-            projection,
-            mapper,
-            compact
-        );
-    }
+    private final DashboardQueryCache cache;
+    private final CompactDashboardEvidence compact;
+    private final ObjectMapper mapper;
+    private final Clock clock;
 
     public Batch query(String authorization, DashboardActor actor, UUID id, Request request) {
         return query(authorization, actor, id, request, false);
@@ -113,21 +74,14 @@ public class DashboardWidgetQueries {
         UUID id,
         Request request,
         boolean validateOnly,
-        java.util.function.Consumer<Batch> progress
+        Consumer<Batch> progress
     ) {
         var resolved = definitions.read(actor, id, request);
-        DashboardDefinition definition = resolved.definition();
-        int revision = resolved.revision();
         return queryDefinition(
-            authorization,
-            actor,
-            id,
-            request,
-            validateOnly,
-            progress,
-            definition,
-            revision,
-            false
+            new QueryRun(authorization, actor, id, resolved.revision(), request, clock.instant()),
+            resolved.definition(),
+            validateOnly ? Mode.VALIDATION : Mode.SAVED,
+            progress
         );
     }
 
@@ -143,47 +97,45 @@ public class DashboardWidgetQueries {
             )
         );
         return queryDefinition(
-            authorization,
-            actor,
-            id,
-            new Request(null, null, null, true),
-            false,
-            null,
+            new QueryRun(
+                authorization,
+                actor,
+                id,
+                UNSAVED_REVISION,
+                new Request(null, null, null, true),
+                clock.instant()
+            ),
             definition,
-            0,
-            true
+            Mode.PREVIEW,
+            null
         );
     }
 
     private Batch queryDefinition(
-        String authorization,
-        DashboardActor actor,
-        UUID id,
-        Request request,
-        boolean validateOnly,
-        java.util.function.Consumer<Batch> progress,
+        QueryRun run,
         DashboardDefinition definition,
-        int revision,
-        boolean unsaved
+        Mode mode,
+        Consumer<Batch> progress
     ) {
-        Instant asOf = Instant.now();
+        DashboardActor actor = run.actor();
+        Request request = run.request();
         var prepared = preparation.prepare(
-            authorization,
+            run.authorization(),
             actor,
-            id,
+            run.dashboardId(),
             request,
             definition,
-            asOf,
-            validateOnly
+            run.asOf(),
+            mode == Mode.VALIDATION
         );
-        if (validateOnly) return execution.validation(actor, id, revision, request, asOf, prepared);
-        var context = execution.cacheContext(authorization, actor, prepared);
+        if (mode == Mode.VALIDATION) return execution.validation(run, prepared);
+        var context = execution.cacheContext(run.authorization(), actor, prepared);
         String key = QueryHash.of(
             mapper,
             List.of(
                 actor,
-                id,
-                revision,
+                run.dashboardId(),
+                run.revision(),
                 request.draftEtag() == null ? "published" : request.draftEtag(),
                 definition,
                 preparation.runtime(request),
@@ -191,38 +143,31 @@ public class DashboardWidgetQueries {
                 request.widgetIds() == null ? List.of() : request.widgetIds()
             )
         );
-        Batch hit = cache.find(key, actor, asOf, context.safe(), request.forceRefresh());
+        Batch hit = cache.find(key, actor, run.asOf(), context.safe(), request.forceRefresh());
         if (hit != null) {
             if (progress != null) progress.accept(hit);
             return hit;
         }
-        String contextHash = QueryHash.of(mapper, List.of(key, asOf));
-        Batch batch = execution.query(
-            authorization,
-            actor,
-            id,
-            revision,
-            request,
-            asOf,
-            contextHash,
-            prepared,
-            progress
-        );
+        String contextHash = QueryHash.of(mapper, List.of(key, run.asOf()));
+        Batch batch = execution.query(run, contextHash, prepared, progress);
         if (
             batch
                 .panels()
                 .stream()
-                .anyMatch(panel -> "no_access".equals(panel.status()))
+                .anyMatch(panel -> panel.status() == PanelStatus.NO_ACCESS)
         ) cache.invalidate(actor);
-        Batch wire = unsaved ? batch : compact.compact(actor, request, batch);
-        int bytes;
-        try {
-            bytes = mapper.writeValueAsBytes(wire).length;
-        } catch (Exception failure) {
-            throw new IllegalStateException(failure);
-        }
-        if (!unsaved && context.safe()) cache.remember(key, actor, asOf, wire, bytes);
+        if (mode == Mode.PREVIEW) return batch;
+        Batch wire = compact.compact(actor, request, batch);
+        if (context.safe()) cache.remember(key, actor, run.asOf(), wire, sizeOf(wire));
         return wire;
+    }
+
+    private int sizeOf(Batch wire) {
+        try {
+            return mapper.writeValueAsBytes(wire).length;
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException("Dashboard answer cannot be written", failure);
+        }
     }
 
     public Panel snapshotDetails(

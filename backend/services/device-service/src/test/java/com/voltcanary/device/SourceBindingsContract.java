@@ -27,6 +27,7 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclJournalCoverage;
 import com.voltcanary.vcl.VclJournalState;
 import com.voltcanary.vcl.VclSourceBindingDescription;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -1094,7 +1095,8 @@ abstract class SourceBindingsContract extends SignedUserTest {
             new com.voltcanary.device.config.DeviceKafkaProperties(),
             mapper,
             jdbc,
-            catalog
+            catalog,
+            Clock.systemUTC()
         );
         var transaction = new TransactionTemplate(transactions);
         transaction.executeWithoutResult(ignored ->

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.device.repository.DashboardMaintenanceRepository;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -95,7 +96,11 @@ class DashboardMaintenanceBatchTest {
                 UUID.randomUUID()
             );
         }
-        var repository = new DashboardMaintenanceRepository(jdbc, new ObjectMapper());
+        var repository = new DashboardMaintenanceRepository(
+            jdbc,
+            new ObjectMapper(),
+            Clock.systemUTC()
+        );
         for (int size : List.of(1, 10, 50)) {
             source.statements.set(0);
             var request = new DashboardOwnerReadRequest(

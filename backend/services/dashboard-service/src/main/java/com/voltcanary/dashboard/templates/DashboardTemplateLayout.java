@@ -1,6 +1,7 @@
 package com.voltcanary.dashboard.templates;
 
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -23,9 +24,7 @@ public final class DashboardTemplateLayout {
                 if (item == null || item.key() == null || !seen.add(item.key())) throw invalid(
                     "Panel keys must be distinct"
                 );
-                if (
-                    item.width() != null && !Set.of("FULL", "HALF", "THIRD").contains(item.width())
-                ) {
+                if (item.width() != null && PanelWidth.named(item.width()).isEmpty()) {
                     throw invalid("Panel width must be FULL, HALF or THIRD");
                 }
                 if (
@@ -42,11 +41,14 @@ public final class DashboardTemplateLayout {
     }
 
     public int width(Panel panel, int columns) {
-        String choice = panel == null || panel.width() == null ? "FULL" : panel.width();
-        return Math.max(1, columns / (choice.equals("HALF") ? 2 : choice.equals("THIRD") ? 3 : 1));
+        PanelWidth width =
+            panel == null
+                ? PanelWidth.FULL
+                : PanelWidth.named(panel.width()).orElse(PanelWidth.FULL);
+        return width.columnsOf(columns);
     }
 
     private DashboardFailure invalid(String message) {
-        return new DashboardFailure("VALIDATION_ERROR", message, "panelLayout");
+        return new DashboardFailure(DashboardFailureCode.VALIDATION_ERROR, message, "panelLayout");
     }
 }

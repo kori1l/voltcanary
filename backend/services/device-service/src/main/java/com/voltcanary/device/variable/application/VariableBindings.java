@@ -1,6 +1,7 @@
 package com.voltcanary.device.variable.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.telemetry.SourceRuntimeJson;
@@ -14,10 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -79,8 +78,7 @@ public class VariableBindings {
             context.sourceType() != inheritedDefault.orElseThrow().sourceType() ||
             !edit.inputPaths().equals(inheritedDefault.orElseThrow().inputPaths())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
+            throw DeviceFailure.VARIABLE_BINDING_CHANGED.because(
                 "Default binding changed; retry reconciliation"
             );
         }
@@ -97,8 +95,7 @@ public class VariableBindings {
             throw new IllegalArgumentException("Variable binding is required");
         }
         if (edit.enabled() && !properties.isActivationEnabled()) {
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw DeviceFailure.VARIABLE_PROCESSING_DISABLED.because(
                 "Variable processing is not enabled for activation"
             );
         }
@@ -114,8 +111,7 @@ public class VariableBindings {
                 revision.state() != VariableRevisionState.PUBLISHED ||
                 !source.active())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
+            throw DeviceFailure.VARIABLE_BINDING_NOT_READY.because(
                 "Binding needs a published variable and active source"
             );
         }
@@ -128,7 +124,7 @@ public class VariableBindings {
         int currentVersion =
             previous == null ? VariablePolicy.UNBOUND_BINDING_VERSION : previous.version();
         if (edit.expectedVersion() != currentVersion) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Binding changed; reload");
+            throw DeviceFailure.VARIABLE_BINDING_CHANGED.because("Binding changed; reload");
         }
         if (!revision.contract().inputs().keySet().equals(edit.inputPaths().keySet())) {
             throw new IllegalArgumentException("Input aliases must match the published revision");
@@ -142,8 +138,7 @@ public class VariableBindings {
                 throw new IllegalArgumentException("Invalid input path");
             }
             if (edit.enabled() && !retention.retained(policy, entry.getValue())) {
-                throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
+                throw DeviceFailure.VARIABLE_INPUT_NOT_RETAINED.because(
                     "Retain numeric input " + entry.getValue() + " before activation"
                 );
             }

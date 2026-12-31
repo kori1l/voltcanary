@@ -10,6 +10,7 @@ import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.domain.Device;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DataSourceImportResponse;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DataSourceResponse;
@@ -27,7 +28,9 @@ import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.telemetry.SourceRuntimeMappings;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -42,11 +45,9 @@ import com.voltcanary.common.web.OrganizationAudit.Snapshot;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -59,9 +60,6 @@ public class DataSourceService {
     private static final int FIRST_DATA_ROW = 1;
     private static final int MAX_IDENTIFIER_CHARACTERS = 128;
     private static final int MAX_REQUEST_KEY_CHARACTERS = 200;
-    private static final String ACCOUNT_SETUP_REQUIRED = "ACCOUNT_SETUP_REQUIRED";
-    private static final String SOURCE_CONNECTION_ALREADY_BOUND = "SOURCE_CONNECTION_ALREADY_BOUND";
-    private enum ProfileError { INVALID_CONNECTOR_PROFILE, INCOMPLETE_CONNECTOR_PROFILE }
 
     private final DeviceService deviceService;
     private final AccountRepository accountRepository;
@@ -71,6 +69,7 @@ public class DataSourceService {
     private final SourceRuntimeConfigEventPublisher runtimeConfigEventPublisher;
     private final DeviceAuditService auditService;
     private final SourceRuntimeMappings runtimeMappings;
+    private final Clock clock;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -94,7 +93,7 @@ public class DataSourceService {
         AuthenticatedUser user, DataSourceProtocol protocol, Map<String, Object> adapterConfig
     ) {
         var account = accountRepository.findByUserId(user.id()).orElseThrow(() ->
-            new ResponseStatusException(HttpStatus.CONFLICT, ACCOUNT_SETUP_REQUIRED)
+            DeviceFailure.ACCOUNT_SETUP_REQUIRED.withCodeAsMessage()
         );
         if (account.getStatus() != AccountStatus.ACTIVE) {
             throw new AccountInactiveException("Active account required");
@@ -128,7 +127,7 @@ public class DataSourceService {
         UUID previousId = previous == null ? null : previous.getId();
         if (connectionMatches(device.getAccountId(), target.get()).stream()
             .anyMatch(match -> !Objects.equals(previousId, match.dataSourceId()))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, SOURCE_CONNECTION_ALREADY_BOUND);
+            throw DeviceFailure.SOURCE_CONNECTION_ALREADY_BOUND.withCodeAsMessage();
         }
     }
 
@@ -155,7 +154,7 @@ public class DataSourceService {
         if (replay.isPresent()) return replayed(replay.get(), device, request);
 
         checkNewConnection(device, request, null);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Snapshot previous = null;
         DataSource dataSource = new DataSource();
         dataSource.setId(id);
@@ -220,10 +219,7 @@ public class DataSourceService {
             source.getProtocol() != request.protocol() ||
             !source.getSourceId().equals(request.externalId())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Idempotency key payload conflict"
-            );
+            throw DeviceFailure.IDEMPOTENCY_KEY_REUSED.because("Idempotency key payload conflict");
         }
         return toResponse(source);
     }
@@ -314,8 +310,7 @@ public class DataSourceService {
         DataSource dataSource = lockOwnedDataSource(device, dataSourceId);
         Snapshot previous = new Snapshot(device.getId(), dataSource.getStatus() == SourceStatus.ACTIVE, null, null, null);
         if (device.getStatus() != DeviceStatus.ACTIVE) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.CONFLICT,
+            throw DeviceFailure.ACTIVE_DEVICE_REQUIRED.because(
                 "Active device is required to issue a source token"
             );
         }
@@ -328,12 +323,12 @@ public class DataSourceService {
         dataSource.setIngestionTokenHash(sha256Hex(token));
         dataSource.setTokenPrefix(prefix);
         dataSource.setCredentialsRef(prefix);
-        dataSource.setTokenCreatedAt(Instant.now());
+        dataSource.setTokenCreatedAt(clock.instant());
         dataSource.setTokenRevokedAt(null);
         if (dataSource.getStatus() == SourceStatus.REVOKED && dataSource.isEnabled()) {
             dataSource.setStatus(SourceStatus.ACTIVE);
         }
-        dataSource.advanceRuntimeVersion(Instant.now());
+        dataSource.advanceRuntimeVersion(clock.instant());
         DataSource saved = dataSourceRepository.save(dataSource);
         auditService.change(user, device.getAccountId(), saved.getId(), Action.SOURCE_CHANGED, previous,
             new Snapshot(device.getId(), saved.getStatus() == SourceStatus.ACTIVE, null, null, null));
@@ -361,9 +356,9 @@ public class DataSourceService {
         Device device = deviceService.lockSourceOwner(user, deviceId);
         DataSource dataSource = lockOwnedDataSource(device, dataSourceId);
         Snapshot previous = new Snapshot(device.getId(), dataSource.getStatus() == SourceStatus.ACTIVE, null, null, null);
-        dataSource.setTokenRevokedAt(Instant.now());
+        dataSource.setTokenRevokedAt(clock.instant());
         if (dataSource.getStatus() != SourceStatus.DISABLED) dataSource.setStatus(SourceStatus.REVOKED);
-        dataSource.advanceRuntimeVersion(Instant.now());
+        dataSource.advanceRuntimeVersion(clock.instant());
         DataSource saved = dataSourceRepository.save(dataSource);
         auditService.change(user, device.getAccountId(), saved.getId(), Action.SOURCE_CHANGED, previous,
             new Snapshot(device.getId(), saved.getStatus() == SourceStatus.ACTIVE, null, null, null));
@@ -390,35 +385,21 @@ public class DataSourceService {
         DataSource dataSource = dataSourceRepository
             .lockById(dataSourceId)
             .orElseThrow(() -> new NotFoundException("Data source not found"));
-        dataSource.setTokenLastUsedAt(Instant.now());
-        dataSource.setLastSeenAt(Instant.now());
-        dataSource.advanceRuntimeVersion(Instant.now());
+        dataSource.setTokenLastUsedAt(clock.instant());
+        dataSource.setLastSeenAt(clock.instant());
+        dataSource.advanceRuntimeVersion(clock.instant());
         dataSourceRepository.save(dataSource);
     }
 
     @Transactional(readOnly = true)
     public boolean exists(UUID deviceId, String sourceId) {
-        return deviceRepository
-            .findById(deviceId)
-            .filter(device ->
-                accountRepository
-                    .findById(device.getAccountId())
-                    .filter(account -> account.getStatus() == AccountStatus.ACTIVE)
-                    .isPresent()
-            )
-            .filter(device -> device.getStatus() == DeviceStatus.ACTIVE)
-            .filter(device ->
-                dataSourceRepository
-                    .findByDeviceId(device.getId())
-                    .stream()
-                    .anyMatch(
-                        source ->
-                            source.isEnabled() &&
-                            source.getStatus() == SourceStatus.ACTIVE &&
-                            source.getSourceId().equals(sourceId)
-                    )
-            )
-            .isPresent();
+        return dataSourceRepository.existsReporting(
+            deviceId,
+            sourceId,
+            SourceStatus.ACTIVE,
+            DeviceStatus.ACTIVE,
+            AccountStatus.ACTIVE
+        );
     }
 
     @Transactional
@@ -442,7 +423,7 @@ public class DataSourceService {
         String sourceId = normalizeRequired(request.externalId(), "externalId");
         dataSource.setName(sourceId);
         dataSource.setSourceId(sourceId);
-        dataSource.advanceRuntimeVersion(Instant.now());
+        dataSource.advanceRuntimeVersion(clock.instant());
         DataSource saved = dataSourceRepository.save(dataSource);
         auditService.change(user, device.getAccountId(), saved.getId(), Action.SOURCE_CHANGED, previous,
             new Snapshot(device.getId(), saved.getStatus() == SourceStatus.ACTIVE, null, null, null));
@@ -470,7 +451,7 @@ public class DataSourceService {
         Device device = deviceService.lockSourceOwner(user, deviceId);
         DataSource dataSource = lockOwnedDataSource(device, dataSourceId);
         Snapshot previous = new Snapshot(device.getId(), dataSource.getStatus() == SourceStatus.ACTIVE, null, null, null);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         dataSource.setEnabled(false);
         dataSource.setStatus(SourceStatus.DISABLED);
         if (dataSource.getTokenRevokedAt() == null) {
@@ -594,7 +575,7 @@ public class DataSourceService {
                 value.getBytes(StandardCharsets.UTF_8)
             );
             return HexFormat.of().formatHex(digest);
-        } catch (Exception exception) {
+        } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("Failed to hash source token", exception);
         }
     }
@@ -655,11 +636,11 @@ public class DataSourceService {
             };
         } catch (IllegalArgumentException invalid) {
             // A parser can include the supplied endpoint or header in its exception.
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ProfileError.INVALID_CONNECTOR_PROFILE.name());
+            throw DeviceFailure.INVALID_CONNECTOR_PROFILE.withCodeAsMessage();
         }
         boolean ready = readiness == ConnectorProfile.Readiness.CONFIGURED;
         if (!ready && source.getStatus() != null && source.getStatus() != SourceStatus.DISABLED) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ProfileError.INCOMPLETE_CONNECTOR_PROFILE.name());
+            throw DeviceFailure.INCOMPLETE_CONNECTOR_PROFILE.withCodeAsMessage();
         }
         runtimeMappings.apply(source, request);
         // enabled records owner intent. Explicit disable clears it and cannot be undone by editing.

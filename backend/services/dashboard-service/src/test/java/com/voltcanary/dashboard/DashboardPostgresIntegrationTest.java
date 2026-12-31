@@ -22,6 +22,7 @@ import com.voltcanary.dashboard.application.DashboardPublication;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import java.util.List;
 import java.util.Set;
@@ -276,10 +277,16 @@ class DashboardPostgresIntegrationTest {
         when(ownership.resolve(any())).thenAnswer(invocation -> {
             String authorization = invocation.getArgument(0);
             if (authorization == null || !actors.containsKey(authorization)) {
-                throw new DashboardFailure("UNAUTHENTICATED", "Authentication is required");
+                throw new DashboardFailure(
+                    DashboardFailureCode.UNAUTHENTICATED,
+                    "Authentication is required"
+                );
             }
             if (disabled.contains(authorization)) {
-                throw new DashboardFailure("ACTOR_INACTIVE", "Active user is required");
+                throw new DashboardFailure(
+                    DashboardFailureCode.ACTOR_INACTIVE,
+                    "Active user is required"
+                );
             }
             return actors.get(authorization);
         });

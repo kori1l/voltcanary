@@ -21,7 +21,7 @@ import com.voltcanary.identity.repository.UserRepository;
 import com.voltcanary.identity.security.AuthenticatedUser;
 import com.voltcanary.identity.security.JwtService;
 import com.voltcanary.identity.security.RefreshTokenService;
-import java.time.Instant;
+import java.time.Clock;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +44,7 @@ public class AuthService {
     private final LoginProtectionService loginProtectionService;
     private final RefreshTokenRepository refreshTokenRepository;
     private final IdentityLifecycleOutboxService identityLifecycleOutboxService;
+    private final Clock clock;
 
     public RegisterResponse register(RegisterRequest request) {
         return registration.register(request);
@@ -108,7 +109,7 @@ public class AuthService {
         }
 
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
-        user.setUpdatedAt(Instant.now());
+        user.setUpdatedAt(clock.instant());
         refreshTokenService.revokeAllForUser(user.getId());
         return new AuthMessageResponse("password changed");
     }

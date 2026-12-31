@@ -5,8 +5,14 @@ import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Member;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Team;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Workspace;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -144,23 +150,52 @@ public class WorkspaceRepository {
     }
 
     public List<Team> teams(UUID workspace) {
+        Map<UUID, List<UUID>> members = new HashMap<>();
+        jdbc.query(
+            "SELECT team_id,user_id FROM workspace_team_members WHERE workspace_id=? ORDER BY user_id",
+            row -> {
+                members
+                    .computeIfAbsent(row.getObject("team_id", UUID.class), team ->
+                        new ArrayList<>()
+                    )
+                    .add(row.getObject("user_id", UUID.class));
+            },
+            workspace
+        );
         return jdbc.query(
             "SELECT id,name FROM workspace_teams WHERE workspace_id=? ORDER BY id LIMIT ?",
             (r, i) -> {
                 UUID id = r.getObject("id", UUID.class);
-                return new Team(
-                    id,
-                    r.getString("name"),
-                    jdbc.query(
-                        "SELECT user_id FROM workspace_team_members WHERE workspace_id=? AND team_id=? ORDER BY user_id",
-                        (m, j) -> m.getObject("user_id", UUID.class),
-                        workspace,
-                        id
-                    )
-                );
+                return new Team(id, r.getString("name"), members.getOrDefault(id, List.of()));
             },
             workspace,
             WorkspaceLimits.MAX_TEAMS
+        );
+    }
+
+    public int teamCount(UUID workspace) {
+        return jdbc.queryForObject(
+            "SELECT count(*) FROM workspace_teams WHERE workspace_id=?",
+            Integer.class,
+            workspace
+        );
+    }
+
+    /** Those of the users that are active and belong to the workspace now. */
+    public Set<UUID> activeMembers(UUID workspace, Collection<UUID> users) {
+        if (users.isEmpty()) return Set.of();
+        List<Object> arguments = new ArrayList<>(
+            List.of(workspace, WorkspaceMemberStatus.ACTIVE.name(), UserStatus.ACTIVE.name())
+        );
+        arguments.addAll(users);
+        return Set.copyOf(
+            jdbc.query(
+                "SELECT m.user_id FROM workspace_members m JOIN users u ON u.id=m.user_id WHERE workspace_id=? AND m.status=? AND u.status=? AND m.user_id IN (" +
+                    String.join(",", Collections.nCopies(users.size(), "?")) +
+                    ")",
+                (r, i) -> r.getObject("user_id", UUID.class),
+                arguments.toArray()
+            )
         );
     }
 
@@ -183,13 +218,12 @@ public class WorkspaceRepository {
             workspace,
             name
         );
-        users.forEach(user ->
-            jdbc.update(
-                "INSERT INTO workspace_team_members(workspace_id,team_id,user_id) VALUES (?,?,?)",
-                workspace,
-                id,
-                user
-            )
+        jdbc.batchUpdate(
+            "INSERT INTO workspace_team_members(workspace_id,team_id,user_id) VALUES (?,?,?)",
+            users
+                .stream()
+                .map(user -> new Object[] { workspace, id, user })
+                .toList()
         );
         return id;
     }

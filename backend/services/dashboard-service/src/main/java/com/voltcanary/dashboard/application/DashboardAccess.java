@@ -3,6 +3,7 @@ package com.voltcanary.dashboard.application;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardStatus;
 import com.voltcanary.dashboard.port.DashboardStorage;
@@ -25,13 +26,18 @@ public class DashboardAccess {
         );
         return storage
             .findOwned(actor, id)
-            .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Dashboard not found"));
+            .orElseThrow(() ->
+                new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Dashboard not found")
+            );
     }
 
     public Dashboard editable(DashboardActor actor, UUID id) {
         Dashboard dashboard = capability(actor, id, DashboardCapability.EDIT);
         if (dashboard.status() != DashboardStatus.ACTIVE) {
-            throw new DashboardFailure("CONFLICT", "Restore the dashboard before editing");
+            throw new DashboardFailure(
+                DashboardFailureCode.CONFLICT,
+                "Restore the dashboard before editing"
+            );
         }
         return dashboard;
     }
@@ -63,7 +69,7 @@ public class DashboardAccess {
         int limit = storage.activeLimit(actor);
         if (storage.activeCount(actor) >= limit) {
             throw new DashboardFailure(
-                "QUOTA_EXCEEDED",
+                DashboardFailureCode.QUOTA_EXCEEDED,
                 "At most " + limit + " active dashboards are allowed"
             );
         }
@@ -71,11 +77,14 @@ public class DashboardAccess {
 
     public void match(String supplied, UUID current) {
         if (supplied == null || supplied.isBlank()) {
-            throw new DashboardFailure("PRECONDITION_REQUIRED", "If-Match is required");
+            throw new DashboardFailure(
+                DashboardFailureCode.PRECONDITION_REQUIRED,
+                "If-Match is required"
+            );
         }
         if (!supplied.equals('"' + current.toString() + '"')) {
             throw new DashboardFailure(
-                "CONFLICT",
+                DashboardFailureCode.CONFLICT,
                 "Draft changed; compare the current draft before saving"
             );
         }

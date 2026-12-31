@@ -3,6 +3,7 @@ package com.voltcanary.device.configurable.adapter;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
+import com.voltcanary.device.configurable.domain.NativeFailureCodes;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
@@ -26,7 +27,10 @@ final class NativeRowTransactions {
             query.setObject(1, account);
             query.setObject(2, actor);
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) throw new VclException("ACCOUNT_ACCESS_REVOKED", "");
+                if (!rows.next()) throw new VclException(
+                    NativeFailureCodes.ACCOUNT_ACCESS_REVOKED,
+                    ""
+                );
                 return VclCanonical.sha256(
                     "NATIVE_OWNER/1:" + account + ":" + actor + ":" + rows.getString(1)
                 );
@@ -87,7 +91,7 @@ final class NativeRowTransactions {
         String code = switch (error.getSQLState() == null ? "" : error.getSQLState()) {
             case "23505" -> "ROW_IDENTITY_CONFLICT";
             case "22003", "22001", "23502", "23514" -> "ROW_VALUE_INVALID";
-            default -> "ROW_COMMIT_UNCERTAIN";
+            default -> NativeFailureCodes.ROW_COMMIT_UNCERTAIN;
         };
         return new VclException(code, "");
     }

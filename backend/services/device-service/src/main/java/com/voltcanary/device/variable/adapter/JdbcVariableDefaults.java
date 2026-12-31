@@ -1,5 +1,6 @@
 package com.voltcanary.device.variable.adapter;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
@@ -47,7 +48,7 @@ public final class JdbcVariableDefaults implements VariableDefaultStore {
         String payload;
         try {
             payload = mapper.writeValueAsString(paths);
-        } catch (Exception failure) {
+        } catch (JsonProcessingException failure) {
             throw new IllegalArgumentException("Invalid default binding", failure);
         }
         jdbc.update("delete from device_variable_default_bindings where variable_id=?", variable);

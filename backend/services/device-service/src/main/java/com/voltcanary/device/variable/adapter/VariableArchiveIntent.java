@@ -2,7 +2,7 @@ package com.voltcanary.device.variable.adapter;
 
 import com.voltcanary.device.variable.application.VariableDefinitions;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 public class VariableArchiveIntent {
 
     private final JdbcTemplate jdbc;
+    private final Clock clock;
 
     /** Synchronous listener: disable intents share the archive transaction. */
     @EventListener
@@ -35,7 +36,7 @@ public class VariableArchiveIntent {
                     row.getObject("data_source_id", UUID.class),
                     row.getString("input_paths_json"),
                     event.actor(),
-                    Timestamp.from(Instant.now()),
+                    Timestamp.from(clock.instant()),
                     row.getInt("version")
                 );
                 return row.getObject("data_source_id", UUID.class);

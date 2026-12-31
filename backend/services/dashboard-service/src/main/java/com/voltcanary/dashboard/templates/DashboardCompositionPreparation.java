@@ -4,9 +4,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.dashboard.application.DashboardCapabilityResolution.DataSelection;
+import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
+import com.voltcanary.dashboard.contract.QueryTypes.Reducer;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.DeviceTypeCodes;
 import com.voltcanary.dashboard.i18n.DashboardMessages;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
@@ -17,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -25,6 +31,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class DashboardCompositionPreparation {
 
+    @Builder
     public record Panel(
         String key,
         String type,
@@ -46,216 +53,12 @@ public class DashboardCompositionPreparation {
         Boolean showMapNotices,
         Map<String, Object> settings,
         String dataChoiceId
-    ) {
-        public Panel(
-            String key,
-            String type,
-            String title,
-            List<UUID> deviceIds,
-            String metric,
-            String unit,
-            UUID sourceId,
-            String visualization,
-            String reducer,
-            String text,
-            String width,
-            Integer height,
-            String period,
-            Boolean showTitle,
-            Boolean showMapDetails,
-            String vehicleField,
-            Boolean compact,
-            Boolean showMapNotices,
-            Map<String, Object> settings
-        ) {
-            this(
-                key,
-                type,
-                title,
-                deviceIds,
-                metric,
-                unit,
-                sourceId,
-                visualization,
-                reducer,
-                text,
-                width,
-                height,
-                period,
-                showTitle,
-                showMapDetails,
-                vehicleField,
-                compact,
-                showMapNotices,
-                settings,
-                null
-            );
-        }
-
-        public Panel(
-            String key,
-            String type,
-            String title,
-            List<UUID> deviceIds,
-            String metric,
-            String unit,
-            UUID sourceId,
-            String visualization,
-            String reducer,
-            String text,
-            String width,
-            Integer height,
-            String period,
-            Boolean showTitle,
-            Boolean showMapDetails,
-            String vehicleField,
-            Boolean compact,
-            Boolean showMapNotices
-        ) {
-            this(
-                key,
-                type,
-                title,
-                deviceIds,
-                metric,
-                unit,
-                sourceId,
-                visualization,
-                reducer,
-                text,
-                width,
-                height,
-                period,
-                showTitle,
-                showMapDetails,
-                vehicleField,
-                compact,
-                showMapNotices,
-                null
-            );
-        }
-
-        public Panel(
-            String key,
-            String type,
-            String title,
-            List<UUID> deviceIds,
-            String metric,
-            String unit,
-            UUID sourceId,
-            String visualization,
-            String reducer,
-            String text,
-            String width,
-            Integer height,
-            String period,
-            Boolean showTitle,
-            Boolean showMapDetails,
-            String vehicleField,
-            Boolean compact
-        ) {
-            this(
-                key,
-                type,
-                title,
-                deviceIds,
-                metric,
-                unit,
-                sourceId,
-                visualization,
-                reducer,
-                text,
-                width,
-                height,
-                period,
-                showTitle,
-                showMapDetails,
-                vehicleField,
-                compact,
-                null
-            );
-        }
-
-        public Panel(
-            String key,
-            String type,
-            String title,
-            List<UUID> deviceIds,
-            String metric,
-            String unit,
-            UUID sourceId,
-            String visualization,
-            String reducer,
-            String text,
-            String width,
-            Integer height,
-            String period,
-            Boolean showTitle,
-            Boolean showMapDetails,
-            String vehicleField
-        ) {
-            this(
-                key,
-                type,
-                title,
-                deviceIds,
-                metric,
-                unit,
-                sourceId,
-                visualization,
-                reducer,
-                text,
-                width,
-                height,
-                period,
-                showTitle,
-                showMapDetails,
-                vehicleField,
-                null
-            );
-        }
-
-        public Panel(
-            String key,
-            String type,
-            String title,
-            List<UUID> deviceIds,
-            String metric,
-            String unit,
-            UUID sourceId,
-            String visualization,
-            String reducer,
-            String text,
-            String width,
-            Integer height,
-            String period
-        ) {
-            this(
-                key,
-                type,
-                title,
-                deviceIds,
-                metric,
-                unit,
-                sourceId,
-                visualization,
-                reducer,
-                text,
-                width,
-                height,
-                period,
-                null,
-                null,
-                null,
-                null
-            );
-        }
-    }
+    ) {}
 
     public record Request(String name, String period, List<UUID> deviceIds, List<Panel> widgets) {}
 
     public record Prepared(
-        String status,
+        PreparationStatus status,
         String digest,
         DashboardDefinition definition,
         List<String> diagnostics,
@@ -301,7 +104,10 @@ public class DashboardCompositionPreparation {
         // Authorize the whole selection before retrieving any labels or measurements.
         for (UUID id : request.deviceIds())
             if (!ownership.canReadDevice(authorization, id, actor)) {
-                throw new DashboardFailure("NO_ACCESS", "Composition binding is unavailable");
+                throw new DashboardFailure(
+                    DashboardFailureCode.NO_ACCESS,
+                    "Composition binding is unavailable"
+                );
             }
         Map<UUID, TemplateDeviceCatalogue.Device> devices = new LinkedHashMap<>();
         for (UUID id : request.deviceIds()) devices.put(id, catalogue.read(authorization, id));
@@ -330,8 +136,7 @@ public class DashboardCompositionPreparation {
                 panel.title() == null ||
                 panel.title().isBlank() ||
                 panel.title().length() > 120 ||
-                (panel.width() != null &&
-                    !Set.of("FULL", "HALF", "THIRD").contains(panel.width())) ||
+                (panel.width() != null && PanelWidth.named(panel.width()).isEmpty()) ||
                 (panel.height() != null && (panel.height() < 1 || panel.height() > 12))
             ) throw invalid("Invalid widget type, key, title or size");
             List<UUID> ids = panel.deviceIds() == null ? request.deviceIds() : panel.deviceIds();
@@ -342,7 +147,7 @@ public class DashboardCompositionPreparation {
                 !devices.keySet().containsAll(ids)
             ) {
                 throw new DashboardFailure(
-                    "NO_ACCESS",
+                    DashboardFailureCode.NO_ACCESS,
                     "Widget selection must belong to the authorized composition"
                 );
             }
@@ -371,14 +176,16 @@ public class DashboardCompositionPreparation {
             }
             capabilities.requireCompatible(
                 resolvedData,
-                panel.type(),
                 ids,
-                panel.sourceId(),
-                panel.metric(),
-                panel.unit(),
-                panel.vehicleField(),
-                panel.visualization(),
-                panel.dataChoiceId()
+                DataSelection.builder()
+                    .widgetType(panel.type())
+                    .source(panel.sourceId())
+                    .metric(panel.metric())
+                    .unit(panel.unit())
+                    .field(panel.vehicleField())
+                    .visualization(panel.visualization())
+                    .expectedChoiceId(panel.dataChoiceId())
+                    .build()
             );
             boolean measured = Set.of("time-series", "latest-value", "metric-summary").contains(
                 panel.type()
@@ -412,14 +219,7 @@ public class DashboardCompositionPreparation {
                         );
                     }
                 query.put("metric", panel.metric()).put("unit", panel.unit());
-                query.put(
-                    "reducer",
-                    panel.reducer() == null
-                        ? panel.type().equals("metric-summary")
-                            ? "MEAN"
-                            : "RAW"
-                        : panel.reducer()
-                );
+                query.put("reducer", reducer(panel));
                 if (panel.type().equals("time-series")) query.set(
                     "series",
                     mapper.valueToTree(
@@ -464,7 +264,7 @@ public class DashboardCompositionPreparation {
                 var sources = new LinkedHashMap<String, String>();
                 for (UUID id : ids) {
                     var device = devices.get(id);
-                    if (!device.type().equals("VEHICLE")) return question(
+                    if (!device.type().equals(DeviceTypeCodes.VEHICLE)) return question(
                         device.name() + DashboardMessages.MOVEMENT_MAPS_REQUIRE_A_VEHICLE.text()
                     );
                     var available = device
@@ -498,7 +298,10 @@ public class DashboardCompositionPreparation {
                 "text",
                 panel.text() == null ? "" : panel.text()
             );
-            if (panel.type().equals("incident-list")) query.put("incidentMode", "ACTIVE");
+            if (panel.type().equals("incident-list")) query.put(
+                "incidentMode",
+                IncidentMode.ACTIVE.name()
+            );
             if (panel.settings() != null) {
                 JsonNode settings = mapper.valueToTree(panel.settings());
                 com.voltcanary.dashboard.domain.WidgetCapabilities.validate(
@@ -586,13 +389,13 @@ public class DashboardCompositionPreparation {
                 )
             )
             .toList();
-        return new Prepared("READY", digests.digest(definition), definition, List.of(), labels);
+        return new Prepared(PreparationStatus.READY, digests.digest(definition), definition, List.of(), labels);
     }
 
     private com.fasterxml.jackson.databind.JsonNode layouts(List<Panel> panels) {
         var layouts = new LinkedHashMap<String, Object>();
-        for (String breakpoint : List.of("desktop", "tablet", "mobile")) {
-            int columns = breakpoint.equals("desktop") ? 12 : breakpoint.equals("tablet") ? 6 : 1;
+        for (LayoutBreakpoint breakpoint : LayoutBreakpoint.values()) {
+            int columns = breakpoint.columns();
             int x = 0,
                 y = 0,
                 row = 0;
@@ -614,7 +417,7 @@ public class DashboardCompositionPreparation {
                 x += width;
                 row = Math.max(row, height);
             }
-            layouts.put(breakpoint, placements);
+            layouts.put(breakpoint.key(), placements);
         }
         return mapper.valueToTree(layouts);
     }
@@ -638,11 +441,16 @@ public class DashboardCompositionPreparation {
     }
 
     private Prepared question(String message) {
-        return new Prepared("NEEDS_INPUT", null, null, List.of(message), List.of());
+        return new Prepared(PreparationStatus.NEEDS_INPUT, null, null, List.of(message), List.of());
+    }
+
+    private static String reducer(Panel panel) {
+        if (panel.reducer() != null) return panel.reducer();
+        return (panel.type().equals("metric-summary") ? Reducer.MEAN : Reducer.RAW).name();
     }
 
     private DashboardFailure invalid(String message) {
-        return new DashboardFailure("VALIDATION_ERROR", message, "widgets");
+        return new DashboardFailure(DashboardFailureCode.VALIDATION_ERROR, message, "widgets");
     }
 
     private static boolean offers(TemplateDeviceCatalogue.Device device, Panel panel) {

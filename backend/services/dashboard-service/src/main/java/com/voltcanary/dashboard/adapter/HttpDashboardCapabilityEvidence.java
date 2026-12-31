@@ -5,6 +5,8 @@ import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.domain.CapabilitySourceFreshness;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.DeviceTypeCodes;
 import com.voltcanary.dashboard.domain.VehicleFieldValueType;
 import com.voltcanary.dashboard.port.DashboardCapabilityEvidence;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
@@ -50,12 +52,12 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
         var device = catalogue.read(authorization, deviceId);
         JsonNode response = get("/telemetry/devices/" + deviceId + "/fields", authorization);
         if (response == null || !response.isArray()) throw new DashboardFailure(
-            "INVALID_READ_RESPONSE",
+            DashboardFailureCode.INVALID_READ_RESPONSE,
             "Recorded field metadata is unavailable"
         );
         if (response.size() > MAX_RECORDED_FIELD_METADATA) {
             throw new DashboardFailure(
-                "LIMIT_EXCEEDED",
+                DashboardFailureCode.LIMIT_EXCEEDED,
                 "Narrow the device/source selection; recorded field metadata exceeds limits"
             );
         }
@@ -66,7 +68,7 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
                 !FIELD_KEY.matcher(field.path("key").asText()).matches()
             ) {
                 throw new DashboardFailure(
-                    "INVALID_READ_RESPONSE",
+                    DashboardFailureCode.INVALID_READ_RESPONSE,
                     "Recorded field metadata is invalid"
                 );
             }
@@ -86,7 +88,7 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
                 );
             } catch (java.time.format.DateTimeParseException invalid) {
                 throw new DashboardFailure(
-                    "INVALID_READ_RESPONSE",
+                    DashboardFailureCode.INVALID_READ_RESPONSE,
                     "Recorded field timestamp is invalid"
                 );
             }
@@ -96,18 +98,18 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
             if (
                 source.sourceId() == null || source.sourceId().isBlank()
             ) throw new DashboardFailure(
-                "INVALID_READ_RESPONSE",
+                DashboardFailureCode.INVALID_READ_RESPONSE,
                 "Recorded source identity is unavailable"
             );
             CapabilitySourceFreshness freshness = CapabilitySourceFreshness.UNKNOWN;
-            if (device.type().equals("VEHICLE")) {
+            if (device.type().equals(DeviceTypeCodes.VEHICLE)) {
                 JsonNode latest = get(
                     "/telemetry/devices/" + deviceId + "/positions/latest?sourceId={source}",
                     authorization,
                     source.sourceId()
                 );
                 if (latest == null) throw new DashboardFailure(
-                    "INVALID_READ_RESPONSE",
+                    DashboardFailureCode.INVALID_READ_RESPONSE,
                     "Source availability response is unavailable"
                 );
                 freshness = sourceFreshness(latest);
@@ -132,12 +134,15 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
                 );
             } catch (IllegalArgumentException invalid) {
                 throw new DashboardFailure(
-                    "INVALID_READ_RESPONSE",
+                    DashboardFailureCode.INVALID_READ_RESPONSE,
                     "Recorded field type is unsupported"
                 );
             }
         }
-        throw new DashboardFailure("INVALID_READ_RESPONSE", "Recorded field type must be textual");
+        throw new DashboardFailure(
+            DashboardFailureCode.INVALID_READ_RESPONSE,
+            "Recorded field type must be textual"
+        );
     }
 
     private CapabilitySourceFreshness sourceFreshness(JsonNode latest) {
@@ -156,7 +161,7 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
 
     private DashboardFailure invalidFreshness() {
         return new DashboardFailure(
-            "INVALID_READ_RESPONSE",
+            DashboardFailureCode.INVALID_READ_RESPONSE,
             "Source availability response is invalid"
         );
     }
@@ -175,17 +180,17 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
                 failure.getStatusCode().isSameCodeAs(HttpStatus.FORBIDDEN)
             ) {
                 throw new DashboardFailure(
-                    "NOT_FOUND",
+                    DashboardFailureCode.NOT_FOUND,
                     "Selected capability evidence is unavailable"
                 );
             }
             throw new DashboardFailure(
-                "DEPENDENCY_UNAVAILABLE",
+                DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
                 "Capability evidence could not be read"
             );
         } catch (RestClientException failure) {
             throw new DashboardFailure(
-                "DEPENDENCY_UNAVAILABLE",
+                DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
                 "Capability evidence could not be read"
             );
         }

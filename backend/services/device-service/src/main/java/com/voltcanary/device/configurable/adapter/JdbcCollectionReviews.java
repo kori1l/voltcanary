@@ -1,12 +1,12 @@
 package com.voltcanary.device.configurable.adapter;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.domain.NativeCollectionReview;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeReviewLimits;
 import com.voltcanary.device.configurable.domain.NativeSchema;
+import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.device.configurable.port.NativeCollectionReviewStore;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -14,7 +14,6 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
@@ -28,14 +27,13 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class JdbcCollectionReviews implements NativeCollectionReviewStore {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
     private final DataSource source;
     private final Clock clock;
 
     @Override
     public NativeCollectionReview reserve(UUID account, UUID actor, List<String> keys, String key) {
         var canonicalKeys = keys.stream().sorted().toList();
-        var input = MAPPER.createObjectNode();
+        var input = PlainJson.MAPPER.createObjectNode();
         var array = input.putArray("fieldKeys");
         canonicalKeys.forEach(array::add);
         String digest = VclCanonical.sha256(VclCanonical.encode(input));
@@ -79,7 +77,7 @@ public final class JdbcCollectionReviews implements NativeCollectionReviewStore 
                 }
             }
             UUID id = UUID.randomUUID();
-            var fields = MAPPER.createObjectNode();
+            var fields = PlainJson.MAPPER.createObjectNode();
             canonicalKeys.forEach(name -> fields.put(name, UUID.randomUUID().toString()));
             JdbcNativeDatasetCatalog.execute(
                 connection,
@@ -149,7 +147,7 @@ public final class JdbcCollectionReviews implements NativeCollectionReviewStore 
                     scope.equals(review.scopeDigest()))
                     ? review.revision()
                     : Math.addExact(review.revision(), 1);
-            var envelope = MAPPER.createObjectNode()
+            var envelope = PlainJson.MAPPER.createObjectNode()
                 .put("version", "native-collection-review-1")
                 .put("reviewId", id.toString())
                 .put("actorId", actor.toString())
@@ -262,7 +260,7 @@ public final class JdbcCollectionReviews implements NativeCollectionReviewStore 
                     dataset.schema().canonical().equals(review.canonicalDocument()),
                 "TARGET_CONFLICT"
             );
-            var result = MAPPER.createObjectNode()
+            var result = PlainJson.MAPPER.createObjectNode()
                 .put("datasetId", dataset.schema().id().toString())
                 .put("schemaRevision", dataset.schema().revision())
                 .put("dataVersion", dataset.dataVersion())
@@ -411,7 +409,7 @@ public final class JdbcCollectionReviews implements NativeCollectionReviewStore 
     private static NativeCollectionReview read(ResultSet row) throws SQLException {
         Map<String, UUID> fields = new LinkedHashMap<>();
         try {
-            MAPPER.readTree(row.getString("field_ids_json"))
+            PlainJson.MAPPER.readTree(row.getString("field_ids_json"))
                 .fields()
                 .forEachRemaining(entry ->
                     fields.put(entry.getKey(), UUID.fromString(entry.getValue().asText()))

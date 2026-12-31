@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.security.OrganizationCapability;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
@@ -58,7 +59,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -375,11 +375,11 @@ class CommercialPostgresTest {
         var second = company();
         var pool = contract(Set.of(new AccountRef(first), new AccountRef(second)), State.ACTIVE);
         assertThatThrownBy(() -> controller.provision("invalid", actor, pool)).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         assertThatThrownBy(() ->
             agreements.provision(actor, new Agreements.Provision(pool.agreement(), Set.of()))
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         agreements.provision(actor, pool);
         assertThat(ledger.reserve(one(first, Meter.DEVICE)).decision().remaining()).isOne();
         var barrier = new CyclicBarrier(RACE_PARTIES);
@@ -399,7 +399,7 @@ class CommercialPostgresTest {
         assertThat(ledger.reserve(turn).replay()).isTrue();
         assertThatThrownBy(() ->
             ledger.reserve(new Request(first, turn.operation(), Meter.TURN, 1, 0, 0, "changed"))
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         assertThat(ledger.reserve(one(second, Meter.TURN)).decision().reason()).isEqualTo(
             Reason.EXHAUSTED
         );
@@ -638,7 +638,7 @@ class CommercialPostgresTest {
             run.operation()
         );
         ledger.reconcile();
-        assertThatThrownBy(() -> ledger.reserve(run)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> ledger.reserve(run)).isInstanceOf(ApplicationFailure.class);
         assertThat(ledger.reserve(one(id, Meter.SIMULATOR)).decision().allowed()).isTrue();
         try {
             policy.getGlobal().put(Meter.INGRESS, 0L);

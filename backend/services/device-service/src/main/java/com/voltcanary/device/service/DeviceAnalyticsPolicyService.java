@@ -8,7 +8,7 @@ import com.voltcanary.device.dto.DeviceAnalyticsConfigResponse;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
 import com.voltcanary.device.repository.DeviceAnalyticsConfigRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +25,7 @@ public class DeviceAnalyticsPolicyService {
     private final DeviceAnalyticsPolicyMapper mapper;
     private final DeviceRegistryEventPublisher eventPublisher;
     private final DeviceAuditService auditService;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DeviceAnalyticsConfigResponse get(AuthenticatedUser user, UUID deviceId) {
@@ -51,7 +52,7 @@ public class DeviceAnalyticsPolicyService {
         });
         entity.setEnabled(request.enabled());
         entity.setConfigJson(mapper.toJson(config));
-        entity.setUpdatedAt(Instant.now());
+        entity.setUpdatedAt(clock.instant());
         DeviceAnalyticsConfig saved = repository.save(entity);
         auditService.record(
             user,

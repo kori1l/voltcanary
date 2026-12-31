@@ -1,6 +1,8 @@
 package com.voltcanary.device.variable.application;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.device.DataSourceType;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.variable.domain.VariableDefaultStatus;
@@ -12,10 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -41,7 +41,7 @@ public class VariableDefaults {
         variables.lockAccount(account);
         var definition = variables.get(account, type, variable);
         if (definition.archived() || definition.version() != edit.expectedVersion()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Variable changed or archived");
+            throw DeviceFailure.VARIABLE_CHANGED.because("Variable changed or archived");
         }
         java.util.Objects.requireNonNull(edit.sourceType(), "Source type is required");
         var revision = variables.revision(variable, edit.revision());
@@ -127,7 +127,7 @@ public class VariableDefaults {
                 )
             );
             return new Outcome(device, VariableDefaultStatus.PROPAGATING, null);
-        } catch (IllegalArgumentException | ResponseStatusException failure) {
+        } catch (IllegalArgumentException | ApplicationFailure failure) {
             // apply validates before writing; unexpected persistence failures are not swallowed.
             return new Outcome(device, VariableDefaultStatus.UNBOUND, failure.getMessage());
         }

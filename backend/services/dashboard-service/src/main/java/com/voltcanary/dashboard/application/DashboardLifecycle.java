@@ -3,10 +3,13 @@ package com.voltcanary.dashboard.application;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.DashboardLifecycleAction;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardRecords.Draft;
 import com.voltcanary.dashboard.domain.DashboardStatus;
 import com.voltcanary.dashboard.port.DashboardStorage;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +23,7 @@ public class DashboardLifecycle {
     private final DashboardStorage storage;
     private final DashboardAccess access;
     private final PersonalDashboardPreferences preferences;
+    private final Clock clock;
 
     @Transactional
     public void delete(DashboardActor actor, UUID id, String ifMatch) {
@@ -27,13 +31,21 @@ public class DashboardLifecycle {
         storage.lockDashboard(id);
         Dashboard current = storage
             .findOwned(actor, id)
-            .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Dashboard not found"));
+            .orElseThrow(() ->
+                new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Dashboard not found")
+            );
         Draft draft = storage.draft(id, actor.userId());
         access.match(ifMatch, draft.etag());
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         preferences.archived(actor, id, now);
         storage.markDeleted(id, now);
-        storage.audit(actor, id, current.publishedRevision(), "DELETED", now);
+        storage.audit(
+            actor,
+            id,
+            current.publishedRevision(),
+            DashboardLifecycleAction.DELETED,
+            now
+        );
     }
 
     @Transactional
@@ -49,7 +61,7 @@ public class DashboardLifecycle {
         if (!archive) {
             access.quota(actor);
         }
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Dashboard updated = new Dashboard(
             id,
             current.ownerUserId(),
@@ -80,7 +92,7 @@ public class DashboardLifecycle {
             actor,
             id,
             current.publishedRevision(),
-            archive ? "ARCHIVED" : "RESTORED",
+            archive ? DashboardLifecycleAction.ARCHIVED : DashboardLifecycleAction.RESTORED,
             now
         );
         return updated;

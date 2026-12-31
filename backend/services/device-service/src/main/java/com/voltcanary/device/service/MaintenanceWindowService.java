@@ -18,8 +18,10 @@ import com.voltcanary.device.event.MaintenanceWindowEventPublisher;
 import com.voltcanary.device.exception.NotFoundException;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.repository.MaintenanceOperationRepository;
+import com.voltcanary.device.repository.MaintenanceQueries;
 import com.voltcanary.device.repository.MaintenanceWindowRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -117,26 +119,34 @@ public class MaintenanceWindowService {
     private final MaintenanceWindowRepository repository;
     private final DeviceAuditService auditService;
     private final MaintenanceWindowEventPublisher eventPublisher;
+    private final Clock clock;
 
     public MaintenanceWindowService(
         MaintenanceQueries queries,
         DeviceService deviceService,
+        MaintenanceWindowOperationSync operationSync,
         MaintenanceOperationRepository operationRepository,
         MaintenanceWindowRepository repository,
         DeviceAuditService auditService,
         MaintenanceWindowEventPublisher eventPublisher,
         BusinessResourceAuthorization workspaceAccess,
-        DeviceRepository workspaceDevices
+        DeviceRepository workspaceDevices,
+        Clock clock
     ) {
         this.queries = queries;
         this.deviceService = deviceService;
-        this.operationSync = new MaintenanceWindowOperationSync(repository, operationRepository);
+        this.operationSync = operationSync;
         this.operationRepository = operationRepository;
         this.repository = repository;
         this.auditService = auditService;
         this.eventPublisher = eventPublisher;
         this.workspaceAccess = workspaceAccess;
         this.workspaceDevices = workspaceDevices;
+        this.clock = clock;
+    }
+
+    private MaintenanceWindowResponse respond(MaintenanceWindow window) {
+        return MaintenanceWindowViews.toResponse(window, clock.instant());
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -166,14 +176,14 @@ public class MaintenanceWindowService {
                 MaintenanceValues.normalizedLimit(limit)
             )
             .stream()
-            .map(MaintenanceWindowViews::toResponse)
+            .map(this::respond)
             .toList();
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public MaintenanceWindowResponse get(AuthenticatedUser user, UUID deviceId, UUID windowId) {
         Device device = deviceService.findOwned(user, deviceId);
-        return MaintenanceWindowViews.toResponse(loadOwned(device, windowId));
+        return respond(loadOwned(device, windowId));
     }
 
     @Transactional
@@ -196,7 +206,7 @@ public class MaintenanceWindowService {
             );
         }
         MaintenanceValues.validateRange(request.startAt(), request.endAt());
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         MaintenanceOperation operation = new MaintenanceOperation();
         operation.setId(UUID.randomUUID());
         operation.setAccountId(device.getAccountId());
@@ -259,7 +269,7 @@ public class MaintenanceWindowService {
             saved,
             user.id()
         );
-        return MaintenanceWindowViews.toResponse(saved);
+        return respond(saved);
     }
 
     @Transactional
@@ -282,7 +292,7 @@ public class MaintenanceWindowService {
         if (window.getCancelledAt() != null) {
             throw new IllegalArgumentException("Cancelled maintenance windows cannot be updated");
         }
-        if (MaintenanceValues.isFinished(window, Instant.now())) {
+        if (MaintenanceValues.isFinished(window, clock.instant())) {
             throw new IllegalArgumentException("Finished maintenance windows cannot be updated");
         }
         MaintenanceValues.validateRange(request.startAt(), request.endAt());
@@ -302,7 +312,7 @@ public class MaintenanceWindowService {
             saved,
             user.id()
         );
-        return MaintenanceWindowViews.toResponse(saved);
+        return respond(saved);
     }
 
     @Transactional
@@ -323,7 +333,7 @@ public class MaintenanceWindowService {
     ) {
         MaintenanceWindow window = loadOwned(device, windowId);
         if (window.getCancelledAt() == null) {
-            window.setCancelledAt(Instant.now());
+            window.setCancelledAt(clock.instant());
             window.setCancellationReason(
                 MaintenanceValues.normalizeOptional(
                     request == null ? null : request.reason(),
@@ -347,7 +357,7 @@ public class MaintenanceWindowService {
                 user.id()
             );
         }
-        return MaintenanceWindowViews.toResponse(window);
+        return respond(window);
     }
 
     @Transactional
@@ -365,7 +375,7 @@ public class MaintenanceWindowService {
         UUID windowId
     ) {
         MaintenanceWindow window = loadOwned(device, windowId);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         if (window.getCancelledAt() != null) {
             throw new IllegalArgumentException("Cancelled maintenance windows cannot be finished");
         }
@@ -392,7 +402,7 @@ public class MaintenanceWindowService {
                 user.id()
             );
         }
-        return MaintenanceWindowViews.toResponse(window);
+        return respond(window);
     }
 
     @Transactional(readOnly = true)
@@ -409,7 +419,7 @@ public class MaintenanceWindowService {
                 Sort.by(Sort.Direction.ASC, "startAt")
             )
             .stream()
-            .map(MaintenanceWindowViews::toResponse)
+            .map(this::respond)
             .toList();
     }
 
@@ -432,7 +442,7 @@ public class MaintenanceWindowService {
                 PageRequest.of(0, MaintenanceValues.normalizedLimit(limit))
             )
             .stream()
-            .map(MaintenanceWindowViews::toResponse)
+            .map(this::respond)
             .toList();
     }
 
@@ -468,7 +478,7 @@ public class MaintenanceWindowService {
 
     private void touch(MaintenanceWindow window, UUID userId) {
         window.setUpdatedBy(userId);
-        window.setUpdatedAt(Instant.now());
+        window.setUpdatedAt(clock.instant());
         window.setVersion(window.getVersion() + 1);
     }
 }

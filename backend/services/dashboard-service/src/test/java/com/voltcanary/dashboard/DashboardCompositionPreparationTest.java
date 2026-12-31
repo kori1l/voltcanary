@@ -20,6 +20,7 @@ import com.voltcanary.dashboard.query.WidgetManifests;
 import com.voltcanary.dashboard.query.WidgetQueryDecoder;
 import com.voltcanary.dashboard.templates.DashboardCompositionPreparation;
 import com.voltcanary.dashboard.templates.DashboardTemplateAssembler;
+import com.voltcanary.dashboard.templates.PreparationStatus;
 import com.voltcanary.dashboard.templates.TemplateDefinitionChecks;
 import java.util.List;
 import java.util.UUID;
@@ -36,27 +37,16 @@ class DashboardCompositionPreparationTest {
         var baseline = service()
             .prepare(actor, "Bearer owner", request(List.of(map, graph, card)))
             .definition();
-        var renamed = new DashboardCompositionPreparation.Panel(
-            "current",
-            "latest-value",
-            "Current speed",
-            null,
-            "speedKmh",
-            "km/h",
-            null,
-            null,
-            null,
-            null,
-            "THIRD",
-            4,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            java.util.Map.of("showTitle", false)
-        );
+        var renamed = DashboardCompositionPreparation.Panel.builder()
+            .key("current")
+            .type("latest-value")
+            .title("Current speed")
+            .metric("speedKmh")
+            .unit("km/h")
+            .width("THIRD")
+            .height(4)
+            .settings(java.util.Map.of("showTitle", false))
+            .build();
         var settingsOnly = service()
             .prepare(actor, "Bearer owner", request(List.of(map, graph, renamed)))
             .definition();
@@ -150,21 +140,16 @@ class DashboardCompositionPreparationTest {
         String width,
         String period
     ) {
-        return new DashboardCompositionPreparation.Panel(
-            key,
-            type,
-            key,
-            null,
-            metric,
-            metric == null ? null : "km/h",
-            null,
-            null,
-            null,
-            null,
-            width,
-            4,
-            period
-        );
+        return DashboardCompositionPreparation.Panel.builder()
+            .key(key)
+            .type(type)
+            .title(key)
+            .metric(metric)
+            .unit(metric == null ? null : "km/h")
+            .width(width)
+            .height(4)
+            .period(period)
+            .build();
     }
 
     private DashboardCompositionPreparation.Request request(
@@ -189,7 +174,7 @@ class DashboardCompositionPreparationTest {
             )
         );
         var prepared = service().prepare(actor, "Bearer owner", request);
-        assertThat(prepared.status()).isEqualTo("READY");
+        assertThat(prepared.status()).isEqualTo(PreparationStatus.READY);
         assertThat(prepared.definition().widgets())
             .extracting(widget -> widget.type())
             .containsExactly("vehicle-map", "time-series", "latest-value");
@@ -242,13 +227,13 @@ class DashboardCompositionPreparationTest {
                     request(List.of(panel("map", "vehicle-map", null, "FULL", null)))
                 )
                 .status()
-        ).isEqualTo("NEEDS_INPUT");
+        ).isEqualTo(PreparationStatus.NEEDS_INPUT);
         var absent = service().prepare(
             actor,
             "Bearer owner",
             request(List.of(panel("absent", "time-series", "madeUp", "FULL", null)))
         );
-        assertThat(absent.status()).isEqualTo("NEEDS_INPUT");
+        assertThat(absent.status()).isEqualTo(PreparationStatus.NEEDS_INPUT);
         assertThat(absent.definition()).isNull();
     }
 
@@ -281,7 +266,7 @@ class DashboardCompositionPreparationTest {
             )
         );
         var prepared = service().prepare(actor, "Bearer owner", request);
-        assertThat(prepared.status()).isEqualTo("READY");
+        assertThat(prepared.status()).isEqualTo(PreparationStatus.READY);
         assertThat(
             prepared.definition().widgets().getFirst().query().path("time").path("preset").asText()
         ).isEqualTo("LAST_1_HOUR");
@@ -293,62 +278,35 @@ class DashboardCompositionPreparationTest {
     @Test
     void preparesVehicleFieldsAndPreservesMinimalMapPresentation() {
         vehicle(1);
-        var map = new DashboardCompositionPreparation.Panel(
-            "map",
-            "vehicle-map",
-            "Map",
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "FULL",
-            6,
-            null,
-            false,
-            false,
-            null
-        );
-        var doors = new DashboardCompositionPreparation.Panel(
-            "doors",
-            "vehicle-timeline",
-            "Doors",
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "HALF",
-            4,
-            null,
-            true,
-            null,
-            "transport.doorsOpen"
-        );
-        var stop = new DashboardCompositionPreparation.Panel(
-            "stop",
-            "vehicle-value",
-            "Stop",
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "HALF",
-            3,
-            null,
-            false,
-            null,
-            "transport.nextStopId"
-        );
+        var map = DashboardCompositionPreparation.Panel.builder()
+            .key("map")
+            .type("vehicle-map")
+            .title("Map")
+            .width("FULL")
+            .height(6)
+            .showTitle(false)
+            .showMapDetails(false)
+            .build();
+        var doors = DashboardCompositionPreparation.Panel.builder()
+            .key("doors")
+            .type("vehicle-timeline")
+            .title("Doors")
+            .width("HALF")
+            .height(4)
+            .showTitle(true)
+            .vehicleField("transport.doorsOpen")
+            .build();
+        var stop = DashboardCompositionPreparation.Panel.builder()
+            .key("stop")
+            .type("vehicle-value")
+            .title("Stop")
+            .width("HALF")
+            .height(3)
+            .showTitle(false)
+            .vehicleField("transport.nextStopId")
+            .build();
         var prepared = service().prepare(actor, "Bearer owner", request(List.of(map, doors, stop)));
-        assertThat(prepared.status()).isEqualTo("READY");
+        assertThat(prepared.status()).isEqualTo(PreparationStatus.READY);
         assertThat(
             prepared.definition().widgets().getFirst().presentation().path("showTitle").asBoolean()
         ).isFalse();
@@ -381,36 +339,27 @@ class DashboardCompositionPreparationTest {
                     request(List.of(panel("doors", "vehicle-value", null, "HALF", null)))
                 )
                 .status()
-        ).isEqualTo("NEEDS_INPUT");
+        ).isEqualTo(PreparationStatus.NEEDS_INPUT);
     }
 
     @Test
     void preparesOneRowCompactValueAndPreservesItInDigest() {
         vehicle(1);
-        var card = new DashboardCompositionPreparation.Panel(
-            "doors",
-            "vehicle-value",
-            LanguageFixtures.text(
-                "dashboard-service-ru-fixtures",
-                "DashboardCompositionPreparationTest.sample1"
-            ),
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "THIRD",
-            1,
-            null,
-            true,
-            null,
-            "transport.doorsOpen",
-            true
-        );
+        var card = DashboardCompositionPreparation.Panel.builder()
+            .key("doors")
+            .type("vehicle-value")
+            .title(LanguageFixtures.text(
+            "dashboard-service-ru-fixtures",
+            "DashboardCompositionPreparationTest.sample1"
+        ))
+            .width("THIRD")
+            .height(1)
+            .showTitle(true)
+            .vehicleField("transport.doorsOpen")
+            .compact(true)
+            .build();
         var prepared = service().prepare(actor, "Bearer owner", request(List.of(card)));
-        assertThat(prepared.status()).isEqualTo("READY");
+        assertThat(prepared.status()).isEqualTo(PreparationStatus.READY);
         assertThat(
             prepared.definition().widgets().getFirst().presentation().path("compact").asBoolean()
         ).isTrue();
@@ -420,28 +369,19 @@ class DashboardCompositionPreparationTest {
             ).isEqualTo(1);
         }
         assertThat(prepared.digest()).isEqualTo(digests.digest(prepared.definition()));
-        var invalid = new DashboardCompositionPreparation.Panel(
-            "doors",
-            "vehicle-value",
-            LanguageFixtures.text(
-                "dashboard-service-ru-fixtures",
-                "DashboardCompositionPreparationTest.sample2"
-            ),
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "THIRD",
-            0,
-            null,
-            true,
-            null,
-            "transport.doorsOpen",
-            true
-        );
+        var invalid = DashboardCompositionPreparation.Panel.builder()
+            .key("doors")
+            .type("vehicle-value")
+            .title(LanguageFixtures.text(
+            "dashboard-service-ru-fixtures",
+            "DashboardCompositionPreparationTest.sample2"
+        ))
+            .width("THIRD")
+            .height(0)
+            .showTitle(true)
+            .vehicleField("transport.doorsOpen")
+            .compact(true)
+            .build();
         assertThatThrownBy(() ->
             service().prepare(actor, "Bearer owner", request(List.of(invalid)))
         ).isInstanceOf(DashboardFailure.class);
@@ -450,28 +390,18 @@ class DashboardCompositionPreparationTest {
     @Test
     void retainsExplicitHiddenMapNoticesInThePreparedDefinition() {
         vehicle(1);
-        var map = new DashboardCompositionPreparation.Panel(
-            "map",
-            "vehicle-map",
-            "Map",
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "FULL",
-            6,
-            null,
-            false,
-            false,
-            null,
-            null,
-            false
-        );
+        var map = DashboardCompositionPreparation.Panel.builder()
+            .key("map")
+            .type("vehicle-map")
+            .title("Map")
+            .width("FULL")
+            .height(6)
+            .showTitle(false)
+            .showMapDetails(false)
+            .showMapNotices(false)
+            .build();
         var prepared = service().prepare(actor, "Bearer owner", request(List.of(map)));
-        assertThat(prepared.status()).isEqualTo("READY");
+        assertThat(prepared.status()).isEqualTo(PreparationStatus.READY);
         assertThat(
             prepared
                 .definition()
@@ -496,27 +426,15 @@ class DashboardCompositionPreparationTest {
     @Test
     void typedSettingsUseTheSameCatalogueAndPreserveThePreparedBinding() {
         vehicle(1);
-        var card = new DashboardCompositionPreparation.Panel(
-            "doors",
-            "vehicle-value",
-            "Doors",
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "THIRD",
-            1,
-            null,
-            null,
-            null,
-            "transport.doorsOpen",
-            null,
-            null,
-            java.util.Map.of("showTitle", false, "trueLabel", "Open", "compact", true)
-        );
+        var card = DashboardCompositionPreparation.Panel.builder()
+            .key("doors")
+            .type("vehicle-value")
+            .title("Doors")
+            .width("THIRD")
+            .height(1)
+            .vehicleField("transport.doorsOpen")
+            .settings(java.util.Map.of("showTitle", false, "trueLabel", "Open", "compact", true))
+            .build();
         var prepared = service().prepare(actor, "Bearer owner", request(List.of(card)));
         var result = prepared.definition().widgets().getFirst();
         assertThat(result.presentation().path("showTitle").asBoolean()).isFalse();
@@ -525,27 +443,15 @@ class DashboardCompositionPreparationTest {
         assertThat(result.query().path("sourceId").asText()).isEqualTo("hsl-bus-0");
         var reset = new java.util.LinkedHashMap<String, Object>();
         reset.put("showTitle", null);
-        var resetCard = new DashboardCompositionPreparation.Panel(
-            "doors",
-            "vehicle-value",
-            "Doors",
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "THIRD",
-            1,
-            null,
-            null,
-            null,
-            "transport.doorsOpen",
-            null,
-            null,
-            reset
-        );
+        var resetCard = DashboardCompositionPreparation.Panel.builder()
+            .key("doors")
+            .type("vehicle-value")
+            .title("Doors")
+            .width("THIRD")
+            .height(1)
+            .vehicleField("transport.doorsOpen")
+            .settings(reset)
+            .build();
         assertThat(
             service()
                 .prepare(actor, "Bearer owner", request(List.of(resetCard)))
@@ -561,29 +467,21 @@ class DashboardCompositionPreparationTest {
     @Test
     void preparesADoorFieldGraphWithoutInventingANumericTelemetryMetric() {
         vehicle(1);
-        var graph = new DashboardCompositionPreparation.Panel(
-            "door-history",
-            "vehicle-timeline",
-            LanguageFixtures.text(
-                "dashboard-service-ru-fixtures",
-                "DashboardCompositionPreparationTest.sample3"
-            ),
-            null,
-            null,
-            null,
-            null,
-            "line",
-            null,
-            null,
-            "FULL",
-            4,
-            null,
-            true,
-            null,
-            "transport.doorsOpen"
-        );
+        var graph = DashboardCompositionPreparation.Panel.builder()
+            .key("door-history")
+            .type("vehicle-timeline")
+            .title(LanguageFixtures.text(
+            "dashboard-service-ru-fixtures",
+            "DashboardCompositionPreparationTest.sample3"
+        ))
+            .visualization("line")
+            .width("FULL")
+            .height(4)
+            .showTitle(true)
+            .vehicleField("transport.doorsOpen")
+            .build();
         var prepared = service().prepare(actor, "Bearer owner", request(List.of(graph)));
-        assertThat(prepared.status()).isEqualTo("READY");
+        assertThat(prepared.status()).isEqualTo(PreparationStatus.READY);
         var widget = prepared.definition().widgets().getFirst();
         assertThat(widget.presentation().path("visualization").asText()).isEqualTo("line");
         assertThat(widget.presentation().path("vehicleField").asText()).isEqualTo(
@@ -608,7 +506,7 @@ class DashboardCompositionPreparationTest {
             List.of(panel("speed", "time-series", "speedKmh", "FULL", null))
         );
         var prepared = service().prepare(actor, "Bearer owner", shared);
-        assertThat(prepared.status()).isEqualTo("READY");
+        assertThat(prepared.status()).isEqualTo(PreparationStatus.READY);
         assertThat(
             prepared.definition().widgets().getFirst().query().path("series").findValuesAsText("deviceId")
         ).containsExactly(device.toString(), silent.toString());
@@ -622,7 +520,7 @@ class DashboardCompositionPreparationTest {
             )
         );
         assertThat(service().prepare(actor, "Bearer owner", shared).status()).isEqualTo(
-            "NEEDS_INPUT"
+            PreparationStatus.NEEDS_INPUT
         );
     }
 }

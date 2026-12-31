@@ -15,6 +15,7 @@ import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.event.DeviceOutboxService;
 import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,8 @@ class SourceRuntimeConfigEventPublisherTest {
             new DeviceKafkaProperties(),
             new ObjectMapper(),
             jdbc,
-            mock(com.voltcanary.device.configurable.port.SourceBindingCatalog.class)
+            mock(com.voltcanary.device.configurable.port.SourceBindingCatalog.class),
+            Clock.systemUTC()
         );
 
     @org.junit.jupiter.api.BeforeEach

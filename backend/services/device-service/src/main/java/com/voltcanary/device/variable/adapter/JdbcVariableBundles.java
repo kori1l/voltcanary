@@ -1,5 +1,6 @@
 package com.voltcanary.device.variable.adapter;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
@@ -8,7 +9,7 @@ import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.variable.port.VariableBundleStore;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,6 +24,7 @@ public final class JdbcVariableBundles implements VariableBundleStore {
     private final DeviceOutboxService outbox;
     private final DataSourceRepository sources;
     private final SourceRuntimeConfigEventPublisher runtime;
+    private final Clock clock;
 
     public long desiredGeneration(UUID source) {
         Long latest = jdbc.queryForObject(
@@ -40,7 +42,7 @@ public final class JdbcVariableBundles implements VariableBundleStore {
                 .writer()
                 .with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
                 .writeValueAsString(event);
-        } catch (Exception failure) {
+        } catch (JsonProcessingException failure) {
             throw new IllegalStateException("Cannot serialize processing bundle", failure);
         }
         jdbc.update(
@@ -63,7 +65,7 @@ public final class JdbcVariableBundles implements VariableBundleStore {
             event
         );
         var source = sources.findById(event.dataSourceId()).orElseThrow();
-        source.setUpdatedAt(Instant.now());
+        source.setUpdatedAt(clock.instant());
         runtime.publish(event.accountId(), sources.saveAndFlush(source));
     }
 }

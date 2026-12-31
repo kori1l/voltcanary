@@ -1,5 +1,6 @@
 package com.voltcanary.device.variable.application;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.voltcanary.common.events.telemetry.VariableContract;
@@ -7,6 +8,7 @@ import com.voltcanary.common.events.telemetry.VariableExpression;
 import com.voltcanary.common.events.telemetry.VariableLanguage;
 import com.voltcanary.common.events.telemetry.VariableOrigin;
 import com.voltcanary.common.events.telemetry.VariableUnit;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.variable.domain.VariableDefinition;
@@ -18,16 +20,15 @@ import com.voltcanary.device.variable.port.VariableStore;
 import com.voltcanary.device.variable.port.VariableTypeCatalog;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -77,10 +78,7 @@ public class VariableDefinitions {
         UUID account = accounts.currentAccount(user).getId();
         store.lockAccount(account);
         if (store.list(account, type).size() >= VariablePolicy.MAX_VARIABLES_PER_TYPE) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "At most 100 variables per type"
-            );
+            throw DeviceFailure.VARIABLE_LIMIT_REACHED.because("At most 100 variables per type");
         }
         UUID id = UUID.randomUUID();
         VariableContract contract = contract(id, VariablePolicy.INITIAL_REVISION, draft);
@@ -100,7 +98,7 @@ public class VariableDefinitions {
         try {
             store.insert(definition, user.id());
         } catch (DuplicateKeyException failure) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Variable key already exists");
+            throw DeviceFailure.VARIABLE_KEY_EXISTS.because("Variable key already exists");
         }
         store.insertRevision(
             id,
@@ -125,16 +123,14 @@ public class VariableDefinitions {
             definition.origin() != draft.origin() ||
             !definition.unit().equals(draft.unit())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
+            throw DeviceFailure.VARIABLE_IDENTITY_FIXED.because(
                 "Key, origin and unit require a new definition"
             );
         }
         int revision = store.revisions(id).size() + 1;
-        if (revision > VariablePolicy.MAX_REVISIONS) throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "Revision limit exceeded"
-        );
+        if (
+            revision > VariablePolicy.MAX_REVISIONS
+        ) throw DeviceFailure.VARIABLE_REVISION_LIMIT_REACHED.because("Revision limit exceeded");
         VariableContract contract = contract(id, revision, draft);
         VariableValidation.contract(contract);
         store.advance(id, definition.version(), user.id(), false, definition.defaultRevision());
@@ -192,20 +188,19 @@ public class VariableDefinitions {
 
     private void requireType(String type) {
         if (type == null || !types.exists(type)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Device type not found");
+            throw DeviceFailure.DEVICE_TYPE_NOT_FOUND.because("Device type not found");
         }
     }
 
     private void requireMutable(VariableDefinition definition) {
-        if (definition.archived()) throw new ResponseStatusException(
-            HttpStatus.CONFLICT,
+        if (definition.archived()) throw DeviceFailure.VARIABLE_ARCHIVED.because(
             "Variable archived"
         );
     }
 
     private void requireVersion(VariableDefinition definition, Integer expected) {
         if (expected == null || expected != definition.version()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Variable changed; reload");
+            throw DeviceFailure.VARIABLE_CHANGED.because("Variable changed; reload");
         }
     }
 
@@ -236,7 +231,7 @@ public class VariableDefinitions {
             return HexFormat.of().formatHex(
                 MessageDigest.getInstance(CONTRACT_DIGEST_ALGORITHM).digest(bytes)
             );
-        } catch (Exception failure) {
+        } catch (JsonProcessingException | NoSuchAlgorithmException failure) {
             throw new IllegalStateException("Cannot hash variable contract", failure);
         }
     }

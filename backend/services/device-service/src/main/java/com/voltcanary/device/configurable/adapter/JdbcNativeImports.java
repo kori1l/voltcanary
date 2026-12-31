@@ -6,6 +6,7 @@ import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import com.voltcanary.device.configurable.domain.NativeImport;
 import com.voltcanary.device.configurable.domain.NativeImportLimits;
+import com.voltcanary.device.configurable.domain.NativeImportProgress;
 import com.voltcanary.device.configurable.domain.NativeImportProgressState;
 import com.voltcanary.device.configurable.domain.NativeImportReviewState;
 import com.voltcanary.device.configurable.domain.NativeImportSaved;
@@ -32,7 +33,6 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
@@ -192,13 +192,15 @@ public final class JdbcNativeImports implements NativeImports {
                 id,
                 account,
                 actor,
-                suppliedDigest,
-                scope,
-                planDigest,
-                expires,
-                validation.total(),
-                validation.valid(),
-                VclCanonical.encode(validation.errors())
+                new NativeImportIntegrity.Reviewed(
+                    suppliedDigest,
+                    scope,
+                    planDigest,
+                    expires,
+                    validation.total(),
+                    validation.valid(),
+                    VclCanonical.encode(validation.errors())
+                )
             );
             JdbcNativeDatasetCatalog.execute(
                 connection,
@@ -698,12 +700,12 @@ public final class JdbcNativeImports implements NativeImports {
             saved.resultJson() == null ? null : NativeImportChunks.result(saved.resultJson()),
             diff,
             progress,
-            !complete
-                ? plan.path(0).path("reason").asText()
-                : progress == null || progress.outcomeCode() == null
-                  ? null
-                  : progress.outcomeCode()
+            complete ? outcome(progress) : plan.path(0).path("reason").asText()
         );
+    }
+
+    private static String outcome(NativeImportProgress progress) {
+        return progress == null ? null : progress.outcomeCode();
     }
 
     private static Artifact artifact(ResultSet rows) throws SQLException {

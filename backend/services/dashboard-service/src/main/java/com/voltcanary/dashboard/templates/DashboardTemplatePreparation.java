@@ -3,6 +3,8 @@ package com.voltcanary.dashboard.templates;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.DeviceTypeCodes;
 import com.voltcanary.dashboard.i18n.DashboardMessages;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
@@ -41,7 +43,7 @@ public class DashboardTemplatePreparation {
     }
 
     public record Prepared(
-        String status,
+        PreparationStatus status,
         String templateId,
         int templateVersion,
         String digest,
@@ -67,7 +69,9 @@ public class DashboardTemplatePreparation {
             .stream()
             .filter(item -> item.id().equals(templateId))
             .findFirst()
-            .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Template is unavailable"));
+            .orElseThrow(() ->
+                new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Template is unavailable")
+            );
         if (
             request == null ||
             request.name() == null ||
@@ -86,7 +90,7 @@ public class DashboardTemplatePreparation {
                     request.sourceIds().stream().anyMatch(java.util.Objects::isNull)))
         ) {
             throw new DashboardFailure(
-                "LIMIT_EXCEEDED",
+                DashboardFailureCode.LIMIT_EXCEEDED,
                 "Choose a name and 1–20 distinct personal devices"
             );
         }
@@ -110,7 +114,10 @@ public class DashboardTemplatePreparation {
         // Check the complete selection before fetching/disclosing any resource labels.
         for (UUID id : request.deviceIds())
             if (!ownership.canReadDevice(authorization, id, actor)) {
-                throw new DashboardFailure("NO_ACCESS", "Template binding is unavailable");
+                throw new DashboardFailure(
+                    DashboardFailureCode.NO_ACCESS,
+                    "Template binding is unavailable"
+                );
             }
         List<TemplateDeviceCatalogue.Device> devices = request
             .deviceIds()
@@ -120,7 +127,7 @@ public class DashboardTemplatePreparation {
         List<String> issues = new ArrayList<>();
         if (
             template.id().equals("refrigeration") &&
-            devices.stream().anyMatch(device -> !device.type().equals("FRIDGE"))
+            devices.stream().anyMatch(device -> !device.type().equals(DeviceTypeCodes.FRIDGE))
         ) {
             issues.add(
                 DashboardMessages.THE_REFRIGERATION_TEMPLATE_REQUIRES_FRIDGES_SELECT_COMPATIBLE_DEVICES.text()
@@ -165,7 +172,10 @@ public class DashboardTemplatePreparation {
             .collect(java.util.stream.Collectors.toSet());
         if (
             request.sourceIds() != null && !sources.containsAll(request.sourceIds())
-        ) throw new DashboardFailure("NO_ACCESS", "Source selection is unavailable");
+        ) throw new DashboardFailure(
+            DashboardFailureCode.NO_ACCESS,
+            "Source selection is unavailable"
+        );
         if (
             !expectedMetrics.isEmpty() &&
             devices.stream().anyMatch(device -> device.sources().size() != 1)
@@ -207,7 +217,7 @@ public class DashboardTemplatePreparation {
                 }
         }
         if (!issues.isEmpty()) return new Prepared(
-            "NEEDS_INPUT",
+            PreparationStatus.NEEDS_INPUT,
             template.id(),
             template.version(),
             null,
@@ -240,7 +250,7 @@ public class DashboardTemplatePreparation {
             )
             .toList();
         return new Prepared(
-            "READY",
+            PreparationStatus.READY,
             template.id(),
             template.version(),
             assembler.digest(definition),
@@ -254,7 +264,7 @@ public class DashboardTemplatePreparation {
 
     private Prepared question(DashboardTaskTemplates.Template template, String message) {
         return new Prepared(
-            "NEEDS_INPUT",
+            PreparationStatus.NEEDS_INPUT,
             template.id(),
             template.version(),
             null,

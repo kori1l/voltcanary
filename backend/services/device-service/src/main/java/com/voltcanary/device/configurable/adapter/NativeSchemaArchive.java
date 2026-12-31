@@ -13,15 +13,16 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
+import lombok.RequiredArgsConstructor;
 
+@RequiredArgsConstructor
 final class NativeSchemaArchive {
 
-    private NativeSchemaArchive() {}
+    private final DataSource source;
+    private final Clock clock;
+    private final NativeMigrationDependencies dependencies;
 
-    static JsonNode apply(
-        DataSource source,
-        Clock clock,
-        NativeMigrationDependencies dependencies,
+    JsonNode apply(
         UUID account,
         UUID actor,
         UUID dataset,

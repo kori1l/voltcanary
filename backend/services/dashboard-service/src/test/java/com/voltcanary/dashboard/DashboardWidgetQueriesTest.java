@@ -18,22 +18,30 @@ import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
 import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.dashboard.application.DashboardAccess;
+import com.voltcanary.dashboard.contract.PanelStatus;
+import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardRecords.Revision;
 import com.voltcanary.dashboard.domain.DashboardStatus;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardStorage;
+import com.voltcanary.dashboard.query.CompactDashboardEvidence;
+import com.voltcanary.dashboard.query.DashboardEvidenceExecution;
+import com.voltcanary.dashboard.query.DashboardQueryCache;
 import com.voltcanary.dashboard.query.DashboardWidgetQueries;
 import com.voltcanary.dashboard.query.QueryReadScheduler;
 import com.voltcanary.dashboard.query.QueryTimeResolver;
 import com.voltcanary.dashboard.query.WidgetEvidenceProjection;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import com.voltcanary.dashboard.query.WidgetQueryDecoder;
+import com.voltcanary.dashboard.query.WidgetQueryPreparation;
 import com.voltcanary.dashboard.query.WidgetScopeResolver;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -119,21 +127,37 @@ class DashboardWidgetQueriesTest {
             evidence((DashboardEvidenceReads.ReadRequest) call.getArgument(2))
         );
         scheduler = new QueryReadScheduler(reads);
+        var manifests = new WidgetManifests();
+        var decoder = new WidgetQueryDecoder(mapper);
+        var projection = new WidgetEvidenceProjection(mapper, decoder);
+        var clock = Clock.systemUTC();
+        var compact = new CompactDashboardEvidence(mapper, clock);
         queries = new DashboardWidgetQueries(
             new com.voltcanary.dashboard.query.QueryDefinitionReader(
                 new DashboardAccess(storage, null),
                 storage
             ),
-            new WidgetManifests(),
-            new WidgetQueryDecoder(mapper),
-            new WidgetScopeResolver(reads),
-            new QueryTimeResolver(),
-            scheduler,
-            new WidgetEvidenceProjection(
-                mapper,
-                new com.voltcanary.dashboard.query.WidgetQueryDecoder(mapper)
+            new WidgetQueryPreparation(
+                manifests,
+                decoder,
+                new WidgetScopeResolver(reads),
+                new QueryTimeResolver(),
+                scheduler,
+                projection,
+                mapper
             ),
-            mapper
+            new DashboardEvidenceExecution(
+                manifests,
+                scheduler,
+                projection,
+                mapper,
+                compact,
+                clock
+            ),
+            new DashboardQueryCache(clock),
+            compact,
+            mapper,
+            clock
         );
     }
 
@@ -188,7 +212,7 @@ class DashboardWidgetQueriesTest {
         );
         var preview = queries.preview("Bearer current", actor, definition);
         assertThat(preview.panels()).hasSize(1);
-        assertThat(preview.panels().getFirst().status()).isEqualTo("ready");
+        assertThat(preview.panels().getFirst().status()).isEqualTo(PanelStatus.READY);
         assertThat(
             preview.panels().getFirst().data().path("counts").path("registered").asInt()
         ).isEqualTo(250);
@@ -196,7 +220,7 @@ class DashboardWidgetQueriesTest {
         org.mockito.Mockito.verifyNoInteractions(storage);
         denied = true;
         var revoked = queries.preview("Bearer current", actor, definition);
-        assertThat(revoked.panels().getFirst().status()).isEqualTo("no_access");
+        assertThat(revoked.panels().getFirst().status()).isEqualTo(PanelStatus.NO_ACCESS);
         assertThat(revoked.panels().getFirst().data()).isNull();
     }
 
@@ -257,7 +281,7 @@ class DashboardWidgetQueriesTest {
         });
         var batch = queries.query("Bearer test", actor, id, request(false));
         assertThat(batch.panels()).hasSize(1);
-        assertThat(batch.panels().getFirst().status()).isEqualTo("ready");
+        assertThat(batch.panels().getFirst().status()).isEqualTo(PanelStatus.READY);
         assertThat(
             batch.panels().getFirst().data().path("positions").path("fleet").size()
         ).isEqualTo(2);
@@ -307,7 +331,7 @@ class DashboardWidgetQueriesTest {
         var batch = queries.query("Bearer test", actor, id, request(true));
         assertThat(batch.panels())
             .hasSize(24)
-            .allSatisfy(panel -> assertThat(panel.status()).isEqualTo("ready"));
+            .allSatisfy(panel -> assertThat(panel.status()).isEqualTo(PanelStatus.READY));
         verify(reads, times(1)).telemetry(anyString(), any(), any());
     }
 
@@ -337,7 +361,7 @@ class DashboardWidgetQueriesTest {
             List.of(),
             10,
             0,
-            "ACTIVE",
+            IncidentMode.ACTIVE,
             series,
             false,
             null,
@@ -351,7 +375,7 @@ class DashboardWidgetQueriesTest {
             List.of(device),
             25,
             10,
-            "ACTIVE",
+            IncidentMode.ACTIVE,
             series,
             false,
             null,
@@ -404,7 +428,7 @@ class DashboardWidgetQueriesTest {
             try {
                 var first = fast.get(2, java.util.concurrent.TimeUnit.SECONDS);
                 assertThat(result.isDone()).isFalse();
-                assertThat(first.panels().getFirst().status()).isEqualTo("ready");
+                assertThat(first.panels().getFirst().status()).isEqualTo(PanelStatus.READY);
                 release.countDown();
                 var batch = result.get(3, java.util.concurrent.TimeUnit.SECONDS);
                 assertThat(batch.asOf()).isEqualTo(first.asOf());
@@ -471,7 +495,7 @@ class DashboardWidgetQueriesTest {
             )
         );
         var result = queries.query("Bearer fixture", actor, id, request(false));
-        assertThat(result.panels().getFirst().status()).isEqualTo("no_data");
+        assertThat(result.panels().getFirst().status()).isEqualTo(PanelStatus.NO_DATA);
         assertThat(result.panels().getFirst().data()).isNull();
         verify(reads, never()).telemetry(anyString(), any(), any());
     }
@@ -483,7 +507,7 @@ class DashboardWidgetQueriesTest {
         );
         var first = queries.query("Bearer fixture", actor, id, request(false));
         assertThat(first.panels()).allSatisfy(panel -> {
-            assertThat(panel.status()).isEqualTo("ready");
+            assertThat(panel.status()).isEqualTo(PanelStatus.READY);
             assertThat(panel.data().path("counts").path("registered").asInt()).isEqualTo(250);
             assertThat(panel.evaluatedCount()).isEqualTo(250);
         });
@@ -496,14 +520,14 @@ class DashboardWidgetQueriesTest {
         var revoked = queries.query("Bearer fixture", actor, id, request(false));
         assertThat(revoked.cached()).isFalse();
         assertThat(revoked.panels()).allSatisfy(panel -> {
-            assertThat(panel.status()).isEqualTo("no_access");
+            assertThat(panel.status()).isEqualTo(PanelStatus.NO_ACCESS);
             assertThat(panel.data()).isNull();
         });
         verify(storage, never()).audit(
             any(),
             any(),
             org.mockito.ArgumentMatchers.anyInt(),
-            anyString(),
+            any(),
             any()
         );
         verify(storage, never()).saveDraft(any());
@@ -546,7 +570,7 @@ class DashboardWidgetQueriesTest {
             return evidence;
         });
         var first = queries.query("Bearer fixture", actor, id, request(false));
-        assertThat(first.panels().getFirst().status()).isEqualTo("ready");
+        assertThat(first.panels().getFirst().status()).isEqualTo(PanelStatus.READY);
         assertThat(first.panels().getFirst().data().path("resultType").asText()).isEqualTo(
             "POSITIONS"
         );
@@ -564,7 +588,7 @@ class DashboardWidgetQueriesTest {
             id,
             new DashboardWidgetQueries.Request(null, null, runtime, true)
         );
-        assertThat(excluded.panels().getFirst().status()).isEqualTo("no_data");
+        assertThat(excluded.panels().getFirst().status()).isEqualTo(PanelStatus.NO_DATA);
     }
 
     @Test
@@ -599,7 +623,7 @@ class DashboardWidgetQueriesTest {
         var batch = queries.query("Bearer fixture", actor, id, request(true));
         assertThat(batch.panels())
             .extracting(panel -> panel.status())
-            .containsExactly("invalid", "ready");
+            .containsExactly(PanelStatus.INVALID, PanelStatus.READY);
         assertThat(batch.panels().getFirst().errorCode()).isEqualTo("LIMIT_EXCEEDED");
         definition(List.of(widget("map", "vehicle-map", binding)));
         assertThat(
@@ -663,14 +687,14 @@ class DashboardWidgetQueriesTest {
             )
         );
         org.mockito.Mockito.doThrow(
-            new DashboardFailure("DEPENDENCY_UNAVAILABLE", "Fixture outage")
+            new DashboardFailure(DashboardFailureCode.DEPENDENCY_UNAVAILABLE, "Fixture outage")
         )
             .when(reads)
             .telemetry(anyString(), any(), any());
         var result = queries.query("Bearer fixture", actor, id, request(true));
         assertThat(result.panels())
             .extracting(panel -> panel.status())
-            .containsExactly("unavailable", "ready", "unsupported");
+            .containsExactly(PanelStatus.UNAVAILABLE, PanelStatus.READY, PanelStatus.UNSUPPORTED);
         assertThat(result.panels().getFirst().data()).isNull();
     }
 
@@ -700,7 +724,7 @@ class DashboardWidgetQueriesTest {
         assertThatThrownBy(() ->
             queries.query("Bearer fixture", actor, id, request(false))
         ).isInstanceOfSatisfying(DashboardFailure.class, failure ->
-            assertThat(failure.code()).isEqualTo("LIMIT_EXCEEDED")
+            assertThat(failure.code()).isEqualTo(DashboardFailureCode.LIMIT_EXCEEDED)
         );
         verify(reads, never()).analytics(anyString(), any(), any());
     }
@@ -744,12 +768,12 @@ class DashboardWidgetQueriesTest {
         definition(widgets);
         var result = queries.query("Bearer fixture", actor, id, request(true));
         assertThat(result.panels()).allSatisfy(panel ->
-            assertThat(panel.status()).isEqualTo("ready")
+            assertThat(panel.status()).isEqualTo(PanelStatus.READY)
         );
         assertThat(maximum.get()).isEqualTo(6);
         var validated = queries.query("Bearer fixture", actor, id, request(true), true);
         assertThat(validated.panels()).allSatisfy(panel -> {
-            assertThat(panel.status()).isEqualTo("valid");
+            assertThat(panel.status()).isEqualTo(PanelStatus.VALID);
             assertThat(panel.data()).isNull();
         });
         verify(reads, times(24)).telemetry(anyString(), any(), any());
@@ -777,7 +801,7 @@ class DashboardWidgetQueriesTest {
         );
         assertThat(result.panels().getFirst().errorCode()).isEqualTo("READ_TIMEOUT");
         assertThat(result.panels().getFirst().data()).isNull();
-        assertThat(result.panels().get(1).status()).isEqualTo("ready");
+        assertThat(result.panels().get(1).status()).isEqualTo(PanelStatus.READY);
     }
 
     @Test
@@ -806,7 +830,7 @@ class DashboardWidgetQueriesTest {
             .when(reads)
             .telemetry(anyString(), any(), any());
         var validated = queries.query("Bearer fixture", actor, id, request(true), true);
-        assertThat(validated.panels().getFirst().status()).isEqualTo("valid");
+        assertThat(validated.panels().getFirst().status()).isEqualTo(PanelStatus.VALID);
         verify(reads).telemetry(
             anyString(),
             any(),
@@ -884,11 +908,36 @@ class DashboardWidgetQueriesTest {
         var batch = queries.query("Bearer fixture", actor, id, request(false));
         assertThat(batch.panels())
             .extracting(panel -> panel.status())
-            .containsExactly("no_data", "ready");
+            .containsExactly(PanelStatus.NO_DATA, PanelStatus.READY);
         assertThat(
             batch.panels().get(1).data().path("positions").path("history").path("points").size()
         ).isEqualTo(1);
         assertThat(batch.cached()).isFalse();
         verify(reads, times(1)).positions(anyString(), any(), any());
+    }
+
+    @Test
+    void anInterruptedQueryStopsAndKeepsTheInterrupt() {
+        definition(
+            List.of(widget("fleet", "fleet-count", mapper.createObjectNode().put("mode", "ALL")))
+        );
+        var released = new java.util.concurrent.CountDownLatch(1);
+        org.mockito.Mockito.doAnswer(call -> {
+            released.await();
+            return null;
+        })
+            .when(reads)
+            .telemetry(anyString(), any(), any());
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() ->
+                queries.query("Bearer test", actor, id, request(true))
+            ).isInstanceOfSatisfying(DashboardFailure.class, failure ->
+                assertThat(failure.code()).isEqualTo(DashboardFailureCode.DEPENDENCY_UNAVAILABLE)
+            );
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+            released.countDown();
+        }
     }
 }

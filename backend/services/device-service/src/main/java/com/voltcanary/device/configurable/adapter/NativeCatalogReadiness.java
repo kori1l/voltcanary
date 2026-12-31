@@ -1,6 +1,6 @@
 package com.voltcanary.device.configurable.adapter;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -15,8 +15,6 @@ import org.springframework.boot.jdbc.DatabaseDriver;
 
 /** Checks real catalog state; an intended CREATE/INDEX statement is not readiness evidence. */
 final class NativeCatalogReadiness {
-
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private record Column(String type, int size, int scale, boolean nullable) {}
 
@@ -137,7 +135,7 @@ final class NativeCatalogReadiness {
         if (json == null) fail();
         var physical = new Physical();
         try {
-            for (var row : JSON.readTree(json)) {
+            for (var row : PlainJson.MAPPER.readTree(json)) {
                 String column = row.path("column_name").asText();
                 if (!row.path("valid").asBoolean()) fail();
                 if (row.path("index_name").isNull()) {

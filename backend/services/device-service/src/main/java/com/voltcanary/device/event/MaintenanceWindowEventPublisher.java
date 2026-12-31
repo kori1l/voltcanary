@@ -4,6 +4,7 @@ import com.voltcanary.common.events.device.MaintenanceWindowChangedEvent;
 import com.voltcanary.common.events.device.MaintenanceWindowEventType;
 import com.voltcanary.device.config.DeviceKafkaProperties;
 import com.voltcanary.device.domain.MaintenanceWindow;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -17,13 +18,16 @@ public class MaintenanceWindowEventPublisher {
 
     private final DeviceOutboxService outboxService;
     private final boolean publishEnabled;
+    private final Clock clock;
 
     public MaintenanceWindowEventPublisher(
         DeviceOutboxService outboxService,
-        DeviceKafkaProperties kafkaProperties
+        DeviceKafkaProperties kafkaProperties,
+        Clock clock
     ) {
         this.outboxService = outboxService;
         this.publishEnabled = kafkaProperties.isPublishEnabled();
+        this.clock = clock;
     }
 
     public void publish(
@@ -34,7 +38,7 @@ public class MaintenanceWindowEventPublisher {
         if (!publishEnabled) {
             return;
         }
-        Instant occurredAt = Instant.now();
+        Instant occurredAt = clock.instant();
         MaintenanceWindowChangedEvent event = new MaintenanceWindowChangedEvent(
             UUID.randomUUID(),
             "v1",

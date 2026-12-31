@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.security.ResourceAction;
@@ -37,7 +39,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -130,8 +131,8 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         }
         assertThat(access.associations(manager, workspace)).isEmpty();
         assertThatThrownBy(() -> access.associate(manager, workspace, account, true, true))
-            .isInstanceOfSatisfying(ResponseStatusException.class, error ->
-                assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN)
+            .isInstanceOfSatisfying(ApplicationFailure.class, error ->
+                assertThat(error.kind()).isEqualTo(FailureKind.FORBIDDEN)
             );
         assertThat(access.associations(manager, workspace)).isEmpty();
         var denied = restTemplate.postForEntity(inventory, query, String.class);

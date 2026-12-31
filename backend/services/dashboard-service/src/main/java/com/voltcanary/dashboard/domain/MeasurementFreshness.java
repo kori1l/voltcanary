@@ -55,12 +55,14 @@ public final class MeasurementFreshness {
         return switch (policy == null ? DashboardFreshnessPolicy.PERIODIC : policy) {
             case MANUAL -> State.MANUAL_IMPORT;
             case SPARSE -> State.SPARSE;
-            case PERIODIC -> measuredAt == null
-                ? State.UNKNOWN
-                : Duration.between(measuredAt, asOf).getSeconds() <= thresholdSeconds
-                  ? State.FRESH
-                  : State.STALE;
+            case PERIODIC -> periodic(measuredAt, asOf, thresholdSeconds);
         };
+    }
+
+    private static State periodic(Instant measuredAt, Instant asOf, long thresholdSeconds) {
+        if (measuredAt == null) return State.UNKNOWN;
+        long age = Duration.between(measuredAt, asOf).getSeconds();
+        return age <= thresholdSeconds ? State.FRESH : State.STALE;
     }
 
     public static CadenceBasis cadenceBasis(Long cadenceSeconds) {

@@ -1,20 +1,20 @@
 package com.voltcanary.device.variable.adapter;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.variable.domain.VariablePolicy;
 import com.voltcanary.device.variable.domain.VariableRolloutStatus;
 import com.voltcanary.device.variable.port.VariableRolloutStore;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @RequiredArgsConstructor
@@ -23,12 +23,13 @@ public final class JdbcVariableRollouts implements VariableRolloutStore {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final VariableBindingRows bindings;
+    private final Clock clock;
 
     public void insert(Intent intent, UUID actor) {
         String payload;
         try {
             payload = mapper.writeValueAsString(intent.inputPaths());
-        } catch (Exception failure) {
+        } catch (JsonProcessingException failure) {
             throw new IllegalArgumentException("Invalid rollout inputs", failure);
         }
         jdbc.update(
@@ -45,7 +46,7 @@ public final class JdbcVariableRollouts implements VariableRolloutStore {
             intent.enabled(),
             intent.status().name(),
             actor,
-            Timestamp.from(Instant.now()),
+            Timestamp.from(clock.instant()),
             intent.expectedVersion()
         );
     }
@@ -64,7 +65,7 @@ public final class JdbcVariableRollouts implements VariableRolloutStore {
             .stream()
             .findFirst()
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Rollout target not found")
+                DeviceFailure.VARIABLE_ROLLOUT_TARGET_NOT_FOUND.because("Rollout target not found")
             );
     }
 
@@ -83,7 +84,7 @@ public final class JdbcVariableRollouts implements VariableRolloutStore {
             "update variable_rollout_targets set status=?,diagnostic=?,updated_at=? where id=?",
             status.name(),
             diagnostic,
-            Timestamp.from(Instant.now()),
+            Timestamp.from(clock.instant()),
             id
         );
     }

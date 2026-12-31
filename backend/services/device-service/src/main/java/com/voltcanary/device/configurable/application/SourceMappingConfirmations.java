@@ -13,6 +13,7 @@ import com.voltcanary.vcl.VclBooleanTokens;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclSourceMappingReview;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -30,6 +31,7 @@ public class SourceMappingConfirmations {
     private final ObjectMapper mapper;
     private final VariableRetentionGuard retention;
     private final SourceMappingHistory history;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public SourceMappingReceipt receipt(
@@ -122,7 +124,7 @@ public class SourceMappingConfirmations {
                 >() {}
             )
         );
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Instant after = source.updatedAt().plus(ChronoUnit.MICROS.getDuration());
         receipts.updateAndPublish(
             base.accountId(),

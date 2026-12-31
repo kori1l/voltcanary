@@ -1,4 +1,4 @@
-package com.voltcanary.device.repository;
+package com.voltcanary.device.commercial;
 
 import com.voltcanary.common.web.Commercial.Plan;
 import com.voltcanary.common.web.Commercial.State;
@@ -25,18 +25,19 @@ public class CommercialAgreementRepository {
             where a.account_id = ?
             order by r.starts_at desc, r.id
             """,
-            (row, index) -> new Revision(
-                row.getObject("id", UUID.class),
-                row.getObject("agreement_id", UUID.class),
-                row.getObject("payer_id", UUID.class),
-                Plan.valueOf(row.getString("plan_kind")),
-                State.valueOf(row.getString("state")),
-                row.getTimestamp("starts_at").toInstant(),
-                row.getTimestamp("ends_at").toInstant(),
-                row.getInt("period_days"),
-                row.getLong("price_micros"),
-                row.getString("limits_json")
-            ),
+            (row, index) ->
+                new Revision(
+                    row.getObject("id", UUID.class),
+                    row.getObject("agreement_id", UUID.class),
+                    row.getObject("payer_id", UUID.class),
+                    Plan.valueOf(row.getString("plan_kind")),
+                    State.valueOf(row.getString("state")),
+                    row.getTimestamp("starts_at").toInstant(),
+                    row.getTimestamp("ends_at").toInstant(),
+                    row.getInt("period_days"),
+                    row.getLong("price_micros"),
+                    row.getString("limits_json")
+                ),
             accountId
         );
     }

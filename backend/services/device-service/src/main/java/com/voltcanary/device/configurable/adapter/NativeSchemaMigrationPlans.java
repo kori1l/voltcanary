@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeFailureCodes;
 import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.device.configurable.domain.NativeSchemaMapping;
 import com.voltcanary.vcl.VclCanonical;
@@ -138,11 +139,14 @@ final class NativeSchemaMigrationPlans {
                 bytes +=
                     VclCanonical.encode(row).getBytes(StandardCharsets.UTF_8).length +
                     JSON_ENTRY_SEPARATOR_BYTES;
-                require(bytes <= NativeImportPlans.MAX_PLAN_BYTES, "MIGRATION_PLAN_LIMIT");
+                require(
+                    bytes <= NativeImportPlans.MAX_PLAN_BYTES,
+                    NativeFailureCodes.MIGRATION_PLAN_LIMIT
+                );
                 plan.add(row);
                 valid++;
             } catch (VclException invalid) {
-                if (invalid.code().equals("MIGRATION_PLAN_LIMIT")) throw invalid;
+                if (invalid.code().equals(NativeFailureCodes.MIGRATION_PLAN_LIMIT)) throw invalid;
                 if (errors.size() < NativeSchemaMigrationLimits.MAX_REPORTED_ERRORS) errors
                     .addObject()
                     .put("recordOrdinal", ordinal + 1)
@@ -201,7 +205,10 @@ final class NativeSchemaMigrationPlans {
                     var row = NativeRowCodec.read(rows, dataset, fields);
                     for (var value : row.values().values())
                         bytes += VclCanonical.encode(value).getBytes(StandardCharsets.UTF_8).length;
-                    require(bytes <= NativeImportPlans.MAX_PLAN_BYTES, "MIGRATION_PLAN_LIMIT");
+                    require(
+                        bytes <= NativeImportPlans.MAX_PLAN_BYTES,
+                        NativeFailureCodes.MIGRATION_PLAN_LIMIT
+                    );
                     result.add(
                         new Source(
                             row,

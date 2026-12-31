@@ -6,9 +6,11 @@ import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
 import com.voltcanary.common.web.WorkspaceMembershipResponse;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 @Component
 public class DashboardWorkspaceAuthority {
@@ -36,14 +38,21 @@ public class DashboardWorkspaceAuthority {
                 result == null ||
                 !workspace.equals(result.workspaceId()) ||
                 !user.equals(result.userId())
-            ) throw new DashboardFailure("NO_ACCESS", "Current workspace membership unavailable");
+            ) throw new DashboardFailure(
+                DashboardFailureCode.NO_ACCESS,
+                "Current workspace membership unavailable"
+            );
             return result.membership();
         } catch (org.springframework.web.client.HttpClientErrorException denied) {
-            throw new DashboardFailure("NO_ACCESS", "Current workspace membership unavailable");
-        } catch (DashboardFailure denied) {
-            throw denied;
-        } catch (Exception unavailable) {
-            throw new DashboardFailure("DEPENDENCY_UNAVAILABLE", "Workspace authority unavailable");
+            throw new DashboardFailure(
+                DashboardFailureCode.NO_ACCESS,
+                "Current workspace membership unavailable"
+            );
+        } catch (RestClientException unavailable) {
+            throw new DashboardFailure(
+                DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
+                "Workspace authority unavailable"
+            );
         }
     }
 
@@ -56,9 +65,9 @@ public class DashboardWorkspaceAuthority {
                 .retrieve()
                 .body(com.fasterxml.jackson.databind.JsonNode.class);
             return result != null && result.path("exists").asBoolean(false);
-        } catch (Exception unavailable) {
+        } catch (RestClientException unavailable) {
             throw new DashboardFailure(
-                "DEPENDENCY_UNAVAILABLE",
+                DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
                 "Workspace team authority unavailable"
             );
         }
@@ -84,14 +93,21 @@ public class DashboardWorkspaceAuthority {
                 !account.equals(result.accountId()) ||
                 !user.equals(result.userId()) ||
                 !action.equals(result.action())
-            ) throw new DashboardFailure("NO_ACCESS", "Current resource capability unavailable");
+            ) throw new DashboardFailure(
+                DashboardFailureCode.NO_ACCESS,
+                "Current resource capability unavailable"
+            );
             return result.decision();
         } catch (org.springframework.web.client.HttpClientErrorException denied) {
-            throw new DashboardFailure("NO_ACCESS", "Current resource capability unavailable");
-        } catch (DashboardFailure denied) {
-            throw denied;
-        } catch (Exception unavailable) {
-            throw new DashboardFailure("DEPENDENCY_UNAVAILABLE", "Resource authority unavailable");
+            throw new DashboardFailure(
+                DashboardFailureCode.NO_ACCESS,
+                "Current resource capability unavailable"
+            );
+        } catch (RestClientException unavailable) {
+            throw new DashboardFailure(
+                DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
+                "Resource authority unavailable"
+            );
         }
     }
 }

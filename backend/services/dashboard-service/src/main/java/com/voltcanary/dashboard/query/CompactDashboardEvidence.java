@@ -1,12 +1,15 @@
 package com.voltcanary.dashboard.query;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.dashboard.contract.PanelStatus;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardFailure;
-import java.time.Instant;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +30,7 @@ public class CompactDashboardEvidence {
     ) {}
 
     private final ObjectMapper mapper;
+    private final Clock clock;
     private final Map<String, Snapshot> snapshots = new LinkedHashMap<>();
 
     public QueryTypes.Batch compact(
@@ -115,14 +119,14 @@ public class CompactDashboardEvidence {
         int bytes;
         try {
             bytes = mapper.writeValueAsBytes(batch).length;
-        } catch (Exception failure) {
+        } catch (JsonProcessingException failure) {
             throw new IllegalStateException(failure);
         }
         synchronized (snapshots) {
             snapshots
                 .entrySet()
                 .removeIf(entry ->
-                    entry.getValue().batch().asOf().plusSeconds(30).isBefore(Instant.now())
+                    entry.getValue().batch().asOf().plusSeconds(30).isBefore(clock.instant())
                 );
             Snapshot previous = snapshots.get(batch.contextHash());
             if (previous != null && previous.actor().equals(actor)) {
@@ -144,7 +148,7 @@ public class CompactDashboardEvidence {
                 );
                 try {
                     bytes = mapper.writeValueAsBytes(batch).length;
-                } catch (Exception failure) {
+                } catch (JsonProcessingException failure) {
                     throw new IllegalStateException(failure);
                 }
                 snapshots.remove(batch.contextHash());
@@ -189,9 +193,9 @@ public class CompactDashboardEvidence {
             snapshot == null ||
             !snapshot.actor().equals(actor) ||
             !snapshot.batch().dashboardId().equals(id) ||
-            snapshot.batch().asOf().plusSeconds(30).isBefore(Instant.now())
+            snapshot.batch().asOf().plusSeconds(30).isBefore(clock.instant())
         ) throw new DashboardFailure(
-            "SNAPSHOT_EXPIRED",
+            DashboardFailureCode.SNAPSHOT_EXPIRED,
             "Refresh the dashboard before opening source information"
         );
         var request = snapshot.request();
@@ -214,10 +218,12 @@ public class CompactDashboardEvidence {
             .stream()
             .filter(value -> value.widgetId().equals(widgetId))
             .findFirst()
-            .orElseThrow(() -> new DashboardFailure("NO_ACCESS", "Panel is unavailable"));
+            .orElseThrow(() ->
+                new DashboardFailure(DashboardFailureCode.NO_ACCESS, "Panel is unavailable")
+            );
         if (
             renewed.panels().size() != 1 ||
-            !"valid".equals(renewed.panels().getFirst().status()) ||
+            renewed.panels().getFirst().status() != PanelStatus.VALID ||
             !panel
                 .provenance()
                 .path("scopeHash")
@@ -226,7 +232,10 @@ public class CompactDashboardEvidence {
             synchronized (snapshots) {
                 snapshots.remove(hash);
             }
-            throw new DashboardFailure("NO_ACCESS", "Snapshot resource access changed");
+            throw new DashboardFailure(
+                DashboardFailureCode.NO_ACCESS,
+                "Snapshot resource access changed"
+            );
         }
         return panel;
     }

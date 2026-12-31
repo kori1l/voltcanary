@@ -15,6 +15,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 /** Separate owner cuts, with fresh caller scope around I/O. No distributed-transaction claim. */
 public final class HttpNativeMigrationDependencies implements NativeMigrationDependencies {
@@ -100,7 +101,7 @@ public final class HttpNativeMigrationDependencies implements NativeMigrationDep
                         );
                         return PARSER.readJson(bytes);
                     });
-            } catch (RuntimeException unavailable) {
+            } catch (RestClientException | VclException unavailable) {
                 throw new VclException("DEPENDENCY_OWNER_UNAVAILABLE", "");
             }
             if (value == null || !value.path("owner").asText().equals(owner.getKey())) {

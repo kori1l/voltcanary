@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.outbox.EventOutboxStatus;
 import com.voltcanary.common.web.EventOutboxPolicy;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -17,9 +18,10 @@ public class DeviceOutboxService {
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     public void enqueue(String eventKey, String topic, String messageKey, Object payload) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         com.voltcanary.common.web.JdbcInsertIfAbsent.insert(
             jdbcTemplate,
             "device_event_outbox",

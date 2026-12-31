@@ -6,10 +6,13 @@ import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.Config;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
+import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.DeviceTypeCodes;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ReadRequest;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ScopeSnapshot;
@@ -20,10 +23,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
 /** Validates widgets and renews source/account authority before any cache lookup. */
-final class WidgetQueryPreparation {
+@Component
+@RequiredArgsConstructor
+public class WidgetQueryPreparation {
 
     private final WidgetManifests manifests;
     private final WidgetQueryDecoder decoder;
@@ -32,24 +41,6 @@ final class WidgetQueryPreparation {
     private final QueryReadScheduler scheduler;
     private final WidgetEvidenceProjection projection;
     private final ObjectMapper mapper;
-
-    WidgetQueryPreparation(
-        WidgetManifests manifests,
-        WidgetQueryDecoder decoder,
-        WidgetScopeResolver scopes,
-        QueryTimeResolver time,
-        QueryReadScheduler scheduler,
-        WidgetEvidenceProjection projection,
-        ObjectMapper mapper
-    ) {
-        this.manifests = manifests;
-        this.decoder = decoder;
-        this.scopes = scopes;
-        this.time = time;
-        this.scheduler = scheduler;
-        this.projection = projection;
-        this.mapper = mapper;
-    }
 
     record Prepared(
         Widget widget,
@@ -88,7 +79,7 @@ final class WidgetQueryPreparation {
                         null,
                         null,
                         new DashboardFailure(
-                            "UNSUPPORTED_WIDGET",
+                            DashboardFailureCode.UNSUPPORTED_WIDGET,
                             "Widget version or dependency is unavailable"
                         )
                     )
@@ -107,7 +98,7 @@ final class WidgetQueryPreparation {
                         decoder.scope(widget.binding()).workspaceId() != null
                     ) {
                         throw new DashboardFailure(
-                            "NO_ACCESS",
+                            DashboardFailureCode.NO_ACCESS,
                             "Configured evidence requires a private dashboard"
                         );
                     }
@@ -119,7 +110,7 @@ final class WidgetQueryPreparation {
                                 widget,
                                 ownerRead.get(5, TimeUnit.SECONDS)
                             );
-                        } catch (java.util.concurrent.ExecutionException failure) {
+                        } catch (ExecutionException failure) {
                             if (failure.getCause() instanceof DashboardFailure typed) throw typed;
                             throw failure;
                         } finally {
@@ -152,20 +143,20 @@ final class WidgetQueryPreparation {
                 );
                 scope = scopes.capabilities(authorization, actor, scope, widget.type());
                 if (scope.deniedBindingCount() > 0) throw new DashboardFailure(
-                    "NO_ACCESS",
+                    DashboardFailureCode.NO_ACCESS,
                     "Resource binding is no longer accessible"
                 );
                 if (
                     decoder.scope(widget.binding()).mode() == DashboardScopeMode.UNBOUND
                 ) throw new DashboardFailure(
-                    "UNBOUND_RESOURCE",
+                    DashboardFailureCode.UNBOUND_RESOURCE,
                     "No equipment is bound; unavailable measurements are not inferred"
                 );
                 if (
                     manifest.get().maxDetailDevices() > 0 &&
                     scope.evaluatedCount() > manifest.get().maxDetailDevices()
                 ) throw new DashboardFailure(
-                    "LIMIT_EXCEEDED",
+                    DashboardFailureCode.LIMIT_EXCEEDED,
                     "Detail scope exceeds the widget device limit"
                 );
                 if (
@@ -173,25 +164,28 @@ final class WidgetQueryPreparation {
                     scope
                         .devices()
                         .stream()
-                        .anyMatch(device -> !"VEHICLE".equals(device.type()))
+                        .anyMatch(device -> !DeviceTypeCodes.VEHICLE.equals(device.type()))
                 ) throw new DashboardFailure(
-                    "VALIDATION_ERROR",
+                    DashboardFailureCode.VALIDATION_ERROR,
                     "Vehicle map requires a VEHICLE device"
                 );
                 if (
                     "latest-value".equals(widget.type()) &&
                     (scope.evaluatedCount() != 1 || config.metric() == null)
                 ) throw new DashboardFailure(
-                    "VALIDATION_ERROR",
+                    DashboardFailureCode.VALIDATION_ERROR,
                     "Latest value requires one device and a metric"
                 );
                 if (
                     "metric-summary".equals(widget.type()) && config.metric() == null
-                ) throw new DashboardFailure("VALIDATION_ERROR", "Summary requires a metric");
+                ) throw new DashboardFailure(
+                    DashboardFailureCode.VALIDATION_ERROR,
+                    "Summary requires a metric"
+                );
                 if (
                     "time-series".equals(widget.type()) && config.series().isEmpty()
                 ) throw new DashboardFailure(
-                    "VALIDATION_ERROR",
+                    DashboardFailureCode.VALIDATION_ERROR,
                     "Select at least one typed series"
                 );
                 if (
@@ -199,7 +193,7 @@ final class WidgetQueryPreparation {
                     widget.payload() != null &&
                     widget.payload().path("text").asText().length() > 1000
                 ) throw new DashboardFailure(
-                    "LIMIT_EXCEEDED",
+                    DashboardFailureCode.LIMIT_EXCEEDED,
                     "Notes are limited to 1000 characters"
                 );
                 Frame frame = time.resolve(
@@ -213,7 +207,7 @@ final class WidgetQueryPreparation {
                 if (
                     !"maintenance-agenda".equals(widget.type()) && frame.to().isAfter(asOf)
                 ) throw new DashboardFailure(
-                    "VALIDATION_ERROR",
+                    DashboardFailureCode.VALIDATION_ERROR,
                     "Future intervals are available only for maintenance"
                 );
                 if (
@@ -222,7 +216,7 @@ final class WidgetQueryPreparation {
                         java.time.Duration.ofHours(24)
                     ) > 0
                 ) throw new DashboardFailure(
-                    "LIMIT_EXCEEDED",
+                    DashboardFailureCode.LIMIT_EXCEEDED,
                     "Vehicle history supports at most 24 hours; narrow the period"
                 );
                 var allowed = scope
@@ -255,7 +249,7 @@ final class WidgetQueryPreparation {
                     if (
                         "time-series".equals(widget.type()) && config.series().isEmpty()
                     ) throw new DashboardFailure(
-                        "NO_ACCESS",
+                        DashboardFailureCode.NO_ACCESS,
                         "Current series capabilities are unavailable"
                     );
                 }
@@ -265,7 +259,7 @@ final class WidgetQueryPreparation {
                         .stream()
                         .anyMatch(series -> !allowed.contains(series.deviceId()))
                 ) throw new DashboardFailure(
-                    "NO_ACCESS",
+                    DashboardFailureCode.NO_ACCESS,
                     "Series binding is outside the resolved scope"
                 );
                 if (
@@ -283,7 +277,7 @@ final class WidgetQueryPreparation {
                                 List.of(),
                                 1,
                                 0,
-                                "ACTIVE",
+                                IncidentMode.ACTIVE,
                                 List.of()
                             ),
                             authorization,
@@ -316,7 +310,7 @@ final class WidgetQueryPreparation {
                                     List.of(),
                                     1,
                                     0,
-                                    "ACTIVE",
+                                    IncidentMode.ACTIVE,
                                     List.of(),
                                     false,
                                     scope.workspaceId(),
@@ -347,7 +341,7 @@ final class WidgetQueryPreparation {
                         List.of(),
                         config.rows(),
                         config.offset(),
-                        "ACTIVE",
+                        IncidentMode.ACTIVE,
                         List.of(),
                         config.independentMetersConfirmed(),
                         scope.workspaceId()
@@ -357,12 +351,15 @@ final class WidgetQueryPreparation {
                         .get(5, TimeUnit.SECONDS);
                     if (
                         validated.path("deniedBindingCount").asLong() > 0
-                    ) throw new DashboardFailure("NO_ACCESS", "Meter resource access changed");
+                    ) throw new DashboardFailure(
+                        DashboardFailureCode.NO_ACCESS,
+                        "Meter resource access changed"
+                    );
                     if (
                         !validated.path("validationOnly").asBoolean() ||
                         validated.path("evaluatedCount").asLong(-1) != scope.devices().size()
                     ) throw new DashboardFailure(
-                        "INVALID_READ_RESPONSE",
+                        DashboardFailureCode.INVALID_READ_RESPONSE,
                         "Invalid meter validation response"
                     );
                 }
@@ -379,7 +376,7 @@ final class WidgetQueryPreparation {
                         List.of(),
                         1,
                         0,
-                        "ACTIVE",
+                        IncidentMode.ACTIVE,
                         List.of(),
                         false,
                         scope.workspaceId(),
@@ -394,11 +391,13 @@ final class WidgetQueryPreparation {
                 prepared.add(new Prepared(widget, config, scope, frame, null));
             } catch (DashboardFailure failure) {
                 if (
-                    "LIMIT_EXCEEDED".equals(failure.code()) &&
+                    failure.code() == DashboardFailureCode.LIMIT_EXCEEDED &&
                     !PositionWidgets.contains(widget.type())
                 ) throw failure;
                 prepared.add(new Prepared(widget, null, null, null, failure));
-            } catch (Exception failure) {
+            } catch (InterruptedException interrupted) {
+                throw QueryFailureDiagnostics.interrupted();
+            } catch (RuntimeException | ExecutionException | TimeoutException failure) {
                 QueryFailureDiagnostics.unexpected(id, widget.id(), "prepare", failure);
                 prepared.add(
                     new Prepared(
@@ -407,7 +406,7 @@ final class WidgetQueryPreparation {
                         null,
                         null,
                         new DashboardFailure(
-                            "DEPENDENCY_UNAVAILABLE",
+                            DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
                             "Capability owner is unavailable"
                         )
                     )

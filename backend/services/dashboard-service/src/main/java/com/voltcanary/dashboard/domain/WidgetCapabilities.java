@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.dashboard.WidgetDataKind;
 import com.voltcanary.common.business.dashboard.WidgetSettingType;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.i18n.WidgetCatalogText;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -201,40 +202,49 @@ public final class WidgetCapabilities {
         };
     }
 
+    private static WidgetDataKind dataKind(String type, boolean vehicle, boolean metric) {
+        if (vehicle) return WidgetDataKind.RECORDED_VEHICLE_FIELD;
+        if (metric) return WidgetDataKind.REGISTERED_NUMERIC_METRIC;
+        return type.equals("context-note")
+            ? WidgetDataKind.OPERATOR_TEXT
+            : WidgetDataKind.DOMAIN_EVIDENCE;
+    }
+
+    private static List<CapabilityValueType> values(WidgetDataKind kind) {
+        return switch (kind) {
+            case RECORDED_VEHICLE_FIELD -> List.of(
+                CapabilityValueType.NUMBER,
+                CapabilityValueType.BOOLEAN,
+                CapabilityValueType.STRING
+            );
+            case REGISTERED_NUMERIC_METRIC -> List.of(CapabilityValueType.NUMBER);
+            case OPERATOR_TEXT -> List.of(CapabilityValueType.STRING);
+            case DOMAIN_EVIDENCE -> List.of(CapabilityValueType.DOMAIN_FACTS);
+        };
+    }
+
+    private static int maxDevices(String type) {
+        return switch (type) {
+            case "vehicle-value", "vehicle-timeline", "latest-value" -> SINGLE_DEVICE_BINDING;
+            case "time-series" -> MAX_SERIES_DEVICES;
+            default -> MAX_BOUND_DEVICES;
+        };
+    }
+
     public static Descriptor forType(String type) {
         boolean vehicle = List.of("vehicle-map", "vehicle-value", "vehicle-timeline").contains(
             type
         );
         boolean metric = List.of("latest-value", "time-series", "metric-summary").contains(type);
-        WidgetDataKind dataKind = vehicle
-            ? WidgetDataKind.RECORDED_VEHICLE_FIELD
-            : metric
-              ? WidgetDataKind.REGISTERED_NUMERIC_METRIC
-              : type.equals("context-note")
-                ? WidgetDataKind.OPERATOR_TEXT
-                : WidgetDataKind.DOMAIN_EVIDENCE;
+        WidgetDataKind dataKind = dataKind(type, vehicle, metric);
         List<CapabilityValueType> values = type.equals("vehicle-map")
             ? List.of(CapabilityValueType.COORDINATES)
-            : vehicle
-              ? List.of(
-                    CapabilityValueType.NUMBER,
-                    CapabilityValueType.BOOLEAN,
-                    CapabilityValueType.STRING
-                )
-              : metric
-                ? List.of(CapabilityValueType.NUMBER)
-                : type.equals("context-note")
-                  ? List.of(CapabilityValueType.STRING)
-                  : List.of(CapabilityValueType.DOMAIN_FACTS);
+            : values(dataKind);
         Binding binding = new Binding(
             vehicle || metric
                 ? List.of(DashboardScopeMode.FIXED)
                 : List.of(DashboardScopeMode.values()),
-            List.of("vehicle-value", "vehicle-timeline", "latest-value").contains(type)
-                ? SINGLE_DEVICE_BINDING
-                : type.equals("time-series")
-                  ? MAX_SERIES_DEVICES
-                  : MAX_BOUND_DEVICES,
+            maxDevices(type),
             vehicle,
             metric
         );
@@ -576,6 +586,10 @@ public final class WidgetCapabilities {
     }
 
     private static DashboardFailure invalid(String key, String message) {
-        return new DashboardFailure("VALIDATION_ERROR", message, "settings." + key);
+        return new DashboardFailure(
+            DashboardFailureCode.VALIDATION_ERROR,
+            message,
+            "settings." + key
+        );
     }
 }

@@ -95,23 +95,24 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
                       )
                   )
                 : null;
-            VclQueryCompleteness completeness = more
-                ? VclQueryCompleteness.PARTIAL
-                : drifted
-                  ? VclQueryCompleteness.UNKNOWN
-                  : VclQueryCompleteness.COMPLETE;
             return new NativeQueryPage(
                 rows,
                 next,
                 manifest(dataset, scope, digest, null),
-                completeness,
-                more
-                    ? VclQueryPageReason.PAGE_LIMIT
-                    : drifted
-                      ? VclQueryPageReason.LIVE_DATA_CHANGED
-                      : null
+                completeness(more, drifted),
+                reason(more, drifted)
             );
         });
+    }
+
+    private static VclQueryCompleteness completeness(boolean more, boolean drifted) {
+        if (more) return VclQueryCompleteness.PARTIAL;
+        return drifted ? VclQueryCompleteness.UNKNOWN : VclQueryCompleteness.COMPLETE;
+    }
+
+    private static VclQueryPageReason reason(boolean more, boolean drifted) {
+        if (more) return VclQueryPageReason.PAGE_LIMIT;
+        return drifted ? VclQueryPageReason.LIVE_DATA_CHANGED : null;
     }
 
     @Override
@@ -513,7 +514,7 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
             ") AND (" +
             authorizedRows +
             ")" +
-            (after == null ? "" : ascending ? " AND record_id>?" : " AND record_id<?") +
+            NativeSqlLayout.after(after, ascending) +
             " ORDER BY record_id " +
             (ascending ? "ASC" : "DESC") +
             " LIMIT ?";
@@ -535,6 +536,11 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
             throw failure;
         }
         return rows;
+    }
+
+    @Override
+    public JsonNode profile() {
+        return capabilities();
     }
 
     public static com.fasterxml.jackson.databind.JsonNode capabilities() {

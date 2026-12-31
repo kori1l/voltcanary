@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import com.voltcanary.device.configurable.domain.NativeSchemaDataMode;
-import com.voltcanary.device.configurable.domain.NativeSchemaMigrationReview;
 import com.voltcanary.device.configurable.port.NativeMigrationDependencies;
 import com.voltcanary.device.configurable.port.NativeSchemaMigrations;
 import com.voltcanary.vcl.VclException;
@@ -18,10 +17,9 @@ import javax.sql.DataSource;
 public final class JdbcNativeSchemaMigrations implements NativeSchemaMigrations {
 
     private final DataSource source;
-    private final Clock clock;
-    private final NativeMigrationDependencies dependencies;
     private final NativeSchemaMigrationReviews reviews;
     private final NativeSchemaMigrationStages stages;
+    private final NativeSchemaArchive archives;
 
     public JdbcNativeSchemaMigrations(
         DataSource source,
@@ -29,10 +27,9 @@ public final class JdbcNativeSchemaMigrations implements NativeSchemaMigrations 
         NativeMigrationDependencies dependencies
     ) {
         this.source = source;
-        this.clock = clock;
-        this.dependencies = dependencies;
         reviews = new NativeSchemaMigrationReviews(source, clock, dependencies);
         stages = new NativeSchemaMigrationStages(source, clock, dependencies);
+        archives = new NativeSchemaArchive(source, clock, dependencies);
     }
 
     @Override
@@ -83,18 +80,7 @@ public final class JdbcNativeSchemaMigrations implements NativeSchemaMigrations 
         });
         try {
             return archive
-                ? NativeSchemaArchive.apply(
-                      source,
-                      clock,
-                      dependencies,
-                      account,
-                      actor,
-                      dataset,
-                      review,
-                      revision,
-                      digest,
-                      key
-                  )
+                ? archives.apply(account, actor, dataset, review, revision, digest, key)
                 : stages.apply(account, actor, dataset, review, revision, digest, key);
         } catch (VclException failure) {
             return recover(account, actor, dataset, review, revision, digest, key, failure);
@@ -184,10 +170,7 @@ public final class JdbcNativeSchemaMigrations implements NativeSchemaMigrations 
         } catch (IllegalArgumentException invalid) {
             throw new VclException("RESERVATION_ID_INVALID", "");
         }
-        return NativeSchemaArchive.apply(
-            source,
-            clock,
-            dependencies,
+        return archives.apply(
             account,
             actor,
             dataset,

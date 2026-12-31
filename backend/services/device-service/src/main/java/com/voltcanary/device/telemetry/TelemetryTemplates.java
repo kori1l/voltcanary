@@ -4,21 +4,20 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.DataSourceService;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -59,6 +58,7 @@ public class TelemetryTemplates {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final DataSourceService sources;
+    private final Clock clock;
 
     public List<Template> list(AuthenticatedUser user) {
         return jdbc.query(
@@ -81,7 +81,7 @@ public class TelemetryTemplates {
             .filter(template -> template.id().equals(id))
             .findFirst()
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Telemetry template not found")
+                DeviceFailure.TELEMETRY_TEMPLATE_NOT_FOUND.because("Telemetry template not found")
             );
     }
 
@@ -95,12 +95,13 @@ public class TelemetryTemplates {
             edit.policy() == null ||
             (edit.deviceType() != null && !DEVICE_TYPE_CODE.matcher(edit.deviceType()).matches())
         ) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid template");
+            throw DeviceFailure.TELEMETRY_TEMPLATE_INVALID.because("Invalid template");
         }
         String json = encode(edit.policy());
         if (id == null) {
-            if (list(user).size() >= MAX_TEMPLATES) throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            if (
+                list(user).size() >= MAX_TEMPLATES
+            ) throw DeviceFailure.TELEMETRY_TEMPLATE_LIMIT_REACHED.because(
                 "At most fifty templates"
             );
             id = UUID.randomUUID();
@@ -112,33 +113,33 @@ public class TelemetryTemplates {
                 edit.deviceType(),
                 INITIAL_TEMPLATE_VERSION,
                 json,
-                Timestamp.from(Instant.now())
+                Timestamp.from(clock.instant())
             );
         } else {
             Template old = owned(user, id);
             if (
                 edit.version() == null || edit.version() != old.version()
-            ) throw new ResponseStatusException(HttpStatus.CONFLICT, "Template changed; reload");
+            ) throw DeviceFailure.TELEMETRY_TEMPLATE_CHANGED.because("Template changed; reload");
             int changed = jdbc.update(
                 "update telemetry_field_templates set name=?,device_type=?,version=version+?,policy_json=?,updated_at=? where id=? and owner_id=? and version=?",
                 edit.name().trim(),
                 edit.deviceType(),
                 TEMPLATE_VERSION_INCREMENT,
                 json,
-                Timestamp.from(Instant.now()),
+                Timestamp.from(clock.instant()),
                 id,
                 user.id(),
                 old.version()
             );
-            if (changed != SINGLE_UPDATED_TEMPLATE) throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Template changed; reload"
-            );
+            if (
+                changed != SINGLE_UPDATED_TEMPLATE
+            ) throw DeviceFailure.TELEMETRY_TEMPLATE_CHANGED.because("Template changed; reload");
         }
         Template saved = owned(user, id);
         List<Target> assigned = ownedTargets(user, null, id);
-        if (assigned.size() > MAX_ASSIGNMENT_TARGETS) throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
+        if (
+            assigned.size() > MAX_ASSIGNMENT_TARGETS
+        ) throw DeviceFailure.TELEMETRY_TEMPLATE_TARGETS_INVALID.because(
             "A shared template supports at most five hundred sources"
         );
         for (Target target : assigned) {
@@ -157,15 +158,14 @@ public class TelemetryTemplates {
         if (
             request.deviceType() != null &&
             !DEVICE_TYPE_CODE.matcher(request.deviceType()).matches()
-        ) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid device type");
+        ) throw DeviceFailure.TELEMETRY_TEMPLATE_INVALID.because("Invalid device type");
         List<Target> targets =
             request.deviceType() == null
                 ? request.targets()
                 : ownedTargets(user, request.deviceType());
         if (
             targets == null || targets.isEmpty() || targets.size() > MAX_ASSIGNMENT_TARGETS
-        ) throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
+        ) throw DeviceFailure.TELEMETRY_TEMPLATE_TARGETS_INVALID.because(
             "Select one to five hundred sources"
         );
         for (Target target : targets) sources.get(user, target.deviceId(), target.sourceId());

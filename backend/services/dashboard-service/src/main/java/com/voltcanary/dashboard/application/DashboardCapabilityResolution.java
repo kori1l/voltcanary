@@ -17,14 +17,18 @@ import com.voltcanary.dashboard.domain.DashboardDataChoices.Diagnostic;
 import com.voltcanary.dashboard.domain.DashboardDataChoices.Resolution;
 import com.voltcanary.dashboard.domain.DashboardDataChoices.View;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.DeviceTypeCodes;
 import com.voltcanary.dashboard.port.DashboardCapabilityEvidence;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -39,6 +43,40 @@ public class DashboardCapabilityResolution {
         CapabilityPurpose purpose
     ) {}
 
+    /** What one choice offers, in the words of its owner. */
+    private record Data(
+        DashboardDataFamily family,
+        String key,
+        String label,
+        CapabilityValueType type,
+        String unit
+    ) {}
+
+    private record Observation(
+        CapabilityObservationState state,
+        CapabilitySourceFreshness freshness,
+        Instant recordedAt
+    ) {
+        private static final Observation UNKNOWN = new Observation(
+            CapabilityObservationState.UNKNOWN,
+            CapabilitySourceFreshness.UNKNOWN,
+            null
+        );
+    }
+
+    /** What a widget wants to show; a null part is not restricted. */
+    @Builder
+    public record DataSelection(
+        String widgetType,
+        UUID source,
+        String metric,
+        String unit,
+        String field,
+        String visualization,
+        String expectedChoiceId
+    ) {}
+
+    private static final String NO_UNIT = "";
     private static final int MAX_SELECTED_DEVICES = 20;
     private static final int MAX_DATA_CHOICES = 200;
     private static final int UNIQUE_DATA_MATCH = 1;
@@ -59,7 +97,7 @@ public class DashboardCapabilityResolution {
             Set.copyOf(request.deviceIds()).size() != request.deviceIds().size()
         ) {
             throw new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Choose between one and " +
                     MAX_SELECTED_DEVICES +
                     " devices, a supported period and purpose"
@@ -67,12 +105,13 @@ public class DashboardCapabilityResolution {
         }
         for (UUID id : request.deviceIds())
             if (!ownership.canReadDevice(authorization, id, actor)) {
-                throw new DashboardFailure("NOT_FOUND", "Selected device is unavailable");
+                throw new DashboardFailure(
+                    DashboardFailureCode.NOT_FOUND,
+                    "Selected device is unavailable"
+                );
             }
         var choices = new ArrayList<Choice>();
         var diagnostics = new ArrayList<Diagnostic>();
-        boolean sourcePeriod =
-            request.period() == null || request.period().sourceHistorySupported();
         for (UUID id : request.deviceIds()) {
             var device = evidence.read(authorization, id);
             for (var metric : device.metrics()) {
@@ -81,48 +120,39 @@ public class DashboardCapabilityResolution {
                     choice(
                         id,
                         null,
-                        null,
-                        DashboardDataFamily.REGISTERED_NUMERIC_METRIC,
-                        metric.name(),
-                        metric.name(),
-                        CapabilityValueType.NUMBER,
-                        metric.unit(),
-                        CapabilityObservationState.UNKNOWN,
-                        CapabilitySourceFreshness.UNKNOWN,
-                        null,
-                        views(
+                        new Data(
                             DashboardDataFamily.REGISTERED_NUMERIC_METRIC,
+                            metric.name(),
+                            metric.name(),
                             CapabilityValueType.NUMBER,
-                            metric.unit(),
-                            sourcePeriod,
-                            request.purpose()
-                        )
+                            metric.unit()
+                        ),
+                        Observation.UNKNOWN,
+                        request
                     )
                 );
             }
-            if (device.type().equals("VEHICLE")) for (var source : device.sources()) {
+            if (device.type().equals(DeviceTypeCodes.VEHICLE)) for (var source : device
+                .sources()) {
                 choices.add(
                     choice(
                         id,
-                        source.id(),
-                        source.externalId(),
-                        DashboardDataFamily.RECORDED_VEHICLE_FIELD,
-                        null,
-                        "Recorded position",
-                        CapabilityValueType.COORDINATES,
-                        "",
-                        source.freshness() == CapabilitySourceFreshness.NO_DATA
-                            ? CapabilityObservationState.EMPTY
-                            : CapabilityObservationState.UNKNOWN,
-                        source.freshness(),
-                        null,
-                        views(
+                        source,
+                        new Data(
                             DashboardDataFamily.RECORDED_VEHICLE_FIELD,
+                            null,
+                            "Recorded position",
                             CapabilityValueType.COORDINATES,
-                            "",
-                            sourcePeriod,
-                            request.purpose()
-                        )
+                            NO_UNIT
+                        ),
+                        new Observation(
+                            source.freshness() == CapabilitySourceFreshness.NO_DATA
+                                ? CapabilityObservationState.EMPTY
+                                : CapabilityObservationState.UNKNOWN,
+                            source.freshness(),
+                            null
+                        ),
+                        request
                     )
                 );
                 for (var field : device.fields())
@@ -130,25 +160,22 @@ public class DashboardCapabilityResolution {
                         choices.add(
                             choice(
                                 id,
-                                source.id(),
-                                source.externalId(),
-                                DashboardDataFamily.RECORDED_VEHICLE_FIELD,
-                                field.key(),
-                                field.label(),
-                                CapabilityValueType.fromVehicle(field.valueType()),
-                                field.unit(),
-                                field.observed()
-                                    ? CapabilityObservationState.OBSERVED
-                                    : CapabilityObservationState.MISSING,
-                                source.freshness(),
-                                field.recordedAt(),
-                                views(
+                                source,
+                                new Data(
                                     DashboardDataFamily.RECORDED_VEHICLE_FIELD,
+                                    field.key(),
+                                    field.label(),
                                     CapabilityValueType.fromVehicle(field.valueType()),
-                                    field.unit(),
-                                    sourcePeriod,
-                                    request.purpose()
-                                )
+                                    field.unit()
+                                ),
+                                new Observation(
+                                    field.observed()
+                                        ? CapabilityObservationState.OBSERVED
+                                        : CapabilityObservationState.MISSING,
+                                    source.freshness(),
+                                    field.recordedAt()
+                                ),
+                                request
                             )
                         );
                     }
@@ -157,22 +184,15 @@ public class DashboardCapabilityResolution {
                 choice(
                     id,
                     null,
-                    null,
-                    DashboardDataFamily.DOMAIN_EVIDENCE,
-                    null,
-                    "Domain evidence",
-                    CapabilityValueType.DOMAIN_FACTS,
-                    "",
-                    CapabilityObservationState.UNKNOWN,
-                    CapabilitySourceFreshness.UNKNOWN,
-                    null,
-                    views(
+                    new Data(
                         DashboardDataFamily.DOMAIN_EVIDENCE,
+                        null,
+                        "Domain evidence",
                         CapabilityValueType.DOMAIN_FACTS,
-                        "",
-                        sourcePeriod,
-                        request.purpose()
-                    )
+                        NO_UNIT
+                    ),
+                    Observation.UNKNOWN,
+                    request
                 )
             );
         }
@@ -190,7 +210,7 @@ public class DashboardCapabilityResolution {
             }
         choices.removeIf(choice -> choice.views().isEmpty());
         if (choices.size() > MAX_DATA_CHOICES) throw new DashboardFailure(
-            "LIMIT_EXCEEDED",
+            DashboardFailureCode.LIMIT_EXCEEDED,
             "Narrow the selection or requested purpose; more than " +
                 MAX_DATA_CHOICES +
                 " data choices"
@@ -249,13 +269,12 @@ public class DashboardCapabilityResolution {
         );
     }
 
-    private List<View> views(
-        DashboardDataFamily family,
-        CapabilityValueType valueType,
-        String unit,
-        boolean sourcePeriod,
-        CapabilityPurpose purpose
-    ) {
+    private List<View> views(Data data, Request request) {
+        DashboardDataFamily family = data.family();
+        CapabilityValueType valueType = data.type();
+        CapabilityPurpose purpose = request.purpose();
+        boolean sourcePeriod =
+            request.period() == null || request.period().sourceHistorySupported();
         var result = new ArrayList<View>();
         for (var manifest : manifests.all()) {
             var descriptor = manifest.capabilities();
@@ -266,7 +285,7 @@ public class DashboardCapabilityResolution {
             ) continue;
             if (
                 family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC &&
-                !manifest.units().contains(unit)
+                !manifest.units().contains(data.unit())
             ) continue;
             if (family == DashboardDataFamily.RECORDED_VEHICLE_FIELD && !sourcePeriod) continue;
             CapabilityPurpose role = role(manifest);
@@ -317,42 +336,36 @@ public class DashboardCapabilityResolution {
 
     private Choice choice(
         UUID device,
-        UUID source,
-        String external,
-        DashboardDataFamily family,
-        String key,
-        String label,
-        CapabilityValueType type,
-        String unit,
-        CapabilityObservationState current,
-        CapabilitySourceFreshness freshness,
-        java.time.Instant recordedAt,
-        List<View> views
+        DashboardCapabilityEvidence.Source source,
+        Data data,
+        Observation observation,
+        Request request
     ) {
+        UUID sourceId = source == null ? null : source.id();
         return new Choice(
             identity(
                 List.of(
                     device.toString(),
-                    String.valueOf(source),
-                    family.name(),
-                    String.valueOf(key),
-                    type.wireValue(),
-                    unit
+                    String.valueOf(sourceId),
+                    data.family().name(),
+                    String.valueOf(data.key()),
+                    data.type().wireValue(),
+                    data.unit()
                 ).toString()
             ),
             device,
-            source,
-            external,
-            family,
-            key,
-            label,
-            type,
-            unit,
-            current,
-            freshness,
+            sourceId,
+            source == null ? null : source.externalId(),
+            data.family(),
+            data.key(),
+            data.label(),
+            data.type(),
+            data.unit(),
+            observation.state(),
+            observation.freshness(),
             CapabilityHistoryState.UNKNOWN,
-            recordedAt,
-            views
+            observation.recordedAt(),
+            views(data, request)
         );
     }
 
@@ -360,43 +373,12 @@ public class DashboardCapabilityResolution {
         return UUID.nameUUIDFromBytes(value.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    public void requireCompatible(
-        Resolution resolution,
-        String type,
-        List<UUID> devices,
-        UUID source,
-        String metric,
-        String unit,
-        String field,
-        String visualization
-    ) {
-        requireCompatible(
-            resolution,
-            type,
-            devices,
-            source,
-            metric,
-            unit,
-            field,
-            visualization,
-            null
-        );
-    }
-
-    public void requireCompatible(
-        Resolution resolution,
-        String type,
-        List<UUID> devices,
-        UUID source,
-        String metric,
-        String unit,
-        String field,
-        String visualization,
-        String expectedChoiceId
-    ) {
+    public void requireCompatible(Resolution resolution, List<UUID> devices, DataSelection wanted) {
         var manifest = manifests
-            .find(type, WIDGET_MANIFEST_VERSION)
-            .orElseThrow(() -> new DashboardFailure("VALIDATION_ERROR", "Unsupported widget"));
+            .find(wanted.widgetType(), WIDGET_MANIFEST_VERSION)
+            .orElseThrow(() ->
+                new DashboardFailure(DashboardFailureCode.VALIDATION_ERROR, "Unsupported widget")
+            );
         WidgetDataKind family = manifest.capabilities().dataKind();
         if (
             family == WidgetDataKind.DOMAIN_EVIDENCE || family == WidgetDataKind.OPERATOR_TEXT
@@ -409,12 +391,13 @@ public class DashboardCapabilityResolution {
                     choice ->
                         choice.deviceId().equals(device) &&
                         choice.family().widgetKind() == family &&
-                        (expectedChoiceId == null || expectedChoiceId.equals(choice.choiceId())) &&
-                        (source == null || source.equals(choice.sourceId())) &&
+                        (wanted.expectedChoiceId() == null ||
+                            wanted.expectedChoiceId().equals(choice.choiceId())) &&
+                        (wanted.source() == null || wanted.source().equals(choice.sourceId())) &&
                         (family == WidgetDataKind.REGISTERED_NUMERIC_METRIC
-                            ? java.util.Objects.equals(metric, choice.key()) &&
-                              java.util.Objects.equals(unit, choice.unit())
-                            : java.util.Objects.equals(field, choice.key()))
+                            ? java.util.Objects.equals(wanted.metric(), choice.key()) &&
+                              java.util.Objects.equals(wanted.unit(), choice.unit())
+                            : java.util.Objects.equals(wanted.field(), choice.key()))
                 )
                 .filter(choice ->
                     choice
@@ -422,9 +405,9 @@ public class DashboardCapabilityResolution {
                         .stream()
                         .anyMatch(
                             view ->
-                                view.widgetType().equals(type) &&
-                                (visualization == null ||
-                                    view.visualizations().contains(visualization))
+                                view.widgetType().equals(wanted.widgetType()) &&
+                                (wanted.visualization() == null ||
+                                    view.visualizations().contains(wanted.visualization()))
                         )
                 )
                 .toList();
@@ -433,11 +416,11 @@ public class DashboardCapabilityResolution {
                 matches.isEmpty() &&
                 family == WidgetDataKind.REGISTERED_NUMERIC_METRIC &&
                 awaitsFirstReading(resolution, device) &&
-                devices.stream().anyMatch(other -> offers(resolution, other, metric, unit))
+                devices.stream().anyMatch(other -> offers(resolution, other, wanted.metric(), wanted.unit()))
             ) continue;
             if (matches.size() != UNIQUE_DATA_MATCH) {
                 throw new DashboardFailure(
-                    "VALIDATION_ERROR",
+                    DashboardFailureCode.VALIDATION_ERROR,
                     matches.size() > UNIQUE_DATA_MATCH
                         ? "Choose a source explicitly; multiple exact recorded fields match"
                         : "Widget data or view is incompatible with current authorized metadata",

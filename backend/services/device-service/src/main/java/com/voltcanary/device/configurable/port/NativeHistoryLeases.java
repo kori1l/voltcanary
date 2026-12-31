@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.port;
 
+import com.voltcanary.device.configurable.domain.NativeHistoryLeaseStatus;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -10,7 +11,7 @@ public interface NativeHistoryLeases {
         UUID generation,
         long throughDataVersion,
         Instant expiresAt,
-        String status
+        NativeHistoryLeaseStatus status
     ) {}
 
     Lease acquire(

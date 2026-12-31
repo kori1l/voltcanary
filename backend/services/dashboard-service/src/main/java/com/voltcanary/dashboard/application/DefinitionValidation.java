@@ -4,9 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardIdentifiers;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -238,7 +240,10 @@ public class DefinitionValidation {
         if (node.isObject()) {
             require(node.size() <= 64, path, "Object has too many fields");
             node.fields().forEachRemaining(entry -> {
-                String normalized = entry.getKey().toLowerCase().replaceAll("[^a-z0-9]", "");
+                String normalized = entry
+                    .getKey()
+                    .toLowerCase(Locale.ROOT)
+                    .replaceAll("[^a-z0-9]", "");
                 require(
                     !FORBIDDEN_KEYS.contains(normalized) &&
                         !normalized.matches(".*(password|secret|credential|token).*"),
@@ -354,13 +359,17 @@ public class DefinitionValidation {
             );
             UUID.fromString(value.asText());
         } catch (IllegalArgumentException exception) {
-            throw new DashboardFailure("VALIDATION_ERROR", "Expected a resource UUID", field);
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Expected a resource UUID",
+                field
+            );
         }
     }
 
     private void require(boolean condition, String field, String message) {
         if (!condition) {
-            throw new DashboardFailure("VALIDATION_ERROR", message, field);
+            throw new DashboardFailure(DashboardFailureCode.VALIDATION_ERROR, message, field);
         }
     }
 }

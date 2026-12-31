@@ -9,6 +9,11 @@ public enum DashboardCoverage {
     UNKNOWN,
     MIXED_CURRENCY;
 
+    public static DashboardCoverage of(double measured, double expected) {
+        if (measured == 0) return UNKNOWN;
+        return measured < expected ? PARTIAL : COMPLETE;
+    }
+
     public boolean matches(JsonNode value) {
         return value != null && value.isTextual() && name().equals(value.textValue());
     }

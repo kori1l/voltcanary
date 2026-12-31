@@ -3,7 +3,8 @@ package com.voltcanary.identity.service;
 import com.voltcanary.identity.domain.LoginAudit;
 import com.voltcanary.identity.domain.User;
 import com.voltcanary.identity.repository.LoginAuditRepository;
-import java.time.Instant;
+import java.time.Clock;
+import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class LoginAuditService {
 
     private final LoginAuditRepository loginAuditRepository;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(
@@ -36,12 +38,14 @@ public class LoginAuditService {
         audit.setIpAddress(blankToNull(ipAddress));
         audit.setUserAgent(truncate(blankToNull(userAgent), LoginAudit.MAX_USER_AGENT_LENGTH));
         audit.setCorrelationId(blankToNull(correlationId));
-        audit.setCreatedAt(Instant.now());
+        audit.setCreatedAt(clock.instant());
         loginAuditRepository.save(audit);
     }
 
     private String normalizeFailureCategory(String failureReason) {
-        return failureReason == null ? null : failureReason.trim().toLowerCase().replace('-', '_');
+        return failureReason == null
+            ? null
+            : failureReason.trim().toLowerCase(Locale.ROOT).replace('-', '_');
     }
 
     private String blankToNull(String value) {

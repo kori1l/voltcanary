@@ -1,6 +1,7 @@
-package com.voltcanary.identity.security;
+package com.voltcanary.identity.service;
 
 import com.voltcanary.common.web.SchedulerLockService;
+import com.voltcanary.identity.security.RefreshTokenService;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -14,7 +15,7 @@ public class RefreshTokenCleanupJob {
     private static final Duration LOCK_LEASE = Duration.ofMinutes(30);
 
     private final RefreshTokenService refreshTokenService;
-    private final com.voltcanary.identity.service.RecoveryTokenCleanup recoveryTokens;
+    private final RecoveryTokenCleanup recoveryTokens;
     private final SchedulerLockService schedulerLockService;
 
     @Scheduled(

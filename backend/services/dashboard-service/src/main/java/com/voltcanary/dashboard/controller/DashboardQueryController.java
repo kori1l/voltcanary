@@ -6,10 +6,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.application.DefinitionValidation;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.query.CompactDashboardEvidence;
 import com.voltcanary.dashboard.query.DashboardWidgetQueries;
 import com.voltcanary.dashboard.query.WidgetManifests;
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ public class DashboardQueryController {
 
     private final DashboardOwnership ownership;
     private final DashboardWidgetQueries queries;
+    private final DashboardPanelStream stream;
     private final WidgetManifests manifests;
     private final DefinitionValidation validation;
     private final ObjectMapper mapper;
@@ -62,7 +65,10 @@ public class DashboardQueryController {
         return execute(authorization, id, body, true);
     }
 
-    @PostMapping(value = "/dashboards/{id}/query-progressive", produces = "application/x-ndjson")
+    @PostMapping(
+        value = "/dashboards/{id}/query-progressive",
+        produces = DashboardPanelStream.CONTENT_TYPE
+    )
     public org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody progressive(
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @PathVariable("id") UUID id,
@@ -74,63 +80,8 @@ public class DashboardQueryController {
         var request = decode(body);
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Accel-Buffering", "no");
-        response.setContentType("application/x-ndjson");
-        return output -> {
-            var sentScopes = new java.util.HashSet<String>();
-            var delivered = new java.util.concurrent.atomic.AtomicBoolean();
-            try {
-                var batch = queries.query(authorization, actor, id, request, false, group -> {
-                    delivered.set(true);
-                    var scopes = new java.util.LinkedHashMap<String, JsonNode>();
-                    group.scopes().forEach((key, value) -> {
-                        if (sentScopes.add(key)) scopes.put(key, value);
-                    });
-                    var wire = new QueryTypes.Batch(
-                        group.dashboardId(),
-                        group.revision(),
-                        group.draftEtag(),
-                        group.contextHash(),
-                        group.asOf(),
-                        group.returnedAt(),
-                        group.cached(),
-                        group.panels(),
-                        scopes
-                    );
-                    try {
-                        output.write(mapper.writeValueAsBytes(wire));
-                        output.write('\n');
-                        output.flush();
-                    } catch (java.io.IOException failure) {
-                        throw new java.io.UncheckedIOException(failure);
-                    }
-                });
-                if (!delivered.get()) {
-                    output.write(mapper.writeValueAsBytes(batch));
-                    output.write('\n');
-                }
-                output.write(
-                    mapper.writeValueAsBytes(
-                        mapper
-                            .createObjectNode()
-                            .put("complete", true)
-                            .put("contextHash", batch.contextHash())
-                    )
-                );
-                output.write('\n');
-                output.flush();
-            } catch (DashboardFailure failure) {
-                output.write(
-                    mapper.writeValueAsBytes(
-                        mapper
-                            .createObjectNode()
-                            .put("errorCode", failure.code())
-                            .put("explanation", failure.getMessage())
-                    )
-                );
-                output.write('\n');
-                output.flush();
-            }
-        };
+        response.setContentType(DashboardPanelStream.CONTENT_TYPE);
+        return output -> stream.write(authorization, actor, id, request, output);
     }
 
     private QueryTypes.Batch execute(
@@ -153,8 +104,11 @@ public class DashboardQueryController {
                 .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
                 .readValue(body);
-        } catch (Exception exception) {
-            throw new DashboardFailure("VALIDATION_ERROR", "Unsupported query request fields");
+        } catch (IOException | IllegalArgumentException exception) {
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Unsupported query request fields"
+            );
         }
     }
 

@@ -300,7 +300,7 @@ public final class QueryTypes {
 
     public record Panel(
         String widgetId,
-        String status,
+        PanelStatus status,
         JsonNode data,
         String contextHash,
         Frame time,

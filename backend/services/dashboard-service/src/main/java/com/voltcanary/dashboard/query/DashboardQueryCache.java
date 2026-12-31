@@ -1,16 +1,23 @@
 package com.voltcanary.dashboard.query;
 
+import com.voltcanary.dashboard.contract.PanelStatus;
 import com.voltcanary.dashboard.contract.QueryTypes.Batch;
 import com.voltcanary.dashboard.domain.DashboardActor;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
 /** Small process-local result cache; callers must renew current owner authority before lookup. */
-final class DashboardQueryCache {
+@Component
+@RequiredArgsConstructor
+public class DashboardQueryCache {
 
     private record Cached(DashboardActor actor, Instant until, Batch batch, int bytes) {}
 
+    private final Clock clock;
     private final Map<String, Cached> entries = new LinkedHashMap<>(16, 0.75f, true);
 
     synchronized Batch find(
@@ -35,7 +42,7 @@ final class DashboardQueryCache {
             batch.draftEtag(),
             batch.contextHash(),
             batch.asOf(),
-            Instant.now(),
+            clock.instant(),
             true,
             batch.panels(),
             batch.scopes()
@@ -59,7 +66,8 @@ final class DashboardQueryCache {
                 .panels()
                 .stream()
                 .anyMatch(
-                    panel -> !"ready".equals(panel.status()) && !"no_data".equals(panel.status())
+                    panel ->
+                        panel.status() != PanelStatus.READY && panel.status() != PanelStatus.NO_DATA
                 )
         ) return;
         entries.remove(key);
