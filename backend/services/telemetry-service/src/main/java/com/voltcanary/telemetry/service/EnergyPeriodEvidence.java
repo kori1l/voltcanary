@@ -5,12 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.common.business.EnergyMeterDefinition.Method;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.telemetry.domain.EnergyCoverage;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.CounterEvent;
-import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.EventKind;
-import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Method;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Policy;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
 import java.time.Duration;
@@ -174,7 +173,7 @@ public class EnergyPeriodEvidence {
                 epoch.effectiveTo() != null && epoch.effectiveTo().isBefore(to)
                     ? epoch.effectiveTo()
                     : to;
-            Method method = Method.valueOf(epoch.authoritativeMethod());
+            Method method = epoch.authoritativeMethod();
             var calculation = calculator.calculate(
                 samples(meter, window, stored, readWindow, method),
                 start,
@@ -243,9 +242,7 @@ public class EnergyPeriodEvidence {
                     version.sourceId().equals(epoch.sourceId())
             )
             .flatMap(version -> version.counterEvents().stream())
-            .map(event ->
-                new CounterEvent(event.at(), EventKind.valueOf(event.kind()), event.rolloverWh())
-            )
+            .map(event -> new CounterEvent(event.at(), event.kind(), event.rolloverWh()))
             .distinct()
             .toList();
     }

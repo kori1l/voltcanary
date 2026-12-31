@@ -131,7 +131,7 @@ public class EnergyMeterRepository {
             meter.physicalMeterId(),
             meter.parentPhysicalMeterId(),
             meter.sourceId(),
-            meter.authoritativeMethod(),
+            meter.authoritativeMethod().name(),
             meter.maxGapSeconds(),
             Timestamp.from(meter.effectiveFrom()),
             json
@@ -207,7 +207,7 @@ public class EnergyMeterRepository {
             row.getObject("physical_meter_id", UUID.class),
             row.getObject("parent_physical_meter_id", UUID.class),
             row.getString("source_id"),
-            row.getString("authoritative_method"),
+            EnergyMeterDefinition.Method.valueOf(row.getString("authoritative_method")),
             row.getLong("max_gap_seconds"),
             row.getTimestamp("effective_from").toInstant(),
             until == null ? null : until.toInstant(),

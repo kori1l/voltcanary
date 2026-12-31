@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry;
 
+import com.voltcanary.common.business.EnergyMeterDefinition;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
@@ -245,7 +246,7 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
                 UUID.randomUUID(),
                 null,
                 "source",
-                id.equals(counter) ? "COUNTER_DELTA" : "POWER_INTEGRAL",
+                id.equals(counter) ? EnergyMeterDefinition.Method.COUNTER_DELTA : EnergyMeterDefinition.Method.POWER_INTEGRAL,
                 7200,
                 from,
                 null,

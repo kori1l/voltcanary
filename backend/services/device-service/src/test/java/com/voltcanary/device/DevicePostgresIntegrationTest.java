@@ -1,5 +1,6 @@
 package com.voltcanary.device;
 
+import com.voltcanary.common.business.EnergyMeterDefinition;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
@@ -741,7 +742,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             parent,
             null,
             parentSource,
-            "COUNTER_DELTA",
+            EnergyMeterDefinition.Method.COUNTER_DELTA,
             900,
             start,
             java.util.List.of()
@@ -775,7 +776,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             child,
             parent,
             parentSource,
-            "POWER_INTEGRAL",
+            EnergyMeterDefinition.Method.POWER_INTEGRAL,
             900,
             start,
             java.util.List.of()
@@ -795,7 +796,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             child,
             parent,
             childSource,
-            "POWER_INTEGRAL",
+            EnergyMeterDefinition.Method.POWER_INTEGRAL,
             900,
             start,
             java.util.List.of()
@@ -815,7 +816,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             parent,
             child,
             parentSource,
-            "COUNTER_DELTA",
+            EnergyMeterDefinition.Method.COUNTER_DELTA,
             900,
             start.plusSeconds(3600),
             java.util.List.of()
@@ -830,7 +831,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             UUID.randomUUID(),
             null,
             parentSource,
-            "COUNTER_DELTA",
+            EnergyMeterDefinition.Method.COUNTER_DELTA,
             900,
             start.plusSeconds(3600),
             java.util.List.of()

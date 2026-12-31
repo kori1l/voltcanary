@@ -6,11 +6,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.common.business.EnergyMeterDefinition.Method;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.DashboardEnergyBatchReadRequest;
 import com.voltcanary.common.web.DashboardEnergyReadRequest;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
-import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Method;
 import com.voltcanary.telemetry.domain.EnergyReadPolicy;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.repository.EnergyReadingRepository;
@@ -355,7 +355,7 @@ public class EnergyPeriodReadService {
                         inclusive
                     )
                 );
-                if (Method.COUNTER_DELTA.name().equals(epoch.authoritativeMethod())) {
+                if (epoch.authoritativeMethod() == Method.COUNTER_DELTA) {
                     ranges.add(
                         new EnergyReadingRepository.Range(
                             meter.deviceId(),

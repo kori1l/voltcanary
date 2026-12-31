@@ -1,6 +1,7 @@
 package com.voltcanary.device.service;
 
 import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.common.business.EnergyMeterDefinition.EventKind;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.audit.AuditedAction;
@@ -119,7 +120,6 @@ public class EnergyMeterRegistry {
             request.sourceId() == null ||
             !request.sourceId().matches("[A-Za-z0-9_.:-]{1,160}") ||
             request.authoritativeMethod() == null ||
-            !List.of("COUNTER_DELTA", "POWER_INTEGRAL").contains(request.authoritativeMethod()) ||
             request.maxGapSeconds() < 1 ||
             request.maxGapSeconds() > 86400 ||
             request.effectiveFrom() == null ||
@@ -140,12 +140,11 @@ public class EnergyMeterRegistry {
                 event.at().isAfter(clock.instant()) ||
                 !times.add(event.at()) ||
                 event.kind() == null ||
-                !List.of("RESET", "ROLLOVER", "REPLACEMENT").contains(event.kind()) ||
-                ("ROLLOVER".equals(event.kind()) &&
+                (event.kind() == EventKind.ROLLOVER &&
                     (event.rolloverWh() == null ||
                         !Double.isFinite(event.rolloverWh()) ||
                         event.rolloverWh() <= 0)) ||
-                (!"ROLLOVER".equals(event.kind()) && event.rolloverWh() != null)
+                (event.kind() != EventKind.ROLLOVER && event.rolloverWh() != null)
             ) {
                 throw invalid(
                     "Counter events require unique recorded times and an explicit rollover modulus"

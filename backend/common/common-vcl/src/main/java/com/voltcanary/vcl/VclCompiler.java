@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -179,7 +180,7 @@ public final class VclCompiler {
         Map<String, VclType> fields(JsonNode fields, String path) {
             var result = new LinkedHashMap<String, VclType>();
             for (var field : fields) {
-                String id = field.path("id").asText().toLowerCase();
+                String id = field.path("id").asText().toLowerCase(Locale.ROOT);
                 var type = VclType.from(field);
                 VclException.require(type.kind() != VclType.Kind.NULL, "INVALID_FIELD_TYPE", path);
                 if (type.numeric()) units.require(type.unit(), path);

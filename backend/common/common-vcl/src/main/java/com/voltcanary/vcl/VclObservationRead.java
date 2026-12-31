@@ -26,8 +26,6 @@ public record VclObservationRead(
     public static final int MAX_PAGE_ROWS = 128;
     public static final int MAX_REQUEST_BYTES = 8192;
     private static final VclParser PARSER = new VclParser();
-    private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
-        new com.fasterxml.jackson.databind.ObjectMapper();
 
     public VclObservationRead(
         VclObservationReadiness.Pin pin,
@@ -76,7 +74,7 @@ public record VclObservationRead(
             .put("afterCheckpoint", afterCheckpoint)
             .put("throughCheckpoint", throughCheckpoint)
             .put("limit", limit);
-        value.set("pin", JSON.valueToTree(pin));
+        value.set("pin", VclJson.PLAIN.valueToTree(pin));
         if (eventFrom != null) value.put("eventFrom", eventFrom).put("eventUntil", eventUntil);
         return VclCanonical.encode(value).getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }

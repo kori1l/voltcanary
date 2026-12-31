@@ -1,6 +1,5 @@
 package com.voltcanary.vcl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
 import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
 import com.voltcanary.common.events.telemetry.TelemetryFieldType;
@@ -10,8 +9,6 @@ import java.util.Map;
 
 /** Shared source normalization for live ingestion and exact-revision replay. */
 public final class VclSourceNormalization {
-
-    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private VclSourceNormalization() {}
 
@@ -24,7 +21,7 @@ public final class VclSourceNormalization {
             metrics.put(entry.getKey().trim(), normalizeValue(entry.getValue()));
         if (mapping != null && mapping.containsKey(TelemetryFieldPolicy.CONFIGURATION_KEY)) {
             try {
-                var policy = MAPPER.convertValue(
+                var policy = VclJson.PLAIN.convertValue(
                     mapping.get(TelemetryFieldPolicy.CONFIGURATION_KEY),
                     TelemetryFieldPolicy.class
                 );
@@ -54,7 +51,7 @@ public final class VclSourceNormalization {
         TelemetryFieldPolicy policy
     ) {
         if (value == null) return Map.of();
-        var json = MAPPER.valueToTree(value);
+        var json = VclJson.PLAIN.valueToTree(value);
         if (
             !json.isObject() || json.size() > TelemetryFieldConstraints.MAX_FIELDS
         ) throw new IllegalArgumentException("Invalid reviewed mapping configuration");

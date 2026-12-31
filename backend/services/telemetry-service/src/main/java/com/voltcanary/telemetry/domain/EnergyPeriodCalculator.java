@@ -1,5 +1,7 @@
 package com.voltcanary.telemetry.domain;
 
+import com.voltcanary.common.business.EnergyMeterDefinition.EventKind;
+import com.voltcanary.common.business.EnergyMeterDefinition.Method;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -15,17 +17,6 @@ public final class EnergyPeriodCalculator {
 
     private static final double WATT_HOURS_PER_KILOWATT_HOUR = 1000;
     private static final double SECONDS_PER_HOUR = 3600;
-
-    public enum Method {
-        COUNTER_DELTA,
-        POWER_INTEGRAL,
-    }
-
-    public enum EventKind {
-        RESET,
-        ROLLOVER,
-        REPLACEMENT,
-    }
 
     public record Reading(
         Instant measuredAt,

@@ -22,8 +22,6 @@ public record VclSourceBindingDescription(
     JsonNode captureCapabilities
 ) {
     private static final VclParser PARSER = new VclParser();
-    private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER =
-        new com.fasterxml.jackson.databind.ObjectMapper();
 
     public VclSourceBindingDescription {
         java.util.Objects.requireNonNull(id);
@@ -110,7 +108,7 @@ public record VclSourceBindingDescription(
             ) {
                 throw new VclException("OWNER_SNAPSHOT_INVALID", "");
             }
-            return MAPPER.treeToValue(json, VclSourceBindingDescription.class);
+            return VclJson.PLAIN.treeToValue(json, VclSourceBindingDescription.class);
         } catch (java.io.IOException | IllegalArgumentException | NullPointerException failure) {
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         }

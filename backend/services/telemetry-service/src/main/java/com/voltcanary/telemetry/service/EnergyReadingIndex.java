@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry.service;
 
+import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.PreparedReadings;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Reading;
@@ -55,9 +56,9 @@ final class EnergyReadingIndex {
         return samples.between(start, end, inclusiveEnd);
     }
 
-    private EnergyPeriodCalculator.Method method(String metric) {
+    private EnergyMeterDefinition.Method method(String metric) {
         return "energyWh".equals(metric)
-            ? EnergyPeriodCalculator.Method.COUNTER_DELTA
-            : EnergyPeriodCalculator.Method.POWER_INTEGRAL;
+            ? EnergyMeterDefinition.Method.COUNTER_DELTA
+            : EnergyMeterDefinition.Method.POWER_INTEGRAL;
     }
 }
