@@ -2,11 +2,13 @@ package com.voltcanary.analytics.vcl;
 
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+@Tag("docker")
 @Testcontainers
 @org.junit.jupiter.api.Tag("docker")
 class CompilationBundlePostgresTest extends BundleStoreContract {

@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry;
 
+import org.junit.jupiter.api.Tag;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -7,6 +8,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+@Tag("docker")
 @Testcontainers
 @org.junit.jupiter.api.Tag("docker")
 class VehicleMonitoringReviewsPostgresTest extends VehicleMonitoringReviewsTest {
