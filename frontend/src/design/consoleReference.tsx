@@ -1,3 +1,4 @@
+import "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
