@@ -23,7 +23,9 @@ class _FakeS3Client:
 
     def head_bucket(self, Bucket: str) -> None:
         if Bucket not in self.buckets:
-            raise RuntimeError("bucket missing")
+            from botocore.exceptions import ClientError
+
+            raise ClientError({"Error": {"Code": "404"}}, "HeadBucket")
 
     def put_object(
         self, Bucket: str, Key: str, Body: bytes, ContentType: str, IfNoneMatch: str | None = None

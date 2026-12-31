@@ -6,6 +6,8 @@ FAILURE_FIXTURE_ACCOUNT_ID = "account-1"
 FAILURE_FIXTURE_DATASET_VERSION_ID = "dataset-failure-known-outcomes-v1"
 FAILURE_FIXTURE_FEATURE_SCHEMA_HASH = "sha256:failure-fixture"
 FAILURE_FIXTURE_HORIZON_DAYS = 14
+# Label windows of neighbouring samples must not overlap.
+FAILURE_FIXTURE_SPACING = timedelta(days=FAILURE_FIXTURE_HORIZON_DAYS + 1)
 FAILURE_FIXTURE_START = datetime(2026, 7, 1, tzinfo=timezone.utc)
 
 EXPECTED_FAILURE_FIXTURE_SUMMARY = {
@@ -32,7 +34,7 @@ _OUTCOMES = [
 def known_failure_outcome_rows() -> list[dict]:
     rows: list[dict] = []
     for index, (failure, outcome, rolling_mean, deviation) in enumerate(_OUTCOMES):
-        timestamp = FAILURE_FIXTURE_START + timedelta(days=index)
+        timestamp = FAILURE_FIXTURE_START + index * FAILURE_FIXTURE_SPACING
         feature_row_id = f"known-outcome-row-{index}"
         metadata = {
             "featureRowId": feature_row_id,

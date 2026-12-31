@@ -162,6 +162,15 @@ class FailurePredictionModel:
         joblib.dump(self.pipeline, buffer)
         return buffer.getvalue()
 
+    def survives_serialization(self, features: dict[str, float]) -> bool:
+        """Load the saved form and compare one prediction with the fitted model."""
+        try:
+            restored = self.load_pipeline(self.serialized_pipeline())
+            restored_score = self.score_with_pipeline(restored, features)["failureRiskScore"]
+        except Exception:  # Damaged pickle data can raise any exception type.
+            return False
+        return math.isclose(restored_score, self.predict(features)["failureRiskScore"])
+
     @staticmethod
     def load_pipeline(payload: bytes) -> Any:
         return joblib.load(BytesIO(payload))

@@ -1,12 +1,23 @@
 import sys
+from dataclasses import dataclass, field
 from importlib.metadata import version
 from typing import Any
 
 from app.models.failure_prediction_model import FailurePredictionModel
-from app.schemas.training import FeatureSnapshotResponse, TrainingRequest
+from app.schemas.training import TrainingRequest
 from app.services.artifact_bundle import BundleFilePayload
 from app.services.artifact_contracts import ModelManifest, SavedModelBundle
 from app.services.artifact_store import ArtifactStore
+
+
+@dataclass(frozen=True)
+class TrainedModelDetails:
+    version_id: str
+    feature_schema_hash: str
+    algorithm: str | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
+    evaluation: dict[str, Any] = field(default_factory=dict)
+    approval_gates: dict[str, Any] = field(default_factory=dict)
 
 
 class ModelArtifactPublisher:
@@ -42,33 +53,22 @@ class ModelArtifactPublisher:
 
     def manifest(
         self,
-        model_version_id: str,
         run_id: str,
         request: TrainingRequest,
-        snapshot: FeatureSnapshotResponse | None = None,
-        metrics: dict[str, Any] | None = None,
-        feature_schema_hash: str | None = None,
-        algorithm: str | None = None,
-        evaluation_metadata: dict[str, Any] | None = None,
-        approval_metadata: dict[str, Any] | None = None,
+        model: TrainedModelDetails,
     ) -> ModelManifest:
-        resolved_feature_schema_hash = feature_schema_hash or (
-            snapshot.feature_schema_hash if snapshot else None
-        )
-        if not resolved_feature_schema_hash:
-            raise ValueError(
-                "Model manifest requires an explicit feature schema hash or feature snapshot"
-            )
+        if not model.feature_schema_hash:
+            raise ValueError("Model manifest requires a feature schema hash")
         return {
             "artifactContractVersion": (
                 FailurePredictionModel.artifact_contract_version
                 if request.model_family.upper() == "FAILURE_PREDICTION"
                 else "tabular-anomaly-artifact-v1"
             ),
-            "modelVersionId": model_version_id,
+            "modelVersionId": model.version_id,
             "modelFamily": request.model_family,
-            "algorithm": algorithm or request.algorithm,
-            "featureSchemaHash": resolved_feature_schema_hash,
+            "algorithm": model.algorithm or request.algorithm,
+            "featureSchemaHash": model.feature_schema_hash,
             "featureConfigVersion": "feature-vector-contract-v1",
             "trainingRunId": run_id,
             "datasetVersionId": request.dataset_version_id,
@@ -89,13 +89,13 @@ class ModelArtifactPublisher:
                     if row.metadata.get("deviceType")
                 }
             ),
-            "metrics": metrics or {},
-            "evaluation": evaluation_metadata or {},
-            "approvalGates": approval_metadata or {},
+            "metrics": model.metrics,
+            "evaluation": model.evaluation,
+            "approvalGates": model.approval_gates,
             "inferenceInputContract": {
-                "modelVersionId": model_version_id,
+                "modelVersionId": model.version_id,
                 "requiredFields": ["deviceId", "metrics"],
-                "featureSchemaHash": resolved_feature_schema_hash,
+                "featureSchemaHash": model.feature_schema_hash,
             },
         }
 

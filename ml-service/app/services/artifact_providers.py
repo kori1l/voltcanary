@@ -245,9 +245,11 @@ class S3ArtifactStoreProvider:
                     "message": "S3 artifact credentials are not configured.",
                 },
             )
+        from botocore.exceptions import BotoCoreError, ClientError
+
         try:
             self.client_provider(False).head_bucket(Bucket=self.bucket)
-        except Exception:
+        except (BotoCoreError, ClientError, ValueError):
             raise ArtifactStoreHealthError(
                 503,
                 {

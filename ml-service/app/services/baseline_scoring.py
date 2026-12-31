@@ -1,3 +1,5 @@
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Final
 
 from app.schemas.inference import InferenceRequest, InferenceResponse, PredictionSignal
@@ -46,6 +48,87 @@ MODERATE_BASELINE_DEVIATION_RATIO: Final = 0.5
 MIN_CONFIDENCE: Final = 0.15
 MIN_CONFIDENT_METRICS: Final = 3
 EXCLUSION_DEGRADATION_PENALTY: Final = 0.05
+
+
+@dataclass(frozen=True)
+class AbsoluteSignalRule:
+    applies_to: Callable[[str], bool]
+    is_breached: Callable[[float], bool]
+    score: float
+    explanation: str
+
+
+def _named(*parts: str) -> Callable[[str], bool]:
+    return lambda metric: any(part in metric for part in parts)
+
+
+def _is_energy_growth(metric: str) -> bool:
+    return "energy" in metric and ("growth" in metric or "delta" in metric)
+
+
+# The first breached rule wins, so the severe limit of a metric precedes its warning limit.
+ABSOLUTE_SIGNAL_RULES: Final = (
+    AbsoluteSignalRule(
+        _named("voltage"),
+        lambda value: value < MIN_SAFE_VOLTAGE_VOLTS or value > MAX_SAFE_VOLTAGE_VOLTS,
+        HIGH_ABSOLUTE_SIGNAL_SCORE,
+        "is outside the safe voltage range.",
+    ),
+    AbsoluteSignalRule(
+        _named("voltage"),
+        lambda value: value < MIN_WARNING_VOLTAGE_VOLTS or value > MAX_WARNING_VOLTAGE_VOLTS,
+        WARNING_ABSOLUTE_SIGNAL_SCORE,
+        "is near the voltage warning range.",
+    ),
+    AbsoluteSignalRule(
+        _named("current"),
+        lambda value: value > HIGH_CURRENT_AMPS,
+        HIGH_ABSOLUTE_SIGNAL_SCORE,
+        "exceeds the high current threshold.",
+    ),
+    AbsoluteSignalRule(
+        _named("current"),
+        lambda value: value > WARNING_CURRENT_AMPS,
+        WARNING_ABSOLUTE_SIGNAL_SCORE,
+        "is above the current warning threshold.",
+    ),
+    AbsoluteSignalRule(
+        _named("power"),
+        lambda value: value > HIGH_POWER_WATTS,
+        HIGH_POWER_SIGNAL_SCORE,
+        "indicates a severe power spike.",
+    ),
+    AbsoluteSignalRule(
+        _named("power"),
+        lambda value: value > WARNING_POWER_WATTS,
+        POWER_WARNING_SCORE,
+        "is above the power warning threshold.",
+    ),
+    AbsoluteSignalRule(
+        _is_energy_growth,
+        lambda value: value > HIGH_ENERGY_GROWTH,
+        HIGH_BASELINE_SIGNAL_SCORE,
+        "indicates abnormal energy growth.",
+    ),
+    AbsoluteSignalRule(
+        _is_energy_growth,
+        lambda value: value > WARNING_ENERGY_GROWTH,
+        ENERGY_WARNING_SCORE,
+        "indicates elevated energy growth.",
+    ),
+    AbsoluteSignalRule(
+        _named("rssi"),
+        lambda value: value < MIN_RSSI_DBM,
+        WEAK_CONNECTIVITY_SCORE,
+        "indicates weak connectivity.",
+    ),
+    AbsoluteSignalRule(
+        _named("relay"),
+        lambda value: value not in (0, 1),
+        INVALID_RELAY_SCORE,
+        "is not a normal relay state.",
+    ),
+)
 
 
 class BaselineHeuristicScorer:
@@ -124,52 +207,9 @@ class BaselineHeuristicScorer:
 
     def _absolute_signal(self, metric: str, value: float) -> tuple[float, str]:
         normalized = metric.lower()
-        if "voltage" in normalized:
-            if value < MIN_SAFE_VOLTAGE_VOLTS or value > MAX_SAFE_VOLTAGE_VOLTS:
-                return (
-                    HIGH_ABSOLUTE_SIGNAL_SCORE,
-                    f"{metric}={value:g} is outside the safe voltage range.",
-                )
-            if value < MIN_WARNING_VOLTAGE_VOLTS or value > MAX_WARNING_VOLTAGE_VOLTS:
-                return (
-                    WARNING_ABSOLUTE_SIGNAL_SCORE,
-                    f"{metric}={value:g} is near the voltage warning range.",
-                )
-        if "current" in normalized:
-            if value > HIGH_CURRENT_AMPS:
-                return (
-                    HIGH_ABSOLUTE_SIGNAL_SCORE,
-                    f"{metric}={value:g} exceeds the high current threshold.",
-                )
-            if value > WARNING_CURRENT_AMPS:
-                return (
-                    WARNING_ABSOLUTE_SIGNAL_SCORE,
-                    f"{metric}={value:g} is above the current warning threshold.",
-                )
-        if "power" in normalized:
-            if value > HIGH_POWER_WATTS:
-                return (
-                    HIGH_POWER_SIGNAL_SCORE,
-                    f"{metric}={value:g} indicates a severe power spike.",
-                )
-            if value > WARNING_POWER_WATTS:
-                return (
-                    POWER_WARNING_SCORE,
-                    f"{metric}={value:g} is above the power warning threshold.",
-                )
-        if "energy" in normalized and ("growth" in normalized or "delta" in normalized):
-            if value > HIGH_ENERGY_GROWTH:
-                return (
-                    HIGH_BASELINE_SIGNAL_SCORE,
-                    f"{metric}={value:g} indicates abnormal energy growth.",
-                )
-            if value > WARNING_ENERGY_GROWTH:
-                return ENERGY_WARNING_SCORE, f"{metric}={value:g} indicates elevated energy growth."
-        if "rssi" in normalized:
-            if value < MIN_RSSI_DBM:
-                return WEAK_CONNECTIVITY_SCORE, f"{metric}={value:g} indicates weak connectivity."
-        if "relay" in normalized and value not in (0, 1):
-            return INVALID_RELAY_SCORE, f"{metric}={value:g} is not a normal relay state."
+        for rule in ABSOLUTE_SIGNAL_RULES:
+            if rule.applies_to(normalized) and rule.is_breached(value):
+                return rule.score, f"{metric}={value:g} {rule.explanation}"
         return NORMAL_SIGNAL_SCORE, f"{metric}={value:g} is within absolute heuristic thresholds."
 
     def _baseline_signal(

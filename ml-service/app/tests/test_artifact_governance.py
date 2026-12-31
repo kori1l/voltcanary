@@ -28,7 +28,9 @@ class _FakeS3Client:
 
     def head_bucket(self, Bucket: str) -> None:
         if Bucket not in self.buckets:
-            raise RuntimeError("bucket unavailable")
+            from botocore.exceptions import ClientError
+
+            raise ClientError({"Error": {"Code": "404"}}, "HeadBucket")
 
     def put_object(
         self, Bucket: str, Key: str, Body: bytes, ContentType: str, IfNoneMatch: str | None = None
@@ -116,6 +118,27 @@ class ArtifactGovernanceTest(MlTestCase):
         self.assertEqual(context.exception.status_code, 503)
         self.assertEqual(context.exception.payload["code"], "artifact_store_unavailable")
         self.assertNotIn("bucket unavailable", context.exception.payload["message"])
+
+    def test_denied_bucket_access_never_creates_a_bucket(self) -> None:
+        from botocore.exceptions import ClientError
+
+        store = self.artifact_store_for_denied_bucket()
+        with self.assertRaises(ClientError):
+            store._ensure_bucket()
+        self.assertEqual(store._s3_client.buckets, set())
+
+    def artifact_store_for_denied_bucket(self):
+        from botocore.exceptions import ClientError
+
+        from app.services.artifact_store import ArtifactStore
+
+        class DeniedClient(_FakeS3Client):
+            def head_bucket(self, Bucket: str) -> None:
+                raise ClientError({"Error": {"Code": "403"}}, "HeadBucket")
+
+        store = ArtifactStore()
+        store._s3_client = DeniedClient()
+        return store
 
     def test_local_cleanup_preview_blocks_all_referenced_model_artifacts(self) -> None:
         store = self.artifact_store(self._tempdir.name)

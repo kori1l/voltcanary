@@ -16,7 +16,7 @@ def _fit_child(directory: str, model: Any, arguments: tuple) -> None:
         model.fit(*arguments)
         joblib.dump(model, root / "fitted.joblib")
         (root / "status.json").write_text(json.dumps({"success": True}), encoding="utf-8")
-    except BaseException as failure:
+    except Exception as failure:  # The parent process needs a status for every fitting error.
         (root / "status.json").write_text(
             json.dumps({"success": False, "kind": type(failure).__name__}), encoding="utf-8"
         )

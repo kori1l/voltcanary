@@ -74,12 +74,80 @@ class FailureCorrectnessTest(unittest.TestCase):
         samples = [replace(sample, prediction_at=samples[0].prediction_at) for sample in samples]
         self.assertIsNone(FailurePredictionEvaluator().time_based_split(samples))
 
+    def test_training_labels_never_look_into_the_holdout_period(self):
+        from dataclasses import replace
+
+        base = self.samples()[0]
+        spaced = [
+            replace(
+                base,
+                sample_id=str(i),
+                prediction_at=base.prediction_at + timedelta(days=i),
+                target=i % 2,
+            )
+            for i in range(40)
+        ]
+        evaluator = FailurePredictionEvaluator()
+        split = evaluator.time_based_split(spaced)
+        cutoff = min(sample.prediction_at for sample in split.validation_samples)
+        self.assertEqual(
+            max(sample.prediction_at for sample in split.train_samples) + timedelta(days=7), cutoff
+        )
+        provided = [
+            replace(sample, split_assignment="TRAIN" if i < 28 else "VALIDATION")
+            for i, sample in enumerate(spaced)
+        ]
+        self.assertEqual(len(evaluator.time_based_split(provided).train_samples), 22)
+
+    def test_partitions_by_device_keep_overlapping_training_samples(self):
+        from dataclasses import replace
+
+        samples = [
+            replace(sample, target=i % 2, device_id=str(i % 2), split_assignment="TRAIN")
+            for i, sample in enumerate(self.samples())
+        ]
+        held_out = [replace(sample, split_assignment="VALIDATION") for sample in samples]
+        split = FailurePredictionEvaluator().time_based_split(samples + held_out)
+        self.assertEqual(len(split.train_samples), len(samples))
+
+    def test_artifact_gate_follows_the_load_result_only_when_required(self):
+        from types import SimpleNamespace
+
+        from app.schemas.training import ApprovalGateProfile
+        from app.services.approval_gates import ApprovalGateEvaluator
+
+        for required, loadable, expected in [
+            (True, True, True),
+            (True, False, False),
+            (False, True, True),
+            (False, False, True),
+        ]:
+            request = SimpleNamespace(
+                approval_gate_profile=ApprovalGateProfile(requireArtifactLoadTest=required),
+                minimum_positive_labels=None,
+                minimum_label_coverage=None,
+            )
+            gates = ApprovalGateEvaluator().approval_metadata(request, {}, "hash", {}, loadable)
+            gate = next(g for g in gates["criteria"] if g["name"] == "artifact_load_test")
+            with self.subTest(required=required, loadable=loadable):
+                self.assertEqual(gate["passed"], expected)
+                self.assertEqual(gate["observed"], float(loadable))
+
+    def test_serialization_check_detects_an_unreadable_model(self):
+        model = FailurePredictionModel()
+        model.fit(self.samples())
+        self.assertTrue(model.survives_serialization({"power": 20.0}))
+        model.serialized_pipeline = lambda: b"not a model"
+        self.assertFalse(model.survives_serialization({"power": 20.0}))
+
     def test_duplicate_observation_times_stay_on_one_side_of_holdout(self):
         from dataclasses import replace
 
         samples = self.samples()
         # Both classes before the boundary; multiple devices at each timestamp.
-        samples = [replace(sample, target=i % 2) for i, sample in enumerate(samples)]
+        samples = [
+            replace(sample, target=i % 2, horizon_days=1) for i, sample in enumerate(samples)
+        ]
         samples += [
             replace(sample, sample_id="copy-" + sample.sample_id, device_id="other")
             for sample in samples

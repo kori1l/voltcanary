@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
 from app.models.failure_prediction_model import FailurePredictionModel
@@ -106,6 +107,7 @@ class FailurePredictionEvaluator:
                 raise ValueError("Invalid split assignments")
             training = [sample for sample in usable if sample.split_assignment == "TRAIN"]
             validation = [sample for sample in usable if sample.split_assignment == "VALIDATION"]
+            training = self.purge_label_overlap(training, validation)
             return (
                 FailureEvaluationSplit(training, validation)
                 if self._has_both_classes(training) and validation
@@ -121,13 +123,36 @@ class FailurePredictionEvaluator:
             # An observation time is indivisible, including across devices.
             while split_index > 0 and usable[split_index - 1].prediction_at == cutoff:
                 split_index -= 1
-            train_samples = usable[:split_index]
+            train_samples = self._ending_before(usable[:split_index], cutoff)
             validation_samples = usable[split_index:]
             if self._has_both_classes(train_samples) and validation_samples:
                 return FailureEvaluationSplit(
                     train_samples=train_samples, validation_samples=validation_samples
                 )
         return None
+
+    def purge_label_overlap(
+        self, training: list[FailureTargetSample], validation: list[FailureTargetSample]
+    ) -> list[FailureTargetSample]:
+        """Drop training samples whose label looks into a later validation period.
+
+        Partitions by device or at random overlap in time on purpose and stay unchanged.
+        """
+        if not training or not validation:
+            return training
+        cutoff = min(sample.prediction_at for sample in validation)
+        if max(sample.prediction_at for sample in training) >= cutoff:
+            return training
+        return self._ending_before(training, cutoff)
+
+    def _ending_before(
+        self, samples: list[FailureTargetSample], cutoff: datetime
+    ) -> list[FailureTargetSample]:
+        return [
+            sample
+            for sample in samples
+            if sample.prediction_at + timedelta(days=sample.horizon_days) <= cutoff
+        ]
 
     def _classification_metrics(
         self, labels: list[int], predictions: list[int]
