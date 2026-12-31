@@ -17,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 
 /** Checks a proposed command against the same trusted context that prepares the review. */
 @RequiredArgsConstructor
-final class PrimaryProposalCheck {
+public final class PrimaryProposalCheck {
 
     private static final Set<String> LATEST_TELEMETRY_INTENTS = Set.of(
         AgentTool.READ_LATEST_TELEMETRY.name(),

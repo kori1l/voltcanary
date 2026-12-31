@@ -18,7 +18,7 @@ import lombok.RequiredArgsConstructor;
 
 /** Resources the planner may refer to: a named dashboard, the selected devices and the selected review. */
 @RequiredArgsConstructor
-final class PrimaryPlannerChoices {
+public final class PrimaryPlannerChoices {
 
     private static final int MAX_RESOURCE_LABEL_CHARACTERS = 255;
 

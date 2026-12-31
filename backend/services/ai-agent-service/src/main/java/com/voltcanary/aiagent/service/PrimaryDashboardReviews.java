@@ -17,7 +17,7 @@ import java.util.UUID;
 
 /** Dashboard composition, undo and draft-version admission; returns a review candidate only. */
 @lombok.RequiredArgsConstructor
-final class PrimaryDashboardReviews {
+public final class PrimaryDashboardReviews {
 
     private final ObjectMapper mapper;
     private final ProtocolValidator validator;

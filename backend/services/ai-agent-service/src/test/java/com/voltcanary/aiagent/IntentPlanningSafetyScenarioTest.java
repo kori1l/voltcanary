@@ -44,28 +44,33 @@ class IntentPlanningSafetyScenarioTest {
         var f = new IntentScenarioSupport();
         var existing = new AssistantProtocol.ExistingDevice(UUID.randomUUID(), "Existing bus");
         var models = org.mockito.Mockito.mock(OrchestrationPorts.Models.class);
-        org.mockito.Mockito.when(models.plan(
-            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(f.session),
-            org.mockito.ArgumentMatchers.any()
-        )).thenAnswer(call -> f.plan(
-            call.getArgument(0), List.of(proposal("device", "CREATE_DEVICE", List.of(), List.of(), "g"))
-        ));
-        org.mockito.Mockito.when(models.step(
-            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(f.session),
-            org.mockito.ArgumentMatchers.any()
-        )).thenReturn(f.prepared("CREATE_DEVICE", f.mapper.valueToTree(Map.of("name", "Requested bus"))));
-        var runtime = new com.voltcanary.aiagent.orchestration.plan.IntentOrchestration(
-            f.store, f.graph, models, (input, skill, command, session) -> {
-                throw new com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked(
-                    com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked.Reason.EXISTING_DEVICE,
-                    List.of(existing)
-                );
-            },
-            f.receipts, new com.voltcanary.aiagent.orchestration.plan.IntentOrchestration.Runtime(
-                f.mapper, f.validator, f.clock, java.time.Duration.ofMinutes(30),
-                f.traces, new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner()
+        org.mockito.Mockito.when(
+            models.plan(
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq(f.session),
+                org.mockito.ArgumentMatchers.any()
+            )
+        ).thenAnswer(call ->
+            f.plan(
+                call.getArgument(0),
+                List.of(proposal("device", "CREATE_DEVICE", List.of(), List.of(), "g"))
             )
         );
+        org.mockito.Mockito.when(
+            models.step(
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq(f.session),
+                org.mockito.ArgumentMatchers.any()
+            )
+        ).thenReturn(
+            f.prepared("CREATE_DEVICE", f.mapper.valueToTree(Map.of("name", "Requested bus")))
+        );
+        var runtime = f.orchestration(f.graph, models, (input, skill, command, session) -> {
+            throw new com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked(
+                com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked.Reason.EXISTING_DEVICE,
+                List.of(existing)
+            );
+        });
         var state = f.send(runtime, null, "Add a bus");
         assertEquals(PlanStatus.PAUSED, state.status());
         assertEquals(StepStatus.WAITING_INPUT, state.step("device").status());
@@ -127,10 +132,18 @@ class IntentPlanningSafetyScenarioTest {
             java.util.Optional.of(f.store.read(f.session.owner(), state.planId()))
         );
         var primary = new com.voltcanary.aiagent.service.PrimaryAssistant(
-            new com.voltcanary.aiagent.service.PrimaryAssistant.Ports(
-                null, journal, f.store, conversations, null, null, null, f.contexts, f.mapper, null, null,
-                Clock.systemUTC()
-            )
+            null,
+            journal,
+            f.store,
+            conversations,
+            null,
+            null,
+            null,
+            f.contexts,
+            f.mapper,
+            null,
+            null,
+            Clock.systemUTC()
         );
         var detail = primary.detail(f.session.user(), f.conversation, f.session.authorization());
         assertEquals(ConversationRequestStatus.COMPLETED, detail.pendingStatus());
@@ -231,8 +244,8 @@ class IntentPlanningSafetyScenarioTest {
                 null,
                 null
             ),
-            new com.voltcanary.aiagent.orchestration.context.ContextSources.Authorized(
-                (input, session) -> f.skills,
+            (input, session) -> f.skills,
+            new com.voltcanary.aiagent.orchestration.context.ConfirmedContext(
                 f.receipts,
                 new com.voltcanary.aiagent.adapter.ScopedReviewContext(
                     f.reviews,
@@ -588,20 +601,18 @@ class IntentPlanningSafetyScenarioTest {
             Clock.systemUTC()
         );
         var primary = new com.voltcanary.aiagent.service.PrimaryAssistant(
-            new com.voltcanary.aiagent.service.PrimaryAssistant.Ports(
-                null,
-                journal,
-                f.store,
-                conversations,
-                reviewApi,
-                null,
-                null,
-                f.contexts,
-                f.mapper,
-                null,
-                null,
-                Clock.systemUTC()
-            )
+            null,
+            journal,
+            f.store,
+            conversations,
+            reviewApi,
+            null,
+            null,
+            f.contexts,
+            f.mapper,
+            null,
+            null,
+            Clock.systemUTC()
         );
         var detail = primary.detail(f.session.user(), f.conversation, f.session.authorization());
         assertEquals(ConversationRequestStatus.FAILED, detail.pendingStatus());
@@ -657,20 +668,18 @@ class IntentPlanningSafetyScenarioTest {
         );
         org.mockito.Mockito.when(controls.actions()).thenReturn(f.actions());
         var withoutModels = new com.voltcanary.aiagent.service.PrimaryAssistant(
-            new com.voltcanary.aiagent.service.PrimaryAssistant.Ports(
-                controls,
-                journal,
-                f.store,
-                conversations,
-                reviewApi,
-                null,
-                null,
-                f.contexts,
-                f.mapper,
-                null,
-                null,
-                Clock.systemUTC()
-            )
+            controls,
+            journal,
+            f.store,
+            conversations,
+            reviewApi,
+            null,
+            null,
+            f.contexts,
+            f.mapper,
+            null,
+            null,
+            Clock.systemUTC()
         );
         var cancelled = withoutModels.control(
             f.session.user(),
@@ -800,8 +809,8 @@ class IntentPlanningSafetyScenarioTest {
                 null,
                 null
             ),
-            new com.voltcanary.aiagent.orchestration.context.ContextSources.Authorized(
-                (input, session) -> f.skills,
+            (input, session) -> f.skills,
+            new com.voltcanary.aiagent.orchestration.context.ConfirmedContext(
                 f.receipts,
                 new com.voltcanary.aiagent.adapter.ScopedReviewContext(
                     f.reviews,

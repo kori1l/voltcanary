@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /** Checks the owner registry before a device or source review can be persisted. */
-record PrimaryDeviceReviewGuard(AuthorizedPlanningContext authority, PlanStore reviews) {
+public record PrimaryDeviceReviewGuard(AuthorizedPlanningContext authority, PlanStore reviews) {
     private static final String DEVICE_ID_FIELD = "deviceId";
 
     Optional<HslReviewTarget> checkDevice(

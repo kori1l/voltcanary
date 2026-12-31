@@ -2,11 +2,13 @@ package com.voltcanary.aiagent.orchestration.plan;
 
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.reject;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PendingQuestion;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlannerResponse;
 import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import java.util.ArrayList;
 import java.util.Set;
@@ -19,12 +21,13 @@ final class IntentPlannerDecisions {
     private final IntentPlanStore store;
     private final IntentPlanGraph graph;
     private final OrchestrationPorts.Receipts receipts;
-    private final IntentOrchestration.Runtime runtime;
+    private final ObjectMapper mapper;
+    private final ProtocolValidator validator;
     private final IntentTurnJournal journal;
 
     IntentTurnNode apply(IntentTurn turn, PlannerResponse decision, boolean prepare) {
         journal.ensureCurrent(turn);
-        runtime.validator().validate("plannerResponse", runtime.mapper().valueToTree(decision));
+        validator.validate("plannerResponse", mapper.valueToTree(decision));
         switch (decision.decision()) {
             case PLAN, AMEND -> {
                 applyPlan(turn, decision);

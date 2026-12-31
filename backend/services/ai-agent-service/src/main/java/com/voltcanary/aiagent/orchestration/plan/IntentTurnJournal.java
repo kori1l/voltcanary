@@ -6,6 +6,8 @@ import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.reject;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.business.failure.FailureKind;
 import java.util.Map;
 import java.util.Optional;
@@ -16,7 +18,12 @@ import lombok.RequiredArgsConstructor;
 final class IntentTurnJournal {
 
     private final IntentPlanStore store;
-    private final IntentOrchestration.Runtime runtime;
+    private final AgentGraphRunner runner;
+    private final AssistantTraceRecorder traces;
+
+    AssistantTrace.Session trace(IntentTurn turn) {
+        return AssistantTrace.open(traces, turn.correlation());
+    }
 
     IntentPlans.ModelInput input(IntentTurn turn, Map<String, JsonNode> resolved) {
         return new IntentPlans.ModelInput(
@@ -50,8 +57,8 @@ final class IntentTurnJournal {
                 ensureCurrent(turn);
                 turn.state = turn.state.execution(
                     new IntentPlans.GraphExecution(
-                        runtime.runner().engine(),
-                        runtime.runner().version(),
+                        runner.engine(),
+                        runner.version(),
                         turn.token.requestId().toString(),
                         position.id(),
                         position.node(),
@@ -104,7 +111,7 @@ final class IntentTurnJournal {
             turn.state,
             turn.selectedStep,
             failure,
-            runtime.traces(),
+            traces,
             turn.correlation()
         );
         turn.state = resolved.state();

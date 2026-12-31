@@ -614,8 +614,8 @@ class CollaborationPostgresTest {
                 ledger,
                 policy
             ),
-            new com.voltcanary.aiagent.orchestration.context.ContextSources.Authorized(
-                (i, s) -> skills,
+            (i, s) -> skills,
+            new com.voltcanary.aiagent.orchestration.context.ConfirmedContext(
                 f.receipts,
                 (i, s) -> null,
                 (ignored, current) -> null

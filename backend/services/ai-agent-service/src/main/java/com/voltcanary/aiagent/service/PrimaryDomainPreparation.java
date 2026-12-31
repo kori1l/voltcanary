@@ -9,49 +9,22 @@ import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ContextCompleteness;
-import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
-import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
-import com.voltcanary.aiagent.port.AlertDestinationReads;
-import com.voltcanary.aiagent.port.PlanStore;
-import com.voltcanary.aiagent.port.PrimaryDeviceReads;
-import com.voltcanary.aiagent.port.PrimaryReviewBindings;
-import com.voltcanary.aiagent.port.PrimaryTelemetryReads;
-import com.voltcanary.aiagent.port.WorkflowContextStore;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import lombok.RequiredArgsConstructor;
 
 /** Typed preparation and authorized resource reads, without provider calls or domain mutations. */
+@RequiredArgsConstructor
 public final class PrimaryDomainPreparation
     implements PrimaryDomain, OrchestrationPorts.CommandReviews
 {
-
-    /** Durable state of the plan, its reviews and the context issued to each step. */
-    public record Stores(
-        IntentPlanStore plans,
-        PlanStore reviews,
-        WorkflowContextStore contexts,
-        PrimaryReviewBindings bindings
-    ) {}
-
-    public record Dashboards(
-        DashboardPlanningContext planning,
-        DashboardCompositionCompiler compositions,
-        DashboardDraftTarget draftTarget
-    ) {}
-
-    /** Reads of the services that own the resources. */
-    public record OwnerReads(
-        PrimaryDeviceReads devices,
-        PrimaryTelemetryReads telemetry,
-        AlertDestinationReads destinations
-    ) {}
 
     private final ObjectMapper mapper;
     private final AuthorizedPlanningContext authority;
@@ -61,50 +34,6 @@ public final class PrimaryDomainPreparation
     private final PrimaryProposalCheck proposals;
     private final PrimaryCommandPreparation commands;
     private final Clock clock;
-
-    public PrimaryDomainPreparation(
-        ObjectMapper mapper,
-        ProtocolValidator validator,
-        AuthorizedPlanningContext authority,
-        Stores stores,
-        Dashboards dashboards,
-        OwnerReads reads,
-        Clock clock
-    ) {
-        this.mapper = mapper;
-        this.clock = clock;
-        this.authority = authority;
-        turn = new PrimaryTurnInputs(validator, stores, authority);
-        choices = new PrimaryPlannerChoices(
-            mapper,
-            turn,
-            authority,
-            reads.devices(),
-            dashboards.draftTarget()
-        );
-        workflows = new PrimaryWorkflowContexts(
-            mapper,
-            validator,
-            turn,
-            authority,
-            dashboards,
-            reads
-        );
-        proposals = new PrimaryProposalCheck(mapper, validator, turn);
-        commands = new PrimaryCommandPreparation(
-            mapper,
-            validator,
-            authority,
-            stores,
-            dashboards,
-            new PrimaryCommandPayloads(
-                turn,
-                new PrimaryDeviceReviewGuard(authority, stores.reviews()),
-                reads
-            ),
-            clock
-        );
-    }
 
     @Override
     public String id() {

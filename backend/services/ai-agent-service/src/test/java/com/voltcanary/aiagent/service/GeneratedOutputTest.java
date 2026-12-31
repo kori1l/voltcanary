@@ -31,22 +31,34 @@ import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
 import com.voltcanary.aiagent.json.StableOrderModule;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
+import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
+import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.nativeops.NativeSourceCaptureLoader;
 import com.voltcanary.aiagent.orchestration.collaboration.NameConsultation;
 import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
+import com.voltcanary.aiagent.orchestration.context.ConfirmedContext;
+import com.voltcanary.aiagent.orchestration.context.ContextLoading;
+import com.voltcanary.aiagent.orchestration.context.DialogueContext;
 import com.voltcanary.aiagent.orchestration.context.StepContextLoads;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.plan.AgentGraphRunner;
+import com.voltcanary.aiagent.orchestration.plan.IntentOrchestrations;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlanActions;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
+import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.orchestration.routing.StrictOutputProjection;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import com.voltcanary.aiagent.port.AssistantTraces;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
@@ -54,6 +66,7 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import io.micrometer.observation.ObservationRegistry;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -324,24 +337,38 @@ class GeneratedOutputTest {
         var domain = mock(PrimaryDomain.class);
         when(domain.capabilities(any())).thenReturn(Set.of("fixture.capability"));
         var catalogue = new WidgetCatalogueSearch(mapper, null);
-        var infrastructure = new PrimaryRuntime.Infrastructure(
+        var plans = mock(IntentPlanStore.class);
+        var ledger = mock(AttemptLedger.class);
+        var traces = mock(AssistantTraces.class);
+        var runner = mock(AgentGraphRunner.class);
+        var loading = mock(ContextLoading.class);
+        var clock = Clock.systemUTC();
+        var requestsBySession = new PrimaryTurnRequests(
             mapper,
             validator,
-            mock(com.voltcanary.aiagent.orchestration.plan.IntentPlanStore.class),
-            mock(com.voltcanary.aiagent.orchestration.routing.AttemptLedger.class),
-            null,
-            null,
-            mock(com.voltcanary.aiagent.orchestration.context.ContextLoading.class),
-            mock(OrchestrationPorts.Receipts.class),
-            mock(com.voltcanary.aiagent.port.AssistantTraces.class),
-            mock(com.voltcanary.aiagent.llm.adapter.AiModelResolver.class),
-            mock(com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder.class),
-            mock(com.voltcanary.aiagent.orchestration.plan.AgentGraphRunner.class),
-            mock(com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore.class),
-            authority,
-            io.micrometer.observation.ObservationRegistry.NOOP,
-            Clock.systemUTC()
+            registry,
+            plans,
+            loading,
+            ledger,
+            mock(DialogueContext.class),
+            mock(ConfirmedContext.class),
+            clock
         );
+        var connections = new PrimaryModelConnections(
+            mapper,
+            validator,
+            mock(AiModelResolver.class),
+            mock(AiAgentModelRunRecorder.class),
+            catalogue,
+            ObservationRegistry.NOOP
+        );
+        var routes = new PrimaryModelRoutes(
+            mapper,
+            registry,
+            new PlannerProposalCheck(mapper, validator, registry, plans),
+            domain
+        );
+        var calls = new RoutedModelCalls(mapper, validator, registry, ledger, traces, clock);
         var texts = new LinkedHashMap<String, String>();
         for (var profile : PrimaryExecutionProfile.values())
             for (boolean hsl : new boolean[] { false, true }) {
@@ -359,11 +386,23 @@ class GeneratedOutputTest {
                     )
                 ) {
                     engine = new PrimaryRuntime(
-                        infrastructure,
-                        registry,
-                        domain,
-                        profile,
-                        catalogue
+                        new PrimarySessionRouting(registry, domain, authority, profile, catalogue),
+                        connections,
+                        new PrimarySessionModels(
+                            calls,
+                            requestsBySession,
+                            routes,
+                            plans,
+                            validator,
+                            profile,
+                            runner,
+                            clock
+                        ),
+                        mock(PrimaryNameConsultation.class),
+                        new PrimaryCommandReviews(mapper, domain, profile, traces),
+                        mock(IntentOrchestrations.class),
+                        mock(IntentPlanActions.class),
+                        runner
                     ).engine(
                         new OrchestrationPorts.Session(USER, OWNER, AUTHORIZATION),
                         selected()

@@ -66,20 +66,18 @@ class PlanningSessionLifetimeTest {
         var mapper = new ObjectMapper();
         var assistant = spy(
             new PrimaryAssistant(
-                new PrimaryAssistant.Ports(
-                    runtime,
-                    journal,
-                    null,
-                    null,
-                    null,
-                    models,
-                    null,
-                    authority,
-                    mapper,
-                    properties,
-                    null,
-                    Clock.systemUTC()
-                )
+                runtime,
+                journal,
+                null,
+                null,
+                null,
+                models,
+                null,
+                authority,
+                mapper,
+                properties,
+                null,
+                Clock.systemUTC()
             )
         );
         var conversation = UUID.randomUUID();
@@ -176,20 +174,18 @@ class PlanningSessionLifetimeTest {
         var properties = new PrimaryAssistantProperties();
         properties.setEnabled(false);
         var assistant = new PrimaryAssistant(
-            new PrimaryAssistant.Ports(
-                runtime,
-                journal,
-                plans,
-                conversations,
-                reviews,
-                models,
-                null,
-                authority,
-                new ObjectMapper(),
-                properties,
-                null,
-                Clock.systemUTC()
-            )
+            runtime,
+            journal,
+            plans,
+            conversations,
+            reviews,
+            models,
+            null,
+            authority,
+            new ObjectMapper(),
+            properties,
+            null,
+            Clock.systemUTC()
         );
         UUID conversation = UUID.randomUUID(),
             plan = UUID.randomUUID(),
@@ -260,20 +256,18 @@ class PlanningSessionLifetimeTest {
         var properties = new PrimaryAssistantProperties();
         properties.setEnabled(true);
         var assistant = new PrimaryAssistant(
-            new PrimaryAssistant.Ports(
-                runtime,
-                journal,
-                null,
-                null,
-                null,
-                models,
-                null,
-                authority,
-                new ObjectMapper(),
-                properties,
-                null,
-                Clock.systemUTC()
-            )
+            runtime,
+            journal,
+            null,
+            null,
+            null,
+            models,
+            null,
+            authority,
+            new ObjectMapper(),
+            properties,
+            null,
+            Clock.systemUTC()
         );
         var request = new ConversationContracts.Submit(
             UUID.randomUUID(),

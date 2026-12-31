@@ -9,7 +9,6 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
-import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
@@ -24,9 +23,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import lombok.RequiredArgsConstructor;
 
 /** Command admission and review persistence, independent of context discovery. */
-final class PrimaryCommandPreparation {
+@RequiredArgsConstructor
+public final class PrimaryCommandPreparation {
 
     private static final Set<PlanningResourceKind> REVALIDATED_SELECTION_KINDS = Set.of(
         PlanningResourceKind.DEVICE,
@@ -43,32 +44,6 @@ final class PrimaryCommandPreparation {
     private final DashboardDraftTarget draftTarget;
     private final PrimaryCommandPayloads payloads;
     private final Clock clock;
-
-    PrimaryCommandPreparation(
-        ObjectMapper mapper,
-        ProtocolValidator validator,
-        AuthorizedPlanningContext authority,
-        PrimaryDomainPreparation.Stores stores,
-        PrimaryDomainPreparation.Dashboards dashboards,
-        PrimaryCommandPayloads payloads,
-        Clock clock
-    ) {
-        this.mapper = mapper;
-        this.reviews = stores.reviews();
-        this.authority = authority;
-        this.journal = stores.bindings();
-        this.draftTarget = dashboards.draftTarget();
-        this.payloads = payloads;
-        this.clock = clock;
-        this.dashboards = new PrimaryDashboardReviews(
-            mapper,
-            validator,
-            reviews,
-            authority,
-            dashboards.compositions(),
-            draftTarget
-        );
-    }
 
     /** A proposed command with everything known about its step; the prior review can be null. */
     record Submission(

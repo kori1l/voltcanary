@@ -7,8 +7,8 @@ import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
+import com.voltcanary.aiagent.orchestration.context.ConfirmedContext;
 import com.voltcanary.aiagent.orchestration.context.ContextLoading;
-import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.context.DialogueContext;
 import com.voltcanary.aiagent.orchestration.context.StepContextLoads;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
@@ -16,7 +16,6 @@ import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
 import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
-import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.RoutedIntentModels;
@@ -26,7 +25,6 @@ import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.service.DashboardAssessment;
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -110,8 +108,8 @@ class DashboardAssessmentTest {
                 f.registry,
                 new DialogueContext(f.mapper, f.validator, f.store, history, loading, 100_000),
                 new StepContextLoads(f.mapper, f.validator, f.store, loading, null, null),
-                new ContextSources.Authorized(
-                    (input, session) -> f.skills,
+                (input, session) -> f.skills,
+                new ConfirmedContext(
                     f.receipts,
                     (input, session) -> null,
                     (ignored, current) -> null
@@ -294,51 +292,37 @@ class DashboardAssessmentTest {
                     return routed.repair(input, session, call, diagnostic, rejected);
                 }
             };
-            var runtime = new IntentOrchestration(
-                f.store,
-                f.graph,
-                models,
-                (input, skill, command, session) -> {
-                    var plan = new AgentPlan(
-                        UUID.randomUUID(),
-                        f.owner,
-                        input.currentMessage().text(),
-                        "writer prose",
-                        "writer self-rating",
-                        List.of(),
-                        List.of(
-                            new AgentAction(
-                                UUID.randomUUID(),
-                                AgentTool.CREATE_DASHBOARD,
-                                "Design",
-                                "Design",
-                                true,
+            var runtime = f.orchestration(f.graph, models, (input, skill, command, session) -> {
+                var plan = new AgentPlan(
+                    UUID.randomUUID(),
+                    f.owner,
+                    input.currentMessage().text(),
+                    "writer prose",
+                    "writer self-rating",
+                    List.of(),
+                    List.of(
+                        new AgentAction(
+                            UUID.randomUUID(),
+                            AgentTool.CREATE_DASHBOARD,
+                            "Design",
+                            "Design",
+                            true,
+                            Map.of(
+                                "definition",
                                 Map.of(
-                                    "definition",
-                                    Map.of(
-                                        "name",
-                                        command.payload().path("name").asText(),
-                                        "widgets",
-                                        List.of(Map.of("id", "actual"))
-                                    )
+                                    "name",
+                                    command.payload().path("name").asText(),
+                                    "widgets",
+                                    List.of(Map.of("id", "actual"))
                                 )
                             )
-                        ),
-                        f.now
-                    );
-                    assessment.verify(input, session, plan);
-                    return f.compile(input, skill, command, session);
-                },
-                f.receipts,
-                new IntentOrchestration.Runtime(
-                    f.mapper,
-                    f.validator,
-                    f.clock,
-                    Duration.ofMinutes(30),
-                    f.traces,
-                    new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner()
-                )
-            );
+                        )
+                    ),
+                    f.now
+                );
+                assessment.verify(input, session, plan);
+                return f.compile(input, skill, command, session);
+            });
             var request = f.submit("Design useful information", 0, null);
             // The fixture server policy explicitly pins the same model for both calls.
             request = new AssistantProtocol.TurnSubmit(

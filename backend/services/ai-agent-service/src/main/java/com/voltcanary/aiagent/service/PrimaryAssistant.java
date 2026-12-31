@@ -49,9 +49,22 @@ public class PrimaryAssistant {
             "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:(?<revision>[1-9][0-9]{0,15})"
         );
 
+    private final PrimaryRuntime runtime;
+    private final PrimaryOrchestrationJournal journal;
+    private final IntentPlanStore plans;
+    private final ConversationStore conversations;
+    private final AiAgentOrchestrator reviews;
+    private final AiModelResolver models;
+    private final AiModelConfigRepository configs;
+    private final AuthorizedPlanningContext authority;
+    private final ObjectMapper mapper;
+    private final PrimaryAssistantProperties properties;
+    private final LegacyAssistantContinuation legacy;
+    private final Clock clock;
+
     public Map<String, Object> profile(AuthenticatedUser user, String authorization) {
         session(user, authorization);
-        var profile = ports.properties().getProfile();
+        var profile = properties.getProfile();
         return Map.of(
             "engine",
             "spring-ai-2",
@@ -66,33 +79,16 @@ public class PrimaryAssistant {
             "projectionVersion",
             com.voltcanary.aiagent.orchestration.routing.StrictOutputProjection.VERSION,
             "graphEngine",
-            ports.runtime().graphEngine(),
+            runtime.graphEngine(),
             "graphDefinition",
-            ports.runtime().graphDefinition(),
+            runtime.graphDefinition(),
             "sourceMappingEnabled",
-            enabled() && ports.properties().isNativeDataEnabled()
+            enabled() && properties.isNativeDataEnabled()
         );
     }
 
-    public record Ports(
-        PrimaryRuntime runtime,
-        PrimaryOrchestrationJournal journal,
-        IntentPlanStore plans,
-        ConversationStore conversations,
-        AiAgentOrchestrator reviews,
-        AiModelResolver models,
-        AiModelConfigRepository configs,
-        AuthorizedPlanningContext authority,
-        ObjectMapper mapper,
-        PrimaryAssistantProperties properties,
-        LegacyAssistantContinuation legacy,
-        Clock clock
-    ) {}
-
-    private final Ports ports;
-
     public boolean enabled() {
-        return ports.properties().isEnabled();
+        return properties.isEnabled();
     }
 
     private void requireEnabled() {
@@ -114,7 +110,7 @@ public class PrimaryAssistant {
         UUID conversation = UUID.nameUUIDFromBytes(
             ("v2-plan:" + session.owner() + ":" + requestId).getBytes(StandardCharsets.UTF_8)
         );
-        ports.conversations().create(session.owner(), conversation);
+        conversations.create(session.owner(), conversation);
         return submit(
             user,
             conversation,
@@ -143,30 +139,26 @@ public class PrimaryAssistant {
         String authorization
     ) {
         var session = session(user, authorization);
-        var binding = ports.journal().review(session.owner(), parent);
+        var binding = journal.review(session.owner(), parent);
         IntentPlans.State state;
-        if (binding.isPresent()) state = ports
-            .plans()
-            .read(session.owner(), binding.get().planId());
+        if (binding.isPresent()) state = plans.read(session.owner(), binding.get().planId());
         else {
             try {
-                state = ports.plans().read(session.owner(), parent);
+                state = plans.read(session.owner(), parent);
             } catch (IntentPlans.Rejected missing) {
-                if (
-                    missing.kind() != FailureKind.NOT_FOUND
-                ) throw missing;
-                var review = ports.reviews().getPlan(user, parent, authorization);
+                if (missing.kind() != FailureKind.NOT_FOUND) throw missing;
+                var review = reviews.getPlan(user, parent, authorization);
                 requireEnabled();
-                UUID conversation = ports.legacy().prepare(session.owner(), parent);
+                UUID conversation = legacy.prepare(session.owner(), parent);
                 UUID requestId =
                     metadata == null || metadata.requestId() == null
                         ? UUID.randomUUID()
                         : metadata.requestId();
-                var prior = ports.journal().turn(session.owner(), conversation, requestId);
+                var prior = journal.turn(session.owner(), conversation, requestId);
                 long revision =
                     prior.isPresent() && prior.get().clientRevision() != null
                         ? prior.get().clientRevision()
-                        : ports.conversations().get(session.owner(), conversation).revision();
+                        : conversations.get(session.owner(), conversation).revision();
                 return submit(
                     user,
                     conversation,
@@ -190,11 +182,11 @@ public class PrimaryAssistant {
             metadata == null || metadata.requestId() == null
                 ? UUID.randomUUID()
                 : metadata.requestId();
-        var old = ports.journal().turn(session.owner(), state.conversationId(), requestId);
+        var old = journal.turn(session.owner(), state.conversationId(), requestId);
         long revision =
             old.isPresent() && old.get().clientRevision() != null
                 ? old.get().clientRevision()
-                : ports.conversations().get(session.owner(), state.conversationId()).revision();
+                : conversations.get(session.owner(), state.conversationId()).revision();
         return submit(
             user,
             state.conversationId(),
@@ -222,11 +214,7 @@ public class PrimaryAssistant {
         var session = session(user, authorization);
         try {
             return java.util.Optional.of(
-                detail(
-                    user,
-                    ports.plans().read(session.owner(), id).conversationId(),
-                    authorization
-                ).plan()
+                detail(user, plans.read(session.owner(), id).conversationId(), authorization).plan()
             );
         } catch (IntentPlans.Rejected missing) {
             if (
@@ -239,7 +227,7 @@ public class PrimaryAssistant {
     public OrchestrationPorts.Session session(AuthenticatedUser user, String authorization) {
         return new OrchestrationPorts.Session(
             user,
-            ports.authority().scope(user, authorization),
+            authority.scope(user, authorization),
             authorization
         );
     }
@@ -249,10 +237,7 @@ public class PrimaryAssistant {
         UUID conversation,
         String authorization
     ) {
-        return ports
-            .journal()
-            .current(session(user, authorization).owner(), conversation)
-            .isPresent();
+        return journal.current(session(user, authorization).owner(), conversation).isPresent();
     }
 
     @AssistantBoundary(operation = AssistantBoundary.Operation.SUBMIT)
@@ -267,12 +252,12 @@ public class PrimaryAssistant {
         var request = ConversationRedaction.value(
             unsafe,
             ConversationContracts.Submit.class,
-            ports.mapper()
+            mapper
         );
         if (request.automatic()) throw IntentPlans.conflict("V2_REQUIRES_EXPLICIT_USER_INPUT");
-        var old = ports.journal().turn(session.owner(), conversation, request.requestId());
+        var old = journal.turn(session.owner(), conversation, request.requestId());
         if (
-            old.isEmpty() && !user.expiresAfter(ports.clock().instant().plus(MIN_SESSION_REMAINING))
+            old.isEmpty() && !user.expiresAfter(clock.instant().plus(MIN_SESSION_REMAINING))
         ) throw new IntentPlans.Rejected(
             FailureKind.UNAUTHENTICATED,
             "ASSISTANT_SESSION_REFRESH_REQUIRED"
@@ -282,15 +267,15 @@ public class PrimaryAssistant {
             request.metadata() != null && request.metadata().baseReviewId() != null
         ) selectedReview = request.metadata().baseReviewId();
         var state = old.isPresent()
-            ? ports.plans().read(session.owner(), old.get().planId())
-            : ports.journal().current(session.owner(), conversation).orElse(null);
+            ? plans.read(session.owner(), old.get().planId())
+            : journal.current(session.owner(), conversation).orElse(null);
         if (selectedReview != null && state != null && selectedReview.equals(state.planId())) {
             String acceptedId = old.isPresent()
                 ? old.get().request().selectedReviewId()
                 : state.focus().reviewId();
             selectedReview = acceptedId == null ? null : UUID.fromString(acceptedId);
         }
-        if (selectedReview != null) ports.reviews().getPlan(user, selectedReview, authorization);
+        if (selectedReview != null) reviews.getPlan(user, selectedReview, authorization);
         if (
             old.isEmpty() &&
             state != null &&
@@ -303,7 +288,7 @@ public class PrimaryAssistant {
             request.providerId(),
             pinnedModel(state, request.modelConfigId())
         );
-        var engine = ports.runtime().engine(session, selected);
+        var engine = runtime.engine(session, selected);
         var selection = selection(request.context() == null ? Map.of() : request.context());
         // A repeated request is compared with the revision and question that it answered first.
         long expectedRevision = state == null ? 0L : state.revision();
@@ -465,13 +450,11 @@ public class PrimaryAssistant {
     }
 
     private AiResolvedModel resolve(AuthenticatedUser user, UUID provider, UUID model) {
-        if (provider == null && model != null) provider = ports
-            .configs()
+        if (provider == null && model != null) provider = configs
             .findById(model)
             .orElseThrow(() -> IntentPlans.reject("MODEL_UNAVAILABLE"))
             .getProviderId();
-        return ports
-            .models()
+        return models
             .resolve(user, provider, model)
             .orElseThrow(() -> IntentPlans.reject("CONFIGURED_MODEL_REQUIRED"));
     }
@@ -482,8 +465,7 @@ public class PrimaryAssistant {
         String authorization
     ) {
         var session = session(user, authorization);
-        var state = ports
-            .journal()
+        var state = journal
             .current(session.owner(), conversation)
             .orElseThrow(() ->
                 new IntentPlans.Rejected(
@@ -492,13 +474,16 @@ public class PrimaryAssistant {
                 )
             );
         PlanResponse response = null;
-        if (state.focus().reviewId() != null) response = ports
-            .reviews()
-            .getPlan(user, UUID.fromString(state.focus().reviewId()), authorization);
+        if (state.focus().reviewId() != null) response = reviews.getPlan(
+            user,
+            UUID.fromString(state.focus().reviewId()),
+            authorization
+        );
         var accepted = response;
-        ConversationRequestStatus requestStatus = ports
-            .conversations()
-            .pending(session.owner(), conversation);
+        ConversationRequestStatus requestStatus = conversations.pending(
+            session.owner(),
+            conversation
+        );
         boolean interruptedOrPending =
             requestStatus == ConversationRequestStatus.PENDING ||
             requestStatus == ConversationRequestStatus.UNKNOWN;
@@ -517,31 +502,29 @@ public class PrimaryAssistant {
         ) response = question(state);
         else {
             var value = response;
-            var history = ports
-                .journal()
+            var history = journal
                 .history(session.owner(), state.planId())
                 .stream()
                 .filter(id -> !id.equals(value.planId()))
                 .toList();
             response = withHistory(value, history);
         }
-        var wire = ports
-            .mapper()
+        var wire = mapper
             .createObjectNode()
             .put("version", AssistantProtocol.VERSION)
             .put("planId", state.planId().toString())
             .put("revision", state.revision())
             .put("status", state.status().name());
-        wire.set("steps", ports.mapper().valueToTree(state.steps()));
-        wire.set("pendingQuestion", ports.mapper().valueToTree(state.pendingQuestion()));
-        wire.set("focus", ports.mapper().valueToTree(state.focus()));
+        wire.set("steps", mapper.valueToTree(state.steps()));
+        wire.set("pendingQuestion", mapper.valueToTree(state.pendingQuestion()));
+        wire.set("focus", mapper.valueToTree(state.focus()));
         var status =
             state.status() == PlanStatus.FAILED
                 ? ConversationRequestStatus.FAILED
                 : ConversationRequestStatus.COMPLETED;
         if (interruptedOrPending) status = requestStatus;
         return new ConversationContracts.Detail(
-            ports.conversations().get(session.owner(), conversation),
+            conversations.get(session.owner(), conversation),
             response,
             ConversationResourceStatus.AVAILABLE,
             status,
@@ -578,8 +561,7 @@ public class PrimaryAssistant {
             .findFirst()
             .orElse(state.status().name());
         var selected = state.policyId().startsWith(PRIMARY_POLICY_PREFIX)
-            ? ports
-                  .configs()
+            ? configs
                   .findById(
                       UUID.fromString(state.policyId().substring(PRIMARY_POLICY_PREFIX.length()))
                   )
@@ -615,7 +597,7 @@ public class PrimaryAssistant {
     }
 
     public boolean mapped(AuthenticatedUser user, UUID review, String authorization) {
-        return ports.journal().review(session(user, authorization).owner(), review).isPresent();
+        return journal.review(session(user, authorization).owner(), review).isPresent();
     }
 
     @AssistantBoundary(operation = AssistantBoundary.Operation.EXECUTE)
@@ -628,23 +610,20 @@ public class PrimaryAssistant {
         String authorization
     ) {
         var session = session(user, authorization);
-        var binding = ports
-            .journal()
+        var binding = journal
             .review(session.owner(), review)
             .orElseThrow(() -> IntentPlans.reject("REVIEW_UNAVAILABLE"));
         if (
-            !confirmed &&
-            ports.reviews().getPlan(user, review, authorization).confirmationRequired()
+            !confirmed && reviews.getPlan(user, review, authorization).confirmationRequired()
         ) throw IntentPlans.conflict("CONFIRMATION_REQUIRED");
-        var state = ports.plans().read(session.owner(), binding.planId());
+        var state = plans.read(session.owner(), binding.planId());
         UUID requestId = UUID.nameUUIDFromBytes(
             ("confirm:" + review + ":" + version + ":" + digest).getBytes(StandardCharsets.UTF_8)
         );
         long revision = state.revision();
         try {
-            revision = ports
-                .mapper()
-                .readTree(ports.plans().request(session.owner(), state.planId(), requestId))
+            revision = mapper
+                .readTree(plans.request(session.owner(), state.planId(), requestId))
                 .path("expectedRevision")
                 .asLong();
         } catch (IntentPlans.Rejected missing) {
@@ -664,8 +643,8 @@ public class PrimaryAssistant {
             version == null ? -1L : version.longValue(),
             digest
         );
-        ports.runtime().actions().confirm(session, state.planId(), request);
-        var actual = ports.reviews().getPlan(user, review, authorization);
+        runtime.actions().confirm(session, state.planId(), request);
+        var actual = reviews.getPlan(user, review, authorization);
         return actual.execution() == null
             ? new ExecutePlanResponse(review, actual.executionStatus().reviewed(), List.of())
             : actual.execution();
@@ -679,7 +658,7 @@ public class PrimaryAssistant {
         String authorization
     ) {
         var session = session(user, authorization);
-        return ports.runtime().actions().control(session, plan, request);
+        return runtime.actions().control(session, plan, request);
     }
 
     private static String checkedSourceBinding(Object value) {

@@ -34,9 +34,11 @@ import com.voltcanary.aiagent.orchestration.contract.SkillConfirmation;
 import com.voltcanary.aiagent.orchestration.contract.SkillExecutionMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
+import com.voltcanary.aiagent.orchestration.plan.IntentOrchestrations;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanActions;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.orchestration.plan.IntentTurnIntake;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.port.PlanStore;
@@ -261,21 +263,33 @@ final class IntentScenarioSupport {
     }
 
     IntentOrchestration orchestration(OrchestrationPorts.Models models) {
-        return new IntentOrchestration(
+        return orchestration(graph, models, this::compile);
+    }
+
+    IntentOrchestration orchestration(
+        IntentPlanGraph graph,
+        OrchestrationPorts.Models models,
+        OrchestrationPorts.CommandReviews compiler
+    ) {
+        var intake = new IntentTurnIntake(
+            store,
+            runner,
+            mapper,
+            validator,
+            clock,
+            Duration.ofMinutes(30),
+            (turn, requestDigest) -> {}
+        );
+        return new IntentOrchestrations(
             store,
             graph,
-            models,
-            this::compile,
             receipts,
-            new IntentOrchestration.Runtime(
-                mapper,
-                validator,
-                clock,
-                Duration.ofMinutes(30),
-                traces,
-                new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner()
-            )
-        );
+            intake,
+            mapper,
+            validator,
+            traces,
+            runner
+        ).open(models, compiler, (input, step, session, nameRequested) -> false);
     }
 
     OrchestrationPorts.Prepared compile(

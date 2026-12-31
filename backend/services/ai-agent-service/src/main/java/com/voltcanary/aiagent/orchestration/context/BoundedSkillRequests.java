@@ -39,12 +39,13 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
     private final SkillRegistry skills;
     private final DialogueContext dialogues;
     private final StepContextLoads loads;
-    private final ContextSources.Authorized sources;
+    private final ContextSources.Access access;
+    private final ConfirmedContext confirmed;
     private final Clock clock;
 
     @Override
     public JsonNode planner(IntentPlans.ModelInput input, OrchestrationPorts.Session session) {
-        var authority = sources.access().authorize(input, session);
+        var authority = access.authorize(input, session);
         var state = input.state();
         var summary = new AssistantProtocol.PlanSummary(
             state.planId().toString(),
@@ -74,8 +75,8 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
                 input.currentMessage().text(),
                 skills.catalogue(authority.authorized(), authority.capabilities()),
                 summary,
-                facts(input, session),
-                sources.initial().plannerChoices(input, session),
+                confirmed.facts(input, session),
+                confirmed.plannerChoices(input, session),
                 dialogues.dialogue(input, session, null)
             )
         );
@@ -91,11 +92,11 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
         OrchestrationPorts.Session session,
         UUID callId
     ) {
-        var authority = sources.access().authorize(input, session);
+        var authority = access.authorize(input, session);
         var state = input.state();
         var step = preparingStep(state);
         var skill = skill(input, step, authority);
-        var base = baseReview(input, session);
+        var base = confirmed.baseReview(input, session);
         var dialogue = dialogues.dialogue(input, session, step.stepId());
         var context = context(input, session, step, base, dialogue);
         var contract = contract(input, step, skill, base, authority);
@@ -132,7 +133,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
                       )
             )
         );
-        var loaded = sources.initial().read(input, session);
+        var loaded = confirmed.initial(input, session);
         if (loaded != null) request.withArray("loadResults").add(mapper.valueToTree(loaded));
         loads.addInitial(request.withArray("loadResults"), skill.loaderIds(), input, session);
         dialogues.size(request);
@@ -172,18 +173,6 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
         return skill;
     }
 
-    private ContextSources.BaseReview baseReview(
-        IntentPlans.ModelInput input,
-        OrchestrationPorts.Session session
-    ) {
-        boolean includesBase = sources.initial().includesBaseReview(input);
-        var base = includesBase ? sources.reviews().read(input, session) : null;
-        if (
-            includesBase && base == null && input.state().focus().reviewId() != null
-        ) throw IntentPlans.reject("MANDATORY_BASE_REVIEW_UNAVAILABLE");
-        return base;
-    }
-
     private AssistantProtocol.Context context(
         IntentPlans.ModelInput input,
         OrchestrationPorts.Session session,
@@ -207,7 +196,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
                 ? ContextCompleteness.COMPLETE
                 : ContextCompleteness.PARTIAL,
             dialogue.omittedMessageCount() == 0 ? List.of() : List.of("dialogue.history"),
-            facts(input, session),
+            confirmed.facts(input, session),
             List.of(),
             stepGoals,
             base == null ? null : base.reviewId(),
@@ -307,7 +296,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
                 )
             );
         dialogues.size(result);
-        var authority = sources.access().authorize(input, session);
+        var authority = access.authorize(input, session);
         var skill = skills.manifest(
             result.path("intentId").asText(),
             authority.authorized(),
@@ -332,7 +321,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
         JsonNode previous,
         List<AssistantProtocol.LoaderRequest> requests
     ) {
-        var authority = sources.access().authorize(input, session);
+        var authority = access.authorize(input, session);
         String stepId = previous.path("stepId").asText();
         var result = previous.<ObjectNode>deepCopy().put("callId", callId.toString());
         var results = result.withArray("loadResults");
@@ -366,22 +355,6 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
                     if (omission.asText().equals(section)) present = true;
                 if (!present) omissions.add(section);
             }
-    }
-
-    private List<AssistantProtocol.Fact> facts(
-        IntentPlans.ModelInput input,
-        OrchestrationPorts.Session session
-    ) {
-        for (var confirmed : input.state().facts()) {
-            if (
-                confirmed.output() != null &&
-                !sources
-                    .receipts()
-                    .output(confirmed.output(), session)
-                    .equals(confirmed.fact().value())
-            ) throw IntentPlans.reject("RECEIPT_CONTEXT_CHANGED");
-        }
-        return input.state().facts().stream().map(IntentPlans.Confirmed::fact).toList();
     }
 
     @Override

@@ -17,17 +17,17 @@ import lombok.RequiredArgsConstructor;
 
 /** Applies a proposed plan to the current state without storing it, so that the model can correct it. */
 @RequiredArgsConstructor
-final class PlannerProposalCheck {
+public final class PlannerProposalCheck {
 
     private final ObjectMapper mapper;
     private final ProtocolValidator validator;
     private final SkillRegistry registry;
     private final IntentPlanStore plans;
-    private final IntentOrchestration.Skills skills;
 
     void validate(
         IntentPlans.ModelInput input,
         OrchestrationPorts.Session session,
+        IntentOrchestration.Skills skills,
         JsonNode proposal
     ) {
         PrimaryPlannerChecks.validate(input, proposal);

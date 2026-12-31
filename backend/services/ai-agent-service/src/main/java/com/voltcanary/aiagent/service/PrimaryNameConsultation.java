@@ -1,16 +1,18 @@
 package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.voltcanary.aiagent.orchestration.collaboration.ConsultationContracts;
-import com.voltcanary.aiagent.orchestration.collaboration.ConsultationExchange;
-import com.voltcanary.aiagent.orchestration.collaboration.ConsultationPolicy;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
 import com.voltcanary.aiagent.orchestration.collaboration.ConsultationWorker;
 import com.voltcanary.aiagent.orchestration.collaboration.NameConsultation;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
+import com.voltcanary.aiagent.orchestration.context.ContextLoading;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ContextCompleteness;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
@@ -23,45 +25,44 @@ import lombok.RequiredArgsConstructor;
 
 /** Runs the name specialist with the route, the ledger and the authority of the current turn. */
 @RequiredArgsConstructor
-final class PrimaryNameConsultation implements OrchestrationPorts.Consultation {
+public final class PrimaryNameConsultation {
 
     private static final int MAX_UI_TARGET_DEVICES = 20;
     private static final int MAX_TARGET_LABEL_CHARACTERS = 255;
 
-    private final PrimaryRuntime.Infrastructure ports;
-    private final IntentOrchestration.Skills skills;
-    private final PrimaryRoutingPolicy routing;
-    private final RoutedModelCalls calls;
-    private final ModelRouting.Availability availability;
-    private final RoutedModelCalls.WireAdapter transport;
+    private final CollaborationStore collaboration;
+    private final ObjectMapper mapper;
+    private final ProtocolValidator validator;
+    private final AuthorizedPlanningContext authority;
+    private final IntentPlanStore plans;
+    private final ContextLoading loading;
+    private final PrimaryConsultationWorkers workers;
 
-    @Override
-    public boolean run(
-        IntentPlans.ModelInput input,
-        String step,
-        OrchestrationPorts.Session session,
-        boolean nameRequested
+    OrchestrationPorts.Consultation open(
+        IntentOrchestration.Skills skills,
+        PrimaryRoutingPolicy routing,
+        ModelRouting.Availability availability,
+        RoutedModelCalls.WireAdapter transport
     ) {
-        return new NameConsultation(ports.collaboration(), ports.mapper()).run(
-            input,
-            step,
-            (root, task) -> evidence(root, session),
-            route(input.token()),
-            this::worker,
-            ports.validator(),
-            nameRequested,
-            (task, request) -> deviceLabels(input, step, session, request),
-            nameWasSelected(input)
-        );
+        return (input, step, session, nameRequested) ->
+            new NameConsultation(collaboration, mapper).run(
+                input,
+                step,
+                (root, task) -> evidence(root, session),
+                route(input.token(), routing, availability, transport),
+                workers::worker,
+                validator,
+                nameRequested,
+                (task, request) -> deviceLabels(input, step, session, skills, request),
+                nameWasSelected(input)
+            );
     }
 
     private ConsultationWorker.Evidence evidence(
         IntentPlans.Token root,
         OrchestrationPorts.Session session
     ) {
-        if (
-            !root.owner().equals(ports.authority().scope(session.user(), session.authorization()))
-        ) {
+        if (!root.owner().equals(authority.scope(session.user(), session.authorization()))) {
             throw Requirements.conflict("CONSULTATION_AUTHORITY_CHANGED");
         }
         return new ConsultationWorker.Evidence(
@@ -72,7 +73,12 @@ final class PrimaryNameConsultation implements OrchestrationPorts.Consultation {
         );
     }
 
-    private ConsultationWorker.Route route(IntentPlans.Token token) {
+    private ConsultationWorker.Route route(
+        IntentPlans.Token token,
+        PrimaryRoutingPolicy routing,
+        ModelRouting.Availability availability,
+        RoutedModelCalls.WireAdapter transport
+    ) {
         var correlation = new AssistantTraceRecorder.Correlation(
             token.owner(),
             token.conversationId(),
@@ -81,24 +87,11 @@ final class PrimaryNameConsultation implements OrchestrationPorts.Consultation {
             token.requestId()
         );
         return new ConsultationWorker.Route(
-            ports.mapper().valueToTree(routing.policy()),
+            mapper.valueToTree(routing.policy()),
             routing.selection(ModelCallPhase.CONSULT),
             availability,
             correlation,
             transport
-        );
-    }
-
-    private ConsultationWorker worker(ConsultationContracts contracts) {
-        var policy = new ConsultationPolicy(contracts, ports.mapper());
-        return new ConsultationWorker(
-            ports.collaboration(),
-            policy,
-            new ConsultationExchange(policy, contracts, calls, ports.mapper(), ports.validator()),
-            ports.ledger(),
-            ports.graphRunner(),
-            ports.validator(),
-            ports.clock()
         );
     }
 
@@ -107,29 +100,27 @@ final class PrimaryNameConsultation implements OrchestrationPorts.Consultation {
         IntentPlans.ModelInput input,
         String step,
         OrchestrationPorts.Session session,
+        IntentOrchestration.Skills skills,
         JsonNode request
     ) {
         if (
             !input.resolvedInputs().containsKey("deviceId") &&
             !input.resolvedInputs().containsKey("deviceIds")
         ) return null;
-        var loaded = ports
-            .loading()
-            .load(
-                input,
-                session,
-                skills,
-                step,
-                new AssistantProtocol.LoaderRequest(
-                    request.path("loaderId").asText(),
-                    request.path("argumentsSchemaId").asText(),
-                    request.path("arguments"),
-                    null
-                )
-            );
+        var loaded = loading.load(
+            input,
+            session,
+            skills,
+            step,
+            new AssistantProtocol.LoaderRequest(
+                request.path("loaderId").asText(),
+                request.path("argumentsSchemaId").asText(),
+                request.path("arguments"),
+                null
+            )
+        );
         if (loaded.completeness() != ContextCompleteness.COMPLETE) return null;
-        var result = ports
-            .mapper()
+        var result = mapper
             .createObjectNode()
             .put("loaderId", loaded.loaderId())
             .put("snapshotId", loaded.snapshotId());
@@ -150,9 +141,8 @@ final class PrimaryNameConsultation implements OrchestrationPorts.Consultation {
     private boolean nameWasSelected(IntentPlans.ModelInput input) {
         var token = input.token();
         return StreamSupport.stream(
-            ports
-                .validator()
-                .parse(ports.plans().request(token.owner(), token.planId(), token.requestId()))
+            validator
+                .parse(plans.request(token.owner(), token.planId(), token.requestId()))
                 .path("selection")
                 .spliterator(),
             false

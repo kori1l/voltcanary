@@ -9,7 +9,10 @@ import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
+import com.voltcanary.aiagent.port.AlertDestinationReads;
 import com.voltcanary.aiagent.port.DeviceIntegration;
+import com.voltcanary.aiagent.port.PrimaryDeviceReads;
+import com.voltcanary.aiagent.port.PrimaryTelemetryReads;
 import com.voltcanary.common.events.device.DeviceStatus;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -22,11 +25,13 @@ import lombok.RequiredArgsConstructor;
 
 /** Checks and completes the payload of each command that is not a dashboard. */
 @RequiredArgsConstructor
-final class PrimaryCommandPayloads {
+public final class PrimaryCommandPayloads {
 
     private final PrimaryTurnInputs turn;
     private final PrimaryDeviceReviewGuard deviceReviewGuard;
-    private final PrimaryDomainPreparation.OwnerReads reads;
+    private final PrimaryDeviceReads devices;
+    private final PrimaryTelemetryReads telemetry;
+    private final AlertDestinationReads destinations;
 
     /** Everything a review needs besides the action itself; the target is set for a checked HSL vehicle. */
     record Admitted(
@@ -140,13 +145,11 @@ final class PrimaryCommandPayloads {
             submission.command().payload().path("dataSourceId")
         );
         var source = context.refs().getLast();
-        var actual = reads
-            .devices()
-            .source(
-                UUID.fromString(deviceId),
-                UUID.fromString(source.resourceId()),
-                submission.session().authorization()
-            );
+        var actual = devices.source(
+            UUID.fromString(deviceId),
+            UUID.fromString(source.resourceId()),
+            submission.session().authorization()
+        );
         if (!source.resourceId().equals(actual.path("id").asText())) throw IntentPlans.reject(
             "SIMULATOR_SOURCE_UNAVAILABLE"
         );
@@ -174,9 +177,10 @@ final class PrimaryCommandPayloads {
             submission.input().resolvedInputs().get("deviceId"),
             submission.command().payload().path("deviceId")
         );
-        var device = reads
-            .devices()
-            .device(UUID.fromString(deviceId), submission.session().authorization());
+        var device = devices.device(
+            UUID.fromString(deviceId),
+            submission.session().authorization()
+        );
         if (
             !deviceId.equals(device.path("id").asText()) ||
             !DeviceIntegration.VEHICLE_TYPE.equals(device.path("type").asText()) ||
@@ -186,7 +190,7 @@ final class PrimaryCommandPayloads {
     }
 
     private AlertRuleReview.Facts ruleFacts(Map<String, Object> payload, Session session) {
-        var channels = AlertRecipients.read(reads.destinations().channels(session.authorization()));
+        var channels = AlertRecipients.read(destinations.channels(session.authorization()));
         if (payload.get("deviceId") == null) return new AlertRuleReview.Facts(
             null,
             List.of(),
@@ -194,10 +198,8 @@ final class PrimaryCommandPayloads {
         );
         var device = UUID.fromString(payload.get("deviceId").toString());
         return new AlertRuleReview.Facts(
-            reads.devices().device(device, session.authorization()).path("name").asText(),
-            TelemetryWindowMetrics.choices(
-                reads.telemetry().metrics(device, session.authorization())
-            ),
+            devices.device(device, session.authorization()).path("name").asText(),
+            TelemetryWindowMetrics.choices(telemetry.metrics(device, session.authorization())),
             channels
         );
     }

@@ -12,6 +12,7 @@ import com.voltcanary.aiagent.adapter.JdbcContextHistory;
 import com.voltcanary.aiagent.adapter.ScopedDomainContextLoaders;
 import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
+import com.voltcanary.aiagent.orchestration.context.ConfirmedContext;
 import com.voltcanary.aiagent.orchestration.context.ContextLoading;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.context.ConversationHistoryLoader;
@@ -289,8 +290,8 @@ class SkillContextScenarioTest {
             registry,
             new DialogueContext(f.mapper, f.validator, f.store, history, loading, 200_000),
             new StepContextLoads(f.mapper, f.validator, f.store, loading, null, null),
-            new ContextSources.Authorized(
-                (input, session) -> f.skills,
+            (input, session) -> f.skills,
+            new ConfirmedContext(
                 f.receipts,
                 new com.voltcanary.aiagent.adapter.ScopedReviewContext(
                     f.reviews,
@@ -635,8 +636,8 @@ class SkillContextScenarioTest {
                 registry,
                 new DialogueContext(f.mapper, f.validator, f.store, history, loading, 256),
                 new StepContextLoads(f.mapper, f.validator, f.store, loading, null, null),
-                new ContextSources.Authorized(
-                    (value, session) -> f.skills,
+                (value, session) -> f.skills,
+                new ConfirmedContext(
                     f.receipts,
                     new com.voltcanary.aiagent.adapter.ScopedReviewContext(
                         f.reviews,

@@ -10,7 +10,9 @@ import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
+import com.voltcanary.aiagent.port.AlertDestinationReads;
 import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.aiagent.port.PrimaryTelemetryReads;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -22,7 +24,7 @@ import lombok.RequiredArgsConstructor;
 
 /** Builds the authorized context of one step from the selection, the resolved inputs and the base review. */
 @RequiredArgsConstructor
-final class PrimaryWorkflowContexts {
+public final class PrimaryWorkflowContexts {
 
     private static final String METRIC_CHOICES = "telemetryMetricChoices";
     private static final Set<String> TELEMETRY_INTENTS = Set.of(
@@ -35,8 +37,10 @@ final class PrimaryWorkflowContexts {
     private final ProtocolValidator validator;
     private final PrimaryTurnInputs turn;
     private final AuthorizedPlanningContext authority;
-    private final PrimaryDomainPreparation.Dashboards dashboards;
-    private final PrimaryDomainPreparation.OwnerReads reads;
+    private final DashboardPlanningContext dashboards;
+    private final DashboardDraftTarget draftTarget;
+    private final PrimaryTelemetryReads telemetry;
+    private final AlertDestinationReads destinations;
 
     AuthorizedPlanningContext.Prepared build(
         IntentPlans.ModelInput input,
@@ -165,21 +169,15 @@ final class PrimaryWorkflowContexts {
                 ))
         ) throw IntentPlans.reject("UNEXECUTED_DASHBOARD_REVIEW_REQUIRED");
         Map<String, Object> target = intent.equals(DashboardSkillContract.UPDATE)
-            ? dashboards.draftTarget().load(base, session.authorization())
+            ? draftTarget.load(base, session.authorization())
             : null;
         var initial = new LinkedHashMap<String, Object>();
         if (values.get("name") instanceof String name) initial.put("name", name);
-        var context = dashboards
-            .planning()
-            .enrich(
-                new AuthorizedPlanningContext.Prepared(
-                    session.owner(),
-                    Map.copyOf(initial),
-                    List.of()
-                ),
-                values,
-                session.authorization()
-            );
+        var context = dashboards.enrich(
+            new AuthorizedPlanningContext.Prepared(session.owner(), Map.copyOf(initial), List.of()),
+            values,
+            session.authorization()
+        );
         var compact = new LinkedHashMap<>(context.context());
         if (arguments.has("deviceIds")) compact.putIfAbsent("dashboardDataChoices", List.of());
         DashboardOperationContext.compact(compact);
@@ -217,7 +215,7 @@ final class PrimaryWorkflowContexts {
             context.put(
                 AlertRecipients.CONTEXT_KEY,
                 AlertRecipients.choices(
-                    AlertRecipients.read(reads.destinations().channels(session.authorization()))
+                    AlertRecipients.read(destinations.channels(session.authorization()))
                 )
             );
             if (selected.size() == 1) context.put(
@@ -234,7 +232,7 @@ final class PrimaryWorkflowContexts {
 
     private List<Map<String, String>> metricChoices(String device, Session session) {
         return TelemetryWindowMetrics.choices(
-            reads.telemetry().metrics(UUID.fromString(device), session.authorization())
+            telemetry.metrics(UUID.fromString(device), session.authorization())
         );
     }
 

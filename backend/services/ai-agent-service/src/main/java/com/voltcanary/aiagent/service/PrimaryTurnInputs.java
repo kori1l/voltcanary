@@ -3,9 +3,11 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.aiagent.port.WorkflowContextStore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -13,20 +15,20 @@ import lombok.RequiredArgsConstructor;
 
 /** What the user submitted and selected for the step that is being prepared. */
 @RequiredArgsConstructor
-final class PrimaryTurnInputs {
+public final class PrimaryTurnInputs {
 
     private static final int MAX_SELECTED_DEVICES = 20;
     private static final int SELECTION_HISTORY_LIMIT = 100;
 
     private final ProtocolValidator validator;
-    private final PrimaryDomainPreparation.Stores stores;
+    private final IntentPlanStore plans;
+    private final PlanStore reviews;
+    private final WorkflowContextStore contexts;
     private final AuthorizedPlanningContext authority;
 
     JsonNode submitted(IntentPlans.ModelInput input, Session session) {
         return validator.parse(
-            stores
-                .plans()
-                .request(session.owner(), input.state().planId(), input.token().requestId())
+            plans.request(session.owner(), input.state().planId(), input.token().requestId())
         );
     }
 
@@ -47,9 +49,7 @@ final class PrimaryTurnInputs {
 
     List<String> selectedDevices(IntentPlans.ModelInput input, Session session) {
         // Selection is structured persisted input, never a semantic extraction from dialogue.
-        var rows = stores
-            .contexts()
-            .recentSelections(session.owner(), input.state().conversationId());
+        var rows = contexts.recentSelections(session.owner(), input.state().conversationId());
         for (var row : rows) {
             var selected = new ArrayList<String>();
             for (var item : row) {
@@ -72,21 +72,18 @@ final class PrimaryTurnInputs {
         var request = submitted(input, session);
         String id = request.path("selectedReviewId").asText(input.state().focus().reviewId());
         if (id == null) return null;
-        var value = stores.reviews().find(UUID.fromString(id), session.owner());
+        var value = reviews.find(UUID.fromString(id), session.owner());
         authority.revalidate(value.refs(), session.authorization());
         return value;
     }
 
     AuthorizedPlanningContext.Prepared cached(IntentPlans.ModelInput input) {
-        return stores
-            .contexts()
+        return contexts
             .load(input.state().planId(), input.token().requestId(), stepId(input))
             .orElse(null);
     }
 
     void save(IntentPlans.ModelInput input, AuthorizedPlanningContext.Prepared context) {
-        stores
-            .contexts()
-            .save(input.state().planId(), input.token().requestId(), stepId(input), context);
+        contexts.save(input.state().planId(), input.token().requestId(), stepId(input), context);
     }
 }

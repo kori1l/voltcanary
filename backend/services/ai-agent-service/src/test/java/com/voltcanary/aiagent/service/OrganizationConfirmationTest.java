@@ -13,6 +13,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
@@ -58,15 +59,28 @@ class OrganizationConfirmationTest {
             .andRespond(withSuccess(binding, MediaType.APPLICATION_JSON));
         server.expect(requestTo(path)).andExpect(header(HttpHeaders.AUTHORIZATION, AUTHORIZATION))
             .andRespond(withStatus(HttpStatus.FORBIDDEN));
-        var ports = mock(PrimaryAssistant.Ports.class);
+        var runtime = mock(PrimaryRuntime.class);
+        var reviews = mock(AiAgentOrchestrator.class);
+        var plans = mock(IntentPlanStore.class);
         var journal = mock(PrimaryOrchestrationJournal.class);
         var scope = new AuthorizedPlanningContext.Scope(actor.userId(), account);
-        when(ports.authority()).thenReturn(authority);
-        when(ports.journal()).thenReturn(journal);
         when(journal.review(scope, review)).thenReturn(
             Optional.of(new PrimaryOrchestrationJournal.Binding(UUID.randomUUID(), "device"))
         );
-        var assistant = new PrimaryAssistant(ports);
+        var assistant = new PrimaryAssistant(
+            runtime,
+            journal,
+            plans,
+            null,
+            reviews,
+            null,
+            null,
+            authority,
+            new ObjectMapper(),
+            null,
+            null,
+            null
+        );
         var request = new MockHttpServletRequest();
         request.addHeader(OrganizationSelection.HEADER, workspace.toString());
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
@@ -77,9 +91,7 @@ class OrganizationConfirmationTest {
             )).isInstanceOfSatisfying(ApplicationFailure.class, error ->
                 assertThat(error.kind()).isEqualTo(FailureKind.NOT_FOUND));
             org.mockito.Mockito.verify(journal).review(scope, review);
-            org.mockito.Mockito.verify(ports, org.mockito.Mockito.never()).runtime();
-            org.mockito.Mockito.verify(ports, org.mockito.Mockito.never()).reviews();
-            org.mockito.Mockito.verify(ports, org.mockito.Mockito.never()).plans();
+            org.mockito.Mockito.verifyNoInteractions(runtime, reviews, plans);
             verifyNoMoreInteractions(journal);
             server.verify();
         } finally {
