@@ -1,0 +1,71 @@
+# Rules for the metrics that show an outage. A gauge without a value means that its database
+# query failed, so such a series is an alert of its own.
+groups:
+  - name: availability
+    rules:
+      - alert: TargetDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} does not answer"
+          description: "Prometheus cannot read metrics of {{ $labels.instance }} ({{ $labels.job }})."
+      - alert: ServerErrors
+        expr: "sum by (instance) (rate(http_server_requests_seconds_count{outcome=\"SERVER_ERROR\"}[5m])) / sum by (instance) (rate(http_server_requests_seconds_count[5m])) > 0.05"
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} fails more than 5% of requests"
+          description: "Look for the failed requests in the service log by correlation id."
+      - alert: DownstreamFailures
+        expr: "sum by (route) (rate(voltcanary_gateway_downstream_failures_total[5m])) > 0.1"
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The gateway cannot reach route {{ $labels.route }}"
+          description: "Requests to this route end with a connection failure or a timeout."
+  - name: event-delivery
+    rules:
+      - alert: OutboxDelayed
+        expr: "telemetry_outbox_oldest_pending_age_seconds > 300 or analytics_outbox_oldest_pending_age_seconds > 300"
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Events of {{ $labels.instance }} are not published"
+          description: "The oldest event waits for more than 5 minutes. Check Kafka and the outbox publisher."
+      - alert: NotificationsDelayed
+        expr: "alert_notifications_oldest_pending_age_seconds > 300"
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Alert notifications are not sent"
+          description: "The oldest notification waits for more than 5 minutes."
+      - alert: ProcessingStuck
+        expr: "telemetry_outbox_stuck_processing > 0 or analytics_outbox_stuck_processing > 0 or alert_notifications_stuck_processing > 0 or alert_analytics_inbox_stuck_processing > 0 or analytics_jobs_stale_running > 0"
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Work of {{ $labels.instance }} is stuck"
+          description: "A worker took an item and did not finish it within its lease."
+      - alert: OperationalStateUnknown
+        expr: "telemetry_outbox_stuck_processing != telemetry_outbox_stuck_processing or analytics_outbox_stuck_processing != analytics_outbox_stuck_processing or alert_notifications_stuck_processing != alert_notifications_stuck_processing"
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} cannot read its own state"
+          description: "The database query behind the gauge fails, so the value is NaN."
+      - alert: ConsumerFailures
+        expr: "sum by (topic) (rate(alert_kafka_consumer_failures_total[5m])) > 0.1"
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "alert-service fails on topic {{ $labels.topic }}"
+          description: "Repeated failures move the records to the dead letter topic."

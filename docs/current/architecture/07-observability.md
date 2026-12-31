@@ -218,6 +218,8 @@ remain visible in the same Prometheus timer without changing dispatch behavior.
 
 - Distributed tracing is not configured yet.
 - Application-specific Grafana dashboards are still minimal.
-- Prometheus alert rules and runbooks still need to be formalized.
+- Prometheus evaluates the rules in
+  [alerts.yml](../../../deploy/docker-compose/observability/alerts.yml) and shows them on its
+  Alerts page. No Alertmanager is deployed, so nobody is notified yet.
 - Logs are collected locally; retention and object storage sizing are not
   production-tuned.
