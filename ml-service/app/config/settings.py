@@ -3,6 +3,8 @@ import os
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_TRAINING_FIT_TIMEOUT_SECONDS = 600
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(populate_by_name=True)
@@ -45,7 +47,9 @@ class Settings(BaseSettings):
     )
     ml_training_history_capacity: int = Field(default=1000, ge=1)
     ml_training_history_retention_seconds: float = Field(default=604800, gt=0)
-    ml_training_fit_timeout_seconds: float = Field(default=600, gt=0)
+    ml_training_fit_timeout_seconds: float = Field(
+        default=DEFAULT_TRAINING_FIT_TIMEOUT_SECONDS, gt=0
+    )
     ml_serving_cache_max_entries: int = 32
     ml_serving_cache_ttl_seconds: float = 900.0
     ml_serving_cache_load_wait_seconds: float = Field(default=15.0, gt=0)

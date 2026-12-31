@@ -7,6 +7,7 @@ from threading import RLock
 from typing import Callable
 from uuid import uuid4
 
+from app.config.settings import DEFAULT_TRAINING_FIT_TIMEOUT_SECONDS
 from app.schemas.training import TrainingRequest, TrainingRunResponse
 from app.services.postgres_training_history import PostgresTrainingHistory
 from app.services.training_execution_lock import TrainingBusyError
@@ -29,7 +30,7 @@ class TrainingRunCoordinator:
     def __init__(
         self,
         history: TrainingHistory | PostgresTrainingHistory | None = None,
-        maximum_seconds: float = 600,
+        maximum_seconds: float = DEFAULT_TRAINING_FIT_TIMEOUT_SECONDS,
     ) -> None:
         self._lock = RLock()
         self._pending: dict[str, tuple[str, Future[TrainingRunResponse]]] = {}
