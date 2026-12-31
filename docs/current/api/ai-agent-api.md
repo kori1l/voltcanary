@@ -1314,10 +1314,10 @@ Other show/set_data widgetKey arguments are selected-review keys only.
 Cross-device set_data includes the resolved authorized device in dashboard scope
 while preserving existing selections and unrelated widget bindings.
 
-keep_review requires an existing selected READY parent and retains the pending ledger;
-it cannot be mixed with edits or used on initial creation. It copies the exact
-saved preparation/definition through the authorized review-history boundary,
-without recomposition or execution. It does not apply or supersede pending goals,
+keep_review requires an existing selected parent and retains the pending ledger;
+it cannot be mixed with edits or used on initial creation. It returns the same
+review, version and digest, without recomposition or execution. An expired review is
+saved again with the exact same definition. It does not apply or supersede pending goals,
 and does not trigger task-state restoration. Restore remains bounded to1-30 ancestors.
 Strict provider schema enumerates positions, widths, history views and periods,
 and bounds row heights, percentages and titles; server validation remains
@@ -1326,8 +1326,8 @@ authoritative for every provider. Old stored v1 reviews retain their payloads.
 The compiler lowers into ordinary composition preparation. Server-derived
 `operationChanges`, `expectedOutcomes`, `pendingChangeIds` and `responsiveReflow`
 are stored alongside the existing prepareIntent/digest/definition. They describe
-compiler intent; the separate outcome-verification stage must still check actual
-postconditions before claiming full semantic acceptance. Presentation/title-only
+compiler intent. The [outcome verifier](#verified-dashboard-edit-outcomes) checks the
+actual postconditions before a review is saved. Presentation/title-only
 edits permit no layout change. Placement removes/reinserts just the selected group
 and preserves all other relative order; ordinary packing may shift rows at desktop,
 tablet and mobile breakpoints. Heights round to existing grid rows and clamp to1–12;
@@ -1348,6 +1348,39 @@ summary lists are removed before the existing input budget is checked. Current
 credential scanning remain authoritative; input limits are not raised. Legacy
 generation retains its existing catalogue projection. An absent visualization in
 a legacy vehicle-timeline means list; time-series defaults to line.
+
+### Verified dashboard edit outcomes
+
+The primary runtime compares every prepared dashboard with its selected base before it
+saves a review. A step with several open goals requires `goalIds` on each operation, so an
+omitted goal is found. The field belongs to the model proposal and is removed before compilation.
+
+`orchestration.steps[].refinementOutcome` is an optional sidecar with the latest result:
+
+| Field | Meaning |
+| --- | --- |
+| type | APPLIED, ALREADY_SATISFIED, KEPT, RESTORED or REJECTED |
+| requestId | Message request that produced this result |
+| baseReviewId | Compared review, absent for an initial creation |
+| changes | Verified differences: `{kind,widgetId?,title?,before?,after?}`, at most 128 |
+| settledGoalIds, openGoalIds | Goals proven by this preparation and goals still pending |
+| failedChecks | Check IDs of a rejected candidate, without definition values |
+
+| Type | Stored review |
+| --- | --- |
+| APPLIED | New READY review |
+| ALREADY_SATISFIED, KEPT | The same review ID, version and digest. If it was executed, the step finishes from its receipt |
+| RESTORED | New READY review with the exact saved definition and digest |
+| REJECTED | None. The previous review stays selected and goals stay PENDING |
+
+KEPT proves no goal, so its open goals stay PENDING after confirmation too. A NO_CHANGE proposal
+for a dashboard is returned to the model as `DASHBOARD_NO_CHANGE_UNPROVEN`, because only the
+comparison can prove a satisfied request. The reply text starts with the verified changes and
+labels the model's own text as an unchecked comment. A missing outcome or an edit without effect
+may use the existing single repair. This check adds no retry.
+
+The older conversation path compiles these operations only with
+`AI_DASHBOARD_OPERATIONS_ENABLED=true` and does not run this verifier. Keep the flag off there.
 
 ## Optional private knowledge for alert-rule preparation
 

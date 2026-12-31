@@ -1,0 +1,1978 @@
+{
+  "devices": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Bus 4",
+      "type": "VEHICLE",
+      "metrics": [
+        {
+          "name": "temperatureC",
+          "unit": "C"
+        }
+      ],
+      "sources": [
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "sourceId": "hsl-main"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "sourceId": "hsl-spare"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Tram 4",
+      "type": "VEHICLE",
+      "metrics": [
+        {
+          "name": "temperatureC",
+          "unit": "C"
+        }
+      ],
+      "sources": [
+        {
+          "id": "00000000-0000-4000-8000-000000000021",
+          "sourceId": "hsl-tram"
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "name": "base",
+      "request": {
+        "name": "Line 4",
+        "deviceIds": [
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "period": "LAST_1_HOUR",
+        "widgets": [
+          {
+            "type": "vehicle-map",
+            "title": "Panel map",
+            "width": "FULL",
+            "key": "map",
+            "height": 8,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-value",
+            "title": "Panel speed",
+            "width": "THIRD",
+            "vehicleField": "speedKmh",
+            "key": "speed",
+            "height": 1,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-value",
+            "title": "Panel doors",
+            "width": "THIRD",
+            "vehicleField": "transport.doorsOpen",
+            "key": "doors",
+            "height": 1,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-timeline",
+            "visualization": "line",
+            "title": "Panel history",
+            "width": "FULL",
+            "vehicleField": "speedKmh",
+            "key": "history",
+            "height": 5,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          }
+        ]
+      },
+      "response": {
+        "status": "READY",
+        "digest": "3b22a477ae46c21958fdcbfb21191a776d973f7038903f0d1001dc820f8f34bb",
+        "definition": {
+          "schemaVersion": 1,
+          "name": "Line 4",
+          "description": "",
+          "defaultContext": {
+            "scope": {
+              "mode": "FIXED",
+              "deviceIds": [
+                "00000000-0000-4000-8000-000000000001"
+              ]
+            },
+            "time": {
+              "mode": "RELATIVE",
+              "preset": "LAST_1_HOUR",
+              "timezone": "UTC"
+            }
+          },
+          "sections": [],
+          "widgets": [
+            {
+              "id": "map",
+              "type": "vehicle-map",
+              "typeVersion": 1,
+              "title": "Panel map",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": false,
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "speed",
+              "type": "vehicle-value",
+              "typeVersion": 1,
+              "title": "Panel speed",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "vehicleField": "speedKmh",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "doors",
+              "type": "vehicle-value",
+              "typeVersion": 1,
+              "title": "Panel doors",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "vehicleField": "transport.doorsOpen",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "history",
+              "type": "vehicle-timeline",
+              "typeVersion": 1,
+              "title": "Panel history",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "visualization": "line",
+                "vehicleField": "speedKmh",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            }
+          ],
+          "layouts": {
+            "desktop": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 12,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 4,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 8,
+                "x": 4,
+                "w": 4,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 12,
+                "widgetId": "history",
+                "h": 5
+              }
+            ],
+            "tablet": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 6,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 2,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 8,
+                "x": 2,
+                "w": 2,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 6,
+                "widgetId": "history",
+                "h": 5
+              }
+            ],
+            "mobile": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 1,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 1,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 1,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 10,
+                "x": 0,
+                "w": 1,
+                "widgetId": "history",
+                "h": 5
+              }
+            ]
+          },
+          "screens": []
+        },
+        "diagnostics": [],
+        "devices": [
+          {
+            "sources": [
+              {
+                "id": "00000000-0000-4000-8000-000000000011",
+                "sourceId": "hsl-main"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000012",
+                "sourceId": "hsl-spare"
+              }
+            ],
+            "name": "Bus 4",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "type": "VEHICLE"
+          }
+        ]
+      }
+    },
+    {
+      "name": "names_and_period",
+      "request": {
+        "name": "Bus and tram",
+        "deviceIds": [
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "period": "LAST_6_HOURS",
+        "widgets": [
+          {
+            "type": "vehicle-map",
+            "title": "Route",
+            "width": "FULL",
+            "key": "map",
+            "height": 8,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-value",
+            "title": "Panel speed",
+            "width": "THIRD",
+            "vehicleField": "speedKmh",
+            "key": "speed",
+            "height": 1,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-value",
+            "title": "Panel doors",
+            "width": "THIRD",
+            "vehicleField": "transport.doorsOpen",
+            "key": "doors",
+            "height": 1,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-timeline",
+            "visualization": "line",
+            "title": "Panel history",
+            "width": "FULL",
+            "vehicleField": "speedKmh",
+            "key": "history",
+            "height": 5,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          }
+        ]
+      },
+      "response": {
+        "status": "READY",
+        "digest": "b453c58856df34ecea3e832965901dc30d41f11188607b7b4f50859c9ef7b291",
+        "definition": {
+          "schemaVersion": 1,
+          "name": "Bus and tram",
+          "description": "",
+          "defaultContext": {
+            "scope": {
+              "mode": "FIXED",
+              "deviceIds": [
+                "00000000-0000-4000-8000-000000000001"
+              ]
+            },
+            "time": {
+              "mode": "RELATIVE",
+              "preset": "LAST_6_HOURS",
+              "timezone": "UTC"
+            }
+          },
+          "sections": [],
+          "widgets": [
+            {
+              "id": "map",
+              "type": "vehicle-map",
+              "typeVersion": 1,
+              "title": "Route",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_6_HOURS",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": false,
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "speed",
+              "type": "vehicle-value",
+              "typeVersion": 1,
+              "title": "Panel speed",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_6_HOURS",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "vehicleField": "speedKmh",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "doors",
+              "type": "vehicle-value",
+              "typeVersion": 1,
+              "title": "Panel doors",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_6_HOURS",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "vehicleField": "transport.doorsOpen",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "history",
+              "type": "vehicle-timeline",
+              "typeVersion": 1,
+              "title": "Panel history",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_6_HOURS",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "visualization": "line",
+                "vehicleField": "speedKmh",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            }
+          ],
+          "layouts": {
+            "desktop": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 12,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 4,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 8,
+                "x": 4,
+                "w": 4,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 12,
+                "widgetId": "history",
+                "h": 5
+              }
+            ],
+            "tablet": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 6,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 2,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 8,
+                "x": 2,
+                "w": 2,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 6,
+                "widgetId": "history",
+                "h": 5
+              }
+            ],
+            "mobile": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 1,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 1,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 1,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 10,
+                "x": 0,
+                "w": 1,
+                "widgetId": "history",
+                "h": 5
+              }
+            ]
+          },
+          "screens": []
+        },
+        "diagnostics": [],
+        "devices": [
+          {
+            "sources": [
+              {
+                "id": "00000000-0000-4000-8000-000000000011",
+                "sourceId": "hsl-main"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000012",
+                "sourceId": "hsl-spare"
+              }
+            ],
+            "name": "Bus 4",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "type": "VEHICLE"
+          }
+        ]
+      }
+    },
+    {
+      "name": "other_source",
+      "request": {
+        "name": "Line 4",
+        "deviceIds": [
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "period": "LAST_1_HOUR",
+        "widgets": [
+          {
+            "type": "vehicle-map",
+            "title": "Panel map",
+            "width": "FULL",
+            "key": "map",
+            "height": 8,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-value",
+            "title": "Panel speed",
+            "width": "THIRD",
+            "vehicleField": "speedKmh",
+            "key": "speed",
+            "height": 1,
+            "dataChoiceId": "choice_spare_speed",
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000012"
+          },
+          {
+            "type": "vehicle-value",
+            "title": "Panel doors",
+            "width": "THIRD",
+            "vehicleField": "transport.doorsOpen",
+            "key": "doors",
+            "height": 1,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-timeline",
+            "visualization": "line",
+            "title": "Panel history",
+            "width": "FULL",
+            "vehicleField": "speedKmh",
+            "key": "history",
+            "height": 5,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          }
+        ]
+      },
+      "response": {
+        "status": "READY",
+        "digest": "a44ab622501be4771a4aeaa103bd0bfe3b1581ee63b916206e179644f11870ca",
+        "definition": {
+          "schemaVersion": 1,
+          "name": "Line 4",
+          "description": "",
+          "defaultContext": {
+            "scope": {
+              "mode": "FIXED",
+              "deviceIds": [
+                "00000000-0000-4000-8000-000000000001"
+              ]
+            },
+            "time": {
+              "mode": "RELATIVE",
+              "preset": "LAST_1_HOUR",
+              "timezone": "UTC"
+            }
+          },
+          "sections": [],
+          "widgets": [
+            {
+              "id": "map",
+              "type": "vehicle-map",
+              "typeVersion": 1,
+              "title": "Panel map",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": false,
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "speed",
+              "type": "vehicle-value",
+              "typeVersion": 1,
+              "title": "Panel speed",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-spare"
+              },
+              "presentation": {
+                "showTitle": true,
+                "vehicleField": "speedKmh",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "doors",
+              "type": "vehicle-value",
+              "typeVersion": 1,
+              "title": "Panel doors",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "vehicleField": "transport.doorsOpen",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "history",
+              "type": "vehicle-timeline",
+              "typeVersion": 1,
+              "title": "Panel history",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "visualization": "line",
+                "vehicleField": "speedKmh",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            }
+          ],
+          "layouts": {
+            "desktop": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 12,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 4,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 8,
+                "x": 4,
+                "w": 4,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 12,
+                "widgetId": "history",
+                "h": 5
+              }
+            ],
+            "tablet": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 6,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 2,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 8,
+                "x": 2,
+                "w": 2,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 6,
+                "widgetId": "history",
+                "h": 5
+              }
+            ],
+            "mobile": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 1,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 1,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 1,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 10,
+                "x": 0,
+                "w": 1,
+                "widgetId": "history",
+                "h": 5
+              }
+            ]
+          },
+          "screens": []
+        },
+        "diagnostics": [],
+        "devices": [
+          {
+            "sources": [
+              {
+                "id": "00000000-0000-4000-8000-000000000011",
+                "sourceId": "hsl-main"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000012",
+                "sourceId": "hsl-spare"
+              }
+            ],
+            "name": "Bus 4",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "type": "VEHICLE"
+          }
+        ]
+      }
+    },
+    {
+      "name": "shared_history",
+      "request": {
+        "name": "Line 4",
+        "deviceIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000002"
+        ],
+        "period": "LAST_1_HOUR",
+        "widgets": [
+          {
+            "type": "vehicle-map",
+            "title": "Panel map",
+            "width": "FULL",
+            "key": "map",
+            "height": 8,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-value",
+            "title": "Panel speed",
+            "width": "THIRD",
+            "vehicleField": "speedKmh",
+            "key": "speed",
+            "height": 1,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-value",
+            "title": "Panel doors",
+            "width": "THIRD",
+            "vehicleField": "transport.doorsOpen",
+            "key": "doors",
+            "height": 1,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-timeline",
+            "visualization": "line",
+            "title": "Panel history",
+            "width": "FULL",
+            "vehicleField": "speedKmh",
+            "key": "history",
+            "height": 5,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "metric": "temperatureC",
+            "type": "time-series",
+            "visualization": "line",
+            "title": "temperatureC",
+            "width": "FULL",
+            "period": "LAST_24_HOURS",
+            "unit": "C",
+            "key": "w_3a6952806d113e41a928c7bfebe592e4",
+            "height": 5,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001",
+              "00000000-0000-4000-8000-000000000002"
+            ]
+          }
+        ]
+      },
+      "response": {
+        "status": "READY",
+        "digest": "38af7432bce75d50393ad8537b124f32cff9f34a05b3298f47d8d0943d0f1af8",
+        "definition": {
+          "schemaVersion": 1,
+          "name": "Line 4",
+          "description": "",
+          "defaultContext": {
+            "scope": {
+              "mode": "FIXED",
+              "deviceIds": [
+                "00000000-0000-4000-8000-000000000001",
+                "00000000-0000-4000-8000-000000000002"
+              ]
+            },
+            "time": {
+              "mode": "RELATIVE",
+              "preset": "LAST_1_HOUR",
+              "timezone": "UTC"
+            }
+          },
+          "sections": [],
+          "widgets": [
+            {
+              "id": "map",
+              "type": "vehicle-map",
+              "typeVersion": 1,
+              "title": "Panel map",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": false,
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "speed",
+              "type": "vehicle-value",
+              "typeVersion": 1,
+              "title": "Panel speed",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "vehicleField": "speedKmh",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "doors",
+              "type": "vehicle-value",
+              "typeVersion": 1,
+              "title": "Panel doors",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "vehicleField": "transport.doorsOpen",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "history",
+              "type": "vehicle-timeline",
+              "typeVersion": 1,
+              "title": "Panel history",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "visualization": "line",
+                "vehicleField": "speedKmh",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "w_3a6952806d113e41a928c7bfebe592e4",
+              "type": "time-series",
+              "typeVersion": 1,
+              "title": "temperatureC",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001",
+                  "00000000-0000-4000-8000-000000000002"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_24_HOURS",
+                  "timezone": "UTC"
+                },
+                "metric": "temperatureC",
+                "unit": "C",
+                "reducer": "RAW",
+                "series": [
+                  {
+                    "metric": "temperatureC",
+                    "deviceId": "00000000-0000-4000-8000-000000000001"
+                  },
+                  {
+                    "metric": "temperatureC",
+                    "deviceId": "00000000-0000-4000-8000-000000000002"
+                  }
+                ]
+              },
+              "presentation": {
+                "showTitle": true,
+                "visualization": "line"
+              },
+              "navigation": {},
+              "payload": {}
+            }
+          ],
+          "layouts": {
+            "desktop": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 12,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 4,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 8,
+                "x": 4,
+                "w": 4,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 12,
+                "widgetId": "history",
+                "h": 5
+              },
+              {
+                "y": 14,
+                "x": 0,
+                "w": 12,
+                "widgetId": "w_3a6952806d113e41a928c7bfebe592e4",
+                "h": 5
+              }
+            ],
+            "tablet": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 6,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 2,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 8,
+                "x": 2,
+                "w": 2,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 6,
+                "widgetId": "history",
+                "h": 5
+              },
+              {
+                "y": 14,
+                "x": 0,
+                "w": 6,
+                "widgetId": "w_3a6952806d113e41a928c7bfebe592e4",
+                "h": 5
+              }
+            ],
+            "mobile": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 1,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 1,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 1,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 10,
+                "x": 0,
+                "w": 1,
+                "widgetId": "history",
+                "h": 5
+              },
+              {
+                "y": 15,
+                "x": 0,
+                "w": 1,
+                "widgetId": "w_3a6952806d113e41a928c7bfebe592e4",
+                "h": 5
+              }
+            ]
+          },
+          "screens": []
+        },
+        "diagnostics": [],
+        "devices": [
+          {
+            "sources": [
+              {
+                "id": "00000000-0000-4000-8000-000000000011",
+                "sourceId": "hsl-main"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000012",
+                "sourceId": "hsl-spare"
+              }
+            ],
+            "name": "Bus 4",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "type": "VEHICLE"
+          },
+          {
+            "sources": [
+              {
+                "id": "00000000-0000-4000-8000-000000000021",
+                "sourceId": "hsl-tram"
+              }
+            ],
+            "name": "Tram 4",
+            "id": "00000000-0000-4000-8000-000000000002",
+            "type": "VEHICLE"
+          }
+        ]
+      }
+    },
+    {
+      "name": "layout",
+      "request": {
+        "name": "Line 4",
+        "deviceIds": [
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "period": "LAST_1_HOUR",
+        "widgets": [
+          {
+            "type": "vehicle-value",
+            "title": "Panel speed",
+            "width": "THIRD",
+            "vehicleField": "speedKmh",
+            "key": "speed",
+            "height": 1,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-value",
+            "title": "Panel doors",
+            "width": "THIRD",
+            "vehicleField": "transport.doorsOpen",
+            "key": "doors",
+            "height": 1,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-map",
+            "title": "Panel map",
+            "width": "HALF",
+            "key": "map",
+            "height": 6,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          }
+        ]
+      },
+      "response": {
+        "status": "READY",
+        "digest": "0bf9177bc54dba4999af19c23152a7bdcf37db2d6f46dcc781ea56dc65b3dbfa",
+        "definition": {
+          "schemaVersion": 1,
+          "name": "Line 4",
+          "description": "",
+          "defaultContext": {
+            "scope": {
+              "mode": "FIXED",
+              "deviceIds": [
+                "00000000-0000-4000-8000-000000000001"
+              ]
+            },
+            "time": {
+              "mode": "RELATIVE",
+              "preset": "LAST_1_HOUR",
+              "timezone": "UTC"
+            }
+          },
+          "sections": [],
+          "widgets": [
+            {
+              "id": "speed",
+              "type": "vehicle-value",
+              "typeVersion": 1,
+              "title": "Panel speed",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "vehicleField": "speedKmh",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "doors",
+              "type": "vehicle-value",
+              "typeVersion": 1,
+              "title": "Panel doors",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "vehicleField": "transport.doorsOpen",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "map",
+              "type": "vehicle-map",
+              "typeVersion": 1,
+              "title": "Panel map",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": false,
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            }
+          ],
+          "layouts": {
+            "desktop": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 4,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 0,
+                "x": 4,
+                "w": 4,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 1,
+                "x": 0,
+                "w": 6,
+                "widgetId": "map",
+                "h": 6
+              }
+            ],
+            "tablet": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 2,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 0,
+                "x": 2,
+                "w": 2,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 1,
+                "x": 0,
+                "w": 3,
+                "widgetId": "map",
+                "h": 6
+              }
+            ],
+            "mobile": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 1,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 1,
+                "x": 0,
+                "w": 1,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 2,
+                "x": 0,
+                "w": 1,
+                "widgetId": "map",
+                "h": 6
+              }
+            ]
+          },
+          "screens": []
+        },
+        "diagnostics": [],
+        "devices": [
+          {
+            "sources": [
+              {
+                "id": "00000000-0000-4000-8000-000000000011",
+                "sourceId": "hsl-main"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000012",
+                "sourceId": "hsl-spare"
+              }
+            ],
+            "name": "Bus 4",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "type": "VEHICLE"
+          }
+        ]
+      }
+    },
+    {
+      "name": "display",
+      "request": {
+        "name": "Line 4",
+        "deviceIds": [
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "period": "LAST_1_HOUR",
+        "widgets": [
+          {
+            "type": "vehicle-map",
+            "title": "Panel map",
+            "width": "FULL",
+            "key": "map",
+            "height": 8,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-value",
+            "title": "Panel speed",
+            "width": "THIRD",
+            "vehicleField": "speedKmh",
+            "key": "speed",
+            "settings": {
+              "showTitle": false,
+              "compact": true
+            },
+            "height": 1,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-value",
+            "title": "Panel doors",
+            "width": "THIRD",
+            "vehicleField": "transport.doorsOpen",
+            "key": "doors",
+            "height": 1,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "vehicle-timeline",
+            "visualization": "line",
+            "title": "Panel history",
+            "width": "FULL",
+            "vehicleField": "speedKmh",
+            "key": "history",
+            "height": 5,
+            "deviceIds": [
+              "00000000-0000-4000-8000-000000000001"
+            ],
+            "sourceId": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "type": "context-note",
+            "text": "Check the doors",
+            "title": "Notes",
+            "width": "FULL",
+            "key": "w_fd22c91fafdb3b7aa1376e60e6da5538",
+            "height": 3
+          }
+        ]
+      },
+      "response": {
+        "status": "READY",
+        "digest": "d9f4bde00a8d646f61d6cdc729ecd1f7d4e014e803f27b06ab8bba3e3f77da9d",
+        "definition": {
+          "schemaVersion": 1,
+          "name": "Line 4",
+          "description": "",
+          "defaultContext": {
+            "scope": {
+              "mode": "FIXED",
+              "deviceIds": [
+                "00000000-0000-4000-8000-000000000001"
+              ]
+            },
+            "time": {
+              "mode": "RELATIVE",
+              "preset": "LAST_1_HOUR",
+              "timezone": "UTC"
+            }
+          },
+          "sections": [],
+          "widgets": [
+            {
+              "id": "map",
+              "type": "vehicle-map",
+              "typeVersion": 1,
+              "title": "Panel map",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": false,
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "speed",
+              "type": "vehicle-value",
+              "typeVersion": 1,
+              "title": "Panel speed",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": false,
+                "vehicleField": "speedKmh",
+                "showMapDetails": false,
+                "follow": true,
+                "compact": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "doors",
+              "type": "vehicle-value",
+              "typeVersion": 1,
+              "title": "Panel doors",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "vehicleField": "transport.doorsOpen",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "history",
+              "type": "vehicle-timeline",
+              "typeVersion": 1,
+              "title": "Panel history",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                },
+                "sourceId": "hsl-main"
+              },
+              "presentation": {
+                "showTitle": true,
+                "visualization": "line",
+                "vehicleField": "speedKmh",
+                "showMapDetails": false,
+                "follow": true
+              },
+              "navigation": {},
+              "payload": {}
+            },
+            {
+              "id": "w_fd22c91fafdb3b7aa1376e60e6da5538",
+              "type": "context-note",
+              "typeVersion": 1,
+              "title": "Notes",
+              "binding": {
+                "mode": "FIXED",
+                "deviceIds": [
+                  "00000000-0000-4000-8000-000000000001"
+                ]
+              },
+              "query": {
+                "time": {
+                  "mode": "RELATIVE",
+                  "preset": "LAST_1_HOUR",
+                  "timezone": "UTC"
+                }
+              },
+              "presentation": {
+                "showTitle": true
+              },
+              "navigation": {},
+              "payload": {
+                "text": "Check the doors"
+              }
+            }
+          ],
+          "layouts": {
+            "desktop": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 12,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 4,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 8,
+                "x": 4,
+                "w": 4,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 12,
+                "widgetId": "history",
+                "h": 5
+              },
+              {
+                "y": 14,
+                "x": 0,
+                "w": 12,
+                "widgetId": "w_fd22c91fafdb3b7aa1376e60e6da5538",
+                "h": 3
+              }
+            ],
+            "tablet": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 6,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 2,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 8,
+                "x": 2,
+                "w": 2,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 6,
+                "widgetId": "history",
+                "h": 5
+              },
+              {
+                "y": 14,
+                "x": 0,
+                "w": 6,
+                "widgetId": "w_fd22c91fafdb3b7aa1376e60e6da5538",
+                "h": 3
+              }
+            ],
+            "mobile": [
+              {
+                "y": 0,
+                "x": 0,
+                "w": 1,
+                "widgetId": "map",
+                "h": 8
+              },
+              {
+                "y": 8,
+                "x": 0,
+                "w": 1,
+                "widgetId": "speed",
+                "h": 1
+              },
+              {
+                "y": 9,
+                "x": 0,
+                "w": 1,
+                "widgetId": "doors",
+                "h": 1
+              },
+              {
+                "y": 10,
+                "x": 0,
+                "w": 1,
+                "widgetId": "history",
+                "h": 5
+              },
+              {
+                "y": 15,
+                "x": 0,
+                "w": 1,
+                "widgetId": "w_fd22c91fafdb3b7aa1376e60e6da5538",
+                "h": 3
+              }
+            ]
+          },
+          "screens": []
+        },
+        "diagnostics": [],
+        "devices": [
+          {
+            "sources": [
+              {
+                "id": "00000000-0000-4000-8000-000000000011",
+                "sourceId": "hsl-main"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000012",
+                "sourceId": "hsl-spare"
+              }
+            ],
+            "name": "Bus 4",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "type": "VEHICLE"
+          }
+        ]
+      }
+    }
+  ]
+}

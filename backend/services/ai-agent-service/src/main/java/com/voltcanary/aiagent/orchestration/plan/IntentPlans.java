@@ -365,7 +365,39 @@ public final class IntentPlans {
             status,
             reviewId,
             receiptId,
-            diagnostic
+            diagnostic,
+            List.of(),
+            old.refinementOutcome()
+        );
+    }
+
+    /** Records the latest verified preparation of a step without another state transition. */
+    public static State outcome(
+        State state,
+        String stepId,
+        AssistantProtocol.RefinementOutcome outcome
+    ) {
+        var old = state.step(stepId);
+        return replace(
+            state,
+            new StepState(
+                old.stepId(),
+                old.intentId(),
+                old.skillVersion(),
+                old.schemaVersion(),
+                old.revision(),
+                old.dependsOn(),
+                old.inputs(),
+                old.goalIds(),
+                old.status(),
+                old.reviewId(),
+                old.receiptId(),
+                old.diagnostic(),
+                old.existingDevices(),
+                outcome
+            ),
+            state.status(),
+            state.pendingQuestion()
         );
     }
 

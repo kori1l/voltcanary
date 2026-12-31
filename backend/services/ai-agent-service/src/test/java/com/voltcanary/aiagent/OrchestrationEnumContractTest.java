@@ -18,6 +18,8 @@ import com.voltcanary.aiagent.orchestration.contract.ControlAction;
 import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.RefinementChangeKind;
+import com.voltcanary.aiagent.orchestration.contract.RefinementOutcomeType;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,6 +39,14 @@ class OrchestrationEnumContractTest {
             Arguments.of(StepStatus.class, "/$defs/stepState/properties/status/enum"),
             Arguments.of(GoalDisposition.class, "/$defs/goal/properties/disposition/enum"),
             Arguments.of(ControlAction.class, "/$defs/controlRequest/properties/action/enum"),
+            Arguments.of(
+                RefinementOutcomeType.class,
+                "/$defs/refinementOutcome/properties/type/enum"
+            ),
+            Arguments.of(
+                RefinementChangeKind.class,
+                "/$defs/refinementOutcome/properties/changes/items/properties/kind/enum"
+            ),
             Arguments.of(BudgetStatus.class, "/$defs/budgetState/properties/status/enum"),
             Arguments.of(
                 ModelAttemptStatus.class,
@@ -80,6 +90,8 @@ class OrchestrationEnumContractTest {
             GoalDisposition.class,
             ControlAction.class,
             BudgetStatus.class,
+            RefinementOutcomeType.class,
+            RefinementChangeKind.class,
             ModelAttemptStatus.class,
             ActionExecutionStatus.class,
             ReviewedPlanStatus.class,

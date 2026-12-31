@@ -5,20 +5,18 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
-import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.nativeops.NativeTableWorkflow;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ContextCompleteness;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
-import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.aiagent.service.DashboardCandidateCheck;
 import com.voltcanary.aiagent.service.PlanStore;
 import com.voltcanary.aiagent.service.PrimaryDomain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
@@ -112,7 +110,7 @@ public final class DeviceGroupPrimaryDomain implements PrimaryDomain {
         AssistantProtocol.Command command,
         OrchestrationPorts.Session session,
         AiResolvedModel selected,
-        BiConsumer<AgentPlan, AuthorizedPlanningContext.Prepared> candidateCheck
+        DashboardCandidateCheck candidateCheck
     ) {
         return group(input)
             ? groups.prepare(input, command, session, selected)

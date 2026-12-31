@@ -581,8 +581,9 @@ public class DashboardCompositionPreparation {
                     device.name(),
                     "type",
                     device.type(),
-                    "sourceIds",
-                    device.sources().stream().map(TemplateDeviceCatalogue.Source::id).toList()
+                    // The definition stores external source IDs; callers authorize sources by UUID.
+                    "sources",
+                    device.sources()
                 )
             )
             .toList();

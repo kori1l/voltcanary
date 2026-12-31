@@ -473,6 +473,29 @@ public class PlanStore {
         }
     }
 
+    /**
+     * Returns execution eligibility to a review that a replacement attempt retired. The payload, version,
+     * digest and expiry stay as reviewed, and the user still confirms it.
+     */
+    @Transactional
+    public boolean reinstate(Stored saved, Scope scope) {
+        var now = time(Instant.now());
+        jdbc.update(
+            """
+            update ai_reviewed_plans set status=?,updated_at=?
+            where id=? and user_id=? and account_id=? and status=? and expires_at>?
+            """,
+            ReviewedPlanStatus.READY.name(),
+            now,
+            saved.plan().id(),
+            scope.userId(),
+            scope.accountId(),
+            ReviewedPlanStatus.SUPERSEDED.name(),
+            now
+        );
+        return find(saved.plan().id(), scope).status() == ReviewedPlanStatus.READY;
+    }
+
     private void audit(AgentPlan plan, Scope scope, UUID action, String event) {
         jdbc.update(
             "insert into ai_plan_audit(id,plan_id,user_id,account_id,version,action_id,event_type,model_config_id,created_at) values(?,?,?,?,?,?,?,?,?)",

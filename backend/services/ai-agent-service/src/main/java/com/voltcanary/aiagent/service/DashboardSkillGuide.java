@@ -11,7 +11,7 @@ import java.util.List;
 /** Focused, versioned skill instructions. Examples are complete responses validated in offline tests. */
 public final class DashboardSkillGuide {
 
-    public static final String VERSION = "dashboard-skills-v18";
+    public static final String VERSION = "dashboard-skills-v19";
 
     private DashboardSkillGuide() {}
 
@@ -139,7 +139,7 @@ public final class DashboardSkillGuide {
         );
         text.append(
             "Cover every effect in changeRequest and retained goals, including quantifiers. Preserve unrelated roles, bindings, settings and order. " +
-                "Disclose unsupported effects. Use NO_CHANGE/keep only when it fulfills the request.\n"
+                "Disclose unsupported effects. Never return NO_CHANGE: state the requested final values; the server compares them with the accepted version.\n"
         );
         return text.toString();
     }

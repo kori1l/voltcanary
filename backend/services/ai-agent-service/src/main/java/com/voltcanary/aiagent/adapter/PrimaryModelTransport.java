@@ -255,6 +255,9 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
                 request.path("intentId").asText()
             )
         ) {
+            com.voltcanary.aiagent.service.DashboardOperationGoals.withdraw(
+                selectedSchema.at("/$defs/command/properties/payload")
+            );
             for (var loaded : request.path("loadResults")) {
                 if (
                     loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT) &&

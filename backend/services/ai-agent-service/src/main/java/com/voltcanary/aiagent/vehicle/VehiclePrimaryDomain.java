@@ -18,6 +18,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.aiagent.service.DashboardCandidateCheck;
 import com.voltcanary.aiagent.service.PlanStore;
 import com.voltcanary.aiagent.service.PrimaryDomain;
 import java.time.Instant;
@@ -25,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BiConsumer;
 import lombok.RequiredArgsConstructor;
 
 /** Focused Vehicles extension using the existing planner, model reservation and immutable plan store. */
@@ -211,7 +211,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         AssistantProtocol.Command command,
         OrchestrationPorts.Session session,
         AiResolvedModel selected,
-        BiConsumer<AgentPlan, AuthorizedPlanningContext.Prepared> candidateCheck
+        DashboardCandidateCheck candidateCheck
     ) {
         if (!vehicle(input)) return delegate.prepare(
             input,

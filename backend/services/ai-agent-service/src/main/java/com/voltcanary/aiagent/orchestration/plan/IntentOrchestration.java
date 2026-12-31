@@ -690,8 +690,18 @@ public final class IntentOrchestration {
         }
         ensureCurrent(work);
         work.state = lifecycle.attach(work.state, work.selectedStep, skill, review, work.session);
-        work.reply = prepared.explanation();
+        work.reply = reply(review.refinement(), prepared.explanation());
         return "finish";
+    }
+
+    /** Checked differences describe an edit. The model's own text is only a labelled comment. */
+    private static String reply(OrchestrationPorts.Refinement refinement, String explanation) {
+        if (refinement == null || refinement.summary() == null) return explanation;
+        return (
+            refinement.summary() +
+            "\n\n" +
+            AssistantMessages.REFINEMENT_MODEL_COMMENT.text().formatted(explanation)
+        );
     }
 
     private String blockDeviceReview(Work work, DeviceReviewBlocked blocked) {

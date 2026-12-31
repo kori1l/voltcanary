@@ -16,6 +16,8 @@ public final class PrimaryOrchestrationJournal
     implements com.voltcanary.aiagent.port.PrimaryReviewBindings
 {
 
+    private static final int BOUND_REVIEW_ROWS = 1;
+
     public record Turn(UUID planId, TurnSubmit request, Long clientRevision) {}
 
     public record Binding(UUID planId, String stepId) {}
@@ -81,6 +83,18 @@ public final class PrimaryOrchestrationJournal
             review,
             plan,
             step
+        );
+    }
+
+    @Override
+    public boolean rebind(UUID review, UUID plan, String step) {
+        return (
+            jdbc.update(
+                "update ai_orchestration_review_bindings set step_id=? where review_id=? and plan_id=?",
+                step,
+                review,
+                plan
+            ) == BOUND_REVIEW_ROWS
         );
     }
 

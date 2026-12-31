@@ -16,7 +16,8 @@ public record VerificationReport(
     int differenceCount
 ) {
     public static final int MAX_LISTED_FAILURES = 32;
-    public static final int MAX_LISTED_DIFFERENCES = 128;
+    /** Holds every placement change of a full dashboard and leaves room for field changes. */
+    public static final int MAX_LISTED_DIFFERENCES = 512;
 
     static VerificationReport of(
         VerificationStatus status,

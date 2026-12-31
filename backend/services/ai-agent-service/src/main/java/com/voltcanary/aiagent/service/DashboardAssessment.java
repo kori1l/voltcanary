@@ -31,7 +31,8 @@ public final class DashboardAssessment {
     public void verify(
         IntentPlans.ModelInput input,
         OrchestrationPorts.Session session,
-        AgentPlan plan
+        AgentPlan plan,
+        AssistantProtocol.RefinementOutcome outcome
     ) {
         JsonNode definition = mapper.valueToTree(
             plan.actions().getFirst().parameters().get("definition")
@@ -40,6 +41,11 @@ public final class DashboardAssessment {
         String digest = SkillRegistry.digest(definition.toString());
         var candidate = mapper.createObjectNode().put("candidateDigest", digest);
         candidate.set("definition", definition);
+        // The server's own comparison with the accepted version, never the writer's description.
+        candidate
+            .putObject("actualDifference")
+            .put("outcome", outcome.type().name())
+            .set("changes", mapper.valueToTree(outcome.changes()));
         UUID call = UUID.nameUUIDFromBytes(
             (input.token().requestId() + ":assessment:" + digest).getBytes(StandardCharsets.UTF_8)
         );

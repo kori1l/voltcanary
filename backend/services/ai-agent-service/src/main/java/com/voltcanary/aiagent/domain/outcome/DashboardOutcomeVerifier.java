@@ -2,6 +2,8 @@ package com.voltcanary.aiagent.domain.outcome;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Deterministic postconditions of one prepared candidate. No provider, browser, repository or owning
@@ -43,6 +45,36 @@ public final class DashboardOutcomeVerifier {
               : VerificationStatus.APPLIED;
         return report(status, input, failures, differences);
     }
+
+    /** Differences between two readable definitions, without a verdict on who asked for them. */
+    public static List<DashboardDifference> differences(
+        PreparedDefinition base,
+        PreparedDefinition candidate
+    ) {
+        var input = new VerificationInput(
+            base,
+            candidate,
+            new DashboardChangeMask(Set.of(), Map.of()),
+            List.of(),
+            List.of(),
+            List.of(),
+            Set.of()
+        );
+        var differences = new ArrayList<DashboardDifference>();
+        var before = DefinitionView.read(base, DashboardOutcomeVerifier::unjudged);
+        var after = DefinitionView.read(candidate, DashboardOutcomeVerifier::unjudged);
+        PreservationChecks.verify(
+            input,
+            before,
+            after,
+            DashboardOutcomeVerifier::unjudged,
+            differences::add
+        );
+        LayoutChecks.differences(before.layouts(), after.layouts(), differences::add);
+        return differences.stream().limit(VerificationReport.MAX_LISTED_DIFFERENCES).toList();
+    }
+
+    private static void unjudged(VerificationFailure ignored) {}
 
     private static VerificationReport report(
         VerificationStatus status,

@@ -91,10 +91,11 @@ final class PrimaryCommandPreparation {
         AssistantProtocol.Command command,
         Session session,
         com.voltcanary.aiagent.llm.adapter.AiResolvedModel selected,
-        java.util.function.BiConsumer<AgentPlan, AuthorizedPlanningContext.Prepared> candidateCheck,
+        DashboardCandidateCheck candidateCheck,
         AuthorizedPlanningContext.Prepared context,
         PlanStore.Stored prior,
-        String step
+        String step,
+        DashboardGoalScope goals
     ) {
         if (context == null || !context.scope().equals(session.owner())) throw IntentPlans.reject(
             "WORKFLOW_CONTEXT_MISSING"
@@ -206,6 +207,7 @@ final class PrimaryCommandPreparation {
             false
         );
         Object pinnedDraftTarget = context.context().get("dashboardDraftTarget");
+        OrchestrationPorts.Refinement refinement = null;
         if (tool == AgentTool.CREATE_DASHBOARD || tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
             var candidate = dashboards.prepare(
                 plan,
@@ -217,10 +219,12 @@ final class PrimaryCommandPreparation {
                 command.payload(),
                 input.token().requestId(),
                 session.authorization(),
-                pinnedDraftTarget
+                pinnedDraftTarget,
+                goals
             );
             plan = candidate.plan();
             context = candidate.context();
+            refinement = candidate.refinement();
         } else if (tool == AgentTool.CREATE_DATA_SOURCE) {
             if (
                 !authority.hslSourceAvailable() ||
@@ -271,12 +275,20 @@ final class PrimaryCommandPreparation {
                 List.copyOf(refs)
             );
         }
-        if (DashboardSkillContract.supports(skill.intentId())) candidateCheck.accept(plan, context);
+        if (DashboardSkillContract.supports(skill.intentId())) candidateCheck.accept(
+            plan,
+            context,
+            refinement
+        );
         authority.revalidate(context.refs(), session.authorization());
         if (
             tool == AgentTool.UPDATE_DASHBOARD_DRAFT &&
             !draftTarget.load(prior, session.authorization()).equals(pinnedDraftTarget)
         ) throw IntentPlans.conflict("DASHBOARD_DRAFT_VERSION_CHANGED");
+        if (refinement != null && refinement.outcome().type().keepsBase()) {
+            var kept = retained(prior, input.state().planId(), step, session.owner());
+            if (kept.isPresent()) return prepared(kept.get(), skill, refinement);
+        }
         var metadata = new LinkedHashMap<>(context.context());
         checkedHsl.ifPresent(target -> {
             metadata.put(HslReviewTarget.CREATE_MODE_FIELD, target.mode().wireValue());
@@ -296,6 +308,41 @@ final class PrimaryCommandPreparation {
             )
         );
         journal.bind(saved.plan().id(), input.state().planId(), step);
+        return prepared(saved, skill, refinement);
+    }
+
+    /**
+     * The unchanged base stays the reviewed version. An expired base, or one of another plan, cannot be
+     * confirmed in this step, so its exact definition is saved again.
+     */
+    private Optional<PlanStore.Stored> retained(
+        PlanStore.Stored base,
+        UUID plan,
+        String step,
+        AuthorizedPlanningContext.Scope owner
+    ) {
+        UUID id = base.plan().id();
+        var current = reviews.find(id, owner);
+        return switch (current.status()) {
+            case READY -> journal.rebind(id, plan, step)
+                ? Optional.of(current)
+                : Optional.empty();
+            case SUPERSEDED -> current.expiresAt().isAfter(Instant.now()) &&
+                journal.rebind(id, plan, step) &&
+                reviews.reinstate(current, owner)
+                ? Optional.of(current)
+                : Optional.empty();
+            // The step that executed it keeps the binding; this one only cites the receipt.
+            case SUCCESS -> Optional.of(current);
+            default -> Optional.empty();
+        };
+    }
+
+    private static OrchestrationPorts.Prepared prepared(
+        PlanStore.Stored saved,
+        AssistantProtocol.Manifest skill,
+        OrchestrationPorts.Refinement refinement
+    ) {
         var review = new IntentPlans.Review(
             saved.plan().id(),
             saved.version(),
@@ -323,7 +370,7 @@ final class PrimaryCommandPreparation {
                 )
             )
             .toList();
-        return new OrchestrationPorts.Prepared(review, outputs);
+        return new OrchestrationPorts.Prepared(review, outputs, refinement);
     }
 
     private AlertRuleReview.Facts ruleFacts(Map<String, Object> payload, Session session) {

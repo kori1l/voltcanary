@@ -36,7 +36,25 @@ public final class DashboardSkillContract {
     }
 
     public static JsonNode schema(ObjectMapper mapper, String intent) {
-        return project(mapper, intent, mapper.valueToTree(DashboardOperationSchema.envelope()));
+        var schema = project(
+            mapper,
+            intent,
+            mapper.valueToTree(DashboardOperationSchema.envelope())
+        );
+        DashboardOperationGoals.allow(mapper, schema);
+        return schema;
+    }
+
+    /** The exact step contract, including goal references when several goals are open. */
+    static JsonNode schema(
+        ObjectMapper mapper,
+        String intent,
+        Map<String, Object> context,
+        DashboardGoalScope goals
+    ) {
+        var schema = schema(mapper, intent, context);
+        if (goals.needsBinding()) DashboardOperationGoals.require(mapper, schema, goals.open());
+        return schema;
     }
 
     public static JsonNode schema(ObjectMapper mapper, String intent, Map<String, Object> context) {
@@ -165,6 +183,27 @@ public final class DashboardSkillContract {
         JsonNode payload,
         Map<String, Object> context
     ) {
+        validate(validator, intent, payload, context, schema(mapper, intent, context));
+    }
+
+    static void validate(
+        ObjectMapper mapper,
+        ProtocolValidator validator,
+        String intent,
+        JsonNode payload,
+        Map<String, Object> context,
+        DashboardGoalScope goals
+    ) {
+        validate(validator, intent, payload, context, schema(mapper, intent, context, goals));
+    }
+
+    private static void validate(
+        ProtocolValidator validator,
+        String intent,
+        JsonNode payload,
+        Map<String, Object> context,
+        JsonNode scopedSchema
+    ) {
         if (CREATE.equals(intent) && !(context.get("dashboardDataChoices") instanceof List<?>)) {
             throw new IllegalArgumentException(
                 "DASHBOARD_DISCOVERY_REQUIRED: return NEED_CONTEXT with workflow.context:args:1 and arguments.deviceIds containing the requested device UUIDs (or [] when none is known). Omit command until discovery completes; a note is not a substitute for missing data context."
@@ -191,7 +230,6 @@ public final class DashboardSkillContract {
             }
         }
         WidgetDataCompatibility.validateReplacements(payload, context);
-        var scopedSchema = schema(mapper, intent, context);
         validator.validateOperationDocument(
             scopedSchema,
             payload,
@@ -255,7 +293,7 @@ public final class DashboardSkillContract {
         String intent,
         JsonNode payload
     ) {
-        var normalized = payload.<ObjectNode>deepCopy();
+        var normalized = (ObjectNode) DashboardOperationGoals.strip(payload);
         if (CREATE.equals(intent)) for (var item : normalized.path("operations")) {
             var operation = (ObjectNode) item;
             if (operation.path("op").asText().startsWith("show_")) operation.putNull("widgetKey");

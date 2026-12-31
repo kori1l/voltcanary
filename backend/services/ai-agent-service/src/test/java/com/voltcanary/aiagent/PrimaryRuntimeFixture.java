@@ -19,6 +19,7 @@ import com.voltcanary.aiagent.config.PrimaryAssistantConfiguration;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
+import com.voltcanary.aiagent.domain.outcome.ComposedDashboard;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
@@ -64,18 +65,8 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
     private static final int EPHEMERAL_PORT = 0;
     private static final int DEFAULT_BACKLOG = 0;
     private static final int MODEL_TIMEOUT_MILLIS = 20_000;
-    private static final int DEFAULT_WIDGET_HEIGHT = 4;
     private static final String DEVICE_REF = "pump";
     private static final UUID DEVICE_ID = UUID.randomUUID();
-    private static final Map<String, Integer> LAYOUT_COLUMNS = Map.of(
-        "desktop",
-        12,
-        "tablet",
-        6,
-        "mobile",
-        1
-    );
-
     final IntentScenarioSupport support = new IntentScenarioSupport();
     private final Queue<Function<JsonNode, JsonNode>> script = new ArrayDeque<>();
     private final HttpServer server;
@@ -84,6 +75,8 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
     private volatile AssertionError scriptFailure;
     private volatile ObjectNode draft;
     private volatile String lastRequest = "";
+    /** Corrupts the owner's result, to prove that the candidate itself is checked. */
+    private volatile java.util.function.Consumer<ObjectNode> ownerFault = definition -> {};
 
     PrimaryRuntimeFixture() throws Exception {
         new ResourceDatabasePopulator(
@@ -276,6 +269,10 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
         draft = next;
     }
 
+    void ownerFault(java.util.function.Consumer<ObjectNode> fault) {
+        ownerFault = fault;
+    }
+
     ObjectNode draft() {
         return draft.deepCopy();
     }
@@ -308,7 +305,7 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
         return support.mapper.valueToTree(state) + " traces " + support.traceEvents;
     }
 
-    ObjectNode plan(PlannerDecision decision, String step, String intent, String goal) {
+    ObjectNode plan(PlannerDecision decision, String step, String intent, String... goals) {
         var response = support.mapper
             .createObjectNode()
             .put("version", AssistantProtocol.VERSION)
@@ -318,11 +315,9 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
         response.putNull("targetStepId").putNull("question");
         response.putArray("supersedesStepIds");
         response.putArray("supersedesGoalIds");
-        response
-            .putArray("proposedGoals")
-            .addObject()
-            .put("goalId", goal)
-            .put("text", "Requested change");
+        var proposedGoals = response.putArray("proposedGoals");
+        for (String goal : goals)
+            proposedGoals.addObject().put("goalId", goal).put("text", "Requested change");
         var proposed = response
             .putArray("steps")
             .addObject()
@@ -330,7 +325,16 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
             .put("intentId", intent);
         proposed.putArray("dependsOn");
         proposed.putArray("inputs");
-        proposed.putArray("goalIds").add(goal);
+        var served = proposed.putArray("goalIds");
+        for (String goal : goals) served.add(goal);
+        return response;
+    }
+
+    /** Replaces an unexecuted step, which keeps the retained goals and adds one. */
+    ObjectNode amend(String step, String intent, String replaced, String goal, String... retained) {
+        var response = plan(PlannerDecision.AMEND, step, intent, goal);
+        response.withArray("supersedesStepIds").add(replaced);
+        for (String old : retained) response.withArray("/steps/0/goalIds").add(old);
         return response;
     }
 
@@ -363,23 +367,45 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
     }
 
     ObjectNode rename(String intent, String name) {
+        return operations(
+            intent,
+            support.mapper
+                .createObjectNode()
+                .put("op", "rename_dashboard")
+                .put("id", "name")
+                .put("name", name)
+        );
+    }
+
+    ObjectNode operations(String intent, ObjectNode... operations) {
         var response = step(StepOutcome.PREPARED);
-        var command = response
+        var items = response
             .putObject("command")
             .put("schemaId", intent + ":command:" + DashboardSkillContract.VERSION)
-            .put("schemaVersion", DashboardSkillContract.VERSION);
-        command
+            .put("schemaVersion", DashboardSkillContract.VERSION)
             .putObject("payload")
             .put("protocol", DashboardOperationProtocol.VERSION)
-            .putArray("operations")
-            .addObject()
-            .put("op", "rename_dashboard")
-            .put("id", "name")
-            .put("name", name);
+            .putArray("operations");
+        for (var operation : operations) items.add(operation);
         return response;
     }
 
-    private ObjectNode step(StepOutcome outcome) {
+    /** The latest answer that the user sees in the conversation. */
+    String lastReply() {
+        return support.jdbc
+            .queryForList(
+                "select display_text from ai_conversation_messages where conversation_id=? and role='assistant' order by sequence desc",
+                String.class,
+                support.conversation
+            )
+            .getFirst();
+    }
+
+    int savedReviews() {
+        return support.jdbc.queryForObject("select count(*) from ai_reviewed_plans", Integer.class);
+    }
+
+    ObjectNode step(StepOutcome outcome) {
         return support.mapper
             .createObjectNode()
             .put("version", AssistantProtocol.VERSION)
@@ -426,44 +452,44 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
         reply(exchange, reply);
     }
 
-    /** Mirrors the owner's note composition and full-width stacking, without its storage. */
+    /** The owner's preparation response over the shared composition stand-in. */
     private void compose(HttpExchange exchange) throws IOException {
         var request = support.mapper.readTree(exchange.getRequestBody());
         var response = support.mapper
             .createObjectNode()
             .put("status", "READY")
             .put("digest", SkillRegistry.digest(request.toString()));
-        response.putArray("devices");
-        var definition = response
-            .putObject("definition")
-            .put("name", request.path("name").asText());
-        definition
-            .putObject("defaultContext")
-            .putObject("time")
-            .set("preset", request.path("period"));
-        var widgets = definition.putArray("widgets");
-        for (var widget : request.path("widgets"))
-            widgets
+        var devices = new java.util.ArrayList<String>();
+        for (var id : request.path("deviceIds")) {
+            devices.add(id.asText());
+            var device = response
+                .withArray("devices")
                 .addObject()
-                .put("id", widget.path("key").asText())
-                .put("type", widget.path("type").asText())
-                .set("title", widget.path("title"));
-        var layouts = definition.putObject("layouts");
-        LAYOUT_COLUMNS.forEach((breakpoint, columns) -> {
-            var placements = layouts.putArray(breakpoint);
-            int y = 0;
-            for (var widget : request.path("widgets")) {
-                int height = widget.path("height").asInt(DEFAULT_WIDGET_HEIGHT);
-                placements
-                    .addObject()
-                    .put("widgetId", widget.path("key").asText())
-                    .put("x", 0)
-                    .put("y", y)
-                    .put("w", columns)
-                    .put("h", height);
-                y += height;
-            }
-        });
+                .put("id", id.asText())
+                .put("name", "Pump");
+            device
+                .putArray("sources")
+                .addObject()
+                .put(
+                    "id",
+                    UUID.nameUUIDFromBytes(
+                        id.asText().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                    ).toString()
+                )
+                .put("sourceId", "feed-" + id.asText());
+        }
+        var panels = support.mapper.convertValue(
+            request.path("widgets"),
+            new com.fasterxml.jackson.core.type.TypeReference<List<Map<String, Object>>>() {}
+        );
+        var definition = ComposedDashboard.definition(
+            request.path("name").asText().trim(),
+            request.path("period").asText(),
+            devices,
+            panels
+        );
+        ownerFault.accept(definition);
+        response.set("definition", definition);
         reply(exchange, response);
     }
 

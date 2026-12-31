@@ -118,6 +118,11 @@ final class IntentPreparationFailures {
             state.reviews(),
             state.outputs()
         );
+        if (
+            selectedStep != null &&
+            failure instanceof StepPreparationFailure rejected &&
+            rejected.outcome().isPresent()
+        ) state = IntentPlans.outcome(state, selectedStep, rejected.outcome().get());
         return new Result(state, diagnostic.message() + " (" + code + ")");
     }
 }

@@ -12,6 +12,7 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.RefinementOutcomeType;
 import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
@@ -318,7 +319,20 @@ class DashboardAssessmentTest {
                         ),
                         f.now
                     );
-                    assessment.verify(input, session, plan);
+                    assessment.verify(
+                        input,
+                        session,
+                        plan,
+                        new AssistantProtocol.RefinementOutcome(
+                            RefinementOutcomeType.APPLIED,
+                            input.token().requestId().toString(),
+                            null,
+                            List.of(),
+                            List.of(),
+                            List.of(),
+                            List.of()
+                        )
+                    );
                     return f.compile(input, skill, command, session);
                 },
                 f.receipts,

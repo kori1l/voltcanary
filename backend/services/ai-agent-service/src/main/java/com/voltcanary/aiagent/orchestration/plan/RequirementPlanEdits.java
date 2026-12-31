@@ -166,7 +166,9 @@ public final class RequirementPlanEdits {
             StepStatus.READY,
             null,
             null,
-            null
+            null,
+            List.of(),
+            step.refinementOutcome()
         );
     }
 }

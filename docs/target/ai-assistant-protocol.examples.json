@@ -913,6 +913,98 @@
       }
     },
     {
+      "name": "refined dashboard step records verified changes",
+      "schema": "planState",
+      "document": {
+        "version": "assistant-v2",
+        "kind": "plan.state",
+        "planId": "orchestration-1",
+        "conversationId": "conversation-1",
+        "revision": 5,
+        "status": "WAITING_CONFIRMATION",
+        "steps": [
+          {
+            "stepId": "edit",
+            "intentId": "EDIT_DASHBOARD",
+            "dependsOn": [],
+            "inputs": [
+              {
+                "field": "deviceId",
+                "binding": {
+                  "kind": "fact_ref",
+                  "factId": "created-bus"
+                }
+              }
+            ],
+            "goalIds": [
+              "g1"
+            ],
+            "skillVersion": "1.0.0",
+            "schemaVersion": "1",
+            "revision": 2,
+            "status": "WAITING_CONFIRMATION",
+            "reviewId": "review-2",
+            "receiptId": null,
+            "diagnostic": null,
+            "refinementOutcome": {
+              "type": "APPLIED",
+              "requestId": "00000000-0000-4000-8000-000000000101",
+              "baseReviewId": "00000000-0000-4000-8000-000000000102",
+              "changes": [
+                {
+                  "kind": "WIDGET_RENAMED",
+                  "widgetId": "widget-1",
+                  "title": "Current speed",
+                  "before": "Speed",
+                  "after": "Current speed"
+                },
+                {
+                  "kind": "LAYOUT_REFLOWED"
+                }
+              ],
+              "settledGoalIds": [
+                "g1"
+              ],
+              "openGoalIds": [],
+              "failedChecks": []
+            }
+          }
+        ],
+        "facts": [
+          {
+            "factId": "created-bus",
+            "field": "deviceId",
+            "value": "device-1",
+            "origin": "DOMAIN_RECEIPT",
+            "sourceMessageId": "message-1",
+            "receiptId": "receipt-device-1",
+            "confirmation": "NOT_REQUIRED"
+          }
+        ],
+        "goals": [
+          {
+            "goalId": "g1",
+            "sourceMessageId": "message-1",
+            "text": "Переместить три показателя наверх, сохранив остальные настройки",
+            "disposition": "PENDING",
+            "supersededByMessageId": null
+          }
+        ],
+        "policyId": "policy-1",
+        "policyVersion": "1",
+        "budgetId": "budget-1",
+        "expiresAt": "2026-10-27T09:00:00Z",
+        "pendingQuestion": null,
+        "focus": {
+          "deviceRef": null,
+          "dashboardRef": null,
+          "reviewId": null,
+          "stepId": null,
+          "origin": "NONE"
+        }
+      }
+    },
+    {
       "name": "provider-neutral automatic routing",
       "schema": "routingPolicy",
       "document": {

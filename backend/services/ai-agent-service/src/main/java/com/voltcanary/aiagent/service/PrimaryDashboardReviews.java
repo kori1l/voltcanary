@@ -10,6 +10,7 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -25,7 +26,11 @@ final class PrimaryDashboardReviews {
     private final DashboardCompositionCompiler compositions;
     private final DashboardDraftTarget draftTarget;
 
-    record Candidate(AgentPlan plan, AuthorizedPlanningContext.Prepared context) {}
+    record Candidate(
+        AgentPlan plan,
+        AuthorizedPlanningContext.Prepared context,
+        OrchestrationPorts.Refinement refinement
+    ) {}
 
     Candidate prepare(
         AgentPlan plan,
@@ -37,9 +42,19 @@ final class PrimaryDashboardReviews {
         JsonNode payload,
         UUID requestId,
         String authorization,
-        Object pinnedDraftTarget
+        Object pinnedDraftTarget,
+        DashboardGoalScope goals
     ) {
-        DashboardSkillContract.validate(mapper, validator, intentId, payload, context.context());
+        DashboardSkillContract.validate(
+            mapper,
+            validator,
+            intentId,
+            payload,
+            context.context(),
+            goals
+        );
+        var verification = new DashboardRefinement(mapper, prior, goals, requestId);
+        OrchestrationPorts.Refinement refinement;
         var domainPayload = DashboardSkillContract.domainPayload(mapper, intentId, payload);
         var envelope = DashboardOperationProtocol.parse(domainPayload, mapper);
         var compiled = DashboardOperationCompiler.compile(envelope, context, requestId.toString());
@@ -81,6 +96,15 @@ final class PrimaryDashboardReviews {
             }
             plan = restored.plan();
             context = restored.context();
+            refinement =
+                context.context().get(DashboardReviewHistory.RESTORED_FROM) instanceof
+                    String saved &&
+                compiled.restoreSteps() != 0
+                    ? verification.restored(
+                          plan,
+                          reviews.find(UUID.fromString(saved), context.scope())
+                      )
+                    : verification.kept();
         } else {
             var proposed = new AgentAction(
                 action.id(),
@@ -95,6 +119,13 @@ final class PrimaryDashboardReviews {
                 plan.explanation()
             );
             PrimaryDashboardVerification.verify(mapper, prior, plan, compiled, envelope, context);
+            refinement = verification.verify(
+                plan,
+                envelope,
+                compiled,
+                context,
+                DashboardOperationGoals.read(payload, goals)
+            );
             var metadata = new LinkedHashMap<>(plan.actions().getFirst().parameters());
             metadata.put("planningProtocol", DashboardOperationProtocol.VERSION);
             metadata.put("operationChanges", compiled.allowedChanges());
@@ -132,6 +163,6 @@ final class PrimaryDashboardReviews {
                 )
             );
         }
-        return new Candidate(plan, context);
+        return new Candidate(plan, context, refinement);
     }
 }
