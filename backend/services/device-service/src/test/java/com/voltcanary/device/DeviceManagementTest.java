@@ -8,16 +8,16 @@ import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
 import com.voltcanary.common.events.device.MaintenanceOutcomeType;
 import com.voltcanary.common.events.device.MaintenanceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
-import com.voltcanary.common.events.device.DataSourceProtocol;
-import com.voltcanary.common.events.device.DataSourceType;
-import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.device.dto.AccountResponse;
 import com.voltcanary.device.dto.DataSourceResponse;
 import com.voltcanary.device.dto.DeviceAnalyticsConfigResponse;
@@ -73,36 +73,90 @@ class DeviceManagementTest extends SignedUserTest {
         var ownerLocation = createLocation(owner, "Owner location");
         var first = createDevice(owner, ownerLocation.id(), "Primary");
         var alias = createDevice(owner, ownerLocation.id(), "Alias");
-        var foreign = createDevice(other, createLocation(other, "Other location").id(), "Independent");
+        var foreign = createDevice(
+            other,
+            createLocation(other, "Other location").id(),
+            "Independent"
+        );
 
         var candidate = Map.of("host", endpointHost, "port", modbusPort, "unitId", firstUnit);
-        var original = sourceWrite(owner, first.id(), null, DataSourceProtocol.MODBUS_TCP,
-            "original", Map.of("host", endpointHost.toUpperCase(java.util.Locale.ROOT)));
+        var original = sourceWrite(
+            owner,
+            first.id(),
+            null,
+            DataSourceProtocol.MODBUS_TCP,
+            "original",
+            Map.of("host", endpointHost.toUpperCase(java.util.Locale.ROOT))
+        );
         assertThat(original.getStatusCode()).isEqualTo(HttpStatus.OK);
         var originalId = original.getBody().id();
-        assertThat(connectionLookup(owner, DataSourceProtocol.MODBUS_TCP, candidate))
-            .containsExactly(new SourceConnectionMatch(
-                first.id(), first.name(), originalId, SourceConnectionMatch.Kind.SAME_TARGET
-            ));
+        assertThat(
+            connectionLookup(owner, DataSourceProtocol.MODBUS_TCP, candidate)
+        ).containsExactly(
+            new SourceConnectionMatch(
+                first.id(),
+                first.name(),
+                originalId,
+                SourceConnectionMatch.Kind.SAME_TARGET
+            )
+        );
         assertThat(connectionLookup(other, DataSourceProtocol.MODBUS_TCP, candidate)).isEmpty();
 
-        assertThat(sourceWrite(owner, alias.id(), null, DataSourceProtocol.MODBUS_TCP,
-            "another-name", candidate).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        var distinct = sourceWrite(owner, alias.id(), null, DataSourceProtocol.MODBUS_TCP,
-            "other-unit", Map.of("host", endpointHost, "unitId", secondUnit));
+        assertThat(
+            sourceWrite(
+                owner,
+                alias.id(),
+                null,
+                DataSourceProtocol.MODBUS_TCP,
+                "another-name",
+                candidate
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.CONFLICT);
+        var distinct = sourceWrite(
+            owner,
+            alias.id(),
+            null,
+            DataSourceProtocol.MODBUS_TCP,
+            "other-unit",
+            Map.of("host", endpointHost, "unitId", secondUnit)
+        );
         assertThat(distinct.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(sourceWrite(owner, alias.id(), distinct.getBody().id(), DataSourceProtocol.MODBUS_TCP,
-            "reconfigured", candidate).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(sourceWrite(owner, first.id(), originalId, DataSourceProtocol.MODBUS_TCP,
-            "renamed", candidate).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(
+            sourceWrite(
+                owner,
+                alias.id(),
+                distinct.getBody().id(),
+                DataSourceProtocol.MODBUS_TCP,
+                "reconfigured",
+                candidate
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(
+            sourceWrite(
+                owner,
+                first.id(),
+                originalId,
+                DataSourceProtocol.MODBUS_TCP,
+                "renamed",
+                candidate
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.OK);
 
-        var independent = sourceWrite(other, foreign.id(), null, DataSourceProtocol.MODBUS_TCP,
-            "independent", candidate);
+        var independent = sourceWrite(
+            other,
+            foreign.id(),
+            null,
+            DataSourceProtocol.MODBUS_TCP,
+            "independent",
+            candidate
+        );
         assertThat(independent.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(connectionLookup(other, DataSourceProtocol.MODBUS_TCP, candidate))
-            .extracting(SourceConnectionMatch::deviceId).containsExactly(foreign.id());
+            .extracting(SourceConnectionMatch::deviceId)
+            .containsExactly(foreign.id());
         assertThat(connectionLookup(owner, DataSourceProtocol.MODBUS_TCP, candidate))
-            .extracting(SourceConnectionMatch::dataSourceId).containsExactly(originalId);
+            .extracting(SourceConnectionMatch::dataSourceId)
+            .containsExactly(originalId);
     }
 
     @Test
@@ -114,35 +168,98 @@ class DeviceManagementTest extends SignedUserTest {
         var http = Map.of("url", "https://gateway.example.invalid:443/readings");
         var opc = Map.of("endpointUrl", "opc.tcp://gateway.example.invalid:4840");
         var hsl = Map.of(
-            "provider", "HSL_HFP", "transportMode", "bus", "externalVehicleId", "0012-01324"
+            "provider",
+            "HSL_HFP",
+            "transportMode",
+            "bus",
+            "externalVehicleId",
+            "0012-01324"
         );
-        assertThat(sourceWrite(owner, first.id(), null, DataSourceProtocol.HTTP_POLLING,
-            "http-first", http).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(connectionLookup(owner, DataSourceProtocol.HTTP_POLLING,
-            Map.of("endpoint", "https://GATEWAY.example.invalid/readings")))
-            .extracting(SourceConnectionMatch::kind).containsExactly(SourceConnectionMatch.Kind.SHARED_ENDPOINT);
-        assertThat(sourceWrite(owner, second.id(), null, DataSourceProtocol.HTTP_POLLING,
-            "http-second", http).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(sourceWrite(owner, first.id(), null, DataSourceProtocol.OPC_UA,
-            "opc", opc).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(connectionLookup(owner, DataSourceProtocol.OPC_UA,
-            Map.of("endpointUrl", "opc.tcp://gateway.example.invalid/")))
-            .extracting(SourceConnectionMatch::kind).containsExactly(SourceConnectionMatch.Kind.SHARED_ENDPOINT);
-        assertThat(sourceWrite(owner, first.id(), null, DataSourceProtocol.REST,
-            "hsl-first", hsl).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(sourceWrite(owner, second.id(), null, DataSourceProtocol.REST,
-            "hsl-second", hsl).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(
+            sourceWrite(
+                owner,
+                first.id(),
+                null,
+                DataSourceProtocol.HTTP_POLLING,
+                "http-first",
+                http
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.OK);
+        assertThat(
+            connectionLookup(
+                owner,
+                DataSourceProtocol.HTTP_POLLING,
+                Map.of("endpoint", "https://GATEWAY.example.invalid/readings")
+            )
+        )
+            .extracting(SourceConnectionMatch::kind)
+            .containsExactly(SourceConnectionMatch.Kind.SHARED_ENDPOINT);
+        assertThat(
+            sourceWrite(
+                owner,
+                second.id(),
+                null,
+                DataSourceProtocol.HTTP_POLLING,
+                "http-second",
+                http
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.OK);
+        assertThat(
+            sourceWrite(
+                owner,
+                first.id(),
+                null,
+                DataSourceProtocol.OPC_UA,
+                "opc",
+                opc
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.OK);
+        assertThat(
+            connectionLookup(
+                owner,
+                DataSourceProtocol.OPC_UA,
+                Map.of("endpointUrl", "opc.tcp://gateway.example.invalid/")
+            )
+        )
+            .extracting(SourceConnectionMatch::kind)
+            .containsExactly(SourceConnectionMatch.Kind.SHARED_ENDPOINT);
+        assertThat(
+            sourceWrite(
+                owner,
+                first.id(),
+                null,
+                DataSourceProtocol.REST,
+                "hsl-first",
+                hsl
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.OK);
+        assertThat(
+            sourceWrite(
+                owner,
+                second.id(),
+                null,
+                DataSourceProtocol.REST,
+                "hsl-second",
+                hsl
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.CONFLICT);
         assertThat(connectionLookup(owner, DataSourceProtocol.REST, hsl))
-            .extracting(SourceConnectionMatch::deviceId).containsExactly(first.id());
+            .extracting(SourceConnectionMatch::deviceId)
+            .containsExactly(first.id());
     }
 
     private List<SourceConnectionMatch> connectionLookup(
-        UUID owner, DataSourceProtocol protocol, Map<String, ?> config
+        UUID owner,
+        DataSourceProtocol protocol,
+        Map<String, ?> config
     ) {
         var result = restTemplate.exchange(
-            "/devices/data-source-matches", HttpMethod.POST,
-            new HttpEntity<>(Map.of("protocol", protocol, "adapterConfig", config),
-                headersFor(owner, "sensor-owner@example.invalid")),
+            "/devices/data-source-matches",
+            HttpMethod.POST,
+            new HttpEntity<>(
+                Map.of("protocol", protocol, "adapterConfig", config),
+                headersFor(owner, "sensor-owner@example.invalid")
+            ),
             SourceConnectionMatch[].class
         );
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -150,16 +267,30 @@ class DeviceManagementTest extends SignedUserTest {
     }
 
     private ResponseEntity<DataSourceResponse> sourceWrite(
-        UUID owner, UUID device, UUID source, DataSourceProtocol protocol,
-        String externalId, Map<String, ?> config
+        UUID owner,
+        UUID device,
+        UUID source,
+        DataSourceProtocol protocol,
+        String externalId,
+        Map<String, ?> config
     ) throws Exception {
         String path = "/devices/" + device + "/data-sources";
         var result = restTemplate.exchange(
             source == null ? path : path + "/" + source,
             source == null ? HttpMethod.POST : HttpMethod.PATCH,
-            new HttpEntity<>(Map.of("sourceType", DataSourceType.API, "protocol", protocol,
-                "externalId", externalId, "adapterConfig", config),
-                headersFor(owner, "sensor-owner@example.invalid")),
+            new HttpEntity<>(
+                Map.of(
+                    "sourceType",
+                    DataSourceType.API,
+                    "protocol",
+                    protocol,
+                    "externalId",
+                    externalId,
+                    "adapterConfig",
+                    config
+                ),
+                headersFor(owner, "sensor-owner@example.invalid")
+            ),
             String.class
         );
         return ResponseEntity.status(result.getStatusCode()).body(

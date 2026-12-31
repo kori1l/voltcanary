@@ -1,10 +1,10 @@
 package com.voltcanary.device.controller;
 
-import com.voltcanary.device.dto.DeviceMetadataResponse;
-import com.voltcanary.device.dto.AccountLifecycleSyncResponse;
 import com.voltcanary.device.config.InternalServiceAuth;
 import com.voltcanary.device.dto.AccountLifecycleRequest;
 import com.voltcanary.device.dto.AccountLifecycleStatusResponse;
+import com.voltcanary.device.dto.AccountLifecycleSyncResponse;
+import com.voltcanary.device.dto.DeviceMetadataResponse;
 import com.voltcanary.device.service.InternalDeviceQueries;
 import jakarta.validation.Valid;
 import java.util.List;

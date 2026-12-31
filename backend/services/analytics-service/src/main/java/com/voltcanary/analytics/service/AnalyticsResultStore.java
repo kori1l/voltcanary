@@ -83,11 +83,17 @@ public class AnalyticsResultStore {
         rows.save(risk);
         rows.insertAll(newPredictions);
         rows.insertAll(newRecommendations);
-        var managed = windows.stream().map(window -> window.ruleId().toString())
+        var managed = windows
+            .stream()
+            .map(window -> window.ruleId().toString())
             .collect(java.util.stream.Collectors.toSet());
-        newAnomalies.stream().filter(anomaly -> !managed.contains(anomaly.getRuleId()))
+        newAnomalies
+            .stream()
+            .filter(anomaly -> !managed.contains(anomaly.getRuleId()))
             .forEach(outbox::enqueueAnomaly);
-        windows.stream().filter(window -> !window.observations().isEmpty())
+        windows
+            .stream()
+            .filter(window -> !window.observations().isEmpty())
             .forEach(outbox::enqueueThresholdWindow);
         outbox.enqueueRiskScore(risk, previousRisk);
         if (actual != null) {

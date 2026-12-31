@@ -7,9 +7,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.client.ResourceAccessException;
 
 class MlRequestDiagnosticsTest {
+
     @Test
     void transportDiagnosticsRetainCauseTypesWithoutPrivateExceptionMessages() {
-        var failure = new ResourceAccessException("private-url-secret", new HttpTimeoutException("private-body-secret"));
+        var failure = new ResourceAccessException(
+            "private-url-secret",
+            new HttpTimeoutException("private-body-secret")
+        );
         assertThat(MlRequestDiagnostics.causes(failure))
             .isEqualTo("ResourceAccessException/HttpTimeoutException")
             .doesNotContain("secret");

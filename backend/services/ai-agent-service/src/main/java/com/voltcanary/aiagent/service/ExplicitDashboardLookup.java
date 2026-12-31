@@ -21,11 +21,12 @@ public record ExplicitDashboardLookup(UUID dashboardId, Outcome outcome) {
 
     public enum Outcome {
         UNAVAILABLE,
-        UNVERIFIED
+        UNVERIFIED,
     }
 
     public static Optional<UUID> referenceIn(String message) {
-        var ids = REFERENCE.matcher(message).results()
+        var ids = REFERENCE.matcher(message)
+            .results()
             .map(match -> UUID.fromString(match.group("id")))
             .distinct()
             .limit(AMBIGUOUS_TARGET_COUNT)
@@ -43,7 +44,9 @@ public record ExplicitDashboardLookup(UUID dashboardId, Outcome outcome) {
     }
 
     public static boolean isEvidence(JsonNode choice) {
-        return PlanningResourceKind.DASHBOARD.wireValue().equals(choice.path("kind").asText()) &&
-            choice.path("properties").hasNonNull(OUTCOME_FIELD);
+        return (
+            PlanningResourceKind.DASHBOARD.wireValue().equals(choice.path("kind").asText()) &&
+            choice.path("properties").hasNonNull(OUTCOME_FIELD)
+        );
     }
 }

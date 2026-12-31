@@ -14,10 +14,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @Import(OrganizationAuditReader.class)
 public class OrganizationAuditController {
+
     private final OrganizationAuditReader reader;
 
     @GetMapping("/alert-rules/organization-audit")
-    public List<OrganizationAudit.Entry> recent(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+    public List<OrganizationAudit.Entry> recent(
+        @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization
+    ) {
         return reader.recent(authorization);
     }
 }

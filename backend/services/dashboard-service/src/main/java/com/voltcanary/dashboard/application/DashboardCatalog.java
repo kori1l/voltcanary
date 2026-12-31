@@ -43,7 +43,11 @@ public class DashboardCatalog {
         DashboardDefinition definition
     ) {
         validation.validate(definition);
-        if (actor.organizationWorkspaceId() == null) bindings.requireAuthorized(authorization, actor, definition);
+        if (actor.organizationWorkspaceId() == null) bindings.requireAuthorized(
+            authorization,
+            actor,
+            definition
+        );
         return idempotency.execute(
             actor,
             "/dashboards",
@@ -54,7 +58,11 @@ public class DashboardCatalog {
             () -> {
                 Dashboard saved = insert(actor, definition, DashboardLifecycleAction.CREATED);
                 if (actor.organizationWorkspaceId() != null) {
-                    bindings.requireAuthorized(authorization, actor, access.context(saved.id(), definition));
+                    bindings.requireAuthorized(
+                        authorization,
+                        actor,
+                        access.context(saved.id(), definition)
+                    );
                 }
                 return saved;
             }
@@ -99,7 +107,10 @@ public class DashboardCatalog {
                 access.owned(actor, saved.id())
             )
             .orElseThrow(() ->
-                new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Creation receipt is unavailable")
+                new DashboardFailure(
+                    DashboardFailureCode.NOT_FOUND,
+                    "Creation receipt is unavailable"
+                )
             );
     }
 
@@ -116,7 +127,9 @@ public class DashboardCatalog {
         );
         return storage
             .revision(id, revision)
-            .orElseThrow(() -> new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Revision unavailable"))
+            .orElseThrow(() ->
+                new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Revision unavailable")
+            )
             .definition();
     }
 
@@ -174,7 +187,11 @@ public class DashboardCatalog {
         );
     }
 
-    private Dashboard insert(DashboardActor actor, DashboardDefinition definition, DashboardLifecycleAction action) {
+    private Dashboard insert(
+        DashboardActor actor,
+        DashboardDefinition definition,
+        DashboardLifecycleAction action
+    ) {
         access.quota(actor);
         Instant now = clock.instant();
         Dashboard dashboard = new Dashboard(

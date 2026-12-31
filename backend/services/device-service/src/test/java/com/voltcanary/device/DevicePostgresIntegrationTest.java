@@ -1,10 +1,10 @@
 package com.voltcanary.device;
 
-import com.voltcanary.common.business.EnergyMeterDefinition;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
@@ -134,15 +134,22 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         String inventory = "/workspaces/" + workspace + "/devices/query";
         final long joinedVersion = 1L;
         for (UUID actor : List.of(installer, manager)) {
-            var member = new Membership(workspace, actor, WorkspaceRole.MANAGER, joinedVersion, List.of());
+            var member = new Membership(
+                workspace,
+                actor,
+                WorkspaceRole.MANAGER,
+                joinedVersion,
+                List.of()
+            );
             when(memberships.require(workspace, actor)).thenReturn(member);
             when(memberships.manager(workspace, actor)).thenReturn(member);
         }
         assertThat(access.associations(manager, workspace)).isEmpty();
-        assertThatThrownBy(() -> access.associate(manager, workspace, account, true, true))
-            .isInstanceOfSatisfying(ApplicationFailure.class, error ->
-                assertThat(error.kind()).isEqualTo(FailureKind.FORBIDDEN)
-            );
+        assertThatThrownBy(() ->
+            access.associate(manager, workspace, account, true, true)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.FORBIDDEN)
+        );
         assertThat(access.associations(manager, workspace)).isEmpty();
         var denied = restTemplate.postForEntity(inventory, query, String.class);
         assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -153,27 +160,38 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         assertThat(empty.getBody().devices()).isEmpty();
         assertThat(empty.getBody().requestedCount()).isZero();
         var read = new Grant(
-            null, account, manager, ResourceSubjectKind.USER, ResourceAction.DEVICE_READ,
-            ResourceScopeKind.DEVICE, device
+            null,
+            account,
+            manager,
+            ResourceSubjectKind.USER,
+            ResourceAction.DEVICE_READ,
+            ResourceScopeKind.DEVICE,
+            device
         );
         access.save(installer, workspace, read, true);
         var shared = restTemplate.postForEntity(inventory, query, DashboardScopeResponse.class);
         assertThat(shared.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(shared.getBody().devices()).extracting(DashboardScopeResponse.DeviceEntry::id)
+        assertThat(shared.getBody().devices())
+            .extracting(DashboardScopeResponse.DeviceEntry::id)
             .containsExactly(device);
-        assertThat(access.resolve(workspace, account, manager, ResourceAction.TELEMETRY_READ).deviceIds())
-            .isEmpty();
+        assertThat(
+            access.resolve(workspace, account, manager, ResourceAction.TELEMETRY_READ).deviceIds()
+        ).isEmpty();
         var grants = access.list(installer, workspace, account);
         assertThat(grants).hasSize(1);
         access.revoke(installer, workspace, account, grants.getFirst().id());
         var revoked = restTemplate.postForEntity(inventory, query, DashboardScopeResponse.class);
         assertThat(revoked.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(revoked.getBody().devices()).isEmpty();
-        assertThat(revoked.getBody().authorizationFingerprint())
-            .isNotEqualTo(shared.getBody().authorizationFingerprint());
+        assertThat(revoked.getBody().authorizationFingerprint()).isNotEqualTo(
+            shared.getBody().authorizationFingerprint()
+        );
         assertThat(accounts.findByUserId(installer).orElseThrow().getId()).isEqualTo(account);
         var personal = restTemplate.exchange(
-            "/devices/" + device, HttpMethod.GET, new HttpEntity<>(headers), DeviceResponse.class
+            "/devices/" + device,
+            HttpMethod.GET,
+            new HttpEntity<>(headers),
+            DeviceResponse.class
         );
         assertThat(personal.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(personal.getBody()).isEqualTo(created.getBody());

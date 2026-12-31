@@ -262,8 +262,12 @@ class ConnectorSupervisorTest {
         assertThat(supervisor.state(config.dataSourceId())).isEqualTo(
             ConnectorRuntimeState.LEASE_LOST
         );
-        assertThat(healthManager.snapshot(config.sourceId()).lastReceiptAt()).isEqualTo(message(config).receivedAt());
-        assertThat(healthManager.snapshot(config.sourceId()).lastReceiptClock()).isEqualTo(message(config).origin().clock());
+        assertThat(healthManager.snapshot(config.sourceId()).lastReceiptAt()).isEqualTo(
+            message(config).receivedAt()
+        );
+        assertThat(healthManager.snapshot(config.sourceId()).lastReceiptClock()).isEqualTo(
+            message(config).origin().clock()
+        );
         assertThat(healthManager.snapshot(config.sourceId()).state()).isEqualTo(
             ConnectorRuntimeState.LEASE_LOST
         );
@@ -379,8 +383,9 @@ class ConnectorSupervisorTest {
         assertThat(supervisor.state(config.dataSourceId())).isEqualTo(
             ConnectorRuntimeState.DEGRADED
         );
-        assertThat(healthManager.snapshot(config.sourceId()).failureCode())
-            .isEqualTo(AdapterFailure.Code.TIMEOUT);
+        assertThat(healthManager.snapshot(config.sourceId()).failureCode()).isEqualTo(
+            AdapterFailure.Code.TIMEOUT
+        );
         assertThat(healthManager.snapshot(config.sourceId()).nextAttemptAt()).isAfter(
             clock.instant()
         );
@@ -420,7 +425,10 @@ class ConnectorSupervisorTest {
 
         supervisor.reconcile(List.of(config));
         supervisor.tick();
-        adapter.sink.reject(config, new IllegalStateException("opc.tcp://host/?token=fixture-secret"));
+        adapter.sink.reject(
+            config,
+            new IllegalStateException("opc.tcp://host/?token=fixture-secret")
+        );
 
         assertThat(adapter.starts).isEqualTo(1);
         assertThat(adapter.stops).isEqualTo(1);

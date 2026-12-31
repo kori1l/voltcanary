@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlanSummary;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
 import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
@@ -12,6 +11,7 @@ import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
+import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,7 +91,9 @@ public final class PrimaryPlannerProjection {
         int index = 0;
         for (var choice : request.path("resourceChoices"))
             resources.put("resource" + ++index, choice.deepCopy());
-        this.unresolvedDashboardTarget = resources.values().stream()
+        this.unresolvedDashboardTarget = resources
+            .values()
+            .stream()
             .anyMatch(ExplicitDashboardLookup::isEvidence);
         var projected = canonicalSchema.<ObjectNode>deepCopy();
         var bindings = (ArrayNode) projected.at("/$defs/binding/oneOf");

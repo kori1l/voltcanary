@@ -11,8 +11,10 @@ import org.springframework.data.jpa.repository.Lock;
 public interface AiModelProviderRepository extends JpaRepository<AiModelProvider, UUID> {
     List<AiModelProvider> findByAccountIdOrderByCreatedAtDesc(UUID accountId);
     Optional<AiModelProvider> findByIdAndAccountId(UUID id, UUID accountId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<AiModelProvider> findForUpdateByIdAndAccountId(UUID id, UUID accountId);
+
     Optional<AiModelProvider> findByAccountIdAndDefaultProviderTrue(UUID accountId);
     List<AiModelProvider> findByAccountIdAndDefaultProviderTrueOrderByCreatedAtDesc(UUID accountId);
 }

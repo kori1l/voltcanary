@@ -2,7 +2,6 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
-import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
 import com.voltcanary.aiagent.conversation.ConversationRequestStatus;
 import com.voltcanary.aiagent.conversation.ConversationResourceStatus;
@@ -25,6 +24,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.repository.AiModelConfigRepository;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
 import com.voltcanary.aiagent.trace.AssistantBoundary;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.events.JsonIntegerRange;
@@ -217,9 +217,7 @@ public class PrimaryAssistant {
                 detail(user, plans.read(session.owner(), id).conversationId(), authorization).plan()
             );
         } catch (IntentPlans.Rejected missing) {
-            if (
-                missing.kind() != FailureKind.NOT_FOUND
-            ) throw missing;
+            if (missing.kind() != FailureKind.NOT_FOUND) throw missing;
             return java.util.Optional.empty();
         }
     }
@@ -468,10 +466,7 @@ public class PrimaryAssistant {
         var state = journal
             .current(session.owner(), conversation)
             .orElseThrow(() ->
-                new IntentPlans.Rejected(
-                    FailureKind.NOT_FOUND,
-                    "ORCHESTRATION_UNAVAILABLE"
-                )
+                new IntentPlans.Rejected(FailureKind.NOT_FOUND, "ORCHESTRATION_UNAVAILABLE")
             );
         PlanResponse response = null;
         if (state.focus().reviewId() != null) response = reviews.getPlan(
@@ -492,8 +487,12 @@ public class PrimaryAssistant {
             state.status() == PlanStatus.SUCCEEDED &&
             state.steps().isEmpty() &&
             state.pendingQuestion() == null;
-        boolean offeringExistingDevice = state.status() == PlanStatus.PAUSED &&
-            state.steps().stream().anyMatch(step -> !step.existingDevices().isEmpty());
+        boolean offeringExistingDevice =
+            state.status() == PlanStatus.PAUSED &&
+            state
+                .steps()
+                .stream()
+                .anyMatch(step -> !step.existingDevices().isEmpty());
         if (interruptedOrPending || completedWithoutPlan || offeringExistingDevice) response = null;
         else if (
             state.pendingQuestion() != null ||
@@ -529,7 +528,8 @@ public class PrimaryAssistant {
             ConversationResourceStatus.AVAILABLE,
             status,
             wire,
-            !offeringExistingDevice && accepted != null &&
+            !offeringExistingDevice &&
+                accepted != null &&
                 (response == null || !response.planId().equals(accepted.planId()))
                 ? accepted
                 : null
@@ -627,9 +627,7 @@ public class PrimaryAssistant {
                 .path("expectedRevision")
                 .asLong();
         } catch (IntentPlans.Rejected missing) {
-            if (
-                missing.kind() != FailureKind.NOT_FOUND
-            ) throw missing;
+            if (missing.kind() != FailureKind.NOT_FOUND) throw missing;
         } catch (java.io.IOException invalid) {
             throw IntentPlans.reject("SAVED_CONFIRMATION_INVALID");
         }

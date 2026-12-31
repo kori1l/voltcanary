@@ -20,9 +20,9 @@ public enum DemoTemplate {
 
     /** An explicit unknown template is rejected; an omitted one follows the device type. */
     static DemoTemplate choose(Object requested, Object deviceType) {
-        if (requested != null && !requested.toString().isBlank()) return named(requested).orElseThrow(
-            () -> new IllegalArgumentException("Unknown demonstration template")
-        );
+        if (requested != null && !requested.toString().isBlank()) return named(
+            requested
+        ).orElseThrow(() -> new IllegalArgumentException("Unknown demonstration template"));
         return named(deviceType).orElse(GENERIC_APPLIANCE);
     }
 }

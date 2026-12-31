@@ -98,9 +98,7 @@ public class ExistingOrchestrationReceipts implements OrchestrationPorts.Receipt
         OrchestrationPorts.Session session
     ) {
         var before = inspect(review, session);
-        if (
-            before.status() == ReviewedPlanStatus.UNKNOWN || resumesRows(review, session)
-        ) {
+        if (before.status() == ReviewedPlanStatus.UNKNOWN || resumesRows(review, session)) {
             execution.execute(
                 session.user(),
                 review.reviewId(),

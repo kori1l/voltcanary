@@ -52,10 +52,7 @@ public final class DeviceGroupWorkflow {
     private final PrimaryReviewBindings journal;
     private final Clock clock;
 
-    ContextSources.Page context(
-        IntentPlans.ModelInput input,
-        OrchestrationPorts.Session session
-    ) {
+    ContextSources.Page context(IntentPlans.ModelInput input, OrchestrationPorts.Session session) {
         var catalogue = catalogue(input, session);
         var data = mapper.createObjectNode();
         var context = data.putObject("context");
@@ -196,10 +193,7 @@ public final class DeviceGroupWorkflow {
     }
 
     private static DeviceReviewBlocked listRequired() {
-        return new DeviceReviewBlocked(
-            DeviceReviewBlocked.Reason.DEVICE_LIST_REQUIRED,
-            List.of()
-        );
+        return new DeviceReviewBlocked(DeviceReviewBlocked.Reason.DEVICE_LIST_REQUIRED, List.of());
     }
 
     private DeviceGroupDraft corrected(
@@ -350,8 +344,10 @@ public final class DeviceGroupWorkflow {
         OrchestrationPorts.Session session,
         AuthorizedPlanningContext.Prepared catalogue
     ) {
-        return new DeviceGroupCheck(types(catalogue), (name, type) ->
-            !authority.existingDevices(name, type, session.authorization()).isEmpty()
+        return new DeviceGroupCheck(
+            types(catalogue),
+            (name, type) ->
+                !authority.existingDevices(name, type, session.authorization()).isEmpty()
         );
     }
 

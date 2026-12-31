@@ -137,10 +137,15 @@ public class AnalyticsOutboxService {
         );
     }
 
-    public void enqueueThresholdWindow(com.voltcanary.common.events.analytics.ThresholdWindowEvent window) {
-        enqueue("threshold:" + window.eventId(),
+    public void enqueueThresholdWindow(
+        com.voltcanary.common.events.analytics.ThresholdWindowEvent window
+    ) {
+        enqueue(
+            "threshold:" + window.eventId(),
             com.voltcanary.common.events.analytics.ThresholdWindowEvent.TOPIC,
-            window.deviceId().toString(), window);
+            window.deviceId().toString(),
+            window
+        );
     }
 
     private void enqueue(String eventKey, String topic, String messageKey, Object payload) {

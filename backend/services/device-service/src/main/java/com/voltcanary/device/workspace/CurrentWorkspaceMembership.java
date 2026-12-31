@@ -2,9 +2,9 @@ package com.voltcanary.device.workspace;
 
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
 import com.voltcanary.common.web.WorkspaceMembershipResponse;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.settings.InternalServiceProperties;
 import com.voltcanary.device.settings.WorkspaceIdentityProperties;
-import com.voltcanary.device.domain.DeviceFailure;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -62,8 +62,14 @@ public class CurrentWorkspaceMembership {
 
     public boolean activeSupport(UUID user) {
         try {
-            return Boolean.TRUE.equals(client.get().uri("/internal/support/{user}", user)
-                .header("X-Internal-Service-Token", token).retrieve().body(Boolean.class));
+            return Boolean.TRUE.equals(
+                client
+                    .get()
+                    .uri("/internal/support/{user}", user)
+                    .header("X-Internal-Service-Token", token)
+                    .retrieve()
+                    .body(Boolean.class)
+            );
         } catch (RestClientException unavailable) {
             throw DeviceFailure.IDENTITY_AUTHORITY_UNAVAILABLE.because(
                 "Support authority unavailable"

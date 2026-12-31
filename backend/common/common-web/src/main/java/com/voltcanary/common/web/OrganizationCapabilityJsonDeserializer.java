@@ -7,7 +7,9 @@ import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
 import com.voltcanary.common.security.OrganizationCapability;
 import java.io.IOException;
 
-public final class OrganizationCapabilityJsonDeserializer extends StdDeserializer<OrganizationCapability> {
+public final class OrganizationCapabilityJsonDeserializer
+    extends StdDeserializer<OrganizationCapability>
+{
 
     public OrganizationCapabilityJsonDeserializer() {
         super(OrganizationCapability.class);

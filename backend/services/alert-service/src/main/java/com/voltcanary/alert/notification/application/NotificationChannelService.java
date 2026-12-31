@@ -13,9 +13,9 @@ import com.voltcanary.alert.notification.dto.NotificationChannelResponse;
 import com.voltcanary.alert.notification.provider.NotificationProviderRegistry;
 import com.voltcanary.alert.notification.repository.NotificationChannelRepository;
 import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.web.OrganizationAudit;
 import com.voltcanary.common.web.OrganizationAudit.Action;
 import com.voltcanary.common.web.OrganizationAudit.Snapshot;
-import com.voltcanary.common.web.OrganizationAudit;
 import com.voltcanary.common.web.OrganizationSelection;
 import java.time.Clock;
 import java.time.Instant;
@@ -52,11 +52,23 @@ public class NotificationChannelService {
         return new Snapshot(null, channel.isEnabled(), null, null, null);
     }
 
-    private void record(NotificationChannel channel, String actor, Snapshot before, Snapshot after) {
+    private void record(
+        NotificationChannel channel,
+        String actor,
+        Snapshot before,
+        Snapshot after
+    ) {
         var workspace = OrganizationSelection.current();
         if (workspace == null) return;
-        audit.record(workspace, channel.getAccountId(), UUID.fromString(actor), channel.getId(),
-            after == null ? Action.CHANNEL_DELETED : Action.CHANNEL_CHANGED, before, after);
+        audit.record(
+            workspace,
+            channel.getAccountId(),
+            UUID.fromString(actor),
+            channel.getId(),
+            after == null ? Action.CHANNEL_DELETED : Action.CHANNEL_CHANGED,
+            before,
+            after
+        );
     }
 
     @Transactional(readOnly = true)
@@ -196,8 +208,10 @@ public class NotificationChannelService {
 
     UUID accountScope(String userId, String accountId) {
         return com.voltcanary.alert.access.ConfigurationAccount.resolve(
-                access, userId, com.voltcanary.common.security.OrganizationCapability.DELIVERY
-            );
+            access,
+            userId,
+            com.voltcanary.common.security.OrganizationCapability.DELIVERY
+        );
     }
 
     private static ApplicationFailure invalid(String diagnostic) {

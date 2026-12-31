@@ -63,8 +63,12 @@ class ConnectionCheckTest {
         );
         var connected = check.read(device, AUTHORIZATION);
         assertThat(state(connected)).isEqualTo(ConnectionState.RECEIVING.name());
-        assertThat(connected.get("summary").toString())
-            .contains("temperature", "5.1", "C", NOW.minus(RECENT).toString());
+        assertThat(connected.get("summary").toString()).contains(
+            "temperature",
+            "5.1",
+            "C",
+            NOW.minus(RECENT).toString()
+        );
     }
 
     @Test
@@ -113,16 +117,14 @@ class ConnectionCheckTest {
     }
 
     private void source(String type, String status) {
-        server
-            .expect(requestTo("/devices/" + device + "/data-sources"))
-            .andRespond(
-                withSuccess(
-                    """
-                    [{"id":"%s","sourceType":"%s","protocol":"REST","externalId":"room-1","configVersion":"3","status":"%s"}]
-                    """.formatted(source, type, status),
-                    MediaType.APPLICATION_JSON
-                )
-            );
+        server.expect(requestTo("/devices/" + device + "/data-sources")).andRespond(
+            withSuccess(
+                """
+                [{"id":"%s","sourceType":"%s","protocol":"REST","externalId":"room-1","configVersion":"3","status":"%s"}]
+                """.formatted(source, type, status),
+                MediaType.APPLICATION_JSON
+            )
+        );
     }
 
     private void evidence(UUID owner, UUID origin, String readings) {

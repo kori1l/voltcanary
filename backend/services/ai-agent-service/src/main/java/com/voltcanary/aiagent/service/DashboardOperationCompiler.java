@@ -1,7 +1,6 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
-import com.voltcanary.common.business.dashboard.DashboardDataFamily;
 import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.domain.DashboardOperationLimits;
 import com.voltcanary.aiagent.domain.DashboardOperationValues;
@@ -9,6 +8,7 @@ import com.voltcanary.aiagent.domain.DashboardWidgetRole;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.common.business.dashboard.DashboardDataFamily;
 import com.voltcanary.common.business.dashboard.WidgetSettingType;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -509,7 +509,9 @@ final class DashboardOperationCompiler {
                         Objects.equals(item.get("key"), data.get("metric")) &&
                         Objects.equals(item.get("unit"), data.get("unit"))
                 );
-            if (!known || !devices.add(device) || (!recorded.isEmpty() && !sameMetric)) throw invalid(
+            if (
+                !known || !devices.add(device) || (!recorded.isEmpty() && !sameMetric)
+            ) throw invalid(
                 "A shared chart needs different selected devices with the same metric and unit"
             );
         }

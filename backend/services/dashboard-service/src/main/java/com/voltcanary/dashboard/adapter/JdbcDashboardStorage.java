@@ -168,11 +168,11 @@ public class JdbcDashboardStorage implements DashboardStorage {
         List<Object> args = new ArrayList<>(List.of(actor.userId(), actor.accountId()));
         if (actor.organizationWorkspaceId() != null) {
             sql = """
-                SELECT d.* FROM dashboards d
-                WHERE d.account_id=? AND d.deleted_at IS NULL
-                AND EXISTS (SELECT 1 FROM dashboard_workspaces w WHERE w.dashboard_id=d.id
-                            AND w.workspace_id=? AND w.organization_owned)
-                """;
+            SELECT d.* FROM dashboards d
+            WHERE d.account_id=? AND d.deleted_at IS NULL
+            AND EXISTS (SELECT 1 FROM dashboard_workspaces w WHERE w.dashboard_id=d.id
+                        AND w.workspace_id=? AND w.organization_owned)
+            """;
             args = new ArrayList<>(List.of(actor.accountId(), actor.organizationWorkspaceId()));
         }
         if (status.status().isPresent()) {
@@ -448,7 +448,13 @@ public class JdbcDashboardStorage implements DashboardStorage {
     }
 
     @Override
-    public void audit(DashboardActor actor, UUID id, int revision, DashboardLifecycleAction action, Instant at) {
+    public void audit(
+        DashboardActor actor,
+        UUID id,
+        int revision,
+        DashboardLifecycleAction action,
+        Instant at
+    ) {
         jdbc.update(
             """
             INSERT INTO dashboard_lifecycle_audit(id,dashboard_id,actor_user_id,account_id,revision,action,occurred_at)

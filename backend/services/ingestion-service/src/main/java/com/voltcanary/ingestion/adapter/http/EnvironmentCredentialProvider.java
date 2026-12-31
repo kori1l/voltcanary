@@ -16,10 +16,18 @@ public class EnvironmentCredentialProvider implements CredentialProvider {
 
     @Override
     public Optional<URI> endpoint(String reference, UUID accountId, UUID sourceId) {
-        var matches = grants.getEndpoints().stream()
-            .filter(entry -> entry.accountId().equals(accountId) && entry.dataSourceId().equals(sourceId)
-                && entry.reference().equals(reference))
-            .map(ConnectorCredentialGrants.EndpointGrant::endpoint).distinct().toList();
+        var matches = grants
+            .getEndpoints()
+            .stream()
+            .filter(
+                entry ->
+                    entry.accountId().equals(accountId) &&
+                    entry.dataSourceId().equals(sourceId) &&
+                    entry.reference().equals(reference)
+            )
+            .map(ConnectorCredentialGrants.EndpointGrant::endpoint)
+            .distinct()
+            .toList();
         return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }
 

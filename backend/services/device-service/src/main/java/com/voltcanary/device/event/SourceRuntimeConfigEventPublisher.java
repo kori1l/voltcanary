@@ -4,11 +4,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.source.SourceStatus;
-import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
-import com.voltcanary.device.settings.DeviceKafkaProperties;
-import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
+import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.repository.SourceRuntimeStateRepository;
+import com.voltcanary.device.settings.DeviceKafkaProperties;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -104,8 +104,7 @@ public class SourceRuntimeConfigEventPublisher {
                     schema.eventVersion(),
                     schema.pin(),
                     schema.canonicalDefinition(),
-                    schema.sourceActive() &&
-                        runtimeStatus == SourceStatus.ACTIVE,
+                    schema.sourceActive() && runtimeStatus == SourceStatus.ACTIVE,
                     schema.occurredAt(),
                     schema.producer()
                 ).envelope()
@@ -113,10 +112,7 @@ public class SourceRuntimeConfigEventPublisher {
         );
     }
 
-    private SourceStatus runtimeStatus(
-        UUID accountId,
-        DataSource source
-    ) {
+    private SourceStatus runtimeStatus(UUID accountId, DataSource source) {
         return state
             .ownerStatuses(source.getDeviceId(), accountId)
             .map(owner -> source.runtimeStatus(owner.account(), owner.device()))
@@ -172,12 +168,10 @@ public class SourceRuntimeConfigEventPublisher {
         publication.ifPresent(schema ->
             mapping.put(BINDING_SCHEMA_PIN, objectMapper.convertValue(schema.pin(), OBJECT_MAP))
         );
-        state
-            .newestBundle(source.getId())
-            .ifPresent(bundle -> {
-                mapping.put(PROCESSING_GENERATION, bundle.generation());
-                mapping.put(PROCESSING_DIGEST, bundle.digest());
-            });
+        state.newestBundle(source.getId()).ifPresent(bundle -> {
+            mapping.put(PROCESSING_GENERATION, bundle.generation());
+            mapping.put(PROCESSING_DIGEST, bundle.digest());
+        });
         return Map.copyOf(mapping);
     }
 

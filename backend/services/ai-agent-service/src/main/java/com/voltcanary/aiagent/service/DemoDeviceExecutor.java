@@ -180,8 +180,8 @@ public final class DemoDeviceExecutor {
                 .retrieve()
                 .body(Map.class);
         } catch (HttpClientErrorException.Conflict running) {
-            return read("/simulation/devices/{id}/status", device, authorization).orElseThrow(() ->
-                running
+            return read("/simulation/devices/{id}/status", device, authorization).orElseThrow(
+                () -> running
             );
         }
     }

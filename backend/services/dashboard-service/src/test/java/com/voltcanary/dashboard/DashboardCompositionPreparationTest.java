@@ -355,10 +355,12 @@ class DashboardCompositionPreparationTest {
         var card = DashboardCompositionPreparation.Panel.builder()
             .key("doors")
             .type("vehicle-value")
-            .title(LanguageFixtures.text(
-            "dashboard-service-ru-fixtures",
-            "DashboardCompositionPreparationTest.sample1"
-        ))
+            .title(
+                LanguageFixtures.text(
+                    "dashboard-service-ru-fixtures",
+                    "DashboardCompositionPreparationTest.sample1"
+                )
+            )
             .width("THIRD")
             .height(1)
             .showTitle(true)
@@ -379,10 +381,12 @@ class DashboardCompositionPreparationTest {
         var invalid = DashboardCompositionPreparation.Panel.builder()
             .key("doors")
             .type("vehicle-value")
-            .title(LanguageFixtures.text(
-            "dashboard-service-ru-fixtures",
-            "DashboardCompositionPreparationTest.sample2"
-        ))
+            .title(
+                LanguageFixtures.text(
+                    "dashboard-service-ru-fixtures",
+                    "DashboardCompositionPreparationTest.sample2"
+                )
+            )
             .width("THIRD")
             .height(0)
             .showTitle(true)
@@ -477,10 +481,12 @@ class DashboardCompositionPreparationTest {
         var graph = DashboardCompositionPreparation.Panel.builder()
             .key("door-history")
             .type("vehicle-timeline")
-            .title(LanguageFixtures.text(
-            "dashboard-service-ru-fixtures",
-            "DashboardCompositionPreparationTest.sample3"
-        ))
+            .title(
+                LanguageFixtures.text(
+                    "dashboard-service-ru-fixtures",
+                    "DashboardCompositionPreparationTest.sample3"
+                )
+            )
             .visualization("line")
             .width("FULL")
             .height(4)
@@ -517,7 +523,13 @@ class DashboardCompositionPreparationTest {
         var prepared = service().prepare(actor, "Bearer owner", shared);
         assertThat(prepared.status()).isEqualTo(PreparationStatus.READY);
         assertThat(
-            prepared.definition().widgets().getFirst().query().path("series").findValuesAsText("deviceId")
+            prepared
+                .definition()
+                .widgets()
+                .getFirst()
+                .query()
+                .path("series")
+                .findValuesAsText("deviceId")
         ).containsExactly(device.toString(), silent.toString());
         when(catalogue.read("Bearer owner", silent)).thenReturn(
             new TemplateDeviceCatalogue.Device(

@@ -18,16 +18,35 @@ import org.junit.jupiter.params.provider.ValueSource;
 class VclObservationPageTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"0", "true", "null", "[]", "{}", "\"COVERED\"", "\"SOURCE_EVENT_TIME_V1\"", "\"READY\"", "\"0\""})
-    void proofValuesAndMalformedMetadataAreRejectedInBothPageAndCapturedRows(String input) throws Exception {
+    @ValueSource(
+        strings = {
+            "0",
+            "true",
+            "null",
+            "[]",
+            "{}",
+            "\"COVERED\"",
+            "\"SOURCE_EVENT_TIME_V1\"",
+            "\"READY\"",
+            "\"0\"",
+        }
+    )
+    void proofValuesAndMalformedMetadataAreRejectedInBothPageAndCapturedRows(
+        String input
+    ) throws Exception {
         for (String field : List.of("upstreamCoverage", "eventTimeProvenance")) {
             var request = request("0", "1", 1);
             var page = VclObservationPage.of(request, List.of(row("1")), null);
             var wire = (ObjectNode) JSON.readTree(page.bytes());
             wire.set(field, JSON.readTree(input));
-            assertThrows(VclException.class, () -> VclObservationPage.parse(wire.toString().getBytes(StandardCharsets.UTF_8)));
-            var value = row("1"); value.set(field, JSON.readTree(input));
-            assertThrows(VclException.class, () -> VclObservationPage.of(request, List.of(value), null));
+            assertThrows(VclException.class, () ->
+                VclObservationPage.parse(wire.toString().getBytes(StandardCharsets.UTF_8))
+            );
+            var value = row("1");
+            value.set(field, JSON.readTree(input));
+            assertThrows(VclException.class, () ->
+                VclObservationPage.of(request, List.of(value), null)
+            );
         }
     }
 

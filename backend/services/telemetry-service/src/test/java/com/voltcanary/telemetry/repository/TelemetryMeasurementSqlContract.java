@@ -62,9 +62,16 @@ abstract class TelemetryMeasurementSqlContract {
         int replay = transaction.execute(status -> repository.insertAll(account, measurements));
         assertEquals(SOURCE_ROWS, inserted);
         assertEquals(0, replay);
-        assertEquals(SOURCE_ROWS, jdbc.queryForObject(
-            "SELECT count(*) FROM telemetry.measurements WHERE account_id=?", Integer.class, account
-        ).intValue());
+        assertEquals(
+            SOURCE_ROWS,
+            jdbc
+                .queryForObject(
+                    "SELECT count(*) FROM telemetry.measurements WHERE account_id=?",
+                    Integer.class,
+                    account
+                )
+                .intValue()
+        );
         repository.insertAll(
             account,
             List.of(
@@ -140,7 +147,10 @@ abstract class TelemetryMeasurementSqlContract {
     }
 
     private void verifyFreshness(
-        TelemetryMeasurementRepository repository, UUID account, UUID device, Instant start
+        TelemetryMeasurementRepository repository,
+        UUID account,
+        UUID device,
+        Instant start
     ) {
         UUID source = UUID.randomUUID();
         long revision = 1L;
@@ -148,40 +158,93 @@ abstract class TelemetryMeasurementSqlContract {
         String metric = "current";
         var live = new ObservationProvenance(source, revision, ObservationClock.SOURCE, false);
         var history = new ObservationProvenance(source, revision, ObservationClock.SOURCE, true);
-        java.util.function.Function<Instant, TelemetryMeasurement> reading = at -> new TelemetryMeasurement(
-            device, "source", at, metric, 1, "A", QualityFlag.OK, at, at
-        );
+        java.util.function.Function<Instant, TelemetryMeasurement> reading = at ->
+            new TelemetryMeasurement(device, "source", at, metric, 1, "A", QualityFlag.OK, at, at);
         Instant latest = start.plusSeconds(5);
-        repository.insertAll(account, List.of(reading.apply(latest), reading.apply(start), reading.apply(now.plusSeconds(1))), live);
+        repository.insertAll(
+            account,
+            List.of(reading.apply(latest), reading.apply(start), reading.apply(now.plusSeconds(1))),
+            live
+        );
         assertEquals(0, repository.insertAll(account, List.of(reading.apply(latest)), live));
         repository.insertAll(account, List.of(reading.apply(now)), history);
-        repository.insertAll(account, List.of(reading.apply(now.minusSeconds(1))),
-            new ObservationProvenance(source, revision, ObservationClock.RECEIPT, false));
-        repository.insertAll(account, List.of(reading.apply(now.minusSeconds(2))),
-            new ObservationProvenance(source, revision, ObservationClock.POLL, false));
-        repository.insertAll(account, List.of(reading.apply(now.minusSeconds(3))),
-            new ObservationProvenance(source, revision, ObservationClock.SERVER, false));
+        repository.insertAll(
+            account,
+            List.of(reading.apply(now.minusSeconds(1))),
+            new ObservationProvenance(source, revision, ObservationClock.RECEIPT, false)
+        );
+        repository.insertAll(
+            account,
+            List.of(reading.apply(now.minusSeconds(2))),
+            new ObservationProvenance(source, revision, ObservationClock.POLL, false)
+        );
+        repository.insertAll(
+            account,
+            List.of(reading.apply(now.minusSeconds(3))),
+            new ObservationProvenance(source, revision, ObservationClock.SERVER, false)
+        );
         var result = repository.freshness(account, device, source, revision, metric, now);
         assertEquals(latest, result.lastDeviceObservationAt());
         assertEquals(now.minusSeconds(1), result.lastStoredReceiptAt());
         assertEquals(now.minusSeconds(2), result.lastPollAt());
         assertEquals(now.minusSeconds(3), result.lastServerObservationAt());
-        var evidence = repository.latestLive(account, device, source, revision, metric, now).orElseThrow();
+        var evidence = repository
+            .latestLive(account, device, source, revision, metric, now)
+            .orElseThrow();
         assertEquals(now.minusSeconds(1), evidence.recordedAt());
         assertEquals(ObservationClock.RECEIPT, evidence.clock());
         assertEquals("A", evidence.unit());
-        assertEquals(java.util.Optional.empty(), repository.latestLive(UUID.randomUUID(), device, source, revision, metric, now));
-        assertEquals(java.util.Optional.empty(), repository.latestLive(account, device, UUID.randomUUID(), revision, metric, now));
-        assertEquals(java.util.Optional.empty(), repository.latestLive(account, device, source, revision + 1, metric, now));
+        assertEquals(
+            java.util.Optional.empty(),
+            repository.latestLive(UUID.randomUUID(), device, source, revision, metric, now)
+        );
+        assertEquals(
+            java.util.Optional.empty(),
+            repository.latestLive(account, device, UUID.randomUUID(), revision, metric, now)
+        );
+        assertEquals(
+            java.util.Optional.empty(),
+            repository.latestLive(account, device, source, revision + 1, metric, now)
+        );
         assertEquals(java.util.Optional.of(account), repository.latestAccount(device, now));
         assertEquals(java.util.Optional.empty(), repository.latestAccount(UUID.randomUUID(), now));
-        assertEquals(java.util.Optional.of(metric), repository.nextSourceMetric(account, device, source, revision, ""));
-        assertEquals(java.util.Optional.empty(), repository.nextSourceMetric(account, device, source, revision, metric));
-        assertEquals(java.util.Optional.empty(), repository.nextSourceMetric(account, device, UUID.randomUUID(), revision, ""));
-        assertEquals(List.of(start), repository.findInterval(device, metric, start, latest, SOURCE_ROWS)
-            .stream().map(TelemetryMeasurement::recordedAt).toList());
-        assertEquals(null, repository.freshness(account, device, source, revision + 1, metric, now).lastDeviceObservationAt());
-        assertEquals(null, repository.freshness(UUID.randomUUID(), device, source, revision, metric, now).lastStoredReceiptAt());
-        assertEquals(null, repository.freshness(account, device, UUID.randomUUID(), revision, metric, now).lastStoredReceiptAt());
+        assertEquals(
+            java.util.Optional.of(metric),
+            repository.nextSourceMetric(account, device, source, revision, "")
+        );
+        assertEquals(
+            java.util.Optional.empty(),
+            repository.nextSourceMetric(account, device, source, revision, metric)
+        );
+        assertEquals(
+            java.util.Optional.empty(),
+            repository.nextSourceMetric(account, device, UUID.randomUUID(), revision, "")
+        );
+        assertEquals(
+            List.of(start),
+            repository
+                .findInterval(device, metric, start, latest, SOURCE_ROWS)
+                .stream()
+                .map(TelemetryMeasurement::recordedAt)
+                .toList()
+        );
+        assertEquals(
+            null,
+            repository
+                .freshness(account, device, source, revision + 1, metric, now)
+                .lastDeviceObservationAt()
+        );
+        assertEquals(
+            null,
+            repository
+                .freshness(UUID.randomUUID(), device, source, revision, metric, now)
+                .lastStoredReceiptAt()
+        );
+        assertEquals(
+            null,
+            repository
+                .freshness(account, device, UUID.randomUUID(), revision, metric, now)
+                .lastStoredReceiptAt()
+        );
     }
 }

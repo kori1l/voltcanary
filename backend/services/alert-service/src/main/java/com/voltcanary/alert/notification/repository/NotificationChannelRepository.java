@@ -15,7 +15,9 @@ public interface NotificationChannelRepository extends JpaRepository<Notificatio
 
     List<NotificationChannel> findByAccountIdAndIdIn(UUID accountId, List<UUID> ids);
 
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Lock(
+        jakarta.persistence.LockModeType.PESSIMISTIC_WRITE
+    )
     @org.springframework.data.jpa.repository.Query(
         "select c from NotificationChannel c where c.accountId = ?1 and c.id in ?2 order by c.id"
     )

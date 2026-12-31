@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "app.kafka", name = "consume-enabled", havingValue = "true")
 public class ThresholdWindowConsumer {
+
     private final AlertAccessService access;
     private final ThresholdTransitions transitions;
 

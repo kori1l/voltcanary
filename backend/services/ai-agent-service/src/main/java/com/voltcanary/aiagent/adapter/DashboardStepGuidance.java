@@ -25,6 +25,8 @@ final class DashboardStepGuidance {
             if (hasMetrics.booleanValue()) withReadings = true;
             else withoutReadings = true;
         }
-        return withReadings && withoutReadings ? OWN_PART + "\n" + DEVICE_WITHOUT_READINGS : OWN_PART;
+        return withReadings && withoutReadings
+            ? OWN_PART + "\n" + DEVICE_WITHOUT_READINGS
+            : OWN_PART;
     }
 }

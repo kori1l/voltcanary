@@ -49,10 +49,25 @@ public class TelemetryController {
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-User-Role", required = false) String role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestHeader(value = "X-Internal-Service-Token", required = false) String internalServiceToken
+        @RequestHeader(
+            value = "X-Internal-Service-Token",
+            required = false
+        ) String internalServiceToken
     ) {
-        telemetryAccessService.requireReadAccess(deviceId, userId, role, correlationId, internalServiceToken);
-        return telemetryQueryService.freshness(accountId, deviceId, dataSourceId, configVersion, metric);
+        telemetryAccessService.requireReadAccess(
+            deviceId,
+            userId,
+            role,
+            correlationId,
+            internalServiceToken
+        );
+        return telemetryQueryService.freshness(
+            accountId,
+            deviceId,
+            dataSourceId,
+            configVersion,
+            metric
+        );
     }
 
     @GetMapping("/readings")

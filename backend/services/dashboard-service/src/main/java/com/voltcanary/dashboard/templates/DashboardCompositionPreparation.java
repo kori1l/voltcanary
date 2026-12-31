@@ -77,9 +77,10 @@ public class DashboardCompositionPreparation {
 
     public Prepared prepare(DashboardActor actor, String authorization, Request request) {
         requireBounded(request);
-        var period = request.period() == null
-            ? Optional.of(DEFAULT_PERIOD)
-            : CapabilityPeriod.named(request.period());
+        var period =
+            request.period() == null
+                ? Optional.of(DEFAULT_PERIOD)
+                : CapabilityPeriod.named(request.period());
         if (period.isEmpty()) return question(
             DashboardMessages.SELECT_A_SUPPORTED_RELATIVE_PERIOD.text()
         );

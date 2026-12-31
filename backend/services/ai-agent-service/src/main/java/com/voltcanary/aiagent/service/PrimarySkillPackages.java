@@ -565,8 +565,7 @@ public final class PrimarySkillPackages {
             case START_SIMULATION, STOP_SIMULATION -> new String[] { "deviceId" };
         };
         var result = new LinkedHashMap<String, String>();
-        for (String name : names)
-            result.put(name, parameterType(tool, name));
+        for (String name : names) result.put(name, parameterType(tool, name));
         return result;
     }
 

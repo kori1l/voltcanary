@@ -1,8 +1,7 @@
 package com.voltcanary.device.controller;
 
-import com.voltcanary.common.security.OrganizationCapability;
-
 import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.security.OrganizationCapability;
 import com.voltcanary.device.dto.DeviceImportResponse;
 import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.dto.DeviceResponse;
@@ -56,7 +55,8 @@ public class DeviceController {
         @RequestHeader("Idempotency-Key") String key,
         @Valid @RequestBody DeviceRequest request
     ) {
-        return creation.lookup(user(headers), request, key)
+        return creation
+            .lookup(user(headers), request, key)
             .map(org.springframework.http.ResponseEntity::ok)
             .orElseGet(() -> org.springframework.http.ResponseEntity.noContent().build());
     }

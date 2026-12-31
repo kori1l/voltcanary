@@ -4,11 +4,10 @@ import java.util.Locale;
 import java.util.UUID;
 
 public record IngestionResult(Outcome outcome, UUID eventId) {
-
     public enum Outcome {
         ACCEPTED,
         FILTERED,
-        DUPLICATE
+        DUPLICATE,
     }
 
     public boolean accepted() {

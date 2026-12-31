@@ -1,6 +1,5 @@
 package com.voltcanary.aiagent.service;
 
-import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import com.voltcanary.aiagent.devicegroup.DeviceGroupSkill;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.model.AgentTool;
@@ -8,6 +7,7 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;

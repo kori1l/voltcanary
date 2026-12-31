@@ -32,16 +32,21 @@ public class OrganizationUnits {
     @Transactional
     public Unit save(UUID actor, UUID workspace, UUID id, Edit edit) {
         UUID account = managedAccount(actor, workspace, true);
-        if (edit.name() == null || edit.name().isBlank() ||
+        if (
+            edit.name() == null ||
+            edit.name().isBlank() ||
             edit.name().length() > OrganizationAccounts.MAX_NAME_LENGTH ||
-            (id == null) != (edit.expectedRevision() == null)) {
+            (id == null) != (edit.expectedRevision() == null)
+        ) {
             throw DeviceFailure.ORGANIZATION_UNIT_INVALID.because("Invalid organization unit");
         }
-        Map<UUID, Unit> tree = units.list(account).stream()
+        Map<UUID, Unit> tree = units
+            .list(account)
+            .stream()
             .collect(Collectors.toMap(Unit::id, Function.identity()));
-        if (id != null && !tree.containsKey(id)) throw DeviceFailure.ORGANIZATION_UNIT_NOT_FOUND.because(
-            "Organization unit not found"
-        );
+        if (
+            id != null && !tree.containsKey(id)
+        ) throw DeviceFailure.ORGANIZATION_UNIT_NOT_FOUND.because("Organization unit not found");
         if (id != null && tree.get(id).revision() != edit.expectedRevision()) conflict();
         var visited = new HashSet<UUID>();
         if (id != null) visited.add(id);
@@ -62,31 +67,43 @@ public class OrganizationUnits {
             edit.name().strip(),
             edit.parentId(),
             edit.locationId(),
-            id == null ? INITIAL_REVISION : edit.expectedRevision() + ResourceGrantPolicy.REVISION_INCREMENT
+            id == null
+                ? INITIAL_REVISION
+                : edit.expectedRevision() + ResourceGrantPolicy.REVISION_INCREMENT
         );
         if (id == null) {
             units.insert(workspace, account, result);
         } else if (!units.update(account, result, edit.expectedRevision())) {
             conflict();
         }
-        resources.changed(workspace, account, actor,
-            id == null ? ResourceAuditAction.UNIT_CREATED : ResourceAuditAction.UNIT_UPDATED, result.id());
+        resources.changed(
+            workspace,
+            account,
+            actor,
+            id == null ? ResourceAuditAction.UNIT_CREATED : ResourceAuditAction.UNIT_UPDATED,
+            result.id()
+        );
         return result;
     }
 
     @Transactional
     public void delete(UUID actor, UUID workspace, UUID id, long revision) {
         UUID account = managedAccount(actor, workspace, true);
-        if (units.list(account).stream().anyMatch(unit -> id.equals(unit.parentId()))) conflict();
+        if (
+            units
+                .list(account)
+                .stream()
+                .anyMatch(unit -> id.equals(unit.parentId()))
+        ) conflict();
         if (!units.delete(account, id, revision)) conflict();
         resources.changed(workspace, account, actor, ResourceAuditAction.UNIT_DELETED, id);
     }
 
     private UUID managedAccount(UUID actor, UUID workspace, boolean lock) {
         var binding = organizations.current(actor, workspace);
-        if (!binding.membership().role().canManage()) throw DeviceFailure.WORKSPACE_MANAGER_REQUIRED.because(
-            "Workspace manager required"
-        );
+        if (
+            !binding.membership().role().canManage()
+        ) throw DeviceFailure.WORKSPACE_MANAGER_REQUIRED.because("Workspace manager required");
         // Serialize graph edits before reading ancestry, including edits of different siblings.
         if (lock && resources.version(workspace, binding.accountId(), true) == null) {
             throw DeviceFailure.ORGANIZATION_ACCOUNT_INACTIVE.because(

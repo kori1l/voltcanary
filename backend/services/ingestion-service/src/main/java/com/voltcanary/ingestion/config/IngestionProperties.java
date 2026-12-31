@@ -43,6 +43,7 @@ public class IngestionProperties {
     @Getter
     @Setter
     public static class Mqtt extends MqttBroker {
+
         private boolean enabled;
         private java.util.Map<String, MqttBroker> brokers = java.util.Map.of();
     }
@@ -50,6 +51,7 @@ public class IngestionProperties {
     @Getter
     @Setter
     public static class MqttBroker {
+
         private java.util.UUID accountId;
         private java.util.Set<String> sourceIds = java.util.Set.of();
         private java.nio.file.Path trustList;

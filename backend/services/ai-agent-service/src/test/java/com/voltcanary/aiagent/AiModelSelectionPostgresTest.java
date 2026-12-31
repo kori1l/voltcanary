@@ -29,10 +29,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Testcontainers
 @Tag("docker")
-@SpringBootTest(properties = {
-    "spring.flyway.enabled=true",
-    "spring.jpa.hibernate.ddl-auto=validate",
-})
+@SpringBootTest(
+    properties = { "spring.flyway.enabled=true", "spring.jpa.hibernate.ddl-auto=validate" }
+)
 class AiModelSelectionPostgresTest {
 
     private static final String POSTGRES_IMAGE = "postgres:16-alpine";
@@ -109,24 +108,44 @@ class AiModelSelectionPostgresTest {
         var original = createModel(EXISTING_MODEL, false);
         try (var workers = Executors.newFixedThreadPool(SELECTION_WORKERS)) {
             var replacement = workers.submit(() -> createModel(REPLACEMENT_MODEL, true));
-            var reselect = workers.submit(() -> selection.setDefault(actor, providerId, original.id()));
-            assertThat(replacement.get(SELECTION_TIMEOUT_SECONDS, TimeUnit.SECONDS).isDefault())
-                .isTrue();
-            assertThat(reselect.get(SELECTION_TIMEOUT_SECONDS, TimeUnit.SECONDS).isDefault())
-                .isTrue();
+            var reselect = workers.submit(() ->
+                selection.setDefault(actor, providerId, original.id())
+            );
+            assertThat(
+                replacement.get(SELECTION_TIMEOUT_SECONDS, TimeUnit.SECONDS).isDefault()
+            ).isTrue();
+            assertThat(
+                reselect.get(SELECTION_TIMEOUT_SECONDS, TimeUnit.SECONDS).isDefault()
+            ).isTrue();
         }
-        assertThat(selection.list(actor, providerId)).filteredOn(ModelConfigResponse::isDefault)
+        assertThat(selection.list(actor, providerId))
+            .filteredOn(ModelConfigResponse::isDefault)
             .hasSize(1);
     }
 
     private ModelConfigResponse createModel(String modelId, boolean makeDefault) {
-        return selection.create(actor, providerId, new CreateModelConfigRequest(
-            modelId, modelId, true, makeDefault, null, null, null, null, false, true, null
-        ));
+        return selection.create(
+            actor,
+            providerId,
+            new CreateModelConfigRequest(
+                modelId,
+                modelId,
+                true,
+                makeDefault,
+                null,
+                null,
+                null,
+                null,
+                false,
+                true,
+                null
+            )
+        );
     }
 
     private void assertDefault(UUID expectedId) {
-        assertThat(selection.list(actor, providerId)).filteredOn(ModelConfigResponse::isDefault)
+        assertThat(selection.list(actor, providerId))
+            .filteredOn(ModelConfigResponse::isDefault)
             .extracting(ModelConfigResponse::id)
             .containsExactly(expectedId);
     }

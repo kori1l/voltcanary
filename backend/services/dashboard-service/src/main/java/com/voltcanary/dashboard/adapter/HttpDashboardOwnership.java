@@ -79,7 +79,10 @@ public class HttpDashboardOwnership implements DashboardOwnership {
             DashboardFailureCode.ACTOR_INACTIVE,
             "Active user is required"
         );
-        if (OrganizationSelection.current() != null) return organizationActor(authorization, userId);
+        if (OrganizationSelection.current() != null) return organizationActor(
+            authorization,
+            userId
+        );
         return evidenceReads.activeActor(authorization, userId);
     }
 
@@ -96,7 +99,10 @@ public class HttpDashboardOwnership implements DashboardOwnership {
                 "Active user is required"
             );
         }
-        if (OrganizationSelection.current() != null) return organizationActor(authorization, userId);
+        if (OrganizationSelection.current() != null) return organizationActor(
+            authorization,
+            userId
+        );
         AccountSnapshot account = decode(
             read(properties.deviceBaseUrl(), "/accounts/current", authorization),
             AccountSnapshot.class

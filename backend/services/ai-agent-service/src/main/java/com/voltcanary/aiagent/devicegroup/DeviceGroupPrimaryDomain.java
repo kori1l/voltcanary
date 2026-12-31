@@ -60,12 +60,10 @@ public final class DeviceGroupPrimaryDomain implements PrimaryDomain {
         OrchestrationPorts.Session session
     ) {
         var choices = new ArrayList<>(delegate.plannerChoices(input, session));
-        groups
-            .review(input, session)
-            .ifPresent(stored -> {
-                if (stored.status().executionStarted()) addCreatedDevices(choices, stored);
-                else choices.add(currentList(stored));
-            });
+        groups.review(input, session).ifPresent(stored -> {
+            if (stored.status().executionStarted()) addCreatedDevices(choices, stored);
+            else choices.add(currentList(stored));
+        });
         return List.copyOf(choices);
     }
 
@@ -144,7 +142,8 @@ public final class DeviceGroupPrimaryDomain implements PrimaryDomain {
             .collect(Collectors.toSet());
         for (var row : reviews.actionResults(stored.plan())) {
             if (
-                row.status() != ActionExecutionStatus.SUCCESS || row.result().get("deviceId") == null
+                row.status() != ActionExecutionStatus.SUCCESS ||
+                row.result().get("deviceId") == null
             ) continue;
             String id = row.result().get("deviceId").toString();
             if (!offered.add(id)) continue;

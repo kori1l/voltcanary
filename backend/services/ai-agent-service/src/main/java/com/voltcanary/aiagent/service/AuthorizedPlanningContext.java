@@ -3,7 +3,6 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PlanningContextRead;
-import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.json.StableOrder;
@@ -13,6 +12,7 @@ import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
 import com.voltcanary.aiagent.port.DeviceIntegration;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.events.identity.AccountStatus;
@@ -34,7 +34,8 @@ public class AuthorizedPlanningContext {
     private static final int MAX_RESOURCE_LABEL_CHARACTERS = 255;
     private static final int DUPLICATE_NAME_SEARCH_LIMIT = 100;
     private static final int MAX_EXISTING_DEVICE_OPTIONS = 5;
-    private static final String DEVICE_IDENTITY_LOOKUP_UNAVAILABLE = "DEVICE_IDENTITY_LOOKUP_UNAVAILABLE";
+    private static final String DEVICE_IDENTITY_LOOKUP_UNAVAILABLE =
+        "DEVICE_IDENTITY_LOOKUP_UNAVAILABLE";
     private static final String DASHBOARD_RESOURCE_PATH = "/dashboards/";
     private static final List<PlanningResourceKind> SELECTABLE_RESOURCE_KINDS = List.of(
         PlanningResourceKind.DEVICE,
@@ -98,16 +99,25 @@ public class AuthorizedPlanningContext {
         return ExplicitDashboardLookup.referenceIn(message).flatMap(id -> {
             try {
                 var dashboard = PlanningContextRead.read(
-                    dashboards, DASHBOARD_RESOURCE_PATH + id, authorization, false
+                    dashboards,
+                    DASHBOARD_RESOURCE_PATH + id,
+                    authorization,
+                    false
                 );
-                if (dashboard != null && id.toString().equals(dashboard.at("/dashboard/id").asText())) {
+                if (
+                    dashboard != null &&
+                    id.toString().equals(dashboard.at("/dashboard/id").asText())
+                ) {
                     return Optional.empty();
                 }
-                return Optional.of(new ExplicitDashboardLookup(id, ExplicitDashboardLookup.Outcome.UNVERIFIED));
+                return Optional.of(
+                    new ExplicitDashboardLookup(id, ExplicitDashboardLookup.Outcome.UNVERIFIED)
+                );
             } catch (ApplicationFailure failure) {
-                var outcome = failure.kind() == FailureKind.NOT_FOUND
-                    ? ExplicitDashboardLookup.Outcome.UNAVAILABLE
-                    : ExplicitDashboardLookup.Outcome.UNVERIFIED;
+                var outcome =
+                    failure.kind() == FailureKind.NOT_FOUND
+                        ? ExplicitDashboardLookup.Outcome.UNAVAILABLE
+                        : ExplicitDashboardLookup.Outcome.UNVERIFIED;
                 return Optional.of(new ExplicitDashboardLookup(id, outcome));
             }
         });
@@ -116,16 +126,25 @@ public class AuthorizedPlanningContext {
     public Scope scope(AuthenticatedUser user, String authorization) {
         UUID selected = com.voltcanary.common.web.OrganizationSelection.current();
         if (selected != null) {
-            var organization = PlanningContextRead.read(devices,
-                "/workspaces/" + selected + "/resource-accounts/organization", authorization, false);
-            if (organization == null ||
+            var organization = PlanningContextRead.read(
+                devices,
+                "/workspaces/" + selected + "/resource-accounts/organization",
+                authorization,
+                false
+            );
+            if (
+                organization == null ||
                 !selected.toString().equals(organization.at("/membership/workspaceId").asText()) ||
-                !user.userId().toString().equals(organization.at("/membership/userId").asText())) {
+                !user.userId().toString().equals(organization.at("/membership/userId").asText())
+            ) {
                 throw AiAgentFailure.ORGANIZATION_ACCESS_DENIED.because(
                     "Active organization membership required"
                 );
             }
-            return new Scope(user.userId(), UUID.fromString(organization.path("accountId").asText()));
+            return new Scope(
+                user.userId(),
+                UUID.fromString(organization.path("accountId").asText())
+            );
         }
         AccountScopeSnapshot account = PlanningContextRead.read(
             devices,
@@ -458,29 +477,38 @@ public class AuthorizedPlanningContext {
                 "Duplicate-name review unavailable"
             );
         }
-        if (matches == null || !matches.isArray()) throw AiAgentFailure.DEVICE_CATALOGUE_UNAVAILABLE.because(
-            "Device catalogue unavailable"
-        );
+        if (
+            matches == null || !matches.isArray()
+        ) throw AiAgentFailure.DEVICE_CATALOGUE_UNAVAILABLE.because("Device catalogue unavailable");
         for (JsonNode device : matches)
             if (name.equalsIgnoreCase(device.path("name").asText())) return true;
         return false;
     }
 
     public List<AssistantProtocol.ExistingDevice> existingDevices(
-        String name, String deviceType, String authorization
+        String name,
+        String deviceType,
+        String authorization
     ) {
         var found = new ArrayList<AssistantProtocol.ExistingDevice>();
         int offset = 0;
         try {
             while (found.size() < MAX_EXISTING_DEVICE_OPTIONS) {
                 int pageOffset = offset;
-                var page = devices.get().uri(uri -> uri.path("/devices")
-                    .queryParam("search", "{name}")
-                    .queryParam("type", "{type}")
-                    .queryParam("limit", DUPLICATE_NAME_SEARCH_LIMIT)
-                    .queryParam("offset", pageOffset)
-                    .build(name, deviceType))
-                    .header("Authorization", authorization).retrieve().body(JsonNode.class);
+                var page = devices
+                    .get()
+                    .uri(uri ->
+                        uri
+                            .path("/devices")
+                            .queryParam("search", "{name}")
+                            .queryParam("type", "{type}")
+                            .queryParam("limit", DUPLICATE_NAME_SEARCH_LIMIT)
+                            .queryParam("offset", pageOffset)
+                            .build(name, deviceType)
+                    )
+                    .header("Authorization", authorization)
+                    .retrieve()
+                    .body(JsonNode.class);
                 requireDeviceMatches(page);
                 for (var device : page) {
                     if (
@@ -503,14 +531,23 @@ public class AuthorizedPlanningContext {
         return List.copyOf(found);
     }
 
-    List<AssistantProtocol.ExistingDevice> existingDevices(HslReviewTarget target, String authorization) {
+    List<AssistantProtocol.ExistingDevice> existingDevices(
+        HslReviewTarget target,
+        String authorization
+    ) {
         try (
             var lookup = com.voltcanary.aiagent.trace.AssistantTrace.start(
-                "CONTEXT_READ", Map.of("path", "/devices/data-source-matches")
+                "CONTEXT_READ",
+                Map.of("path", "/devices/data-source-matches")
             )
         ) {
-            var page = devices.post().uri("/devices/data-source-matches").header("Authorization", authorization)
-                .body(target.ownerLookup()).retrieve().body(JsonNode.class);
+            var page = devices
+                .post()
+                .uri("/devices/data-source-matches")
+                .header("Authorization", authorization)
+                .body(target.ownerLookup())
+                .retrieve()
+                .body(JsonNode.class);
             requireDeviceMatches(page);
             var found = new LinkedHashMap<UUID, AssistantProtocol.ExistingDevice>();
             for (var device : page) {
@@ -525,12 +562,19 @@ public class AuthorizedPlanningContext {
         }
     }
 
-    private static AssistantProtocol.ExistingDevice existingDevice(JsonNode value, String id, String name) {
+    private static AssistantProtocol.ExistingDevice existingDevice(
+        JsonNode value,
+        String id,
+        String name
+    ) {
         String label = value.path(name).asText().strip();
         if (label.isEmpty() || label.length() > MAX_RESOURCE_LABEL_CHARACTERS) {
             throw unavailableDeviceLookup();
         }
-        return new AssistantProtocol.ExistingDevice(UUID.fromString(value.path(id).asText()), label);
+        return new AssistantProtocol.ExistingDevice(
+            UUID.fromString(value.path(id).asText()),
+            label
+        );
     }
 
     private static void requireDeviceMatches(JsonNode page) {
@@ -538,10 +582,15 @@ public class AuthorizedPlanningContext {
     }
 
     private static StepPreparationFailure unavailableDeviceLookup() {
-        return new StepPreparationFailure(new AssistantProtocol.Diagnostic(
-            "DEPENDENCY", DEVICE_IDENTITY_LOOKUP_UNAVAILABLE,
-            AssistantMessages.DEVICE_IDENTITY_LOOKUP_UNAVAILABLE.text(), List.of(), false
-        ));
+        return new StepPreparationFailure(
+            new AssistantProtocol.Diagnostic(
+                "DEPENDENCY",
+                DEVICE_IDENTITY_LOOKUP_UNAVAILABLE,
+                AssistantMessages.DEVICE_IDENTITY_LOOKUP_UNAVAILABLE.text(),
+                List.of(),
+                false
+            )
+        );
     }
 
     public void revalidateCreatedDevices(

@@ -206,7 +206,9 @@ public class DashboardCapabilityResolution {
                 matches.isEmpty() &&
                 family == WidgetDataKind.REGISTERED_NUMERIC_METRIC &&
                 awaitsFirstReading(resolution, device) &&
-                devices.stream().anyMatch(other -> offers(resolution, other, wanted.metric(), wanted.unit()))
+                devices
+                    .stream()
+                    .anyMatch(other -> offers(resolution, other, wanted.metric(), wanted.unit()))
             ) continue;
             if (matches.size() != UNIQUE_DATA_MATCH) {
                 throw new DashboardFailure(
@@ -232,12 +234,7 @@ public class DashboardCapabilityResolution {
             );
     }
 
-    private static boolean offers(
-        Resolution resolution,
-        UUID device,
-        String metric,
-        String unit
-    ) {
+    private static boolean offers(Resolution resolution, UUID device, String metric, String unit) {
         return resolution
             .choices()
             .stream()

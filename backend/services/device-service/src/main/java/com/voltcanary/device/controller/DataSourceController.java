@@ -1,7 +1,6 @@
 package com.voltcanary.device.controller;
 
 import com.voltcanary.common.security.OrganizationCapability;
-
 import com.voltcanary.device.dto.DataSourceImportResponse;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DataSourceResponse;
@@ -41,7 +40,10 @@ public class DataSourceController {
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID deviceId
     ) {
-        return dataSourceService.list(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId);
+        return dataSourceService.list(
+            userResolver.resolve(headers, OrganizationCapability.SOURCES),
+            deviceId
+        );
     }
 
     @GetMapping("/{dataSourceId}")
@@ -50,7 +52,11 @@ public class DataSourceController {
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("dataSourceId") UUID dataSourceId
     ) {
-        return dataSourceService.get(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, dataSourceId);
+        return dataSourceService.get(
+            userResolver.resolve(headers, OrganizationCapability.SOURCES),
+            deviceId,
+            dataSourceId
+        );
     }
 
     @PostMapping
@@ -74,7 +80,11 @@ public class DataSourceController {
         @PathVariable("deviceId") UUID deviceId,
         @RequestBody String csv
     ) {
-        return csvExchange.importCsv(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, csv);
+        return csvExchange.importCsv(
+            userResolver.resolve(headers, OrganizationCapability.SOURCES),
+            deviceId,
+            csv
+        );
     }
 
     @GetMapping(value = "/export.csv", produces = "text/csv")
@@ -82,7 +92,10 @@ public class DataSourceController {
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID deviceId
     ) {
-        return csvExchange.exportCsv(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId);
+        return csvExchange.exportCsv(
+            userResolver.resolve(headers, OrganizationCapability.SOURCES),
+            deviceId
+        );
     }
 
     @PostMapping("/{dataSourceId}/token")
@@ -91,7 +104,11 @@ public class DataSourceController {
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("dataSourceId") UUID dataSourceId
     ) {
-        return credentials.rotateToken(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, dataSourceId);
+        return credentials.rotateToken(
+            userResolver.resolve(headers, OrganizationCapability.SOURCES),
+            deviceId,
+            dataSourceId
+        );
     }
 
     @PostMapping("/{dataSourceId}/token/revoke")
@@ -100,7 +117,11 @@ public class DataSourceController {
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("dataSourceId") UUID dataSourceId
     ) {
-        credentials.revokeToken(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, dataSourceId);
+        credentials.revokeToken(
+            userResolver.resolve(headers, OrganizationCapability.SOURCES),
+            deviceId,
+            dataSourceId
+        );
     }
 
     @PatchMapping("/{dataSourceId}")
@@ -124,6 +145,10 @@ public class DataSourceController {
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("dataSourceId") UUID dataSourceId
     ) {
-        dataSourceService.disable(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, dataSourceId);
+        dataSourceService.disable(
+            userResolver.resolve(headers, OrganizationCapability.SOURCES),
+            deviceId,
+            dataSourceId
+        );
     }
 }

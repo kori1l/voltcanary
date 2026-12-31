@@ -12,8 +12,9 @@ import java.util.concurrent.Flow;
 final class PollingBodySubscriber implements HttpResponse.BodySubscriber<String> {
 
     static final int MAX_RESPONSE_BYTES = 1024 * 1024;
-    private final HttpResponse.BodySubscriber<String> body =
-        HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8);
+    private final HttpResponse.BodySubscriber<String> body = HttpResponse.BodySubscribers.ofString(
+        StandardCharsets.UTF_8
+    );
     private Flow.Subscription subscription;
     private int remaining = MAX_RESPONSE_BYTES;
     private boolean rejected;

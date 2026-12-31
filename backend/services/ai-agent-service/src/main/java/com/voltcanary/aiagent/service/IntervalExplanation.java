@@ -150,12 +150,7 @@ public final class IntervalExplanation {
         );
     }
 
-    private static void threshold(
-        Request request,
-        JsonNode above,
-        String unit,
-        List<String> text
-    ) {
+    private static void threshold(Request request, JsonNode above, String unit, List<String> text) {
         if (request.threshold() == null || !above.isObject()) return;
         text.add(
             above.path("count").asLong() == 0

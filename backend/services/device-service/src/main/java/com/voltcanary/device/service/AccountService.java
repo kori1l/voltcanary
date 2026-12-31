@@ -31,12 +31,17 @@ public class AccountService {
     @Transactional
     public Account currentAccount(AuthenticatedUser user) {
         if (user.workspaceId() != null) {
-            var binding = organizationPermissions.require(user.id(), user.workspaceId(), user.capability());
-            return accountRepository.findById(binding.accountId())
+            var binding = organizationPermissions.require(
+                user.id(),
+                user.workspaceId(),
+                user.capability()
+            );
+            return accountRepository
+                .findById(binding.accountId())
                 .filter(account -> account.getStatus() == AccountStatus.ACTIVE)
-                .orElseThrow(() -> DeviceFailure.ACTIVE_ACCOUNT_REQUIRED.because(
-                    "Active account required"
-                ));
+                .orElseThrow(() ->
+                    DeviceFailure.ACTIVE_ACCOUNT_REQUIRED.because("Active account required")
+                );
         }
         Account account = accountRepository
             .findByUserId(user.id())
@@ -47,7 +52,8 @@ public class AccountService {
 
     private static void requireActive(Account account) {
         switch (account.getStatus()) {
-            case ACTIVE -> {}
+            case ACTIVE -> {
+            }
             case DISABLED -> throw new AccountInactiveException(
                 DeviceMessages.DEVICE_ACCOUNT_DISABLED
             );

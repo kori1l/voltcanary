@@ -71,10 +71,12 @@ class SourceResolverTest {
         );
         org.mockito.Mockito.when(
             outage.tokenPrefix(org.mockito.ArgumentMatchers.anyString())
-        ).thenThrow(new ApplicationFailure(
+        ).thenThrow(
+            new ApplicationFailure(
                 IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
                 "Source registry unavailable"
-            ));
+            )
+        );
         assertThatThrownBy(() ->
             new SourceResolver(
                 new SourceRegistryCache(),
@@ -97,10 +99,11 @@ class SourceResolverTest {
     void rejectsInvalidToken() {
         cache.put(source("different-token", UUID.randomUUID(), "ACTIVE", "REST"), 1L);
 
-        assertThatThrownBy(() -> resolver.resolve(message("vc_src_live_test_token")))
-            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
-                assertThat(failure.kind()).isEqualTo(FailureKind.UNAUTHENTICATED)
-            );
+        assertThatThrownBy(() ->
+            resolver.resolve(message("vc_src_live_test_token"))
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.kind()).isEqualTo(FailureKind.UNAUTHENTICATED)
+        );
     }
 
     @Test
@@ -117,10 +120,10 @@ class SourceResolverTest {
         String token = "vc_src_live_test_token";
         cache.put(source(token, UUID.randomUUID(), "REVOKED", "REST"), 1L);
 
-        assertThatThrownBy(() -> resolver.resolve(message(token)))
-            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
-                assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
-            );
+        assertThatThrownBy(() -> resolver.resolve(message(token))).isInstanceOfSatisfying(
+            ApplicationFailure.class,
+            failure -> assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
+        );
     }
 
     @Test
@@ -141,10 +144,10 @@ class SourceResolverTest {
             false
         );
 
-        assertThatThrownBy(() -> resolver.resolve(message))
-            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
-                assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
-            );
+        assertThatThrownBy(() -> resolver.resolve(message)).isInstanceOfSatisfying(
+            ApplicationFailure.class,
+            failure -> assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
+        );
     }
 
     @Test
@@ -164,10 +167,10 @@ class SourceResolverTest {
             false
         );
 
-        assertThatThrownBy(() -> resolver.resolve(message))
-            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
-                assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
-            );
+        assertThatThrownBy(() -> resolver.resolve(message)).isInstanceOfSatisfying(
+            ApplicationFailure.class,
+            failure -> assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
+        );
     }
 
     @Test
@@ -175,13 +178,20 @@ class SourceResolverTest {
         var registered = source(null, UUID.randomUUID(), "ACTIVE", "MQTT");
         cache.put(registered, 1L);
         var message = new IncomingTelemetryMessage(
-            registered.externalId(), null, UUID.randomUUID(), Instant.now(), Instant.now(),
-            Map.of("activePowerW", 120), TelemetryOrigin.mqtt("voltcanary/sources/sim-fridge-001/telemetry"),
-            IngestionContext.empty(), false);
-        assertThatThrownBy(() -> resolver.resolve(message))
-            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
-                assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
-            );
+            registered.externalId(),
+            null,
+            UUID.randomUUID(),
+            Instant.now(),
+            Instant.now(),
+            Map.of("activePowerW", 120),
+            TelemetryOrigin.mqtt("voltcanary/sources/sim-fridge-001/telemetry"),
+            IngestionContext.empty(),
+            false
+        );
+        assertThatThrownBy(() -> resolver.resolve(message)).isInstanceOfSatisfying(
+            ApplicationFailure.class,
+            failure -> assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
+        );
     }
 
     @Test

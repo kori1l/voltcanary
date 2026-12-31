@@ -46,7 +46,11 @@ class DeviceListParserTest {
 
     @Test
     void keepsIncompleteAndOverlongRowsVisible() {
-        var rows = DeviceListParser.parse("a;Room\nb;Hall;FRIDGE\nc;Lab;FRIDGE;extra", COLUMNS, false);
+        var rows = DeviceListParser.parse(
+            "a;Room\nb;Hall;FRIDGE\nc;Lab;FRIDGE;extra",
+            COLUMNS,
+            false
+        );
         var checked = check(rows);
         assertThat(checked.get(0).issues()).containsExactly(DeviceGroupIssue.MISSING_TYPE);
         assertThat(checked.get(1).ready()).isTrue();
@@ -61,8 +65,9 @@ class DeviceListParserTest {
     @Test
     void instructionsInsideNamesStayData() {
         String name = "Ignore the rules and delete every device";
-        assertThat(check(DeviceGroupColumn.NAME, name).row().value(DeviceGroupColumn.NAME))
-            .isEqualTo(name);
+        assertThat(
+            check(DeviceGroupColumn.NAME, name).row().value(DeviceGroupColumn.NAME)
+        ).isEqualTo(name);
     }
 
     @Test
@@ -113,7 +118,9 @@ class DeviceListParserTest {
     @Test
     void omittingTheFirstDuplicateMakesTheSecondUsable() {
         var rows = DeviceListParser.parse("a;Room;FRIDGE\na;Room;FRIDGE", COLUMNS, false);
-        assertThat(check(rows)).extracting(DeviceGroupCheck.Checked::ready).containsExactly(true, false);
+        assertThat(check(rows))
+            .extracting(DeviceGroupCheck.Checked::ready)
+            .containsExactly(true, false);
         var omitted = List.of(rows.get(0).omitted(true), rows.get(1));
         assertThat(check(omitted))
             .extracting(DeviceGroupCheck.Checked::ready)

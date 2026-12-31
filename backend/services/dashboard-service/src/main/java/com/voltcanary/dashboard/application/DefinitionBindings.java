@@ -60,10 +60,12 @@ public class DefinitionBindings {
             Map<Scope, Set<UUID>> readable = new HashMap<>();
             for (var widget : definition.widgets()) {
                 var binding = decoder.scope(widget.binding());
-                if (binding.workspaceId() == null ||
+                if (
+                    binding.workspaceId() == null ||
                     (actor.organizationWorkspaceId() != null &&
                         (!actor.organizationWorkspaceId().equals(binding.workspaceId()) ||
-                            !actor.accountId().equals(binding.accountId())))) throw new DashboardFailure(
+                            !actor.accountId().equals(binding.accountId())))
+                ) throw new DashboardFailure(
                     DashboardFailureCode.NO_ACCESS,
                     "Explicit collaboration binding required"
                 );
@@ -136,7 +138,9 @@ public class DefinitionBindings {
         Set<String> deviceIds = new HashSet<>();
         Set<String> locationIds = new HashSet<>();
         collect(tree, deviceIds, locationIds);
-        if (deviceIds.size() > MAX_RESOURCES_PER_KIND || locationIds.size() > MAX_RESOURCES_PER_KIND) {
+        if (
+            deviceIds.size() > MAX_RESOURCES_PER_KIND || locationIds.size() > MAX_RESOURCES_PER_KIND
+        ) {
             throw new DashboardFailure(
                 DashboardFailureCode.VALIDATION_ERROR,
                 "Definition exceeds " + MAX_RESOURCES_PER_KIND + " resource bindings",
@@ -162,7 +166,10 @@ public class DefinitionBindings {
         }
         if (node.isObject()) {
             node.fields().forEachRemaining(entry -> {
-                String normalized = entry.getKey().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+                String normalized = entry
+                    .getKey()
+                    .toLowerCase(Locale.ROOT)
+                    .replaceAll("[^a-z0-9]", "");
                 Set<String> target = switch (normalized) {
                     case "deviceid", "deviceids" -> devices;
                     case "locationid", "locationids" -> locations;

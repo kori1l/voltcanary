@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class ObservationReadinessController {
+
     private static final String OWNER_UNAVAILABLE_REASON = "CAPTURE_OWNER_UNAVAILABLE";
 
     private final ObservationReadiness readiness;

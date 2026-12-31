@@ -96,10 +96,14 @@ public class AlertDeduplicationService {
         String deduplicationKey
     ) {
         if (event.variableEvidence() == null) {
-            Instant start = (event.detectedAt() == null ? clock.instant() : event.detectedAt())
-                .truncatedTo(ChronoUnit.HOURS);
+            Instant start = (
+                event.detectedAt() == null ? clock.instant() : event.detectedAt()
+            ).truncatedTo(ChronoUnit.HOURS);
             return alertRepository.findFirstByDeduplicationKeyStartingWithAndStatusNotAndCreatedAtBetweenOrderByCreatedAtDesc(
-                deduplicationKey, AlertStatus.RESOLVED, start, start.plus(1, ChronoUnit.HOURS).minusNanos(1)
+                deduplicationKey,
+                AlertStatus.RESOLVED,
+                start,
+                start.plus(1, ChronoUnit.HOURS).minusNanos(1)
             );
         }
         return alertRepository.findFirstByDeduplicationKeyStartingWithAndStatusNotAndCreatedAtBetweenOrderByCreatedAtDesc(

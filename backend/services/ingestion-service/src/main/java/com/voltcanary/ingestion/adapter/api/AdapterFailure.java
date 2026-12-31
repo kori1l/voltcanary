@@ -11,7 +11,7 @@ public final class AdapterFailure extends IllegalStateException {
         ENDPOINT_REJECTED,
         RESPONSE_TOO_LARGE,
         SUBSCRIPTION_LOST,
-        OPERATION_FAILED
+        OPERATION_FAILED,
     }
 
     private final Code code;

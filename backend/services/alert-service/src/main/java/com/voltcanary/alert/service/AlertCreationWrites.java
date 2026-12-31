@@ -156,10 +156,16 @@ public class AlertCreationWrites {
         String key = rule.getId() + ":" + rule.getVersion() + ":" + observedAt;
         UUID source = UUID.nameUUIDFromBytes(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         var type = rule.getRuleType().name();
-        if (maintenanceSuppressionService.suppressesEvent(
-            rule.getScopeId(), source, SuppressedEventType.THRESHOLD, observedAt, observedAt,
-            observedAt
-        )) return null;
+        if (
+            maintenanceSuppressionService.suppressesEvent(
+                rule.getScopeId(),
+                source,
+                SuppressedEventType.THRESHOLD,
+                observedAt,
+                observedAt,
+                observedAt
+            )
+        ) return null;
         var alert = new Alert();
         alert.setAccountId(rule.getAccountId());
         alert.setDeviceId(rule.getScopeId());

@@ -83,7 +83,14 @@ class MiloEndpointPolicyTest {
                     "securityPolicy",
                     "Basic256Sha256"
                 ),
-                Map.of("applicationCertificate", "app", "applicationPrivateKey", "key", "trustList", "server"),
+                Map.of(
+                    "applicationCertificate",
+                    "app",
+                    "applicationPrivateKey",
+                    "key",
+                    "trustList",
+                    "server"
+                ),
                 "default",
                 1
             )
@@ -96,10 +103,13 @@ class MiloEndpointPolicyTest {
             (reference, access) -> java.util.Optional.empty(),
             host -> {}
         );
-        assertThatThrownBy(() -> operations.subscribe(config(), null))
-            .isInstanceOfSatisfying(com.voltcanary.ingestion.adapter.api.AdapterFailure.class, failure ->
-                assertThat(com.voltcanary.ingestion.adapter.api.AdapterFailure.classify(failure))
-                    .isEqualTo(com.voltcanary.ingestion.adapter.api.AdapterFailure.Code.ACCESS_DENIED));
+        assertThatThrownBy(() -> operations.subscribe(config(), null)).isInstanceOfSatisfying(
+            com.voltcanary.ingestion.adapter.api.AdapterFailure.class,
+            failure ->
+                assertThat(
+                    com.voltcanary.ingestion.adapter.api.AdapterFailure.classify(failure)
+                ).isEqualTo(com.voltcanary.ingestion.adapter.api.AdapterFailure.Code.ACCESS_DENIED)
+        );
     }
 
     @Test
@@ -144,7 +154,14 @@ class MiloEndpointPolicyTest {
                 "securityPolicy",
                 "Basic256Sha256"
             ),
-            Map.of("applicationCertificate", "app", "applicationPrivateKey", "key", "trustList", "server"),
+            Map.of(
+                "applicationCertificate",
+                "app",
+                "applicationPrivateKey",
+                "key",
+                "trustList",
+                "server"
+            ),
             "default",
             1
         );
@@ -156,7 +173,8 @@ class MiloEndpointPolicyTest {
         var required = mock(EndpointDescription.class);
         when(required.getEndpointUrl()).thenReturn(config.endpoint().toString());
         when(required.getSecurityMode()).thenReturn(
-            org.eclipse.milo.opcua.stack.core.types.enumerated.MessageSecurityMode.Sign);
+            org.eclipse.milo.opcua.stack.core.types.enumerated.MessageSecurityMode.Sign
+        );
         when(required.getSecurityPolicyUri()).thenReturn(
             "http://opcfoundation.org/UA/SecurityPolicy#Basic256Sha256"
         );

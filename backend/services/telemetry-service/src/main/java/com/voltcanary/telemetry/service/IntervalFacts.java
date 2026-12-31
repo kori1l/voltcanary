@@ -49,7 +49,10 @@ final class IntervalFacts {
         Instant to,
         Double threshold
     ) {
-        var values = all.stream().filter(value -> value.quality() == QualityFlag.OK).toList();
+        var values = all
+            .stream()
+            .filter(value -> value.quality() == QualityFlag.OK)
+            .toList();
         long rejected = all.size() - values.size();
         if (values.isEmpty()) return new Series(
             key.source(),

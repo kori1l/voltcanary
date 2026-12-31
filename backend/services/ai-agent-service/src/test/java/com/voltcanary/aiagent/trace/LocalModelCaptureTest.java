@@ -32,13 +32,15 @@ class LocalModelCaptureTest {
             .url("https://example.invalid/v1/chat/completions")
             .post(RequestBody.create(payload, type))
             .build();
-        try (var response = new Response.Builder()
-            .request(request)
-            .protocol(Protocol.HTTP_1_1)
-            .code(HttpStatus.TOO_MANY_REQUESTS.value())
-            .message(HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase())
-            .body(ResponseBody.create(error, type))
-            .build()) {
+        try (
+            var response = new Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(HttpStatus.TOO_MANY_REQUESTS.value())
+                .message(HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase())
+                .body(ResponseBody.create(error, type))
+                .build()
+        ) {
             var chain = mock(Interceptor.Chain.class);
             when(chain.request()).thenReturn(request);
             when(chain.proceed(request)).thenReturn(response);
@@ -46,7 +48,9 @@ class LocalModelCaptureTest {
             var observed = new LocalModelCapture(directory, attempt).interceptor().intercept(chain);
 
             assertThat(observed).isSameAs(response);
-            assertThat(Files.readString(directory.resolve(attempt + "-request"))).isEqualTo(payload);
+            assertThat(Files.readString(directory.resolve(attempt + "-request"))).isEqualTo(
+                payload
+            );
             assertThat(Files.readString(directory.resolve(attempt + "-response"))).isEqualTo(error);
             assertThat(Files.readString(directory.resolve(attempt + "-http_status"))).isEqualTo(
                 Integer.toString(HttpStatus.TOO_MANY_REQUESTS.value())

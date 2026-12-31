@@ -28,14 +28,38 @@ public record TelemetryReceivedEvent(
     ObservationProvenance observation
 ) {
     public TelemetryReceivedEvent(
-        UUID eventId, UUID deviceId, String sourceId, Instant timestamp, Map<String, Object> metrics,
-        Instant receivedAt, String eventVersion, String correlationId, String producer, UUID accountId,
-        Instant occurredAt, ProcessingContext processingContext, SourceBindingSchemaPin bindingSchemaPin,
+        UUID eventId,
+        UUID deviceId,
+        String sourceId,
+        Instant timestamp,
+        Map<String, Object> metrics,
+        Instant receivedAt,
+        String eventVersion,
+        String correlationId,
+        String producer,
+        UUID accountId,
+        Instant occurredAt,
+        ProcessingContext processingContext,
+        SourceBindingSchemaPin bindingSchemaPin,
         SourcePosition sourcePosition
     ) {
-        this(eventId, deviceId, sourceId, timestamp, metrics, receivedAt, eventVersion,
-            correlationId, producer, accountId, occurredAt, processingContext, bindingSchemaPin,
-            sourcePosition, null);
+        this(
+            eventId,
+            deviceId,
+            sourceId,
+            timestamp,
+            metrics,
+            receivedAt,
+            eventVersion,
+            correlationId,
+            producer,
+            accountId,
+            occurredAt,
+            processingContext,
+            bindingSchemaPin,
+            sourcePosition,
+            null
+        );
     }
 
     public TelemetryReceivedEvent(

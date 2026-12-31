@@ -15,10 +15,26 @@ public record ResolvedSource(
     long configVersion
 ) {
     public ResolvedSource(
-        UUID accountId, UUID deviceId, UUID dataSourceId, String externalId, String sourceType,
-        String protocol, SourceStatus status, java.util.Map<String, Object> mapping
+        UUID accountId,
+        UUID deviceId,
+        UUID dataSourceId,
+        String externalId,
+        String sourceType,
+        String protocol,
+        SourceStatus status,
+        java.util.Map<String, Object> mapping
     ) {
-        this(accountId, deviceId, dataSourceId, externalId, sourceType, protocol, status, mapping, 0L);
+        this(
+            accountId,
+            deviceId,
+            dataSourceId,
+            externalId,
+            sourceType,
+            protocol,
+            status,
+            mapping,
+            0L
+        );
     }
 
     public ResolvedSource(

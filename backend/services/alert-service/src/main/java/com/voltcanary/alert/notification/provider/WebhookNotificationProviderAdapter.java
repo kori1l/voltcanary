@@ -36,9 +36,13 @@ public class WebhookNotificationProviderAdapter implements NotificationProviderA
         String url = deliveryUrl(config);
         try {
             URI uri = url == null ? null : URI.create(url);
-            if (uri != null && uri.getHost() != null && !uri.getHost().isBlank() &&
+            if (
+                uri != null &&
+                uri.getHost() != null &&
+                !uri.getHost().isBlank() &&
                 ("http".equalsIgnoreCase(uri.getScheme()) ||
-                    "https".equalsIgnoreCase(uri.getScheme()))) {
+                    "https".equalsIgnoreCase(uri.getScheme()))
+            ) {
                 return;
             }
         } catch (IllegalArgumentException invalid) {

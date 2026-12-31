@@ -59,8 +59,17 @@ public class MqttIngress implements MqttCallback {
     private boolean stopping;
 
     enum Outcome {
-        ACCEPTED, FILTERED, DUPLICATE, UNSUPPORTED_TOPIC, INVALID_PAYLOAD,
-        PIPELINE_REJECTION, RETRY, BROKER_RECONNECT, SUBSCRIPTION_FAILURE, RETAINED_IGNORED, OUT_OF_SCOPE
+        ACCEPTED,
+        FILTERED,
+        DUPLICATE,
+        UNSUPPORTED_TOPIC,
+        INVALID_PAYLOAD,
+        PIPELINE_REJECTION,
+        RETRY,
+        BROKER_RECONNECT,
+        SUBSCRIPTION_FAILURE,
+        RETAINED_IGNORED,
+        OUT_OF_SCOPE,
     }
 
     public MqttIngress(
@@ -79,19 +88,33 @@ public class MqttIngress implements MqttCallback {
         if (present(settings.getUsername()) != present(settings.getPassword())) {
             throw new IllegalArgumentException("MQTT credentials must be supplied together");
         }
-        if (settings.getConnectionTimeout().toSeconds() <= 0 ||
-            settings.getReconnectInterval().toMillis() <= 0 || settings.getClientId().isBlank()) {
+        if (
+            settings.getConnectionTimeout().toSeconds() <= 0 ||
+            settings.getReconnectInterval().toMillis() <= 0 ||
+            settings.getClientId().isBlank()
+        ) {
             throw new IllegalArgumentException("Invalid MQTT session settings");
         }
         MqttTls.validate(settings);
-        client = new MqttClient(settings.getBrokerUrl(), settings.getClientId(), new MemoryPersistence());
+        client = new MqttClient(
+            settings.getBrokerUrl(),
+            settings.getClientId(),
+            new MemoryPersistence()
+        );
         client.setTimeToWait(settings.getConnectionTimeout().toMillis());
         client.setCallback(this);
-        meterRegistry.gauge("voltcanary.ingestion.mqtt.subscribed",
-            io.micrometer.core.instrument.Tags.of("broker", broker), this,
-            ingress -> ingress.subscribed && ingress.client.isConnected() ? 1 : 0);
-        sessions.scheduleWithFixedDelay(this::ensureSubscription, 0,
-            settings.getReconnectInterval().toMillis(), TimeUnit.MILLISECONDS);
+        meterRegistry.gauge(
+            "voltcanary.ingestion.mqtt.subscribed",
+            io.micrometer.core.instrument.Tags.of("broker", broker),
+            this,
+            ingress -> ingress.subscribed && ingress.client.isConnected() ? 1 : 0
+        );
+        sessions.scheduleWithFixedDelay(
+            this::ensureSubscription,
+            0,
+            settings.getReconnectInterval().toMillis(),
+            TimeUnit.MILLISECONDS
+        );
     }
 
     private static boolean present(String value) {
@@ -106,7 +129,9 @@ public class MqttIngress implements MqttCallback {
                 MqttConnectOptions options = new MqttConnectOptions();
                 options.setCleanSession(false);
                 MqttTls.configure(settings, options);
-                options.setConnectionTimeout(Math.toIntExact(settings.getConnectionTimeout().toSeconds()));
+                options.setConnectionTimeout(
+                    Math.toIntExact(settings.getConnectionTimeout().toSeconds())
+                );
                 if (present(settings.getUsername())) {
                     options.setUserName(settings.getUsername());
                     options.setPassword(settings.getPassword().toCharArray());
@@ -128,7 +153,11 @@ public class MqttIngress implements MqttCallback {
                 }
             }
             record(Outcome.SUBSCRIPTION_FAILURE);
-            log.warn("MQTT subscription unavailable for {}, retry scheduled ({})", broker, failure.getClass().getSimpleName());
+            log.warn(
+                "MQTT subscription unavailable for {}, retry scheduled ({})",
+                broker,
+                failure.getClass().getSimpleName()
+            );
         }
     }
 
@@ -139,7 +168,11 @@ public class MqttIngress implements MqttCallback {
         if (client != null) {
             try {
                 if (client.isConnected()) {
-                    client.disconnectForcibly(SHUTDOWN_DRAIN_MILLIS, DISCONNECT_TIMEOUT_MILLIS, true);
+                    client.disconnectForcibly(
+                        SHUTDOWN_DRAIN_MILLIS,
+                        DISCONNECT_TIMEOUT_MILLIS,
+                        true
+                    );
                 }
             } finally {
                 client.close(true);
@@ -159,8 +192,10 @@ public class MqttIngress implements MqttCallback {
             record(Outcome.RETAINED_IGNORED);
             return;
         }
-        if (!settings.getSourceIds().isEmpty() &&
-            topics.sourceId(topic).filter(settings.getSourceIds()::contains).isEmpty()) {
+        if (
+            !settings.getSourceIds().isEmpty() &&
+            topics.sourceId(topic).filter(settings.getSourceIds()::contains).isEmpty()
+        ) {
             record(Outcome.OUT_OF_SCOPE);
             return;
         }
@@ -173,11 +208,13 @@ public class MqttIngress implements MqttCallback {
                 new MqttAdapterRequest(topic, message.getPayload(), settings.getAccountId()),
                 null
             );
-            record(switch (result.outcome()) {
-                case ACCEPTED -> Outcome.ACCEPTED;
-                case FILTERED -> Outcome.FILTERED;
-                case DUPLICATE -> Outcome.DUPLICATE;
-            });
+            record(
+                switch (result.outcome()) {
+                    case ACCEPTED -> Outcome.ACCEPTED;
+                    case FILTERED -> Outcome.FILTERED;
+                    case DUPLICATE -> Outcome.DUPLICATE;
+                }
+            );
         } catch (UnsupportedMqttTopicException exception) {
             record(Outcome.UNSUPPORTED_TOPIC);
         } catch (MqttPayloadMappingException exception) {

@@ -47,7 +47,12 @@ import org.testcontainers.containers.PostgreSQLContainer;
 
 @Tag("docker")
 class ThresholdRestartTest {
-    enum Phase { OPEN, RECOVER }
+
+    enum Phase {
+        OPEN,
+        RECOVER,
+    }
+
     private static final UUID ACCOUNT = UUID.fromString("10000000-0000-4000-8000-000000000001");
     private static final UUID DEVICE = UUID.fromString("20000000-0000-4000-8000-000000000002");
     private static final UUID RULE = UUID.fromString("30000000-0000-4000-8000-000000000003");
@@ -63,6 +68,7 @@ class ThresholdRestartTest {
 
     @TestConfiguration
     static class LocalBilling {
+
         @Bean
         @Primary
         CommercialClient localCommercial() {
@@ -77,11 +83,15 @@ class ThresholdRestartTest {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             try (exchange) {
-                var calls = PRIMARY.equals(exchange.getRequestURI().getPath()) ? primary : secondary;
+                var calls = PRIMARY.equals(exchange.getRequestURI().getPath())
+                    ? primary
+                    : secondary;
                 var message = JSON.readTree(exchange.getRequestBody());
                 calls.add(NotificationEventType.parse(message.get("eventType").asText()));
-                var response = calls == secondary && calls.size() == 1
-                    ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.ACCEPTED;
+                var response =
+                    calls == secondary && calls.size() == 1
+                        ? HttpStatus.SERVICE_UNAVAILABLE
+                        : HttpStatus.ACCEPTED;
                 exchange.sendResponseHeaders(response.value(), -1);
             }
         });
@@ -94,10 +104,12 @@ class ThresholdRestartTest {
             assertThat(secondary).containsExactly(NotificationEventType.ALERT_CREATED);
             runPhase(postgres, Phase.RECOVER, base);
             assertThat(primary).containsExactly(
-                NotificationEventType.ALERT_CREATED, NotificationEventType.ALERT_RECOVERED
+                NotificationEventType.ALERT_CREATED,
+                NotificationEventType.ALERT_RECOVERED
             );
             assertThat(secondary).containsExactly(
-                NotificationEventType.ALERT_CREATED, NotificationEventType.ALERT_CREATED,
+                NotificationEventType.ALERT_CREATED,
+                NotificationEventType.ALERT_CREATED,
                 NotificationEventType.ALERT_RECOVERED
             );
         } finally {
@@ -105,11 +117,18 @@ class ThresholdRestartTest {
         }
     }
 
-    private static void runPhase(PostgreSQLContainer<?> postgres, Phase phase, String base) throws Exception {
+    private static void runPhase(
+        PostgreSQLContainer<?> postgres,
+        Phase phase,
+        String base
+    ) throws Exception {
         var command = new ProcessBuilder(
             Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-            "-cp", System.getProperty("java.class.path"), ThresholdRestartTest.class.getName(),
-            phase.name(), base
+            "-cp",
+            System.getProperty("java.class.path"),
+            ThresholdRestartTest.class.getName(),
+            phase.name(),
+            base
         );
         command.environment().put("SPRING_DATASOURCE_URL", postgres.getJdbcUrl());
         command.environment().put("SPRING_DATASOURCE_USERNAME", postgres.getUsername());
@@ -133,11 +152,22 @@ class ThresholdRestartTest {
 
     public static void main(String[] args) throws Exception {
         var phase = Phase.valueOf(args[0]);
-        try (var context = new SpringApplicationBuilder(AlertServiceApplication.class, LocalBilling.class)
-            .run("--server.port=0", "--server.address=127.0.0.1", "--app.kafka.consume-enabled=false",
-                "--app.alert.notifications.worker-enabled=false", "--app.alert.reconciliation.enabled=false",
-                "--app.jwt.key-id=" + SignedUserTokens.KEY_ID, "--app.jwt.public-keys=" + SignedUserTokens.PUBLIC_KEYS,
-                "--spring.jpa.hibernate.ddl-auto=none", "--spring.flyway.enabled=true")) {
+        try (
+            var context = new SpringApplicationBuilder(
+                AlertServiceApplication.class,
+                LocalBilling.class
+            ).run(
+                "--server.port=0",
+                "--server.address=127.0.0.1",
+                "--app.kafka.consume-enabled=false",
+                "--app.alert.notifications.worker-enabled=false",
+                "--app.alert.reconciliation.enabled=false",
+                "--app.jwt.key-id=" + SignedUserTokens.KEY_ID,
+                "--app.jwt.public-keys=" + SignedUserTokens.PUBLIC_KEYS,
+                "--spring.jpa.hibernate.ddl-auto=none",
+                "--spring.flyway.enabled=true"
+            )
+        ) {
             if (phase == Phase.OPEN) seed(context, args[1]);
             var transitions = context.getBean(ThresholdTransitions.class);
             var baseline = new Observation(START, false);
@@ -150,11 +180,15 @@ class ThresholdRestartTest {
             transitions.apply(first, ACCOUNT);
             var alert = alerts.findAll().getFirst();
             if (phase == Phase.OPEN) {
-                context.getBean(AlertLifecycleWrites.class).acknowledge(alert.getId(), ACCOUNT, null);
+                context
+                    .getBean(AlertLifecycleWrites.class)
+                    .acknowledge(alert.getId(), ACCOUNT, null);
             } else {
                 assertThat(alert.getStatus()).isEqualTo(AlertStatus.ACKNOWLEDGED);
                 transitions.apply(window(baseline), ACCOUNT);
-                assertThat(alerts.findAll().getFirst().getStatus()).isEqualTo(AlertStatus.ACKNOWLEDGED);
+                assertThat(alerts.findAll().getFirst().getStatus()).isEqualTo(
+                    AlertStatus.ACKNOWLEDGED
+                );
                 var recovery = window(baseline, spike, normal);
                 transitions.apply(recovery, ACCOUNT);
                 transitions.apply(recovery, ACCOUNT);
@@ -167,21 +201,44 @@ class ThresholdRestartTest {
             var attempts = context.getBean(NotificationAttemptRepository.class);
             var deadline = Instant.now().plus(DELIVERY_TIMEOUT);
             do {
-                if (phase == Phase.RECOVER) context.getBean(NotificationDeliveryWorker.class).processAvailable();
-                var statuses = attempts.findAll().stream().map(row -> row.getStatus()).toList();
-                if (phase == Phase.OPEN && statuses.contains(NotificationAttemptStatus.RETRYING) &&
-                    statuses.contains(NotificationAttemptStatus.SENT)) return;
-                if (phase == Phase.RECOVER && statuses.size() == EXPECTED_TRANSITION_RECEIPTS &&
-                    statuses.stream().allMatch(status -> status == NotificationAttemptStatus.SENT)) return;
+                if (phase == Phase.RECOVER) context
+                    .getBean(NotificationDeliveryWorker.class)
+                    .processAvailable();
+                var statuses = attempts
+                    .findAll()
+                    .stream()
+                    .map(row -> row.getStatus())
+                    .toList();
+                if (
+                    phase == Phase.OPEN &&
+                    statuses.contains(NotificationAttemptStatus.RETRYING) &&
+                    statuses.contains(NotificationAttemptStatus.SENT)
+                ) return;
+                if (
+                    phase == Phase.RECOVER &&
+                    statuses.size() == EXPECTED_TRANSITION_RECEIPTS &&
+                    statuses.stream().allMatch(status -> status == NotificationAttemptStatus.SENT)
+                ) return;
                 Thread.sleep(POLL_MILLIS);
             } while (Instant.now().isBefore(deadline));
-            throw new AssertionError(attempts.findAll().stream().map(row -> row.getStatus()).toList());
+            throw new AssertionError(
+                attempts
+                    .findAll()
+                    .stream()
+                    .map(row -> row.getStatus())
+                    .toList()
+            );
         }
     }
 
     private static ThresholdWindowEvent window(Observation... points) {
-        return new ThresholdWindowEvent(UUID.randomUUID(), DEVICE, RULE, AlertRulePolicy.INITIAL_VERSION,
-            List.of(points));
+        return new ThresholdWindowEvent(
+            UUID.randomUUID(),
+            DEVICE,
+            RULE,
+            AlertRulePolicy.INITIAL_VERSION,
+            List.of(points)
+        );
     }
 
     private static void seed(ConfigurableApplicationContext context, String base) throws Exception {
@@ -192,7 +249,9 @@ class ThresholdRestartTest {
             channel.setAccountId(ACCOUNT);
             channel.setName(path);
             channel.setEnabled(true);
-            channel.setChannelType(context.getBean(WebhookNotificationProviderAdapter.class).channelType());
+            channel.setChannelType(
+                context.getBean(WebhookNotificationProviderAdapter.class).channelType()
+            );
             channel.setConfigJson(JSON.writeValueAsString(java.util.Map.of("url", base + path)));
             channel.setCreatedAt(Instant.now());
             channel.setUpdatedAt(channel.getCreatedAt());
@@ -212,9 +271,11 @@ class ThresholdRestartTest {
         rule.setEnabled(true);
         rule.setCooldownSeconds(AlertRulePolicy.DEFAULT_COOLDOWN_SECONDS);
         rule.setDeduplicationWindowSeconds(AlertRulePolicy.DEFAULT_DEDUPLICATION_WINDOW_SECONDS);
-        rule.setNotificationChannelIdsJson(JSON.writeValueAsString(
-            channels.findAll().stream().map(NotificationChannel::getId).toList()
-        ));
+        rule.setNotificationChannelIdsJson(
+            JSON.writeValueAsString(
+                channels.findAll().stream().map(NotificationChannel::getId).toList()
+            )
+        );
         rule.setConfigJson("{\"autoRecovery\":true}");
         rule.setVersion(AlertRulePolicy.INITIAL_VERSION);
         rule.setCreatedAt(START.minus(STEP));

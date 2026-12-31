@@ -169,7 +169,9 @@ public class TelemetryMeasurementRepository {
 
     @Transactional
     public int insertAll(
-        UUID accountId, Collection<TelemetryMeasurement> measurements, ObservationProvenance observation
+        UUID accountId,
+        Collection<TelemetryMeasurement> measurements,
+        ObservationProvenance observation
     ) {
         List<TelemetryMeasurement> batch = List.copyOf(measurements);
         if (batch.isEmpty()) return 0;
@@ -200,7 +202,8 @@ public class TelemetryMeasurementRepository {
                                 statement,
                                 index * BINDINGS_PER_MEASUREMENT,
                                 chunk.get(index),
-                                accountId, observation
+                                accountId,
+                                observation
                             );
                             try (var result = statement.executeQuery()) {
                                 result.next();
@@ -254,11 +257,19 @@ public class TelemetryMeasurementRepository {
         statement.setObject(offset + 11, observation == null ? null : observation.dataSourceId());
         statement.setObject(offset + 12, observation == null ? null : observation.configVersion());
         statement.setString(offset + 13, observation == null ? null : observation.clock().name());
-        statement.setBoolean(offset + BINDINGS_PER_MEASUREMENT, observation != null && !observation.historicalImport());
+        statement.setBoolean(
+            offset + BINDINGS_PER_MEASUREMENT,
+            observation != null && !observation.historicalImport()
+        );
     }
 
     public ObservationFreshness freshness(
-        UUID accountId, UUID deviceId, UUID dataSourceId, long revision, String metric, Instant now
+        UUID accountId,
+        UUID deviceId,
+        UUID dataSourceId,
+        long revision,
+        String metric,
+        Instant now
     ) {
         return jdbcTemplate.queryForObject(
             """
@@ -270,13 +281,25 @@ public class TelemetryMeasurementRepository {
             where account_id=? and device_id=? and data_source_id=? and source_revision=? and metric_name=?
               and quality=? and live_sample=true and recorded_at<=? and received_at<=?
             """,
-            (rs, index) -> new ObservationFreshness(
-                now, toInstant(rs, "receipt_time"), toInstant(rs, "device_time"),
-                toInstant(rs, "server_time"), toInstant(rs, "poll_time")
-            ),
-            ObservationClock.SOURCE.name(), ObservationClock.SERVER.name(), ObservationClock.POLL.name(),
-            accountId, deviceId, dataSourceId, revision, metric, QualityFlag.OK.name(),
-            Timestamp.from(now), Timestamp.from(now)
+            (rs, index) ->
+                new ObservationFreshness(
+                    now,
+                    toInstant(rs, "receipt_time"),
+                    toInstant(rs, "device_time"),
+                    toInstant(rs, "server_time"),
+                    toInstant(rs, "poll_time")
+                ),
+            ObservationClock.SOURCE.name(),
+            ObservationClock.SERVER.name(),
+            ObservationClock.POLL.name(),
+            accountId,
+            deviceId,
+            dataSourceId,
+            revision,
+            metric,
+            QualityFlag.OK.name(),
+            Timestamp.from(now),
+            Timestamp.from(now)
         );
     }
 
@@ -554,11 +577,7 @@ public class TelemetryMeasurementRepository {
     }
 
     /** @param from null, together with {@code to}, searches the whole stored history */
-    public Map<UUID, List<String>> findMetricNames(
-        List<UUID> devices,
-        Instant from,
-        Instant to
-    ) {
+    public Map<UUID, List<String>> findMetricNames(List<UUID> devices, Instant from, Instant to) {
         Map<UUID, List<String>> names = new HashMap<>();
         if (devices.isEmpty()) return names;
         List<Object> arguments = new ArrayList<>(devices);

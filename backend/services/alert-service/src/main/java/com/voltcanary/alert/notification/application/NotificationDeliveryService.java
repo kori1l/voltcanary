@@ -38,7 +38,8 @@ public class NotificationDeliveryService implements AlertNotificationPort {
         if (!properties.isEnabled() || request == null || request.accountId() == null) {
             return;
         }
-        destinations.recipients(request)
+        destinations
+            .recipients(request)
             .stream()
             .filter(
                 channel ->

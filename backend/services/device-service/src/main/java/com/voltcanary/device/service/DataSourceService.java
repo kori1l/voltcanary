@@ -2,8 +2,9 @@ package com.voltcanary.device.service;
 
 import com.voltcanary.common.business.source.ConnectorProfile;
 import com.voltcanary.common.business.source.SourceStatus;
-import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.common.events.device.DataSourceType;
+import com.voltcanary.common.web.OrganizationAudit.Snapshot;
+import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.domain.InvalidRequestException;
@@ -19,7 +20,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import com.voltcanary.common.web.OrganizationAudit.Snapshot;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -44,11 +44,7 @@ public class DataSourceService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<DataSourceResponse> list(AuthenticatedUser user, UUID deviceId) {
         Device device = owned.find(user, deviceId);
-        return sources
-            .findByDeviceId(device.getId())
-            .stream()
-            .map(this::toResponse)
-            .toList();
+        return sources.findByDeviceId(device.getId()).stream().map(this::toResponse).toList();
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -224,8 +220,12 @@ public class DataSourceService {
     }
 
     private void applyRuntimeConfig(DataSource source, DataSourceRequest request) {
-        var profile = new ConnectorProfile(request.adapterConfig(), request.mapping(),
-            request.credentialReferences(), org.springframework.boot.convert.DurationStyle::detectAndParse);
+        var profile = new ConnectorProfile(
+            request.adapterConfig(),
+            request.mapping(),
+            request.credentialReferences(),
+            org.springframework.boot.convert.DurationStyle::detectAndParse
+        );
         ConnectorProfile.Readiness readiness;
         try {
             readiness = switch (request.protocol()) {
@@ -246,7 +246,10 @@ public class DataSourceService {
         runtimeMappings.apply(source, request);
         // enabled records owner intent. Explicit disable clears it and cannot be undone by editing.
         if (source.getStatus() == null) source.setEnabled(true);
-        if (source.getStatus() == null || (source.getStatus() == SourceStatus.DISABLED && source.isEnabled())) {
+        if (
+            source.getStatus() == null ||
+            (source.getStatus() == SourceStatus.DISABLED && source.isEnabled())
+        ) {
             source.setStatus(ready ? SourceStatus.ACTIVE : SourceStatus.DISABLED);
         }
     }

@@ -63,6 +63,7 @@ import org.springframework.http.ResponseEntity;
     }
 )
 class NotificationChannelApiTest extends SignedUserTest {
+
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     private com.voltcanary.common.web.CommercialClient commercial;
 
@@ -124,8 +125,18 @@ class NotificationChannelApiTest extends SignedUserTest {
 
     private AnomalyDetectedEvent deviation(UUID device, UUID rule, Instant at) {
         return new AnomalyDetectedEvent(
-            UUID.randomUUID(), device, UUID.randomUUID(), rule.toString(), at, at, null,
-            "THRESHOLD", "MEDIUM", 30, "Temperature exceeded", at
+            UUID.randomUUID(),
+            device,
+            UUID.randomUUID(),
+            rule.toString(),
+            at,
+            at,
+            null,
+            "THRESHOLD",
+            "MEDIUM",
+            30,
+            "Temperature exceeded",
+            at
         );
     }
 
@@ -162,15 +173,18 @@ class NotificationChannelApiTest extends SignedUserTest {
         assertThat(other.getId()).isNotEqualTo(opened.getId());
         lifecycle.acknowledge(opened.getId(), USER_ID, null);
         assertThat(creation.handleAnomaly(event, ACCOUNT_ID).getId()).isEqualTo(opened.getId());
-        assertThat(creation.handleAnomaly(deviation(device, first, at), ACCOUNT_ID).getId())
-            .isEqualTo(opened.getId());
+        assertThat(
+            creation.handleAnomaly(deviation(device, first, at), ACCOUNT_ID).getId()
+        ).isEqualTo(opened.getId());
         lifecycle.resolve(opened.getId(), null, USER_ID, null);
         var reopened = creation.handleAnomaly(deviation(device, first, at), ACCOUNT_ID);
         assertThat(reopened.getId()).isNotIn(opened.getId(), other.getId());
-        assertThat(creation.handleAnomaly(deviation(device, first, at), ACCOUNT_ID).getId())
-            .isEqualTo(reopened.getId());
-        assertThat(creation.handleAnomaly(deviation(device, second, at), ACCOUNT_ID).getId())
-            .isEqualTo(other.getId());
+        assertThat(
+            creation.handleAnomaly(deviation(device, first, at), ACCOUNT_ID).getId()
+        ).isEqualTo(reopened.getId());
+        assertThat(
+            creation.handleAnomaly(deviation(device, second, at), ACCOUNT_ID).getId()
+        ).isEqualTo(other.getId());
     }
 
     private static final String RULES = "/alert-rules";
@@ -184,18 +198,26 @@ class NotificationChannelApiTest extends SignedUserTest {
         webhookServer.start();
         UUID channel = destination(ACCOUNT_ID, "/paused");
         var preference = restTemplate.exchange(
-            "/alerts/notification-preferences", HttpMethod.PUT,
-            entity(ACCOUNT_ID, Map.of("enabled", false)), String.class
+            "/alerts/notification-preferences",
+            HttpMethod.PUT,
+            entity(ACCOUNT_ID, Map.of("enabled", false)),
+            String.class
         );
         assertThat(preference.getStatusCode().is2xxSuccessful()).isTrue();
         var alert = saveAlertWithAccount();
         alert.setRuleId(createRule(List.of()).getBody().id().toString());
         alertRepository.saveAndFlush(alert);
-        alertNotificationPort.alertCreated(AlertNotificationRequest.fromAlert(
-            alert, UUID.randomUUID(), NotificationEventType.ALERT_CREATED, Instant.now()
-        ));
+        alertNotificationPort.alertCreated(
+            AlertNotificationRequest.fromAlert(
+                alert,
+                UUID.randomUUID(),
+                NotificationEventType.ALERT_CREATED,
+                Instant.now()
+            )
+        );
         assertThat(waitForAttempts(alert.getId(), NotificationAttemptStatus.DISABLED))
-            .extracting(NotificationAttemptResponse::channelId).containsExactly(channel);
+            .extracting(NotificationAttemptResponse::channelId)
+            .containsExactly(channel);
     }
 
     @Test
@@ -214,14 +236,20 @@ class NotificationChannelApiTest extends SignedUserTest {
         org.mockito.Mockito.when(commercial.demonstration(ACCOUNT_ID, alert.getDeviceId()))
             .thenThrow(com.voltcanary.common.web.CommercialClient.conflict(null))
             .thenReturn(true);
-        alertNotificationPort.alertCreated(AlertNotificationRequest.fromAlert(
-            alert, UUID.randomUUID(), NotificationEventType.ALERT_CREATED, Instant.now()
-        ));
+        alertNotificationPort.alertCreated(
+            AlertNotificationRequest.fromAlert(
+                alert,
+                UUID.randomUUID(),
+                NotificationEventType.ALERT_CREATED,
+                Instant.now()
+            )
+        );
         var retry = waitForAttempts(alert.getId(), NotificationAttemptStatus.RETRYING);
         assertThat(calls.get()).isZero();
-        assertThat(
-            deliveryWorker.processAttemptNow(retry.getFirst().id()).getStatus()
-        ).isIn(NotificationAttemptStatus.RETRYING, NotificationAttemptStatus.DISABLED);
+        assertThat(deliveryWorker.processAttemptNow(retry.getFirst().id()).getStatus()).isIn(
+            NotificationAttemptStatus.RETRYING,
+            NotificationAttemptStatus.DISABLED
+        );
         waitForAttempts(alert.getId(), NotificationAttemptStatus.DISABLED);
         assertThat(alertRepository.findById(alert.getId())).isPresent();
         assertThat(calls.get()).isZero();
@@ -310,9 +338,21 @@ class NotificationChannelApiTest extends SignedUserTest {
     private UUID destination(UUID account, String path) {
         String url = "http://localhost:" + webhookServer.getAddress().getPort() + path;
         var created = restTemplate.exchange(
-            "/alerts/notification-channels", HttpMethod.POST,
-            entity(account, Map.of("name", path, "channelType", "WEBHOOK",
-                "config", Map.of("url", url), "enabled", true)),
+            "/alerts/notification-channels",
+            HttpMethod.POST,
+            entity(
+                account,
+                Map.of(
+                    "name",
+                    path,
+                    "channelType",
+                    "WEBHOOK",
+                    "config",
+                    Map.of("url", url),
+                    "enabled",
+                    true
+                )
+            ),
             NotificationChannelResponse.class
         );
         assertThat(created.getStatusCode().is2xxSuccessful()).isTrue();
@@ -323,13 +363,33 @@ class NotificationChannelApiTest extends SignedUserTest {
         return createRule("Temperature", ids);
     }
 
-    private ResponseEntity<com.voltcanary.alert.dto.AlertRuleResponse> createRule(String name, List<UUID> ids) {
+    private ResponseEntity<com.voltcanary.alert.dto.AlertRuleResponse> createRule(
+        String name,
+        List<UUID> ids
+    ) {
         return restTemplate.exchange(
-            RULES, HttpMethod.POST, entity(ACCOUNT_ID, Map.of(
-                "name", name, "ruleType", "THRESHOLD", "metric", "temperature",
-                "conditionType", "ABOVE_THRESHOLD", "threshold", 8, "severity", "WARNING",
-                CHANNEL_IDS, ids
-            )), com.voltcanary.alert.dto.AlertRuleResponse.class
+            RULES,
+            HttpMethod.POST,
+            entity(
+                ACCOUNT_ID,
+                Map.of(
+                    "name",
+                    name,
+                    "ruleType",
+                    "THRESHOLD",
+                    "metric",
+                    "temperature",
+                    "conditionType",
+                    "ABOVE_THRESHOLD",
+                    "threshold",
+                    8,
+                    "severity",
+                    "WARNING",
+                    CHANNEL_IDS,
+                    ids
+                )
+            ),
+            com.voltcanary.alert.dto.AlertRuleResponse.class
         );
     }
 
@@ -340,22 +400,30 @@ class NotificationChannelApiTest extends SignedUserTest {
         var unrelated = new AtomicInteger();
         webhookServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var sinks = Map.of("/first", primary, "/second", secondary, "/other", unrelated);
-        sinks.forEach((path, counter) -> webhookServer.createContext(path, exchange -> {
-            try (exchange) {
-                exchange.getRequestBody().readAllBytes();
-                int calls = counter.incrementAndGet();
-                var status = counter == secondary && calls == 1
-                    ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.ACCEPTED;
-                exchange.sendResponseHeaders(status.value(), -1);
-            }
-        }));
+        sinks.forEach((path, counter) ->
+            webhookServer.createContext(path, exchange -> {
+                try (exchange) {
+                    exchange.getRequestBody().readAllBytes();
+                    int calls = counter.incrementAndGet();
+                    var status =
+                        counter == secondary && calls == 1
+                            ? HttpStatus.SERVICE_UNAVAILABLE
+                            : HttpStatus.ACCEPTED;
+                    exchange.sendResponseHeaders(status.value(), -1);
+                }
+            })
+        );
         webhookServer.start();
         UUID first = destination(ACCOUNT_ID, "/first");
         UUID second = destination(ACCOUNT_ID, "/second");
         UUID third = destination(ACCOUNT_ID, "/other");
         UUID foreign = destination(OTHER_ACCOUNT_ID, "/other");
-        assertThat(createRule(List.of(first, foreign)).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(createRule(List.of(first, first)).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(createRule(List.of(first, foreign)).getStatusCode()).isEqualTo(
+            HttpStatus.FORBIDDEN
+        );
+        assertThat(createRule(List.of(first, first)).getStatusCode()).isEqualTo(
+            HttpStatus.BAD_REQUEST
+        );
         var rule = createRule(List.of(first, second));
         assertThat(rule.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(rule.getBody().notificationChannelIds()).containsExactly(first, second);
@@ -363,31 +431,48 @@ class NotificationChannelApiTest extends SignedUserTest {
         alert.setRuleId(rule.getBody().id().toString());
         alertRepository.saveAndFlush(alert);
         var request = AlertNotificationRequest.fromAlert(
-            alert, UUID.randomUUID(), NotificationEventType.ALERT_CREATED, Instant.now()
+            alert,
+            UUID.randomUUID(),
+            NotificationEventType.ALERT_CREATED,
+            Instant.now()
         );
         alertNotificationPort.alertCreated(request);
         var retry = waitForAttempts(alert.getId(), NotificationAttemptStatus.RETRYING);
-        assertThat(retry).extracting(NotificationAttemptResponse::channelId)
+        assertThat(retry)
+            .extracting(NotificationAttemptResponse::channelId)
             .containsExactlyInAnyOrder(first, second);
-        assertThat(retry).anyMatch(attempt -> second.equals(attempt.channelId()) &&
-            attempt.status() == NotificationAttemptStatus.RETRYING);
+        assertThat(retry).anyMatch(
+            attempt ->
+                second.equals(attempt.channelId()) &&
+                attempt.status() == NotificationAttemptStatus.RETRYING
+        );
         alertNotificationPort.alertCreated(request);
         Instant deadline = Instant.now().plus(DELIVERY_TIMEOUT);
         while (Instant.now().isBefore(deadline)) {
             deliveryWorker.processAvailable();
-            var rows = notificationAttemptRepository.findByAlertIdOrderByCreatedAtDesc(alert.getId());
-            if (rows.stream().allMatch(row -> row.getStatus() == NotificationAttemptStatus.SENT)) break;
+            var rows = notificationAttemptRepository.findByAlertIdOrderByCreatedAtDesc(
+                alert.getId()
+            );
+            if (
+                rows.stream().allMatch(row -> row.getStatus() == NotificationAttemptStatus.SENT)
+            ) break;
             Thread.sleep(POLL_MILLIS);
         }
         var sent = notificationAttemptRepository.findByAlertIdOrderByCreatedAtDesc(alert.getId());
-        assertThat(sent).hasSize(2).allMatch(row -> row.getStatus() == NotificationAttemptStatus.SENT);
+        assertThat(sent)
+            .hasSize(2)
+            .allMatch(row -> row.getStatus() == NotificationAttemptStatus.SENT);
         var stale = notificationAttemptService.createPendingAttempt(
-            request, notificationChannelRepository.findById(third).orElseThrow()
+            request,
+            notificationChannelRepository.findById(third).orElseThrow()
         );
-        assertThat(deliveryWorker.processAttemptNow(stale.getId()).getStatus())
-            .isEqualTo(NotificationAttemptStatus.DISABLED);
+        assertThat(deliveryWorker.processAttemptNow(stale.getId()).getStatus()).isEqualTo(
+            NotificationAttemptStatus.DISABLED
+        );
         var changed = notificationChannelRepository.findById(first).orElseThrow();
-        changed.setConfigJson(notificationChannelRepository.findById(third).orElseThrow().getConfigJson());
+        changed.setConfigJson(
+            notificationChannelRepository.findById(third).orElseThrow().getConfigJson()
+        );
         changed.setUpdatedAt(Instant.now());
         notificationChannelRepository.saveAndFlush(changed);
         alert.setStatus(AlertStatus.RESOLVED);
@@ -395,11 +480,16 @@ class NotificationChannelApiTest extends SignedUserTest {
         alertRepository.saveAndFlush(alert);
         var recovery = notificationAttemptService.createPendingAttempt(
             AlertNotificationRequest.fromAlert(
-                alert, UUID.randomUUID(), NotificationEventType.ALERT_RECOVERED, alert.getResolvedAt()
-            ), changed
+                alert,
+                UUID.randomUUID(),
+                NotificationEventType.ALERT_RECOVERED,
+                alert.getResolvedAt()
+            ),
+            changed
         );
-        assertThat(deliveryWorker.processAttemptNow(recovery.getId()).getStatus())
-            .isEqualTo(NotificationAttemptStatus.DISABLED);
+        assertThat(deliveryWorker.processAttemptNow(recovery.getId()).getStatus()).isEqualTo(
+            NotificationAttemptStatus.DISABLED
+        );
         assertThat(primary.get()).isOne();
         assertThat(secondary.get()).isEqualTo(2);
         assertThat(unrelated.get()).isZero();
@@ -550,10 +640,13 @@ class NotificationChannelApiTest extends SignedUserTest {
             var denied = new com.voltcanary.common.web.Commercial.Decision(
                 com.voltcanary.common.web.Commercial.Reason.EXHAUSTED,
                 com.voltcanary.common.web.Commercial.Recovery.WAIT_OR_UPGRADE,
-                com.voltcanary.common.web.Commercial.Meter.NOTIFICATION, 0, null
+                com.voltcanary.common.web.Commercial.Meter.NOTIFICATION,
+                0,
+                null
             );
             org.mockito.Mockito.doThrow(new com.voltcanary.common.web.UsageDenied(denied))
-                .when(commercial).require(org.mockito.ArgumentMatchers.any());
+                .when(commercial)
+                .require(org.mockito.ArgumentMatchers.any());
         }
         UUID accountId = UUID.randomUUID();
         AtomicInteger requests = new AtomicInteger();
@@ -962,11 +1055,7 @@ class NotificationChannelApiTest extends SignedUserTest {
             channel
         );
 
-        var firstClaim = notificationAttemptLeases.claimNext(
-            "worker-a",
-            Duration.ofMinutes(2),
-            10
-        );
+        var firstClaim = notificationAttemptLeases.claimNext("worker-a", Duration.ofMinutes(2), 10);
         var secondClaim = notificationAttemptLeases.claimNext(
             "worker-b",
             Duration.ofMinutes(2),

@@ -399,12 +399,34 @@ public final class AssistantProtocol {
         }
 
         public StepState(
-            String stepId, String intentId, String skillVersion, String schemaVersion,
-            Long revision, List<String> dependsOn, List<Input> inputs, List<String> goalIds,
-            StepStatus status, String reviewId, String receiptId, Diagnostic diagnostic
+            String stepId,
+            String intentId,
+            String skillVersion,
+            String schemaVersion,
+            Long revision,
+            List<String> dependsOn,
+            List<Input> inputs,
+            List<String> goalIds,
+            StepStatus status,
+            String reviewId,
+            String receiptId,
+            Diagnostic diagnostic
         ) {
-            this(stepId, intentId, skillVersion, schemaVersion, revision, dependsOn, inputs, goalIds,
-                status, reviewId, receiptId, diagnostic, List.of());
+            this(
+                stepId,
+                intentId,
+                skillVersion,
+                schemaVersion,
+                revision,
+                dependsOn,
+                inputs,
+                goalIds,
+                status,
+                reviewId,
+                receiptId,
+                diagnostic,
+                List.of()
+            );
         }
     }
 

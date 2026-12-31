@@ -1,8 +1,8 @@
 package com.voltcanary.aiagent.llm.springai;
 
-import com.voltcanary.aiagent.settings.WidgetEmbeddingProperties;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.port.CapabilityEmbeddings;
+import com.voltcanary.aiagent.settings.WidgetEmbeddingProperties;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
 import java.util.List;

@@ -13,9 +13,9 @@ import org.eclipse.milo.opcua.sdk.client.OpcUaClient;
 import org.eclipse.milo.opcua.sdk.client.identity.IdentityProvider;
 import org.eclipse.milo.opcua.sdk.client.subscriptions.OpcUaMonitoredItem;
 import org.eclipse.milo.opcua.sdk.client.subscriptions.OpcUaSubscription;
-import org.eclipse.milo.opcua.stack.core.types.builtin.StatusCode;
 import org.eclipse.milo.opcua.stack.core.types.builtin.DataValue;
 import org.eclipse.milo.opcua.stack.core.types.builtin.DateTime;
+import org.eclipse.milo.opcua.stack.core.types.builtin.StatusCode;
 import org.eclipse.milo.opcua.stack.core.types.structured.EndpointDescription;
 import org.springframework.stereotype.Component;
 
@@ -47,16 +47,27 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
     ) {
         OpcUaClient client = null;
         try {
-            IdentityProvider identityProvider = new OpcUaSecurity(config, credentialProvider).identity();
+            IdentityProvider identityProvider = new OpcUaSecurity(
+                config,
+                credentialProvider
+            ).identity();
             client = createClient(config, identityProvider);
             long timeoutMillis = config.sessionTimeout().toMillis();
             client.connectAsync().get(timeoutMillis, TimeUnit.MILLISECONDS);
-            var subscription = new OpcUaSubscription(client, config.publishingInterval().toMillis());
+            var subscription = new OpcUaSubscription(
+                client,
+                config.publishingInterval().toMillis()
+            );
             var gate = new SubscriptionGate(config, handler);
             subscription.setSubscriptionListener(gate);
-            subscription.createAsync().toCompletableFuture().get(timeoutMillis, TimeUnit.MILLISECONDS);
+            subscription
+                .createAsync()
+                .toCompletableFuture()
+                .get(timeoutMillis, TimeUnit.MILLISECONDS);
             for (OpcUaNodeMapping mapping : config.nodes()) {
-                var item = OpcUaMonitoredItem.newDataItem(OpcUaNodeResolver.resolve(client, mapping));
+                var item = OpcUaMonitoredItem.newDataItem(
+                    OpcUaNodeResolver.resolve(client, mapping)
+                );
                 item.setSamplingInterval(config.samplingInterval().toMillis());
                 item.setQueueSize(uint(config.queueSize()));
                 item.setDiscardOldest(true);
@@ -64,8 +75,10 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
                 subscription.addMonitoredItem(item);
             }
             var results = subscription.createMonitoredItems();
-            if (results.size() != config.nodes().size() ||
-                results.stream().anyMatch(result -> !result.isGood())) {
+            if (
+                results.size() != config.nodes().size() ||
+                results.stream().anyMatch(result -> !result.isGood())
+            ) {
                 throw new AdapterFailure(AdapterFailure.Code.ENDPOINT_REJECTED, null);
             }
             gate.activate();
@@ -99,7 +112,8 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
             endpoints -> selectEndpoint(config, endpoints),
             transport -> {},
             builder ->
-                secure.apply(builder)
+                secure
+                    .apply(builder)
                     .setIdentityProvider(identity)
                     .setSessionTimeout(uint(config.sessionTimeout().toMillis()))
                     .setRequestTimeout(uint(config.sessionTimeout().toMillis()))
@@ -120,14 +134,17 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
         OpcUaAdapterConfig config,
         EndpointDescription endpoint
     ) {
-        return config.securityPolicy().getUri().equals(endpoint.getSecurityPolicyUri())
-            && config.securityMode() == endpoint.getSecurityMode()
-            && endpoint.getEndpointUrl() != null
-            && config.endpoint().equals(java.net.URI.create(endpoint.getEndpointUrl()));
+        return (
+            config.securityPolicy().getUri().equals(endpoint.getSecurityPolicyUri()) &&
+            config.securityMode() == endpoint.getSecurityMode() &&
+            endpoint.getEndpointUrl() != null &&
+            config.endpoint().equals(java.net.URI.create(endpoint.getEndpointUrl()))
+        );
     }
 
     // Servers can send initial values before all monitored item results arrive.
     static final class SubscriptionGate implements OpcUaSubscription.SubscriptionListener {
+
         private final OpcUaValueChangeHandler handler;
         private final java.util.Deque<Runnable> pending = new java.util.ArrayDeque<>();
         private final int capacity;
@@ -158,7 +175,9 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
             while (true) {
                 Runnable delivery;
                 synchronized (this) {
-                    if (closed) throw new IllegalStateException("OPC UA setup interrupted or queue full");
+                    if (closed) throw new IllegalStateException(
+                        "OPC UA setup interrupted or queue full"
+                    );
                     if (pending.isEmpty()) {
                         active = true;
                         return;
@@ -235,7 +254,10 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
         public void close() {
             gate.close();
             try {
-                subscription.deleteAsync().toCompletableFuture().get(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                subscription
+                    .deleteAsync()
+                    .toCompletableFuture()
+                    .get(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             } catch (Exception failure) {
                 // Disconnect below still closes the local socket even if deleteSubscription fails.
                 closeFailed("subscription", failure);

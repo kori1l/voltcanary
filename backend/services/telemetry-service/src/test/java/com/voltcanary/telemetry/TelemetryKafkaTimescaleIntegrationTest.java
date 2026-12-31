@@ -1,8 +1,8 @@
 package com.voltcanary.telemetry;
 
-import com.voltcanary.common.business.EnergyMeterDefinition;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.telemetry.dto.TelemetryEnvelopeResponse;
 import com.voltcanary.telemetry.dto.TelemetryExportResponse;
@@ -246,7 +246,9 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
                 UUID.randomUUID(),
                 null,
                 "source",
-                id.equals(counter) ? EnergyMeterDefinition.Method.COUNTER_DELTA : EnergyMeterDefinition.Method.POWER_INTEGRAL,
+                id.equals(counter)
+                    ? EnergyMeterDefinition.Method.COUNTER_DELTA
+                    : EnergyMeterDefinition.Method.POWER_INTEGRAL,
                 7200,
                 from,
                 null,
@@ -593,12 +595,20 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
         );
 
         ResponseEntity<String> latest = waitForLatest(deviceId);
-        assertThat(jdbc.queryForList(
-            "SELECT account_id FROM telemetry_readings WHERE device_id=?", UUID.class, deviceId
-        )).containsExactly(account);
-        assertThat(jdbc.queryForList(
-            "SELECT account_id FROM telemetry.measurements WHERE device_id=?", UUID.class, deviceId
-        )).containsExactly(account, account);
+        assertThat(
+            jdbc.queryForList(
+                "SELECT account_id FROM telemetry_readings WHERE device_id=?",
+                UUID.class,
+                deviceId
+            )
+        ).containsExactly(account);
+        assertThat(
+            jdbc.queryForList(
+                "SELECT account_id FROM telemetry.measurements WHERE device_id=?",
+                UUID.class,
+                deviceId
+            )
+        ).containsExactly(account, account);
 
         assertThat(latest.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(latest.getBody()).contains("\"activePowerW\":840.2");

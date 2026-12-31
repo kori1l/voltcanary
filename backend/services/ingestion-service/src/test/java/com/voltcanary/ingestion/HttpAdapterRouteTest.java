@@ -59,7 +59,9 @@ class HttpAdapterRouteTest {
         UUID eventId = UUID.randomUUID();
         UUID deviceId = UUID.randomUUID();
         Instant timestamp = Instant.now().minusSeconds(30);
-        when(pipeline.ingest(any())).thenReturn(new IngestionResult(IngestionResult.Outcome.ACCEPTED, eventId));
+        when(pipeline.ingest(any())).thenReturn(
+            new IngestionResult(IngestionResult.Outcome.ACCEPTED, eventId)
+        );
 
         ResponseEntity<String> response = restTemplate.exchange(
             "/ingestion/readings",

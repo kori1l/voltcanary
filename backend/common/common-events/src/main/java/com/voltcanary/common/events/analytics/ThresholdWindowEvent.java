@@ -22,7 +22,9 @@ public record ThresholdWindowEvent(
     public record Observation(
         Instant at,
         @com.fasterxml.jackson.annotation.JsonProperty(required = true)
-        @com.fasterxml.jackson.annotation.JsonSetter(nulls = com.fasterxml.jackson.annotation.Nulls.FAIL)
+        @com.fasterxml.jackson.annotation.JsonSetter(
+            nulls = com.fasterxml.jackson.annotation.Nulls.FAIL
+        )
         boolean exceeded
     ) {}
 

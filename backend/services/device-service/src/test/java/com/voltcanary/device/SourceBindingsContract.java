@@ -7,14 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.common.test.SignedUserTokens;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
-import com.voltcanary.common.events.device.DataSourceProtocol;
-import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.repository.SourceRuntimeStateRepository;

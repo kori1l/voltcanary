@@ -9,7 +9,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.client.RestClient;
 
 @RequiredArgsConstructor
-public final class PrimaryTelemetryHttpReads implements PrimaryTelemetryReads, TelemetryEvidenceReads {
+public final class PrimaryTelemetryHttpReads
+    implements PrimaryTelemetryReads, TelemetryEvidenceReads
+{
 
     private final RestClient client;
 

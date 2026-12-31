@@ -1,16 +1,13 @@
 package com.voltcanary.alert.configurable.adapter;
 
-import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
-
-import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
-
-import com.voltcanary.alert.configurable.domain.EvidencePolicyReviewStatus;
-
 import static com.voltcanary.alert.configurable.adapter.EvidencePolicySql.require;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.domain.EvidencePolicyDefinition;
 import com.voltcanary.alert.configurable.domain.EvidencePolicyReview;
+import com.voltcanary.alert.configurable.domain.EvidencePolicyReviewStatus;
+import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
 import com.voltcanary.alert.configurable.port.EvidencePolicyStore;
 import com.voltcanary.vcl.VclCanonical;
 import java.time.Duration;
@@ -68,31 +65,36 @@ public class JdbcEvidencePolicies implements EvidencePolicyStore {
                 query.setString(5, EvidencePolicyReviewStatus.UNKNOWN.name());
                 try (var rows = query.executeQuery()) {
                     rows.next();
-                    require(rows.getLong(1) < ReviewedGrantLimits.MAX_ACTIVE_POLICY_REVIEWS, "REVIEW_QUOTA");
+                    require(
+                        rows.getLong(1) < ReviewedGrantLimits.MAX_ACTIVE_POLICY_REVIEWS,
+                        "REVIEW_QUOTA"
+                    );
                 }
             }
             var lease = GrantSql.now(connection).plus(ReviewedGrantLimits.REVIEW_TTL);
             if (lease.isAfter(grant.expiresAt())) lease = grant.expiresAt();
             UUID id = UUID.randomUUID();
-            GrantSql.execute(connection,
-"""
+            GrantSql.execute(
+                connection,
+                """
                 INSERT INTO cfg_evidence_policy_review(id,account_id,actor_id,grant_id,rule_id,grant_epoch,
                 grant_definition_digest,policy_id,receipt_id,key_hash,reservation_key,status,expires_at)
                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
-id,
-account,
-actor,
-grantId,
-grant.ruleId(),
-epoch,
-grant.definitionDigest(),
-UUID.randomUUID(),
-UUID.randomUUID(),
-VclCanonical.sha256(key),
-key,
-EvidencePolicyReviewStatus.RESERVED.name(),
-OffsetDateTime.ofInstant(lease, ZoneOffset.UTC));
+                id,
+                account,
+                actor,
+                grantId,
+                grant.ruleId(),
+                epoch,
+                grant.definitionDigest(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                VclCanonical.sha256(key),
+                key,
+                EvidencePolicyReviewStatus.RESERVED.name(),
+                OffsetDateTime.ofInstant(lease, ZoneOffset.UTC)
+            );
             return sql.review(connection, account, actor, id);
         });
     }
@@ -112,8 +114,13 @@ OffsetDateTime.ofInstant(lease, ZoneOffset.UTC));
         return sql.transaction(account, connection -> {
             var review = sql.review(connection, account, actor, id);
             require(
-                List.of(EvidencePolicyReviewStatus.RESERVED, EvidencePolicyReviewStatus.PREPARED).contains(review.status()),
-                review.status() == EvidencePolicyReviewStatus.EXPIRED ? "REVIEW_EXPIRED" : "REVIEW_STATE_CONFLICT"
+                List.of(
+                    EvidencePolicyReviewStatus.RESERVED,
+                    EvidencePolicyReviewStatus.PREPARED
+                ).contains(review.status()),
+                review.status() == EvidencePolicyReviewStatus.EXPIRED
+                    ? "REVIEW_EXPIRED"
+                    : "REVIEW_STATE_CONFLICT"
             );
             sql.usable(connection, review);
             require(GrantSql.now(connection).isBefore(review.expiresAt()), "REVIEW_EXPIRED");
@@ -139,13 +146,15 @@ OffsetDateTime.ofInstant(lease, ZoneOffset.UTC));
                 .put("expiresAt", review.expiresAt().toString())
                 .put("definitionDigest", VclCanonical.sha256(canonical));
             String digest = VclCanonical.sha256(VclCanonical.encode(envelope));
-            GrantSql.execute(connection,
-"UPDATE cfg_evidence_policy_review SET status=?,revision=?,canonical_definition=?,review_digest=? WHERE id=?",
-EvidencePolicyReviewStatus.PREPARED.name(),
-revision,
-canonical,
-digest,
-id);
+            GrantSql.execute(
+                connection,
+                "UPDATE cfg_evidence_policy_review SET status=?,revision=?,canonical_definition=?,review_digest=? WHERE id=?",
+                EvidencePolicyReviewStatus.PREPARED.name(),
+                revision,
+                canonical,
+                digest,
+                id
+            );
             return sql.review(connection, account, actor, id);
         });
     }
@@ -168,15 +177,23 @@ id);
             require(review.reservationKey().equals(key), "IDEMPOTENCY_KEY_REUSED");
             if (review.status() == EvidencePolicyReviewStatus.SUCCEEDED) return review;
             require(
-                List.of(EvidencePolicyReviewStatus.PREPARED, EvidencePolicyReviewStatus.APPLYING, EvidencePolicyReviewStatus.UNKNOWN).contains(review.status()),
-                review.status() == EvidencePolicyReviewStatus.EXPIRED ? "REVIEW_EXPIRED" : "REVIEW_STATE_CONFLICT"
+                List.of(
+                    EvidencePolicyReviewStatus.PREPARED,
+                    EvidencePolicyReviewStatus.APPLYING,
+                    EvidencePolicyReviewStatus.UNKNOWN
+                ).contains(review.status()),
+                review.status() == EvidencePolicyReviewStatus.EXPIRED
+                    ? "REVIEW_EXPIRED"
+                    : "REVIEW_STATE_CONFLICT"
             );
             sql.usable(connection, review);
             require(GrantSql.now(connection).isBefore(review.expiresAt()), "REVIEW_EXPIRED");
-            GrantSql.execute(connection,
-"UPDATE cfg_evidence_policy_review SET status=?,outcome_code=NULL WHERE id=?",
-EvidencePolicyReviewStatus.APPLYING.name(),
-id);
+            GrantSql.execute(
+                connection,
+                "UPDATE cfg_evidence_policy_review SET status=?,outcome_code=NULL WHERE id=?",
+                EvidencePolicyReviewStatus.APPLYING.name(),
+                id
+            );
             return sql.review(connection, account, actor, id);
         });
     }
@@ -186,7 +203,10 @@ id);
         return sql.transaction(account, connection -> {
             var review = sql.review(connection, account, actor, id);
             if (review.status() == EvidencePolicyReviewStatus.SUCCEEDED) return review;
-            require(review.status() == EvidencePolicyReviewStatus.APPLYING, "REVIEW_STATE_CONFLICT");
+            require(
+                review.status() == EvidencePolicyReviewStatus.APPLYING,
+                "REVIEW_STATE_CONFLICT"
+            );
             var grant = sql.usable(connection, review);
             require(GrantSql.now(connection).isBefore(review.expiresAt()), "REVIEW_EXPIRED");
             EvidencePolicyDefinition.parse(GrantJson.read(review.canonicalDefinition()));
@@ -198,7 +218,10 @@ id);
                 query.setObject(1, account);
                 try (var rows = query.executeQuery()) {
                     rows.next();
-                    require(rows.getLong(1) < ReviewedGrantLimits.MAX_POLICIES_PER_ACCOUNT, "EVIDENCE_POLICY_QUOTA");
+                    require(
+                        rows.getLong(1) < ReviewedGrantLimits.MAX_POLICIES_PER_ACCOUNT,
+                        "EVIDENCE_POLICY_QUOTA"
+                    );
                 }
             }
             GrantSql.execute(
@@ -219,10 +242,12 @@ id);
                 VclCanonical.sha256(review.canonicalDefinition()),
                 OffsetDateTime.ofInstant(grant.expiresAt(), ZoneOffset.UTC)
             );
-            GrantSql.execute(connection,
-"UPDATE cfg_evidence_policy_review SET status=?,outcome_code=NULL WHERE id=?",
-EvidencePolicyReviewStatus.SUCCEEDED.name(),
-id);
+            GrantSql.execute(
+                connection,
+                "UPDATE cfg_evidence_policy_review SET status=?,outcome_code=NULL WHERE id=?",
+                EvidencePolicyReviewStatus.SUCCEEDED.name(),
+                id
+            );
             return sql.review(connection, account, actor, id);
         });
     }
@@ -231,12 +256,14 @@ id);
     public EvidencePolicyReview unknown(UUID account, UUID actor, UUID id, String code) {
         return sql.transaction(account, connection -> {
             sql.review(connection, account, actor, id);
-            GrantSql.execute(connection,
-"UPDATE cfg_evidence_policy_review SET status=?,outcome_code=? WHERE id=? AND status=?",
-EvidencePolicyReviewStatus.UNKNOWN.name(),
-code,
-id,
-EvidencePolicyReviewStatus.APPLYING.name());
+            GrantSql.execute(
+                connection,
+                "UPDATE cfg_evidence_policy_review SET status=?,outcome_code=? WHERE id=? AND status=?",
+                EvidencePolicyReviewStatus.UNKNOWN.name(),
+                code,
+                id,
+                EvidencePolicyReviewStatus.APPLYING.name()
+            );
             return sql.review(connection, account, actor, id);
         });
     }
@@ -245,7 +272,12 @@ EvidencePolicyReviewStatus.APPLYING.name());
     public EvidencePolicyReview reconcile(UUID account, UUID actor, UUID id) {
         return sql.transaction(account, connection -> {
             var review = sql.review(connection, account, actor, id);
-            if (!List.of(EvidencePolicyReviewStatus.APPLYING, EvidencePolicyReviewStatus.UNKNOWN).contains(review.status())) return review;
+            if (
+                !List.of(
+                    EvidencePolicyReviewStatus.APPLYING,
+                    EvidencePolicyReviewStatus.UNKNOWN
+                ).contains(review.status())
+            ) return review;
             var grant = sql.grant(connection, account, actor, review.grantId());
             boolean grantChanged =
                 grant.status() != AutomationGrantStatus.ACTIVE ||
@@ -261,11 +293,13 @@ EvidencePolicyReviewStatus.APPLYING.name());
                     query.setObject(1, id);
                     try (var rows = query.executeQuery()) {
                         rows.next();
-                        if (rows.getLong(1) == 0) GrantSql.execute(connection,
-"UPDATE cfg_evidence_policy_review SET status=?,outcome_code=? WHERE id=?",
-EvidencePolicyReviewStatus.FAILED.name(),
-grantChanged ? "GRANT_CHANGED_NO_EFFECT" : "LEASE_EXPIRED_NO_EFFECT",
-id);
+                        if (rows.getLong(1) == 0) GrantSql.execute(
+                            connection,
+                            "UPDATE cfg_evidence_policy_review SET status=?,outcome_code=? WHERE id=?",
+                            EvidencePolicyReviewStatus.FAILED.name(),
+                            grantChanged ? "GRANT_CHANGED_NO_EFFECT" : "LEASE_EXPIRED_NO_EFFECT",
+                            id
+                        );
                     }
                 }
             }

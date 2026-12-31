@@ -231,7 +231,11 @@ public class ConnectorSupervisor {
                     leaseLost(now);
                     return;
                 }
-                healthManager.received(config.sourceId(), message.receivedAt(), message.origin().clock());
+                healthManager.received(
+                    config.sourceId(),
+                    message.receivedAt(),
+                    message.origin().clock()
+                );
                 pipeline.ingest(message);
             }
             running(ownership, clock.instant(), interval);
@@ -288,9 +292,10 @@ public class ConnectorSupervisor {
         private synchronized void fail(Instant now, RuntimeException exception) {
             if (stopped || lease == null) return;
             int failures = consecutiveFailures.incrementAndGet();
-            state = failures >= FAILURES_BEFORE_FAILED_STATE
-                ? ConnectorRuntimeState.FAILED
-                : ConnectorRuntimeState.DEGRADED;
+            state =
+                failures >= FAILURES_BEFORE_FAILED_STATE
+                    ? ConnectorRuntimeState.FAILED
+                    : ConnectorRuntimeState.DEGRADED;
             nextAttemptAt = now.plus(backoffPolicy.nextDelay(failures));
             if (state == ConnectorRuntimeState.FAILED) {
                 healthManager.failed(
@@ -367,7 +372,11 @@ public class ConnectorSupervisor {
         @Override
         public void accept(IncomingTelemetryMessage message) {
             if (renewOwnership(lease)) {
-                healthManager.received(config.sourceId(), message.receivedAt(), message.origin().clock());
+                healthManager.received(
+                    config.sourceId(),
+                    message.receivedAt(),
+                    message.origin().clock()
+                );
                 pipeline.ingest(message);
             }
         }

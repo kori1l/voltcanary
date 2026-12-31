@@ -1,7 +1,7 @@
 package com.voltcanary.analytics.config;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -30,10 +30,18 @@ class RestClientConfigTest {
         try {
             var properties = new AnalyticsDownstreamProperties();
             var config = new RestClientConfig();
-            for (var builder : java.util.List.of(config.mlRestClientBuilder(properties), config.mlTrainingRestClientBuilder(properties))) {
-                builder.build().post().uri("http://127.0.0.1:" + server.getAddress().getPort() + "/ml")
-                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON).body("{}")
-                    .retrieve().toBodilessEntity();
+            for (var builder : java.util.List.of(
+                config.mlRestClientBuilder(properties),
+                config.mlTrainingRestClientBuilder(properties)
+            )) {
+                builder
+                    .build()
+                    .post()
+                    .uri("http://127.0.0.1:" + server.getAddress().getPort() + "/ml")
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                    .body("{}")
+                    .retrieve()
+                    .toBodilessEntity();
                 assertThat(upgrade.get()).isNull();
             }
         } finally {

@@ -23,8 +23,15 @@ public class ConnectorHealthManager {
                 return previous;
             }
             return new ConnectorHealthSnapshot(
-                sourceId, previous.state(), previous.consecutiveFailures(), previous.lastSuccessAt(),
-                previous.lastFailureAt(), previous.nextAttemptAt(), previous.failureCode(), receivedAt, clock
+                sourceId,
+                previous.state(),
+                previous.consecutiveFailures(),
+                previous.lastSuccessAt(),
+                previous.lastFailureAt(),
+                previous.nextAttemptAt(),
+                previous.failureCode(),
+                receivedAt,
+                clock
             );
         });
     }
@@ -95,7 +102,8 @@ public class ConnectorHealthManager {
         AdapterFailure.Code failureCode
     ) {
         snapshots.compute(sourceId, (ignored, current) -> {
-            ConnectorHealthSnapshot previous = state == ConnectorRuntimeState.STARTING ? null : current;
+            ConnectorHealthSnapshot previous =
+                state == ConnectorRuntimeState.STARTING ? null : current;
             return new ConnectorHealthSnapshot(
                 sourceId,
                 state,

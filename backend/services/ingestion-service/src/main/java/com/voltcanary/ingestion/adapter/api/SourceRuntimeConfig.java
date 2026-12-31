@@ -40,8 +40,11 @@ public record SourceRuntimeConfig(
         if (credentialReferences != null) references.putAll(credentialReferences);
         switch (adapterType) {
             // Runtime events also carry the inbound token prefix. It is never an outbound grant.
-            case GENERIC_HTTP_POLLING, GENERIC_MODBUS_TCP, GENERIC_OPC_UA -> references.remove("ingestionToken");
-            default -> { }
+            case GENERIC_HTTP_POLLING, GENERIC_MODBUS_TCP, GENERIC_OPC_UA -> references.remove(
+                "ingestionToken"
+            );
+            default -> {
+            }
         }
         credentialReferences = Map.copyOf(references);
     }
@@ -52,7 +55,11 @@ public record SourceRuntimeConfig(
 
     public com.voltcanary.common.business.source.ConnectorProfile profile() {
         return new com.voltcanary.common.business.source.ConnectorProfile(
-            adapterConfig, mapping, credentialReferences, org.springframework.boot.convert.DurationStyle::detectAndParse);
+            adapterConfig,
+            mapping,
+            credentialReferences,
+            org.springframework.boot.convert.DurationStyle::detectAndParse
+        );
     }
 
     private static String requireText(String value, String name) {

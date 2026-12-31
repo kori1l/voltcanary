@@ -109,8 +109,10 @@ public class VariableRuleValidation {
 
     private void requireOwnedDevice(AlertRule rule, String userId) {
         UUID account = com.voltcanary.alert.access.ConfigurationAccount.resolve(
-                access, userId, com.voltcanary.common.security.OrganizationCapability.RULES
-            );
+            access,
+            userId,
+            com.voltcanary.common.security.OrganizationCapability.RULES
+        );
         var device = access.resolveDeviceRuleContext(rule.getScopeId(), null);
         if (
             !account.equals(rule.getAccountId()) ||

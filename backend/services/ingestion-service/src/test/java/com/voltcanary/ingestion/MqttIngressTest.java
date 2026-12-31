@@ -4,18 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.Mockito.when;
-
-import com.voltcanary.common.business.failure.ApplicationFailure;
-import com.voltcanary.common.web.Commercial;
-import com.voltcanary.common.web.UsageDenied;
-import com.voltcanary.ingestion.failure.IngestionFailure;
-import com.voltcanary.ingestion.pipeline.IngestionResult;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.web.Commercial;
+import com.voltcanary.common.web.UsageDenied;
 import com.voltcanary.ingestion.adapter.http.HttpTelemetryAdapter;
 import com.voltcanary.ingestion.adapter.mqtt.MqttPayloadMapper;
 import com.voltcanary.ingestion.adapter.mqtt.MqttTelemetryAdapter;
@@ -23,8 +20,10 @@ import com.voltcanary.ingestion.adapter.mqtt.MqttTopicResolver;
 import com.voltcanary.ingestion.adapter.registry.DefaultIngestionAdapterRegistry;
 import com.voltcanary.ingestion.adapter.registry.RegistryBackedTelemetryIngressDispatcher;
 import com.voltcanary.ingestion.config.IngestionProperties;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.ingestion.ingress.IngressOrchestrator;
 import com.voltcanary.ingestion.mqtt.MqttIngress;
+import com.voltcanary.ingestion.pipeline.IngestionResult;
 import com.voltcanary.ingestion.pipeline.TelemetryIngestionPipeline;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -89,9 +88,11 @@ class MqttIngressTest {
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 
     private MqttMessage sample() {
-        return new MqttMessage("""
+        return new MqttMessage(
+            """
             {"timestamp":"2026-05-19T12:30:00Z","metrics":{"activePowerW":120.5}}
-            """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            """.getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        );
     }
 
     @Test
@@ -103,7 +104,9 @@ class MqttIngressTest {
         var ingress = mqttIngress(pipeline);
         ingress.messageArrived(TOPIC, sample());
         ingress.messageArrived(TOPIC, sample());
-        assertThat(meterRegistry.get(COUNTER).tag("outcome", "duplicate").counter().count()).isOne();
+        assertThat(
+            meterRegistry.get(COUNTER).tag("outcome", "duplicate").counter().count()
+        ).isOne();
         assertThat(meterRegistry.get(COUNTER).tag("outcome", "filtered").counter().count()).isOne();
         assertThat(meterRegistry.find(COUNTER).tag("outcome", "accepted").counter()).isNull();
     }
@@ -115,14 +118,21 @@ class MqttIngressTest {
             IngestionFailure.DELIVERY_IN_PROGRESS,
             "Telemetry publication is in progress"
         );
-        when(pipeline.ingest(any())).thenThrow(busy).thenThrow(
-            new ApplicationFailure(IngestionFailure.SOURCE_INACTIVE, "Data source is not active")
-        );
+        when(pipeline.ingest(any()))
+            .thenThrow(busy)
+            .thenThrow(
+                new ApplicationFailure(
+                    IngestionFailure.SOURCE_INACTIVE,
+                    "Data source is not active"
+                )
+            );
         var ingress = mqttIngress(pipeline);
         assertThatThrownBy(() -> ingress.messageArrived(TOPIC, sample())).isSameAs(busy);
         ingress.messageArrived(TOPIC, sample());
         assertThat(meterRegistry.get(COUNTER).tag("outcome", "retry").counter().count()).isOne();
-        assertThat(meterRegistry.get(COUNTER).tag("outcome", "pipeline_rejection").counter().count()).isOne();
+        assertThat(
+            meterRegistry.get(COUNTER).tag("outcome", "pipeline_rejection").counter().count()
+        ).isOne();
     }
 
     @Test
@@ -163,7 +173,9 @@ class MqttIngressTest {
         IngressOrchestrator orchestrator = new IngressOrchestrator(
             pipeline,
             new RegistryBackedTelemetryIngressDispatcher(
-                new DefaultIngestionAdapterRegistry(List.of(new HttpTelemetryAdapter(Clock.systemUTC()), adapter))
+                new DefaultIngestionAdapterRegistry(
+                    List.of(new HttpTelemetryAdapter(Clock.systemUTC()), adapter)
+                )
             ),
             properties,
             meterRegistry

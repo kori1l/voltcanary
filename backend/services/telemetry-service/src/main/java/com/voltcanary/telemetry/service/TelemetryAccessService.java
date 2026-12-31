@@ -59,9 +59,7 @@ public class TelemetryAccessService {
                     throw denied();
                 })
                 .body(com.fasterxml.jackson.databind.JsonNode.class);
-            if (
-                decision == null || !decision.path("allowed").asBoolean(false)
-            ) throw denied();
+            if (decision == null || !decision.path("allowed").asBoolean(false)) throw denied();
         } catch (ApplicationFailure exception) {
             throw exception;
         } catch (RuntimeException exception) {

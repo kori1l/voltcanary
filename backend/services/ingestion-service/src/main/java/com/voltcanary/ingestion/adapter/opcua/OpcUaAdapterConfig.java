@@ -1,7 +1,7 @@
 package com.voltcanary.ingestion.adapter.opcua;
 
-import com.voltcanary.common.business.source.OpcUaAuthenticationMode;
 import com.voltcanary.common.business.source.ConnectorProfile.OpcValue;
+import com.voltcanary.common.business.source.OpcUaAuthenticationMode;
 import com.voltcanary.common.business.source.OpcUaTimestampPolicy;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import com.voltcanary.ingestion.adapter.http.CredentialProvider;
@@ -40,7 +40,8 @@ public record OpcUaAdapterConfig(
     private static final Duration DEFAULT_PUBLISH_INTERVAL = Duration.ofSeconds(1);
     private static final Duration MIN_INTERVAL = Duration.ofMillis(1);
     private static final Duration MAX_INTERVAL = Duration.ofMillis(
-        org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.UInteger.MAX_VALUE);
+        org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.UInteger.MAX_VALUE
+    );
     private static final int DEFAULT_ITEM_QUEUE = 10;
     private static final int MAX_ITEM_QUEUE = 10_000;
 
@@ -48,7 +49,10 @@ public record OpcUaAdapterConfig(
         return from(sourceRuntimeConfig, null);
     }
 
-    static OpcUaAdapterConfig from(SourceRuntimeConfig sourceRuntimeConfig, CredentialProvider provider) {
+    static OpcUaAdapterConfig from(
+        SourceRuntimeConfig sourceRuntimeConfig,
+        CredentialProvider provider
+    ) {
         sourceRuntimeConfig.profile().opcUa().requireConfigured();
         if (!"v1".equalsIgnoreCase(sourceRuntimeConfig.adapterConfigSchemaVersion())) {
             throw new IllegalArgumentException("Unsupported OPC UA adapter config schema version");
@@ -114,8 +118,10 @@ public record OpcUaAdapterConfig(
         if (endpointReference != null) {
             if (clean(endpointUrl) != null) throw new IllegalArgumentException("endpointReference");
             if (provider == null) throw new SecurityException("endpointReference");
-            endpointUrl = provider.endpoint(endpointReference, source.accountId(),
-                source.dataSourceId()).orElseThrow(SecurityException::new).toString();
+            endpointUrl = provider
+                .endpoint(endpointReference, source.accountId(), source.dataSourceId())
+                .orElseThrow(SecurityException::new)
+                .toString();
         }
         if (
             (endpointUrl == null || endpointUrl.isBlank()) &&
@@ -127,8 +133,13 @@ public record OpcUaAdapterConfig(
         }
         URI endpoint =
             endpointUrl == null || endpointUrl.isBlank() ? null : URI.create(endpointUrl.trim());
-        if (endpoint == null || !"opc.tcp".equalsIgnoreCase(endpoint.getScheme()) ||
-            endpoint.getHost() == null || endpoint.getUserInfo() != null || endpoint.getFragment() != null) {
+        if (
+            endpoint == null ||
+            !"opc.tcp".equalsIgnoreCase(endpoint.getScheme()) ||
+            endpoint.getHost() == null ||
+            endpoint.getUserInfo() != null ||
+            endpoint.getFragment() != null
+        ) {
             throw new IllegalArgumentException("OPC UA endpointUrl must use opc.tcp");
         }
         return endpoint;
@@ -139,19 +150,33 @@ public record OpcUaAdapterConfig(
         Map<String, String> refs,
         OpcUaAuthenticationMode authMode
     ) {
-        var policy = SecurityPolicy.valueOf(string(config, "securityPolicy", SecurityPolicy.None.name()));
-        var defaultMode = policy == SecurityPolicy.None ? MessageSecurityMode.None : MessageSecurityMode.SignAndEncrypt;
+        var policy = SecurityPolicy.valueOf(
+            string(config, "securityPolicy", SecurityPolicy.None.name())
+        );
+        var defaultMode =
+            policy == SecurityPolicy.None
+                ? MessageSecurityMode.None
+                : MessageSecurityMode.SignAndEncrypt;
         var mode = MessageSecurityMode.valueOf(string(config, "securityMode", defaultMode.name()));
-        if (policy != SecurityPolicy.None && policy != SecurityPolicy.Basic256Sha256 ||
+        if (
+            (policy != SecurityPolicy.None && policy != SecurityPolicy.Basic256Sha256) ||
             (policy == SecurityPolicy.None) != (mode == MessageSecurityMode.None) ||
-            mode != MessageSecurityMode.None && mode != MessageSecurityMode.Sign && mode != MessageSecurityMode.SignAndEncrypt ||
-            policy == SecurityPolicy.None && authMode != OpcUaAuthenticationMode.ANONYMOUS) {
+            (mode != MessageSecurityMode.None &&
+                mode != MessageSecurityMode.Sign &&
+                mode != MessageSecurityMode.SignAndEncrypt) ||
+            (policy == SecurityPolicy.None && authMode != OpcUaAuthenticationMode.ANONYMOUS)
+        ) {
             throw new IllegalArgumentException("securityMode");
         }
-        if (policy != SecurityPolicy.None &&
-            (clean(refs.get("trustList")) == null || clean(refs.get("applicationCertificate")) == null ||
-             clean(refs.get("applicationPrivateKey")) == null)) {
-            throw new IllegalArgumentException("applicationCertificate, applicationPrivateKey, trustList");
+        if (
+            policy != SecurityPolicy.None &&
+            (clean(refs.get("trustList")) == null ||
+                clean(refs.get("applicationCertificate")) == null ||
+                clean(refs.get("applicationPrivateKey")) == null)
+        ) {
+            throw new IllegalArgumentException(
+                "applicationCertificate, applicationPrivateKey, trustList"
+            );
         }
         if (policy == SecurityPolicy.None && !refs.isEmpty()) {
             throw new IllegalArgumentException("credentialReferences");
@@ -161,7 +186,11 @@ public record OpcUaAdapterConfig(
 
     private static Timing timing(Map<String, Object> config) {
         Duration sessionTimeout = duration(config, "sessionTimeout", DEFAULT_SESSION_TIMEOUT);
-        Duration publishingInterval = duration(config, "publishingInterval", DEFAULT_PUBLISH_INTERVAL);
+        Duration publishingInterval = duration(
+            config,
+            "publishingInterval",
+            DEFAULT_PUBLISH_INTERVAL
+        );
         Duration samplingInterval = duration(config, "samplingInterval", publishingInterval);
         if (!validInterval(sessionTimeout)) {
             throw new IllegalArgumentException("OPC UA sessionTimeout must be positive");

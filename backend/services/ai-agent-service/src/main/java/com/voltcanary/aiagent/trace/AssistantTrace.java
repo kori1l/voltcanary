@@ -28,7 +28,8 @@ public final class AssistantTrace {
 
     public static java.util.Optional<UUID> requestId() {
         var session = CURRENT.get();
-        return session == null ? java.util.Optional.empty()
+        return session == null
+            ? java.util.Optional.empty()
             : java.util.Optional.ofNullable(session.correlation.requestId());
     }
 

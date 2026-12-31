@@ -46,24 +46,31 @@ public class ResourceGrantRepository {
     private final NamedParameterJdbcTemplate named;
 
     public boolean insertOrganization(UUID id, UUID workspace, String name) {
-        return jdbc.update(
-            """
-            INSERT INTO accounts(id, organization_workspace_id, name, status, created_at, updated_at)
-            VALUES (?, ?, ?, ?, now(), now())
-            ON CONFLICT (organization_workspace_id) DO NOTHING
-            """,
-            id,
-            workspace,
-            name,
-            AccountStatus.ACTIVE.name()
-        ) > 0;
+        return (
+            jdbc.update(
+                """
+                INSERT INTO accounts(id, organization_workspace_id, name, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, now(), now())
+                ON CONFLICT (organization_workspace_id) DO NOTHING
+                """,
+                id,
+                workspace,
+                name,
+                AccountStatus.ACTIVE.name()
+            ) > 0
+        );
     }
 
     public boolean organization(UUID workspace, UUID account) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-            "SELECT EXISTS(SELECT 1 FROM accounts WHERE id=? AND organization_workspace_id=? AND status=?)",
-            Boolean.class, account, workspace, AccountStatus.ACTIVE.name()
-        ));
+        return Boolean.TRUE.equals(
+            jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM accounts WHERE id=? AND organization_workspace_id=? AND status=?)",
+                Boolean.class,
+                account,
+                workspace,
+                AccountStatus.ACTIVE.name()
+            )
+        );
     }
 
     public boolean owner(UUID account, UUID actor) {

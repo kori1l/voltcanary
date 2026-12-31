@@ -28,7 +28,9 @@ public final class OrganizationSelection {
     }
 
     public static UUID current() {
-        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)) {
+        if (
+            !(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)
+        ) {
             return null;
         }
         return parse(Collections.list(attrs.getRequest().getHeaders(HEADER)));

@@ -1,10 +1,10 @@
 package com.voltcanary.device.repository;
 
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.domain.DataSource;
-import com.voltcanary.common.events.device.DataSourceProtocol;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -19,7 +19,8 @@ public interface DataSourceRepository extends JpaRepository<DataSource, UUID> {
         String getAdapterConfig();
     }
 
-    @org.springframework.data.jpa.repository.Query("""
+    @org.springframework.data.jpa.repository.Query(
+        """
         select device.id as deviceId, device.name as deviceName, source.id as dataSourceId,
                source.adapterConfigJson as adapterConfig
         from DataSource source join Device device on device.id = source.deviceId
@@ -27,9 +28,12 @@ public interface DataSourceRepository extends JpaRepository<DataSource, UUID> {
           and device.status <> :excludedStatus
           and source.protocol = :protocol and source.adapterConfigJson is not null
         order by device.id, source.id
-        """)
+        """
+    )
     List<ConnectionCandidate> connectionCandidates(
-        UUID accountId, DataSourceProtocol protocol, DeviceStatus excludedStatus
+        UUID accountId,
+        DataSourceProtocol protocol,
+        DeviceStatus excludedStatus
     );
 
     @org.springframework.data.jpa.repository.Lock(
@@ -52,10 +56,12 @@ public interface DataSourceRepository extends JpaRepository<DataSource, UUID> {
         String getSourceId();
     }
 
-    @org.springframework.data.jpa.repository.Query("""
+    @org.springframework.data.jpa.repository.Query(
+        """
         select source.deviceId as deviceId, source.sourceId as sourceId
         from DataSource source where source.deviceId in :deviceIds
-        """)
+        """
+    )
     List<SourceName> findNamesByDeviceIds(
         @org.springframework.data.repository.query.Param("deviceIds") Collection<UUID> deviceIds
     );
@@ -76,7 +82,8 @@ public interface DataSourceRepository extends JpaRepository<DataSource, UUID> {
 
     long countByStatus(SourceStatus status);
 
-    @org.springframework.data.jpa.repository.Query("""
+    @org.springframework.data.jpa.repository.Query(
+        """
         select count(source) > 0
         from DataSource source
         join Device device on device.id = source.deviceId
@@ -84,7 +91,8 @@ public interface DataSourceRepository extends JpaRepository<DataSource, UUID> {
         where device.id = :deviceId and source.sourceId = :sourceId and source.enabled = true
           and source.status = :sourceStatus and device.status = :deviceStatus
           and account.status = :accountStatus
-        """)
+        """
+    )
     boolean existsReporting(
         UUID deviceId,
         String sourceId,

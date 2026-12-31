@@ -63,8 +63,10 @@ public class ModbusRegisterValueMapper {
     private long unsigned32(int[] registers, ModbusRegisterMapping mapping) {
         int high = mapping.wordOrder() == ModbusWordOrder.LITTLE_ENDIAN ? 1 : 0;
         int low = 1 - high;
-        return ((long) register(registers[high], mapping) << Short.SIZE)
-            | register(registers[low], mapping);
+        return (
+            ((long) register(registers[high], mapping) << Short.SIZE) |
+            register(registers[low], mapping)
+        );
     }
 
     private int register(int value, ModbusRegisterMapping mapping) {

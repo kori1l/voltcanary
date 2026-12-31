@@ -64,7 +64,10 @@ final class DeviceGroupCheck {
 
     Optional<String> catalogueType(DeviceGroupDraft draft, String supplied) {
         String mapped = draft.typeNames().getOrDefault(key(supplied), supplied);
-        return catalogue.stream().filter(code -> code.equalsIgnoreCase(mapped)).findFirst();
+        return catalogue
+            .stream()
+            .filter(code -> code.equalsIgnoreCase(mapped))
+            .findFirst();
     }
 
     static String key(String text) {
@@ -98,11 +101,7 @@ final class DeviceGroupCheck {
         return Map.copyOf(result);
     }
 
-    private String type(
-        DeviceGroupDraft draft,
-        DeviceGroupRow row,
-        List<DeviceGroupIssue> issues
-    ) {
+    private String type(DeviceGroupDraft draft, DeviceGroupRow row, List<DeviceGroupIssue> issues) {
         String supplied = row.value(DeviceGroupColumn.TYPE);
         if (supplied.isEmpty() && draft.defaultType() != null) supplied = draft.defaultType();
         if (supplied.isEmpty()) {

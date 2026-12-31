@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.voltcanary.aiagent.adapter.JdbcPlanStore;
-import com.voltcanary.aiagent.settings.AiTaskProperties;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
@@ -36,6 +35,7 @@ import com.voltcanary.aiagent.port.PrimaryReviewBindings;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PrimaryDomain;
+import com.voltcanary.aiagent.settings.AiTaskProperties;
 import com.voltcanary.common.security.UserRole;
 import java.time.Clock;
 import java.time.Instant;
@@ -84,7 +84,9 @@ class DeviceGroupWorkflowTest {
     void savedReviews() throws Exception {
         for (var item : mapper
             .readTree(
-                new ClassPathResource("evaluation/monitoring-onboarding-ru-v1.json").getInputStream()
+                new ClassPathResource(
+                    "evaluation/monitoring-onboarding-ru-v1.json"
+                ).getInputStream()
             )
             .path("cases")) {
             if (item.path("id").asText().equals("MON-INVENTORY-01")) example = item;
@@ -153,7 +155,12 @@ class DeviceGroupWorkflowTest {
             first.review().reviewId(),
             "null",
             "[" +
-                edit("SET", correction.path("row").asInt(), "endpoint", correction.path("endpoint").asText()) +
+                edit(
+                    "SET",
+                    correction.path("row").asInt(),
+                    "endpoint",
+                    correction.path("endpoint").asText()
+                ) +
                 "," +
                 edit("OMIT", example.at("/omitRows/0").asInt(), null, null) +
                 "]"
@@ -164,7 +171,9 @@ class DeviceGroupWorkflowTest {
             actions.stream().map(AgentAction::id).toList()
         );
         assertThat(actions)
-            .extracting(action -> mapper.valueToTree(action.parameters()).at("/source/externalId").asText())
+            .extracting(action ->
+                mapper.valueToTree(action.parameters()).at("/source/externalId").asText()
+            )
             .containsExactly(
                 example.at("/expectedDevices/0/externalId").asText(),
                 example.at("/expectedDevices/1/externalId").asText()
@@ -194,13 +203,15 @@ class DeviceGroupWorkflowTest {
 
     @Test
     void asksForCorrectionsAndReadsTheEarlierListOnTheNextTurn() throws Exception {
-        String incomplete = example.path("paste").asText().lines().skip(1).findFirst().orElseThrow() + "\n";
-        assertThatThrownBy(() -> prepare(incomplete, null, columns(), NO_EDITS))
-            .isInstanceOfSatisfying(DeviceReviewBlocked.class, blocked ->
-                assertThat(blocked.reason()).isEqualTo(
-                    DeviceReviewBlocked.Reason.DEVICE_LIST_NEEDS_CORRECTIONS
-                )
-            );
+        String incomplete =
+            example.path("paste").asText().lines().skip(1).findFirst().orElseThrow() + "\n";
+        assertThatThrownBy(() ->
+            prepare(incomplete, null, columns(), NO_EDITS)
+        ).isInstanceOfSatisfying(DeviceReviewBlocked.class, blocked ->
+            assertThat(blocked.reason()).isEqualTo(
+                DeviceReviewBlocked.Reason.DEVICE_LIST_NEEDS_CORRECTIONS
+            )
+        );
         dialogue.add(
             new AssistantProtocol.DialogueMessagesItem(
                 UUID.randomUUID().toString(),
@@ -225,12 +236,11 @@ class DeviceGroupWorkflowTest {
 
     @Test
     void followUpWithoutAnyListAsksForOne() {
-        assertThatThrownBy(() -> prepare("Add my fridges", null, "null", NO_EDITS))
-            .isInstanceOfSatisfying(DeviceReviewBlocked.class, blocked ->
-                assertThat(blocked.reason()).isEqualTo(
-                    DeviceReviewBlocked.Reason.DEVICE_LIST_REQUIRED
-                )
-            );
+        assertThatThrownBy(() ->
+            prepare("Add my fridges", null, "null", NO_EDITS)
+        ).isInstanceOfSatisfying(DeviceReviewBlocked.class, blocked ->
+            assertThat(blocked.reason()).isEqualTo(DeviceReviewBlocked.Reason.DEVICE_LIST_REQUIRED)
+        );
     }
 
     @Test

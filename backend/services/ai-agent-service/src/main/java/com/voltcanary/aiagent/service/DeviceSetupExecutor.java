@@ -1,12 +1,12 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.adapter.DeviceSetupClient;
-import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.aiagent.domain.SourceSetupStatus;
 import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.AgentAction;
-import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.aiagent.port.DeviceIntegration;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.common.business.source.SourceStatus;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;

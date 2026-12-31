@@ -60,9 +60,12 @@ public class HttpPollingTelemetryAdapter implements PollingTelemetryAdapter {
             var response = exchange.get(config.timeout().toNanos(), TimeUnit.NANOSECONDS);
             var status = HttpStatusCode.valueOf(response.statusCode());
             if (!status.is2xxSuccessful()) {
-                boolean denied = status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN;
+                boolean denied =
+                    status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN;
                 throw new AdapterFailure(
-                    denied ? AdapterFailure.Code.ACCESS_DENIED : AdapterFailure.Code.ENDPOINT_REJECTED,
+                    denied
+                        ? AdapterFailure.Code.ACCESS_DENIED
+                        : AdapterFailure.Code.ENDPOINT_REJECTED,
                     null
                 );
             }
@@ -80,8 +83,10 @@ public class HttpPollingTelemetryAdapter implements PollingTelemetryAdapter {
             throw new AdapterFailure(AdapterFailure.Code.TIMEOUT, exception);
         } catch (ExecutionException exception) {
             if (exception.getCause() instanceof AdapterFailure failure) throw failure;
-            var code = exception.getCause() instanceof HttpTimeoutException
-                ? AdapterFailure.Code.TIMEOUT : AdapterFailure.Code.OPERATION_FAILED;
+            var code =
+                exception.getCause() instanceof HttpTimeoutException
+                    ? AdapterFailure.Code.TIMEOUT
+                    : AdapterFailure.Code.OPERATION_FAILED;
             throw new AdapterFailure(code, exception);
         } catch (InterruptedException exception) {
             exchange.cancel(true);

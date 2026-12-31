@@ -160,17 +160,20 @@ class AlertRuleDefinition {
 
     void validate(AlertRule rule) {
         var config = readConfig(rule.getConfigJson());
-        var recovery = config.get(com.voltcanary.common.events.analytics.ThresholdWindowEvent.AUTO_RECOVERY);
+        var recovery = config.get(
+            com.voltcanary.common.events.analytics.ThresholdWindowEvent.AUTO_RECOVERY
+        );
         if (recovery != null && !(recovery instanceof Boolean)) {
             throw invalid("autoRecovery must be a boolean");
         }
-        if (Boolean.TRUE.equals(recovery) && (
-            rule.getScopeType() != AlertRuleScopeType.DEVICE ||
-            rule.getRuleType() != com.voltcanary.common.events.alert.AlertRuleType.THRESHOLD ||
-            config.containsKey("variable") ||
-            (rule.getConditionType() != AlertRuleConditionType.ABOVE_THRESHOLD &&
-                rule.getConditionType() != AlertRuleConditionType.BELOW_THRESHOLD)
-        )) throw invalid("autoRecovery requires a device threshold rule");
+        if (
+            Boolean.TRUE.equals(recovery) &&
+            (rule.getScopeType() != AlertRuleScopeType.DEVICE ||
+                rule.getRuleType() != com.voltcanary.common.events.alert.AlertRuleType.THRESHOLD ||
+                config.containsKey("variable") ||
+                (rule.getConditionType() != AlertRuleConditionType.ABOVE_THRESHOLD &&
+                    rule.getConditionType() != AlertRuleConditionType.BELOW_THRESHOLD))
+        ) throw invalid("autoRecovery requires a device threshold rule");
         requireOpeningDelay(config, Boolean.TRUE.equals(recovery));
         if (
             (rule.getScopeType() == AlertRuleScopeType.DEVICE ||

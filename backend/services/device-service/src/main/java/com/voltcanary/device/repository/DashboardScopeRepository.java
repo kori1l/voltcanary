@@ -6,13 +6,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.domain.DashboardCadencePolicy;
-import com.voltcanary.common.events.device.DataSourceType;
+import com.voltcanary.device.domain.DashboardScope;
 import com.voltcanary.device.domain.DashboardScope.Cadence;
 import com.voltcanary.device.domain.DashboardScope.ScopedDevice;
 import com.voltcanary.device.domain.DashboardScope.ScopedLocation;
-import com.voltcanary.device.domain.DashboardScope;
 import com.voltcanary.device.domain.DashboardScopeSelection;
 import com.voltcanary.device.domain.DeviceFailure;
 import java.time.Clock;
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DashboardScopeRepository {
 
     private static final String SCOPED_DEVICES =
-            " FROM devices d JOIN device_types t ON t.id=d.device_type_id LEFT JOIN locations l ON l.id=d.location_id AND l.account_id=d.account_id";
+        " FROM devices d JOIN device_types t ON t.id=d.device_type_id LEFT JOIN locations l ON l.id=d.location_id AND l.account_id=d.account_id";
 
     /** The WHERE clause of one scope and its parameters, in the order of the placeholders. */
     private record Filter(String where, Object[] parameters) {}

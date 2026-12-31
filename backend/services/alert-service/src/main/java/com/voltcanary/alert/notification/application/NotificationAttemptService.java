@@ -130,8 +130,11 @@ public class NotificationAttemptService {
 
     public boolean openingSent(NotificationAttempt recovery, Instant channelUpdatedAt) {
         return attemptRepository.existsByAlertIdAndChannelIdAndDeliveryEventTypeAndStatusAndCreatedAtGreaterThanEqual(
-            recovery.getAlertId(), recovery.getChannelId(), NotificationEventType.ALERT_CREATED,
-            NotificationAttemptStatus.SENT, channelUpdatedAt
+            recovery.getAlertId(),
+            recovery.getChannelId(),
+            NotificationEventType.ALERT_CREATED,
+            NotificationAttemptStatus.SENT,
+            channelUpdatedAt
         );
     }
 

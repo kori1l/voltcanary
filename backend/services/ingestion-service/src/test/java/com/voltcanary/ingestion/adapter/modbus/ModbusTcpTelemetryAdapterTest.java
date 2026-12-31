@@ -38,7 +38,9 @@ class ModbusTcpTelemetryAdapterTest {
             List.of(Map.of("metric", "power", "address", 4294967296L))
         )) {
             var source = config(settings, Map.of("registers", group));
-            assertThatThrownBy(() -> adapter(client).poll(source)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> adapter(client).poll(source)).isInstanceOf(
+                IllegalArgumentException.class
+            );
         }
         assertThat(client.reads).isZero();
     }
@@ -48,22 +50,49 @@ class ModbusTcpTelemetryAdapterTest {
         var mapper = new ModbusRegisterValueMapper();
         var function = ModbusRegisterFunction.HOLDING_REGISTER;
         var samples = Map.of(
-            ModbusDataType.INT16, new int[] {0xFEFF},
-            ModbusDataType.UINT16, new int[] {0x3412},
-            ModbusDataType.INT32, new int[] {0xFEFF, 0xFFFF},
-            ModbusDataType.UINT32, new int[] {0x7856, 0x34F2},
-            ModbusDataType.FLOAT32, new int[] {0x0000, 0xC841}
+            ModbusDataType.INT16,
+            new int[] { 0xFEFF },
+            ModbusDataType.UINT16,
+            new int[] { 0x3412 },
+            ModbusDataType.INT32,
+            new int[] { 0xFEFF, 0xFFFF },
+            ModbusDataType.UINT32,
+            new int[] { 0x7856, 0x34F2 },
+            ModbusDataType.FLOAT32,
+            new int[] { 0x0000, 0xC841 }
         );
         var expected = Map.of(
-            ModbusDataType.INT16, -2L, ModbusDataType.UINT16, 0x1234L,
-            ModbusDataType.INT32, -2L, ModbusDataType.UINT32, 0xF2345678L,
-            ModbusDataType.FLOAT32, 25L
+            ModbusDataType.INT16,
+            -2L,
+            ModbusDataType.UINT16,
+            0x1234L,
+            ModbusDataType.INT32,
+            -2L,
+            ModbusDataType.UINT32,
+            0xF2345678L,
+            ModbusDataType.FLOAT32,
+            25L
         );
         samples.forEach((type, words) -> {
-            var mapping = new ModbusRegisterMapping("power", function, 0, type, 1, 0, "W",
-                ModbusByteOrder.LITTLE_ENDIAN, ModbusWordOrder.LITTLE_ENDIAN);
-            var read = new ModbusReadResult(new ModbusReadRequest(function, 0, words.length), words);
-            assertThat(mapper.map(List.of(mapping), List.of(read))).containsEntry("power", expected.get(type));
+            var mapping = new ModbusRegisterMapping(
+                "power",
+                function,
+                0,
+                type,
+                1,
+                0,
+                "W",
+                ModbusByteOrder.LITTLE_ENDIAN,
+                ModbusWordOrder.LITTLE_ENDIAN
+            );
+            var read = new ModbusReadResult(
+                new ModbusReadRequest(function, 0, words.length),
+                words
+            );
+            assertThat(mapper.map(List.of(mapping), List.of(read))).containsEntry(
+                "power",
+                expected.get(type)
+            );
         });
     }
 

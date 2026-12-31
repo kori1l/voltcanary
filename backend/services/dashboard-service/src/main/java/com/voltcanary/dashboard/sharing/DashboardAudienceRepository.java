@@ -22,7 +22,12 @@ public class DashboardAudienceRepository {
         List<DashboardCapability> capabilities
     ) {}
 
-    public record Collaboration(UUID dashboardId, UUID workspaceId, long version, boolean organizationOwned) {}
+    public record Collaboration(
+        UUID dashboardId,
+        UUID workspaceId,
+        long version,
+        boolean organizationOwned
+    ) {}
 
     private final JdbcTemplate jdbc;
 
@@ -55,7 +60,8 @@ public class DashboardAudienceRepository {
     public void attachOrganization(UUID dashboard, UUID workspace) {
         jdbc.update(
             "INSERT INTO dashboard_workspaces(dashboard_id,workspace_id,organization_owned) VALUES (?,?,true)",
-            dashboard, workspace
+            dashboard,
+            workspace
         );
     }
 
@@ -94,14 +100,12 @@ public class DashboardAudienceRepository {
                 recipient
                     .capabilities()
                     .stream()
-                    .map(capability ->
-                        new Object[] {
-                            dashboard,
-                            recipient.subjectId(),
-                            recipient.subjectKind().name(),
-                            capability.name(),
-                        }
-                    )
+                    .map(capability -> new Object[] {
+                        dashboard,
+                        recipient.subjectId(),
+                        recipient.subjectKind().name(),
+                        capability.name(),
+                    })
             )
             .toList();
         jdbc.batchUpdate(

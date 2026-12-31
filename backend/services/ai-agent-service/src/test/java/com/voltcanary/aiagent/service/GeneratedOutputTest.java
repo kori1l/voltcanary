@@ -1,6 +1,5 @@
 package com.voltcanary.aiagent.service;
 
-import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import static com.voltcanary.aiagent.GeneratedOutputDigests.FIXED_ID_PREFIX;
 import static com.voltcanary.aiagent.GeneratedOutputDigests.canonical;
 import static com.voltcanary.aiagent.GeneratedOutputDigests.withoutRandomIds;
@@ -64,6 +63,7 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;

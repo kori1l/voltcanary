@@ -2,14 +2,14 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.device.configurable.domain.SourceBindingDefinition;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
 import com.voltcanary.device.domain.DataSource;
-import com.voltcanary.common.events.device.DataSourceProtocol;
-import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
@@ -33,7 +33,11 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
 
     private record Account(UUID id, String scope) {}
 
-    private record Current(DataSource source, DeviceStatus deviceStatus, String configurationDigest) {}
+    private record Current(
+        DataSource source,
+        DeviceStatus deviceStatus,
+        String configurationDigest
+    ) {}
 
     private record SourceRow(DataSource source, DeviceStatus deviceStatus) {}
 
@@ -132,9 +136,7 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
         var payload = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
         if (source.getMappingJson() != null) {
             try {
-                var mapping = PlainJson.MAPPER.readTree(
-                    source.getMappingJson()
-                );
+                var mapping = PlainJson.MAPPER.readTree(source.getMappingJson());
                 for (String key : java.util.List.of(
                     "telemetryPolicy",
                     VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS

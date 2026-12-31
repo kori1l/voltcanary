@@ -1,9 +1,5 @@
 package com.voltcanary.aiagent.config;
 
-import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
-import com.voltcanary.aiagent.settings.AiAgentProperties;
-import com.voltcanary.aiagent.devicegroup.DeviceGroupPrimaryDomain;
-import com.voltcanary.aiagent.devicegroup.DeviceGroupWorkflow;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.AlertDestinationHttpReads;
 import com.voltcanary.aiagent.adapter.JdbcWorkflowContextStore;
@@ -12,6 +8,8 @@ import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
 import com.voltcanary.aiagent.adapter.PrimaryTelemetryHttpReads;
 import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.devicegroup.DeviceGroupPrimaryDomain;
+import com.voltcanary.aiagent.devicegroup.DeviceGroupPrimaryDomain;
+import com.voltcanary.aiagent.devicegroup.DeviceGroupWorkflow;
 import com.voltcanary.aiagent.devicegroup.DeviceGroupWorkflow;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.nativeops.NativePrimaryDomain;
@@ -39,6 +37,8 @@ import com.voltcanary.aiagent.service.PrimaryProposalCheck;
 import com.voltcanary.aiagent.service.PrimaryRuntime;
 import com.voltcanary.aiagent.service.PrimaryTurnInputs;
 import com.voltcanary.aiagent.service.PrimaryWorkflowContexts;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

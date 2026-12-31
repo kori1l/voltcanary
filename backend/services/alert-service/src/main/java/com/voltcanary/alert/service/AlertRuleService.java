@@ -67,7 +67,10 @@ public class AlertRuleService {
     private static UUID requestedId(UUID user, UUID account, String key) {
         if (
             key.isBlank() || key.length() > AlertRulePolicy.MAX_REQUEST_KEY_CHARACTERS
-        ) throw new ApplicationFailure(AlertFailure.IDEMPOTENCY_KEY_INVALID, "Idempotency-Key is invalid");
+        ) throw new ApplicationFailure(
+            AlertFailure.IDEMPOTENCY_KEY_INVALID,
+            "Idempotency-Key is invalid"
+        );
         String identity = String.join(":", "alert-rule", user.toString(), account.toString(), key);
         return UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
     }

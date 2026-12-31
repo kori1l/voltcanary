@@ -31,8 +31,11 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
     public Resolved resolvePinned(UUID workspace, UUID account, UUID user, ResourceAction action) {
         require(action != null, DeviceFailure.RESOURCE_GRANT_INVALID);
         UUID selected = com.voltcanary.common.web.OrganizationSelection.current();
-        require(selected == null || (selected.equals(workspace) && grants.organization(workspace, account)),
-            DeviceFailure.RESOURCE_ACCESS_DENIED);
+        require(
+            selected == null ||
+                (selected.equals(workspace) && grants.organization(workspace, account)),
+            DeviceFailure.RESOURCE_ACCESS_DENIED
+        );
         Membership member = memberships.require(workspace, user);
         Long version = grants.version(workspace, account, false);
         require(version != null && grants.activeActor(user), DeviceFailure.RESOURCE_ACCESS_DENIED);
@@ -84,7 +87,10 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
         boolean consentReviewed,
         boolean active
     ) {
-        require(consentReviewed && grants.owner(account, actor), DeviceFailure.RESOURCE_ACCESS_DENIED);
+        require(
+            consentReviewed && grants.owner(account, actor),
+            DeviceFailure.RESOURCE_ACCESS_DENIED
+        );
         if (active) memberships.require(workspace, actor);
         else require(grants.associated(workspace, account), DeviceFailure.RESOURCE_ACCESS_DENIED);
         grants.associate(workspace, account, actor, active);
@@ -172,8 +178,9 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
 
     private void manage(UUID actor, UUID workspace, UUID account, boolean lock) {
         Membership manager = memberships.manager(workspace, actor);
-        boolean organizationOwner = manager.role() == com.voltcanary.common.security.WorkspaceRole.OWNER
-            && grants.organization(workspace, account);
+        boolean organizationOwner =
+            manager.role() == com.voltcanary.common.security.WorkspaceRole.OWNER &&
+            grants.organization(workspace, account);
         require(
             (organizationOwner || grants.owner(account, actor)) &&
                 grants.version(workspace, account, lock) != null,

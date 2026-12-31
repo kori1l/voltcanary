@@ -26,15 +26,21 @@ public record AlertRuleSnapshot(
     public java.time.Duration openingDelay() {
         return config != null &&
             config.get(
-                com.voltcanary.common.events.analytics.ThresholdWindowEvent.OPENING_DELAY_SECONDS
-            ) instanceof Number seconds
+                    com.voltcanary.common.events.analytics.ThresholdWindowEvent.OPENING_DELAY_SECONDS
+                ) instanceof
+                Number seconds
             ? java.time.Duration.ofSeconds(seconds.longValue())
             : java.time.Duration.ZERO;
     }
 
     public boolean autoRecovery() {
-        return config != null && Boolean.TRUE.equals(
-            config.get(com.voltcanary.common.events.analytics.ThresholdWindowEvent.AUTO_RECOVERY)
+        return (
+            config != null &&
+            Boolean.TRUE.equals(
+                config.get(
+                    com.voltcanary.common.events.analytics.ThresholdWindowEvent.AUTO_RECOVERY
+                )
+            )
         );
     }
 

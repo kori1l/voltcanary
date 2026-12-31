@@ -1511,9 +1511,7 @@ class DashboardOperationCompilerTest {
                 "label",
                 "Temperature",
                 "views",
-                List.of(
-                    Map.of("widgetType", "time-series", "visualizations", List.of("line"))
-                )
+                List.of(Map.of("widgetType", "time-series", "visualizations", List.of("line")))
             )
         );
     }

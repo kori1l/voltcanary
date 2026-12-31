@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.domain.ConnectionState;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.port.TelemetryEvidenceReads;
-import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.telemetry.ObservationClock;
 import java.time.Clock;
 import java.time.Duration;
@@ -77,7 +77,9 @@ public final class ConnectionCheck {
         List<String> text
     ) {
         UUID id = UUID.fromString(source.path("id").asText());
-        boolean simulated = DataSourceType.SIMULATOR.name().equals(source.path("sourceType").asText());
+        boolean simulated = DataSourceType.SIMULATOR.name().equals(
+            source.path("sourceType").asText()
+        );
         var readings = readings(device, id, source.path("configVersion").asLong(), authorization);
         var state = state(source, readings);
         var result = new LinkedHashMap<String, Object>();
@@ -94,7 +96,10 @@ public final class ConnectionCheck {
                 describe(state, simulated)
             )
         );
-        readings.stream().limit(MAX_SHOWN_METRICS).forEach(reading -> text.add(line(reading)));
+        readings
+            .stream()
+            .limit(MAX_SHOWN_METRICS)
+            .forEach(reading -> text.add(line(reading)));
         return result;
     }
 

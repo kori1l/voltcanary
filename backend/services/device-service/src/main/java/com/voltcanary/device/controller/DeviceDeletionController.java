@@ -34,12 +34,18 @@ public class DeviceDeletionController {
         @PathVariable("id") UUID id,
         @Valid @RequestBody Request request
     ) {
-        return deletions.begin(users.resolve(headers, com.voltcanary.common.security.OrganizationCapability.EQUIPMENT), id, request.deleteHistory());
+        return deletions.begin(
+            users.resolve(headers, com.voltcanary.common.security.OrganizationCapability.EQUIPMENT),
+            id,
+            request.deleteHistory()
+        );
     }
 
     @GetMapping("/devices/deletions")
     public List<DeviceDeletionReceipt> list(@RequestHeader HttpHeaders headers) {
-        return deletions.list(users.resolve(headers, com.voltcanary.common.security.OrganizationCapability.EQUIPMENT));
+        return deletions.list(
+            users.resolve(headers, com.voltcanary.common.security.OrganizationCapability.EQUIPMENT)
+        );
     }
 
     @GetMapping("/devices/{id}/deletion")
@@ -47,6 +53,9 @@ public class DeviceDeletionController {
         @RequestHeader HttpHeaders headers,
         @PathVariable("id") UUID id
     ) {
-        return deletions.receipt(users.resolve(headers, com.voltcanary.common.security.OrganizationCapability.EQUIPMENT), id);
+        return deletions.receipt(
+            users.resolve(headers, com.voltcanary.common.security.OrganizationCapability.EQUIPMENT),
+            id
+        );
     }
 }

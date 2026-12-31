@@ -16,14 +16,15 @@ import org.junit.jupiter.params.provider.ValueSource;
 class MqttPayloadMapperTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"null", "{}", "{\"power\":1,\"power\":2}", "{\"power\":1}} {"})
+    @ValueSource(strings = { "null", "{}", "{\"power\":1,\"power\":2}", "{\"power\":1}} {" })
     void rejectsAmbiguousOrMissingMetrics(String metrics) {
         var mapper = new MqttPayloadMapper(new ObjectMapper(), Clock.systemUTC());
         var payload = """
-            {"timestamp":"2026-05-19T12:30:00Z","metrics":%s}
-            """.formatted(metrics);
-        assertThatThrownBy(() -> mapper.map("fixture", payload.getBytes(StandardCharsets.UTF_8)))
-            .isInstanceOf(MqttPayloadMappingException.class);
+        {"timestamp":"2026-05-19T12:30:00Z","metrics":%s}
+        """.formatted(metrics);
+        assertThatThrownBy(() ->
+            mapper.map("fixture", payload.getBytes(StandardCharsets.UTF_8))
+        ).isInstanceOf(MqttPayloadMappingException.class);
     }
 
     @Test

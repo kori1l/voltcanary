@@ -142,7 +142,8 @@ public class AiModelSelectionService {
     }
 
     private void lockProvider(AuthenticatedUser user, UUID providerId) {
-        providerRepository.findForUpdateByIdAndAccountId(providerId, user.accountId())
+        providerRepository
+            .findForUpdateByIdAndAccountId(providerId, user.accountId())
             .orElseThrow(() ->
                 AiAgentFailure.MODEL_PROVIDER_NOT_FOUND.because("Model provider not found")
             );

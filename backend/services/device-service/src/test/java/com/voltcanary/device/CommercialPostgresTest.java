@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.security.OrganizationCapability;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
@@ -27,8 +29,6 @@ import com.voltcanary.device.commercial.Agreements;
 import com.voltcanary.device.commercial.CommercialPolicy;
 import com.voltcanary.device.commercial.TrialCleanup;
 import com.voltcanary.device.commercial.UsageLedger;
-import com.voltcanary.common.events.device.DataSourceProtocol;
-import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -40,12 +40,12 @@ import com.voltcanary.device.service.DeviceService;
 import com.voltcanary.device.workspace.CurrentWorkspaceMembership;
 import com.voltcanary.device.workspace.OrganizationAccounts;
 import com.voltcanary.device.workspace.OrganizationPermissions;
-import java.time.Duration;
-import java.time.Instant;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -227,9 +227,20 @@ class CommercialPostgresTest {
         var rows = json.readTree(response.body());
         assertThat(rows.size()).isEqualTo(2);
         var latest = rows.get(0);
-        assertThat(latest.properties()).extracting(java.util.Map.Entry::getKey)
-            .containsExactlyInAnyOrder("id", "agreement_id", "payer_id", "plan_kind", "state",
-                "starts_at", "ends_at", "period_days", "price_micros", "limits_json");
+        assertThat(latest.properties())
+            .extracting(java.util.Map.Entry::getKey)
+            .containsExactlyInAnyOrder(
+                "id",
+                "agreement_id",
+                "payer_id",
+                "plan_kind",
+                "state",
+                "starts_at",
+                "ends_at",
+                "period_days",
+                "price_micros",
+                "limits_json"
+            );
         assertThat(latest.get("id").asText()).isEqualTo(contract.plan().id().toString());
         assertThat(latest.get("agreement_id").asText()).isEqualTo(contract.id().toString());
         assertThat(latest.get("payer_id").asText()).isEqualTo(contract.payer().id().toString());
@@ -237,15 +248,19 @@ class CommercialPostgresTest {
         assertThat(latest.get("state").asText()).isEqualTo("ACTIVE");
         assertThat(latest.get("price_micros").longValue()).isEqualTo(contract.plan().priceMicros());
         assertThat(latest.get("period_days").intValue()).isEqualTo(contract.plan().periodDays());
-        assertThat(json.readTree(latest.get("limits_json").textValue()).get("DEVICE").longValue())
-            .isEqualTo(TWO_DEVICES);
+        assertThat(
+            json.readTree(latest.get("limits_json").textValue()).get("DEVICE").longValue()
+        ).isEqualTo(TWO_DEVICES);
         assertThat(rows.get(1).get("id").asText()).isEqualTo(trial.revision().toString());
         assertThat(rows.get(1).get("ends_at")).isEqualTo(latest.get("starts_at"));
-        assertThat(Instant.parse(latest.get("ends_at").asText()))
-            .isAfter(Instant.parse(latest.get("starts_at").asText()));
+        assertThat(Instant.parse(latest.get("ends_at").asText())).isAfter(
+            Instant.parse(latest.get("starts_at").asText())
+        );
         var other = json.readTree(history(unrelated, OPERATOR_SECRET).body());
         assertThat(other.size()).isOne();
-        assertThat(other.get(0).get("id").asText()).isEqualTo(current(unrelated).revision().toString());
+        assertThat(other.get(0).get("id").asText()).isEqualTo(
+            current(unrelated).revision().toString()
+        );
         assertThat(history(UUID.randomUUID(), OPERATOR_SECRET).body()).isEqualTo("[]");
     }
 

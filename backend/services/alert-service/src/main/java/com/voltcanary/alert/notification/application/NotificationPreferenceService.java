@@ -60,7 +60,10 @@ public class NotificationPreferenceService {
     }
 
     @Transactional(readOnly = true)
-    public boolean shouldDeliver(AlertNotificationRequest request, NotificationChannelType channelType) {
+    public boolean shouldDeliver(
+        AlertNotificationRequest request,
+        NotificationChannelType channelType
+    ) {
         if (AlertTypeNames.CONFIGURABLE_RULE.equals(request.alertType())) {
             return repository
                 .findByAccountIdAndUserIdIsNull(request.accountId())
@@ -197,8 +200,10 @@ public class NotificationPreferenceService {
 
     private UUID accountScope(String userId, String accountId) {
         return com.voltcanary.alert.access.ConfigurationAccount.resolve(
-                access, userId, com.voltcanary.common.security.OrganizationCapability.DELIVERY
-            );
+            access,
+            userId,
+            com.voltcanary.common.security.OrganizationCapability.DELIVERY
+        );
     }
 
     private String joinNormalized(Set<String> values, boolean validateSeverity) {

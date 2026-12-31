@@ -50,9 +50,20 @@ public class TelemetryQueryService {
     private final Clock clock;
 
     public ObservationFreshness freshness(
-        UUID accountId, UUID deviceId, UUID dataSourceId, long configVersion, String metric
+        UUID accountId,
+        UUID deviceId,
+        UUID dataSourceId,
+        long configVersion,
+        String metric
     ) {
-        return measurementRepository.freshness(accountId, deviceId, dataSourceId, configVersion, metric, clock.instant());
+        return measurementRepository.freshness(
+            accountId,
+            deviceId,
+            dataSourceId,
+            configVersion,
+            metric,
+            clock.instant()
+        );
     }
 
     public List<TelemetryReadingResponse> getReadings(UUID deviceId) {
@@ -315,7 +326,11 @@ public class TelemetryQueryService {
     }
 
     /** One answer for every series, in the given order. */
-    public List<TelemetryChartResponse> charts(List<MetricSeries> series, Instant from, Instant to) {
+    public List<TelemetryChartResponse> charts(
+        List<MetricSeries> series,
+        Instant from,
+        Instant to
+    ) {
         var found = measurementRepository.findSeries(series, from, to);
         return series
             .stream()

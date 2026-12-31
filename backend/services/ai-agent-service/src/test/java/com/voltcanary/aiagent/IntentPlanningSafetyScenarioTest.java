@@ -149,15 +149,19 @@ class IntentPlanningSafetyScenarioTest {
         assertEquals(ConversationRequestStatus.COMPLETED, detail.pendingStatus());
         assertNull(detail.plan());
         assertTrue(
-            conversations.messages(f.session.owner(), f.conversation, 0, messageLimit).items().stream()
+            conversations
+                .messages(f.session.owner(), f.conversation, 0, messageLimit)
+                .items()
+                .stream()
                 .anyMatch(message -> reply.equals(message.text()))
         );
 
-        var invalid = f.mapper.<com.fasterxml.jackson.databind.node.ObjectNode>valueToTree(response);
+        var invalid = f.mapper.<com.fasterxml.jackson.databind.node.ObjectNode>valueToTree(
+            response
+        );
         invalid.put("targetStepId", "existing-step");
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> f.validator.validate("plannerResponse", invalid)
+        assertThrows(IllegalArgumentException.class, () ->
+            f.validator.validate("plannerResponse", invalid)
         );
     }
 

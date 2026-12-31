@@ -53,17 +53,20 @@ final class AlertRuleReview {
         payload.remove(ALL_CHANNELS);
         payload.put(
             CHANNEL_IDS,
-            recipients.stream().map(recipient -> recipient.id().toString()).toList()
+            recipients
+                .stream()
+                .map(recipient -> recipient.id().toString())
+                .toList()
         );
         boolean canRecover =
             limit &&
             facts.deviceName() != null &&
             AlertRuleType.THRESHOLD.name().equals(payload.get("ruleType"));
         Object requestedRecovery = payload.remove(ThresholdWindowEvent.AUTO_RECOVERY);
-        long delay = payload.remove(ThresholdWindowEvent.OPENING_DELAY_SECONDS) instanceof
-            Number seconds
-            ? seconds.longValue()
-            : 0;
+        long delay =
+            payload.remove(ThresholdWindowEvent.OPENING_DELAY_SECONDS) instanceof Number seconds
+                ? seconds.longValue()
+                : 0;
         boolean recovers = canRecover && !Boolean.FALSE.equals(requestedRecovery);
         if (!recovers && (delay > 0 || Boolean.TRUE.equals(requestedRecovery))) throw blocked(
             Reason.RULE_RECOVERY_UNAVAILABLE,
@@ -98,7 +101,11 @@ final class AlertRuleReview {
                     Reason.RULE_METRIC_UNAVAILABLE,
                     String.join(
                         NAME_SEPARATOR,
-                        facts.metrics().stream().map(choice -> choice.get("name")).toList()
+                        facts
+                            .metrics()
+                            .stream()
+                            .map(choice -> choice.get("name"))
+                            .toList()
                     )
                 )
             );
@@ -135,7 +142,10 @@ final class AlertRuleReview {
             Reason.RULE_RECIPIENTS_REQUIRED,
             names(enabled)
         );
-        var disabled = selected.stream().filter(channel -> !channel.enabled()).toList();
+        var disabled = selected
+            .stream()
+            .filter(channel -> !channel.enabled())
+            .toList();
         if (!disabled.isEmpty()) throw blocked(Reason.RULE_RECIPIENT_DISABLED, names(disabled));
         return selected;
     }
@@ -157,9 +167,10 @@ final class AlertRuleReview {
                 : AssistantMessages.RULE_REVIEW_DEVICE.text().formatted(facts.deviceName())
         );
         if (limit) {
-            var message = condition == AlertRuleConditionType.ABOVE_THRESHOLD
-                ? AssistantMessages.RULE_REVIEW_ABOVE
-                : AssistantMessages.RULE_REVIEW_BELOW;
+            var message =
+                condition == AlertRuleConditionType.ABOVE_THRESHOLD
+                    ? AssistantMessages.RULE_REVIEW_ABOVE
+                    : AssistantMessages.RULE_REVIEW_BELOW;
             lines.add(
                 message
                     .text()
