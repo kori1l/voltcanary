@@ -389,7 +389,8 @@ class SkillContextScenarioTest {
                 ),
             f.store,
             f.validator,
-            f.runner
+            f.runner,
+            f.clock
         );
         var latest = new AtomicReference<IntentPlans.ModelInput>();
         var plannerCalls = new AtomicInteger();
@@ -856,7 +857,8 @@ class SkillContextScenarioTest {
                 ),
             f.store,
             f.validator,
-            f.runner
+            f.runner,
+            f.clock
         );
         var correctionRuntime = f.orchestration(
             new OrchestrationPorts.Models() {
@@ -958,7 +960,8 @@ class SkillContextScenarioTest {
             f.store,
             f.validator,
             false,
-            f.runner
+            f.runner,
+            f.clock
         );
         var diagnosticRuntime = f.orchestration(
             new OrchestrationPorts.Models() {
@@ -1145,7 +1148,8 @@ class SkillContextScenarioTest {
                 properties,
                 http,
                 null,
-                f.jdbc
+                f.jdbc,
+                f.clock
             );
         server.reset();
         server

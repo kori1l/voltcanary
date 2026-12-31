@@ -15,7 +15,7 @@ import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.port.PrimaryReviewBindings;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,6 +42,7 @@ final class PrimaryCommandPreparation {
     private final PrimaryDashboardReviews dashboards;
     private final DashboardDraftTarget draftTarget;
     private final PrimaryCommandPayloads payloads;
+    private final Clock clock;
 
     PrimaryCommandPreparation(
         ObjectMapper mapper,
@@ -49,7 +50,8 @@ final class PrimaryCommandPreparation {
         AuthorizedPlanningContext authority,
         PrimaryDomainPreparation.Stores stores,
         PrimaryDomainPreparation.Dashboards dashboards,
-        PrimaryCommandPayloads payloads
+        PrimaryCommandPayloads payloads,
+        Clock clock
     ) {
         this.mapper = mapper;
         this.reviews = stores.reviews();
@@ -57,6 +59,7 @@ final class PrimaryCommandPreparation {
         this.journal = stores.bindings();
         this.draftTarget = dashboards.draftTarget();
         this.payloads = payloads;
+        this.clock = clock;
         this.dashboards = new PrimaryDashboardReviews(
             mapper,
             validator,
@@ -147,11 +150,7 @@ final class PrimaryCommandPreparation {
         );
     }
 
-    private static AgentPlan plan(
-        Submission submission,
-        AgentAction action,
-        AiResolvedModel selected
-    ) {
+    private AgentPlan plan(Submission submission, AgentAction action, AiResolvedModel selected) {
         var plan = new AgentPlan(
             UUID.randomUUID(),
             submission.session().owner().userId(),
@@ -160,7 +159,7 @@ final class PrimaryCommandPreparation {
             AssistantMessages.REVIEW_THE_RESULT_BEFORE_CONFIRMING.text(),
             List.of(AssistantProtocol.VERSION),
             List.of(action),
-            Instant.now()
+            clock.instant()
         );
         if (selected == null) return plan;
         return new AgentPlan(

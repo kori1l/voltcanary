@@ -237,7 +237,8 @@ class DashboardAssessmentTest {
                 f.store,
                 f.validator,
                 recover,
-                f.runner
+                f.runner,
+                f.clock
             );
             var assessment = new DashboardAssessment(
                 f.mapper,

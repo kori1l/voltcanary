@@ -1,12 +1,13 @@
 package com.voltcanary.aiagent.llm;
 
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -15,9 +16,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class LlmPlanSanitizer {
 
     private static final Map<AgentTool, Set<String>> ALLOWED_PARAMETERS = new EnumMap<>(
@@ -178,6 +181,8 @@ public class LlmPlanSanitizer {
         ALLOWED_PARAMETERS.put(AgentTool.STOP_SIMULATION, Set.of("deviceId"));
     }
 
+    private final Clock clock;
+
     public AgentPlan sanitize(
         AuthenticatedUser user,
         String message,
@@ -220,7 +225,7 @@ public class LlmPlanSanitizer {
             textOrFallback(draft.explanation(), fallback.explanation()),
             safetyNotes(draft, fallback),
             actions,
-            Instant.now(),
+            clock.instant(),
             "rules",
             "Rules",
             "rule-based planner",
@@ -233,7 +238,7 @@ public class LlmPlanSanitizer {
         );
     }
 
-    private static AgentPlan rejected(
+    private AgentPlan rejected(
         AuthenticatedUser user,
         String message,
         AgentTool tool,
@@ -266,7 +271,7 @@ public class LlmPlanSanitizer {
             AssistantMessages.THE_MODEL_PROPOSED_INCOMPATIBLE_PARAMETERS_NO_DEVICE_OR_OTHER.text(),
             List.of("MODEL_CONTRACT_REJECTED"),
             List.of(),
-            Instant.now()
+            clock.instant()
         );
     }
 
@@ -323,7 +328,7 @@ public class LlmPlanSanitizer {
         Map<String, Object> llmParameters,
         AgentPlan fallback
     ) {
-        Map<String, Object> parameters = new LinkedHashMap<>(fallbackParameters(tool, fallback));
+        Map<String, Object> parameters = StableOrder.copy(fallbackParameters(tool, fallback));
         Set<String> allowed = ALLOWED_PARAMETERS.getOrDefault(tool, Set.of());
         if (llmParameters != null) {
             for (Map.Entry<String, Object> entry : llmParameters.entrySet()) {
@@ -346,7 +351,7 @@ public class LlmPlanSanitizer {
             .filter(action -> action.tool() == tool)
             .findFirst()
             .map(AgentAction::parameters)
-            .map(LinkedHashMap::new)
+            .map(StableOrder::copy)
             .orElseGet(LinkedHashMap::new);
     }
 

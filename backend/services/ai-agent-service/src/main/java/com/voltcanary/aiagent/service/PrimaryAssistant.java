@@ -16,6 +16,7 @@ import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.model.PlanningQuestion;
 import com.voltcanary.aiagent.model.PlanningStatus;
+import com.voltcanary.aiagent.orchestration.collaboration.KnowledgeSelection;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
@@ -403,14 +404,20 @@ public class PrimaryAssistant {
             }
             try {
                 if (refs.isEmpty()) selection.add(
-                    new AssistantProtocol.TurnSubmitSelectionItem("knowledgeCorpusScope", "CLEAR")
+                    new AssistantProtocol.TurnSubmitSelectionItem(
+                        KnowledgeSelection.CORPUS_SCOPE.wireValue(),
+                        KnowledgeSelection.Scope.CLEAR.name()
+                    )
                 );
                 refs.stream()
                     .map(ref -> UUID.fromString(String.valueOf(ref)).toString())
                     .distinct()
                     .forEach(ref ->
                         selection.add(
-                            new AssistantProtocol.TurnSubmitSelectionItem("knowledgeCorpusRef", ref)
+                            new AssistantProtocol.TurnSubmitSelectionItem(
+                                KnowledgeSelection.CORPUS_REF.wireValue(),
+                                ref
+                            )
                         )
                     );
             } catch (IllegalArgumentException invalid) {

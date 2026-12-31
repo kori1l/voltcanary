@@ -46,16 +46,22 @@ class RulesPlanningTest {
             java.time.Instant.now()
         );
         assertThat(
-            new LlmPlanSanitizer().sanitize(user, "Update", draft, fallback).actions()
+            new LlmPlanSanitizer(java.time.Clock.systemUTC())
+                .sanitize(user, "Update", draft, fallback)
+                .actions()
         ).isEmpty();
     }
 
+    private static final java.time.Instant PLANNED_AT = java.time.Instant.parse(
+        "2026-05-01T10:15:30Z"
+    );
     private final ActionPlanner planner = new ActionPlanner(
         List.of(),
-        new LlmPlanSanitizer(),
+        new LlmPlanSanitizer(java.time.Clock.systemUTC()),
         mock(AiModelResolver.class),
         mock(AiModelAdapterRegistry.class),
-        mock(AiAgentModelRunRecorder.class)
+        mock(AiAgentModelRunRecorder.class),
+        java.time.Clock.fixed(PLANNED_AT, java.time.ZoneOffset.UTC)
     );
     private final AuthenticatedUser user = new AuthenticatedUser(
         UUID.randomUUID(),
@@ -78,6 +84,7 @@ class RulesPlanningTest {
     @Test
     void explicitValidationUsesOnlyTheSuppliedNonemptyYaml() {
         var plan = planner.plan(user, "Validate YAML", Map.of("yamlConfig", "schemaVersion: 1"));
+        assertThat(plan.createdAt()).isEqualTo(PLANNED_AT);
         assertThat(plan.actions()).hasSize(1);
         assertThat(plan.actions().getFirst().tool()).isEqualTo(AgentTool.VALIDATE_SIMULATOR_YAML);
         assertThat(plan.actions().getFirst().parameters()).containsEntry(

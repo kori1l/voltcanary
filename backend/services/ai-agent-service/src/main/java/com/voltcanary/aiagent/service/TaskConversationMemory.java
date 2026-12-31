@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.PlanningQuestion;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,7 +14,7 @@ final class TaskConversationMemory {
     static Map<String, Object> facts(Map<String, Object> context) {
         var values = new LinkedHashMap<String, Object>();
         if (context.get("previousDashboardIntent") instanceof Map<?, ?> intent) {
-            intent.forEach((key, value) -> {
+            StableOrder.of(intent).forEach((key, value) -> {
                 if (key instanceof String field && value != null) values.put(field, value);
             });
         }

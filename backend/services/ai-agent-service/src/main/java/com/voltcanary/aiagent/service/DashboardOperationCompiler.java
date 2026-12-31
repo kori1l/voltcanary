@@ -7,6 +7,7 @@ import com.voltcanary.aiagent.domain.DashboardOperationLimits;
 import com.voltcanary.aiagent.domain.DashboardOperationValues;
 import com.voltcanary.aiagent.domain.DashboardWidgetRole;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.common.business.dashboard.WidgetSettingType;
 import java.nio.charset.StandardCharsets;
@@ -200,7 +201,7 @@ final class DashboardOperationCompiler {
             value.text() == null ||
             value.text().length() > DashboardOperationLimits.MAX_NOTE_CHARACTERS
         ) throw invalid("Invalid note text");
-        var panel = new LinkedHashMap<String, Object>(
+        var panel = StableOrder.<String, Object>copy(
             Map.of(
                 "key",
                 newKey(value.id()),
@@ -428,7 +429,7 @@ final class DashboardOperationCompiler {
         DashboardWidgetRole role,
         DashboardOperationValues.Period period
     ) {
-        var panel = new LinkedHashMap<>(data);
+        var panel = StableOrder.copy(data);
         panel.remove("_resolvedDataChoiceId");
         panel.put("key", key);
         panel.put(
@@ -512,7 +513,7 @@ final class DashboardOperationCompiler {
                 "A shared chart needs different selected devices with the same metric and unit"
             );
         }
-        var combined = new LinkedHashMap<>(data);
+        var combined = StableOrder.copy(data);
         combined.put("deviceRefs", List.copyOf(devices));
         return combined;
     }
@@ -716,7 +717,7 @@ final class DashboardOperationCompiler {
     }
 
     private void patch(String key, Map<String, Object> changes) {
-        var edit = new LinkedHashMap<>(changes);
+        var edit = StableOrder.copy(changes);
         edit.put("key", key);
         intent = DashboardIntentEdits.apply(Map.of("widgetEdits", List.of(edit)), intent);
     }
@@ -791,7 +792,7 @@ final class DashboardOperationCompiler {
 
     private static Map<String, Object> copy(Map<?, ?> values) {
         var result = new LinkedHashMap<String, Object>();
-        values.forEach((key, value) -> result.put((String) key, value));
+        StableOrder.of(values).forEach((key, value) -> result.put((String) key, value));
         return result;
     }
 

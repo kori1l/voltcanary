@@ -22,7 +22,7 @@ import com.voltcanary.aiagent.port.PrimaryDeviceReads;
 import com.voltcanary.aiagent.port.PrimaryReviewBindings;
 import com.voltcanary.aiagent.port.PrimaryTelemetryReads;
 import com.voltcanary.aiagent.port.WorkflowContextStore;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -60,6 +60,7 @@ public final class PrimaryDomainPreparation
     private final PrimaryWorkflowContexts workflows;
     private final PrimaryProposalCheck proposals;
     private final PrimaryCommandPreparation commands;
+    private final Clock clock;
 
     public PrimaryDomainPreparation(
         ObjectMapper mapper,
@@ -67,9 +68,11 @@ public final class PrimaryDomainPreparation
         AuthorizedPlanningContext authority,
         Stores stores,
         Dashboards dashboards,
-        OwnerReads reads
+        OwnerReads reads,
+        Clock clock
     ) {
         this.mapper = mapper;
+        this.clock = clock;
         this.authority = authority;
         turn = new PrimaryTurnInputs(validator, stores, authority);
         choices = new PrimaryPlannerChoices(
@@ -98,7 +101,8 @@ public final class PrimaryDomainPreparation
                 turn,
                 new PrimaryDeviceReviewGuard(authority, stores.reviews()),
                 reads
-            )
+            ),
+            clock
         );
     }
 
@@ -183,7 +187,7 @@ public final class PrimaryDomainPreparation
         );
         return new ContextSources.Page(
             SkillRegistry.digest(data.toString()),
-            Instant.now(),
+            clock.instant(),
             data,
             null
         );

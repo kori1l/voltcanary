@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.domain;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.json.StableOrder;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +45,7 @@ public final class ConversationRedaction {
         if (value instanceof String string) return text(string);
         if (value instanceof Map<?, ?> map) {
             Map<String, Object> result = new LinkedHashMap<>();
-            map.forEach((key, item) ->
+            StableOrder.of(map).forEach((key, item) ->
                 result.put(
                     String.valueOf(key),
                     SECRET_KEY.matcher(String.valueOf(key)).find() ? "[redacted]" : clean(item)

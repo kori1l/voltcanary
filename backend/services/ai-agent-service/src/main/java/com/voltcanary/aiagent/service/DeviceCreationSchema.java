@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.json.StableOrder;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -102,7 +103,7 @@ public final class DeviceCreationSchema {
             "properties",
             fields,
             "required",
-            new ArrayList<>(fields.keySet()),
+            List.copyOf(StableOrder.of(fields).keySet()),
             "additionalProperties",
             false
         );

@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.trace;
 
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.port.TraceStatus;
 import java.util.Map;
@@ -133,14 +134,7 @@ public final class AssistantTrace {
                     status.terminal()
                 ) {
                     deferred.add(
-                        new Deferred(
-                            id,
-                            stage,
-                            status,
-                            code,
-                            duration,
-                            new java.util.LinkedHashMap<>(details)
-                        )
+                        new Deferred(id, stage, status, code, duration, StableOrder.copy(details))
                     );
                 } else if (!required) detailLoss = true;
                 if (required) throw unavailable;
@@ -204,7 +198,7 @@ public final class AssistantTrace {
         private Step(Session session, String stage, Map<String, Object> details) {
             this.session = session;
             this.stage = stage;
-            this.references = new java.util.LinkedHashMap<>(details);
+            this.references = StableOrder.copy(details);
             previousAttempt = session == null ? null : session.attempt;
             if (session != null) {
                 references.put("parentAttemptId", previousAttempt);
@@ -226,8 +220,8 @@ public final class AssistantTrace {
             if (finished) return;
             finished = true;
             if (session != null) {
-                var merged = new java.util.LinkedHashMap<>(references);
-                merged.putAll(details);
+                var merged = StableOrder.copy(references);
+                merged.putAll(StableOrder.of(details));
                 session.write(
                     id,
                     stage,

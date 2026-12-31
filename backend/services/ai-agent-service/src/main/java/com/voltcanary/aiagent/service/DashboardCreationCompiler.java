@@ -5,6 +5,7 @@ import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
@@ -200,7 +201,7 @@ public class DashboardCreationCompiler {
         var compiled = compositions.compile(plan, context, proposed, authorization);
         if (operations == null) return compiled;
         var action = compiled.actions().getFirst();
-        var parameters = new LinkedHashMap<>(action.parameters());
+        var parameters = StableOrder.copy(action.parameters());
         parameters.put("planningProtocol", DashboardOperationProtocol.VERSION);
         parameters.put("operationChanges", operations.allowedChanges());
         parameters.put("expectedOutcomes", operations.expectedOutcomes());

@@ -31,6 +31,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Configuration(proxyBeanMethods = false)
 public class OrchestrationPersistenceConfiguration {
 
+    private static final int COLLABORATION_QUERY_TIMEOUT_SECONDS = 10;
+
     @Bean
     @ConditionalOnProperty(name = "app.ai.knowledge.enabled", havingValue = "true")
     PrivateKnowledge privateKnowledge(JdbcTemplate jdbc) {
@@ -81,7 +83,10 @@ public class OrchestrationPersistenceConfiguration {
         TransactionTemplate tx,
         ObjectMapper mapper
     ) {
-        return new JdbcCollaborationStore(jdbc, tx, mapper);
+        // A template of its own, because the limit must not apply to the other stores.
+        var limited = new JdbcTemplate(jdbc.getDataSource());
+        limited.setQueryTimeout(COLLABORATION_QUERY_TIMEOUT_SECONDS);
+        return new JdbcCollaborationStore(limited, tx, mapper);
     }
 
     @Bean

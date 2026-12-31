@@ -10,18 +10,20 @@ import java.util.Set;
 /** Public response metadata only; never persist provider bodies or hidden reasoning. */
 final class ProviderResponseDiagnostics {
 
+    /** Recorded without a response and for a status that the provider contract does not define. */
+    private static final String UNREPORTED_STATUS = "UNKNOWN";
+
     private ProviderResponseDiagnostics() {}
 
     static void record(JsonNode response, int configuredLimit) {
         var details = new LinkedHashMap<String, Object>();
         details.put("configuredOutputLimit", configuredLimit);
-        String status =
-            response == null ? "NO_RESPONSE" : response.path("status").asText("UNKNOWN");
+        String status = response == null ? "" : response.path("status").asText();
         details.put(
             "providerStatus",
             Set.of("completed", "incomplete", "failed", "cancelled").contains(status)
                 ? status
-                : "UNKNOWN"
+                : UNREPORTED_STATUS
         );
         if (response != null) {
             String reason = response.path("incomplete_details").path("reason").asText();

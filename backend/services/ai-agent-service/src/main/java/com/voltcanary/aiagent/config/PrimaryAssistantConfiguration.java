@@ -108,7 +108,8 @@ public class PrimaryAssistantConfiguration {
         AiAgentProperties properties,
         RestClient.Builder builder,
         PrimaryOrchestrationJournal journal,
-        JdbcTemplate jdbc
+        JdbcTemplate jdbc,
+        Clock clock
     ) {
         return new PrimaryDomainPreparation(
             mapper,
@@ -148,7 +149,8 @@ public class PrimaryAssistantConfiguration {
                 new com.voltcanary.aiagent.adapter.AlertDestinationHttpReads(
                     builder.clone().baseUrl(properties.getServices().getAlertBaseUrl()).build()
                 )
-            )
+            ),
+            clock
         );
     }
 
@@ -163,17 +165,18 @@ public class PrimaryAssistantConfiguration {
         PlanStore reviews,
         AuthorizedPlanningContext authority,
         PrimaryOrchestrationJournal journal,
-        ContextSources.History history
+        ContextSources.History history,
+        Clock clock
     ) {
         var vehicles = new com.voltcanary.aiagent.vehicle.VehiclePrimaryDomain(
             new NativePrimaryDomain(existing, nativeTables, plans),
             vehicleOwner,
             mapper,
-            validator,
-            plans,
+            new com.voltcanary.aiagent.vehicle.VehicleInputs(plans, validator, mapper),
             reviews,
             authority,
-            journal
+            journal,
+            clock
         );
         var groups = new DeviceGroupWorkflow(
             mapper,
@@ -182,7 +185,8 @@ public class PrimaryAssistantConfiguration {
             reviews,
             authority,
             history,
-            journal
+            journal,
+            clock
         );
         return new DeviceGroupPrimaryDomain(vehicles, groups, reviews, mapper);
     }

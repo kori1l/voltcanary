@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
@@ -162,8 +163,8 @@ public class CreationTaskPlanning {
         Map<String, Object> input,
         boolean dashboard
     ) {
-        var values = new LinkedHashMap<String, Object>(input == null ? Map.of() : input);
-        if (!dashboard) return new LinkedHashMap<>(DeviceTaskContext.prepare(message, values));
+        var values = StableOrder.<String, Object>copy(input == null ? Map.of() : input);
+        if (!dashboard) return StableOrder.copy(DeviceTaskContext.prepare(message, values));
         values.putIfAbsent("originalDashboardRequest", message);
         String explicitName = DashboardTaskName.explicit(message, values);
         if (explicitName != null) values.put("name", explicitName);

@@ -5,6 +5,7 @@ import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.domain.DashboardOperationLimits;
 import com.voltcanary.aiagent.domain.DashboardOperationValues;
+import com.voltcanary.aiagent.json.StableOrder;
 import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -52,7 +53,7 @@ public final class DashboardOperationSchema {
             "properties",
             properties,
             "required",
-            new ArrayList<>(properties.keySet()),
+            List.copyOf(StableOrder.of(properties).keySet()),
             "additionalProperties",
             false
         );
@@ -223,7 +224,7 @@ public final class DashboardOperationSchema {
         Map<String, Object> reference,
         List<String> existingKeys
     ) {
-        var bounded = new LinkedHashMap<>(
+        var bounded = StableOrder.copy(
             array(
                 field.getName().equals("targets") ? reference : string(),
                 DashboardCompositionLimits.MAX_WIDGETS
@@ -415,7 +416,7 @@ public final class DashboardOperationSchema {
         Map<String, Object> properties,
         String description
     ) {
-        var schema = new LinkedHashMap<>(object(properties));
+        var schema = StableOrder.copy(object(properties));
         schema.put("description", description);
         return schema;
     }

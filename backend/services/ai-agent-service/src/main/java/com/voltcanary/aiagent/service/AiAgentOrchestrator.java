@@ -7,6 +7,7 @@ import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponseExecutionStatus;
 import com.voltcanary.aiagent.exception.ModelPlanningFailedException;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.model.PlanningStatus;
@@ -123,8 +124,8 @@ public class AiAgentOrchestrator {
     ) {
         var continuation = clarifications.prepare(user, parentId, answer, authorization);
         var parent = continuation.parent().plan();
-        var input = new LinkedHashMap<>(continuation.input());
-        input.putAll(working);
+        var input = StableOrder.copy(continuation.input());
+        input.putAll(StableOrder.of(working));
         java.util.function.Function<AgentPlan, CreationTaskPlanning.PreparedTask> restore = draft ->
             reviews.restore(draft, continuation.parent(), authorization);
         var prepared =

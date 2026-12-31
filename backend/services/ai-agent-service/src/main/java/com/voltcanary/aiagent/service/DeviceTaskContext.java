@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
+import com.voltcanary.aiagent.json.StableOrder;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +42,7 @@ final class DeviceTaskContext {
     }
 
     static Map<String, Object> prepare(String message, Map<String, Object> input) {
-        var values = new LinkedHashMap<>(input);
+        var values = StableOrder.copy(input);
         if (!input.containsKey("originalDeviceRequest") && !requested(message)) return values;
         values.putIfAbsent("originalDeviceRequest", message);
         String latest = message;

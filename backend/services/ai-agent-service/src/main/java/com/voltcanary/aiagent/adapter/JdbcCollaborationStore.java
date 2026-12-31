@@ -37,8 +37,7 @@ public final class JdbcCollaborationStore implements CollaborationStore {
         TransactionTemplate transactions,
         ObjectMapper mapper
     ) {
-        this.jdbc = new JdbcTemplate(jdbc.getDataSource());
-        this.jdbc.setQueryTimeout(10);
+        this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactions.getTransactionManager());
         this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.transactions.setTimeout(10);

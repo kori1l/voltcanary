@@ -18,7 +18,7 @@ public final class DashboardPreparationRejected extends RuntimeException {
         );
     }
 
-    DashboardPreparationRejected(
+    public DashboardPreparationRejected(
         String category,
         String code,
         String diagnostics,

@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.devicegroup;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.context.HistoryPagePolicy;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
@@ -228,7 +229,7 @@ public final class DeviceGroupSkill {
             "properties",
             fields,
             "required",
-            List.copyOf(fields.keySet()),
+            List.copyOf(StableOrder.of(fields).keySet()),
             "additionalProperties",
             false
         );

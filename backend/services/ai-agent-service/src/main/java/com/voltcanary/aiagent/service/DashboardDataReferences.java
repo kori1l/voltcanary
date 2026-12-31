@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.common.business.dashboard.DashboardDataFamily;
@@ -54,7 +55,7 @@ final class DashboardDataReferences {
             panel.get("deviceRefs") != null &&
             !List.of(device.ref()).equals(panel.get("deviceRefs"))
         ) throw rejected("dataRef belongs to a different device selection");
-        var normalized = new LinkedHashMap<Object, Object>(panel);
+        var normalized = StableOrder.<Object, Object>copy(panel);
         normalized.remove("dataRef");
         normalized.put("_resolvedDataChoiceId", ref.resourceId());
         normalized.put("deviceRefs", List.of(device.ref()));

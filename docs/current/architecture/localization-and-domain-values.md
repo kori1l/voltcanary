@@ -15,10 +15,14 @@ Module-level labels resolve at use time, so a language switch cannot freeze them
 in the startup language. User names, entered data and retained chat messages are
 not translated retrospectively.
 
-Server-owned messages in ai-agent-service, dashboard-service and device-service
+Server-owned messages in ai-agent-service, dashboard-service, device-service and
+identity-service
 use typed message enums and UTF-8 `*-messages.properties` / `*-messages_ru.properties`.
 `LocalizedMessages` uses Spring's request locale with the bundle's English fallback,
-independent of the host's fallback locale. Recognition patterns and model examples
+independent of the host's fallback locale. These services set `spring.web.locale: en`,
+so a request without `Accept-Language` is answered in English. An error response is
+translated when it is written; the exception and the log keep the English text.
+Recognition patterns and model examples
 live in the invariant bundles `ai-agent-input-patterns.properties` and
 `ai-agent-prompts.properties`. They are multilingual
 input data and must never vary with the current presentation locale. Model-generated

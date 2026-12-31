@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.json.StableOrder;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,7 +54,7 @@ final class DashboardOperationConstraints {
 
     private static Map<String, Object> copy(Map<?, ?> source) {
         var result = new LinkedHashMap<String, Object>();
-        source.forEach((key, value) -> result.put((String) key, value));
+        StableOrder.of(source).forEach((key, value) -> result.put((String) key, value));
         return result;
     }
 }

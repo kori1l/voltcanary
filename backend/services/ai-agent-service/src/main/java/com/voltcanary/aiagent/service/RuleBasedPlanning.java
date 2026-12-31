@@ -2,11 +2,12 @@ package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -31,7 +32,12 @@ final class RuleBasedPlanning {
 
     private RuleBasedPlanning() {}
 
-    static AgentPlan plan(AuthenticatedUser user, String message, Map<String, Object> context) {
+    static AgentPlan plan(
+        AuthenticatedUser user,
+        String message,
+        Map<String, Object> context,
+        Clock clock
+    ) {
         String normalized = message.toLowerCase(Locale.ROOT);
         var wishes = wishes(normalized, context);
         List<AgentAction> actions = new ArrayList<>();
@@ -72,7 +78,7 @@ final class RuleBasedPlanning {
                 "Every plan and action execution is written to the ai-agent audit log."
             ),
             actions,
-            Instant.now()
+            clock.instant()
         );
     }
 
@@ -366,7 +372,7 @@ final class RuleBasedPlanning {
         String message,
         Map<String, Object> context
     ) {
-        Map<String, Object> parameters = new LinkedHashMap<>(deviceParameters(message, context));
+        Map<String, Object> parameters = StableOrder.copy(deviceParameters(message, context));
         String sourceId = stringValue(
             context,
             "sourceId",

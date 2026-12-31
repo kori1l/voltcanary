@@ -7,6 +7,7 @@ import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
@@ -356,11 +357,10 @@ public class AuthorizedPlanningContext {
         if (descriptor == null) throw AiAgentFailure.WIDGET_DESCRIPTOR_CHANGED.because(
             "Widget descriptor unavailable"
         );
+        JsonNode settings = descriptor.path("capabilities").path("settings");
+        Object reviewed = ref.summary().get("settings");
         if (
-            !descriptor
-                .path("capabilities")
-                .path("settings")
-                .equals(mapper.valueToTree(ref.summary().get("settings")))
+            reviewed == null ? settings.isArray() : !settings.equals(mapper.valueToTree(reviewed))
         ) {
             throw AiAgentFailure.WIDGET_DESCRIPTOR_CHANGED.because("Widget descriptor changed");
         }
@@ -599,7 +599,7 @@ public class AuthorizedPlanningContext {
                 summary(value)
             );
             refs.add(ref);
-            Map<String, Object> entry = new LinkedHashMap<>(ref.summary());
+            Map<String, Object> entry = StableOrder.copy(ref.summary());
             entry.put("ref", ref.ref());
             if (kind == PlanningResourceKind.TYPE) entry.put("code", id);
             result.add(entry);

@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.json.StableOrder;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -361,7 +362,7 @@ final class DashboardIntentEdits {
 
     private static Map<String, Object> copySettings(Map<?, ?> settings) {
         var result = new LinkedHashMap<String, Object>();
-        for (var entry : settings.entrySet()) {
+        for (var entry : StableOrder.of(settings).entrySet()) {
             if (!(entry.getKey() instanceof String key)) throw invalid();
             result.put(key, entry.getValue());
         }
@@ -370,7 +371,7 @@ final class DashboardIntentEdits {
 
     private static Map<String, Object> copy(Map<?, ?> panel) {
         var result = new LinkedHashMap<String, Object>();
-        panel.forEach((key, value) -> {
+        StableOrder.of(panel).forEach((key, value) -> {
             if (key instanceof String name && value != null) result.put(name, value);
         });
         return result;

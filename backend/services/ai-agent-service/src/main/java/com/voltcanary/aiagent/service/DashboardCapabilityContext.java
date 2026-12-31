@@ -1,7 +1,9 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.adapter.DashboardCompositionClient;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import com.voltcanary.common.business.dashboard.DashboardDataFamily;
@@ -12,11 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
 
 /** Bounded translation of dashboard-owned choices into task-local references. */
 final class DashboardCapabilityContext {
@@ -46,10 +44,13 @@ final class DashboardCapabilityContext {
         "readiness"
     );
 
-    private final RestClient dashboards;
+    /** Code of a diagnostic without the documented form. */
+    private static final String UNREADABLE_DIAGNOSTIC = "UNKNOWN";
+
+    private final DashboardCompositionClient dashboards;
 
     DashboardCapabilityContext(RestClient dashboards) {
-        this.dashboards = dashboards;
+        this.dashboards = new DashboardCompositionClient(dashboards);
     }
 
     void enrich(
@@ -60,7 +61,7 @@ final class DashboardCapabilityContext {
         Map<String, Object> input,
         String authorization
     ) {
-        var result = load(devices, authorization);
+        var result = dashboards.capabilities(devices, authorization);
         if (
             result == null ||
             !(result.get("snapshotId") instanceof String snapshot) ||
@@ -141,42 +142,9 @@ final class DashboardCapabilityContext {
                                   "message",
                                   String.valueOf(diagnostic.get("message"))
                               )
-                            : Map.of("code", "UNKNOWN")
+                            : Map.of("code", UNREADABLE_DIAGNOSTIC)
                     )
                     .toList()
-            );
-        }
-    }
-
-    private Map<String, Object> load(List<UUID> devices, String authorization) {
-        try {
-            return dashboards
-                .post()
-                .uri("/dashboards/composition/capabilities")
-                .header("Authorization", authorization)
-                .body(Map.of("deviceIds", devices, "period", "LAST_1_HOUR"))
-                .retrieve()
-                .body(new ParameterizedTypeReference<Map<String, Object>>() {});
-        } catch (RestClientResponseException failure) {
-            if (
-                failure.getStatusCode().isSameCodeAs(HttpStatus.NOT_FOUND) ||
-                failure.getStatusCode().isSameCodeAs(HttpStatus.FORBIDDEN)
-            ) {
-                throw AiAgentFailure.DASHBOARD_DATA_NOT_FOUND.because(
-                    "Selected dashboard data is unavailable"
-                );
-            }
-            if (
-                failure.getStatusCode().isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)
-            ) throw AiAgentFailure.DASHBOARD_DATA_SELECTION_TOO_LARGE.because(
-                "Narrow the dashboard data selection"
-            );
-            throw AiAgentFailure.DASHBOARD_CAPABILITIES_UNAVAILABLE.because(
-                "Dashboard data capabilities unavailable"
-            );
-        } catch (RestClientException failure) {
-            throw AiAgentFailure.DASHBOARD_CAPABILITIES_UNAVAILABLE.because(
-                "Dashboard data capabilities unavailable"
             );
         }
     }
@@ -243,7 +211,7 @@ final class DashboardCapabilityContext {
     /** The full choice kept on the server for the reference; the model sees only its summary. */
     private static Map<String, Object> stable(Map<?, ?> choice, Map<String, String> sourceLabels) {
         var stable = new LinkedHashMap<String, Object>();
-        choice.forEach((key, value) -> {
+        StableOrder.of(choice).forEach((key, value) -> {
             if (key instanceof String text && value != null) stable.put(text, value);
         });
         if (choice.get("sourceId") instanceof String sourceId) stable.put(

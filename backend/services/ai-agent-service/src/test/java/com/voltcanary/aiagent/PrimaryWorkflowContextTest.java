@@ -39,7 +39,8 @@ class PrimaryWorkflowContextTest {
             new AiAgentProperties(),
             com.voltcanary.common.web.JacksonRestClients.builder(),
             mock(PrimaryOrchestrationJournal.class),
-            f.jdbc
+            f.jdbc,
+            f.clock
         );
         var deviceIds = List.of(UUID.randomUUID().toString(), UUID.randomUUID().toString());
         when(dashboards.enrich(any(), any(), eq(f.session.authorization()))).thenAnswer(call -> {
@@ -116,7 +117,8 @@ class PrimaryWorkflowContextTest {
             new AiAgentProperties(),
             com.voltcanary.common.web.JacksonRestClients.builder(),
             mock(PrimaryOrchestrationJournal.class),
-            f.jdbc
+            f.jdbc,
+            f.clock
         );
         String reference = UUID.randomUUID().toString();
         String device = UUID.randomUUID().toString();
@@ -210,7 +212,8 @@ class PrimaryWorkflowContextTest {
             new AiAgentProperties(),
             com.voltcanary.common.web.JacksonRestClients.builder(),
             mock(PrimaryOrchestrationJournal.class),
-            f.jdbc
+            f.jdbc,
+            f.clock
         );
         var oldAction = new com.voltcanary.aiagent.model.AgentAction(
             UUID.randomUUID(),
@@ -398,7 +401,8 @@ class PrimaryWorkflowContextTest {
             new AiAgentProperties(),
             com.voltcanary.common.web.JacksonRestClients.builder(),
             mock(PrimaryOrchestrationJournal.class),
-            f.jdbc
+            f.jdbc,
+            f.clock
         );
         String device = UUID.randomUUID().toString();
         var models = new OrchestrationPorts.Models() {

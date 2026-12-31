@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.json.StableOrder;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,7 +12,7 @@ final class DashboardModelContext {
     private DashboardModelContext() {}
 
     static Map<String, Object> forModel(Map<String, Object> context) {
-        var result = new LinkedHashMap<>(context);
+        var result = StableOrder.copy(context);
         result.remove("dashboardTurnId");
         result.put("taskMemory", TaskConversationMemory.facts(context));
         if (!context.containsKey("dashboardWidgetTypes")) return Map.copyOf(result);
@@ -27,7 +28,7 @@ final class DashboardModelContext {
             for (Object item : widgets)
                 if (item instanceof Map<?, ?> widget) {
                     var copy = new LinkedHashMap<String, Object>();
-                    widget.forEach((key, value) -> {
+                    StableOrder.of(widget).forEach((key, value) -> {
                         if (key instanceof String field && value != null) copy.put(field, value);
                     });
                     // A redundant local period should inherit the global period on later global edits.

@@ -3,12 +3,13 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.adapter.DashboardCompositionClient;
 import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
-import com.voltcanary.aiagent.orchestration.contract.DiagnosticCategory;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
@@ -17,16 +18,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 
 /** Resolves model references; the owning dashboard service compiles the real definition. */
 public final class DashboardCompositionCompiler {
 
     private static final Set<String> FIELDS = Set.of("name", "period", "deviceRefs", "widgets");
-    static final Set<String> PANEL_FIELDS = Set.of(
+    static final Set<String> PANEL_FIELDS = StableOrder.set(
         "key",
         "type",
         "title",
@@ -48,7 +46,7 @@ public final class DashboardCompositionCompiler {
         "settings",
         "dataRef"
     );
-    private final RestClient dashboards;
+    private final DashboardCompositionClient dashboards;
     private final ObjectMapper mapper;
 
     public DashboardCompositionCompiler(
@@ -56,10 +54,9 @@ public final class DashboardCompositionCompiler {
         RestClient.Builder builder,
         ObjectMapper mapper
     ) {
-        dashboards = builder
-            .clone()
-            .baseUrl(properties.getServices().getDashboardBaseUrl())
-            .build();
+        dashboards = new DashboardCompositionClient(
+            builder.clone().baseUrl(properties.getServices().getDashboardBaseUrl()).build()
+        );
         this.mapper = mapper;
     }
 
@@ -171,35 +168,7 @@ public final class DashboardCompositionCompiler {
     }
 
     private JsonNode prepared(Map<String, Object> request, String authorization) {
-        JsonNode response;
-        try {
-            response = dashboards
-                .post()
-                .uri("/dashboards/composition/prepare")
-                .header("Authorization", authorization)
-                .body(request)
-                .retrieve()
-                .body(JsonNode.class);
-        } catch (org.springframework.web.client.RestClientResponseException invalid) {
-            var responseStatus = invalid.getStatusCode();
-            int status = responseStatus.value();
-            throw new DashboardPreparationRejected(
-                rejectionCategory(responseStatus).name(),
-                "COMPOSITION_HTTP_" + status,
-                AssistantMessages.DOMAIN_PREPARATION_REJECTED_HTTP.text() +
-                    status +
-                    AssistantMessages.THE_PREVIOUS_VERSION_HAS_BEEN_PRESERVED.text(),
-                responseStatus.isSameCodeAs(HttpStatus.BAD_REQUEST) ||
-                    responseStatus.isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)
-            );
-        } catch (RestClientException invalid) {
-            throw new DashboardPreparationRejected(
-                "DEPENDENCY",
-                "COMPOSITION_UNAVAILABLE",
-                AssistantMessages.DOMAIN_PREPARATION_UNAVAILABLE_THE_PREVIOUS_VERSION_HAS_BEEN_PRESERVED.text(),
-                false
-            );
-        }
+        JsonNode response = dashboards.prepare(request, authorization);
         if (
             response == null ||
             !DashboardPreparationStatus.READY.isStatus(response.path("status").asText())
@@ -341,16 +310,5 @@ public final class DashboardCompositionCompiler {
             plan.modelConfigId(),
             plan.fallbackUsed()
         );
-    }
-
-    private static DiagnosticCategory rejectionCategory(HttpStatusCode status) {
-        if (
-            status.isSameCodeAs(HttpStatus.UNAUTHORIZED) ||
-            status.isSameCodeAs(HttpStatus.FORBIDDEN)
-        ) return DiagnosticCategory.ACCESS;
-        if (status.isSameCodeAs(HttpStatus.NOT_FOUND)) return DiagnosticCategory.RESOURCE;
-        return status.is5xxServerError()
-            ? DiagnosticCategory.DEPENDENCY
-            : DiagnosticCategory.INVALID_PLAN;
     }
 }

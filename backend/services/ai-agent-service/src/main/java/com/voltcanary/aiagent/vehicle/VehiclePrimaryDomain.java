@@ -12,10 +12,8 @@ import com.voltcanary.aiagent.nativeops.NativeTableWorkflow;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
-import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
-import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.port.DeviceIntegration;
@@ -24,6 +22,7 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PrimaryDomain;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.common.business.source.SourceStatus;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -39,11 +38,11 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
     private final PrimaryDomain delegate;
     private final VehicleMonitoringOwner owner;
     private final ObjectMapper mapper;
-    private final ProtocolValidator validator;
-    private final IntentPlanStore plans;
+    private final VehicleInputs inputs;
     private final PlanStore reviews;
     private final AuthorizedPlanningContext authority;
     private final PrimaryOrchestrationJournal journal;
+    private final Clock clock;
 
     @Override
     public String id() {
@@ -115,9 +114,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
     private UUID selectedDevice(IntentPlans.ModelInput input, OrchestrationPorts.Session session) {
         var resolved = input.resolvedInputs().get("deviceId");
         if (resolved != null) return UUID.fromString(resolved.asText());
-        var request = validator.parse(
-            plans.request(session.owner(), input.state().planId(), input.token().requestId())
-        );
+        var request = inputs.submitted(session, input);
         UUID selected = null;
         for (var item : request.path("selection"))
             if (item.path("field").asText().equals("deviceId")) {
@@ -131,9 +128,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         IntentPlans.ModelInput input,
         OrchestrationPorts.Session session
     ) {
-        var request = validator.parse(
-            plans.request(session.owner(), input.state().planId(), input.token().requestId())
-        );
+        var request = inputs.submitted(session, input);
         for (var item : request.path("selection"))
             if (item.path("field").asText().equals("sourceId")) return UUID.fromString(
                 item.path("ref").asText()
@@ -148,10 +143,8 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         checkSession(session);
         var data = mapper.createObjectNode();
         var context = data.putObject("context");
-        var submitted = validator.parse(
-            plans.request(session.owner(), input.state().planId(), input.token().requestId())
-        );
-        for (var item : submitted.path("selection"))
+        var request = inputs.submitted(session, input);
+        for (var item : request.path("selection"))
             if (item.path("field").asText().equals("vehiclePoint")) {
                 context.set(
                     "selectedPoint",
@@ -193,7 +186,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         data.set("operationSchema", VehicleMonitoringSkill.schema(mapper));
         return new ContextSources.Page(
             SkillRegistry.digest(data.toString()),
-            Instant.now(),
+            clock.instant(),
             data,
             null
         );
@@ -204,10 +197,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         if (!vehicle(input)) delegate.validateProposal(input, response);
         else if (
             response.path("outcome").asText().equals(StepOutcome.PREPARED.name())
-        ) validator.validateRegistered(
-            VehicleMonitoringSkill.schema(mapper),
-            response.at("/command/payload")
-        );
+        ) inputs.requireCommand(response.at("/command/payload"));
     }
 
     @Override
@@ -232,7 +222,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
             !command.schemaId().equals(VehicleMonitoringSkill.INTENT + ":command:1") ||
             !command.schemaVersion().equals("1")
         ) throw IntentPlans.reject("VEHICLE_SKILL_VERSION_CHANGED");
-        validator.validateRegistered(VehicleMonitoringSkill.schema(mapper), command.payload());
+        inputs.requireCommand(command.payload());
         var payload = command.payload();
         UUID device = selectedDevice(input, session);
         if (
@@ -266,7 +256,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
             AssistantMessages.REVIEW_CHANGES_BEFORE_CONFIRMING_BACKGROUND_NOTIFICATIONS_WILL_NOT_BE.text(),
             List.of(AssistantProtocol.VERSION),
             List.of(action),
-            Instant.now()
+            clock.instant()
         );
         var saved = reviews.saveBounded(
             plan,

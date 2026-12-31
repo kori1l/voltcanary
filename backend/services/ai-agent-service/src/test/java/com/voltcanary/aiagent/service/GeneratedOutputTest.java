@@ -29,6 +29,7 @@ import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
+import com.voltcanary.aiagent.json.StableOrderModule;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
@@ -82,7 +83,7 @@ class GeneratedOutputTest {
     private static final String SOURCE = id(5).toString();
     private static final Instant CREATED = Instant.parse("2026-01-02T03:04:05Z");
 
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = new ObjectMapper().registerModule(new StableOrderModule());
     private final ProtocolValidator validator = new ProtocolValidator(mapper);
 
     private static UUID id(int number) {

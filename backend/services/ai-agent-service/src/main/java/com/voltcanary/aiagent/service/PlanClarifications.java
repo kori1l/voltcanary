@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.service;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.DashboardTaskLimits;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
@@ -57,7 +58,7 @@ public class PlanClarifications {
     private static final int FULL_PANEL_COLUMNS = 12;
     private static final int HALF_PANEL_COLUMNS = 6;
     private static final String STATE = "_clarification";
-    private static final Set<String> INPUT_FIELDS = Set.of(
+    private static final Set<String> INPUT_FIELDS = StableOrder.set(
         "name",
         "type",
         "manufacturer",

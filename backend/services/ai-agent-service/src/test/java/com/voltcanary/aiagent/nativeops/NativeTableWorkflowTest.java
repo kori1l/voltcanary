@@ -47,7 +47,8 @@ class NativeTableWorkflowTest {
         properties,
         authority,
         reviews,
-        journal
+        journal,
+        java.time.Clock.systemUTC()
     );
     final AuthorizedPlanningContext.Scope scope = new AuthorizedPlanningContext.Scope(
         UUID.randomUUID(),

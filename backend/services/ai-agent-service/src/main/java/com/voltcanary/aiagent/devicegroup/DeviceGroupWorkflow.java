@@ -23,7 +23,7 @@ import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
 import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.port.PrimaryReviewBindings;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,6 +50,7 @@ public final class DeviceGroupWorkflow {
     private final AuthorizedPlanningContext authority;
     private final ContextSources.History history;
     private final PrimaryReviewBindings journal;
+    private final Clock clock;
 
     ContextSources.Page context(
         IntentPlans.ModelInput input,
@@ -74,7 +75,7 @@ public final class DeviceGroupWorkflow {
         data.set("operationSchema", DeviceGroupSkill.schema(mapper));
         return new ContextSources.Page(
             SkillRegistry.digest(data.toString()),
-            Instant.now(),
+            clock.instant(),
             data,
             null
         );
@@ -300,7 +301,7 @@ public final class DeviceGroupWorkflow {
             DeviceGroupReviewText.explanation(rows),
             List.of(AssistantProtocol.VERSION),
             actions,
-            Instant.now(),
+            clock.instant(),
             selected == null ? null : selected.provider().getProviderType().name(),
             selected == null ? null : selected.provider().getName(),
             selected == null ? null : selected.modelConfig().getModelId(),

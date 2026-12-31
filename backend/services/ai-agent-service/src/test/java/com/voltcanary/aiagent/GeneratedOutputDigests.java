@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.voltcanary.aiagent.json.StableOrderModule;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
@@ -34,34 +34,17 @@ public final class GeneratedOutputDigests {
     );
     private static final ObjectMapper ORDERED = new ObjectMapper()
         .findAndRegisterModules()
-        .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+        .registerModule(new StableOrderModule())
         .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
 
     private GeneratedOutputDigests() {}
 
-    /**
-     * JSON with sorted keys and sorted required fields: the order of immutable maps and sets differs
-     * between two runs of the JVM.
-     */
+    /** JSON in the order that the application mapper gives it. */
     public static String canonical(Object value) {
         try {
-            var plain = ORDERED.convertValue(value, Object.class);
-            sortRequiredFields(plain);
-            return ORDERED.writeValueAsString(plain);
+            return ORDERED.writeValueAsString(value);
         } catch (IOException invalid) {
             throw new IllegalArgumentException(invalid);
-        }
-    }
-
-    private static void sortRequiredFields(Object value) {
-        if (value instanceof Map<?, ?> object) {
-            if (
-                object.get("required") instanceof List<?> fields &&
-                fields.stream().allMatch(String.class::isInstance)
-            ) fields.sort(null);
-            object.values().forEach(GeneratedOutputDigests::sortRequiredFields);
-        } else if (value instanceof List<?> items) {
-            items.forEach(GeneratedOutputDigests::sortRequiredFields);
         }
     }
 

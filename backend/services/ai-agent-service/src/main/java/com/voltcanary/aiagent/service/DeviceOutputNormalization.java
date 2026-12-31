@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.llm.LlmActionDraft;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
 import com.voltcanary.aiagent.model.AgentTool;
@@ -11,6 +12,13 @@ import java.util.Map;
 
 /** One deterministic pass. Unknown fields and conflicting values remain rejected by the sanitizer. */
 final class DeviceOutputNormalization {
+
+    private static final Map<String, String> ALIASES = Map.of(
+        "deviceName",
+        "name",
+        "deviceType",
+        "type"
+    );
 
     private DeviceOutputNormalization() {}
 
@@ -57,7 +65,7 @@ final class DeviceOutputNormalization {
     }
 
     private static void renameAliases(Map<String, Object> parameters, List<String> changed) {
-        for (var alias : Map.of("deviceName", "name", "deviceType", "type").entrySet()) {
+        for (var alias : StableOrder.of(ALIASES).entrySet()) {
             Object value = parameters.get(alias.getKey());
             if (
                 value instanceof String &&

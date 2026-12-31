@@ -12,6 +12,9 @@ import org.springframework.web.client.RestClientResponseException;
 /** Existing alert operations and telemetry links, isolated from new reviewed owner workflows. */
 public final class LegacyAlertOperations {
 
+    /** Shown in the summary of an alert for a value that the alert service did not send. */
+    private static final String UNREPORTED_VALUE = "UNKNOWN";
+
     private final RestClient alertClient;
 
     public LegacyAlertOperations(RestClient alertClient) {
@@ -186,8 +189,8 @@ public final class LegacyAlertOperations {
 
     private String explanationSummary(Map<String, Object> alert, Map<String, Object> rule) {
         String title = stringValue(alert.get("title"), "Alert");
-        String severity = stringValue(alert.get("severity"), "UNKNOWN");
-        String status = stringValue(alert.get("status"), "UNKNOWN");
+        String severity = stringValue(alert.get("severity"), UNREPORTED_VALUE);
+        String status = stringValue(alert.get("status"), UNREPORTED_VALUE);
         String ruleName = rule.isEmpty()
             ? stringValue(alert.get("ruleId"), "built-in rule")
             : stringValue(rule.get("name"), "configured rule");

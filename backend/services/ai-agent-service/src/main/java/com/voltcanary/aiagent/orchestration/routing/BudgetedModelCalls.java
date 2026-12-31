@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.orchestration.routing;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Usage;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
@@ -159,7 +160,7 @@ public final class BudgetedModelCalls {
                         : ModelAttemptOutcome.UNCERTAIN;
                 if (dispatched) ledger.finish(turn, attempt.callId(), state, actual, null);
                 else ledger.abandon(turn, attempt.callId());
-                var diagnosed = new LinkedHashMap<>(details);
+                var diagnosed = StableOrder.copy(details);
                 diagnosed.put("failureTypes", failureTypes(failure));
                 var failedDetails = usageDetails(diagnosed, actual);
                 if (failure instanceof ModelProposalRejected rejected) {
@@ -410,7 +411,7 @@ public final class BudgetedModelCalls {
     }
 
     private static Map<String, Object> usageDetails(Map<String, Object> details, Usage actual) {
-        var described = new LinkedHashMap<>(details);
+        var described = StableOrder.copy(details);
         described.put("usage", actual == null ? UsageKnowledge.UNKNOWN.name() : actual);
         described.put("costStatus", costStatus(actual).name());
         return described;

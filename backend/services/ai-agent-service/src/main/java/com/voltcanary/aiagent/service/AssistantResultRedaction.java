@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.json.StableOrder;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -23,7 +24,7 @@ final class AssistantResultRedaction {
 
     private static Map<String, Object> map(Map<?, ?> value, int depth) {
         Map<String, Object> result = new LinkedHashMap<>();
-        value
+        StableOrder.of(value)
             .entrySet()
             .stream()
             .limit(100)

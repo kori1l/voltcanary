@@ -189,7 +189,7 @@ class DashboardIntentFixtureTest {
         var properties = new AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboards");
         var compiler = new DashboardCreationCompiler(properties, builder, mapper);
-        var sanitizer = new LlmPlanSanitizer();
+        var sanitizer = new LlmPlanSanitizer(java.time.Clock.systemUTC());
         for (var row : fixture.path("cases")) {
             boolean clear = row.path("group").asText().equals("clear");
             String message = row.path("message").asText();

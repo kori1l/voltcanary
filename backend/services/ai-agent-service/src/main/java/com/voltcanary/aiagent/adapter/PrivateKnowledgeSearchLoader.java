@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
+import com.voltcanary.aiagent.orchestration.collaboration.KnowledgeSelection;
 import com.voltcanary.aiagent.orchestration.collaboration.PrivateKnowledge;
 import com.voltcanary.aiagent.orchestration.collaboration.RequirementChanges;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
@@ -335,7 +336,7 @@ public final class PrivateKnowledgeSearchLoader {
         private static Set<UUID> selectedCorpora(JsonNode selection) {
             var refs = new HashSet<UUID>();
             for (var item : selection)
-                if ("knowledgeCorpusRef".equals(item.path("field").asText())) refs.add(
+                if (KnowledgeSelection.CORPUS_REF.isFieldOf(item)) refs.add(
                     UUID.fromString(item.path("ref").asText())
                 );
             return refs;
@@ -344,8 +345,8 @@ public final class PrivateKnowledgeSearchLoader {
         private static boolean clearsScope(JsonNode selection) {
             for (var item : selection)
                 if (
-                    "knowledgeCorpusScope".equals(item.path("field").asText()) &&
-                    "CLEAR".equals(item.path("ref").asText())
+                    KnowledgeSelection.CORPUS_SCOPE.isFieldOf(item) &&
+                    KnowledgeSelection.Scope.CLEAR.isScope(item.path("ref").asText())
                 ) return true;
             return false;
         }

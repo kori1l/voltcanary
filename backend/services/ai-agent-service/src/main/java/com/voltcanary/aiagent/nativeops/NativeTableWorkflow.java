@@ -26,7 +26,7 @@ import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDocument;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,6 +51,7 @@ public class NativeTableWorkflow {
     private final AuthorizedPlanningContext authority;
     private final PlanStore reviews;
     private final PrimaryOrchestrationJournal journal;
+    private final Clock clock;
 
     private com.voltcanary.vcl.VclSourceBindingDescription mappingSource(
         IntentPlans.ModelInput input,
@@ -97,7 +98,7 @@ public class NativeTableWorkflow {
         data.set("operationSchema", NativeMappingSkill.commandSchema(validator));
         return new ContextSources.Page(
             SkillRegistry.digest(data.toString()),
-            Instant.now(),
+            clock.instant(),
             data,
             null
         );
@@ -166,7 +167,7 @@ public class NativeTableWorkflow {
             AssistantMessages.REVIEW_THE_CONVERSION_BEFORE_CONFIRMING.text(),
             List.of(AssistantProtocol.VERSION),
             List.of(action),
-            Instant.now()
+            clock.instant()
         );
         var saved = reviews.save(
             plan,
@@ -217,7 +218,7 @@ public class NativeTableWorkflow {
         data.set("operationSchema", NativeCollectionDraft.schema(mapper));
         return new ContextSources.Page(
             SkillRegistry.digest(data.toString()),
-            Instant.now(),
+            clock.instant(),
             data,
             null
         );
@@ -272,7 +273,7 @@ public class NativeTableWorkflow {
             AssistantMessages.REVIEW_THE_FIELDS_AND_CONFIRM_CREATION.text(),
             List.of(AssistantProtocol.VERSION, NativeCollectionDraft.PROFILE),
             List.of(action),
-            Instant.now()
+            clock.instant()
         );
         if (selected != null) plan = withModel(plan, selected);
         var ref = reference(prepared);

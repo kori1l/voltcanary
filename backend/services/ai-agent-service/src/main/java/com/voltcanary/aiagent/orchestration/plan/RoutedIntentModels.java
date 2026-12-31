@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import java.time.Clock;
 import java.util.Set;
 import java.util.UUID;
 
@@ -105,6 +106,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
     private final ProtocolValidator validator;
     private final boolean automaticCorrections;
     private final AgentGraphRunner graphRunner;
+    private final Clock clock;
 
     public RoutedIntentModels(
         RoutedModelCalls calls,
@@ -112,9 +114,10 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         Policies policies,
         IntentPlanStore store,
         ProtocolValidator validator,
-        AgentGraphRunner graphRunner
+        AgentGraphRunner graphRunner,
+        Clock clock
     ) {
-        this(calls, requests, policies, store, validator, true, graphRunner);
+        this(calls, requests, policies, store, validator, true, graphRunner, clock);
     }
 
     public RoutedIntentModels(
@@ -124,7 +127,8 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         IntentPlanStore store,
         ProtocolValidator validator,
         boolean automaticCorrections,
-        AgentGraphRunner graphRunner
+        AgentGraphRunner graphRunner,
+        Clock clock
     ) {
         this.calls = calls;
         this.requests = requests;
@@ -133,6 +137,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         this.validator = validator;
         this.automaticCorrections = automaticCorrections;
         this.graphRunner = graphRunner;
+        this.clock = clock;
     }
 
     @Override
@@ -195,7 +200,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
             .addObject()
             .put("loaderId", "verification.candidate")
             .put("snapshotId", candidate.path("candidateDigest").asText())
-            .put("asOf", java.time.Instant.now().toString())
+            .put("asOf", clock.instant().toString())
             .put("completeness", "COMPLETE")
             .putNull("nextCursor")
             .set("data", candidate);

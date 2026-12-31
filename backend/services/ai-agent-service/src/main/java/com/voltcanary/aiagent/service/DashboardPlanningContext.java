@@ -6,6 +6,7 @@ import com.voltcanary.aiagent.adapter.PlanningContextRead;
 import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
@@ -17,6 +18,7 @@ import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -41,6 +43,20 @@ public class DashboardPlanningContext {
         "&limit=" +
         MAX_CATALOGUE_ENTRIES +
         "&offset=";
+    /** Names in the description of a device, with the field of the data choice that supplies each. */
+    private static final Map<String, String> METRIC_FIELDS = Map.of("name", "key", "unit", "unit");
+    private static final Map<String, String> VEHICLE_FIELDS = Map.of(
+        "key",
+        "key",
+        "label",
+        "label",
+        "type",
+        "valueType",
+        "unit",
+        "unit",
+        "sourceId",
+        "sourceLabel"
+    );
 
     private final RestClient devices;
     private final RestClient dashboards;
@@ -191,14 +207,14 @@ public class DashboardPlanningContext {
     }
 
     private ResourceRef widgetDescriptor(JsonNode widget) {
+        JsonNode settings = widget.path("capabilities").path("settings");
         return new ResourceRef(
             "widget-" + widget.path("type").asText(),
             PlanningResourceKind.WIDGET_DESCRIPTOR,
             widget.path("type").asText(),
-            Map.of(
-                "settings",
-                mapper.convertValue(widget.path("capabilities").path("settings"), List.class)
-            )
+            settings.isArray()
+                ? Map.of("settings", mapper.convertValue(settings, List.class))
+                : Map.of()
         );
     }
 
@@ -271,7 +287,7 @@ public class DashboardPlanningContext {
         JsonNode device,
         Map<String, Object> input
     ) {
-        return new LinkedHashMap<>(
+        return StableOrder.copy(
             deviceEntry(
                 refs,
                 device.path("id").asText(),
@@ -321,36 +337,31 @@ public class DashboardPlanningContext {
                 Objects.equals(device.get("ref"), data.get("deviceRef"))
             ) {
                 DashboardDataFamily family = DashboardCapabilityContext.readFamily(data);
+                if (data.get("key") == null) continue;
                 if (family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC) {
                     metrics.add(
                         entry(
                             refs,
                             PlanningResourceKind.METRIC,
                             String.valueOf(data.get("key")),
-                            Map.of("name", data.get("key"), "unit", data.get("unit"))
+                            present(data, METRIC_FIELDS)
                         )
                     );
-                } else if (
-                    family == DashboardDataFamily.RECORDED_VEHICLE_FIELD && data.get("key") != null
-                ) {
-                    fields.add(
-                        Map.of(
-                            "key",
-                            data.get("key"),
-                            "label",
-                            data.get("label"),
-                            "type",
-                            data.get("valueType"),
-                            "unit",
-                            data.get("unit"),
-                            "sourceId",
-                            data.get("sourceLabel")
-                        )
-                    );
+                } else if (family == DashboardDataFamily.RECORDED_VEHICLE_FIELD) {
+                    fields.add(present(data, VEHICLE_FIELDS));
                 }
             }
         device.put("metrics", List.copyOf(metrics));
         device.put("fields", List.copyOf(fields));
+    }
+
+    /** The described fields under their names for the model. Metadata that the owner omits is left out. */
+    private static Map<String, Object> present(Map<?, ?> data, Map<String, String> fields) {
+        var result = new HashMap<String, Object>();
+        fields.forEach((name, field) -> {
+            if (data.get(field) != null) result.put(name, data.get(field));
+        });
+        return Map.copyOf(result);
     }
 
     private void inspect(Map<String, Object> context) {
@@ -423,7 +434,7 @@ public class DashboardPlanningContext {
             !(offered.get(id) instanceof String ref)
         ) return entry(refs, PlanningResourceKind.DEVICE, id, summary);
         refs.add(new ResourceRef(ref, PlanningResourceKind.DEVICE, id, Map.copyOf(summary)));
-        var entry = new LinkedHashMap<>(summary);
+        var entry = StableOrder.copy(summary);
         entry.put("ref", ref);
         return entry;
     }

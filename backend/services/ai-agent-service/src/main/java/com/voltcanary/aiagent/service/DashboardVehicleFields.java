@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.common.business.dashboard.DashboardDataFamily;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,7 +68,7 @@ final class DashboardVehicleFields {
             !"".equals(panel.get("unit")) &&
             !Objects.equals(panel.get("unit"), choice.get("unit"))
         ) return panel;
-        var normalized = new LinkedHashMap<Object, Object>(panel);
+        var normalized = StableOrder.<Object, Object>copy(panel);
         normalized.put("vehicleField", field);
         if (choice.get("sourceRef") != null) normalized.put("sourceRef", choice.get("sourceRef"));
         normalized.remove("metric");
@@ -104,7 +105,7 @@ final class DashboardVehicleFields {
                             !"".equals(unit) &&
                             !Objects.equals(unit, recorded.get("unit"))
                         ) return panel;
-                        var normalized = new LinkedHashMap<Object, Object>(panel);
+                        var normalized = StableOrder.<Object, Object>copy(panel);
                         normalized.put("vehicleField", field);
                         normalized.remove("metric");
                         normalized.remove("unit");

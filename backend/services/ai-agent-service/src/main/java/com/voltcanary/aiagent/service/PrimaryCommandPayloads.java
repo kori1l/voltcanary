@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
@@ -203,7 +204,7 @@ final class PrimaryCommandPayloads {
 
     /** The review names the template that will run, so nothing is chosen after approval. */
     static Map<String, Object> demoPayload(Map<String, Object> proposed) {
-        var reviewed = new LinkedHashMap<>(proposed);
+        var reviewed = StableOrder.copy(proposed);
         reviewed.put(
             "profile",
             DemoTemplate.choose(proposed.get("profile"), proposed.get("type")).name()

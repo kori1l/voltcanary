@@ -4,11 +4,18 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
-import java.util.Set;
+import java.util.List;
 import java.util.UUID;
 
 /** Bounded edits preserve every omitted zone and threshold. No model-supplied replacement document. */
 public final class VehicleMonitoringDraft {
+
+    private static final List<String> ZONE_FIELDS = List.of(
+        "name",
+        "latitude",
+        "longitude",
+        "radiusMetres"
+    );
 
     private VehicleMonitoringDraft() {}
 
@@ -31,7 +38,7 @@ public final class VehicleMonitoringDraft {
                 if (!edit.path("zoneId").isNull()) throw new IllegalArgumentException(
                     "New zone identities are server assigned"
                 );
-                for (String key : Set.of("name", "latitude", "longitude", "radiusMetres"))
+                for (String key : ZONE_FIELDS)
                     if (edit.path(key).isNull()) throw new IllegalArgumentException(
                         "New zone needs explicit name, centre and radius"
                     );
@@ -43,8 +50,7 @@ public final class VehicleMonitoringDraft {
                             (identity + "/" + index).getBytes(StandardCharsets.UTF_8)
                         ).toString()
                     );
-                for (String key : Set.of("name", "latitude", "longitude", "radiusMetres"))
-                    field(zone, key, edit.path(key));
+                for (String key : ZONE_FIELDS) field(zone, key, edit.path(key));
             } else {
                 String id = edit.path("zoneId").asText();
                 if (!touched.add(id)) throw new IllegalArgumentException("Edit each zone once");
@@ -56,13 +62,13 @@ public final class VehicleMonitoringDraft {
                     "Choose an existing zone identity"
                 );
                 if (op.equals("REMOVE")) {
-                    for (String key : Set.of("name", "latitude", "longitude", "radiusMetres"))
+                    for (String key : ZONE_FIELDS)
                         if (!edit.path(key).isNull()) throw new IllegalArgumentException(
                             "Removal must not contain geometry edits"
                         );
                     zones.remove(selected);
                 } else if (op.equals("UPDATE")) {
-                    for (String key : Set.of("name", "latitude", "longitude", "radiusMetres"))
+                    for (String key : ZONE_FIELDS)
                         if (!edit.path(key).isNull()) field(
                             (ObjectNode) zones.get(selected),
                             key,

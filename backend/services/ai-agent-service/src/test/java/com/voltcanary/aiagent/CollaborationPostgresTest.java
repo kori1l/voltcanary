@@ -555,7 +555,8 @@ class CollaborationPostgresTest {
             new com.voltcanary.aiagent.config.AiAgentProperties(),
             ownerClients,
             journal,
-            f.jdbc
+            f.jdbc,
+            f.clock
         );
         domain.read(input, f.session);
         var loading = new com.voltcanary.aiagent.orchestration.context.ContextLoading(
@@ -757,7 +758,8 @@ class CollaborationPostgresTest {
             store,
             f.validator,
             false,
-            f.runner
+            f.runner,
+            f.clock
         );
         var outcome = routed.step(input, f.session, UUID.randomUUID());
         assertThat(outcome).isInstanceOfSatisfying(

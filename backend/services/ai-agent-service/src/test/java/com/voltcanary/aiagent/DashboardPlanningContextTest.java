@@ -126,6 +126,74 @@ class DashboardPlanningContextTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = { false, true })
+    void missingMetadataOfDataAndWidgetsIsLeftOut(boolean operations) {
+        properties.setDashboardOperationsEnabled(operations);
+        UUID device = UUID.randomUUID();
+        server
+            .expect(requestTo("http://dashboards/dashboard-templates"))
+            .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+        server
+            .expect(requestTo("http://dashboards/dashboards/composition/widget-types"))
+            .andRespond(
+                withSuccess(
+                    """
+                    [{"type":"text"},{"type":"value","capabilities":{}},
+                     {"type":"map","capabilities":{"settings":null}}]""",
+                    MediaType.APPLICATION_JSON
+                )
+            );
+        server
+            .expect(requestTo("http://devices/devices/" + device))
+            .andRespond(
+                withSuccess(
+                    "{\"id\":\"" + device + "\",\"name\":\"Bus\",\"type\":\"VEHICLE\"}",
+                    MediaType.APPLICATION_JSON
+                )
+            );
+        server
+            .expect(requestTo("http://devices/devices/" + device + "/data-sources"))
+            .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+        server
+            .expect(requestTo("http://dashboards/dashboards/composition/capabilities"))
+            .andRespond(
+                withSuccess(
+                    """
+                    {"snapshotId":"current","diagnostics":[],"choices":[
+                      {"choiceId":"doors","deviceId":"%1$s","family":"REGISTERED_NUMERIC_METRIC","key":"doorCount",
+                       "views":[]},
+                      {"choiceId":"line","deviceId":"%1$s","family":"RECORDED_VEHICLE_FIELD","key":"route",
+                       "views":[]}]}
+                    """.formatted(device),
+                    MediaType.APPLICATION_JSON
+                )
+            );
+
+        var prepared = context().enrich(
+            base,
+            Map.of("deviceIds", List.of(device.toString())),
+            "Bearer current"
+        );
+
+        assertThat(prepared.refs())
+            .filteredOn(ref -> ref.kind() == PlanningResourceKind.METRIC)
+            .singleElement()
+            .satisfies(ref -> assertThat(ref.summary()).isEqualTo(Map.of("name", "doorCount")));
+        assertThat(prepared.refs())
+            .filteredOn(ref -> ref.kind() == PlanningResourceKind.WIDGET_DESCRIPTOR)
+            .hasSize(operations ? 3 : 0)
+            .allSatisfy(ref -> assertThat(ref.summary()).isEmpty());
+        // The operation protocol offers fields only as data choices.
+        if (!operations) assertThat(prepared.context().get("dashboardDevices"))
+            .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.list(Map.class))
+            .singleElement()
+            .satisfies(choice ->
+                assertThat(choice.get("fields")).isEqualTo(List.of(Map.of("key", "route")))
+            );
+        server.verify();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = { false, true })
     void onlyCurrentDomainSummariesAndOpaqueRefsReachDashboardPlanning(boolean operations) {
         properties.setDashboardOperationsEnabled(operations);
         UUID device = UUID.randomUUID(),

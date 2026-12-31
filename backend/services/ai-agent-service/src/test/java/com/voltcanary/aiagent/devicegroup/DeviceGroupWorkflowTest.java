@@ -126,7 +126,8 @@ class DeviceGroupWorkflowTest {
             reviews,
             authority,
             history,
-            mock(PrimaryReviewBindings.class)
+            mock(PrimaryReviewBindings.class),
+            java.time.Clock.systemUTC()
         );
     }
 

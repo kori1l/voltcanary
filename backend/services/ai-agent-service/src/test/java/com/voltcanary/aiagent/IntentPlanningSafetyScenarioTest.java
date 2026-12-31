@@ -388,7 +388,8 @@ class IntentPlanningSafetyScenarioTest {
                 ),
             f.store,
             f.validator,
-            f.runner
+            f.runner,
+            f.clock
         );
         var runtime = f.orchestration(models);
         var state = f.send(
@@ -926,7 +927,8 @@ class IntentPlanningSafetyScenarioTest {
                 ),
             f.store,
             f.validator,
-            f.runner
+            f.runner,
+            f.clock
         );
         var runtime = f.orchestration(models);
         var original = f.submit("Create two devices, keep their settings separate", 0, null);

@@ -12,6 +12,7 @@ import com.voltcanary.aiagent.dto.DashboardTurnMetadata;
 import com.voltcanary.aiagent.dto.PlanResponse;
 import com.voltcanary.aiagent.exception.FailureCategory;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.model.PlanningStatus;
 import com.voltcanary.aiagent.port.DashboardTasks;
@@ -193,8 +194,8 @@ public class DashboardTaskTurns {
                 ? DashboardTaskState.Provenance.USER_ACCEPTED_DEFAULT
                 : DashboardTaskState.Provenance.USER_EXPLICIT
         );
-        var values = new LinkedHashMap<>(submission.input());
-        values.putAll(DashboardTaskContext.input(working.state()));
+        var values = StableOrder.copy(submission.input());
+        values.putAll(StableOrder.of(DashboardTaskContext.input(working.state())));
         values.put("dashboardTurnId", turn.turnId().toString());
         Consumer<String> name = candidate ->
             confirmProposedName(submission, working, candidate, acceptedDefault, explicit);

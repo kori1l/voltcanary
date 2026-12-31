@@ -4,12 +4,14 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.domain.ConversationRedaction;
+import com.voltcanary.aiagent.json.StableOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Collection;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 
@@ -80,7 +82,8 @@ public final class TracePayload {
         if (depth > 8) return "[truncated]";
         if (value instanceof Map<?, ?> map) {
             var result = new LinkedHashMap<String, Object>();
-            map.entrySet()
+            StableOrder.of(map)
+                .entrySet()
                 .stream()
                 .limit(80)
                 .forEach(entry -> {
@@ -99,7 +102,7 @@ public final class TracePayload {
         }
         if (value instanceof Collection<?> list) {
             var result = new java.util.ArrayList<>(
-                list
+                (list instanceof Set<?> set ? StableOrder.of(set) : list)
                     .stream()
                     .limit(40)
                     .map(item -> clean(item, depth + 1))

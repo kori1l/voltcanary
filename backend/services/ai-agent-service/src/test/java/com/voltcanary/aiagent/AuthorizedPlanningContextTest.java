@@ -95,6 +95,42 @@ class AuthorizedPlanningContextTest {
     }
 
     @Test
+    void widgetDescriptorWithoutSettingsRenewsUntilItsOwnerAddsSettings() {
+        var ref = new AuthorizedPlanningContext.ResourceRef(
+            "widget-text",
+            PlanningResourceKind.WIDGET_DESCRIPTOR,
+            "text",
+            Map.of()
+        );
+        for (String current : List.of("{}", "{\"settings\":null}")) {
+            server
+                .expect(requestTo("http://dashboards/dashboards/composition/widget-types"))
+                .andRespond(
+                    withSuccess(
+                        "[{\"type\":\"text\",\"capabilities\":" + current + "}]",
+                        MediaType.APPLICATION_JSON
+                    )
+                );
+            contexts().revalidate(List.of(ref), "Bearer current");
+            server.verify();
+            server.reset();
+        }
+        server
+            .expect(requestTo("http://dashboards/dashboards/composition/widget-types"))
+            .andRespond(
+                withSuccess(
+                    "[{\"type\":\"text\",\"capabilities\":{\"settings\":[]}}]",
+                    MediaType.APPLICATION_JSON
+                )
+            );
+        assertThatThrownBy(() ->
+            contexts().revalidate(List.of(ref), "Bearer current")
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.CONFLICT)
+        );
+    }
+
+    @Test
     void metadataReferencesRevalidateTheirRealOwningDeviceAndSourceInsteadOfAnInventedResourceRoute() {
         var ref = new AuthorizedPlanningContext.ResourceRef(
             "data-ref",

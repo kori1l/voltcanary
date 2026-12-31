@@ -17,7 +17,8 @@ import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.trace.AssistantTrace;
-import java.time.Instant;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +63,7 @@ public class ActionPlanner {
     private final AiModelResolver aiModelResolver;
     private final AiModelAdapterRegistry adapterRegistry;
     private final AiAgentModelRunRecorder runRecorder;
+    private final Clock clock;
 
     public AgentPlan plan(
         AuthenticatedUser user,
@@ -70,7 +72,7 @@ public class ActionPlanner {
         UUID providerId,
         UUID modelConfigId
     ) {
-        AgentPlan fallback = RuleBasedPlanning.plan(user, message, context);
+        AgentPlan fallback = RuleBasedPlanning.plan(user, message, context, clock);
         var model = aiModelResolver.resolve(user, providerId, modelConfigId);
         if (model.isPresent()) return planWithModel(
             new ModelRequest(
@@ -139,7 +141,7 @@ public class ActionPlanner {
     }
 
     private AgentPlan planWithModel(ModelRequest request) {
-        long started = System.currentTimeMillis();
+        long startedNanos = System.nanoTime();
         try {
             var draft = acceptableDraft(request);
             var plan = llmPlanSanitizer.sanitize(
@@ -153,10 +155,10 @@ public class ActionPlanner {
                 !request.dashboard() &&
                 plan.safetyNotes().contains("MODEL_CONTRACT_REJECTED")
             ) plan = repairedDevicePlan(request);
-            record(request, ModelRunStatus.SUCCESS, started, null, null, plan.id());
+            record(request, ModelRunStatus.SUCCESS, startedNanos, null, null, plan.id());
             return withModelMetadata(plan, request.model(), false);
         } catch (Exception failure) {
-            return failedPlan(request, failure, started);
+            return failedPlan(request, failure, startedNanos);
         }
     }
 
@@ -240,7 +242,7 @@ public class ActionPlanner {
         return draft.actions() == null || draft.actions().isEmpty();
     }
 
-    private AgentPlan failedPlan(ModelRequest request, Exception failure, long started) {
+    private AgentPlan failedPlan(ModelRequest request, Exception failure, long startedNanos) {
         UUID planId = UUID.randomUUID();
         boolean outputLimit = failure instanceof IncompleteModelResponseException;
         String code = outputLimit
@@ -249,7 +251,7 @@ public class ActionPlanner {
         String reason = failure.getClass().getSimpleName();
         if (REPORTED_REASONS.contains(String.valueOf(failure.getMessage()))) reason +=
             ": " + failure.getMessage();
-        record(request, ModelRunStatus.FAILED, started, code, reason, planId);
+        record(request, ModelRunStatus.FAILED, startedNanos, code, reason, planId);
         var model = request.model();
         return new AgentPlan(
             planId,
@@ -261,7 +263,7 @@ public class ActionPlanner {
                 : AssistantMessages.THE_SELECTED_MODEL_DID_NOT_PREPARE_A_VERIFIABLE_PLAN.text(),
             List.of("Provider request failed; no alternate model was selected.", code),
             List.of(),
-            Instant.now(),
+            clock.instant(),
             model.provider().getProviderType().name(),
             model.provider().getName(),
             model.modelConfig().getModelId(),
@@ -274,7 +276,7 @@ public class ActionPlanner {
     private void record(
         ModelRequest request,
         ModelRunStatus status,
-        long started,
+        long startedNanos,
         String code,
         String reason,
         UUID planId
@@ -284,7 +286,7 @@ public class ActionPlanner {
             request.user().userId(),
             request.model(),
             status,
-            System.currentTimeMillis() - started,
+            Duration.ofNanos(System.nanoTime() - startedNanos).toMillis(),
             code,
             reason,
             planId

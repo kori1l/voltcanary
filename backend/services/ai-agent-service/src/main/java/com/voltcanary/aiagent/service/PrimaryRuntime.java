@@ -262,7 +262,8 @@ public final class PrimaryRuntime {
             ports.plans(),
             ports.validator(),
             profile.automaticCorrections(),
-            ports.graphRunner()
+            ports.graphRunner(),
+            ports.clock()
         );
     }
 

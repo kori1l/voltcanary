@@ -73,7 +73,8 @@ class TelemetryWindowPreparationTest {
                 mock(PrimaryDeviceReads.class),
                 mock(PrimaryTelemetryReads.class),
                 mock(com.voltcanary.aiagent.port.AlertDestinationReads.class)
-            )
+            ),
+            java.time.Clock.systemUTC()
         );
     }
 
