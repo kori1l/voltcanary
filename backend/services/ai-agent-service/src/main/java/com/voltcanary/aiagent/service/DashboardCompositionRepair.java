@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
+import com.voltcanary.aiagent.model.AgentTool;
 import java.util.List;
 import java.util.Map;
 
@@ -21,7 +22,7 @@ final class DashboardCompositionRepair {
                 .stream()
                 .anyMatch(
                     action ->
-                        !"CREATE_DASHBOARD".equals(action.tool()) ||
+                        !AgentTool.CREATE_DASHBOARD.name().equals(action.tool()) ||
                         action.parameters() == null ||
                         !DashboardOperationProtocol.VERSION.equals(
                             action.parameters().get("protocol")
@@ -33,7 +34,7 @@ final class DashboardCompositionRepair {
         return draft
             .actions()
             .stream()
-            .filter(action -> "CREATE_DASHBOARD".equals(action.tool()))
+            .filter(action -> AgentTool.CREATE_DASHBOARD.name().equals(action.tool()))
             .anyMatch(
                 action ->
                     action.parameters() != null &&

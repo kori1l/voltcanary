@@ -7,6 +7,8 @@ import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ParameterProposalPolicy;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.SkillConfirmation;
+import com.voltcanary.aiagent.orchestration.contract.SkillExecutionMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -139,8 +141,8 @@ public final class VehicleMonitoringSkill {
             INTENT + ":command:1",
             rules,
             List.of(),
-            "MODEL",
-            "REVIEW_REQUIRED",
+            SkillExecutionMode.MODEL,
+            SkillConfirmation.REVIEW_REQUIRED,
             List.of(ContextLoaderIds.WORKFLOW_CONTEXT, ContextLoaderIds.CONVERSATION_HISTORY),
             List.of(INTENT),
             List.of("SCOPED_DOMAIN_PREPARATION", "IMMUTABLE_REVIEW"),

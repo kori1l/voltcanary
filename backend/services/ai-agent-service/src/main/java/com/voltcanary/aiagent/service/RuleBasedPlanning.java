@@ -8,10 +8,12 @@ import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** Local fallback proposals; authorization and execution remain in their owning services. */
@@ -31,192 +33,19 @@ final class RuleBasedPlanning {
 
     static AgentPlan plan(AuthenticatedUser user, String message, Map<String, Object> context) {
         String normalized = message.toLowerCase(Locale.ROOT);
+        var wishes = wishes(normalized, context);
         List<AgentAction> actions = new ArrayList<>();
-        boolean wantsDemoDevice =
-            containsAny(normalized, "demo", "sample", "simulated") &&
-            containsAny(normalized, "device", "plug", "fridge", "meter");
-        boolean wantsDevice = containsAny(
-            normalized,
-            "device",
-            "sensor",
-            "plug",
-            "fridge",
-            "meter"
-        );
-        boolean wantsYamlValidation =
-            containsAny(
-                normalized,
-                "validate",
-                "check yaml",
-                AssistantLanguage.PATTERN_VALIDATE_IMPERATIVE.value(),
-                AssistantLanguage.PATTERN_VALIDATE_VERB.value()
-            ) &&
-            (normalized.contains("yaml") || contextValue(context, "yamlConfig") != null);
-        boolean wantsSimulator =
-            !wantsYamlValidation &&
-            containsAny(
-                normalized,
-                "simulator",
-                "simulation",
-                "yaml",
-                "source",
-                "telemetry source"
-            );
-        boolean wantsRule = containsAny(
-            normalized,
-            "alert rule",
-            "rule",
-            "threshold",
-            "power spike",
-            "configure alert"
-        );
-        boolean wantsRuleTest = containsAny(
-            normalized,
-            "test rule",
-            "simulate rule",
-            "preview rule"
-        );
-        boolean wantsExplainAlert =
-            containsAny(normalized, "explain alert", "why alert", "alert explanation") ||
-            (contextValue(context, "alertId") != null && containsAny(normalized, "explain", "why"));
-        boolean wantsTelemetry =
-            containsAny(normalized, "open telemetry", "telemetry window", "show telemetry") ||
-            (contextValue(context, "deviceId") != null &&
-                containsAny(normalized, "telemetry", "chart", "window"));
-        boolean wantsStart = containsAny(normalized, "start simulation", "start simulator");
-        boolean wantsStop = containsAny(normalized, "stop simulation", "stop simulator");
-
-        if (wantsExplainAlert) {
-            actions.add(
-                new AgentAction(
-                    UUID.randomUUID(),
-                    AgentTool.EXPLAIN_ALERT,
-                    "Explain alert",
-                    "Load alert details, related rule data when available, and the telemetry route for evidence.",
-                    false,
-                    Map.of("alertId", stringValue(context, "alertId", ""))
-                )
-            );
-        }
-
-        if (wantsTelemetry) {
-            actions.add(
-                new AgentAction(
-                    UUID.randomUUID(),
-                    AgentTool.OPEN_TELEMETRY_WINDOW,
-                    "Open telemetry window",
-                    "Open the device telemetry view with the current metric and time window.",
-                    false,
-                    telemetryParameters(context)
-                )
-            );
-        }
-
-        if (wantsRuleTest) {
-            actions.add(
-                new AgentAction(
-                    UUID.randomUUID(),
-                    AgentTool.TEST_ALERT_RULE,
-                    "Test alert rule",
-                    "Preview an alert rule against the selected device and time window without saving it.",
-                    false,
-                    alertRuleParameters(context)
-                )
-            );
-        } else if (wantsRule) {
-            actions.add(
-                new AgentAction(
-                    UUID.randomUUID(),
-                    AgentTool.CREATE_ALERT_RULE,
-                    "Create alert rule",
-                    "Create a configurable alert rule using alert-service after confirmation.",
-                    true,
-                    alertRuleParameters(context)
-                )
-            );
-        }
-
-        if (wantsDemoDevice) {
-            actions.add(
-                new AgentAction(
-                    UUID.randomUUID(),
-                    AgentTool.CREATE_DEMO_DEVICE,
-                    "Create demo device",
-                    "Create a demo device with a simulator source and simulator configuration.",
-                    true,
-                    demoDeviceParameters(message, context)
-                )
-            );
-        } else if (wantsDevice) {
-            actions.add(
-                new AgentAction(
-                    UUID.randomUUID(),
-                    AgentTool.CREATE_DEVICE,
-                    "Create device",
-                    "Create a device through device-service using the current user's authorization.",
-                    true,
-                    deviceParameters(message, context)
-                )
-            );
-        }
-
-        if (!wantsDemoDevice && (wantsSimulator || wantsDevice)) {
-            actions.add(
-                new AgentAction(
-                    UUID.randomUUID(),
-                    AgentTool.CREATE_DATA_SOURCE,
-                    "Create simulator data source",
-                    "Attach a SIMULATOR data source to the target device through device-service.",
-                    true,
-                    dataSourceParameters(message, context)
-                )
-            );
-            actions.add(
-                new AgentAction(
-                    UUID.randomUUID(),
-                    AgentTool.CREATE_SIMULATOR_CONFIG,
-                    "Create simulator config",
-                    "Create or replace simulator YAML through simulator-service.",
-                    true,
-                    simulatorParameters(message, context)
-                )
-            );
-        }
-
-        if (wantsStart) {
-            actions.add(
-                new AgentAction(
-                    UUID.randomUUID(),
-                    AgentTool.START_SIMULATION,
-                    "Start simulation",
-                    "Start simulator telemetry for the target device.",
-                    true,
-                    Map.of("deviceId", stringValue(context, "deviceId", ""))
-                )
-            );
-        }
-
-        if (wantsStop) {
-            actions.add(
-                new AgentAction(
-                    UUID.randomUUID(),
-                    AgentTool.STOP_SIMULATION,
-                    "Stop simulation",
-                    "Stop simulator telemetry for the target device.",
-                    true,
-                    Map.of("deviceId", stringValue(context, "deviceId", ""))
-                )
-            );
-        }
-
+        addReads(actions, wishes, context);
+        addAlertRule(actions, wishes, context);
+        addDevice(actions, wishes, message, context);
+        addSimulationControl(actions, wishes, context);
         if (
             actions.isEmpty() &&
-            wantsYamlValidation &&
+            wishes.contains(Wish.YAML_VALIDATION) &&
             !stringValue(context, "yamlConfig", "").isBlank()
         ) {
             actions.add(
-                new AgentAction(
-                    UUID.randomUUID(),
+                action(
                     AgentTool.VALIDATE_SIMULATOR_YAML,
                     "Validate simulator YAML",
                     "Validate provided simulator YAML without changing resources.",
@@ -244,6 +73,232 @@ final class RuleBasedPlanning {
             ),
             actions,
             Instant.now()
+        );
+    }
+
+    /** What the words of the message ask for; one message can ask for several. */
+    private enum Wish {
+        DEMO_DEVICE,
+        DEVICE,
+        YAML_VALIDATION,
+        SIMULATOR,
+        RULE,
+        RULE_TEST,
+        ALERT_EXPLANATION,
+        TELEMETRY,
+        SIMULATION_START,
+        SIMULATION_STOP,
+    }
+
+    private static Set<Wish> wishes(String normalized, Map<String, Object> context) {
+        var wishes = EnumSet.noneOf(Wish.class);
+        if (
+            containsAny(normalized, "demo", "sample", "simulated") &&
+            containsAny(normalized, "device", "plug", "fridge", "meter")
+        ) wishes.add(Wish.DEMO_DEVICE);
+        if (containsAny(normalized, "device", "sensor", "plug", "fridge", "meter")) wishes.add(
+            Wish.DEVICE
+        );
+        if (
+            containsAny(
+                normalized,
+                "validate",
+                "check yaml",
+                AssistantLanguage.PATTERN_VALIDATE_IMPERATIVE.value(),
+                AssistantLanguage.PATTERN_VALIDATE_VERB.value()
+            ) &&
+            (normalized.contains("yaml") || contextValue(context, "yamlConfig") != null)
+        ) wishes.add(Wish.YAML_VALIDATION);
+        if (
+            !wishes.contains(Wish.YAML_VALIDATION) &&
+            containsAny(normalized, "simulator", "simulation", "yaml", "source", "telemetry source")
+        ) wishes.add(Wish.SIMULATOR);
+        if (
+            containsAny(
+                normalized,
+                "alert rule",
+                "rule",
+                "threshold",
+                "power spike",
+                "configure alert"
+            )
+        ) wishes.add(Wish.RULE);
+        if (containsAny(normalized, "test rule", "simulate rule", "preview rule")) wishes.add(
+            Wish.RULE_TEST
+        );
+        if (
+            containsAny(normalized, "explain alert", "why alert", "alert explanation") ||
+            (contextValue(context, "alertId") != null && containsAny(normalized, "explain", "why"))
+        ) wishes.add(Wish.ALERT_EXPLANATION);
+        if (
+            containsAny(normalized, "open telemetry", "telemetry window", "show telemetry") ||
+            (contextValue(context, "deviceId") != null &&
+                containsAny(normalized, "telemetry", "chart", "window"))
+        ) wishes.add(Wish.TELEMETRY);
+        if (containsAny(normalized, "start simulation", "start simulator")) wishes.add(
+            Wish.SIMULATION_START
+        );
+        if (containsAny(normalized, "stop simulation", "stop simulator")) wishes.add(
+            Wish.SIMULATION_STOP
+        );
+        return wishes;
+    }
+
+    private static void addReads(
+        List<AgentAction> actions,
+        Set<Wish> wishes,
+        Map<String, Object> context
+    ) {
+        if (wishes.contains(Wish.ALERT_EXPLANATION)) {
+            actions.add(
+                action(
+                    AgentTool.EXPLAIN_ALERT,
+                    "Explain alert",
+                    "Load alert details, related rule data when available, and the telemetry route for evidence.",
+                    false,
+                    Map.of("alertId", stringValue(context, "alertId", ""))
+                )
+            );
+        }
+
+        if (wishes.contains(Wish.TELEMETRY)) {
+            actions.add(
+                action(
+                    AgentTool.OPEN_TELEMETRY_WINDOW,
+                    "Open telemetry window",
+                    "Open the device telemetry view with the current metric and time window.",
+                    false,
+                    telemetryParameters(context)
+                )
+            );
+        }
+    }
+
+    private static void addAlertRule(
+        List<AgentAction> actions,
+        Set<Wish> wishes,
+        Map<String, Object> context
+    ) {
+        if (wishes.contains(Wish.RULE_TEST)) {
+            actions.add(
+                action(
+                    AgentTool.TEST_ALERT_RULE,
+                    "Test alert rule",
+                    "Preview an alert rule against the selected device and time window without saving it.",
+                    false,
+                    alertRuleParameters(context)
+                )
+            );
+        } else if (wishes.contains(Wish.RULE)) {
+            actions.add(
+                action(
+                    AgentTool.CREATE_ALERT_RULE,
+                    "Create alert rule",
+                    "Create a configurable alert rule using alert-service after confirmation.",
+                    true,
+                    alertRuleParameters(context)
+                )
+            );
+        }
+    }
+
+    private static void addDevice(
+        List<AgentAction> actions,
+        Set<Wish> wishes,
+        String message,
+        Map<String, Object> context
+    ) {
+        if (wishes.contains(Wish.DEMO_DEVICE)) {
+            actions.add(
+                action(
+                    AgentTool.CREATE_DEMO_DEVICE,
+                    "Create demo device",
+                    "Create a demo device with a simulator source and simulator configuration.",
+                    true,
+                    demoDeviceParameters(message, context)
+                )
+            );
+        } else if (wishes.contains(Wish.DEVICE)) {
+            actions.add(
+                action(
+                    AgentTool.CREATE_DEVICE,
+                    "Create device",
+                    "Create a device through device-service using the current user's authorization.",
+                    true,
+                    deviceParameters(message, context)
+                )
+            );
+        }
+
+        if (
+            !wishes.contains(Wish.DEMO_DEVICE) &&
+            (wishes.contains(Wish.SIMULATOR) || wishes.contains(Wish.DEVICE))
+        ) {
+            actions.add(
+                action(
+                    AgentTool.CREATE_DATA_SOURCE,
+                    "Create simulator data source",
+                    "Attach a SIMULATOR data source to the target device through device-service.",
+                    true,
+                    dataSourceParameters(message, context)
+                )
+            );
+            actions.add(
+                action(
+                    AgentTool.CREATE_SIMULATOR_CONFIG,
+                    "Create simulator config",
+                    "Create or replace simulator YAML through simulator-service.",
+                    true,
+                    simulatorParameters(message, context)
+                )
+            );
+        }
+    }
+
+    private static void addSimulationControl(
+        List<AgentAction> actions,
+        Set<Wish> wishes,
+        Map<String, Object> context
+    ) {
+        if (wishes.contains(Wish.SIMULATION_START)) {
+            actions.add(
+                action(
+                    AgentTool.START_SIMULATION,
+                    "Start simulation",
+                    "Start simulator telemetry for the target device.",
+                    true,
+                    Map.of("deviceId", stringValue(context, "deviceId", ""))
+                )
+            );
+        }
+
+        if (wishes.contains(Wish.SIMULATION_STOP)) {
+            actions.add(
+                action(
+                    AgentTool.STOP_SIMULATION,
+                    "Stop simulation",
+                    "Stop simulator telemetry for the target device.",
+                    true,
+                    Map.of("deviceId", stringValue(context, "deviceId", ""))
+                )
+            );
+        }
+    }
+
+    private static AgentAction action(
+        AgentTool tool,
+        String title,
+        String description,
+        boolean requiresConfirmation,
+        Map<String, Object> parameters
+    ) {
+        return new AgentAction(
+            UUID.randomUUID(),
+            tool,
+            title,
+            description,
+            requiresConfirmation,
+            parameters
         );
     }
 

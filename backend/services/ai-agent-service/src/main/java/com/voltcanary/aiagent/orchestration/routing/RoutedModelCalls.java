@@ -185,48 +185,9 @@ public final class RoutedModelCalls {
     ) {
         RoutingPolicy policy = validator.read("routingPolicy", policyDocument, RoutingPolicy.class);
         boolean planner = request.path("kind").asText().equals("planner.request");
-        String responseDefinition;
-        JsonNode responseSchema;
-        String intent;
-        String skillVersion;
-        Consumer<JsonNode> check;
-        if (planner) {
-            if (selection.phase() != ModelCallPhase.PLANNER) throw new ModelRouting.Stop(
-                "PHASE_MISMATCH"
-            );
-            validator.validate("plannerRequest", request);
-            if (
-                !mapper
-                    .valueToTree(registry.catalogue(authorizedIntents, capabilities))
-                    .equals(request.path("catalogue"))
-            ) throw new ModelRouting.Stop("CATALOGUE_MISMATCH");
-            intent = "";
-            skillVersion = "catalogue-v1";
-            responseDefinition = "plannerResponse";
-            responseSchema = validator.projection(responseDefinition);
-            check = response -> registry.validatePlanner(response, authorizedIntents, capabilities);
-        } else {
-            if (
-                !Set.of(ModelCallPhase.STEP, ModelCallPhase.REPAIR, ModelCallPhase.VERIFY).contains(
-                    selection.phase()
-                )
-            ) throw new ModelRouting.Stop("PHASE_MISMATCH");
-            var manifest = registry.validateStepRequest(request, authorizedIntents, capabilities);
-            if (
-                !manifest.modelProfileId().equals(selection.profileId())
-            ) throw new ModelRouting.Stop("PROFILE_MISMATCH");
-            intent = manifest.intentId();
-            skillVersion = manifest.skillVersion();
-            boolean verifying = selection.phase() == ModelCallPhase.VERIFY;
-            responseDefinition = verifying ? "assessmentResponse" : "stepResponse";
-            responseSchema = verifying
-                ? validator.projection(responseDefinition)
-                : registry.responseProjection(intent, authorizedIntents, capabilities);
-            check = verifying
-                ? response -> validateAssessment(request, response)
-                : response ->
-                      registry.validateStep(request, response, authorizedIntents, capabilities);
-        }
+        var contract = planner
+            ? plannerContract(request, selection, authorizedIntents, capabilities)
+            : stepContract(request, selection, authorizedIntents, capabilities);
         ledger.open(turn, policy);
         JsonNode prepared = adapter.prepareContext(
             request.deepCopy(),
@@ -240,19 +201,19 @@ public final class RoutedModelCalls {
         var route = ModelRouting.select(
             policy,
             selection.profileId(),
-            intent,
+            contract.intent(),
             selection.phase(),
             candidate -> {
                 String body =
                     correction == null
                         ? adapter.serialize(
                               prepared.deepCopy(),
-                              responseSchema.deepCopy(),
+                              contract.responseSchema().deepCopy(),
                               candidate.outputMode()
                           )
                         : adapter.serializeCorrection(
                               prepared.deepCopy(),
-                              responseSchema.deepCopy(),
+                              contract.responseSchema().deepCopy(),
                               candidate.outputMode(),
                               correction
                           );
@@ -276,7 +237,7 @@ public final class RoutedModelCalls {
             SkillRegistry.digest(body),
             policy.policyId(),
             policy.policyVersion(),
-            skillVersion,
+            contract.skillVersion(),
             AssistantProtocol.VERSION,
             planner ? "dialogue-v1" : request.at("/context/projectionVersion").asText(),
             route,
@@ -286,11 +247,11 @@ public final class RoutedModelCalls {
             turn,
             attempt,
             body,
-            responseDefinition,
+            contract.responseDefinition(),
             correlation,
             adapter,
             proposal -> {
-                check.accept(proposal);
+                contract.check().accept(proposal);
                 if (
                     correction != null &&
                     planner &&
@@ -302,6 +263,71 @@ public final class RoutedModelCalls {
                 applicationCheck.accept(proposal);
             },
             () -> verifyAccess.accept(prepared)
+        );
+    }
+
+    /** What the answer of one request must satisfy. */
+    private record Contract(
+        String intent,
+        String skillVersion,
+        String responseDefinition,
+        JsonNode responseSchema,
+        Consumer<JsonNode> check
+    ) {}
+
+    private Contract plannerContract(
+        JsonNode request,
+        Selection selection,
+        Set<String> authorizedIntents,
+        Set<String> capabilities
+    ) {
+        if (selection.phase() != ModelCallPhase.PLANNER) throw new ModelRouting.Stop(
+            "PHASE_MISMATCH"
+        );
+        validator.validate("plannerRequest", request);
+        if (
+            !mapper
+                .valueToTree(registry.catalogue(authorizedIntents, capabilities))
+                .equals(request.path("catalogue"))
+        ) throw new ModelRouting.Stop("CATALOGUE_MISMATCH");
+        return new Contract(
+            "",
+            "catalogue-v1",
+            "plannerResponse",
+            validator.projection("plannerResponse"),
+            response -> registry.validatePlanner(response, authorizedIntents, capabilities)
+        );
+    }
+
+    private Contract stepContract(
+        JsonNode request,
+        Selection selection,
+        Set<String> authorizedIntents,
+        Set<String> capabilities
+    ) {
+        if (
+            !Set.of(ModelCallPhase.STEP, ModelCallPhase.REPAIR, ModelCallPhase.VERIFY).contains(
+                selection.phase()
+            )
+        ) throw new ModelRouting.Stop("PHASE_MISMATCH");
+        var manifest = registry.validateStepRequest(request, authorizedIntents, capabilities);
+        if (!manifest.modelProfileId().equals(selection.profileId())) throw new ModelRouting.Stop(
+            "PROFILE_MISMATCH"
+        );
+        String intent = manifest.intentId();
+        if (selection.phase() == ModelCallPhase.VERIFY) return new Contract(
+            intent,
+            manifest.skillVersion(),
+            "assessmentResponse",
+            validator.projection("assessmentResponse"),
+            response -> validateAssessment(request, response)
+        );
+        return new Contract(
+            intent,
+            manifest.skillVersion(),
+            "stepResponse",
+            registry.responseProjection(intent, authorizedIntents, capabilities),
+            response -> registry.validateStep(request, response, authorizedIntents, capabilities)
         );
     }
 

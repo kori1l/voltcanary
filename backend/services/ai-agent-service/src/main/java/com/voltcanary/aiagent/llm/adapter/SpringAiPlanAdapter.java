@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.llm.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.springai.SpringAiExchange;
+import com.voltcanary.aiagent.domain.ProviderTestStatus;
 import com.voltcanary.aiagent.dto.TestModelProviderResponse;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
@@ -24,7 +25,7 @@ public abstract class SpringAiPlanAdapter implements AiModelAdapter {
     @Override
     public TestModelProviderResponse test(AiResolvedModel model) {
         return new TestModelProviderResponse(
-            "READY",
+            ProviderTestStatus.READY,
             "Spring AI provider is configured.",
             model.provider().getProviderType().name(),
             model.modelConfig().getModelId(),

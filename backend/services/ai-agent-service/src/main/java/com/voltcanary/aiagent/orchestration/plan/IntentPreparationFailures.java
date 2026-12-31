@@ -6,6 +6,7 @@ import com.voltcanary.aiagent.orchestration.contract.DiagnosticCategory;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import com.voltcanary.aiagent.port.TraceStatus;
 import java.util.List;
 import java.util.Map;
 
@@ -46,7 +47,7 @@ final class IntentPreparationFailures {
                 correlation,
                 token.primaryCallId(),
                 "PREPARATION",
-                "FAILED",
+                TraceStatus.FAILED,
                 code,
                 null,
                 Map.of(

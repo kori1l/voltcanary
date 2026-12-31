@@ -18,6 +18,7 @@ import com.voltcanary.aiagent.orchestration.routing.ModelAttemptOutcome;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.common.web.Commercial.Decision;
 import com.voltcanary.common.web.Commercial.Meter;
@@ -89,7 +90,7 @@ class FailedModelUsageTraceTest {
             duration,
             details
         ) -> {
-            if (stage.equals("MODEL_CALL") && status.equals("FAILED")) outcomes.add(details);
+            if (stage.equals("MODEL_CALL") && status == TraceStatus.FAILED) outcomes.add(details);
         };
         var usage = new AssistantProtocol.Usage(123L, 12L, 45L, 20L, null);
         var exchange = mock(BudgetedModelCalls.SingleExchange.class, CALLS_REAL_METHODS);

@@ -59,7 +59,7 @@ final class DashboardTaskContext {
 
     static Map<String, Object> input(DashboardTaskState state) {
         var result = new LinkedHashMap<String, Object>();
-        result.put("taskKind", "DASHBOARD");
+        result.put(PlanningTaskKind.FIELD, PlanningTaskKind.DASHBOARD.name());
         if (state.selection().origin() != null) {
             var origin = state.selection().origin();
             result.put(

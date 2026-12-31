@@ -56,98 +56,14 @@ public final class IntentPlanGraph {
         var steps = new ArrayList<>(state.steps());
         var reviews = new HashMap<>(state.reviews());
         var skills = new HashMap<>(state.skills());
-        var goals = new ArrayList<>(state.goals());
-        var goalIds = new HashSet<String>();
-        for (var goal : goals) goalIds.add(goal.goalId());
-        for (var goal : proposal.proposedGoals()) {
-            if (
-                !currentMessageId.equals(goal.sourceMessageId()) ||
-                !sourceMessages.contains(goal.sourceMessageId()) ||
-                !goalIds.add(goal.goalId())
-            ) throw reject("GOAL_PROVENANCE_OR_ID");
-            goals.add(
-                new Goal(
-                    goal.goalId(),
-                    goal.sourceMessageId(),
-                    goal.text(),
-                    GoalDisposition.PENDING,
-                    null
-                )
-            );
-        }
-        var supersededGoals = new HashSet<>(proposal.supersedesGoalIds());
-        if (
-            supersededGoals.size() != proposal.supersedesGoalIds().size() ||
-            !goalIds.containsAll(supersededGoals)
-        ) throw reject("UNKNOWN_SUPERSEDED_GOAL");
-        goals.replaceAll(goal -> {
-            if (!supersededGoals.contains(goal.goalId())) return goal;
-            if (!(goal.disposition() == GoalDisposition.PENDING)) throw reject(
-                "COMPLETED_GOAL_IMMUTABLE"
-            );
-            return new Goal(
-                goal.goalId(),
-                goal.sourceMessageId(),
-                goal.text(),
-                GoalDisposition.SUPERSEDED,
-                currentMessageId
-            );
-        });
-        var superseded = new HashSet<>(proposal.supersedesStepIds());
-        if (superseded.size() != proposal.supersedesStepIds().size()) throw reject(
-            "DUPLICATE_SUPERSESSION"
-        );
-        for (String id : superseded) {
-            var existing = state.step(id);
-            if (existing.status().hasImmutableExecution()) throw reject("PERFORMED_STEP_IMMUTABLE");
-        }
-        // Every affected downstream pending review is invalidated, but actual receipts are never erased.
-        var dependencies = new LinkedHashMap<String, List<String>>();
-        steps.forEach(step -> dependencies.put(step.stepId(), step.dependsOn()));
-        var affected = supersessionClosure(superseded, dependencies);
-        for (var step : steps) {
-            if (affected.contains(step.stepId()) && !superseded.contains(step.stepId())) {
-                if (step.status().hasImmutableExecution()) throw reject(
-                    "PERFORMED_DEPENDENT_IMMUTABLE"
-                );
-            }
-        }
-        superseded.addAll(affected);
+        var goals = goals(state, proposal, sourceMessages, currentMessageId);
+        var superseded = supersededSteps(state, proposal);
         steps.replaceAll(step -> {
             if (!superseded.contains(step.stepId())) return step;
             reviews.remove(step.stepId());
             return IntentPlans.step(step, StepStatus.SUPERSEDED, null, step.receiptId(), null);
         });
-        var ids = new HashSet<String>();
-        for (var step : steps) ids.add(step.stepId());
-        for (var step : proposal.steps()) {
-            if (!ids.add(step.stepId())) throw reject("DUPLICATE_STEP_ID");
-            Manifest manifest = registry.manifest(step.intentId(), authorized, capabilities);
-            skills.put(
-                step.stepId(),
-                new IntentPlans.Skill(
-                    manifest.skillId(),
-                    manifest.skillVersion(),
-                    manifest.instructions().digest()
-                )
-            );
-            steps.add(
-                new StepState(
-                    step.stepId(),
-                    step.intentId(),
-                    manifest.skillVersion(),
-                    AssistantProtocol.VERSION,
-                    IntentPlans.INITIAL_REVISION,
-                    step.dependsOn(),
-                    step.inputs(),
-                    step.goalIds(),
-                    StepStatus.BLOCKED,
-                    null,
-                    null,
-                    null
-                )
-            );
-        }
+        addSteps(steps, skills, proposal, authorized, capabilities);
         var focus = state.focus();
         if (focus.stepId() != null && superseded.contains(focus.stepId())) {
             focus = new com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Focus(
@@ -187,6 +103,116 @@ public final class IntentPlanGraph {
         return result;
     }
 
+    /** Adds the goals of the current message and retires the ones it replaces. */
+    private static List<Goal> goals(
+        IntentPlans.State state,
+        PlannerResponse proposal,
+        Set<String> sourceMessages,
+        String currentMessageId
+    ) {
+        var goals = new ArrayList<>(state.goals());
+        var goalIds = new HashSet<String>();
+        for (var goal : goals) goalIds.add(goal.goalId());
+        for (var goal : proposal.proposedGoals()) {
+            if (
+                !currentMessageId.equals(goal.sourceMessageId()) ||
+                !sourceMessages.contains(goal.sourceMessageId()) ||
+                !goalIds.add(goal.goalId())
+            ) throw reject("GOAL_PROVENANCE_OR_ID");
+            goals.add(
+                new Goal(
+                    goal.goalId(),
+                    goal.sourceMessageId(),
+                    goal.text(),
+                    GoalDisposition.PENDING,
+                    null
+                )
+            );
+        }
+        var supersededGoals = new HashSet<>(proposal.supersedesGoalIds());
+        if (
+            supersededGoals.size() != proposal.supersedesGoalIds().size() ||
+            !goalIds.containsAll(supersededGoals)
+        ) throw reject("UNKNOWN_SUPERSEDED_GOAL");
+        goals.replaceAll(goal -> {
+            if (!supersededGoals.contains(goal.goalId())) return goal;
+            if (!(goal.disposition() == GoalDisposition.PENDING)) throw reject(
+                "COMPLETED_GOAL_IMMUTABLE"
+            );
+            return new Goal(
+                goal.goalId(),
+                goal.sourceMessageId(),
+                goal.text(),
+                GoalDisposition.SUPERSEDED,
+                currentMessageId
+            );
+        });
+        return goals;
+    }
+
+    private static Set<String> supersededSteps(IntentPlans.State state, PlannerResponse proposal) {
+        var superseded = new HashSet<>(proposal.supersedesStepIds());
+        if (superseded.size() != proposal.supersedesStepIds().size()) throw reject(
+            "DUPLICATE_SUPERSESSION"
+        );
+        for (String id : superseded) {
+            var existing = state.step(id);
+            if (existing.status().hasImmutableExecution()) throw reject("PERFORMED_STEP_IMMUTABLE");
+        }
+        // Every affected downstream pending review is invalidated, but actual receipts are never erased.
+        var dependencies = new LinkedHashMap<String, List<String>>();
+        state.steps().forEach(step -> dependencies.put(step.stepId(), step.dependsOn()));
+        var affected = supersessionClosure(superseded, dependencies);
+        for (var step : state.steps()) {
+            if (affected.contains(step.stepId()) && !superseded.contains(step.stepId())) {
+                if (step.status().hasImmutableExecution()) throw reject(
+                    "PERFORMED_DEPENDENT_IMMUTABLE"
+                );
+            }
+        }
+        superseded.addAll(affected);
+        return superseded;
+    }
+
+    private void addSteps(
+        List<StepState> steps,
+        Map<String, IntentPlans.Skill> skills,
+        PlannerResponse proposal,
+        Set<String> authorized,
+        Set<String> capabilities
+    ) {
+        var ids = new HashSet<String>();
+        for (var step : steps) ids.add(step.stepId());
+        for (var step : proposal.steps()) {
+            if (!ids.add(step.stepId())) throw reject("DUPLICATE_STEP_ID");
+            Manifest manifest = registry.manifest(step.intentId(), authorized, capabilities);
+            skills.put(
+                step.stepId(),
+                new IntentPlans.Skill(
+                    manifest.skillId(),
+                    manifest.skillVersion(),
+                    manifest.instructions().digest()
+                )
+            );
+            steps.add(
+                new StepState(
+                    step.stepId(),
+                    step.intentId(),
+                    manifest.skillVersion(),
+                    AssistantProtocol.VERSION,
+                    IntentPlans.INITIAL_REVISION,
+                    step.dependsOn(),
+                    step.inputs(),
+                    step.goalIds(),
+                    StepStatus.BLOCKED,
+                    null,
+                    null,
+                    null
+                )
+            );
+        }
+    }
+
     public static Set<String> supersessionClosure(
         Set<String> roots,
         Map<String, List<String>> dependencies
@@ -217,19 +243,7 @@ public final class IntentPlanGraph {
         var manifests = new HashMap<String, Manifest>();
         for (var step : state.steps()) {
             if (indexed.putIfAbsent(step.stepId(), step) != null) throw reject("DUPLICATE_STEP_ID");
-            var skill = state.skills().get(step.stepId());
-            if (skill == null) throw reject("SKILL_BINDING_MISSING");
-            var manifest = registry.require(
-                step.intentId(),
-                skill.skillId(),
-                skill.version(),
-                authorized,
-                capabilities
-            );
-            if (!skill.digest().equals(manifest.instructions().digest())) throw reject(
-                "SKILL_DIGEST_CHANGED"
-            );
-            manifests.put(step.stepId(), manifest);
+            manifests.put(step.stepId(), manifest(state, step, authorized, capabilities));
         }
         Set<String> liveGoals = state
             .goals()
@@ -239,52 +253,95 @@ public final class IntentPlanGraph {
             .collect(java.util.stream.Collectors.toSet());
         for (var step : state.steps()) {
             if (step.status() == StepStatus.SUPERSEDED) continue;
-            if (step.goalIds().isEmpty() || !liveGoals.containsAll(step.goalIds())) throw reject(
-                "STEP_GOAL_MISSING"
-            );
-            if (new HashSet<>(step.dependsOn()).size() != step.dependsOn().size()) throw reject(
-                "DUPLICATE_DEPENDENCY"
-            );
-            for (String dep : step.dependsOn())
-                if (
-                    !indexed.containsKey(dep) || indexed.get(dep).status() == StepStatus.SUPERSEDED
-                ) throw reject("DEPENDENCY_UNAVAILABLE");
-            var fields = new HashSet<String>();
-            for (var input : step.inputs()) {
-                if (!fields.add(input.field())) throw reject("DUPLICATE_INPUT");
-                var rule = manifests
-                    .get(step.stepId())
-                    .parameterRules()
-                    .stream()
-                    .filter(item -> item.field().equals(input.field()))
-                    .findFirst()
-                    .orElseThrow(() -> reject("UNKNOWN_INPUT_FIELD"));
-                if (input.binding() instanceof BindingStepOutput output) {
-                    if (
-                        !indexed.containsKey(output.stepId()) ||
-                        !reachable(step.stepId(), output.stepId(), indexed, new HashSet<>())
-                    ) throw reject("OUTPUT_WITHOUT_DEPENDENCY");
-                    var spec = manifests
-                        .get(output.stepId())
-                        .outputs()
-                        .stream()
-                        .filter(item -> item.key().equals(output.outputKey()))
-                        .findFirst()
-                        .orElseThrow(() -> reject("UNKNOWN_OUTPUT_KEY"));
-                    if (!rule.type().equals(spec.type())) throw reject("BINDING_TYPE_MISMATCH");
-                } else if (input.binding() instanceof BindingFactRef fact) {
-                    var value = state
-                        .facts()
-                        .stream()
-                        .filter(item -> item.fact().factId().equals(fact.factId()))
-                        .findFirst()
-                        .orElseThrow(() -> reject("UNKNOWN_FACT"));
-                    if (!rule.type().equals(value.type())) throw reject("BINDING_TYPE_MISMATCH");
-                }
-            }
+            validateDependencies(step, indexed, liveGoals);
+            validateInputs(step, state, indexed, manifests);
         }
         var visited = new HashSet<String>();
         for (String id : indexed.keySet()) visit(id, indexed, visited, new HashSet<>());
+        requireCoverage(state);
+    }
+
+    private Manifest manifest(
+        IntentPlans.State state,
+        StepState step,
+        Set<String> authorized,
+        Set<String> capabilities
+    ) {
+        var skill = state.skills().get(step.stepId());
+        if (skill == null) throw reject("SKILL_BINDING_MISSING");
+        var manifest = registry.require(
+            step.intentId(),
+            skill.skillId(),
+            skill.version(),
+            authorized,
+            capabilities
+        );
+        if (!skill.digest().equals(manifest.instructions().digest())) throw reject(
+            "SKILL_DIGEST_CHANGED"
+        );
+        return manifest;
+    }
+
+    private static void validateDependencies(
+        StepState step,
+        Map<String, StepState> indexed,
+        Set<String> liveGoals
+    ) {
+        if (step.goalIds().isEmpty() || !liveGoals.containsAll(step.goalIds())) throw reject(
+            "STEP_GOAL_MISSING"
+        );
+        if (new HashSet<>(step.dependsOn()).size() != step.dependsOn().size()) throw reject(
+            "DUPLICATE_DEPENDENCY"
+        );
+        for (String dep : step.dependsOn())
+            if (
+                !indexed.containsKey(dep) || indexed.get(dep).status() == StepStatus.SUPERSEDED
+            ) throw reject("DEPENDENCY_UNAVAILABLE");
+    }
+
+    /** Every bound input must exist in the skill and have the type of the value that it reads. */
+    private static void validateInputs(
+        StepState step,
+        IntentPlans.State state,
+        Map<String, StepState> indexed,
+        Map<String, Manifest> manifests
+    ) {
+        var fields = new HashSet<String>();
+        for (var input : step.inputs()) {
+            if (!fields.add(input.field())) throw reject("DUPLICATE_INPUT");
+            var rule = manifests
+                .get(step.stepId())
+                .parameterRules()
+                .stream()
+                .filter(item -> item.field().equals(input.field()))
+                .findFirst()
+                .orElseThrow(() -> reject("UNKNOWN_INPUT_FIELD"));
+            if (input.binding() instanceof BindingStepOutput output) {
+                if (
+                    !indexed.containsKey(output.stepId()) ||
+                    !reachable(step.stepId(), output.stepId(), indexed, new HashSet<>())
+                ) throw reject("OUTPUT_WITHOUT_DEPENDENCY");
+                var spec = manifests
+                    .get(output.stepId())
+                    .outputs()
+                    .stream()
+                    .filter(item -> item.key().equals(output.outputKey()))
+                    .findFirst()
+                    .orElseThrow(() -> reject("UNKNOWN_OUTPUT_KEY"));
+                if (!rule.type().equals(spec.type())) throw reject("BINDING_TYPE_MISMATCH");
+            } else if (input.binding() instanceof BindingFactRef fact) {
+                var value = state
+                    .facts()
+                    .stream()
+                    .filter(item -> item.fact().factId().equals(fact.factId()))
+                    .findFirst()
+                    .orElseThrow(() -> reject("UNKNOWN_FACT"));
+                if (!rule.type().equals(value.type())) throw reject("BINDING_TYPE_MISMATCH");
+            }
+        }
+    }
+
+    private static void requireCoverage(IntentPlans.State state) {
         // Omitting a retained requirement is not implicit permission to delete it.
         Set<String> covered = state
             .steps()

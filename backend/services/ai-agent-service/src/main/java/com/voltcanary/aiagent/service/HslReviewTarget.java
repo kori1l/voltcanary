@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.port.DeviceIntegration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -12,7 +13,7 @@ record HslReviewTarget(Mode mode, String vehicleKey) {
     static final String SOURCE_MODE_FIELD = "mode";
     static final String SOURCE_KEY_FIELD = "vehicleKey";
     static final String PROVIDER_FIELD = "provider";
-    static final String PROVIDER = "HSL_HFP";
+    static final String PROVIDER = DeviceIntegration.HSL_PROVIDER;
     static final String VEHICLE_KEY_PATTERN = "^[0-9]{4}-[0-9]{5}$";
     private static final Pattern VALID_KEY = Pattern.compile(VEHICLE_KEY_PATTERN);
 

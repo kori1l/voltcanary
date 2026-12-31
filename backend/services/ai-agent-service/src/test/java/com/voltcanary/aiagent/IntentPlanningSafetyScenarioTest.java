@@ -215,20 +215,35 @@ class IntentPlanningSafetyScenarioTest {
             f.mapper,
             f.validator,
             f.registry,
-            f.store,
-            history,
-            loading,
-            (input, session) -> f.skills,
-            f.receipts,
-            new com.voltcanary.aiagent.adapter.ScopedReviewContext(
-                f.reviews,
-                f.store,
-                f.contexts,
+            new com.voltcanary.aiagent.orchestration.context.DialogueContext(
+                f.mapper,
                 f.validator,
-                f.mapper
+                f.store,
+                history,
+                loading,
+                100_000
             ),
-            f.clock,
-            100_000
+            new com.voltcanary.aiagent.orchestration.context.StepContextLoads(
+                f.mapper,
+                f.validator,
+                f.store,
+                loading,
+                null,
+                null
+            ),
+            new com.voltcanary.aiagent.orchestration.context.ContextSources.Authorized(
+                (input, session) -> f.skills,
+                f.receipts,
+                new com.voltcanary.aiagent.adapter.ScopedReviewContext(
+                    f.reviews,
+                    f.store,
+                    f.contexts,
+                    f.validator,
+                    f.mapper
+                ),
+                (ignored, current) -> null
+            ),
+            f.clock
         );
         var adapter = new RoutedModelCalls.WireAdapter() {
             public String serialize(JsonNode request, JsonNode schema, ModelOutputMode mode) {
@@ -768,20 +783,35 @@ class IntentPlanningSafetyScenarioTest {
             f.mapper,
             f.validator,
             f.registry,
-            f.store,
-            history,
-            loading,
-            (input, session) -> f.skills,
-            f.receipts,
-            new com.voltcanary.aiagent.adapter.ScopedReviewContext(
-                f.reviews,
-                f.store,
-                f.contexts,
+            new com.voltcanary.aiagent.orchestration.context.DialogueContext(
+                f.mapper,
                 f.validator,
-                f.mapper
+                f.store,
+                history,
+                loading,
+                100_000
             ),
-            f.clock,
-            100_000
+            new com.voltcanary.aiagent.orchestration.context.StepContextLoads(
+                f.mapper,
+                f.validator,
+                f.store,
+                loading,
+                null,
+                null
+            ),
+            new com.voltcanary.aiagent.orchestration.context.ContextSources.Authorized(
+                (input, session) -> f.skills,
+                f.receipts,
+                new com.voltcanary.aiagent.adapter.ScopedReviewContext(
+                    f.reviews,
+                    f.store,
+                    f.contexts,
+                    f.validator,
+                    f.mapper
+                ),
+                (ignored, current) -> null
+            ),
+            f.clock
         );
         var adapter = new RoutedModelCalls.WireAdapter() {
             public String serialize(JsonNode request, JsonNode schema, ModelOutputMode mode) {

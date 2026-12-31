@@ -14,7 +14,7 @@ import java.util.function.Function;
 /** Step response transitions with explicit state, authorization and consultation inputs. */
 final class IntentStepTransitions {
 
-    record Decision(IntentPlans.State state, String route, String reply, boolean replan) {}
+    record Decision(IntentPlans.State state, IntentTurnNode route, String reply, boolean replan) {}
 
     static Decision accept(
         IntentPlans.State state,
@@ -30,19 +30,15 @@ final class IntentStepTransitions {
         var old = state.step(stepId);
         if (response instanceof AssistantProtocol.StepResponseReplanRequired) {
             if (!allowReplan || repaired) throw reject("REPLAN_LIMIT_REACHED");
-            state = IntentPlans.replace(
+            state = moved(
                 state,
-                IntentPlans.step(
-                    state.step(stepId),
-                    StepStatus.WAITING_INPUT,
-                    old.reviewId(),
-                    old.receiptId(),
-                    null
-                ),
+                old,
+                StepStatus.WAITING_INPUT,
+                null,
                 PlanStatus.ACTIVE,
                 state.pendingQuestion()
             );
-            return new Decision(state, "plan", null, true);
+            return new Decision(state, IntentTurnNode.PLAN, null, true);
         } else if (response instanceof AssistantProtocol.StepResponseQuestion asked) {
             if (
                 "CREATE_DASHBOARD".equals(old.intentId()) &&
@@ -51,24 +47,20 @@ final class IntentStepTransitions {
                 asked.question().choices().isEmpty() &&
                 consultation.getAsBoolean()
             ) {
-                return new Decision(state, "finish", asked.question().text(), false);
+                return new Decision(state, IntentTurnNode.FINISH, asked.question().text(), false);
             }
             var pending = questions.apply(asked.question());
-            state = IntentPlans.replace(
+            state = moved(
                 state,
-                IntentPlans.step(
-                    state.step(stepId),
-                    StepStatus.WAITING_INPUT,
-                    old.reviewId(),
-                    old.receiptId(),
-                    null
-                ),
+                old,
+                StepStatus.WAITING_INPUT,
+                null,
                 PlanStatus.WAITING_INPUT,
                 pending
             );
             reply = asked.question().text();
         } else if (response instanceof AssistantProtocol.StepResponsePrepared prepared) {
-            return new Decision(state, "compile", null, false);
+            return new Decision(state, IntentTurnNode.COMPILE, null, false);
         } else if (response instanceof AssistantProtocol.StepResponseNeedContext context) {
             if (
                 context
@@ -76,15 +68,11 @@ final class IntentStepTransitions {
                     .stream()
                     .anyMatch(request -> !loaderIds.contains(request.loaderId()))
             ) throw reject("LOADER_UNAVAILABLE");
-            state = IntentPlans.replace(
+            state = moved(
                 state,
-                IntentPlans.step(
-                    state.step(stepId),
-                    StepStatus.WAITING_DATA,
-                    old.reviewId(),
-                    old.receiptId(),
-                    null
-                ),
+                old,
+                StepStatus.WAITING_DATA,
+                null,
                 PlanStatus.WAITING_DATA,
                 null
             ).contextRequests(context.requests());
@@ -97,34 +85,42 @@ final class IntentStepTransitions {
                 List.of(),
                 false
             );
-            state = IntentPlans.replace(
+            state = moved(
                 state,
-                IntentPlans.step(
-                    state.step(stepId),
-                    StepStatus.WAITING_DATA,
-                    old.reviewId(),
-                    old.receiptId(),
-                    diagnostic
-                ),
+                old,
+                StepStatus.WAITING_DATA,
+                diagnostic,
                 PlanStatus.WAITING_DATA,
                 null
             );
             reply = noChange.explanation();
         } else if (response instanceof AssistantProtocol.StepResponseUnsupported unsupported) {
-            state = IntentPlans.replace(
+            state = moved(
                 state,
-                IntentPlans.step(
-                    state.step(stepId),
-                    StepStatus.FAILED,
-                    old.reviewId(),
-                    old.receiptId(),
-                    unsupported.diagnostic()
-                ),
+                old,
+                StepStatus.FAILED,
+                unsupported.diagnostic(),
                 PlanStatus.FAILED,
                 null
             );
             reply = unsupported.explanation();
         }
-        return new Decision(state, "finish", reply, false);
+        return new Decision(state, IntentTurnNode.FINISH, reply, false);
+    }
+
+    private static IntentPlans.State moved(
+        IntentPlans.State state,
+        AssistantProtocol.StepState step,
+        StepStatus status,
+        AssistantProtocol.Diagnostic diagnostic,
+        PlanStatus plan,
+        AssistantProtocol.PendingQuestion pending
+    ) {
+        return IntentPlans.replace(
+            state,
+            IntentPlans.step(step, status, step.reviewId(), step.receiptId(), diagnostic),
+            plan,
+            pending
+        );
     }
 }

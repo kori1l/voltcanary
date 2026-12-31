@@ -57,17 +57,23 @@ class TelemetryWindowPreparationTest {
         return new PrimaryDomainPreparation(
             mapper,
             new ProtocolValidator(mapper),
-            mock(IntentPlanStore.class),
-            reviews,
             mock(AuthorizedPlanningContext.class),
-            mock(DashboardPlanningContext.class),
-            mock(DashboardCompositionCompiler.class),
-            mock(PrimaryReviewBindings.class),
-            contexts,
-            mock(PrimaryDeviceReads.class),
-            mock(DashboardDraftTarget.class),
-            mock(PrimaryTelemetryReads.class),
-            mock(com.voltcanary.aiagent.port.AlertDestinationReads.class)
+            new PrimaryDomainPreparation.Stores(
+                mock(IntentPlanStore.class),
+                reviews,
+                contexts,
+                mock(PrimaryReviewBindings.class)
+            ),
+            new PrimaryDomainPreparation.Dashboards(
+                mock(DashboardPlanningContext.class),
+                mock(DashboardCompositionCompiler.class),
+                mock(DashboardDraftTarget.class)
+            ),
+            new PrimaryDomainPreparation.OwnerReads(
+                mock(PrimaryDeviceReads.class),
+                mock(PrimaryTelemetryReads.class),
+                mock(com.voltcanary.aiagent.port.AlertDestinationReads.class)
+            )
         );
     }
 

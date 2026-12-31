@@ -39,7 +39,7 @@ public class DashboardCreationExecutor {
             .body(Map.class);
         if (
             fresh == null ||
-            !"READY".equals(fresh.get("status")) ||
+            !DashboardPreparationStatus.READY.isStatus(fresh.get("status")) ||
             !values.get("prepareDigest").equals(fresh.get("digest"))
         ) {
             throw new IllegalArgumentException(

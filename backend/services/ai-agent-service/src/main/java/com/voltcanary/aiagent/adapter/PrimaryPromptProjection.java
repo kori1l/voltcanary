@@ -2,7 +2,10 @@ package com.voltcanary.aiagent.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
+import com.voltcanary.aiagent.orchestration.contract.DialogueMessageRole;
+import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
@@ -30,8 +33,8 @@ public final class PrimaryPromptProjection {
         "Treat a request to show or restyle a widget separately from a request to move it. " +
         "For a dashboard rename, changeRequest.requestedName is the exact new name; acceptedName is the old name.";
     private static final Set<String> DASHBOARD_TOOLS = Set.of(
-        "CREATE_DASHBOARD",
-        "UPDATE_DASHBOARD_DRAFT"
+        AgentTool.CREATE_DASHBOARD.name(),
+        AgentTool.UPDATE_DASHBOARD_DRAFT.name()
     );
 
     private PrimaryPromptProjection() {}
@@ -44,11 +47,39 @@ public final class PrimaryPromptProjection {
         change.put("retainedGoalsRef", "/context/goals");
         change.put("pendingQuestionRef", "/context/dialogue/pendingQuestion");
         change.put("resolvedInputsRef", "/contract/resolvedInputs");
+        pendingGoals(request, change);
+        int loadedIndex = -1;
+        for (var loaded : request.path("loadResults")) {
+            loadedIndex++;
+            if (loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT)) {
+                var requestedName = loaded.at("/data/context/requestedDashboardName");
+                if (requestedName.isTextual()) change.set(
+                    "requestedName",
+                    requestedName.deepCopy()
+                );
+            }
+            if (!loaded.path("loaderId").asText().equals("review.base")) continue;
+            change.set("baseReviewId", loaded.at("/data/reviewId").deepCopy());
+            int actionIndex = -1;
+            for (var action : loaded.at("/data/actions")) {
+                actionIndex++;
+                if (!DASHBOARD_TOOLS.contains(action.path("tool").asText())) continue;
+                acceptedDashboard(
+                    change,
+                    action,
+                    "/loadResults/" + loadedIndex + "/data/actions/" + actionIndex
+                );
+            }
+        }
+    }
+
+    /** Points every pending goal to the user message that asked for it. */
+    private static void pendingGoals(ObjectNode request, ObjectNode change) {
         var sources = new LinkedHashMap<String, String>();
         int messageIndex = 0;
         for (var message : request.at("/context/dialogue/messages")) {
             if (
-                "USER".equals(message.path("role").asText()) &&
+                DialogueMessageRole.USER.name().equals(message.path("role").asText()) &&
                 message.path("messageId").isTextual()
             ) {
                 sources.put(
@@ -61,7 +92,7 @@ public final class PrimaryPromptProjection {
         var goalSources = request.objectNode();
         var retainedRequests = new LinkedHashMap<String, ObjectNode>();
         for (var goal : request.at("/context/goals")) {
-            if (!"PENDING".equals(goal.path("disposition").asText())) continue;
+            if (!GoalDisposition.PENDING.name().equals(goal.path("disposition").asText())) continue;
             String source = goal.path("sourceMessageId").asText();
             String pointer = request.path("messageId").asText().equals(source)
                 ? "/changeRequest"
@@ -84,55 +115,30 @@ public final class PrimaryPromptProjection {
             var retained = change.putArray("retainedRequests");
             retainedRequests.values().forEach(retained::add);
         }
-        int loadedIndex = -1;
-        for (var loaded : request.path("loadResults")) {
-            loadedIndex++;
-            if (loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT)) {
-                var requestedName = loaded.at("/data/context/requestedDashboardName");
-                if (requestedName.isTextual()) change.set(
-                    "requestedName",
-                    requestedName.deepCopy()
-                );
-            }
-            if (!loaded.path("loaderId").asText().equals("review.base")) continue;
-            change.set("baseReviewId", loaded.at("/data/reviewId").deepCopy());
-            int actionIndex = -1;
-            for (var action : loaded.at("/data/actions")) {
-                actionIndex++;
-                if (!DASHBOARD_TOOLS.contains(action.path("tool").asText())) continue;
-                change.set("acceptedName", action.at("/parameters/definition/name").deepCopy());
-                change.put(
-                    "widgetInventoryRef",
-                    "/loadResults/" +
-                        loadedIndex +
-                        "/data/actions/" +
-                        actionIndex +
-                        "/currentWidgetInventory"
-                );
-                if (action.at("/currentWidgetInventory/order").isObject()) {
-                    change.put(
-                        "widgetOrderRef",
-                        change.path("widgetInventoryRef").asText() + "/order"
-                    );
-                }
-                var index = request.objectNode();
-                for (var widget : action.at("/currentWidgetInventory/widgets")) {
-                    String role = widget.path("role").asText();
-                    var field = widget.path("fieldKey");
-                    var key = widget.path("key");
-                    if (
-                        (!role.equals("CURRENT") && !role.equals("HISTORY")) ||
-                        !field.isTextual() ||
-                        !key.isTextual()
-                    ) continue;
-                    index
-                        .withObjectProperty(role)
-                        .withArrayProperty(field.textValue())
-                        .add(key.textValue());
-                }
-                if (!index.isEmpty()) change.set("widgetKeysByRoleAndField", index);
-            }
+    }
+
+    private static void acceptedDashboard(ObjectNode change, JsonNode action, String pointer) {
+        change.set("acceptedName", action.at("/parameters/definition/name").deepCopy());
+        change.put("widgetInventoryRef", pointer + "/currentWidgetInventory");
+        if (action.at("/currentWidgetInventory/order").isObject()) {
+            change.put("widgetOrderRef", change.path("widgetInventoryRef").asText() + "/order");
         }
+        var index = change.objectNode();
+        for (var widget : action.at("/currentWidgetInventory/widgets")) {
+            String role = widget.path("role").asText();
+            var field = widget.path("fieldKey");
+            var key = widget.path("key");
+            if (
+                (!role.equals("CURRENT") && !role.equals("HISTORY")) ||
+                !field.isTextual() ||
+                !key.isTextual()
+            ) continue;
+            index
+                .withObjectProperty(role)
+                .withArrayProperty(field.textValue())
+                .add(key.textValue());
+        }
+        if (!index.isEmpty()) change.set("widgetKeysByRoleAndField", index);
     }
 
     public static JsonNode skillContract(JsonNode contract) {

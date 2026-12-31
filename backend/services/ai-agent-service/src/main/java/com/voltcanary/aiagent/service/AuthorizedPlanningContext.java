@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
 import com.voltcanary.aiagent.port.DeviceIntegration;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
@@ -76,14 +77,17 @@ public class AuthorizedPlanningContext {
         ObjectMapper mapper
     ) {
         this.mapper = mapper;
-        devices = builder.baseUrl(properties.getServices().getDeviceBaseUrl()).build();
-        alerts = builder.baseUrl(properties.getServices().getAlertBaseUrl()).build();
-        dashboards = builder.baseUrl(properties.getServices().getDashboardBaseUrl()).build();
+        devices = builder.clone().baseUrl(properties.getServices().getDeviceBaseUrl()).build();
+        alerts = builder.clone().baseUrl(properties.getServices().getAlertBaseUrl()).build();
+        dashboards = builder
+            .clone()
+            .baseUrl(properties.getServices().getDashboardBaseUrl())
+            .build();
         this.guard = guard;
         this.properties = properties;
         this.hslInstalled = integrations
             .stream()
-            .anyMatch(integration -> "HSL_HFP".equals(integration.provider()));
+            .anyMatch(integration -> HslReviewTarget.PROVIDER.equals(integration.provider()));
     }
 
     public boolean hslSourceAvailable() {
@@ -154,11 +158,55 @@ public class AuthorizedPlanningContext {
         Map<String, Object> context = new LinkedHashMap<>();
         List<ResourceRef> refs = new ArrayList<>();
         Map<String, Object> input = supplied == null ? Map.of() : supplied;
+        copyScalars(input, context);
+        for (PlanningResourceKind kind : SELECTABLE_RESOURCE_KINDS) {
+            select(kind, input, context, refs, authorization);
+        }
+        // Candidate summaries are fetched through the caller's domain APIs, never taken from browser names.
+        context.put(
+            "deviceTypes",
+            catalogue(
+                read(devices, "/device-types", authorization),
+                PlanningResourceKind.TYPE,
+                "code",
+                refs
+            )
+        );
+        context.put(
+            "locations",
+            catalogue(
+                read(devices, "/locations", authorization),
+                PlanningResourceKind.LOCATION,
+                "id",
+                refs
+            )
+        );
+        guard.inspect(context);
+        com.voltcanary.aiagent.trace.AssistantTrace.event(
+            "CONTEXT",
+            TraceStatus.SUCCEEDED,
+            null,
+            Map.of(
+                "selectedResources",
+                refs,
+                "selectedDeviceId",
+                String.valueOf(input.get("deviceId")),
+                "contextFields",
+                context.keySet()
+            )
+        );
+        return new Prepared(scope, Map.copyOf(context), List.copyOf(refs));
+    }
+
+    private void copyScalars(Map<String, Object> input, Map<String, Object> context) {
         if (input.get("originalDeviceRequest") instanceof String original) context.put(
             "originalDeviceRequest",
             original
         );
-        if (hslSourceAvailable()) context.put("deviceSetupCapabilities", List.of("HSL_HFP"));
+        if (hslSourceAvailable()) context.put(
+            "deviceSetupCapabilities",
+            List.of(HslReviewTarget.PROVIDER)
+        );
         for (String key : Set.of(
             "name",
             "type",
@@ -186,70 +234,41 @@ public class AuthorizedPlanningContext {
             "clarificationAnswers",
             List.copyOf(answers)
         );
-        for (PlanningResourceKind kind : SELECTABLE_RESOURCE_KINDS) {
-            Object candidate = input.get(kind.wireValue() + "Id");
-            if (candidate == null) continue;
-            UUID id;
-            try {
-                id = UUID.fromString(candidate.toString());
-            } catch (IllegalArgumentException invalid) {
-                throw AiAgentFailure.RESOURCE_SELECTION_INVALID.because(
-                    "Invalid resource selection"
-                );
-            }
-            JsonNode resource = read(
-                resourceClient(kind),
-                resourcePath(kind, id.toString()),
-                authorization
-            );
-            Map<String, Object> summary = summary(resource);
-            ResourceRef ref = new ResourceRef(
-                UUID.randomUUID().toString(),
-                kind,
-                id.toString(),
-                summary
-            );
-            refs.add(ref);
-            context.put(kind.wireValue() + "Id", id.toString());
-            context.put(
-                kind.wireValue(),
-                Map.of("ref", ref.ref(), "name", summary.getOrDefault("name", ""))
-            );
+    }
+
+    private void select(
+        PlanningResourceKind kind,
+        Map<String, Object> input,
+        Map<String, Object> context,
+        List<ResourceRef> refs,
+        String authorization
+    ) {
+        Object candidate = input.get(kind.wireValue() + "Id");
+        if (candidate == null) return;
+        UUID id;
+        try {
+            id = UUID.fromString(candidate.toString());
+        } catch (IllegalArgumentException invalid) {
+            throw AiAgentFailure.RESOURCE_SELECTION_INVALID.because("Invalid resource selection");
         }
-        // Candidate summaries are fetched through the caller's domain APIs, never taken from browser names.
+        JsonNode resource = read(
+            resourceClient(kind),
+            resourcePath(kind, id.toString()),
+            authorization
+        );
+        Map<String, Object> summary = summary(resource);
+        ResourceRef ref = new ResourceRef(
+            UUID.randomUUID().toString(),
+            kind,
+            id.toString(),
+            summary
+        );
+        refs.add(ref);
+        context.put(kind.wireValue() + "Id", id.toString());
         context.put(
-            "deviceTypes",
-            catalogue(
-                read(devices, "/device-types", authorization),
-                PlanningResourceKind.TYPE,
-                "code",
-                refs
-            )
+            kind.wireValue(),
+            Map.of("ref", ref.ref(), "name", summary.getOrDefault("name", ""))
         );
-        context.put(
-            "locations",
-            catalogue(
-                read(devices, "/locations", authorization),
-                PlanningResourceKind.LOCATION,
-                "id",
-                refs
-            )
-        );
-        guard.inspect(context);
-        com.voltcanary.aiagent.trace.AssistantTrace.event(
-            "CONTEXT",
-            "SUCCEEDED",
-            null,
-            Map.of(
-                "selectedResources",
-                refs,
-                "selectedDeviceId",
-                String.valueOf(input.get("deviceId")),
-                "contextFields",
-                context.keySet()
-            )
-        );
-        return new Prepared(scope, Map.copyOf(context), List.copyOf(refs));
     }
 
     public void revalidate(List<ResourceRef> refs, String authorization) {
@@ -265,31 +284,7 @@ public class AuthorizedPlanningContext {
                         "/dashboards/composition/widget-types",
                         authorization
                     );
-                    JsonNode descriptor = null;
-                    if (widgetTypes != null && widgetTypes.isArray()) {
-                        for (JsonNode candidate : widgetTypes) {
-                            if (
-                                ref.resourceId().equals(candidate.path("type").asText())
-                            ) descriptor = candidate;
-                        }
-                    }
-                    if (descriptor == null) throw AiAgentFailure.WIDGET_DESCRIPTOR_CHANGED.because(
-                        "Widget descriptor unavailable"
-                    );
-                    if (
-                        !descriptor
-                            .path("capabilities")
-                            .path("settings")
-                            .equals(
-                                mapper.valueToTree(
-                                    ref.summary().get("settings")
-                                )
-                            )
-                    ) {
-                        throw AiAgentFailure.WIDGET_DESCRIPTOR_CHANGED.because(
-                            "Widget descriptor changed"
-                        );
-                    }
+                    requireDescriptor(ref, widgetTypes);
                     continue;
                 }
                 case DASHBOARD_DATA -> {
@@ -337,30 +332,7 @@ public class AuthorizedPlanningContext {
                     continue;
                 }
                 case NATIVE_REVIEW -> {
-                    var value = read(
-                        devices,
-                        "/data/reviews/" + UUID.fromString(ref.resourceId()),
-                        authorization
-                    );
-                    if (
-                        !ref.resourceId().equals(value.path("reviewId").asText()) ||
-                        !String.valueOf(ref.summary().get("reviewDigest")).equals(
-                            value.path("reviewDigest").asText()
-                        ) ||
-                        !String.valueOf(ref.summary().get("revision")).equals(
-                            value.path("revision").asText()
-                        ) ||
-                        !String.valueOf(ref.summary().get("datasetId")).equals(
-                            value.path("resourceId").asText()
-                        ) ||
-                        !String.valueOf(ref.summary().get("receiptId")).equals(
-                            value.path("receiptId").asText()
-                        )
-                    ) {
-                        throw AiAgentFailure.NATIVE_REVIEW_CHANGED.because(
-                            "Native owner review changed"
-                        );
-                    }
+                    requireNativeReview(ref, authorization);
                     continue;
                 }
                 case DEVICE, LOCATION, ALERT, RULE -> readOnce(
@@ -370,6 +342,50 @@ public class AuthorizedPlanningContext {
                     checkedPaths
                 );
             }
+        }
+    }
+
+    private void requireDescriptor(ResourceRef ref, JsonNode widgetTypes) {
+        JsonNode descriptor = null;
+        if (widgetTypes != null && widgetTypes.isArray()) {
+            for (JsonNode candidate : widgetTypes) {
+                if (ref.resourceId().equals(candidate.path("type").asText())) descriptor =
+                    candidate;
+            }
+        }
+        if (descriptor == null) throw AiAgentFailure.WIDGET_DESCRIPTOR_CHANGED.because(
+            "Widget descriptor unavailable"
+        );
+        if (
+            !descriptor
+                .path("capabilities")
+                .path("settings")
+                .equals(mapper.valueToTree(ref.summary().get("settings")))
+        ) {
+            throw AiAgentFailure.WIDGET_DESCRIPTOR_CHANGED.because("Widget descriptor changed");
+        }
+    }
+
+    private void requireNativeReview(ResourceRef ref, String authorization) {
+        var value = read(
+            devices,
+            "/data/reviews/" + UUID.fromString(ref.resourceId()),
+            authorization
+        );
+        if (
+            !ref.resourceId().equals(value.path("reviewId").asText()) ||
+            !String.valueOf(ref.summary().get("reviewDigest")).equals(
+                value.path("reviewDigest").asText()
+            ) ||
+            !String.valueOf(ref.summary().get("revision")).equals(
+                value.path("revision").asText()
+            ) ||
+            !String.valueOf(ref.summary().get("datasetId")).equals(
+                value.path("resourceId").asText()
+            ) ||
+            !String.valueOf(ref.summary().get("receiptId")).equals(value.path("receiptId").asText())
+        ) {
+            throw AiAgentFailure.NATIVE_REVIEW_CHANGED.because("Native owner review changed");
         }
     }
 

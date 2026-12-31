@@ -96,26 +96,7 @@ public class PlanClarifications {
     ) {
         var scope = contexts.scope(user, authorization);
         var saved = store.find(parentId, scope);
-        if (
-            saved.status() == ReviewedPlanStatus.EXPIRED ||
-            !saved.expiresAt().isAfter(clock.instant())
-        ) {
-            throw AiAgentFailure.PLAN_EXPIRED.because("Plan expired; prepare again");
-        }
-        if (
-            !List.of(ReviewedPlanStatus.NEEDS_INPUT, ReviewedPlanStatus.READY).contains(
-                saved.status()
-            )
-        ) {
-            throw AiAgentFailure.PLAN_NOT_CLARIFIABLE.because(
-                "Only unexecuted plans can be clarified"
-            );
-        }
-        if (answer == null || answer.isBlank() || answer.length() > MAX_ANSWER_CHARACTERS) {
-            throw AiAgentFailure.CLARIFICATION_INVALID.because(
-                "Clarification must contain 1–2000 characters"
-            );
-        }
+        requireClarifiable(saved, answer);
         Map<String, Object> storedContext = store.context(parentId, scope);
         Map<?, ?> state = storedContext.get(STATE) instanceof Map<?, ?> value ? value : Map.of();
         int round =
@@ -144,6 +125,55 @@ public class PlanClarifications {
                 : legacyInput(storedContext, saved)
         );
         guard.validate(message, input);
+        String question = labelledQuestion(saved);
+        if (question != null && !question.isBlank()) input.put("priorAssistantQuestion", question);
+        if (
+            input.containsKey("originalDeviceRequest") &&
+            saved.plan().clarification() != null &&
+            List.of("name").equals(saved.plan().clarification().missingFields())
+        ) input.put("devicePendingField", "name");
+        if (
+            saved.plan().clarification() != null && saved.plan().clarification().bounded()
+        ) input.put("priorSuggestedValues", saved.plan().clarification().suggestedValues());
+        putSelectedSource(input, saved, storedContext, answer);
+        putPreviousDashboard(input, saved);
+        var previousReviews = new DashboardReviewHistory(store, contexts).previousIds(saved);
+        input.put(
+            "dashboardReviewVersions",
+            java.util.stream.IntStream.range(0, previousReviews.size())
+                .mapToObj(index -> Map.of("restoreSteps", previousReviews.size() - index))
+                .toList()
+        );
+        input.put("clarificationAnswers", List.copyOf(answers));
+        guard.inspect(input);
+        return new Continuation(saved, message, Map.copyOf(input), round, List.copyOf(answers));
+    }
+
+    private void requireClarifiable(PlanStore.Stored saved, String answer) {
+        if (
+            saved.status() == ReviewedPlanStatus.EXPIRED ||
+            !saved.expiresAt().isAfter(clock.instant())
+        ) {
+            throw AiAgentFailure.PLAN_EXPIRED.because("Plan expired; prepare again");
+        }
+        if (
+            !List.of(ReviewedPlanStatus.NEEDS_INPUT, ReviewedPlanStatus.READY).contains(
+                saved.status()
+            )
+        ) {
+            throw AiAgentFailure.PLAN_NOT_CLARIFIABLE.because(
+                "Only unexecuted plans can be clarified"
+            );
+        }
+        if (answer == null || answer.isBlank() || answer.length() > MAX_ANSWER_CHARACTERS) {
+            throw AiAgentFailure.CLARIFICATION_INVALID.because(
+                "Clarification must contain 1–2000 characters"
+            );
+        }
+    }
+
+    /** The question the user saw: references and resource ids are replaced by their names. */
+    private static String labelledQuestion(PlanStore.Stored saved) {
         // Previous model output is intent context only; never copy old opaque refs into commands.
         String question = saved.plan().explanation();
         if (question != null) for (var ref : saved.refs()) {
@@ -166,15 +196,16 @@ public class PlanClarifications {
                 label
             );
         }
-        if (question != null && !question.isBlank()) input.put("priorAssistantQuestion", question);
-        if (
-            input.containsKey("originalDeviceRequest") &&
-            saved.plan().clarification() != null &&
-            List.of("name").equals(saved.plan().clarification().missingFields())
-        ) input.put("devicePendingField", "name");
-        if (
-            saved.plan().clarification() != null && saved.plan().clarification().bounded()
-        ) input.put("priorSuggestedValues", saved.plan().clarification().suggestedValues());
+        return question;
+    }
+
+    /** An answer that names exactly one offered source selects it. */
+    private static void putSelectedSource(
+        Map<String, Object> input,
+        PlanStore.Stored saved,
+        Map<String, Object> storedContext,
+        String answer
+    ) {
         boolean ambiguousSources =
             storedContext.get("name") instanceof String knownName &&
             !knownName.isBlank() &&
@@ -224,6 +255,9 @@ public class PlanClarifications {
                     .ifPresent(device -> input.put("sourceDeviceId", device));
             }
         }
+    }
+
+    private static void putPreviousDashboard(Map<String, Object> input, PlanStore.Stored saved) {
         saved
             .plan()
             .actions()
@@ -264,16 +298,6 @@ public class PlanClarifications {
                     );
                 }
             });
-        var previousReviews = new DashboardReviewHistory(store, contexts).previousIds(saved);
-        input.put(
-            "dashboardReviewVersions",
-            java.util.stream.IntStream.range(0, previousReviews.size())
-                .mapToObj(index -> Map.of("restoreSteps", previousReviews.size() - index))
-                .toList()
-        );
-        input.put("clarificationAnswers", List.copyOf(answers));
-        guard.inspect(input);
-        return new Continuation(saved, message, Map.copyOf(input), round, List.copyOf(answers));
     }
 
     public Prepared remember(
@@ -370,7 +394,7 @@ public class PlanClarifications {
         return result;
     }
 
-    private List<Map<String, Object>> compositionHint(Map<String, Object> parameters) {
+    private static List<Map<String, Object>> compositionHint(Map<String, Object> parameters) {
         if (
             !(parameters.get("definition") instanceof Map<?, ?> definition) ||
             !(definition.get("widgets") instanceof List<?> widgets)

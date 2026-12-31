@@ -597,17 +597,29 @@ class CollaborationPostgresTest {
             f.mapper,
             f.validator,
             registry,
-            store,
-            history,
-            loading,
-            (i, s) -> skills,
-            f.receipts,
-            (i, s) -> null,
-            (i, s) -> null,
-            f.clock,
-            200_000,
-            ledger,
-            policy
+            new com.voltcanary.aiagent.orchestration.context.DialogueContext(
+                f.mapper,
+                f.validator,
+                store,
+                history,
+                loading,
+                200_000
+            ),
+            new com.voltcanary.aiagent.orchestration.context.StepContextLoads(
+                f.mapper,
+                f.validator,
+                store,
+                loading,
+                ledger,
+                policy
+            ),
+            new com.voltcanary.aiagent.orchestration.context.ContextSources.Authorized(
+                (i, s) -> skills,
+                f.receipts,
+                (i, s) -> null,
+                (ignored, current) -> null
+            ),
+            f.clock
         );
         var count = new java.util.concurrent.atomic.AtomicInteger();
         var adapter =

@@ -70,8 +70,7 @@ public final class DashboardCompositionCompiler {
         String authorization
     ) {
         var values = proposed.parameters();
-        if (!FIELDS.containsAll(values.keySet())) return question(
-            plan,
+        if (!FIELDS.containsAll(values.keySet())) throw rejected(
             AssistantMessages.SPECIFY_THE_WIDGETS_WITHOUT_A_TEMPLATE_OR_TECHNICAL_FIELDS.text()
         );
         List<ResourceRef> devices = resolve(
@@ -79,96 +78,99 @@ public final class DashboardCompositionCompiler {
             PlanningResourceKind.DEVICE,
             values.get("deviceRefs")
         );
-        if (devices == null) return question(
-            plan,
+        if (devices == null) throw rejected(
             AssistantMessages.SELECT_SPECIFIC_AVAILABLE_DEVICES_FOR_THE_DASHBOARD.text()
         );
         if (
             !(values.get("widgets") instanceof List<?> panels) ||
             panels.isEmpty() ||
             panels.size() > DashboardCompositionLimits.MAX_WIDGETS
-        ) return question(plan, AssistantMessages.SELECT_1_TO_12_WIDGETS.text());
+        ) throw rejected(AssistantMessages.SELECT_1_TO_12_WIDGETS.text());
         var widgets = new ArrayList<Map<String, Object>>();
         for (Object item : panels) {
-            if (
-                !(item instanceof Map<?, ?> original) ||
-                !PANEL_FIELDS.containsAll(original.keySet())
-            ) return question(
-                plan,
-                AssistantMessages.THE_MODEL_COULD_NOT_PREPARE_VALID_WIDGET_SETTINGS_RETRY.text()
-            );
-            Map<?, ?> panel = DashboardDataReferences.resolve(original, context);
-            for (String flag : List.of(
-                "showTitle",
-                "showMapDetails",
-                "showMapNotices",
-                "compact"
-            )) {
-                if (panel.get(flag) != null && !(panel.get(flag) instanceof Boolean)) {
-                    return question(
-                        plan,
-                        AssistantMessages.THE_MODEL_SUPPLIED_INVALID_PRESENTATION_SETTINGS_RETRY_THE_REQUEST.text()
-                    );
-                }
-            }
-            var widget = new LinkedHashMap<String, Object>();
-            for (String key : PANEL_FIELDS)
-                if (
-                    !Set.of("deviceRefs", "sourceRef", "dataRef").contains(key) &&
-                    panel.get(key) != null
-                ) widget.put(key, panel.get(key));
-            if (panel.get("_resolvedDataChoiceId") != null) widget.put(
-                "dataChoiceId",
-                panel.get("_resolvedDataChoiceId")
-            );
-            if (panel.get("deviceRefs") != null) {
-                var selection = resolve(
-                    context,
-                    PlanningResourceKind.DEVICE,
-                    panel.get("deviceRefs")
-                );
-                if (
-                    selection == null ||
-                    !devices
-                        .stream()
-                        .map(ResourceRef::resourceId)
-                        .toList()
-                        .containsAll(selection.stream().map(ResourceRef::resourceId).toList())
-                ) return question(
-                    plan,
-                    AssistantMessages.A_WIDGET_DEVICE_MUST_BELONG_TO_THE_SELECTED_DASHBOARD.text()
-                );
-                widget.put("deviceIds", selection.stream().map(ResourceRef::resourceId).toList());
-            }
-            if (panel.get("sourceRef") != null) {
-                var source = context
-                    .refs()
-                    .stream()
-                    .filter(
-                        ref ->
-                            ref.kind() == PlanningResourceKind.SOURCE &&
-                            ref.ref().equals(panel.get("sourceRef"))
-                    )
-                    .findFirst();
-                if (source.isEmpty()) return question(
-                    plan,
-                    AssistantMessages.SELECT_A_SOURCE_FROM_THE_CURRENT_DEVICE_CATALOG.text()
-                );
-                widget.put("sourceId", source.get().resourceId());
-            }
-            widgets.add(widget);
+            widgets.add(widget(context, devices, item));
         }
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("name", values.get("name"));
         request.put("deviceIds", devices.stream().map(ResourceRef::resourceId).toList());
         // Per-widget intervals may differ. Do not collapse all periods in the conversation into one regex match.
         Object period = values.get("period");
-        if (period != null && !(period instanceof String)) return question(
-            plan,
+        if (period != null && !(period instanceof String)) throw rejected(
             AssistantMessages.SPECIFY_THE_DASHBOARD_PERIOD.text()
         );
         request.put("period", period == null ? "LAST_24_HOURS" : period);
         request.put("widgets", widgets);
+        var response = prepared(request, authorization);
+        var action = reviewed(proposed, devices, request, response);
+        return replace(
+            plan,
+            AssistantMessages.DASHBOARD_PREVIEW.text(),
+            (context.context().containsKey("previousDashboardIntent")
+                ? plan.explanation() +
+                  AssistantMessages.REVIEW_THE_UPDATED_VERSION_PREVIOUS_VERSIONS_ARE_AVAILABLE_IN.text()
+                : AssistantMessages.REVIEW_THE_WIDGETS_LAYOUT_AND_DATA_YOU_CAN_CHANGE.text()) +
+                textHistoryNotice(widgets, context),
+            List.of(action)
+        );
+    }
+
+    private Map<String, Object> widget(Prepared context, List<ResourceRef> devices, Object item) {
+        if (
+            !(item instanceof Map<?, ?> original) || !PANEL_FIELDS.containsAll(original.keySet())
+        ) throw rejected(
+            AssistantMessages.THE_MODEL_COULD_NOT_PREPARE_VALID_WIDGET_SETTINGS_RETRY.text()
+        );
+        Map<?, ?> panel = DashboardDataReferences.resolve(original, context);
+        for (String flag : List.of("showTitle", "showMapDetails", "showMapNotices", "compact")) {
+            if (panel.get(flag) != null && !(panel.get(flag) instanceof Boolean)) {
+                throw rejected(
+                    AssistantMessages.THE_MODEL_SUPPLIED_INVALID_PRESENTATION_SETTINGS_RETRY_THE_REQUEST.text()
+                );
+            }
+        }
+        var widget = new LinkedHashMap<String, Object>();
+        for (String key : PANEL_FIELDS)
+            if (
+                !Set.of("deviceRefs", "sourceRef", "dataRef").contains(key) &&
+                panel.get(key) != null
+            ) widget.put(key, panel.get(key));
+        if (panel.get("_resolvedDataChoiceId") != null) widget.put(
+            "dataChoiceId",
+            panel.get("_resolvedDataChoiceId")
+        );
+        if (panel.get("deviceRefs") != null) {
+            var selection = resolve(context, PlanningResourceKind.DEVICE, panel.get("deviceRefs"));
+            if (
+                selection == null ||
+                !devices
+                    .stream()
+                    .map(ResourceRef::resourceId)
+                    .toList()
+                    .containsAll(selection.stream().map(ResourceRef::resourceId).toList())
+            ) throw rejected(
+                AssistantMessages.A_WIDGET_DEVICE_MUST_BELONG_TO_THE_SELECTED_DASHBOARD.text()
+            );
+            widget.put("deviceIds", selection.stream().map(ResourceRef::resourceId).toList());
+        }
+        if (panel.get("sourceRef") != null) {
+            var source = context
+                .refs()
+                .stream()
+                .filter(
+                    ref ->
+                        ref.kind() == PlanningResourceKind.SOURCE &&
+                        ref.ref().equals(panel.get("sourceRef"))
+                )
+                .findFirst();
+            if (source.isEmpty()) throw rejected(
+                AssistantMessages.SELECT_A_SOURCE_FROM_THE_CURRENT_DEVICE_CATALOG.text()
+            );
+            widget.put("sourceId", source.get().resourceId());
+        }
+        return widget;
+    }
+
+    private JsonNode prepared(Map<String, Object> request, String authorization) {
         JsonNode response;
         try {
             response = dashboards
@@ -198,7 +200,10 @@ public final class DashboardCompositionCompiler {
                 false
             );
         }
-        if (response == null || !"READY".equals(response.path("status").asText())) {
+        if (
+            response == null ||
+            !DashboardPreparationStatus.READY.isStatus(response.path("status").asText())
+        ) {
             String diagnostics =
                 response == null
                     ? AssistantMessages.DASHBOARD_PREPARATION_UNAVAILABLE.text()
@@ -209,8 +214,17 @@ public final class DashboardCompositionCompiler {
                           .map(JsonNode::asText)
                           .reduce((a, b) -> a + " " + b)
                           .orElse(AssistantMessages.SPECIFY_THE_DASHBOARD_WIDGETS.text());
-            return question(plan, diagnostics);
+            throw rejected(diagnostics);
         }
+        return response;
+    }
+
+    private AgentAction reviewed(
+        AgentAction proposed,
+        List<ResourceRef> devices,
+        Map<String, Object> request,
+        JsonNode response
+    ) {
         var bindings = new ArrayList<Map<String, Object>>();
         for (JsonNode device : response.path("devices"))
             for (JsonNode source : device.path("sourceIds")) {
@@ -237,23 +251,13 @@ public final class DashboardCompositionCompiler {
                 .toList()
         );
         parameters.put("sourceBindings", bindings);
-        var action = new AgentAction(
+        return new AgentAction(
             proposed.id(),
             proposed.tool(),
-            AssistantMessages.CREATE_DASHBOARD.text() + values.get("name") + "»",
+            AssistantMessages.CREATE_DASHBOARD.text() + request.get("name") + "»",
             AssistantMessages.REVIEW_THE_SELECTED_WIDGETS_LAYOUT_AND_DATA_A_PRIVATE.text(),
             true,
             parameters
-        );
-        return replace(
-            plan,
-            AssistantMessages.DASHBOARD_PREVIEW.text(),
-            (context.context().containsKey("previousDashboardIntent")
-                ? plan.explanation() +
-                  AssistantMessages.REVIEW_THE_UPDATED_VERSION_PREVIOUS_VERSIONS_ARE_AVAILABLE_IN.text()
-                : AssistantMessages.REVIEW_THE_WIDGETS_LAYOUT_AND_DATA_YOU_CAN_CHANGE.text()) +
-                textHistoryNotice(widgets, context),
-            List.of(action)
         );
     }
 
@@ -311,8 +315,8 @@ public final class DashboardCompositionCompiler {
             : null;
     }
 
-    private AgentPlan question(AgentPlan plan, String message) {
-        throw new DashboardPreparationRejected(message);
+    private static DashboardPreparationRejected rejected(String message) {
+        return new DashboardPreparationRejected(message);
     }
 
     private AgentPlan replace(

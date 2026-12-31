@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.llm.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -51,7 +52,7 @@ final class ProviderResponseDiagnostics {
             }
             details.put("finalTextCharacters", characters);
         }
-        AssistantTrace.event("PROVIDER_USAGE", "OBSERVED", null, Map.copyOf(details));
+        AssistantTrace.event("PROVIDER_USAGE", TraceStatus.OBSERVED, null, Map.copyOf(details));
     }
 
     private static void number(Map<String, Object> target, String key, JsonNode value) {

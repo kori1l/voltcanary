@@ -46,31 +46,8 @@ public final class QuestionArbiter {
                 task.assignment() == null
             ) continue;
             for (var candidate : task.result().path("questions")) {
-                var ids = new ArrayList<UUID>();
-                boolean stale = false;
-                for (var item : candidate.path("slotIds")) {
-                    UUID id = UUID.fromString(item.asText());
-                    var slot = before.slots().get(id);
-                    var pinned = task.assignment().reads().slots().get(id);
-                    if (slot == null || pinned == null || pinned != slot.revision()) stale = true;
-                    else if (
-                        !Set.of(Status.CONFIRMED, Status.DERIVED).contains(slot.status())
-                    ) ids.add(id);
-                }
-                if (stale || ids.isEmpty()) continue;
-                var groupSlots = Set.copyOf(ids);
-                boolean blocked = ids
-                    .stream()
-                    .map(before.slots()::get)
-                    .flatMap(slot -> slot.dependsOn().stream())
-                    .filter(dependency -> !groupSlots.contains(dependency))
-                    .map(before.slots()::get)
-                    .anyMatch(
-                        dependency ->
-                            dependency == null ||
-                            !Set.of(Status.CONFIRMED, Status.DERIVED).contains(dependency.status())
-                    );
-                if (blocked) continue;
+                var ids = unresolvedSlots(before, task, candidate);
+                if (ids.isEmpty() || blocked(before, ids)) continue;
                 var evidence = new LinkedHashSet<UUID>();
                 for (var item : candidate.path("evidenceRefs"))
                     evidence.add(UUID.fromString(item.asText()));
@@ -82,26 +59,7 @@ public final class QuestionArbiter {
                     .stream()
                     .map(id -> before.slots().get(id).path())
                     .collect(java.util.stream.Collectors.joining("\n"));
-                var choices = new ArrayList<Choice>();
-                for (var choice : candidate.path("choices")) {
-                    var bindings = new LinkedHashMap<UUID, JsonNode>();
-                    choice
-                        .path("bindings")
-                        .fields()
-                        .forEachRemaining(entry ->
-                            bindings.put(UUID.fromString(entry.getKey()), entry.getValue())
-                        );
-                    if (!Set.copyOf(ids).containsAll(bindings.keySet())) throw Requirements.invalid(
-                        "QUESTION_CHOICE_OUTSIDE_UNRESOLVED_SLOTS"
-                    );
-                    choices.add(
-                        new Choice(
-                            choice.path("choiceId").asText(),
-                            choice.path("label").asText(),
-                            bindings
-                        )
-                    );
-                }
+                var choices = choices(candidate, ids);
                 groups
                     .computeIfAbsent(key, ignored -> new ArrayList<>())
                     .add(
@@ -156,6 +114,59 @@ public final class QuestionArbiter {
             expiresAt
         );
         return new Decision(changes.question(current, question, now), tasks);
+    }
+
+    /** Open slots of a question; empty when the task has read an older revision of one of them. */
+    private static List<UUID> unresolvedSlots(Snapshot before, Task task, JsonNode candidate) {
+        var ids = new ArrayList<UUID>();
+        for (var item : candidate.path("slotIds")) {
+            UUID id = UUID.fromString(item.asText());
+            var slot = before.slots().get(id);
+            var pinned = task.assignment().reads().slots().get(id);
+            if (slot == null || pinned == null || pinned != slot.revision()) return List.of();
+            if (!Set.of(Status.CONFIRMED, Status.DERIVED).contains(slot.status())) ids.add(id);
+        }
+        return ids;
+    }
+
+    /** Whether a slot depends on a value that is still open and not part of the same question. */
+    private static boolean blocked(Snapshot before, List<UUID> ids) {
+        var groupSlots = Set.copyOf(ids);
+        return ids
+            .stream()
+            .map(before.slots()::get)
+            .flatMap(slot -> slot.dependsOn().stream())
+            .filter(dependency -> !groupSlots.contains(dependency))
+            .map(before.slots()::get)
+            .anyMatch(
+                dependency ->
+                    dependency == null ||
+                    !Set.of(Status.CONFIRMED, Status.DERIVED).contains(dependency.status())
+            );
+    }
+
+    private static List<Choice> choices(JsonNode candidate, List<UUID> ids) {
+        var choices = new ArrayList<Choice>();
+        for (var choice : candidate.path("choices")) {
+            var bindings = new LinkedHashMap<UUID, JsonNode>();
+            choice
+                .path("bindings")
+                .fields()
+                .forEachRemaining(entry ->
+                    bindings.put(UUID.fromString(entry.getKey()), entry.getValue())
+                );
+            if (!Set.copyOf(ids).containsAll(bindings.keySet())) throw Requirements.invalid(
+                "QUESTION_CHOICE_OUTSIDE_UNRESOLVED_SLOTS"
+            );
+            choices.add(
+                new Choice(
+                    choice.path("choiceId").asText(),
+                    choice.path("label").asText(),
+                    bindings
+                )
+            );
+        }
+        return choices;
     }
 
     private Set<Map<UUID, JsonNode>> bindingSets(List<Choice> choices) {

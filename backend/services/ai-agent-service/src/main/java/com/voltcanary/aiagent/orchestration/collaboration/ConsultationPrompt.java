@@ -95,7 +95,12 @@ public final class ConsultationPrompt {
             result
         );
         for (var branch : schema.at("/$defs/collab.WorkerResponse/oneOf")) {
-            if (branch.at("/properties/outcome/const").asText().equals("ANSWER")) {
+            if (
+                branch
+                    .at("/properties/outcome/const")
+                    .asText()
+                    .equals(ConsultationOutcome.ANSWER.name())
+            ) {
                 ((com.fasterxml.jackson.databind.node.ObjectNode) branch.path("properties"))
                     .putObject("payload")
                     .put("$ref", "#/$defs/collab.roleResult");
@@ -127,18 +132,17 @@ public final class ConsultationPrompt {
         boolean parent = NameConsultation.ROLE.equals(role.id());
         if (!parent && !NameConsultation.CHILD_ROLE.equals(role.id())) return schema;
         boolean unresolved = nameUnresolved(task, requirements);
-        String expected = unresolved ? "NEED_USER" : "ANSWER";
+        var expected = unresolved ? ConsultationOutcome.NEED_USER : ConsultationOutcome.ANSWER;
         var branches = (com.fasterxml.jackson.databind.node.ArrayNode) schema.at(
             "/$defs/collab.WorkerResponse/oneOf"
         );
         for (int index = branches.size() - 1; index >= 0; index--) {
-            String outcome = branches.get(index).at("/properties/outcome/const").asText();
+            var outcome = ConsultationOutcome.valueOf(
+                branches.get(index).at("/properties/outcome/const").asText()
+            );
             boolean mayExtend =
-                parent &&
-                !unresolved &&
-                task.exchanges() == 1 &&
-                Set.of("NEED_DATA", "DELEGATE").contains(outcome);
-            if (!expected.equals(outcome) && !mayExtend) branches.remove(index);
+                parent && !unresolved && task.exchanges() == 1 && outcome.extendsTask();
+            if (expected != outcome && !mayExtend) branches.remove(index);
         }
         if (!unresolved) return schema;
         var properties = (com.fasterxml.jackson.databind.node.ObjectNode) schema.at(

@@ -3,25 +3,21 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.ExistingModelAvailability;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
+import com.voltcanary.aiagent.devicegroup.DeviceGroupSkill;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
-import com.voltcanary.aiagent.orchestration.collaboration.ConsultationWorker;
-import com.voltcanary.aiagent.orchestration.collaboration.NameConsultation;
-import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
 import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
 import com.voltcanary.aiagent.orchestration.context.ContextLoading;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
+import com.voltcanary.aiagent.orchestration.context.DialogueContext;
+import com.voltcanary.aiagent.orchestration.context.StepContextLoads;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
-import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
-import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
-import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
-import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanActions;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph;
@@ -30,22 +26,19 @@ import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.RoutedIntentModels;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
-import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.port.AssistantTraces;
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Main application composition. Each phase shares the same A2 ledger and immutable pinned route. */
 public final class PrimaryRuntime {
 
-    private static final int POLICY_VERSION_DIGEST_CHARACTERS = 20;
-    private static final int MAX_UI_TARGET_DEVICES = 20;
-    private static final int MAX_TARGET_LABEL_CHARACTERS = 255;
     private static final int MAX_CONTEXT_REQUEST_BYTES = 220_000;
     private static final Duration PLAN_LIFETIME = Duration.ofHours(12);
 
@@ -131,141 +124,14 @@ public final class PrimaryRuntime {
 
     public Engine engine(OrchestrationPorts.Session session, AiResolvedModel selected) {
         var capabilities = domain.capabilities(session);
-        var allNames = java.util.stream.Stream.concat(
-            Arrays.stream(AgentTool.values()).map(Enum::name),
-            java.util.stream.Stream.of(
-                DashboardSkillContract.REFINE,
-                com.voltcanary.aiagent.devicegroup.DeviceGroupSkill.INTENT
-            )
-        )
-            .filter(
-                intent ->
-                    !AgentTool.CREATE_DATA_SOURCE.name().equals(intent) ||
-                    ports.authority().hslSourceAvailable()
-            )
-            .toList();
-        var available = registry
-            .catalogue(Set.copyOf(allNames), capabilities)
-            .stream()
-            .map(AssistantProtocol.IntentSummary::intentId)
-            .collect(java.util.stream.Collectors.toSet());
-        var names = allNames.stream().filter(available::contains).toList();
-        String model = selected.modelConfig().getId().toString();
-        String provider = selected.provider().getId().toString();
-        String policyId = "primary-" + model;
-        ModelOutputMode outputMode = com.voltcanary.aiagent.adapter.PrimaryOutputCapabilities.mode(
-            selected
-        );
-        long output = Math.min(
-            PrimaryModelBudgetPolicy.MAX_OUTPUT_TOKENS,
-            selected.modelConfig().getMaxOutputTokens() == null
-                ? PrimaryModelBudgetPolicy.MAX_OUTPUT_TOKENS
-                : selected.modelConfig().getMaxOutputTokens()
-        );
-        String version = SkillRegistry.digest(
-            selected.modelConfig().getModelId() +
-                ":" +
-                selected.provider().getBaseUrl() +
-                ":" +
-                output +
-                ":" +
-                selected.modelConfig().getTimeoutMs() +
-                ":" +
-                selected.modelConfig().getTemperature() +
-                ":" +
-                selected.modelConfig().getTopP() +
-                ":" +
-                profile +
-                ":" +
-                outputMode +
-                ":" +
-                com.voltcanary.aiagent.orchestration.routing.StrictOutputProjection.VERSION +
-                ":" +
-                PrimaryPlannerGuide.VERSION +
-                ":" +
-                DashboardAssessmentGuide.VERSION +
-                ":" +
-                NameConsultation.VERSION +
-                ":" +
-                SkillRegistry.digest(BoundedSkillRequests.TRUST_POLICY) +
-                ":" +
-                com.voltcanary.aiagent.adapter.PrimaryPromptProjection.VERSION +
-                ":" +
-                com.voltcanary.aiagent.adapter.PrimaryPlannerProjection.VERSION +
-                ":" +
-                catalogueSearch.identity() +
-                ":" +
-                registry.versionDigest(Set.copyOf(names), capabilities)
-        ).substring(0, POLICY_VERSION_DIGEST_CHARACTERS);
-        var turnLimits = PrimaryModelBudgetPolicy.turnLimits();
-        var planLimits = PrimaryModelBudgetPolicy.planLimits();
-        var candidate = new AssistantProtocol.Candidate(
-            provider,
-            model,
-            null,
-            PrimaryModelBudgetPolicy.MODEL_CONTEXT_TOKENS,
-            PrimaryModelBudgetPolicy.MODEL_INPUT_TOKENS,
-            output,
-            outputMode,
-            null
-        );
-        var policy = new AssistantProtocol.RoutingPolicy(
-            AssistantProtocol.VERSION,
-            "routing.policy",
-            policyId,
-            version,
-            ModelRoutingMode.PINNED,
-            model,
-            List.of(
-                new AssistantProtocol.RoutingPolicyProfilesItem(
-                    "primary",
-                    names,
-                    profile.modelJudge()
-                        ? List.of(
-                              ModelCallPhase.PLANNER,
-                              ModelCallPhase.STEP,
-                              ModelCallPhase.REPAIR,
-                              ModelCallPhase.VERIFY
-                          )
-                        : List.of(
-                              ModelCallPhase.PLANNER,
-                              ModelCallPhase.STEP,
-                              ModelCallPhase.REPAIR
-                          ),
-                    List.of(candidate),
-                    false
-                ),
-                new AssistantProtocol.RoutingPolicyProfilesItem(
-                    "name-assessment",
-                    List.of(NameConsultation.ROLE, NameConsultation.CHILD_ROLE),
-                    List.of(ModelCallPhase.CONSULT),
-                    List.of(candidate),
-                    false
-                )
-            ),
-            turnLimits,
-            planLimits,
-            UnknownPriceBehavior.RESERVED_UPPER_BOUND,
-            PrimaryModelBudgetPolicy.UNKNOWN_COST_UPPER_BOUND_MICROS,
-            BigDecimal.ONE,
-            null
-        );
+        var names = offeredIntents(capabilities);
         var skills = new IntentOrchestration.Skills(Set.copyOf(names), capabilities);
-        var requests = new BoundedSkillRequests(
-            ports.mapper(),
-            ports.validator(),
-            registry,
-            ports.plans(),
-            ports.history(),
-            ports.loading(),
-            (input, current) -> skills,
-            ports.receipts(),
-            ports.reviews(),
-            domain,
-            ports.clock(),
-            MAX_CONTEXT_REQUEST_BYTES,
-            ports.ledger(),
-            policy
+        var routing = PrimaryRoutingPolicy.of(
+            selected,
+            profile,
+            names,
+            catalogueSearch.identity(),
+            registry.versionDigest(skills.authorized(), capabilities)
         );
         var transport = new PrimaryModelTransport(
             ports.mapper(),
@@ -279,7 +145,7 @@ public final class PrimaryRuntime {
             ports.validator(),
             ports.resolver(),
             session.user(),
-            Map.of(model, Set.of(outputMode)),
+            Map.of(routing.model(), Set.of(routing.outputMode())),
             Set.of(),
             Map.of()
         );
@@ -291,80 +157,7 @@ public final class PrimaryRuntime {
             ports.traces(),
             ports.clock()
         );
-        var models = new RoutedIntentModels(
-            calls,
-            requests,
-            (input, current, phase) ->
-                new RoutedIntentModels.Route(
-                    ports.mapper().valueToTree(policy),
-                    new RoutedModelCalls.Selection(
-                        "primary",
-                        phase,
-                        null,
-                        output,
-                        PrimaryModelBudgetPolicy.PROVIDER_FRAMING_TOKENS
-                    ),
-                    skills.authorized(),
-                    skills.capabilities(),
-                    availability,
-                    phase == ModelCallPhase.PLANNER
-                        ? transport.withPlannerBindings(
-                              PrimaryPlannerBindings.scope(registry, input, skills)
-                          )
-                        : transport,
-                    proposal -> {
-                        if (phase == ModelCallPhase.VERIFY) return;
-                        if (phase != ModelCallPhase.PLANNER) {
-                            domain.validateProposal(input, proposal);
-                            return;
-                        }
-                        PrimaryPlannerChecks.validate(input, proposal);
-                        var decision = ports
-                            .validator()
-                            .read(
-                                "plannerResponse",
-                                proposal,
-                                AssistantProtocol.PlannerResponse.class
-                            );
-                        if (
-                            !Set.of(PlannerDecision.PLAN, PlannerDecision.AMEND).contains(
-                                decision.decision()
-                            )
-                        ) return;
-                        try {
-                            new IntentPlanGraph(registry, ports.validator(), ports.mapper()).apply(
-                                input.state(),
-                                decision,
-                                ports
-                                    .plans()
-                                    .sourceMessages(
-                                        current.owner(),
-                                        input.state().conversationId()
-                                    ),
-                                input.currentMessage().messageId().toString(),
-                                true,
-                                skills.authorized(),
-                                skills.capabilities()
-                            );
-                        } catch (
-                            com.voltcanary.aiagent.orchestration.plan.IntentPlans.Rejected invalid
-                        ) {
-                            throw new com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected(
-                                proposal,
-                                "Planner graph rejected: " +
-                                    invalid.getMessage() +
-                                    ". Use exact facts[].factId for fact_ref and preserve actual planSummary dependencies. A replacement must not depend on a superseded step. " +
-                                    "Every step goalIds must refer to retained goals or proposedGoals. Preserve retained goals and existing receipts; do not invent references."
-                            );
-                        }
-                    }
-                ),
-            ports.plans(),
-            ports.validator(),
-            profile.automaticCorrections(),
-            ports.graphRunner()
-        );
-        var consultation = new NameConsultation(ports.collaboration(), ports.mapper());
+        var models = models(routing, skills, calls, availability, transport);
         var runtime = new IntentOrchestration.Runtime(
             ports.mapper(),
             ports.validator(),
@@ -372,127 +165,7 @@ public final class PrimaryRuntime {
             PLAN_LIFETIME,
             ports.traces(),
             ports.graphRunner(),
-            (input, step, current, nameRequested) -> {
-                var token = input.token();
-                var correlation = new AssistantTraceRecorder.Correlation(
-                    token.owner(),
-                    token.conversationId(),
-                    token.messageId(),
-                    token.requestId(),
-                    token.requestId()
-                );
-                return consultation.run(
-                    input,
-                    step,
-                    (root, task) -> {
-                        if (
-                            !root
-                                .owner()
-                                .equals(
-                                    ports.authority().scope(current.user(), current.authorization())
-                                )
-                        ) {
-                            throw Requirements.conflict("CONSULTATION_AUTHORITY_CHANGED");
-                        }
-                        return new ConsultationWorker.Evidence(
-                            Map.of(),
-                            Map.of(),
-                            Set.of(),
-                            root.owner().accountId().toString()
-                        );
-                    },
-                    new ConsultationWorker.Route(
-                        ports.mapper().valueToTree(policy),
-                        new RoutedModelCalls.Selection(
-                            "name-assessment",
-                            ModelCallPhase.CONSULT,
-                            null,
-                            output,
-                            PrimaryModelBudgetPolicy.PROVIDER_FRAMING_TOKENS
-                        ),
-                        availability,
-                        correlation,
-                        transport
-                    ),
-                    contracts ->
-                        new ConsultationWorker(
-                            ports.collaboration(),
-                            new com.voltcanary.aiagent.orchestration.collaboration.ConsultationPolicy(
-                                contracts,
-                                ports.mapper()
-                            ),
-                            contracts,
-                            calls,
-                            ports.ledger(),
-                            ports.graphRunner(),
-                            ports.mapper(),
-                            ports.validator(),
-                            ports.clock()
-                        ),
-                    ports.validator(),
-                    nameRequested,
-                    (task, request) -> {
-                        if (
-                            !input.resolvedInputs().containsKey("deviceId") &&
-                            !input.resolvedInputs().containsKey("deviceIds")
-                        ) return null;
-                        var loaded = ports
-                            .loading()
-                            .load(
-                                input,
-                                current,
-                                skills,
-                                step,
-                                new AssistantProtocol.LoaderRequest(
-                                    request.path("loaderId").asText(),
-                                    request.path("argumentsSchemaId").asText(),
-                                    request.path("arguments"),
-                                    null
-                                )
-                            );
-                        if (
-                            loaded.completeness() !=
-                            com.voltcanary.aiagent.orchestration.contract.ContextCompleteness.COMPLETE
-                        ) return null;
-                        var result = ports
-                            .mapper()
-                            .createObjectNode()
-                            .put("loaderId", loaded.loaderId())
-                            .put("snapshotId", loaded.snapshotId());
-                        var labels = result.putArray("deviceLabels");
-                        var devices = loaded.data().at("/context/dashboardDevices");
-                        if (
-                            !devices.isArray() ||
-                            devices.isEmpty() ||
-                            devices.size() > MAX_UI_TARGET_DEVICES
-                        ) return null;
-                        for (var device : devices) {
-                            var label = device.path("name");
-                            if (
-                                label.isTextual() &&
-                                label.textValue().length() <= MAX_TARGET_LABEL_CHARACTERS
-                            ) labels.add(label.textValue());
-                        }
-                        return result;
-                    },
-                    java.util.stream.StreamSupport.stream(
-                        ports
-                            .validator()
-                            .parse(
-                                ports
-                                    .plans()
-                                    .request(token.owner(), token.planId(), token.requestId())
-                            )
-                            .path("selection")
-                            .spliterator(),
-                        false
-                    ).anyMatch(
-                        item ->
-                            "name".equals(item.path("field").asText()) &&
-                            item.path("ref").equals(input.resolvedInputs().get("name"))
-                    )
-                );
-            },
+            new PrimaryNameConsultation(ports, skills, routing, calls, availability, transport),
             ports.ledger()::accepted
         );
         var assessment = new DashboardAssessment(ports.mapper(), models, ports.traces());
@@ -521,8 +194,109 @@ public final class PrimaryRuntime {
             ),
             actions(),
             skills,
-            policyId,
-            version
+            routing.policy().policyId(),
+            routing.policy().policyVersion()
+        );
+    }
+
+    private List<String> offeredIntents(Set<String> capabilities) {
+        var allNames = Stream.concat(
+            Arrays.stream(AgentTool.values()).map(Enum::name),
+            Stream.of(DashboardSkillContract.REFINE, DeviceGroupSkill.INTENT)
+        )
+            .filter(
+                intent ->
+                    !AgentTool.CREATE_DATA_SOURCE.name().equals(intent) ||
+                    ports.authority().hslSourceAvailable()
+            )
+            .toList();
+        var available = registry
+            .catalogue(Set.copyOf(allNames), capabilities)
+            .stream()
+            .map(AssistantProtocol.IntentSummary::intentId)
+            .collect(Collectors.toSet());
+        return allNames.stream().filter(available::contains).toList();
+    }
+
+    private RoutedIntentModels models(
+        PrimaryRoutingPolicy routing,
+        IntentOrchestration.Skills skills,
+        RoutedModelCalls calls,
+        ExistingModelAvailability availability,
+        PrimaryModelTransport transport
+    ) {
+        var planner = new PlannerProposalCheck(
+            ports.mapper(),
+            ports.validator(),
+            registry,
+            ports.plans(),
+            skills
+        );
+        return new RoutedIntentModels(
+            calls,
+            requests(routing, skills),
+            (input, current, phase) ->
+                new RoutedIntentModels.Route(
+                    ports.mapper().valueToTree(routing.policy()),
+                    routing.selection(phase),
+                    skills.authorized(),
+                    skills.capabilities(),
+                    availability,
+                    phase == ModelCallPhase.PLANNER
+                        ? transport.withPlannerBindings(
+                              PrimaryPlannerBindings.scope(registry, input, skills)
+                          )
+                        : transport,
+                    proposal -> {
+                        if (phase == ModelCallPhase.PLANNER) planner.validate(
+                            input,
+                            current,
+                            proposal
+                        );
+                        else if (phase != ModelCallPhase.VERIFY) domain.validateProposal(
+                            input,
+                            proposal
+                        );
+                    }
+                ),
+            ports.plans(),
+            ports.validator(),
+            profile.automaticCorrections(),
+            ports.graphRunner()
+        );
+    }
+
+    private BoundedSkillRequests requests(
+        PrimaryRoutingPolicy routing,
+        IntentOrchestration.Skills skills
+    ) {
+        return new BoundedSkillRequests(
+            ports.mapper(),
+            ports.validator(),
+            registry,
+            new DialogueContext(
+                ports.mapper(),
+                ports.validator(),
+                ports.plans(),
+                ports.history(),
+                ports.loading(),
+                MAX_CONTEXT_REQUEST_BYTES
+            ),
+            new StepContextLoads(
+                ports.mapper(),
+                ports.validator(),
+                ports.plans(),
+                ports.loading(),
+                ports.ledger(),
+                routing.policy()
+            ),
+            new ContextSources.Authorized(
+                (input, current) -> skills,
+                ports.receipts(),
+                ports.reviews(),
+                domain
+            ),
+            ports.clock()
         );
     }
 }

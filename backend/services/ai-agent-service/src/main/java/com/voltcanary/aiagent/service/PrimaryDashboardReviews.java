@@ -45,94 +45,119 @@ final class PrimaryDashboardReviews {
         var envelope = DashboardOperationProtocol.parse(domainPayload, mapper);
         var compiled = DashboardOperationCompiler.compile(envelope, context, requestId.toString());
         if (compiled.restoreSteps() != null) {
-            if (prior == null) throw IntentPlans.reject("UNDO_REVIEW_UNAVAILABLE");
-            Map<String, Object> restore =
-                compiled.restoreSteps() == 0
-                    ? Map.of("keepReview", true)
-                    : Map.of("restoreSteps", compiled.restoreSteps());
-            plan = replace(
+            var restored = restore(
                 plan,
-                new AgentAction(
-                    action.id(),
-                    tool,
-                    action.title(),
-                    action.description(),
-                    true,
-                    restore
-                )
+                action,
+                prior,
+                tool,
+                compiled.restoreSteps(),
+                authorization,
+                pinnedDraftTarget
             );
-            var history = new DashboardReviewHistory(reviews, authority);
-            CreationTaskPlanning.PreparedTask restored;
-            if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
-                if (
-                    !(pinnedDraftTarget instanceof Map<?, ?> target) ||
-                    !(target.get("dashboardId") instanceof String dashboardId)
-                ) {
-                    throw IntentPlans.reject("DASHBOARD_DRAFT_INVALID");
-                }
-                restored = history.restoreDraft(
-                    plan,
-                    prior,
-                    authorization,
-                    draftTarget,
-                    dashboardId
-                );
-            } else {
-                restored = history.restore(plan, prior, authorization, "v2ParentReviewId");
-            }
             plan = restored.plan();
             context = restored.context();
         } else {
-            var proposed = new AgentAction(
+            plan = edited(plan, action, context, prior, tool, envelope, compiled, authorization);
+        }
+        if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
+            plan = forCurrentDraft(plan, prior, authorization, pinnedDraftTarget);
+        }
+        return new Candidate(plan, context);
+    }
+
+    /** Undo: the content of an earlier review becomes the next review. */
+    private CreationTaskPlanning.PreparedTask restore(
+        AgentPlan plan,
+        AgentAction action,
+        PlanStore.Stored prior,
+        AgentTool tool,
+        int steps,
+        String authorization,
+        Object pinnedDraftTarget
+    ) {
+        if (prior == null) throw IntentPlans.reject("UNDO_REVIEW_UNAVAILABLE");
+        Map<String, Object> restore =
+            steps == 0 ? Map.of("keepReview", true) : Map.of("restoreSteps", steps);
+        plan = replace(
+            plan,
+            new AgentAction(action.id(), tool, action.title(), action.description(), true, restore)
+        );
+        var history = new DashboardReviewHistory(reviews, authority);
+        if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
+            if (
+                !(pinnedDraftTarget instanceof Map<?, ?> target) ||
+                !(target.get("dashboardId") instanceof String dashboardId)
+            ) {
+                throw IntentPlans.reject("DASHBOARD_DRAFT_INVALID");
+            }
+            return history.restoreDraft(plan, prior, authorization, draftTarget, dashboardId);
+        }
+        return history.restore(plan, prior, authorization, "v2ParentReviewId");
+    }
+
+    private AgentPlan edited(
+        AgentPlan plan,
+        AgentAction action,
+        AuthorizedPlanningContext.Prepared context,
+        PlanStore.Stored prior,
+        AgentTool tool,
+        DashboardOperationProtocol.Envelope envelope,
+        DashboardOperationCompiler.Result compiled,
+        String authorization
+    ) {
+        var proposed = new AgentAction(
+            action.id(),
+            tool,
+            action.title(),
+            action.description(),
+            true,
+            compiled.intent()
+        );
+        plan = compositions.compile(plan, context, proposed, authorization);
+        if (plan.actions().size() != 1) throw new DashboardPreparationRejected(plan.explanation());
+        PrimaryDashboardVerification.verify(mapper, prior, plan, compiled, envelope, context);
+        var metadata = new LinkedHashMap<>(plan.actions().getFirst().parameters());
+        metadata.put("planningProtocol", DashboardOperationProtocol.VERSION);
+        metadata.put("operationChanges", compiled.allowedChanges());
+        metadata.put("expectedOutcomes", compiled.expectedOutcomes());
+        metadata.put("responsiveReflow", compiled.responsiveReflow());
+        return replace(
+            plan,
+            new AgentAction(
                 action.id(),
                 tool,
                 action.title(),
                 action.description(),
                 true,
-                compiled.intent()
-            );
-            plan = compositions.compile(plan, context, proposed, authorization);
-            if (plan.actions().size() != 1) throw new DashboardPreparationRejected(
-                plan.explanation()
-            );
-            PrimaryDashboardVerification.verify(mapper, prior, plan, compiled, envelope, context);
-            var metadata = new LinkedHashMap<>(plan.actions().getFirst().parameters());
-            metadata.put("planningProtocol", DashboardOperationProtocol.VERSION);
-            metadata.put("operationChanges", compiled.allowedChanges());
-            metadata.put("expectedOutcomes", compiled.expectedOutcomes());
-            metadata.put("responsiveReflow", compiled.responsiveReflow());
-            plan = replace(
-                plan,
-                new AgentAction(
-                    action.id(),
-                    tool,
-                    action.title(),
-                    action.description(),
-                    true,
-                    Map.copyOf(metadata)
-                )
-            );
-        }
-        if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
-            var target = draftTarget.load(prior, authorization);
-            if (!target.equals(pinnedDraftTarget)) throw IntentPlans.conflict(
-                "DASHBOARD_DRAFT_VERSION_CHANGED"
-            );
-            var prepared = plan.actions().getFirst();
-            var values = new LinkedHashMap<>(prepared.parameters());
-            values.putAll(target);
-            plan = replace(
-                plan,
-                new AgentAction(
-                    prepared.id(),
-                    AgentTool.UPDATE_DASHBOARD_DRAFT,
-                    AssistantMessages.UPDATE_DASHBOARD_DRAFT.text(),
-                    AssistantMessages.THIS_DASHBOARD_WILL_BE_UPDATED_AFTER_ITS_VERSION_IS.text(),
-                    true,
-                    Map.copyOf(values)
-                )
-            );
-        }
-        return new Candidate(plan, context);
+                Map.copyOf(metadata)
+            )
+        );
+    }
+
+    /** The draft may have changed while the review was prepared; its version is read again. */
+    private AgentPlan forCurrentDraft(
+        AgentPlan plan,
+        PlanStore.Stored prior,
+        String authorization,
+        Object pinnedDraftTarget
+    ) {
+        var target = draftTarget.load(prior, authorization);
+        if (!target.equals(pinnedDraftTarget)) throw IntentPlans.conflict(
+            "DASHBOARD_DRAFT_VERSION_CHANGED"
+        );
+        var prepared = plan.actions().getFirst();
+        var values = new LinkedHashMap<>(prepared.parameters());
+        values.putAll(target);
+        return replace(
+            plan,
+            new AgentAction(
+                prepared.id(),
+                AgentTool.UPDATE_DASHBOARD_DRAFT,
+                AssistantMessages.UPDATE_DASHBOARD_DRAFT.text(),
+                AssistantMessages.THIS_DASHBOARD_WILL_BE_UPDATED_AFTER_ITS_VERSION_IS.text(),
+                true,
+                Map.copyOf(values)
+            )
+        );
     }
 }

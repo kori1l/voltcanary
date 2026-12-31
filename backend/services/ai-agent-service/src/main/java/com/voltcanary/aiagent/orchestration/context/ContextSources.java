@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.DialogueMessagesItem;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import java.time.Instant;
 import java.util.List;
@@ -85,6 +86,14 @@ public final class ContextSources {
             return List.of();
         }
     }
+
+    /** What the current session may use and has already confirmed for its plan. */
+    public record Authorized(
+        Access access,
+        OrchestrationPorts.Receipts receipts,
+        Reviews reviews,
+        Initial initial
+    ) {}
 
     public interface Loader {
         String id();

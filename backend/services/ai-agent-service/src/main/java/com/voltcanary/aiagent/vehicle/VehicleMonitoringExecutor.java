@@ -2,6 +2,8 @@ package com.voltcanary.aiagent.vehicle;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.model.AgentAction;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.common.business.source.SourceStatus;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +31,10 @@ public class VehicleMonitoringExecutor {
         UUID review = UUID.fromString(expected.path("id").asText());
         var actual = owner.read(authorization, actor, device, "/reviews/" + review);
         check(expected, actual);
-        if (!inspectOnly && actual.path("status").asText().equals("PREPARED")) {
+        if (
+            !inspectOnly &&
+            actual.path("status").asText().equals(NativeReviewStatus.PREPARED.name())
+        ) {
             if (action.parameters().get("sourceId") != null) {
                 String selected = action.parameters().get("sourceId").toString();
                 boolean available = false;
@@ -38,7 +43,9 @@ public class VehicleMonitoringExecutor {
                         selected.equals(source.path("id").asText()) &&
                         source.path("protocol").asText().equals("REST") &&
                         source.path("enabled").asBoolean(true) &&
-                        source.path("status").asText("ACTIVE").equals("ACTIVE")
+                        SourceStatus.ACTIVE.name().equals(
+                            source.path("status").asText(SourceStatus.ACTIVE.name())
+                        )
                     ) available = true;
                 }
                 if (!available) throw new IllegalArgumentException(
@@ -60,7 +67,7 @@ public class VehicleMonitoringExecutor {
             check(expected, actual);
         }
         if (
-            !actual.path("status").asText().equals("SUCCEEDED") ||
+            !actual.path("status").asText().equals(NativeReviewStatus.SUCCEEDED.name()) ||
             actual.path("appliedRevision").asLong() != expected.path("baseRevision").asLong() + 1
         ) {
             throw new IllegalStateException(

@@ -19,7 +19,8 @@ Server-owned messages in ai-agent-service, dashboard-service and device-service
 use typed message enums and UTF-8 `*-messages.properties` / `*-messages_ru.properties`.
 `LocalizedMessages` uses Spring's request locale with the bundle's English fallback,
 independent of the host's fallback locale. Recognition patterns and model examples
-live in the invariant `ai-agent-language.properties` bundle. They are multilingual
+live in the invariant bundles `ai-agent-input-patterns.properties` and
+`ai-agent-prompts.properties`. They are multilingual
 input data and must never vary with the current presentation locale. Model-generated
 content and existing persisted messages retain their own language; selecting a
 console language does not translate their history.

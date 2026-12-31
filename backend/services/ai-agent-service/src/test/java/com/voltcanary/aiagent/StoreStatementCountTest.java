@@ -152,7 +152,7 @@ class StoreStatementCountTest {
                 .read(owner, many.conversationId(), many.turnId(), 0, 100)
                 .items()
                 .stream()
-                .filter(event -> TraceStatus.FAILED.name().equals(event.status()))
+                .filter(event -> event.status() == TraceStatus.FAILED)
         )
             .hasSize(MANY)
             .allSatisfy(event ->
@@ -220,7 +220,7 @@ class StoreStatementCountTest {
                 turn,
                 UUID.randomUUID(),
                 "EXECUTION",
-                TraceStatus.STARTED.name(),
+                TraceStatus.STARTED,
                 null,
                 null,
                 Map.of("reviewId", plan.id(), "actionId", plan.actions().getFirst().id())

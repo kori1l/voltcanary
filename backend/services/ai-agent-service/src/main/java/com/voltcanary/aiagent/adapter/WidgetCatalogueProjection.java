@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Lossless wire interning. Search chooses references; it cannot remove a supported setting. */
 public final class WidgetCatalogueProjection {
@@ -59,42 +60,8 @@ public final class WidgetCatalogueProjection {
                 !capability.path("settingContracts").isArray() ||
                 !capability.path("settingsSchema").isObject()
             ) continue;
-            var references = mapper.createObjectNode();
-            boolean complete = true;
-            for (var setting : capability.path("settingContracts")) {
-                String key = setting.path("key").asText();
-                if (
-                    key.isBlank() ||
-                    !capability.at("/settingsSchema/properties").has(key) ||
-                    references.has(key)
-                ) {
-                    complete = false;
-                    break;
-                }
-                var parameter = mapper.createObjectNode();
-                parameter.set("contract", setting.deepCopy());
-                parameter.set(
-                    "schema",
-                    capability.at("/settingsSchema/properties").path(key).deepCopy()
-                );
-                if (capability.path("settings").has(key)) parameter.set(
-                    "hint",
-                    capability.path("settings").path(key).deepCopy()
-                );
-                String id = ids.get(parameter);
-                if (id == null) {
-                    id = "parameter" + ids.size();
-                    ids.put(parameter, id);
-                    dictionary.set(id, parameter);
-                }
-                references.put(key, id);
-            }
-            if (
-                !complete ||
-                references.size() != capability.at("/settingsSchema/properties").size() ||
-                (capability.path("settings").isObject() &&
-                    capability.path("settings").size() != references.size())
-            ) continue;
+            var references = references(capability, dictionary, ids);
+            if (references == null) continue;
             var envelope = ((ObjectNode) capability.path("settingsSchema")).deepCopy();
             envelope.remove("properties");
             capability.remove(List.of("settings", "settingContracts", "settingsSchema"));
@@ -109,6 +76,58 @@ public final class WidgetCatalogueProjection {
         if (after + 256 >= before) return;
         context.set("dashboardWidgetTypes", catalogue);
         context.set("dashboardWidgetParameters", dictionary);
+        linkMatches(context, catalogue);
+        context
+            .putObject("widgetCatalogueProjection")
+            .put("version", VERSION)
+            .put("originalBytes", before)
+            .put("projectedBytes", after)
+            .put("complete", true);
+    }
+
+    /** Dictionary ids by setting; null when a setting has no complete contract and schema. */
+    private static ObjectNode references(
+        ObjectNode capability,
+        ObjectNode dictionary,
+        Map<JsonNode, String> ids
+    ) {
+        var references = dictionary.objectNode();
+        for (var setting : capability.path("settingContracts")) {
+            String key = setting.path("key").asText();
+            if (
+                key.isBlank() ||
+                !capability.at("/settingsSchema/properties").has(key) ||
+                references.has(key)
+            ) {
+                return null;
+            }
+            var parameter = dictionary.objectNode();
+            parameter.set("contract", setting.deepCopy());
+            parameter.set(
+                "schema",
+                capability.at("/settingsSchema/properties").path(key).deepCopy()
+            );
+            if (capability.path("settings").has(key)) parameter.set(
+                "hint",
+                capability.path("settings").path(key).deepCopy()
+            );
+            String id = ids.get(parameter);
+            if (id == null) {
+                id = "parameter" + ids.size();
+                ids.put(parameter, id);
+                dictionary.set(id, parameter);
+            }
+            references.put(key, id);
+        }
+        if (
+            references.size() != capability.at("/settingsSchema/properties").size() ||
+            (capability.path("settings").isObject() &&
+                capability.path("settings").size() != references.size())
+        ) return null;
+        return references;
+    }
+
+    private static void linkMatches(ObjectNode context, JsonNode catalogue) {
         for (var match : context.at("/widgetCapabilityMatches/matches")) {
             if (!(match instanceof ObjectNode object) || !match.has("settingKey")) continue;
             for (var widget : catalogue) {
@@ -120,11 +139,5 @@ public final class WidgetCatalogueProjection {
                 }
             }
         }
-        context
-            .putObject("widgetCatalogueProjection")
-            .put("version", VERSION)
-            .put("originalBytes", before)
-            .put("projectedBytes", after)
-            .put("complete", true);
     }
 }

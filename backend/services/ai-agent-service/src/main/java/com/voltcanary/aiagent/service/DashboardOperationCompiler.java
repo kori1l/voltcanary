@@ -171,106 +171,116 @@ final class DashboardOperationCompiler {
                 value.period(),
                 value.otherDeviceRefs()
             );
-            case DashboardOperation.AddNote value -> {
-                bounded(value.title(), DashboardOperationLimits.MAX_TITLE_CHARACTERS);
-                if (
-                    value.text() == null ||
-                    value.text().length() > DashboardOperationLimits.MAX_NOTE_CHARACTERS
-                ) throw invalid("Invalid note text");
-                var panel = new LinkedHashMap<String, Object>(
-                    Map.of(
-                        "key",
-                        newKey(value.id()),
-                        "type",
-                        "context-note",
-                        "title",
-                        value.title(),
-                        "text",
-                        value.text(),
-                        "width",
-                        DashboardOperationValues.Width.FULL.wireValue(),
-                        "height",
-                        DashboardOperationLimits.NOTE_HEIGHT_ROWS
-                    )
-                );
-                add(panel);
-                references.put(value.id(), (String) panel.get("key"));
-            }
+            case DashboardOperation.AddNote value -> note(value);
             case DashboardOperation.Place value -> place(value);
             case DashboardOperation.Resize value -> resize(value);
-            case DashboardOperation.Presentation value -> {
-                if (
-                    value.settings() == null ||
-                    value.settings().isEmpty() ||
-                    value.settings().size() > DashboardOperationLimits.MAX_SETTING_PATCHES
-                ) throw invalid("Invalid presentation patch");
-                var settings = new LinkedHashMap<String, Object>();
-                for (var patch : value.settings()) {
-                    if (
-                        patch == null || patch.key() == null || settings.containsKey(patch.key())
-                    ) throw invalid("Duplicate or invalid setting patch");
-                    settings.put(patch.key(), patch.value());
-                }
-                for (String key : targets(value.targets(), true)) {
-                    validateSettings(widget(key), settings);
-                    for (String setting : settings.keySet()) write(key, "settings." + setting);
-                    patch(key, Map.of("settings", settings));
-                }
-            }
+            case DashboardOperation.Presentation value -> present(value);
             case DashboardOperation.RenameWidget value -> {
                 bounded(value.title(), DashboardOperationLimits.MAX_TITLE_CHARACTERS);
                 String key = target(value.widgetKey());
                 write(key, "title");
                 patch(key, Map.of("title", value.title()));
             }
-            case DashboardOperation.SetData value -> {
-                String key = target(value.widgetKey());
-                var panel = widget(key);
-                var data = resolved(
-                    value.dataRef(),
-                    String.valueOf(panel.get("type")),
-                    (String) panel.get("visualization")
-                );
-                for (String field : DATA) write(key, field);
-                var edit = new LinkedHashMap<String, Object>();
-                edit.put("dataRef", value.dataRef());
-                // Resolve now for access/type checks; the ordinary compiler resolves again before preparation.
-                if (!Objects.equals(data.get("type"), panel.get("type"))) throw invalid(
-                    "Data replacement cannot switch role"
-                );
-                patch(key, edit);
-                includeDevices(data);
-            }
-            case DashboardOperation.Remove value -> {
-                for (String key : targets(value.targets(), false)) {
-                    if (mask.containsKey(key)) throw invalid(
-                        "Removal conflicts with another write to " + key
-                    );
-                    write(key, "removed");
-                    var panels = new ArrayList<>(widgets());
-                    panels.removeIf(panel -> key.equals(panel.get("key")));
-                    intent.put("widgets", panels);
-                    reflow = true;
-                }
-            }
+            case DashboardOperation.SetData value -> replaceData(value);
+            case DashboardOperation.Remove value -> remove(value);
             case DashboardOperation.RenameDashboard value -> {
                 bounded(value.name(), DashboardCompositionLimits.MAX_NAME_CHARACTERS);
                 write("$dashboard", "name");
                 intent.put("name", value.name());
             }
-            case DashboardOperation.Period value -> {
-                requirePeriod(value.period());
-                if (value.targets() == null || value.targets().isEmpty()) {
-                    write("$dashboard", "period");
-                    intent.put("period", value.period().wireValue());
-                } else for (String key : targets(value.targets(), false)) {
-                    write(key, "period");
-                    patch(key, Map.of("period", value.period().wireValue()));
-                }
-            }
+            case DashboardOperation.Period value -> period(value);
             default -> throw invalid("Unsupported operation");
         }
         outcomes.add(Map.of("operationId", operation.id(), "targets", Map.copyOf(references)));
+    }
+
+    private void note(DashboardOperation.AddNote value) {
+        bounded(value.title(), DashboardOperationLimits.MAX_TITLE_CHARACTERS);
+        if (
+            value.text() == null ||
+            value.text().length() > DashboardOperationLimits.MAX_NOTE_CHARACTERS
+        ) throw invalid("Invalid note text");
+        var panel = new LinkedHashMap<String, Object>(
+            Map.of(
+                "key",
+                newKey(value.id()),
+                "type",
+                "context-note",
+                "title",
+                value.title(),
+                "text",
+                value.text(),
+                "width",
+                DashboardOperationValues.Width.FULL.wireValue(),
+                "height",
+                DashboardOperationLimits.NOTE_HEIGHT_ROWS
+            )
+        );
+        add(panel);
+        references.put(value.id(), (String) panel.get("key"));
+    }
+
+    private void present(DashboardOperation.Presentation value) {
+        if (
+            value.settings() == null ||
+            value.settings().isEmpty() ||
+            value.settings().size() > DashboardOperationLimits.MAX_SETTING_PATCHES
+        ) throw invalid("Invalid presentation patch");
+        var settings = new LinkedHashMap<String, Object>();
+        for (var patch : value.settings()) {
+            if (
+                patch == null || patch.key() == null || settings.containsKey(patch.key())
+            ) throw invalid("Duplicate or invalid setting patch");
+            settings.put(patch.key(), patch.value());
+        }
+        for (String key : targets(value.targets(), true)) {
+            validateSettings(widget(key), settings);
+            for (String setting : settings.keySet()) write(key, "settings." + setting);
+            patch(key, Map.of("settings", settings));
+        }
+    }
+
+    private void replaceData(DashboardOperation.SetData value) {
+        String key = target(value.widgetKey());
+        var panel = widget(key);
+        var data = resolved(
+            value.dataRef(),
+            String.valueOf(panel.get("type")),
+            (String) panel.get("visualization")
+        );
+        for (String field : DATA) write(key, field);
+        var edit = new LinkedHashMap<String, Object>();
+        edit.put("dataRef", value.dataRef());
+        // Resolve now for access/type checks; the ordinary compiler resolves again before preparation.
+        if (!Objects.equals(data.get("type"), panel.get("type"))) throw invalid(
+            "Data replacement cannot switch role"
+        );
+        patch(key, edit);
+        includeDevices(data);
+    }
+
+    private void remove(DashboardOperation.Remove value) {
+        for (String key : targets(value.targets(), false)) {
+            if (mask.containsKey(key)) throw invalid(
+                "Removal conflicts with another write to " + key
+            );
+            write(key, "removed");
+            var panels = new ArrayList<>(widgets());
+            panels.removeIf(panel -> key.equals(panel.get("key")));
+            intent.put("widgets", panels);
+            reflow = true;
+        }
+    }
+
+    private void period(DashboardOperation.Period value) {
+        requirePeriod(value.period());
+        if (value.targets() == null || value.targets().isEmpty()) {
+            write("$dashboard", "period");
+            intent.put("period", value.period().wireValue());
+        } else for (String key : targets(value.targets(), false)) {
+            write(key, "period");
+            patch(key, Map.of("period", value.period().wireValue()));
+        }
     }
 
     private void show(
@@ -298,112 +308,26 @@ final class DashboardOperationCompiler {
             "No supported data view"
         );
         Map<String, Object> existing = requestedKey == null ? null : widget(target(requestedKey));
-        var compatible = views
-            .stream()
-            .filter(
-                item ->
-                    item instanceof Map<?, ?> candidate &&
-                    role.supports(candidate.get("widgetType")) &&
-                    (existing == null ||
-                        Objects.equals(existing.get("type"), candidate.get("widgetType"))) &&
-                    (view == null ||
-                        (candidate.get("visualizations") instanceof List<?> modes &&
-                            modes.contains(view.wireValue())))
-            )
-            .map(item -> (Map<?, ?>) item)
-            .toList();
-        if (compatible.isEmpty()) throw invalid(
-            "Requested role/view is unavailable; use an offered compatible view"
-        );
+        var compatible = compatibleViews(views, existing, role, view);
         // The descriptor orders compatible views by the owning service's preference.
         String type = String.valueOf(compatible.getFirst().get("widgetType"));
-        String selectedView = view == null ? null : view.wireValue();
-        if (
-            role == DashboardWidgetRole.HISTORY &&
-            selectedView == null &&
-            compatible.getFirst().get("visualizations") instanceof List<?> modes &&
-            !modes.isEmpty()
-        ) {
-            selectedView = String.valueOf(
-                modes.contains(DashboardOperationValues.HistoryView.LINE.wireValue())
-                    ? DashboardOperationValues.HistoryView.LINE.wireValue()
-                    : modes.getFirst()
-            );
-        }
+        String selectedView = selectedView(role, view, compatible.getFirst());
         if (period != null) requirePeriod(period);
         var data = shared(resolved(dataRef, type, selectedView), type, otherDeviceRefs);
         String selectedPeriod =
             period == null ? String.valueOf(intent.get("period")) : period.wireValue();
-        String requestedView = selectedView;
-        var matches = widgets()
-            .stream()
-            .filter(
-                panel ->
-                    type.equals(panel.get("type")) &&
-                    sameData(panel, data) &&
-                    Objects.equals(
-                        panel.getOrDefault("period", intent.get("period")),
-                        selectedPeriod
-                    ) &&
-                    (requestedView == null ||
-                        requestedView.equals(
-                            panel.getOrDefault(
-                                "visualization",
-                                type.equals("vehicle-timeline")
-                                    ? DashboardOperationValues.HistoryView.LIST.wireValue()
-                                    : DashboardOperationValues.HistoryView.LINE.wireValue()
-                            )
-                        ))
-            )
-            .toList();
-        var selected = existing;
-        if (selected != null && !sameData(selected, data)) throw invalid(
+        if (existing != null && !sameData(existing, data)) throw invalid(
             "Explicit target has different data; use set_data for replacement"
         );
-        if (selected == null) {
-            if (matches.size() > 1) throw invalid(
-                "Multiple matching widgets; choose an existing widgetKey"
-            );
-            if (matches.size() == 1) selected = matches.getFirst();
-        }
+        var selected =
+            existing == null ? matching(type, data, selectedPeriod, selectedView) : existing;
         String key;
         if (selected == null) {
             key = newKey(id);
-            var panel = new LinkedHashMap<>(data);
-            panel.remove("_resolvedDataChoiceId");
-            panel.put("key", key);
-            panel.put(
-                "title",
-                String.valueOf(
-                    choice
-                        .summary()
-                        .getOrDefault(
-                            "label",
-                            choice.summary().getOrDefault("key", AssistantMessages.MAP.text())
-                        )
-                )
-            );
-            panel.put("width", role.defaultWidth().wireValue());
-            panel.put("height", role.defaultHeight());
-            if (role == DashboardWidgetRole.CURRENT) panel.put("settings", Map.of("compact", true));
-            if (period != null) panel.put("period", period.wireValue());
-            add(panel);
+            create(key, data, choice, role, period);
         } else {
             key = String.valueOf(selected.get("key"));
-            if (view != null && !view.wireValue().equals(selected.get("visualization"))) {
-                write(key, "visualization");
-                patch(key, Map.of("visualization", view.wireValue()));
-            }
-            if (
-                period != null &&
-                !Objects.equals(
-                    selected.getOrDefault("period", intent.get("period")),
-                    period.wireValue()
-                )
-            ) {
-                write(key, "period");
-                patch(key, Map.of("period", period.wireValue()));
-            }
+            update(key, selected, view, period);
         }
         references.put(id, key);
         Object effectivePeriod =
@@ -422,6 +346,129 @@ final class DashboardOperationCompiler {
                 effectivePeriod
             )
         );
+    }
+
+    private static List<? extends Map<?, ?>> compatibleViews(
+        List<?> views,
+        Map<String, Object> existing,
+        DashboardWidgetRole role,
+        DashboardOperationValues.HistoryView view
+    ) {
+        List<? extends Map<?, ?>> compatible = views
+            .stream()
+            .filter(
+                item ->
+                    item instanceof Map<?, ?> candidate &&
+                    role.supports(candidate.get("widgetType")) &&
+                    (existing == null ||
+                        Objects.equals(existing.get("type"), candidate.get("widgetType"))) &&
+                    (view == null ||
+                        (candidate.get("visualizations") instanceof List<?> modes &&
+                            modes.contains(view.wireValue())))
+            )
+            .map(item -> (Map<?, ?>) item)
+            .toList();
+        if (compatible.isEmpty()) throw invalid(
+            "Requested role/view is unavailable; use an offered compatible view"
+        );
+        return compatible;
+    }
+
+    /** A history without a requested view is a line where the owner offers one. */
+    private static String selectedView(
+        DashboardWidgetRole role,
+        DashboardOperationValues.HistoryView view,
+        Map<?, ?> compatible
+    ) {
+        if (view != null) return view.wireValue();
+        if (
+            role != DashboardWidgetRole.HISTORY ||
+            !(compatible.get("visualizations") instanceof List<?> modes) ||
+            modes.isEmpty()
+        ) return null;
+        String line = DashboardOperationValues.HistoryView.LINE.wireValue();
+        return modes.contains(line) ? line : String.valueOf(modes.getFirst());
+    }
+
+    /** The one widget that already shows this data, or null when a new one is needed. */
+    private Map<String, Object> matching(
+        String type,
+        Map<String, Object> data,
+        String period,
+        String view
+    ) {
+        var matches = widgets()
+            .stream()
+            .filter(
+                panel ->
+                    type.equals(panel.get("type")) &&
+                    sameData(panel, data) &&
+                    Objects.equals(panel.getOrDefault("period", intent.get("period")), period) &&
+                    (view == null ||
+                        view.equals(
+                            panel.getOrDefault(
+                                "visualization",
+                                type.equals("vehicle-timeline")
+                                    ? DashboardOperationValues.HistoryView.LIST.wireValue()
+                                    : DashboardOperationValues.HistoryView.LINE.wireValue()
+                            )
+                        ))
+            )
+            .toList();
+        if (matches.size() > 1) throw invalid(
+            "Multiple matching widgets; choose an existing widgetKey"
+        );
+        return matches.isEmpty() ? null : matches.getFirst();
+    }
+
+    private void create(
+        String key,
+        Map<String, Object> data,
+        AuthorizedPlanningContext.ResourceRef choice,
+        DashboardWidgetRole role,
+        DashboardOperationValues.Period period
+    ) {
+        var panel = new LinkedHashMap<>(data);
+        panel.remove("_resolvedDataChoiceId");
+        panel.put("key", key);
+        panel.put(
+            "title",
+            String.valueOf(
+                choice
+                    .summary()
+                    .getOrDefault(
+                        "label",
+                        choice.summary().getOrDefault("key", AssistantMessages.MAP.text())
+                    )
+            )
+        );
+        panel.put("width", role.defaultWidth().wireValue());
+        panel.put("height", role.defaultHeight());
+        if (role == DashboardWidgetRole.CURRENT) panel.put("settings", Map.of("compact", true));
+        if (period != null) panel.put("period", period.wireValue());
+        add(panel);
+    }
+
+    private void update(
+        String key,
+        Map<String, Object> selected,
+        DashboardOperationValues.HistoryView view,
+        DashboardOperationValues.Period period
+    ) {
+        if (view != null && !view.wireValue().equals(selected.get("visualization"))) {
+            write(key, "visualization");
+            patch(key, Map.of("visualization", view.wireValue()));
+        }
+        if (
+            period != null &&
+            !Objects.equals(
+                selected.getOrDefault("period", intent.get("period")),
+                period.wireValue()
+            )
+        ) {
+            write(key, "period");
+            patch(key, Map.of("period", period.wireValue()));
+        }
     }
 
     /** Adds devices to one chart. Each must record the same metric and unit, or nothing at all yet. */

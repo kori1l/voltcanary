@@ -15,6 +15,8 @@ import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
 import com.voltcanary.aiagent.orchestration.context.ContextLoading;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.context.ConversationHistoryLoader;
+import com.voltcanary.aiagent.orchestration.context.DialogueContext;
+import com.voltcanary.aiagent.orchestration.context.StepContextLoads;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
@@ -285,20 +287,21 @@ class SkillContextScenarioTest {
             f.mapper,
             f.validator,
             registry,
-            f.store,
-            history,
-            loading,
-            (input, session) -> f.skills,
-            f.receipts,
-            new com.voltcanary.aiagent.adapter.ScopedReviewContext(
-                f.reviews,
-                f.store,
-                f.contexts,
-                f.validator,
-                f.mapper
+            new DialogueContext(f.mapper, f.validator, f.store, history, loading, 200_000),
+            new StepContextLoads(f.mapper, f.validator, f.store, loading, null, null),
+            new ContextSources.Authorized(
+                (input, session) -> f.skills,
+                f.receipts,
+                new com.voltcanary.aiagent.adapter.ScopedReviewContext(
+                    f.reviews,
+                    f.store,
+                    f.contexts,
+                    f.validator,
+                    f.mapper
+                ),
+                (ignored, current) -> null
             ),
-            f.clock,
-            200_000
+            f.clock
         );
         var policy = policy();
         var sent = new ArrayList<JsonNode>();
@@ -629,20 +632,21 @@ class SkillContextScenarioTest {
                 f.mapper,
                 f.validator,
                 registry,
-                f.store,
-                history,
-                loading,
-                (value, session) -> f.skills,
-                f.receipts,
-                new com.voltcanary.aiagent.adapter.ScopedReviewContext(
-                    f.reviews,
-                    f.store,
-                    f.contexts,
-                    f.validator,
-                    f.mapper
+                new DialogueContext(f.mapper, f.validator, f.store, history, loading, 256),
+                new StepContextLoads(f.mapper, f.validator, f.store, loading, null, null),
+                new ContextSources.Authorized(
+                    (value, session) -> f.skills,
+                    f.receipts,
+                    new com.voltcanary.aiagent.adapter.ScopedReviewContext(
+                        f.reviews,
+                        f.store,
+                        f.contexts,
+                        f.validator,
+                        f.mapper
+                    ),
+                    (ignored, current) -> null
                 ),
-                f.clock,
-                256
+                f.clock
             ).step(input, f.session, UUID.randomUUID())
         );
 

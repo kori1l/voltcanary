@@ -3,37 +3,39 @@ package com.voltcanary.aiagent.orchestration.plan;
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.conflict;
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.reject;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Focus;
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PendingQuestion;
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlannerResponse;
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepResponse;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.TurnSubmit;
-import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
+import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
+import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.business.failure.FailureKind;
+import com.voltcanary.common.web.UsageDenied;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /** Domain node handlers. The injected library runner owns traversal; generation stays opt-in. */
 public final class IntentOrchestration {
 
-    private static final int UNAMBIGUOUS_DASHBOARD_NAME_COUNT = 1;
-    private static final int MAX_DASHBOARD_NAME_CHARACTERS = 80;
     private static final long INITIAL_RESOURCE_CURSOR = 0L;
     private static final int RESOURCE_CONTEXT_PAGE_SIZE = 100;
     private static final int RESOURCE_OVERFLOW_PROBE_SIZE = 1;
@@ -79,11 +81,12 @@ public final class IntentOrchestration {
     private final IntentPlanStore store;
     private final IntentPlanGraph graph;
     private final OrchestrationPorts.Models models;
-    private final OrchestrationPorts.CommandReviews compiler;
     private final OrchestrationPorts.Receipts receipts;
-    private final IntentReviewLifecycle lifecycle;
     private final ConfirmedInputs inputs;
     private final Runtime runtime;
+    private final IntentTurnJournal journal;
+    private final IntentPlannerDecisions decisions;
+    private final IntentStepPreparation preparation;
 
     public IntentOrchestration(
         IntentPlanStore store,
@@ -96,11 +99,21 @@ public final class IntentOrchestration {
         this.store = store;
         this.graph = graph;
         this.models = models;
-        this.compiler = compiler;
         this.receipts = receipts;
-        this.lifecycle = new IntentReviewLifecycle(receipts);
         this.inputs = new ConfirmedInputs(receipts);
         this.runtime = runtime;
+        journal = new IntentTurnJournal(store, runtime);
+        decisions = new IntentPlannerDecisions(store, graph, receipts, runtime, journal);
+        preparation = new IntentStepPreparation(
+            store,
+            graph,
+            models,
+            compiler,
+            receipts,
+            inputs,
+            runtime,
+            journal
+        );
     }
 
     public IntentPlans.State submit(
@@ -170,596 +183,244 @@ public final class IntentOrchestration {
             conversationRevision
         );
         if (!claim.claimed()) return claim.state();
-        var work = new Work(claim.token(), claim.state(), session, skills);
+        var turn = new IntentTurn(claim.token(), claim.state(), session, skills);
         try (
-            var trace = AssistantTrace.open(runtime.traces(), correlation(work));
-            var turn = AssistantTrace.start("TURN", Map.of("planId", seed.planId()))
+            var trace = AssistantTrace.open(runtime.traces(), turn.correlation());
+            var span = AssistantTrace.start("TURN", Map.of("planId", seed.planId()))
         ) {
             if (
                 request.replyToQuestionId() != null &&
-                (work.token.answeredQuestion() == null ||
-                    !work.token.answeredQuestion().questionId().equals(request.replyToQuestionId()))
+                (turn.token.answeredQuestion() == null ||
+                    !turn.token.answeredQuestion().questionId().equals(request.replyToQuestionId()))
             ) throw conflict("QUESTION_CHANGED");
             if (
                 Set.of(PlanStatus.CANCELLED, PlanStatus.EXPIRED, PlanStatus.SUCCEEDED).contains(
-                    work.state.status()
+                    turn.state.status()
                 ) &&
-                !work.state.steps().isEmpty()
+                !turn.state.steps().isEmpty()
             ) throw conflict("TERMINAL_PLAN_REQUIRES_NEW_PLAN");
             runtime
                 .admissions()
                 .accepted(
-                    new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn(
+                    new AttemptLedger.Turn(
                         session.owner(),
                         conversation,
                         seed.planId(),
                         UUID.fromString(request.requestId())
                     ),
-                    com.voltcanary.aiagent.orchestration.contract.SkillRegistry.digest(
-                        json(request)
-                    )
+                    SkillRegistry.digest(json(request))
                 );
-            run(work, request);
-            turn.success(Map.of("status", work.state.status()));
+            run(turn, request);
+            span.success(Map.of("status", turn.state.status()));
         } catch (RuntimeException failure) {
-            fail(work, failure);
-            if (failure instanceof com.voltcanary.common.web.UsageDenied denied) throw denied;
+            journal.fail(turn, failure);
+            if (failure instanceof UsageDenied denied) throw denied;
         }
-        return work.state;
+        return turn.state;
     }
 
-    private String decide(Work work, PlannerResponse decision, boolean prepare) {
-        ensureCurrent(work);
-        runtime.validator().validate("plannerResponse", runtime.mapper().valueToTree(decision));
-        switch (decision.decision()) {
-            case PLAN, AMEND -> {
-                var previousReviews = work.state.reviews();
-                work.state = graph.apply(
-                    work.state,
-                    decision,
-                    store.sourceMessages(work.session.owner(), work.state.conversationId()),
-                    store
-                        .latestInput(work.session.owner(), work.state.planId())
-                        .messageId()
-                        .toString(),
-                    true,
-                    work.skills.authorized(),
-                    work.skills.capabilities()
-                );
-                previousReviews.forEach((id, review) -> {
-                    if (!work.state.reviews().containsKey(id)) receipts.invalidate(
-                        review,
-                        work.session
-                    );
-                });
-                if (prepare) {
-                    var ready = work.state
-                        .steps()
-                        .stream()
-                        .filter(step -> step.status() == StepStatus.READY)
-                        .findFirst();
-                    if (ready.isPresent()) {
-                        work.selectedStep = ready.get().stepId();
-                        return "prepare";
-                    }
-                }
-                work.reply = decision.explanation();
-            }
-            case CONTINUE -> {
-                var step = work.state.step(decision.targetStepId());
-                if (
-                    !Set.of(
-                        StepStatus.READY,
-                        StepStatus.WAITING_INPUT,
-                        StepStatus.WAITING_CONFIRMATION
-                    ).contains(step.status())
-                ) throw reject("STEP_NOT_CONTINUABLE");
-                if (prepare) {
-                    work.selectedStep = step.stepId();
-                    return "prepare";
-                }
-                work.reply = decision.explanation();
-            }
-            case ASK -> {
-                if (!decision.proposedGoals().isEmpty()) {
-                    var goals = new ArrayList<>(work.state.goals());
-                    var sources = store.sourceMessages(
-                        work.session.owner(),
-                        work.state.conversationId()
-                    );
-                    for (var goal : decision.proposedGoals()) {
-                        if (
-                            !sources.contains(goal.sourceMessageId()) ||
-                            goals.stream().anyMatch(old -> old.goalId().equals(goal.goalId()))
-                        ) throw reject("GOAL_PROVENANCE_OR_ID");
-                        goals.add(
-                            new AssistantProtocol.Goal(
-                                goal.goalId(),
-                                goal.sourceMessageId(),
-                                goal.text(),
-                                GoalDisposition.PENDING,
-                                null
-                            )
-                        );
-                    }
-                    work.state = work.state.revise(
-                        work.state.revision(),
-                        work.state.status(),
-                        work.state.steps(),
-                        goals,
-                        work.state.facts(),
-                        work.state.pendingQuestion(),
-                        work.state.focus(),
-                        work.state.skills(),
-                        work.state.reviews(),
-                        work.state.outputs()
-                    );
-                }
-                work.state = work.state.revise(
-                    work.state.revision(),
-                    PlanStatus.WAITING_INPUT,
-                    work.state.steps(),
-                    work.state.goals(),
-                    work.state.facts(),
-                    question(work, null, decision.question()),
-                    work.state.focus(),
-                    work.state.skills(),
-                    work.state.reviews(),
-                    work.state.outputs()
-                );
-                work.reply = decision.question().text();
-            }
-            case GREETING -> {
-                if (
-                    work.state.steps().isEmpty() &&
-                    work.state.goals().isEmpty() &&
-                    work.state.pendingQuestion() == null
-                ) work.state = work.state.revise(
-                    work.state.revision(),
-                    PlanStatus.SUCCEEDED,
-                    work.state.steps(),
-                    work.state.goals(),
-                    work.state.facts(),
-                    null,
-                    work.state.focus(),
-                    work.state.skills(),
-                    work.state.reviews(),
-                    work.state.outputs()
-                );
-                work.reply = decision.explanation();
-            }
-            case TARGET_UNRESOLVED, UNSUPPORTED -> {
-                work.state = work.state.revise(
-                    work.state.revision(),
-                    PlanStatus.FAILED,
-                    work.state.steps(),
-                    work.state.goals(),
-                    work.state.facts(),
-                    null,
-                    work.state.focus(),
-                    work.state.skills(),
-                    work.state.reviews(),
-                    work.state.outputs()
-                );
-                work.reply = decision.explanation();
-            }
-            default -> throw reject("UNKNOWN_PLANNER_DECISION");
-        }
-        return "finish";
-    }
-
-    private String prepare(Work work) {
-        String stepId = work.selectedStep;
-        // Keep the accepted immutable review while preparing a candidate. PREPARING/FAILED
-        // cannot be confirmed; the durable store retires a replaced review atomically.
-        var resolved = new java.util.LinkedHashMap<>(
-            inputs.resolve(work.state, stepId, work.session)
-        );
-        boolean refinement =
-            work.state.reviews().containsKey(stepId) ||
-            runtime
-                .validator()
-                .parse(
-                    store.request(work.session.owner(), work.state.planId(), work.token.requestId())
-                )
-                .hasNonNull("selectedReviewId");
-        if (refinement) {
-            // Initial planner literals are proposals, not current values of an accepted review.
-            // Receipt/fact and dependency bindings remain mandatory and are never discarded.
-            for (var parameter : work.state.step(stepId).inputs()) {
-                if (
-                    parameter.binding() instanceof AssistantProtocol.BindingLiteral
-                ) resolved.remove(parameter.field());
-            }
-        }
-        var old = work.state.step(stepId);
-        work.state = IntentPlans.replace(
-            work.state,
-            IntentPlans.step(old, StepStatus.PREPARING, old.reviewId(), old.receiptId(), null),
-            PlanStatus.ACTIVE,
-            work.state.pendingQuestion()
-        ).contextRequests(List.of());
-        work.resolved = Map.copyOf(resolved);
-        return "step";
-    }
-
-    private String acceptStep(Work work) {
-        var loaders =
-            work.response instanceof AssistantProtocol.StepResponseNeedContext
-                ? graph
-                      .skill(
-                          work.state,
-                          work.selectedStep,
-                          work.skills.authorized(),
-                          work.skills.capabilities()
-                      )
-                      .loaderIds()
-                : java.util.Set.<String>of();
-        var decision = IntentStepTransitions.accept(
-            work.state,
-            work.selectedStep,
-            work.response,
-            work.allowReplan,
-            work.repaired,
-            java.util.Set.copyOf(loaders),
-            () ->
-                runtime
-                    .consultation()
-                    .run(modelInput(work, work.resolved), work.selectedStep, work.session, true),
-            question -> question(work, work.selectedStep, question)
-        );
-        work.state = decision.state();
-        if (decision.reply() != null) work.reply = decision.reply();
-        if (decision.replan()) {
-            work.replanning = true;
-            work.allowReplan = false;
-        }
-        return decision.route();
-    }
-
-    private void run(Work work, TurnSubmit request) {
+    private void run(IntentTurn turn, TurnSubmit request) {
         var nodes = List.of(
             node(
-                work,
-                "authorize",
-                () -> {
-                    importResources(work);
-                    for (var fact : work.state.facts())
-                        if (fact.output() != null) receipts.output(fact.output(), work.session);
-                    for (var review : work.state.reviews().values())
-                        receipts.inspect(review, work.session);
-                    if (request.continueStepId() != null) {
-                        var step = work.state
-                            .steps()
-                            .stream()
-                            .filter(item -> item.stepId().equals(request.continueStepId()))
-                            .findFirst();
-                        if (
-                            request.selectedReviewId() != null ||
-                            work.state.pendingQuestion() != null ||
-                            step.isEmpty() ||
-                            !(step.get().status() == StepStatus.READY) ||
-                            work.state.reviews().containsKey(request.continueStepId()) ||
-                            step
-                                .get()
-                                .dependsOn()
-                                .stream()
-                                .anyMatch(
-                                    id -> !(work.state.step(id).status() == StepStatus.SUCCEEDED)
-                                )
-                        ) {
-                            throw conflict("STEP_NOT_CONTINUABLE");
-                        }
-                        work.selectedStep = request.continueStepId();
-                        return "prepare";
-                    }
-                    var answered = work.token.answeredQuestion();
-                    if (
-                        request.replyToQuestionId() != null &&
-                        answered != null &&
-                        answered.stepId() != null &&
-                        work.state.step(answered.stepId()).status() == StepStatus.WAITING_INPUT
-                    ) {
-                        work.selectedStep = answered.stepId();
-                        work.allowReplan = true;
-                        return "prepare";
-                    }
-                    return "plan";
-                },
-                "prepare",
-                "plan"
+                turn,
+                IntentTurnNode.AUTHORIZE,
+                () -> authorize(turn, request),
+                IntentTurnNode.PREPARE,
+                IntentTurnNode.PLAN
             ),
             node(
-                work,
-                "plan",
-                () ->
-                    decide(
-                        work,
-                        models.plan(
-                            modelInput(work, Map.of()),
-                            work.session,
-                            work.replanning ? work.token.replanCallId() : work.token.primaryCallId()
-                        ),
-                        !work.replanning
-                    ),
-                "prepare",
-                "finish"
+                turn,
+                IntentTurnNode.PLAN,
+                () -> plan(turn),
+                IntentTurnNode.PREPARE,
+                IntentTurnNode.FINISH
             ),
             node(
-                work,
-                "prepare",
-                () -> {
-                    String route = prepare(work);
-                    var step = work.state.step(work.selectedStep);
-                    if (
-                        step.intentId().equals("CREATE_DASHBOARD") &&
-                        !work.state.reviews().containsKey(step.stepId())
-                    ) {
-                        var names = request
-                            .selection()
-                            .stream()
-                            .filter(item -> "name".equals(item.field()))
-                            .toList();
-                        if (names.size() > UNAMBIGUOUS_DASHBOARD_NAME_COUNT) throw reject(
-                            "AMBIGUOUS_DASHBOARD_NAME"
-                        );
-                        if (!names.isEmpty()) {
-                            String name = names.getFirst().ref();
-                            if (
-                                name.isBlank() || name.length() > MAX_DASHBOARD_NAME_CHARACTERS
-                            ) throw reject("REQUIREMENT_NAME_INVALID");
-                            var resolved = new java.util.LinkedHashMap<>(work.resolved);
-                            var supplied = runtime.mapper().getNodeFactory().textNode(name);
-                            var bound = resolved.putIfAbsent("name", supplied);
-                            if (bound != null && !supplied.equals(bound)) throw conflict(
-                                "DASHBOARD_NAME_BINDING_CHANGED"
-                            );
-                            work.resolved = Map.copyOf(resolved);
-                        }
-                    }
-                    return route;
-                },
-                "step"
+                turn,
+                IntentTurnNode.PREPARE,
+                () -> preparation.prepare(turn, request),
+                IntentTurnNode.STEP
             ),
             node(
-                work,
-                "step",
-                () -> {
-                    if (
-                        runtime
-                            .consultation()
-                            .run(
-                                modelInput(work, work.resolved),
-                                work.selectedStep,
-                                work.session,
-                                false
-                            )
-                    ) {
-                        work.reply = AssistantMessages.THE_SPECIALIST_NEEDS_CLARIFICATION.text();
-                        return "finish";
-                    }
-                    ensureCurrent(work);
-                    work.response = models.step(
-                        modelInput(work, work.resolved),
-                        work.session,
-                        stable(work.token.requestId(), "step:" + work.selectedStep)
-                    );
-                    ensureCurrent(work);
-                    graph.validateStepResponse(work.response);
-                    return "accept";
-                },
-                "accept",
-                "finish"
+                turn,
+                IntentTurnNode.STEP,
+                () -> step(turn),
+                IntentTurnNode.ACCEPT,
+                IntentTurnNode.FINISH
             ),
-            node(work, "accept", () -> acceptStep(work), "plan", "compile", "finish"),
-            node(work, "compile", () -> compile(work), "repair", "finish"),
             node(
-                work,
-                "repair",
-                () -> {
-                    work.repaired = true;
-                    var rejected = (AssistantProtocol.StepResponsePrepared) work.response;
-                    work.response = models.repair(
-                        modelInput(work, work.resolved),
-                        work.session,
-                        stable(work.token.requestId(), "repair:" + work.selectedStep),
-                        work.preparationFailure.diagnostic(),
-                        rejected.command()
-                    );
-                    ensureCurrent(work);
-                    graph.validateStepResponse(work.response);
-                    return "accept";
-                },
-                "accept"
+                turn,
+                IntentTurnNode.ACCEPT,
+                () -> acceptStep(turn),
+                IntentTurnNode.PLAN,
+                IntentTurnNode.COMPILE,
+                IntentTurnNode.FINISH
             ),
-            node(work, "finish", () -> AgentGraphRunner.END, AgentGraphRunner.END)
+            node(
+                turn,
+                IntentTurnNode.COMPILE,
+                () -> preparation.compile(turn),
+                IntentTurnNode.REPAIR,
+                IntentTurnNode.FINISH
+            ),
+            node(turn, IntentTurnNode.REPAIR, () -> repair(turn), IntentTurnNode.ACCEPT),
+            new AgentGraphRunner.Node(
+                IntentTurnNode.FINISH.id(),
+                () -> {
+                    journal.ensureCurrent(turn);
+                    return AgentGraphRunner.END;
+                },
+                Set.of(AgentGraphRunner.END)
+            )
         );
-        runtime.runner().run(
-            "authorize",
-            nodes,
-            work.state.planId() + ":" + work.token.requestId(),
-            new AgentGraphRunner.Persistence() {
-                @Override
-                public java.util.Optional<AgentGraphRunner.Checkpoint> load() {
-                    var saved = work.state.execution();
-                    if (
-                        !work.token.requestId().toString().equals(saved.requestId())
-                    ) return java.util.Optional.empty();
-                    return java.util.Optional.of(
-                        new AgentGraphRunner.Checkpoint(
-                            saved.checkpointId(),
-                            saved.node(),
-                            saved.next(),
-                            saved.values()
-                        )
-                    );
-                }
-
-                @Override
-                public void save(AgentGraphRunner.Checkpoint position) {
-                    ensureCurrent(work);
-                    work.state = work.state.execution(
-                        new IntentPlans.GraphExecution(
-                            runtime.runner().engine(),
-                            runtime.runner().version(),
-                            work.token.requestId().toString(),
-                            position.id(),
-                            position.node(),
-                            position.next(),
-                            position.values()
-                        )
-                    );
-                    if (position.next().equals(AgentGraphRunner.END)) finish(work, work.reply);
-                    else checkpoint(work);
-                }
-            }
-        );
-        if (!work.finished) throw reject("GRAPH_TURN_NOT_COMMITTED");
+        runtime
+            .runner()
+            .run(
+                IntentTurnNode.AUTHORIZE.id(),
+                nodes,
+                turn.state.planId() + ":" + turn.token.requestId(),
+                journal.checkpoints(turn)
+            );
+        if (!turn.finished) throw reject("GRAPH_TURN_NOT_COMMITTED");
     }
 
     private AgentGraphRunner.Node node(
-        Work work,
-        String name,
-        java.util.function.Supplier<String> action,
-        String... targets
+        IntentTurn turn,
+        IntentTurnNode node,
+        Supplier<IntentTurnNode> action,
+        IntentTurnNode... targets
     ) {
         return new AgentGraphRunner.Node(
-            name,
+            node.id(),
             () -> {
-                ensureCurrent(work);
-                return action.get();
+                journal.ensureCurrent(turn);
+                return action.get().id();
             },
-            Set.of(targets)
+            Arrays.stream(targets).map(IntentTurnNode::id).collect(Collectors.toUnmodifiableSet())
         );
     }
 
-    private String compile(Work work) {
-        var prepared = (AssistantProtocol.StepResponsePrepared) work.response;
-        var skill = graph.skill(
-            work.state,
-            work.selectedStep,
-            work.skills.authorized(),
-            work.skills.capabilities()
-        );
-        graph.validateCommand(
-            skill,
-            prepared.command(),
-            work.skills.authorized(),
-            work.skills.capabilities()
-        );
-        OrchestrationPorts.Prepared review;
-        try {
-            review = compiler.prepare(
-                modelInput(work, work.resolved),
-                skill,
-                prepared.command(),
-                work.session
-            );
-        } catch (DeviceReviewBlocked blocked) {
-            return blockDeviceReview(work, blocked);
-        } catch (StepPreparationFailure failure) {
+    private IntentTurnNode authorize(IntentTurn turn, TurnSubmit request) {
+        importResources(turn);
+        for (var fact : turn.state.facts())
+            if (fact.output() != null) receipts.output(fact.output(), turn.session);
+        for (var review : turn.state.reviews().values()) receipts.inspect(review, turn.session);
+        if (request.continueStepId() != null) {
+            var step = turn.state
+                .steps()
+                .stream()
+                .filter(item -> item.stepId().equals(request.continueStepId()))
+                .findFirst();
             if (
-                work.repaired || !models.automaticCorrections() || !failure.diagnostic().retriable()
-            ) throw failure;
-            var diagnostic = failure.diagnostic();
-            try {
-                runtime
-                    .traces()
-                    .append(
-                        correlation(work),
-                        stable(work.token.requestId(), "step:" + work.selectedStep),
-                        "PREPARATION",
-                        "FAILED",
-                        diagnostic.code(),
-                        null,
-                        Map.of(
-                            "stepId",
-                            work.selectedStep,
-                            "category",
-                            diagnostic.category(),
-                            "recoveryScheduled",
-                            true
-                        )
-                    );
-            } catch (RuntimeException traceFailure) {
-                // Trace availability does not authorize a replay or change the recovery decision.
+                request.selectedReviewId() != null ||
+                turn.state.pendingQuestion() != null ||
+                step.isEmpty() ||
+                !(step.get().status() == StepStatus.READY) ||
+                turn.state.reviews().containsKey(request.continueStepId()) ||
+                step
+                    .get()
+                    .dependsOn()
+                    .stream()
+                    .anyMatch(id -> !(turn.state.step(id).status() == StepStatus.SUCCEEDED))
+            ) {
+                throw conflict("STEP_NOT_CONTINUABLE");
             }
-            work.preparationFailure = failure;
-            return "repair";
+            turn.selectedStep = request.continueStepId();
+            return IntentTurnNode.PREPARE;
         }
-        ensureCurrent(work);
-        work.state = lifecycle.attach(work.state, work.selectedStep, skill, review, work.session);
-        work.reply = prepared.explanation();
-        return "finish";
+        var answered = turn.token.answeredQuestion();
+        if (
+            request.replyToQuestionId() != null &&
+            answered != null &&
+            answered.stepId() != null &&
+            turn.state.step(answered.stepId()).status() == StepStatus.WAITING_INPUT
+        ) {
+            turn.selectedStep = answered.stepId();
+            turn.allowReplan = true;
+            return IntentTurnNode.PREPARE;
+        }
+        return IntentTurnNode.PLAN;
     }
 
-    private String blockDeviceReview(Work work, DeviceReviewBlocked blocked) {
-        ensureCurrent(work);
-        var current = work.state.step(work.selectedStep);
-        var reviews = new java.util.HashMap<>(work.state.reviews());
-        var replaced = reviews.remove(current.stepId());
-        if (replaced != null) receipts.invalidate(replaced, work.session);
-        var outputs = new java.util.HashMap<>(work.state.outputs());
-        outputs.remove(current.stepId());
-        work.reply = blocked.reply();
-        var diagnostic = new AssistantProtocol.Diagnostic(
-            DeviceReviewBlocked.DIAGNOSTIC_CATEGORY,
-            blocked.reason().name(),
-            work.reply,
-            List.of(),
-            false
+    private IntentTurnNode plan(IntentTurn turn) {
+        return decisions.apply(
+            turn,
+            models.plan(
+                journal.input(turn, Map.of()),
+                turn.session,
+                turn.replanning ? turn.token.replanCallId() : turn.token.primaryCallId()
+            ),
+            !turn.replanning
         );
-        AssistantTrace.event(
-            "PREPARATION",
-            "OBSERVED",
-            blocked.reason().name(),
-            Map.of("stepId", current.stepId(), "existingDeviceCount", blocked.devices().size())
-        );
-        var step = new AssistantProtocol.StepState(
-            current.stepId(),
-            current.intentId(),
-            current.skillVersion(),
-            current.schemaVersion(),
-            current.revision() + 1,
-            current.dependsOn(),
-            current.inputs(),
-            current.goalIds(),
-            StepStatus.WAITING_INPUT,
-            null,
-            null,
-            diagnostic,
-            blocked.devices()
-        );
-        var pending = blocked.devices().isEmpty()
-            ? question(
-                  work,
-                  current.stepId(),
-                  new AssistantProtocol.Question(
-                      work.reply,
-                      List.of(blocked.questionField()),
-                      List.of()
-                  )
-              )
-            : null;
-        var status = pending == null ? PlanStatus.PAUSED : PlanStatus.WAITING_INPUT;
-        var next = IntentPlans.replace(work.state, step, status, pending);
-        var focus = next.focus();
-        if (current.stepId().equals(focus.stepId())) {
-            focus = new Focus(focus.deviceRef(), focus.dashboardRef(), null, null, focus.origin());
+    }
+
+    private IntentTurnNode step(IntentTurn turn) {
+        if (
+            runtime
+                .consultation()
+                .run(journal.input(turn, turn.resolved), turn.selectedStep, turn.session, false)
+        ) {
+            turn.reply = AssistantMessages.THE_SPECIALIST_NEEDS_CLARIFICATION.text();
+            return IntentTurnNode.FINISH;
         }
-        work.state = next.revise(
-            next.revision(),
-            next.status(),
-            next.steps(),
-            next.goals(),
-            next.facts(),
-            pending,
-            focus,
-            next.skills(),
-            reviews,
-            outputs
+        journal.ensureCurrent(turn);
+        turn.response = models.step(
+            journal.input(turn, turn.resolved),
+            turn.session,
+            turn.stable("step:" + turn.selectedStep)
         );
-        return "finish";
+        journal.ensureCurrent(turn);
+        graph.validateStepResponse(turn.response);
+        return IntentTurnNode.ACCEPT;
+    }
+
+    private IntentTurnNode repair(IntentTurn turn) {
+        turn.repaired = true;
+        var rejected = (AssistantProtocol.StepResponsePrepared) turn.response;
+        turn.response = models.repair(
+            journal.input(turn, turn.resolved),
+            turn.session,
+            turn.stable("repair:" + turn.selectedStep),
+            turn.preparationFailure.diagnostic(),
+            rejected.command()
+        );
+        journal.ensureCurrent(turn);
+        graph.validateStepResponse(turn.response);
+        return IntentTurnNode.ACCEPT;
+    }
+
+    private IntentTurnNode acceptStep(IntentTurn turn) {
+        var loaders =
+            turn.response instanceof AssistantProtocol.StepResponseNeedContext
+                ? graph
+                      .skill(
+                          turn.state,
+                          turn.selectedStep,
+                          turn.skills.authorized(),
+                          turn.skills.capabilities()
+                      )
+                      .loaderIds()
+                : Set.<String>of();
+        var decision = IntentStepTransitions.accept(
+            turn.state,
+            turn.selectedStep,
+            turn.response,
+            turn.allowReplan,
+            turn.repaired,
+            Set.copyOf(loaders),
+            () ->
+                runtime
+                    .consultation()
+                    .run(journal.input(turn, turn.resolved), turn.selectedStep, turn.session, true),
+            question -> turn.question(turn.selectedStep, question)
+        );
+        turn.state = decision.state();
+        if (decision.reply() != null) turn.reply = decision.reply();
+        if (decision.replan()) {
+            turn.replanning = true;
+            turn.allowReplan = false;
+        }
+        return decision.route();
     }
 
     private void requireEngine(IntentPlans.State state) {
@@ -792,10 +453,10 @@ public final class IntentOrchestration {
         }
     }
 
-    private void importResources(Work work) {
+    private void importResources(IntentTurn turn) {
         var events = store.resources(
-            work.session.owner(),
-            work.state.conversationId(),
+            turn.session.owner(),
+            turn.state.conversationId(),
             INITIAL_RESOURCE_CURSOR,
             RESOURCE_CONTEXT_PAGE_SIZE
         );
@@ -803,14 +464,14 @@ public final class IntentOrchestration {
             events.size() == RESOURCE_CONTEXT_PAGE_SIZE &&
             !store
                 .resources(
-                    work.session.owner(),
-                    work.state.conversationId(),
+                    turn.session.owner(),
+                    turn.state.conversationId(),
                     events.getLast().sequence(),
                     RESOURCE_OVERFLOW_PROBE_SIZE
                 )
                 .isEmpty()
         ) throw reject("RESOURCE_CONTEXT_REQUIRES_NARROWING");
-        var facts = new ArrayList<>(work.state.facts());
+        var facts = new ArrayList<>(turn.state.facts());
         for (var event : events)
             if (facts.stream().noneMatch(item -> item.fact().factId().equals(event.factId()))) {
                 facts.add(
@@ -818,15 +479,12 @@ public final class IntentOrchestration {
                         event.output(),
                         event.factId(),
                         event.sourceMessageId().toString(),
-                        work.session
+                        turn.session
                     )
                 );
             }
-        var focus = work.state.focus();
-        if (
-            focus.origin() == com.voltcanary.aiagent.orchestration.contract.FocusOrigin.NONE &&
-            !events.isEmpty()
-        ) {
+        var focus = turn.state.focus();
+        if (focus.origin() == FocusOrigin.NONE && !events.isEmpty()) {
             String device = null;
             String dashboard = null;
             for (var event : events) {
@@ -840,42 +498,20 @@ public final class IntentOrchestration {
                 dashboard,
                 null,
                 null,
-                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.RECENT_RESULT
+                FocusOrigin.RECENT_RESULT
             );
         }
-        work.state = work.state.revise(
-            work.state.revision(),
-            work.state.status(),
-            work.state.steps(),
-            work.state.goals(),
+        turn.state = turn.state.revise(
+            turn.state.revision(),
+            turn.state.status(),
+            turn.state.steps(),
+            turn.state.goals(),
             facts,
-            work.state.pendingQuestion(),
+            turn.state.pendingQuestion(),
             focus,
-            work.state.skills(),
-            work.state.reviews(),
-            work.state.outputs()
-        );
-    }
-
-    private IntentPlans.ModelInput modelInput(
-        Work work,
-        Map<String, com.fasterxml.jackson.databind.JsonNode> resolved
-    ) {
-        return new IntentPlans.ModelInput(
-            work.token,
-            work.state,
-            resolved,
-            store.latestInput(work.session.owner(), work.state.planId())
-        );
-    }
-
-    private PendingQuestion question(Work work, String step, AssistantProtocol.Question question) {
-        return new PendingQuestion(
-            stable(work.token.requestId(), "question").toString(),
-            stable(work.token.requestId(), "REPLY").toString(),
-            step,
-            work.state.revision() + 1,
-            question
+            turn.state.skills(),
+            turn.state.reviews(),
+            turn.state.outputs()
         );
     }
 
@@ -894,13 +530,7 @@ public final class IntentOrchestration {
             List.of(),
             List.of(),
             null,
-            new Focus(
-                null,
-                null,
-                null,
-                null,
-                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.NONE
-            ),
+            new Focus(null, null, null, null, FocusOrigin.NONE),
             Map.of(),
             Map.of(),
             Map.of(),
@@ -914,121 +544,17 @@ public final class IntentOrchestration {
                 null,
                 null,
                 "idle",
-                "authorize",
+                IntentTurnNode.AUTHORIZE.id(),
                 Map.of()
             )
-        );
-    }
-
-    private void checkpoint(Work work) {
-        work.state = store.commit(work.token, work.state, null, false);
-        work.token = token(work.token, work.state.revision());
-    }
-
-    private void ensureCurrent(Work work) {
-        var state = store.read(work.session.owner(), work.state.planId());
-        if (
-            state.revision() != work.token.revision() || state.status() == PlanStatus.CANCELLED
-        ) throw conflict("LATE_OR_CANCELLED_MODEL_RESULT");
-    }
-
-    private void finish(Work work, String reply) {
-        if (reply == null) throw reject("GRAPH_REPLY_MISSING");
-        work.state = store.commit(work.token, work.state, reply, true);
-        work.finished = true;
-    }
-
-    private void fail(Work work, RuntimeException failure) {
-        if (work.finished) throw failure;
-        if (
-            failure instanceof IntentPlans.Rejected rejected &&
-            rejected.kind() == FailureKind.CONFLICT
-        ) {
-            var current = store.read(work.session.owner(), work.state.planId());
-            if (current.revision() == work.token.revision()) work.state = store.commit(
-                work.token,
-                current,
-                AssistantMessages.REQUEST_REJECTED_STATE_OR_CONFIRMATION_CHANGED.text(),
-                true
-            );
-            else work.state = current;
-            throw rejected;
-        }
-        var resolved = IntentPreparationFailures.resolve(
-            work.token,
-            work.state,
-            work.selectedStep,
-            failure,
-            runtime.traces(),
-            correlation(work)
-        );
-        work.state = resolved.state();
-        finish(work, resolved.reply());
-    }
-
-    private AssistantTraceRecorder.Correlation correlation(Work work) {
-        return new AssistantTraceRecorder.Correlation(
-            work.session.owner(),
-            work.state.conversationId(),
-            work.token.messageId(),
-            work.token.requestId(),
-            work.token.requestId()
         );
     }
 
     private String json(Object value) {
         try {
             return runtime.mapper().writeValueAsString(value);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+        } catch (JsonProcessingException invalid) {
             throw reject("REQUEST_ENCODING");
-        }
-    }
-
-    private static UUID stable(UUID request, String suffix) {
-        return UUID.nameUUIDFromBytes((request + ":" + suffix).getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static IntentPlans.Token token(IntentPlans.Token old, long revision) {
-        return new IntentPlans.Token(
-            old.owner(),
-            old.conversationId(),
-            old.planId(),
-            old.requestId(),
-            old.messageId(),
-            revision,
-            old.primaryCallId(),
-            old.replanCallId(),
-            old.message(),
-            old.answeredQuestion()
-        );
-    }
-
-    private static final class Work {
-
-        private IntentPlans.Token token;
-        private IntentPlans.State state;
-        private final OrchestrationPorts.Session session;
-        private final Skills skills;
-        private String selectedStep;
-        private boolean finished;
-        private String reply;
-        private boolean allowReplan;
-        private boolean replanning;
-        private boolean repaired;
-        private Map<String, com.fasterxml.jackson.databind.JsonNode> resolved = Map.of();
-        private StepResponse response;
-        private StepPreparationFailure preparationFailure;
-
-        private Work(
-            IntentPlans.Token token,
-            IntentPlans.State state,
-            OrchestrationPorts.Session session,
-            Skills skills
-        ) {
-            this.token = token;
-            this.state = state;
-            this.session = session;
-            this.skills = skills;
         }
     }
 }

@@ -17,6 +17,7 @@ import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelAttemptOutcome;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
+import com.voltcanary.aiagent.orchestration.routing.UsageKnowledge;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -156,6 +157,71 @@ public final class BudgetedEmbedding {
         UUID call = UUID.nameUUIDFromBytes(
             (parentCall + ":" + purpose.name() + ":" + digest).getBytes(StandardCharsets.UTF_8)
         );
+        var route = route(identity, body, policy);
+        var attempt = new AttemptLedger.Attempt(
+            call,
+            ModelAttemptPhase.EMBEDDING,
+            stepId,
+            digest,
+            policy.policyId(),
+            policy.policyVersion(),
+            version,
+            AssistantProtocol.VERSION,
+            context,
+            route,
+            purpose
+        );
+        var reservation = ledger.reserve(turn, attempt);
+        if (!reservation.newlyReserved()) {
+            return replayed(mapper, reservation);
+        }
+        var unknownUsage = new Usage(null, null, null, null, null);
+        List<float[]> vectors;
+        AssistantTrace.Step trace = null;
+        try {
+            ledger.remainingTimeMillis(turn);
+            trace = trace(call, identity, purpose, route);
+            vectors = embed.apply(texts);
+        } catch (RuntimeException failure) {
+            if (trace != null) {
+                trace.failure(
+                    "EMBEDDING_OUTCOME_UNKNOWN",
+                    Map.of("usage", UsageKnowledge.UNKNOWN.name())
+                );
+                trace.close();
+            }
+            ledger.finish(
+                turn,
+                call,
+                trace == null ? ModelAttemptOutcome.FAILED : ModelAttemptOutcome.UNCERTAIN,
+                unknownUsage,
+                null
+            );
+            throw failure;
+        }
+        try (var span = trace) {
+            ledger.finish(
+                turn,
+                call,
+                ModelAttemptOutcome.SUCCEEDED,
+                unknownUsage,
+                mapper.valueToTree(vectors).toString()
+            );
+            span.success(Map.of("usage", UsageKnowledge.UNKNOWN.name()));
+        } catch (ModelRouting.Stop stopped) {
+            if ("LATE_RESULT".equals(stopped.getMessage())) ledger.finish(
+                turn,
+                call,
+                ModelAttemptOutcome.UNCERTAIN,
+                unknownUsage,
+                null
+            );
+            throw stopped;
+        }
+        return vectors;
+    }
+
+    private static ModelRouting.Route route(String identity, String body, RoutingPolicy policy) {
         long bytes = body.getBytes(StandardCharsets.UTF_8).length;
         var size = new ModelRouting.Size(
             bytes + ESTIMATED_INPUT_OVERHEAD_TOKENS,
@@ -176,100 +242,55 @@ public final class BudgetedEmbedding {
         if (policy.unknownCostUpperBoundMicros() == null) throw new ModelRouting.Stop(
             "EMBEDDING_COST_BOUND_REQUIRED"
         );
-        var route = new ModelRouting.Route(
+        return new ModelRouting.Route(
             candidate,
             size,
             policy.unknownCostUpperBoundMicros(),
             null,
             ModelRouteReason.DEPLOYMENT_EMBEDDING
         );
-        var attempt = new AttemptLedger.Attempt(
-            call,
-            ModelAttemptPhase.EMBEDDING,
-            stepId,
-            digest,
-            policy.policyId(),
-            policy.policyVersion(),
-            version,
-            AssistantProtocol.VERSION,
-            context,
-            route,
-            purpose
+    }
+
+    private static List<float[]> replayed(ObjectMapper mapper, AttemptLedger.Receipt reservation) {
+        if (reservation.status() != ModelAttemptStatus.SUCCEEDED) throw new ModelRouting.Stop(
+            "EMBEDDING_REPLAY_UNAVAILABLE"
         );
-        var reservation = ledger.reserve(turn, attempt);
-        if (!reservation.newlyReserved()) {
-            if (reservation.status() != ModelAttemptStatus.SUCCEEDED) throw new ModelRouting.Stop(
-                "EMBEDDING_REPLAY_UNAVAILABLE"
-            );
-            try {
-                return mapper.readValue(
-                    reservation.responseJson(),
-                    new TypeReference<List<float[]>>() {}
-                );
-            } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
-                throw new ModelRouting.Stop("EMBEDDING_RECEIPT_INVALID");
-            }
-        }
-        var unknownUsage = new Usage(null, null, null, null, null);
-        List<float[]> vectors;
-        AssistantTrace.Step trace = null;
         try {
-            ledger.remainingTimeMillis(turn);
-            trace = AssistantTrace.start(
-                "MODEL_CALL",
-                Map.of(
-                    "callId",
-                    call.toString(),
-                    "phase",
-                    ModelAttemptPhase.EMBEDDING.name(),
-                    "purpose",
-                    purpose.name(),
-                    "modelConfigId",
-                    identity,
-                    "outputMode",
-                    ModelAttemptOutputMode.EMBEDDING.name(),
-                    "estimatedInputTokens",
-                    size.inputTokens(),
-                    "reservedOutputTokens",
-                    size.outputTokens(),
-                    "reservedCostMicros",
-                    route.costMicros()
-                )
+            return mapper.readValue(
+                reservation.responseJson(),
+                new TypeReference<List<float[]>>() {}
             );
-            vectors = embed.apply(texts);
-        } catch (RuntimeException failure) {
-            if (trace != null) {
-                trace.failure("EMBEDDING_OUTCOME_UNKNOWN", Map.of("usage", "UNKNOWN"));
-                trace.close();
-            }
-            ledger.finish(
-                turn,
-                call,
-                trace == null ? ModelAttemptOutcome.FAILED : ModelAttemptOutcome.UNCERTAIN,
-                unknownUsage,
-                null
-            );
-            throw failure;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+            throw new ModelRouting.Stop("EMBEDDING_RECEIPT_INVALID");
         }
-        try (var span = trace) {
-            ledger.finish(
-                turn,
-                call,
-                ModelAttemptOutcome.SUCCEEDED,
-                unknownUsage,
-                mapper.valueToTree(vectors).toString()
-            );
-            span.success(Map.of("usage", "UNKNOWN"));
-        } catch (ModelRouting.Stop stopped) {
-            if ("LATE_RESULT".equals(stopped.getMessage())) ledger.finish(
-                turn,
-                call,
-                ModelAttemptOutcome.UNCERTAIN,
-                unknownUsage,
-                null
-            );
-            throw stopped;
-        }
-        return vectors;
+    }
+
+    private static AssistantTrace.Step trace(
+        UUID call,
+        String identity,
+        ModelAttemptPurpose purpose,
+        ModelRouting.Route route
+    ) {
+        return AssistantTrace.start(
+            "MODEL_CALL",
+            Map.of(
+                "callId",
+                call.toString(),
+                "phase",
+                ModelAttemptPhase.EMBEDDING.name(),
+                "purpose",
+                purpose.name(),
+                "modelConfigId",
+                identity,
+                "outputMode",
+                ModelAttemptOutputMode.EMBEDDING.name(),
+                "estimatedInputTokens",
+                route.size().inputTokens(),
+                "reservedOutputTokens",
+                route.size().outputTokens(),
+                "reservedCostMicros",
+                route.costMicros()
+            )
+        );
     }
 }

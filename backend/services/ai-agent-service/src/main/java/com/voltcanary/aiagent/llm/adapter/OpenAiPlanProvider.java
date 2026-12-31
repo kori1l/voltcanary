@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.llm.LlmActionDraft;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
 import com.voltcanary.aiagent.llm.LlmPlanProvider;
 import com.voltcanary.aiagent.model.PlanningFailure;
+import com.voltcanary.aiagent.port.TraceStatus;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -65,7 +66,7 @@ public class OpenAiPlanProvider implements LlmPlanProvider {
             JsonNode root = objectMapper.readTree(extractJson(text));
             com.voltcanary.aiagent.trace.AssistantTrace.event(
                 "CANDIDATE",
-                "OBSERVED",
+                TraceStatus.OBSERVED,
                 null,
                 Map.of("actions", objectMapper.convertValue(root.path("actions"), Object.class))
             );
@@ -92,7 +93,7 @@ public class OpenAiPlanProvider implements LlmPlanProvider {
         } catch (Exception ex) {
             com.voltcanary.aiagent.trace.AssistantTrace.event(
                 "PARSING",
-                "FAILED",
+                TraceStatus.FAILED,
                 "LEGACY_PROVIDER_FAILURE",
                 Map.of("failureType", ex.getClass().getSimpleName())
             );

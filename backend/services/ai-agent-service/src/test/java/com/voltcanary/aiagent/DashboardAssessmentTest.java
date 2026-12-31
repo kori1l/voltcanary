@@ -8,6 +8,9 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
 import com.voltcanary.aiagent.orchestration.context.ContextLoading;
+import com.voltcanary.aiagent.orchestration.context.ContextSources;
+import com.voltcanary.aiagent.orchestration.context.DialogueContext;
+import com.voltcanary.aiagent.orchestration.context.StepContextLoads;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
@@ -93,28 +96,27 @@ class DashboardAssessmentTest {
                 null
             );
             var history = new com.voltcanary.aiagent.adapter.JdbcContextHistory(f.jdbc, f.clock);
+            var loading = new ContextLoading(
+                f.mapper,
+                f.registry,
+                f.validator,
+                new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc, Clock.systemUTC()),
+                List.of(),
+                f.clock
+            );
             var requests = new BoundedSkillRequests(
                 f.mapper,
                 f.validator,
                 f.registry,
-                f.store,
-                history,
-                new ContextLoading(
-                    f.mapper,
-                    f.registry,
-                    f.validator,
-                    new com.voltcanary.aiagent.adapter.JdbcContextCursors(
-                        f.jdbc,
-                        Clock.systemUTC()
-                    ),
-                    List.of(),
-                    f.clock
+                new DialogueContext(f.mapper, f.validator, f.store, history, loading, 100_000),
+                new StepContextLoads(f.mapper, f.validator, f.store, loading, null, null),
+                new ContextSources.Authorized(
+                    (input, session) -> f.skills,
+                    f.receipts,
+                    (input, session) -> null,
+                    (ignored, current) -> null
                 ),
-                (input, session) -> f.skills,
-                f.receipts,
-                (input, session) -> null,
-                f.clock,
-                100_000
+                f.clock
             );
             var adapter = new RoutedModelCalls.WireAdapter() {
                 public String serialize(JsonNode request, JsonNode schema, ModelOutputMode mode) {

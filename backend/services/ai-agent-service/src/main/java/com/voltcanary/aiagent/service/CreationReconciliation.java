@@ -28,7 +28,7 @@ public class CreationReconciliation {
             action.tool() == AgentTool.CREATE_DASHBOARD ||
             action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT ||
             (action.tool() == AgentTool.CREATE_DATA_SOURCE &&
-                "HSL_HFP".equals(action.parameters().get("provider")))
+                HslReviewTarget.PROVIDER.equals(action.parameters().get("provider")))
         );
     }
 

@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.domain.DashboardOperationValues;
@@ -156,7 +157,34 @@ public final class ScopedDomainContextLoaders {
     }
 
     private JsonNode fetch(ScopedDomainLoaderId id, JsonNode args, Session session) {
-        JsonNode response = switch (id) {
+        JsonNode response = request(id, args, session);
+        var result = mapper.createObjectNode();
+        var items = result.putArray("items");
+        var diagnostics = result.putArray("diagnostics");
+        JsonNode values;
+        if (id == ScopedDomainLoaderId.DASHBOARD_CAPABILITIES) {
+            if (
+                !response.path("snapshotId").isTextual() || !response.path("diagnostics").isArray()
+            ) throw unavailable();
+            values = response.path("choices");
+            for (var diagnostic : response.path("diagnostics"))
+                diagnostics.add(
+                    select(diagnostic, List.of("code", "message", "deviceId", "key", "choiceIds"))
+                );
+        } else if (id.readsSingleResource()) values = mapper.createArrayNode().add(response);
+        else values = response;
+        if (!values.isArray()) throw unavailable();
+        if (values.size() > ScopedDomainLoaderLimits.MAX_CHOICES) throw IntentPlans.reject(
+            "CONTEXT_CANDIDATES_REQUIRE_NARROWING"
+        );
+        for (var value : values) {
+            addChoice(items, id, value);
+        }
+        return result;
+    }
+
+    private JsonNode request(ScopedDomainLoaderId id, JsonNode args, Session session) {
+        return switch (id) {
             case DASHBOARD_CAPABILITIES -> read(
                 dashboards,
                 "/dashboards/composition/capabilities",
@@ -209,45 +237,26 @@ public final class ScopedDomainContextLoaders {
                 yield read(devices, query, null, session);
             }
         };
-        var result = mapper.createObjectNode();
-        var items = result.putArray("items");
-        var diagnostics = result.putArray("diagnostics");
-        JsonNode values;
-        if (id == ScopedDomainLoaderId.DASHBOARD_CAPABILITIES) {
-            if (
-                !response.path("snapshotId").isTextual() || !response.path("diagnostics").isArray()
-            ) throw unavailable();
-            values = response.path("choices");
-            for (var diagnostic : response.path("diagnostics"))
-                diagnostics.add(
-                    select(diagnostic, List.of("code", "message", "deviceId", "key", "choiceIds"))
-                );
-        } else if (id.readsSingleResource()) values = mapper.createArrayNode().add(response);
-        else values = response;
-        if (!values.isArray()) throw unavailable();
-        if (values.size() > ScopedDomainLoaderLimits.MAX_CHOICES) throw IntentPlans.reject(
-            "CONTEXT_CANDIDATES_REQUIRE_NARROWING"
-        );
-        for (var value : values) {
-            var properties = select(value, fields(id));
-            String identity =
-                id == ScopedDomainLoaderId.DASHBOARD_READ
-                    ? value.at("/dashboard/id").asText()
-                    : value.path(identityField(id)).asText();
-            if (identity.isBlank()) throw unavailable();
-            String label = value
-                .path("name")
-                .asText(value.path("label").asText(value.path("title").asText(identity)));
-            if (label.isBlank()) label = identity;
-            // Reference is an identity hint, never access authority. Every use must reauthorize.
-            var choice = items
-                .addObject()
-                .put("ref", SkillRegistry.digest(id.wireValue() + ":" + identity))
-                .put("kind", id.wireValue())
-                .put("label", label);
-            choice.set("properties", properties);
-        }
-        return result;
+    }
+
+    private void addChoice(ArrayNode items, ScopedDomainLoaderId id, JsonNode value) {
+        var properties = select(value, fields(id));
+        String identity =
+            id == ScopedDomainLoaderId.DASHBOARD_READ
+                ? value.at("/dashboard/id").asText()
+                : value.path(identityField(id)).asText();
+        if (identity.isBlank()) throw unavailable();
+        String label = value
+            .path("name")
+            .asText(value.path("label").asText(value.path("title").asText(identity)));
+        if (label.isBlank()) label = identity;
+        // Reference is an identity hint, never access authority. Every use must reauthorize.
+        var choice = items
+            .addObject()
+            .put("ref", SkillRegistry.digest(id.wireValue() + ":" + identity))
+            .put("kind", id.wireValue())
+            .put("label", label);
+        choice.set("properties", properties);
     }
 
     private JsonNode read(RestClient client, String path, JsonNode body, Session session) {

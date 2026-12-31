@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.conversation;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.util.LinkedHashMap;
@@ -40,7 +41,7 @@ public final class ConversationContinuation {
         ) {
             AssistantTrace.event(
                 "REFERENT",
-                "SUCCEEDED",
+                TraceStatus.SUCCEEDED,
                 "USER_SELECTION",
                 Map.of(
                     "origin",
@@ -50,47 +51,16 @@ public final class ConversationContinuation {
             return new Resolution(Map.copyOf(values), null);
         }
         boolean referring = message.matches(AssistantLanguage.PATTERN_DEVICE_PRONOUN.value());
-        var resources = store.resources(scope, conversationId);
-        String lower = message.toLowerCase(Locale.ROOT);
-        var named = resources
-            .stream()
-            .filter(resource -> lower.contains(resource.name().toLowerCase(Locale.ROOT)))
-            .collect(
-                java.util.stream.Collectors.toMap(
-                    ConversationResource::deviceId,
-                    value -> value,
-                    (first, next) -> first,
-                    LinkedHashMap::new
-                )
-            );
-        List<ConversationResource> candidates;
-        if (!named.isEmpty()) candidates = List.copyOf(named.values());
-        else if (referring && !resources.isEmpty()) {
-            long latest = resources.getFirst().messageRevision();
-            candidates = resources
-                .stream()
-                .filter(resource -> resource.messageRevision() == latest)
-                .toList();
-        } else if (!referring) return new Resolution(Map.copyOf(values), null);
-        else candidates = List.of();
+        var candidates = candidates(store.resources(scope, conversationId), message, referring);
+        if (candidates.isEmpty() && !referring) return new Resolution(Map.copyOf(values), null);
         if (candidates.size() != 1) {
             AssistantTrace.event(
                 "REFERENT",
-                "NEEDS_INPUT",
+                TraceStatus.NEEDS_INPUT,
                 "DEVICE_SELECTION_REQUIRED",
                 Map.of("choices", candidates)
             );
-            return new Resolution(
-                Map.copyOf(values),
-                candidates.isEmpty()
-                    ? AssistantMessages.WHICH_DEVICE_SHOULD_THIS_DASHBOARD_USE_SELECT_A_DEVICE.text()
-                    : AssistantMessages.WHICH_DEVICE_SHOULD_THIS_DASHBOARD_USE.text() +
-                          String.join(
-                              ", ",
-                              candidates.stream().map(ConversationResource::name).toList()
-                          ) +
-                          "?"
-            );
+            return new Resolution(Map.copyOf(values), question(candidates));
         }
         var resource = candidates.getFirst();
         // Deleted/inaccessible devices fail here; never fall back to an older device or fleet catalogue.
@@ -125,10 +95,45 @@ public final class ConversationContinuation {
         );
         AssistantTrace.event(
             "REFERENT",
-            "SUCCEEDED",
+            TraceStatus.SUCCEEDED,
             "CONFIRMED_EXECUTION",
             Map.of("resource", resource)
         );
         return new Resolution(Map.copyOf(values), null);
+    }
+
+    /** Devices named in the message, or for a pronoun the devices of the latest confirmation. */
+    private static List<ConversationResource> candidates(
+        List<ConversationResource> resources,
+        String message,
+        boolean referring
+    ) {
+        String lower = message.toLowerCase(Locale.ROOT);
+        var named = resources
+            .stream()
+            .filter(resource -> lower.contains(resource.name().toLowerCase(Locale.ROOT)))
+            .collect(
+                java.util.stream.Collectors.toMap(
+                    ConversationResource::deviceId,
+                    value -> value,
+                    (first, next) -> first,
+                    LinkedHashMap::new
+                )
+            );
+        if (!named.isEmpty()) return List.copyOf(named.values());
+        if (!referring || resources.isEmpty()) return List.of();
+        long latest = resources.getFirst().messageRevision();
+        return resources
+            .stream()
+            .filter(resource -> resource.messageRevision() == latest)
+            .toList();
+    }
+
+    private static String question(List<ConversationResource> candidates) {
+        return candidates.isEmpty()
+            ? AssistantMessages.WHICH_DEVICE_SHOULD_THIS_DASHBOARD_USE_SELECT_A_DEVICE.text()
+            : AssistantMessages.WHICH_DEVICE_SHOULD_THIS_DASHBOARD_USE.text() +
+                  String.join(", ", candidates.stream().map(ConversationResource::name).toList()) +
+                  "?";
     }
 }

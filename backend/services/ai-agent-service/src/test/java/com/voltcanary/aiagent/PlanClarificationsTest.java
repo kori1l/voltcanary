@@ -24,6 +24,7 @@ import com.voltcanary.aiagent.service.CreationReconciliation;
 import com.voltcanary.aiagent.service.CreationTaskPlanning;
 import com.voltcanary.aiagent.service.PlanClarifications;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
+import com.voltcanary.aiagent.service.ReviewedActionExecution;
 import com.voltcanary.aiagent.service.ToolExecutor;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
@@ -480,13 +481,18 @@ class PlanClarificationsTest {
         var service = new AiAgentOrchestrator(
             planning,
             store,
-            executor,
             mock(AuditLogger.class),
             contexts,
-            mock(CreationReconciliation.class),
             replies,
-            mock(com.voltcanary.common.web.CommercialClient.class),
-            Clock.systemUTC()
+            new ReviewedActionExecution(
+                store,
+                executor,
+                mock(AuditLogger.class),
+                contexts,
+                mock(CreationReconciliation.class),
+                mock(com.voltcanary.common.web.CommercialClient.class),
+                Clock.systemUTC()
+            )
         );
         assertThat(
             service

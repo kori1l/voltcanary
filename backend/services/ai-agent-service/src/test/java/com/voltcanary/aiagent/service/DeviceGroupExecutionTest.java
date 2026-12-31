@@ -156,13 +156,18 @@ class DeviceGroupExecutionTest {
         orchestrator = new AiAgentOrchestrator(
             mock(CreationTaskPlanning.class),
             store,
-            executor,
             mock(AuditLogger.class),
             contexts,
-            new CreationReconciliation(executor),
             mock(PlanClarifications.class),
-            commercial,
-            Clock.systemUTC()
+            new ReviewedActionExecution(
+                store,
+                executor,
+                mock(AuditLogger.class),
+                contexts,
+                new CreationReconciliation(executor),
+                commercial,
+                Clock.systemUTC()
+            )
         );
     }
 

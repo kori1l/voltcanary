@@ -7,9 +7,11 @@ import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.trace.LocalModelCapture;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 
@@ -91,21 +93,7 @@ public final class BudgetedModelCalls {
         Consumer<JsonNode> registeredContractCheck,
         Runnable verifyAccess
     ) {
-        if (
-            !correlation.owner().equals(turn.owner()) ||
-            !correlation.conversationId().equals(turn.conversationId()) ||
-            !correlation.turnId().equals(turn.turnId())
-        ) throw new ModelRouting.Stop("TRACE_SCOPE_MISMATCH");
-        if (
-            !SkillRegistry.digest(completeSerializedBody).equals(attempt.requestDigest())
-        ) throw new ModelRouting.Stop("REQUEST_DIGEST_MISMATCH");
-        long bodyBytes = completeSerializedBody
-            .getBytes(java.nio.charset.StandardCharsets.UTF_8)
-            .length;
-        if (
-            bodyBytes != attempt.route().size().bytes() ||
-            attempt.route().size().inputTokens() < bodyBytes
-        ) throw new ModelRouting.Stop("REQUEST_SIZE_MISMATCH");
+        requireMatchingRequest(turn, attempt, completeSerializedBody, correlation);
         verifyAccess.run();
         var receipt = ledger.reserve(turn, attempt);
         if (!receipt.newlyReserved()) {
@@ -120,42 +108,7 @@ public final class BudgetedModelCalls {
             throw new ModelRouting.Stop("CALL_ALREADY_RESERVED:" + receipt.status());
         }
         var details = details(attempt);
-        // Required persistent start; trace failure cannot permit network I/O.
-        try {
-            traces.append(correlation, attempt.callId(), "BUDGET", "RESERVED", null, null, details);
-        } catch (RuntimeException failure) {
-            ledger.abandon(turn, attempt.callId());
-            throw failure;
-        }
-        try {
-            verifyAccess.run();
-        } catch (RuntimeException denied) {
-            ledger.abandon(turn, attempt.callId());
-            traces.append(
-                correlation,
-                attempt.callId(),
-                "BUDGET",
-                "FAILED",
-                "DISPATCH_ACCESS_DENIED",
-                null,
-                details
-            );
-            throw denied;
-        }
-        try {
-            traces.append(
-                correlation,
-                attempt.callId(),
-                "MODEL_CALL",
-                "STARTED",
-                null,
-                null,
-                details
-            );
-        } catch (RuntimeException failure) {
-            ledger.abandon(turn, attempt.callId());
-            throw failure;
-        }
+        begin(turn, attempt, correlation, details, verifyAccess);
         long started = System.nanoTime();
         com.voltcanary.aiagent.trace.AssistantTrace.modelAttempt(attempt.callId());
         var localCapture = LocalModelCapture.current();
@@ -174,70 +127,17 @@ public final class BudgetedModelCalls {
             if (
                 reply.outputMode() != attempt.route().candidate().outputMode().modelCallMode()
             ) throw new ModelRouting.Stop("OUTPUT_MODE_MISMATCH");
-            if (attempt.route().price() != null) actual = ModelRouting.reconcile(
-                attempt.route().price(),
-                reply.usage()
-            );
-            else if (reply.usage() != null) actual = new Usage(
-                reply.usage().inputTokens(),
-                reply.usage().cachedInputTokens(),
-                reply.usage().outputTokens(),
-                reply.usage().reasoningTokens(),
-                null
-            );
+            actual = usage(attempt, reply);
             if (reply.completionCode() != null) throw new ModelRouting.Stop(reply.completionCode());
-            if (actual != null && actual.costMicros() != null) {
-                long output = actual.outputTokens();
-                if (!attempt.route().price().reasoningIncludedInOutput()) output = Math.addExact(
-                    output,
-                    actual.reasoningTokens()
-                );
-                if (
-                    actual.inputTokens() > attempt.route().size().inputTokens() ||
-                    output > attempt.route().size().outputTokens() ||
-                    actual.costMicros() > attempt.route().costMicros()
-                ) throw new ModelRouting.Stop("RESERVATION_EXCEEDED");
-            }
-            JsonNode proposal;
-            try {
-                proposal = validator.parse(reply.proposalJson());
-            } catch (IllegalArgumentException invalid) {
-                if (
-                    reply.proposalJson() == null ||
-                    reply.proposalJson().getBytes(java.nio.charset.StandardCharsets.UTF_8).length >
-                        ProtocolValidator.MAX_BYTES
-                ) throw invalid;
-                throw new ModelProposalRejected(
-                    com.fasterxml.jackson.databind.node.TextNode.valueOf(reply.proposalJson()),
-                    responseDefinition +
-                        ": INVALID_JSON; return exactly one complete JSON object without prose or Markdown, preserving the original request."
-                );
-            }
-            try {
-                proposal = exchange.normalize(proposal, completeSerializedBody);
-                if (localCapture.isPresent()) {
-                    localCapture
-                        .get()
-                        .write(LocalModelCapture.Part.VALIDATOR_INPUT, proposal.toString());
-                }
-                validator.validate(responseDefinition, proposal);
-                registeredContractCheck.accept(proposal);
-            } catch (IllegalArgumentException invalid) {
-                if (invalid instanceof ModelProposalRejected rejected) throw rejected;
-                String diagnostic =
-                    invalid instanceof ProtocolValidator.RegisteredViolation registered
-                        ? "registered schema: " + registered.locations()
-                        : validator.violations(responseDefinition, proposal);
-                if (diagnostic.isEmpty()) diagnostic = java.util.Set.of(
-                    "UNKNOWN_QUESTION_FIELD",
-                    "UNKNOWN_COMMAND_SCHEMA",
-                    "UNKNOWN_LOADER",
-                    "UNKNOWN_OR_UNAVAILABLE_INTENT"
-                ).contains(String.valueOf(invalid.getMessage()))
-                    ? invalid.getMessage()
-                    : "REGISTERED_CONTRACT_VIOLATION";
-                throw new ModelProposalRejected(proposal, responseDefinition + ": " + diagnostic);
-            }
+            requireWithinReservation(attempt, actual);
+            var proposal = proposal(
+                reply,
+                completeSerializedBody,
+                responseDefinition,
+                exchange,
+                registeredContractCheck,
+                localCapture
+            );
             ledger.finish(
                 turn,
                 attempt.callId(),
@@ -246,13 +146,8 @@ public final class BudgetedModelCalls {
                 proposal.toString()
             );
             finished = true;
-            var outcome = new LinkedHashMap<>(details);
-            outcome.put("usage", actual == null ? "UNKNOWN" : actual);
-            outcome.put(
-                "costStatus",
-                actual == null || actual.costMicros() == null ? "UNKNOWN" : "PRICED"
-            );
-            outcome(correlation, attempt, "SUCCEEDED", null, started, outcome);
+            var outcome = usageDetails(details, actual);
+            outcome(correlation, attempt, TraceStatus.SUCCEEDED, null, started, outcome);
             return proposal;
         } catch (Exception failure) {
             if (!finished) {
@@ -264,13 +159,9 @@ public final class BudgetedModelCalls {
                         : ModelAttemptOutcome.UNCERTAIN;
                 if (dispatched) ledger.finish(turn, attempt.callId(), state, actual, null);
                 else ledger.abandon(turn, attempt.callId());
-                var failedDetails = new LinkedHashMap<>(details);
-                failedDetails.put("failureTypes", failureTypes(failure));
-                failedDetails.put("usage", actual == null ? "UNKNOWN" : actual);
-                failedDetails.put(
-                    "costStatus",
-                    actual == null || actual.costMicros() == null ? "UNKNOWN" : "PRICED"
-                );
+                var diagnosed = new LinkedHashMap<>(details);
+                diagnosed.put("failureTypes", failureTypes(failure));
+                var failedDetails = usageDetails(diagnosed, actual);
                 if (failure instanceof ModelProposalRejected rejected) {
                     localCapture.ifPresent(capture ->
                         capture.write(
@@ -284,7 +175,9 @@ public final class BudgetedModelCalls {
                 outcome(
                     correlation,
                     attempt,
-                    state == ModelAttemptOutcome.UNCERTAIN ? "UNKNOWN" : "FAILED",
+                    state == ModelAttemptOutcome.UNCERTAIN
+                        ? TraceStatus.UNKNOWN
+                        : TraceStatus.FAILED,
                     failureCode(failure),
                     started,
                     failedDetails
@@ -358,10 +251,181 @@ public final class BudgetedModelCalls {
         return details;
     }
 
+    private static void requireMatchingRequest(
+        AttemptLedger.Turn turn,
+        AttemptLedger.Attempt attempt,
+        String completeSerializedBody,
+        AssistantTraceRecorder.Correlation correlation
+    ) {
+        if (
+            !correlation.owner().equals(turn.owner()) ||
+            !correlation.conversationId().equals(turn.conversationId()) ||
+            !correlation.turnId().equals(turn.turnId())
+        ) throw new ModelRouting.Stop("TRACE_SCOPE_MISMATCH");
+        if (
+            !SkillRegistry.digest(completeSerializedBody).equals(attempt.requestDigest())
+        ) throw new ModelRouting.Stop("REQUEST_DIGEST_MISMATCH");
+        long bodyBytes = completeSerializedBody
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+            .length;
+        if (
+            bodyBytes != attempt.route().size().bytes() ||
+            attempt.route().size().inputTokens() < bodyBytes
+        ) throw new ModelRouting.Stop("REQUEST_SIZE_MISMATCH");
+    }
+
+    /** Records the reservation and the start; without both records nothing is sent to the provider. */
+    private void begin(
+        AttemptLedger.Turn turn,
+        AttemptLedger.Attempt attempt,
+        AssistantTraceRecorder.Correlation correlation,
+        Map<String, Object> details,
+        Runnable verifyAccess
+    ) {
+        // Required persistent start; trace failure cannot permit network I/O.
+        try {
+            traces.append(
+                correlation,
+                attempt.callId(),
+                "BUDGET",
+                TraceStatus.RESERVED,
+                null,
+                null,
+                details
+            );
+        } catch (RuntimeException failure) {
+            ledger.abandon(turn, attempt.callId());
+            throw failure;
+        }
+        try {
+            verifyAccess.run();
+        } catch (RuntimeException denied) {
+            ledger.abandon(turn, attempt.callId());
+            traces.append(
+                correlation,
+                attempt.callId(),
+                "BUDGET",
+                TraceStatus.FAILED,
+                "DISPATCH_ACCESS_DENIED",
+                null,
+                details
+            );
+            throw denied;
+        }
+        try {
+            traces.append(
+                correlation,
+                attempt.callId(),
+                "MODEL_CALL",
+                TraceStatus.STARTED,
+                null,
+                null,
+                details
+            );
+        } catch (RuntimeException failure) {
+            ledger.abandon(turn, attempt.callId());
+            throw failure;
+        }
+    }
+
+    private static Usage usage(AttemptLedger.Attempt attempt, Reply reply) {
+        if (attempt.route().price() != null) return ModelRouting.reconcile(
+            attempt.route().price(),
+            reply.usage()
+        );
+        return reply.usage() == null
+            ? null
+            : new Usage(
+                  reply.usage().inputTokens(),
+                  reply.usage().cachedInputTokens(),
+                  reply.usage().outputTokens(),
+                  reply.usage().reasoningTokens(),
+                  null
+              );
+    }
+
+    private static void requireWithinReservation(AttemptLedger.Attempt attempt, Usage actual) {
+        if (actual == null || actual.costMicros() == null) return;
+        long output = actual.outputTokens();
+        if (!attempt.route().price().reasoningIncludedInOutput()) output = Math.addExact(
+            output,
+            actual.reasoningTokens()
+        );
+        if (
+            actual.inputTokens() > attempt.route().size().inputTokens() ||
+            output > attempt.route().size().outputTokens() ||
+            actual.costMicros() > attempt.route().costMicros()
+        ) throw new ModelRouting.Stop("RESERVATION_EXCEEDED");
+    }
+
+    private JsonNode proposal(
+        Reply reply,
+        String completeSerializedBody,
+        String responseDefinition,
+        SingleExchange exchange,
+        Consumer<JsonNode> registeredContractCheck,
+        Optional<LocalModelCapture> localCapture
+    ) {
+        JsonNode proposal;
+        try {
+            proposal = validator.parse(reply.proposalJson());
+        } catch (IllegalArgumentException invalid) {
+            if (
+                reply.proposalJson() == null ||
+                reply.proposalJson().getBytes(java.nio.charset.StandardCharsets.UTF_8).length >
+                    ProtocolValidator.MAX_BYTES
+            ) throw invalid;
+            throw new ModelProposalRejected(
+                com.fasterxml.jackson.databind.node.TextNode.valueOf(reply.proposalJson()),
+                responseDefinition +
+                    ": INVALID_JSON; return exactly one complete JSON object without prose or Markdown, preserving the original request."
+            );
+        }
+        try {
+            proposal = exchange.normalize(proposal, completeSerializedBody);
+            if (localCapture.isPresent()) {
+                localCapture
+                    .get()
+                    .write(LocalModelCapture.Part.VALIDATOR_INPUT, proposal.toString());
+            }
+            validator.validate(responseDefinition, proposal);
+            registeredContractCheck.accept(proposal);
+        } catch (IllegalArgumentException invalid) {
+            if (invalid instanceof ModelProposalRejected rejected) throw rejected;
+            String diagnostic =
+                invalid instanceof ProtocolValidator.RegisteredViolation registered
+                    ? "registered schema: " + registered.locations()
+                    : validator.violations(responseDefinition, proposal);
+            if (diagnostic.isEmpty()) diagnostic = java.util.Set.of(
+                "UNKNOWN_QUESTION_FIELD",
+                "UNKNOWN_COMMAND_SCHEMA",
+                "UNKNOWN_LOADER",
+                "UNKNOWN_OR_UNAVAILABLE_INTENT"
+            ).contains(String.valueOf(invalid.getMessage()))
+                ? invalid.getMessage()
+                : "REGISTERED_CONTRACT_VIOLATION";
+            throw new ModelProposalRejected(proposal, responseDefinition + ": " + diagnostic);
+        }
+        return proposal;
+    }
+
+    private static Map<String, Object> usageDetails(Map<String, Object> details, Usage actual) {
+        var described = new LinkedHashMap<>(details);
+        described.put("usage", actual == null ? UsageKnowledge.UNKNOWN.name() : actual);
+        described.put("costStatus", costStatus(actual).name());
+        return described;
+    }
+
+    private static UsageKnowledge costStatus(Usage actual) {
+        return actual == null || actual.costMicros() == null
+            ? UsageKnowledge.UNKNOWN
+            : UsageKnowledge.PRICED;
+    }
+
     private void outcome(
         AssistantTraceRecorder.Correlation correlation,
         AttemptLedger.Attempt attempt,
-        String status,
+        TraceStatus status,
         String code,
         long started,
         Map<String, Object> details
@@ -380,7 +444,7 @@ public final class BudgetedModelCalls {
                 correlation,
                 attempt.callId(),
                 "BUDGET",
-                "RECONCILED",
+                TraceStatus.RECONCILED,
                 code,
                 null,
                 details

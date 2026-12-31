@@ -15,6 +15,7 @@ import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
@@ -132,7 +133,7 @@ class DurablePlanPostgresTest {
             correlation,
             attempt,
             "MODEL_CALL",
-            "STARTED",
+            TraceStatus.STARTED,
             null,
             null,
             Map.of("model", "postgres-fixture")
@@ -141,7 +142,7 @@ class DurablePlanPostgresTest {
             correlation,
             attempt,
             "MODEL_CALL",
-            "FAILED",
+            TraceStatus.FAILED,
             "FIXTURE_FAILURE",
             1L,
             Map.of("fieldPaths", List.of("dataRefs"))

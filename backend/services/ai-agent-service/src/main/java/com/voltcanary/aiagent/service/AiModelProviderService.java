@@ -9,6 +9,7 @@ import com.voltcanary.aiagent.domain.AiModelProviderStatus;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
 import com.voltcanary.aiagent.domain.AiModelSecretType;
 import com.voltcanary.aiagent.domain.EncryptedSecret;
+import com.voltcanary.aiagent.domain.ProviderTestStatus;
 import com.voltcanary.aiagent.dto.CreateModelConfigRequest;
 import com.voltcanary.aiagent.dto.CreateModelProviderRequest;
 import com.voltcanary.aiagent.dto.ModelConfigResponse;
@@ -194,7 +195,7 @@ public class AiModelProviderService {
             );
         Instant now = clock.instant();
         TestModelProviderResponse response = new TestModelProviderResponse(
-            "READY",
+            ProviderTestStatus.READY,
             "Provider config is present. Live provider call will run during agent planning.",
             provider.getProviderType().name(),
             model.getModelId(),

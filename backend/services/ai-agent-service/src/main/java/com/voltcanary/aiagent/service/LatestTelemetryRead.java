@@ -25,24 +25,7 @@ public final class LatestTelemetryRead {
         UUID device = UUID.fromString(String.valueOf(parameters.get("deviceId")));
         var choices = TelemetryWindowMetrics.choices(owner.metrics(device, authorization));
         Instant asOf = clock.instant();
-        if (choices.isEmpty()) {
-            return Map.of(
-                "latestTelemetry",
-                new LatestTelemetryEvidence(
-                    device,
-                    Availability.NO_DATA,
-                    null,
-                    null,
-                    null,
-                    null,
-                    asOf,
-                    null,
-                    null
-                ),
-                "summary",
-                AssistantMessages.LATEST_TELEMETRY_NO_DATA.text()
-            );
-        }
+        if (choices.isEmpty()) return noData(device, asOf);
         Object requested = parameters.get("metric");
         if (requested == null) throw new IllegalArgumentException("TELEMETRY_METRIC_REQUIRED");
         TelemetryWindowMetrics.require(requested, choices);
@@ -69,9 +52,7 @@ public final class LatestTelemetryRead {
         // Capture after the owner response: network time is part of the evidence age.
         asOf = clock.instant();
         Duration age = Duration.between(observed, asOf);
-        Freshness freshness = Freshness.FRESH;
-        if (age.isNegative()) freshness = Freshness.FUTURE;
-        else if (age.compareTo(STALE_AFTER) > 0) freshness = Freshness.STALE;
+        Freshness freshness = freshness(age);
         String freshnessText = switch (freshness) {
             case FRESH -> AssistantMessages.LATEST_TELEMETRY_FRESH.text();
             case STALE -> AssistantMessages.LATEST_TELEMETRY_STALE.text();
@@ -103,5 +84,29 @@ public final class LatestTelemetryRead {
                 freshnessText
             )
         );
+    }
+
+    private static Map<String, Object> noData(UUID device, Instant asOf) {
+        return Map.of(
+            "latestTelemetry",
+            new LatestTelemetryEvidence(
+                device,
+                Availability.NO_DATA,
+                null,
+                null,
+                null,
+                null,
+                asOf,
+                null,
+                null
+            ),
+            "summary",
+            AssistantMessages.LATEST_TELEMETRY_NO_DATA.text()
+        );
+    }
+
+    private static Freshness freshness(Duration age) {
+        if (age.isNegative()) return Freshness.FUTURE;
+        return age.compareTo(STALE_AFTER) > 0 ? Freshness.STALE : Freshness.FRESH;
     }
 }

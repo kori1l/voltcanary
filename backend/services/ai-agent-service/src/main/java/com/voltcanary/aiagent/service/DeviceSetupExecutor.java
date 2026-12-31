@@ -39,7 +39,7 @@ public class DeviceSetupExecutor {
         List<DeviceIntegration> integrations
     ) {
         this.properties = properties;
-        devices = builder.baseUrl(properties.getServices().getDeviceBaseUrl()).build();
+        devices = builder.clone().baseUrl(properties.getServices().getDeviceBaseUrl()).build();
         this.integrations = List.copyOf(integrations);
     }
 
@@ -53,8 +53,8 @@ public class DeviceSetupExecutor {
         if (!connection.isEmpty()) {
             requireEnabled();
             if (
-                !"HSL_HFP".equals(connection.get("provider")) ||
-                !"VEHICLE".equals(body.get("type")) ||
+                !HslReviewTarget.PROVIDER.equals(connection.get("provider")) ||
+                !DeviceIntegration.VEHICLE_TYPE.equals(body.get("type")) ||
                 !List.of("bus", "tram").contains(connection.get("mode")) ||
                 !String.valueOf(connection.get("vehicleKey")).matches("[0-9]{4}-[0-9]{5}")
             ) {
@@ -204,7 +204,7 @@ public class DeviceSetupExecutor {
 
     public Map<?, ?> status(UUID deviceId, String authorization) {
         requireEnabled();
-        return integration("HSL_HFP").status(deviceId.toString(), authorization);
+        return integration(HslReviewTarget.PROVIDER).status(deviceId.toString(), authorization);
     }
 
     /** Separate source step for new v2 plans; legacy composite device commands retain execute(). */
@@ -215,19 +215,19 @@ public class DeviceSetupExecutor {
     ) {
         requireEnabled();
         var values = action.parameters();
-        if (!"HSL_HFP".equals(values.get("provider"))) throw new IllegalArgumentException(
-            "Integration is not installed"
-        );
+        if (
+            !HslReviewTarget.PROVIDER.equals(values.get("provider"))
+        ) throw new IllegalArgumentException("Integration is not installed");
         String deviceId = UUID.fromString(String.valueOf(values.get("deviceId"))).toString();
         var intent = Map.<String, Object>of(
             "provider",
-            "HSL_HFP",
+            HslReviewTarget.PROVIDER,
             "mode",
             values.get("mode"),
             "vehicleKey",
             values.get("vehicleKey")
         );
-        var adapter = integration("HSL_HFP");
+        var adapter = integration(HslReviewTarget.PROVIDER);
         adapter.prepare(intent, authorization, key);
         var receipt = adapter.connect(deviceId, intent, authorization, key);
         if (

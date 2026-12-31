@@ -14,12 +14,16 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.port.DeviceIntegration;
 import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PrimaryDomain;
+import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.common.business.source.SourceStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -160,13 +164,13 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
             var resource = owner.device(session.authorization(), device);
             if (
                 !resource.path("id").asText().equals(device.toString()) ||
-                !resource.path("type").asText().equals("VEHICLE")
+                !resource.path("type").asText().equals(DeviceIntegration.VEHICLE_TYPE)
             ) throw IntentPlans.reject("SELECT_AN_AUTHORIZED_VEHICLE");
             context
                 .putObject("vehicle")
                 .put("id", device.toString())
                 .put("name", resource.path("name").asText())
-                .put("type", "VEHICLE");
+                .put("type", DeviceIntegration.VEHICLE_TYPE);
             context.set(
                 "monitoring",
                 owner.read(session.authorization(), session.owner().userId(), device, "/snapshot")
@@ -183,7 +187,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
                     .put("externalId", source.path("externalId").asText())
                     .put("protocol", source.path("protocol").asText())
                     .put("enabled", source.path("enabled").asBoolean(true))
-                    .put("status", source.path("status").asText("ACTIVE"));
+                    .put("status", source.path("status").asText(SourceStatus.ACTIVE.name()));
             context.put("selectedSourceId", selectedSource(input, session));
         }
         data.set("operationSchema", VehicleMonitoringSkill.schema(mapper));
@@ -198,7 +202,9 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
     @Override
     public void validateProposal(IntentPlans.ModelInput input, JsonNode response) {
         if (!vehicle(input)) delegate.validateProposal(input, response);
-        else if (response.path("outcome").asText().equals("PREPARED")) validator.validateRegistered(
+        else if (
+            response.path("outcome").asText().equals(StepOutcome.PREPARED.name())
+        ) validator.validateRegistered(
             VehicleMonitoringSkill.schema(mapper),
             response.at("/command/payload")
         );
@@ -237,20 +243,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         String requested = payload.path("sourceId").isNull()
             ? null
             : payload.path("sourceId").asText();
-        String selectedSource = selectedSource(input, session);
-        var eligible = new java.util.ArrayList<String>();
-        for (var source : sources)
-            if (
-                source.path("protocol").asText().equals("REST") &&
-                source.path("enabled").asBoolean(true) &&
-                source.path("status").asText("ACTIVE").equals("ACTIVE")
-            ) eligible.add(source.path("id").asText());
-        if (
-            (eligible.size() > 1 && selectedSource == null) ||
-            (requested != null && !eligible.contains(requested)) ||
-            (selectedSource != null && !selectedSource.equals(requested)) ||
-            (requested == null && !eligible.isEmpty())
-        ) throw IntentPlans.reject("SELECT_THE_AUTHORIZED_GPS_SOURCE");
+        requireEligibleSource(sources, requested, selectedSource(input, session));
         var snapshot = context.path("monitoring");
         if (
             snapshot.path("revision").asLong() != payload.path("expectedRevision").asLong()
@@ -263,41 +256,8 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
             input.token().requestId();
         String key = "ai-vehicle-" + SkillRegistry.digest(identity + payload);
         var after = VehicleMonitoringDraft.apply(snapshot.path("settings"), payload, identity);
-        var ownerReview = owner.post(
-            session.authorization(),
-            session.owner().userId(),
-            device,
-            "/reviews",
-            Map.of(
-                "expectedRevision",
-                snapshot.path("revision").asLong(),
-                "settings",
-                after,
-                "idempotencyKey",
-                key
-            )
-        );
-        if (
-            !ownerReview.path("deviceId").asText().equals(device.toString()) ||
-            !ownerReview.path("after").equals(after) ||
-            !ownerReview.path("before").equals(snapshot.path("settings")) ||
-            !ownerReview.path("status").asText().equals("PREPARED")
-        ) throw IntentPlans.reject("MONITORING_REVIEW_CHANGED");
-        var parameters = new java.util.LinkedHashMap<String, Object>();
-        parameters.put("userId", session.owner().userId().toString());
-        parameters.put("deviceId", device.toString());
-        parameters.put("review", mapper.convertValue(ownerReview, Map.class));
-        if (requested != null) parameters.put("sourceId", requested);
-        var action = new AgentAction(
-            UUID.randomUUID(),
-            AgentTool.UPDATE_VEHICLE_MONITORING,
-            AssistantMessages.CONFIGURE_MONITORING_FOR.text() +
-                context.path("vehicle").path("name").asText() +
-                "»",
-            AssistantMessages.GEOZONE_AND_THRESHOLD_CHANGES_IN_THE_EXISTING_VEHICLES_TAB.text(),
-            true,
-            parameters
-        );
+        var ownerReview = ownerReview(session, device, snapshot, after, key);
+        var action = action(session, device, context, ownerReview, requested);
         var plan = new AgentPlan(
             UUID.randomUUID(),
             session.owner().userId(),
@@ -334,6 +294,83 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
                 true
             ),
             List.of()
+        );
+    }
+
+    /** Several sources need the user's choice; a single one must be the one proposed. */
+    private static void requireEligibleSource(
+        JsonNode sources,
+        String requested,
+        String selectedSource
+    ) {
+        var eligible = new java.util.ArrayList<String>();
+        for (var source : sources)
+            if (
+                source.path("protocol").asText().equals("REST") &&
+                source.path("enabled").asBoolean(true) &&
+                SourceStatus.ACTIVE.name().equals(
+                    source.path("status").asText(SourceStatus.ACTIVE.name())
+                )
+            ) eligible.add(source.path("id").asText());
+        if (
+            (eligible.size() > 1 && selectedSource == null) ||
+            (requested != null && !eligible.contains(requested)) ||
+            (selectedSource != null && !selectedSource.equals(requested)) ||
+            (requested == null && !eligible.isEmpty())
+        ) throw IntentPlans.reject("SELECT_THE_AUTHORIZED_GPS_SOURCE");
+    }
+
+    private JsonNode ownerReview(
+        OrchestrationPorts.Session session,
+        UUID device,
+        JsonNode snapshot,
+        JsonNode after,
+        String key
+    ) {
+        var ownerReview = owner.post(
+            session.authorization(),
+            session.owner().userId(),
+            device,
+            "/reviews",
+            Map.of(
+                "expectedRevision",
+                snapshot.path("revision").asLong(),
+                "settings",
+                after,
+                "idempotencyKey",
+                key
+            )
+        );
+        if (
+            !ownerReview.path("deviceId").asText().equals(device.toString()) ||
+            !ownerReview.path("after").equals(after) ||
+            !ownerReview.path("before").equals(snapshot.path("settings")) ||
+            !ownerReview.path("status").asText().equals(NativeReviewStatus.PREPARED.name())
+        ) throw IntentPlans.reject("MONITORING_REVIEW_CHANGED");
+        return ownerReview;
+    }
+
+    private AgentAction action(
+        OrchestrationPorts.Session session,
+        UUID device,
+        JsonNode context,
+        JsonNode ownerReview,
+        String requested
+    ) {
+        var parameters = new java.util.LinkedHashMap<String, Object>();
+        parameters.put("userId", session.owner().userId().toString());
+        parameters.put("deviceId", device.toString());
+        parameters.put("review", mapper.convertValue(ownerReview, Map.class));
+        if (requested != null) parameters.put("sourceId", requested);
+        return new AgentAction(
+            UUID.randomUUID(),
+            AgentTool.UPDATE_VEHICLE_MONITORING,
+            AssistantMessages.CONFIGURE_MONITORING_FOR.text() +
+                context.path("vehicle").path("name").asText() +
+                "»",
+            AssistantMessages.GEOZONE_AND_THRESHOLD_CHANGES_IN_THE_EXISTING_VEHICLES_TAB.text(),
+            true,
+            parameters
         );
     }
 

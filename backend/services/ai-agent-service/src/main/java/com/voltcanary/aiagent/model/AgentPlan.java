@@ -83,4 +83,34 @@ public record AgentPlan(
             true
         );
     }
+
+    /** The next text and actions for the same request; an earlier question no longer applies. */
+    public AgentPlan revised(String nextSummary, String nextExplanation, List<AgentAction> next) {
+        return revised(nextSummary, nextExplanation, next, null);
+    }
+
+    public AgentPlan revised(
+        String nextSummary,
+        String nextExplanation,
+        List<AgentAction> next,
+        PlanningQuestion question
+    ) {
+        return new AgentPlan(
+            id,
+            userId,
+            userMessage,
+            nextSummary,
+            nextExplanation,
+            safetyNotes,
+            next,
+            createdAt,
+            providerType,
+            providerName,
+            modelId,
+            providerId,
+            modelConfigId,
+            fallbackUsed,
+            question
+        );
+    }
 }

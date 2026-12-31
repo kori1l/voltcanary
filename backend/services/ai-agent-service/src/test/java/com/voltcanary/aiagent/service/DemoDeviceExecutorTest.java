@@ -91,16 +91,14 @@ class DemoDeviceExecutorTest {
 
     @Test
     void reviewFixesTheTemplateBeforeApproval() {
-        assertThat(
-            PrimaryCommandPreparation.demoPayload(Map.of("name", "Demo", "type", "PUMP"))
-        )
+        assertThat(PrimaryCommandPayloads.demoPayload(Map.of("name", "Demo", "type", "PUMP")))
             .containsEntry("profile", DemoTemplate.PUMP.name())
             .containsEntry("startImmediately", true);
         assertThat(
-            PrimaryCommandPreparation.demoPayload(Map.of("name", "Demo", "type", "SMART_PLUG"))
+            PrimaryCommandPayloads.demoPayload(Map.of("name", "Demo", "type", "SMART_PLUG"))
         ).containsEntry("profile", DemoTemplate.GENERIC_APPLIANCE.name());
         assertThatThrownBy(() ->
-            PrimaryCommandPreparation.demoPayload(
+            PrimaryCommandPayloads.demoPayload(
                 Map.of("name", "Demo", "type", "FRIDGE", "profile", "REACTOR")
             )
         ).isInstanceOf(IllegalArgumentException.class);

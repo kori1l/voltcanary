@@ -13,6 +13,7 @@ import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
 import com.voltcanary.aiagent.trace.AssistantTrace;
@@ -70,13 +71,18 @@ class CreationReconciliationTest {
         var orchestrator = new AiAgentOrchestrator(
             mock(CreationTaskPlanning.class),
             store,
-            executor,
             mock(AuditLogger.class),
             contexts,
-            new CreationReconciliation(executor),
             mock(PlanClarifications.class),
-            mock(com.voltcanary.common.web.CommercialClient.class),
-            Clock.systemUTC()
+            new ReviewedActionExecution(
+                store,
+                executor,
+                mock(AuditLogger.class),
+                contexts,
+                new CreationReconciliation(executor),
+                mock(com.voltcanary.common.web.CommercialClient.class),
+                Clock.systemUTC()
+            )
         );
         var correlation = new AssistantTraceRecorder.Correlation(
             scope,
@@ -93,7 +99,7 @@ class CreationReconciliationTest {
                 eq(correlation),
                 any(),
                 eq("TOOL_EXECUTION"),
-                eq("STARTED"),
+                eq(TraceStatus.STARTED),
                 isNull(),
                 isNull(),
                 anyMap()
@@ -113,7 +119,7 @@ class CreationReconciliationTest {
                 eq(correlation),
                 any(),
                 eq("TOOL_EXECUTION"),
-                eq("SUCCEEDED"),
+                eq(TraceStatus.SUCCEEDED),
                 isNull(),
                 anyLong(),
                 anyMap()
@@ -223,13 +229,18 @@ class CreationReconciliationTest {
         var orchestrator = new AiAgentOrchestrator(
             mock(CreationTaskPlanning.class),
             store,
-            executor,
             mock(AuditLogger.class),
             contexts,
-            reconciliation,
             mock(PlanClarifications.class),
-            mock(com.voltcanary.common.web.CommercialClient.class),
-            Clock.systemUTC()
+            new ReviewedActionExecution(
+                store,
+                executor,
+                mock(AuditLogger.class),
+                contexts,
+                reconciliation,
+                mock(com.voltcanary.common.web.CommercialClient.class),
+                Clock.systemUTC()
+            )
         );
         assertThat(
             orchestrator.execute(actor, plan.id(), true, "Bearer current", 1, "digest").status()

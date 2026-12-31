@@ -10,4 +10,8 @@ public record AgentAction(
     String description,
     boolean requiresConfirmation,
     Map<String, Object> parameters
-) {}
+) {
+    public AgentAction withParameters(Map<String, Object> replacement) {
+        return new AgentAction(id, tool, title, description, requiresConfirmation, replacement);
+    }
+}

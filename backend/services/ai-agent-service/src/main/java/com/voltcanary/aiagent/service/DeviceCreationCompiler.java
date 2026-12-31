@@ -7,6 +7,7 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.port.DeviceIntegration;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import java.util.LinkedHashMap;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
@@ -41,6 +43,9 @@ public class DeviceCreationCompiler {
         "model",
         "type",
         "locationId"
+    );
+    private static final Pattern RESOURCE_ID = Pattern.compile(
+        "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
     );
     private static final Pattern MULTIPLE = Pattern.compile(
         AssistantLanguage.PATTERN_MULTIPLE_DEVICES.value()
@@ -88,23 +93,10 @@ public class DeviceCreationCompiler {
             plan,
             AssistantMessages.CREATION_OF_ONE_PERSONAL_DEVICE_IS_SUPPORTED_WITHOUT_PERMISSION.text()
         );
-        var identifiers = Pattern.compile(
-            "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-        ).matcher(plan.userMessage());
-        while (identifiers.find()) {
-            String id = identifiers.group();
-            if (
-                context
-                    .refs()
-                    .stream()
-                    .noneMatch(ref -> ref.resourceId().equalsIgnoreCase(id))
-            ) {
-                return question(
-                    plan,
-                    AssistantMessages.SELECT_AN_AVAILABLE_PERSONAL_LOCATION_FROM_THE_CATALOG_THE.text()
-                );
-            }
-        }
+        if (namesUnavailableResource(plan.userMessage(), context)) return question(
+            plan,
+            AssistantMessages.SELECT_AN_AVAILABLE_PERSONAL_LOCATION_FROM_THE_CATALOG_THE.text()
+        );
         AgentAction proposed = creates.getFirst();
         if (
             !FIELDS.containsAll(proposed.parameters().keySet())
@@ -116,21 +108,7 @@ public class DeviceCreationCompiler {
                 List.of()
             )
         );
-        CreateDeviceIntent intent = new CreateDeviceIntent(
-            context.context().get("name") instanceof String known
-                ? known
-                : text(proposed.parameters(), "name"),
-            context.context().get("type") instanceof String knownType
-                ? knownType
-                : first(proposed.parameters(), "deviceTypeRef", "type"),
-            first(proposed.parameters(), "locationRef", "locationId"),
-            context.context().get("manufacturer") instanceof String manufacturer
-                ? manufacturer
-                : text(proposed.parameters(), "manufacturer"),
-            context.context().get("model") instanceof String model
-                ? model
-                : text(proposed.parameters(), "model")
-        );
+        var intent = intent(proposed.parameters(), context.context());
         if (
             intent.name() == null ||
             intent.name().isBlank() ||
@@ -176,7 +154,7 @@ public class DeviceCreationCompiler {
             );
         }
         if (!connection.isEmpty()) {
-            if (!"VEHICLE".equals(type.resourceId())) return question(
+            if (!DeviceIntegration.VEHICLE_TYPE.equals(type.resourceId())) return question(
                 plan,
                 AssistantMessages.HSL_REQUIRES_THE_VEHICLE_TYPE_SPECIFY_THE_DEVICE_TYPE.text()
             );
@@ -198,25 +176,7 @@ public class DeviceCreationCompiler {
             proposed.id(),
             AgentTool.CREATE_DEVICE,
             AssistantMessages.CREATE.text() + intent.name().trim() + "»",
-            AssistantMessages.TYPE.text() +
-                type.summary().getOrDefault("displayName", type.resourceId()) +
-                (location == null
-                    ? AssistantMessages.NO_LOCATION.text()
-                    : AssistantMessages.LOCATION.text() +
-                      location.summary().getOrDefault("name", "")) +
-                (parameters.containsKey("manufacturer")
-                    ? AssistantMessages.MANUFACTURER.text() + parameters.get("manufacturer") + "."
-                    : AssistantMessages.MANUFACTURER_NOT_SPECIFIED.text()) +
-                (parameters.containsKey("model")
-                    ? AssistantMessages.MODEL.text() + parameters.get("model") + "."
-                    : AssistantMessages.MODEL_NOT_SPECIFIED.text()) +
-                (connection.isEmpty()
-                    ? AssistantMessages.PERSONAL_DEVICE_SOURCE_CONNECTION_IS_THE_NEXT_STEP.text()
-                    : AssistantMessages.CONNECT_REAL_HSL.text() +
-                      connection.get("mode") +
-                      " " +
-                      connection.get("vehicleKey") +
-                      AssistantMessages.THROUGH_API_REST_AND_CHECK_INCOMING_DATA_SIMULATION_IS.text()),
+            description(type, location, parameters, connection),
             true,
             Map.copyOf(parameters)
         );
@@ -227,6 +187,61 @@ public class DeviceCreationCompiler {
                 ? AssistantMessages.REVIEW_THE_NAME_TYPE_AND_LOCATION_BEFORE_CREATION_A.text()
                 : AssistantMessages.REVIEW_THE_DEVICE_AND_HSL_VEHICLE_AFTER_CONFIRMATION_THE.text(),
             List.of(compiled)
+        );
+    }
+
+    private static boolean namesUnavailableResource(String message, Prepared context) {
+        return RESOURCE_ID.matcher(message)
+            .results()
+            .map(MatchResult::group)
+            .anyMatch(id ->
+                context
+                    .refs()
+                    .stream()
+                    .noneMatch(ref -> ref.resourceId().equalsIgnoreCase(id))
+            );
+    }
+
+    /** Values the user already confirmed take the place of the ones the model proposed. */
+    private CreateDeviceIntent intent(Map<String, Object> proposed, Map<String, Object> known) {
+        return new CreateDeviceIntent(
+            known.get("name") instanceof String name ? name : text(proposed, "name"),
+            known.get("type") instanceof String knownType
+                ? knownType
+                : first(proposed, "deviceTypeRef", "type"),
+            first(proposed, "locationRef", "locationId"),
+            known.get("manufacturer") instanceof String manufacturer
+                ? manufacturer
+                : text(proposed, "manufacturer"),
+            known.get("model") instanceof String model ? model : text(proposed, "model")
+        );
+    }
+
+    private static String description(
+        ResourceRef type,
+        ResourceRef location,
+        Map<String, Object> parameters,
+        Map<String, Object> connection
+    ) {
+        return (
+            AssistantMessages.TYPE.text() +
+            type.summary().getOrDefault("displayName", type.resourceId()) +
+            (location == null
+                ? AssistantMessages.NO_LOCATION.text()
+                : AssistantMessages.LOCATION.text() + location.summary().getOrDefault("name", "")) +
+            (parameters.containsKey("manufacturer")
+                ? AssistantMessages.MANUFACTURER.text() + parameters.get("manufacturer") + "."
+                : AssistantMessages.MANUFACTURER_NOT_SPECIFIED.text()) +
+            (parameters.containsKey("model")
+                ? AssistantMessages.MODEL.text() + parameters.get("model") + "."
+                : AssistantMessages.MODEL_NOT_SPECIFIED.text()) +
+            (connection.isEmpty()
+                ? AssistantMessages.PERSONAL_DEVICE_SOURCE_CONNECTION_IS_THE_NEXT_STEP.text()
+                : AssistantMessages.CONNECT_REAL_HSL.text() +
+                  connection.get("mode") +
+                  " " +
+                  connection.get("vehicleKey") +
+                  AssistantMessages.THROUGH_API_REST_AND_CHECK_INCOMING_DATA_SIMULATION_IS.text())
         );
     }
 

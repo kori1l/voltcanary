@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.dto;
 
+import com.voltcanary.aiagent.domain.ProviderTestStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -13,7 +14,7 @@ public record ModelProviderResponse(
     String baseUrl,
     String authType,
     String maskedSecretHint,
-    String lastTestStatus,
+    ProviderTestStatus lastTestStatus,
     String lastTestMessage,
     Instant lastTestAt,
     List<ModelConfigResponse> models,

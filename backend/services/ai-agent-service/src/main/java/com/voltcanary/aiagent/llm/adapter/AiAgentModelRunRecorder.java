@@ -1,7 +1,9 @@
 package com.voltcanary.aiagent.llm.adapter;
 
 import com.voltcanary.aiagent.domain.AiAgentModelRun;
+import com.voltcanary.aiagent.domain.ModelRunStatus;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.repository.AiAgentModelRunRepository;
 import java.time.Clock;
 import java.util.UUID;
@@ -19,7 +21,7 @@ public class AiAgentModelRunRecorder {
         UUID accountId,
         UUID userId,
         AiResolvedModel model,
-        String status,
+        ModelRunStatus status,
         long latencyMs,
         String errorCode,
         String errorMessage,
@@ -47,11 +49,11 @@ public class AiAgentModelRunRecorder {
         var trace = new java.util.LinkedHashMap<String, Object>();
         trace.put("modelRunId", run.getId());
         trace.put("reviewId", planId);
-        trace.put("providerOutcome", status);
+        trace.put("providerOutcome", status.name());
         trace.put("latencyMs", latencyMs);
         com.voltcanary.aiagent.trace.AssistantTrace.event(
             "MODEL_RUN",
-            "OBSERVED",
+            TraceStatus.OBSERVED,
             errorCode,
             trace
         );

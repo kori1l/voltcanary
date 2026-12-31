@@ -97,7 +97,7 @@ public class JdbcAssistantTraces implements AssistantTraces {
         Correlation correlation,
         UUID attempt,
         String stage,
-        String status,
+        TraceStatus status,
         String code,
         Long duration,
         Map<String, Object> details
@@ -169,14 +169,14 @@ public class JdbcAssistantTraces implements AssistantTraces {
                 throw AiAgentFailure.TRACE_CAPTURE_LIMIT.because("TRACE_CAPTURE_LIMIT");
             }
             String storedStage = stage;
-            String storedStatus = status;
+            TraceStatus storedStatus = status;
             String storedCode = code;
             if (
                 count >= properties.getMaxEvents() - 1 ||
                 used + payload.bytes() > properties.getMaxTurnBytes() - 256
             ) {
                 storedStage = "CAPTURE";
-                storedStatus = "UNKNOWN";
+                storedStatus = TraceStatus.UNKNOWN;
                 storedCode =
                     count >= properties.getMaxEvents() - 1
                         ? "CAPTURE_EVENT_LIMIT"
@@ -224,7 +224,7 @@ public class JdbcAssistantTraces implements AssistantTraces {
                 reference(details, "actionId"),
                 reference(details, "modelRunId"),
                 storedStage,
-                storedStatus,
+                storedStatus.name(),
                 storedCode,
                 duration,
                 payload.json(),
@@ -258,7 +258,7 @@ public class JdbcAssistantTraces implements AssistantTraces {
                     row.getObject("action_id", UUID.class),
                     row.getObject("model_run_id", UUID.class),
                     row.getString("stage"),
-                    row.getString("status"),
+                    TraceStatus.valueOf(row.getString("status")),
                     row.getString("code"),
                     row.getObject("duration_ms", Long.class),
                     payloads.decode(row.getString("payload_json")),
@@ -324,7 +324,7 @@ public class JdbcAssistantTraces implements AssistantTraces {
                     new Correlation(owner, conversation, start.message(), turn, start.request()),
                     start.attempt(),
                     start.stage(),
-                    status.name(),
+                    status,
                     code,
                     null,
                     details
@@ -379,7 +379,7 @@ public class JdbcAssistantTraces implements AssistantTraces {
         Correlation correlation,
         UUID attempt,
         String stage,
-        String status,
+        TraceStatus status,
         String code,
         Long duration,
         String payload

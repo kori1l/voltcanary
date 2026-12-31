@@ -101,9 +101,14 @@ class DashboardTaskConversationTest {
             clarifications,
             routing,
             new PlanningInputGuard(),
-            new AiTaskProperties(),
-            new ObjectMapper(),
-            Clock.systemUTC()
+            new DashboardTaskTurns(
+                tasks,
+                orchestrator,
+                new PlanningInputGuard(),
+                new AiTaskProperties(),
+                new ObjectMapper(),
+                Clock.systemUTC()
+            )
         );
     }
 

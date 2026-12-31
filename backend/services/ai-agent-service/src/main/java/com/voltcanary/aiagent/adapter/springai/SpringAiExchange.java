@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Usage;
 import com.voltcanary.aiagent.orchestration.routing.DispatchPermit;
+import com.voltcanary.aiagent.port.TraceStatus;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.Set;
 import org.springframework.ai.chat.client.AdvisorParams;
@@ -108,7 +109,7 @@ public final class SpringAiExchange {
             }
             com.voltcanary.aiagent.trace.AssistantTrace.event(
                 "PROVIDER_USAGE",
-                "OBSERVED",
+                TraceStatus.OBSERVED,
                 result.failure(),
                 diagnostics
             );

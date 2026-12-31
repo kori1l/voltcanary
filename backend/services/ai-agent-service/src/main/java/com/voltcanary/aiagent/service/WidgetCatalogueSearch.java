@@ -131,6 +131,29 @@ public final class WidgetCatalogueSearch {
                 diagnostic = Diagnostic.EMBEDDINGS_UNAVAILABLE_OR_INVALID;
             }
         }
+        for (var item : ranked(documents, terms, vectors, queryVector)) {
+            var match = matches
+                .addObject()
+                .put("widgetType", item.document().type())
+                .put("score", item.score());
+            if (!item.document().setting().isEmpty()) match.put(
+                "settingKey",
+                item.document().setting()
+            );
+        }
+        return result
+            .put("mode", (vectors == null ? SearchMode.LEXICAL_ONLY : SearchMode.HYBRID).name())
+            .put("diagnostic", diagnostic.name())
+            .put("embeddingCalls", calls);
+    }
+
+    /** Best matches first; without vectors the lexical score decides alone. */
+    private static List<Ranked> ranked(
+        List<Document> documents,
+        Set<String> terms,
+        List<float[]> vectors,
+        float[] queryVector
+    ) {
         var ranked = new ArrayList<Ranked>();
         for (int i = 0; i < documents.size(); i++) {
             var document = documents.get(i);
@@ -146,7 +169,7 @@ public final class WidgetCatalogueSearch {
                     : LEXICAL_SCORE_WEIGHT * lexical + SEMANTIC_SCORE_WEIGHT * semantic;
             if (score > MIN_MATCH_SCORE) ranked.add(new Ranked(document, score));
         }
-        ranked
+        return ranked
             .stream()
             .sorted(
                 Comparator.comparingDouble(Ranked::score)
@@ -155,20 +178,7 @@ public final class WidgetCatalogueSearch {
                     .thenComparing(item -> item.document().setting())
             )
             .limit(MAX_MATCHES)
-            .forEach(item -> {
-                var match = matches
-                    .addObject()
-                    .put("widgetType", item.document().type())
-                    .put("score", item.score());
-                if (!item.document().setting().isEmpty()) match.put(
-                    "settingKey",
-                    item.document().setting()
-                );
-            });
-        return result
-            .put("mode", (vectors == null ? SearchMode.LEXICAL_ONLY : SearchMode.HYBRID).name())
-            .put("diagnostic", diagnostic.name())
-            .put("embeddingCalls", calls);
+            .toList();
     }
 
     public List<float[]> embed(List<String> texts) {

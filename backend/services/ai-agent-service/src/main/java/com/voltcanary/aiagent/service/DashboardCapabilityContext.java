@@ -6,9 +6,11 @@ import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import com.voltcanary.common.business.dashboard.DashboardDataFamily;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
@@ -26,6 +28,24 @@ final class DashboardCapabilityContext {
     private static final int SINGLE_SOURCE_DEVICE = 1;
     private static final int UNIQUE_SOURCE_MATCH = 1;
 
+    private static final List<String> SUMMARY_FIELDS = List.of(
+        "family",
+        "key",
+        "label",
+        "valueType",
+        "unit",
+        "currentStatus",
+        "sourceFreshness",
+        "historyStatus"
+    );
+    private static final List<String> VIEW_FIELDS = List.of(
+        "widgetType",
+        "purpose",
+        "visualizations",
+        "reducers",
+        "readiness"
+    );
+
     private final RestClient dashboards;
 
     DashboardCapabilityContext(RestClient dashboards) {
@@ -40,9 +60,97 @@ final class DashboardCapabilityContext {
         Map<String, Object> input,
         String authorization
     ) {
-        Map<String, Object> result;
+        var result = load(devices, authorization);
+        if (
+            result == null ||
+            !(result.get("snapshotId") instanceof String snapshot) ||
+            !(result.get("choices") instanceof List<?> choices) ||
+            choices.size() > MAX_CONTEXT_CHOICES
+        ) throw AiAgentFailure.DASHBOARD_DATA_SELECTION_TOO_LARGE.because(
+            "Narrow the dashboard data selection; capability catalogue unavailable or exceeds " +
+                MAX_CONTEXT_CHOICES +
+                " choices"
+        );
+        var selectedSources = sourceSelections(input, choices, deviceRefs, refs);
+        var ambiguous = ambiguousChoices(result);
+        selectSource(context, refs, choices, selectedSources, ambiguous);
+        var sourceLabels = sourceLabels(choices);
+        String namespace = Long.toUnsignedString(
+            UUID.randomUUID().getLeastSignificantBits(),
+            REFERENCE_NAMESPACE_RADIX
+        );
+        var summaries = new ArrayList<Map<String, Object>>();
+        for (Object item : choices) {
+            if (
+                !(item instanceof Map<?, ?> choice) ||
+                !(choice.get("choiceId") instanceof String id) ||
+                !(choice.get("deviceId") instanceof String device) ||
+                !deviceRefs.containsKey(device)
+            ) {
+                throw AiAgentFailure.DASHBOARD_CAPABILITIES_INVALID.because(
+                    "Invalid dashboard data capability response"
+                );
+            }
+            DashboardDataFamily family = readFamily(choice);
+            String selectedSource = selectedSources.get(device);
+            if (
+                selectedSource != null &&
+                choice.get("sourceId") != null &&
+                !selectedSource.equals(choice.get("sourceId"))
+            ) continue;
+            if (
+                selectedSource != null && family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC
+            ) continue;
+            boolean requiresSourceChoice = selectedSource == null && ambiguous.contains(id);
+            var stable = stable(choice, sourceLabels);
+            stable.put("snapshotId", snapshot);
+            stable.put("deviceRef", deviceRefs.get(device));
+            stable.put("requiresSourceChoice", requiresSourceChoice);
+            String ref =
+                "d" +
+                (summaries.size() + FIRST_REFERENCE_ORDINAL) +
+                "_" +
+                fieldHint(choice, family) +
+                "_" +
+                namespace;
+            refs.add(
+                new ResourceRef(ref, PlanningResourceKind.DASHBOARD_DATA, id, Map.copyOf(stable))
+            );
+            var summary = summary(choice, stable, ref);
+            refs.stream()
+                .filter(
+                    source ->
+                        source.kind() == PlanningResourceKind.SOURCE &&
+                        source.resourceId().equals(choice.get("sourceId"))
+                )
+                .findFirst()
+                .ifPresent(source -> summary.put("sourceRef", source.ref()));
+            summaries.add(Map.copyOf(summary));
+        }
+        context.put("dashboardDataChoices", List.copyOf(summaries));
+        if (result.get("diagnostics") instanceof List<?> diagnostics) {
+            context.put(
+                "dashboardDataDiagnostics",
+                diagnostics
+                    .stream()
+                    .map(item ->
+                        item instanceof Map<?, ?> diagnostic
+                            ? Map.of(
+                                  "code",
+                                  String.valueOf(diagnostic.get("code")),
+                                  "message",
+                                  String.valueOf(diagnostic.get("message"))
+                              )
+                            : Map.of("code", "UNKNOWN")
+                    )
+                    .toList()
+            );
+        }
+    }
+
+    private Map<String, Object> load(List<UUID> devices, String authorization) {
         try {
-            result = dashboards
+            return dashboards
                 .post()
                 .uri("/dashboards/composition/capabilities")
                 .header("Authorization", authorization)
@@ -71,18 +179,11 @@ final class DashboardCapabilityContext {
                 "Dashboard data capabilities unavailable"
             );
         }
-        if (
-            result == null ||
-            !(result.get("snapshotId") instanceof String snapshot) ||
-            !(result.get("choices") instanceof List<?> choices) ||
-            choices.size() > MAX_CONTEXT_CHOICES
-        ) throw AiAgentFailure.DASHBOARD_DATA_SELECTION_TOO_LARGE.because(
-            "Narrow the dashboard data selection; capability catalogue unavailable or exceeds " +
-                MAX_CONTEXT_CHOICES +
-                " choices"
-        );
-        var selectedSources = sourceSelections(input, choices, deviceRefs, refs);
-        var ambiguous = new java.util.HashSet<String>();
+    }
+
+    /** Choices that exist for several sources of one device, so the user has to select a source. */
+    private static Set<String> ambiguousChoices(Map<String, Object> result) {
+        var ambiguous = new HashSet<String>();
         if (
             result.get("diagnostics") instanceof List<?> diagnostics
         ) for (Object item : diagnostics) {
@@ -94,6 +195,16 @@ final class DashboardCapabilityContext {
                 ids.forEach(id -> ambiguous.add(String.valueOf(id)));
             }
         }
+        return ambiguous;
+    }
+
+    private static void selectSource(
+        Map<String, Object> context,
+        List<ResourceRef> refs,
+        List<?> choices,
+        Map<String, String> selectedSources,
+        Set<String> ambiguous
+    ) {
         boolean unresolved = choices
             .stream()
             .anyMatch(
@@ -110,7 +221,9 @@ final class DashboardCapabilityContext {
                 context.put("selectedDashboardSourceRef", ref.ref());
                 break;
             }
-        var summaries = new ArrayList<Map<String, Object>>();
+    }
+
+    private static Map<String, String> sourceLabels(List<?> choices) {
         var sourceLabels = new LinkedHashMap<String, String>();
         for (Object item : choices)
             if (
@@ -124,129 +237,57 @@ final class DashboardCapabilityContext {
                         (sourceLabels.size() + FIRST_REFERENCE_ORDINAL)
                 );
             }
-        String namespace = Long.toUnsignedString(
-            UUID.randomUUID().getLeastSignificantBits(),
-            REFERENCE_NAMESPACE_RADIX
+        return sourceLabels;
+    }
+
+    /** The full choice kept on the server for the reference; the model sees only its summary. */
+    private static Map<String, Object> stable(Map<?, ?> choice, Map<String, String> sourceLabels) {
+        var stable = new LinkedHashMap<String, Object>();
+        choice.forEach((key, value) -> {
+            if (key instanceof String text && value != null) stable.put(text, value);
+        });
+        if (choice.get("sourceId") instanceof String sourceId) stable.put(
+            "sourceChoiceLabel",
+            sourceLabels.get(sourceId)
         );
-        for (Object item : choices) {
-            if (
-                !(item instanceof Map<?, ?> choice) ||
-                !(choice.get("choiceId") instanceof String id) ||
-                !(choice.get("deviceId") instanceof String device) ||
-                !deviceRefs.containsKey(device)
-            ) {
-                throw AiAgentFailure.DASHBOARD_CAPABILITIES_INVALID.because(
-                    "Invalid dashboard data capability response"
-                );
-            }
-            DashboardDataFamily family = readFamily(choice);
-            String selectedSource = selectedSources.get(device);
-            if (
-                selectedSource != null &&
-                choice.get("sourceId") != null &&
-                !selectedSource.equals(choice.get("sourceId"))
-            ) continue;
-            if (
-                selectedSource != null && family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC
-            ) continue;
-            var stable = new LinkedHashMap<String, Object>();
-            choice.forEach((key, value) -> {
-                if (key instanceof String text && value != null) stable.put(text, value);
-            });
-            stable.put("snapshotId", snapshot);
-            stable.put("deviceRef", deviceRefs.get(device));
-            if (choice.get("sourceId") instanceof String sourceId) {
-                stable.put(
-                    "sourceChoiceLabel",
-                    sourceLabels.computeIfAbsent(
-                        sourceId,
-                        ignored ->
-                            AssistantMessages.SOURCE.text() +
-                            (sourceLabels.size() + FIRST_REFERENCE_ORDINAL)
-                    )
-                );
-            }
-            boolean requiresSourceChoice = selectedSource == null && ambiguous.contains(id);
-            stable.put("requiresSourceChoice", requiresSourceChoice);
-            String ref =
-                "d" +
-                (summaries.size() + FIRST_REFERENCE_ORDINAL) +
-                "_" +
-                fieldHint(choice, family) +
-                "_" +
-                namespace;
-            refs.add(
-                new ResourceRef(ref, PlanningResourceKind.DASHBOARD_DATA, id, Map.copyOf(stable))
-            );
-            var summary = new LinkedHashMap<String, Object>();
-            summary.put("dataRef", ref);
-            summary.put("deviceRef", deviceRefs.get(device));
-            summary.put("requiresSourceChoice", requiresSourceChoice);
-            if (choice.get("externalSourceId") != null) summary.put(
-                "sourceLabel",
-                choice.get("externalSourceId")
-            );
-            if (stable.get("sourceChoiceLabel") != null) summary.put(
-                "sourceChoiceLabel",
-                stable.get("sourceChoiceLabel")
-            );
-            for (String key : List.of(
-                "family",
-                "key",
-                "label",
-                "valueType",
-                "unit",
-                "currentStatus",
-                "sourceFreshness",
-                "historyStatus"
-            )) {
-                if (choice.get(key) != null) summary.put(key, choice.get(key));
-            }
-            if (choice.get("views") instanceof List<?> views) summary.put(
-                "views",
-                views
-                    .stream()
-                    .map(itemView -> {
-                        var compact = new LinkedHashMap<String, Object>();
-                        if (itemView instanceof Map<?, ?> view) for (String key : List.of(
-                            "widgetType",
-                            "purpose",
-                            "visualizations",
-                            "reducers",
-                            "readiness"
-                        )) {
-                            if (view.get(key) != null) compact.put(key, view.get(key));
-                        }
-                        return Map.copyOf(compact);
-                    })
-                    .toList()
-            );
-            if (choice.get("sourceId") instanceof String source) refs.stream()
-                .filter(
-                    r -> r.kind() == PlanningResourceKind.SOURCE && r.resourceId().equals(source)
-                )
-                .findFirst()
-                .ifPresent(r -> summary.put("sourceRef", r.ref()));
-            summaries.add(Map.copyOf(summary));
-        }
-        context.put("dashboardDataChoices", List.copyOf(summaries));
-        if (result.get("diagnostics") instanceof List<?> diagnostics) {
-            context.put(
-                "dashboardDataDiagnostics",
-                diagnostics
-                    .stream()
-                    .map(item ->
-                        item instanceof Map<?, ?> diagnostic
-                            ? Map.of(
-                                  "code",
-                                  String.valueOf(diagnostic.get("code")),
-                                  "message",
-                                  String.valueOf(diagnostic.get("message"))
-                              )
-                            : Map.of("code", "UNKNOWN")
-                    )
-                    .toList()
-            );
+        return stable;
+    }
+
+    private static Map<String, Object> summary(
+        Map<?, ?> choice,
+        Map<String, Object> stable,
+        String ref
+    ) {
+        var summary = new LinkedHashMap<String, Object>();
+        summary.put("dataRef", ref);
+        summary.put("deviceRef", stable.get("deviceRef"));
+        summary.put("requiresSourceChoice", stable.get("requiresSourceChoice"));
+        if (choice.get("externalSourceId") != null) summary.put(
+            "sourceLabel",
+            choice.get("externalSourceId")
+        );
+        if (stable.get("sourceChoiceLabel") != null) summary.put(
+            "sourceChoiceLabel",
+            stable.get("sourceChoiceLabel")
+        );
+        copy(choice, summary, SUMMARY_FIELDS);
+        if (choice.get("views") instanceof List<?> views) summary.put(
+            "views",
+            views
+                .stream()
+                .map(item -> {
+                    var compact = new LinkedHashMap<String, Object>();
+                    if (item instanceof Map<?, ?> view) copy(view, compact, VIEW_FIELDS);
+                    return Map.copyOf(compact);
+                })
+                .toList()
+        );
+        return summary;
+    }
+
+    private static void copy(Map<?, ?> source, Map<String, Object> target, List<String> fields) {
+        for (String field : fields) {
+            if (source.get(field) != null) target.put(field, source.get(field));
         }
     }
 

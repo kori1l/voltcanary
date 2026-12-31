@@ -297,20 +297,74 @@ public class PrimaryAssistant {
                 state.status()
             )
         ) state = null;
-        UUID modelId = request.modelConfigId();
-        if (state != null && state.policyId().startsWith(PRIMARY_POLICY_PREFIX)) {
-            UUID pinned = UUID.fromString(
-                state.policyId().substring(PRIMARY_POLICY_PREFIX.length())
-            );
-            if (modelId != null && !modelId.equals(pinned)) throw IntentPlans.conflict(
-                "MODEL_CHANGE_REQUIRES_NEW_PLAN"
-            );
-            modelId = pinned;
-        }
-        var selected = resolve(user, request.providerId(), modelId);
+        var selected = resolve(
+            user,
+            request.providerId(),
+            pinnedModel(state, request.modelConfigId())
+        );
         var engine = ports.runtime().engine(session, selected);
+        var selection = selection(request.context() == null ? Map.of() : request.context());
+        // A repeated request is compared with the revision and question that it answered first.
+        long expectedRevision = state == null ? 0L : state.revision();
+        String answeredQuestion =
+            state == null || state.pendingQuestion() == null
+                ? null
+                : state.pendingQuestion().questionId();
+        if (old.isPresent()) {
+            expectedRevision = old.get().request().expectedRevision();
+            answeredQuestion = old.get().request().replyToQuestionId();
+        }
+        var canonical = new AssistantProtocol.TurnSubmit(
+            AssistantProtocol.VERSION,
+            "turn.submit",
+            request.requestId().toString(),
+            expectedRevision,
+            request.text(),
+            selectedReview == null ? null : selectedReview.toString(),
+            selection,
+            new AssistantProtocol.RoutingPreference(
+                ModelRoutingMode.PINNED,
+                engine.policyId(),
+                selected.modelConfig().getId().toString()
+            ),
+            answeredQuestion,
+            request.continueStepId()
+        );
+        if (
+            old.isPresent() &&
+            old.get().clientRevision() != null &&
+            old.get().clientRevision() != request.expectedRevision()
+        ) throw IntentPlans.conflict("REQUEST_ID_CONVERSATION_REVISION_CHANGED");
+        engine
+            .turns()
+            .submit(
+                session,
+                conversation,
+                state == null ? null : state.planId(),
+                canonical,
+                engine.policyId(),
+                engine.policyVersion(),
+                engine.skills(),
+                request.expectedRevision()
+            );
+        return detail(user, conversation, authorization);
+    }
+
+    /** A plan keeps the model it was started with. */
+    private static UUID pinnedModel(IntentPlans.State state, UUID requested) {
+        if (state == null || !state.policyId().startsWith(PRIMARY_POLICY_PREFIX)) return requested;
+        UUID pinned = UUID.fromString(state.policyId().substring(PRIMARY_POLICY_PREFIX.length()));
+        if (requested != null && !requested.equals(pinned)) throw IntentPlans.conflict(
+            "MODEL_CHANGE_REQUIRES_NEW_PLAN"
+        );
+        return pinned;
+    }
+
+    /** What the user selected on the page, in the canonical order that the turn digest covers. */
+    private List<AssistantProtocol.TurnSubmitSelectionItem> selection(
+        Map<String, Object> supplied
+    ) {
         var selection = new ArrayList<AssistantProtocol.TurnSubmitSelectionItem>();
-        var supplied = request.context() == null ? Map.<String, Object>of() : request.context();
         if (supplied.containsKey("vehiclePoint")) selection.add(
             new AssistantProtocol.TurnSubmitSelectionItem(
                 "vehiclePoint",
@@ -372,50 +426,35 @@ public class PrimaryAssistant {
                 AssistantProtocol.TurnSubmitSelectionItem::ref
             )
         );
-        // A repeated request is compared with the revision and question that it answered first.
-        long expectedRevision = state == null ? 0L : state.revision();
-        String answeredQuestion =
-            state == null || state.pendingQuestion() == null
-                ? null
-                : state.pendingQuestion().questionId();
-        if (old.isPresent()) {
-            expectedRevision = old.get().request().expectedRevision();
-            answeredQuestion = old.get().request().replyToQuestionId();
-        }
-        var canonical = new AssistantProtocol.TurnSubmit(
-            AssistantProtocol.VERSION,
-            "turn.submit",
-            request.requestId().toString(),
-            expectedRevision,
-            request.text(),
-            selectedReview == null ? null : selectedReview.toString(),
-            selection,
-            new AssistantProtocol.RoutingPreference(
-                ModelRoutingMode.PINNED,
-                engine.policyId(),
-                selected.modelConfig().getId().toString()
-            ),
-            answeredQuestion,
-            request.continueStepId()
+        return selection;
+    }
+
+    private static PlanResponse withHistory(PlanResponse value, List<UUID> history) {
+        return new PlanResponse(
+            value.planId(),
+            value.summary(),
+            value.explanation(),
+            value.confirmationRequired(),
+            value.safetyNotes(),
+            value.actions(),
+            value.providerType(),
+            value.providerName(),
+            value.modelId(),
+            value.providerId(),
+            value.modelConfigId(),
+            value.fallbackUsed(),
+            value.version(),
+            value.payloadDigest(),
+            value.expiresAt(),
+            value.planningStatus(),
+            value.questions(),
+            value.executionStatus(),
+            value.execution(),
+            value.clarification(),
+            history,
+            value.task(),
+            value.restoredFromReviewId()
         );
-        if (
-            old.isPresent() &&
-            old.get().clientRevision() != null &&
-            old.get().clientRevision() != request.expectedRevision()
-        ) throw IntentPlans.conflict("REQUEST_ID_CONVERSATION_REVISION_CHANGED");
-        engine
-            .turns()
-            .submit(
-                session,
-                conversation,
-                state == null ? null : state.planId(),
-                canonical,
-                engine.policyId(),
-                engine.policyVersion(),
-                engine.skills(),
-                request.expectedRevision()
-            );
-        return detail(user, conversation, authorization);
     }
 
     private AiResolvedModel resolve(AuthenticatedUser user, UUID provider, UUID model) {
@@ -477,31 +516,7 @@ public class PrimaryAssistant {
                 .stream()
                 .filter(id -> !id.equals(value.planId()))
                 .toList();
-            response = new PlanResponse(
-                value.planId(),
-                value.summary(),
-                value.explanation(),
-                value.confirmationRequired(),
-                value.safetyNotes(),
-                value.actions(),
-                value.providerType(),
-                value.providerName(),
-                value.modelId(),
-                value.providerId(),
-                value.modelConfigId(),
-                value.fallbackUsed(),
-                value.version(),
-                value.payloadDigest(),
-                value.expiresAt(),
-                value.planningStatus(),
-                value.questions(),
-                value.executionStatus(),
-                value.execution(),
-                value.clarification(),
-                history,
-                value.task(),
-                value.restoredFromReviewId()
-            );
+            response = withHistory(value, history);
         }
         var wire = ports
             .mapper()

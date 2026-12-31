@@ -30,6 +30,8 @@ import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.SkillConfirmation;
+import com.voltcanary.aiagent.orchestration.contract.SkillExecutionMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanActions;
@@ -466,8 +468,8 @@ final class IntentScenarioSupport {
             intent + ":command",
             rules,
             List.of(new AssistantProtocol.ManifestOutputsItem(output, type)),
-            "MODEL",
-            "REVIEW_REQUIRED",
+            SkillExecutionMode.MODEL,
+            SkillConfirmation.REVIEW_REQUIRED,
             List.of(),
             List.of("fixture.prepare"),
             List.of("RECEIPT"),

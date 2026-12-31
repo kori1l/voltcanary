@@ -113,31 +113,41 @@ public class PrimaryAssistantConfiguration {
         return new PrimaryDomainPreparation(
             mapper,
             validator,
-            plans,
-            reviews,
             authority,
-            dashboards,
-            new com.voltcanary.aiagent.service.DashboardCompositionCompiler(
-                properties,
-                builder,
-                mapper
+            new PrimaryDomainPreparation.Stores(
+                plans,
+                reviews,
+                new com.voltcanary.aiagent.adapter.JdbcWorkflowContextStore(
+                    jdbc,
+                    mapper,
+                    validator
+                ),
+                journal
             ),
-            journal,
-            new com.voltcanary.aiagent.adapter.JdbcWorkflowContextStore(jdbc, mapper, validator),
-            new com.voltcanary.aiagent.adapter.PrimaryDeviceHttpReads(
-                builder.clone().baseUrl(properties.getServices().getDeviceBaseUrl()).build()
+            new PrimaryDomainPreparation.Dashboards(
+                dashboards,
+                new com.voltcanary.aiagent.service.DashboardCompositionCompiler(
+                    properties,
+                    builder,
+                    mapper
+                ),
+                new com.voltcanary.aiagent.service.DashboardDraftTarget(
+                    builder,
+                    properties.getServices().getDashboardBaseUrl(),
+                    mapper,
+                    reviews
+                )
             ),
-            new com.voltcanary.aiagent.service.DashboardDraftTarget(
-                builder,
-                properties.getServices().getDashboardBaseUrl(),
-                mapper,
-                reviews
-            ),
-            new com.voltcanary.aiagent.adapter.PrimaryTelemetryHttpReads(
-                builder.clone().baseUrl(properties.getServices().getTelemetryBaseUrl()).build()
-            ),
-            new com.voltcanary.aiagent.adapter.AlertDestinationHttpReads(
-                builder.clone().baseUrl(properties.getServices().getAlertBaseUrl()).build()
+            new PrimaryDomainPreparation.OwnerReads(
+                new com.voltcanary.aiagent.adapter.PrimaryDeviceHttpReads(
+                    builder.clone().baseUrl(properties.getServices().getDeviceBaseUrl()).build()
+                ),
+                new com.voltcanary.aiagent.adapter.PrimaryTelemetryHttpReads(
+                    builder.clone().baseUrl(properties.getServices().getTelemetryBaseUrl()).build()
+                ),
+                new com.voltcanary.aiagent.adapter.AlertDestinationHttpReads(
+                    builder.clone().baseUrl(properties.getServices().getAlertBaseUrl()).build()
+                )
             )
         );
     }

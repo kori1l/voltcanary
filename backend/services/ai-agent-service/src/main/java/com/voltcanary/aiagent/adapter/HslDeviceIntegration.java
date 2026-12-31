@@ -14,12 +14,15 @@ public class HslDeviceIntegration implements DeviceIntegration {
     private final RestClient connector;
 
     public HslDeviceIntegration(RestClient.Builder builder, AiAgentProperties properties) {
-        connector = builder.baseUrl(properties.getServices().getHslConnectorBaseUrl()).build();
+        connector = builder
+            .clone()
+            .baseUrl(properties.getServices().getHslConnectorBaseUrl())
+            .build();
     }
 
     @Override
     public String provider() {
-        return "HSL_HFP";
+        return HSL_PROVIDER;
     }
 
     private Map<String, Object> request(Map<String, Object> intent, String key) {

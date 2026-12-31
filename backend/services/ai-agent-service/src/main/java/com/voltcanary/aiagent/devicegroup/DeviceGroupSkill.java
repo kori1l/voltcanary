@@ -8,6 +8,8 @@ import com.voltcanary.aiagent.orchestration.context.HistoryPagePolicy;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ParameterProposalPolicy;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.SkillConfirmation;
+import com.voltcanary.aiagent.orchestration.contract.SkillExecutionMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -180,8 +182,8 @@ public final class DeviceGroupSkill {
                 rule(EDITS, "array")
             ),
             List.of(),
-            "MODEL",
-            "REVIEW_REQUIRED",
+            SkillExecutionMode.MODEL,
+            SkillConfirmation.REVIEW_REQUIRED,
             List.of(ContextLoaderIds.WORKFLOW_CONTEXT, ContextLoaderIds.CONVERSATION_HISTORY),
             List.of(INTENT),
             List.of("SCOPED_DOMAIN_PREPARATION", "IMMUTABLE_REVIEW"),

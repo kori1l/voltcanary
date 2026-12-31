@@ -117,10 +117,10 @@ public final class ConsultationContracts {
         var assignment = task.assignment();
         var role = role(task.request());
         var assignedEvidence = assignedEvidence(task, requirements, authorizedEvidence);
-        String outcome = response.path("outcome").asText();
+        var outcome = ConsultationOutcome.of(response);
         if (
             Set.of(NameConsultation.ROLE, NameConsultation.CHILD_ROLE).contains(role.id()) &&
-            Set.of("NEED_DATA", "DELEGATE").contains(outcome) &&
+            outcome.extendsTask() &&
             (!NameConsultation.ROLE.equals(role.id()) ||
                 task.exchanges() != 1 ||
                 ConsultationPrompt.nameUnresolved(task, requirements))
@@ -128,7 +128,7 @@ public final class ConsultationContracts {
             throw invalid("CONSULTATION_CONTINUATION_UNAVAILABLE");
         }
         switch (outcome) {
-            case "ANSWER" -> {
+            case ANSWER -> {
                 if (
                     task.request().skillId().equals(NameConsultation.ROLE) &&
                     ConsultationPrompt.nameUnresolved(task, requirements)
@@ -143,7 +143,7 @@ public final class ConsultationContracts {
                     requireUnresolved(requirements, slot);
                 }
             }
-            case "NEED_DATA" -> {
+            case NEED_DATA -> {
                 for (var request : response.path("requests")) {
                     String loader = request.path("loaderId").asText();
                     if (!role.loaders().contains(loader)) throw invalid(
@@ -156,7 +156,7 @@ public final class ConsultationContracts {
                     validator.validateRegistered(registered.schema(), request.path("arguments"));
                 }
             }
-            case "DELEGATE" -> {
+            case DELEGATE -> {
                 for (var request : response.path("requests")) {
                     var child = validator.read(
                         "collab.ConsultationRequest",
@@ -174,15 +174,14 @@ public final class ConsultationContracts {
                     role(child);
                 }
             }
-            case "NEED_USER" -> validateQuestions(
+            case NEED_USER -> validateQuestions(
                 response,
                 assignment,
                 requirements,
                 assignedEvidence
             );
-            case "UNSUPPORTED", "FAILURE" -> {
+            case UNSUPPORTED, FAILURE -> {
             }
-            default -> throw invalid("UNKNOWN_CONSULTATION_OUTCOME");
         }
     }
 
