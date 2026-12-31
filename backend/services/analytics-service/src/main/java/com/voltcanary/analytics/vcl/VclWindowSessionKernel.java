@@ -357,7 +357,9 @@ public final class VclWindowSessionKernel {
 
     public static State pause(Plan plan, State state, String authorizedScope) {
         fence(plan, state, authorizedScope);
-        return state.phase() == Phase.UNSEEN || terminal(state) ? state : unknown(state, "PAUSED");
+        return state.phase() == Phase.UNSEEN || terminal(state)
+            ? state
+            : unknown(state, RuleDeploymentState.PAUSED.name());
     }
 
     public static String identity(ScalarValue value) {

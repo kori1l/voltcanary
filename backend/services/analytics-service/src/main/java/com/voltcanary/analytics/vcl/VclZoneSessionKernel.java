@@ -353,7 +353,9 @@ public final class VclZoneSessionKernel {
 
     public static State pause(Plan plan, State state, String scope) {
         fence(plan, state, scope);
-        return state.phase() == Phase.UNSEEN || terminal(state) ? state : unknown(state, "PAUSED");
+        return state.phase() == Phase.UNSEEN || terminal(state)
+            ? state
+            : unknown(state, RuleDeploymentState.PAUSED.name());
     }
 
     private static State unknown(State state, String reason) {

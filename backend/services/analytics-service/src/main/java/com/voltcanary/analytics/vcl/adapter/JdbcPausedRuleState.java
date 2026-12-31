@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.analytics.vcl.DurableSustained;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Acknowledgement;
 import com.voltcanary.analytics.vcl.KeyedStateStore.DueTimer;
@@ -25,8 +26,7 @@ import java.util.UUID;
 
 final class JdbcPausedRuleState {
 
-    private static final String PAUSED_REASON = "PAUSED";
-    private static final String SUSTAINED_FINAL_PROFILE = "vcl-sustained-final-measure-1";
+    private static final String PAUSED_REASON = RuleDeploymentState.PAUSED.name();
 
     private final JdbcKeyedStateStore ownerContext;
 
@@ -35,7 +35,7 @@ final class JdbcPausedRuleState {
     }
 
     static String sustainedCandidatePattern() {
-        return "%\"profile\":\"" + com.voltcanary.analytics.vcl.DurableSustained.PROFILE + "\"%";
+        return "%\"profile\":\"" + DurableSustained.PROFILE + "\"%";
     }
 
     java.util.List<PendingSustained> pendingSustained(
@@ -173,9 +173,7 @@ final class JdbcPausedRuleState {
             );
             JdbcKeyedStateStore.require(
                 source.output().kind() == OutputKind.MEASURE &&
-                    com.voltcanary.analytics.vcl.DurableSustained.PROFILE.equals(
-                        candidate.path("profile").textValue()
-                    ),
+                    DurableSustained.PROFILE.equals(candidate.path("profile").textValue()),
                 "SUSTAINED_MEASURE_CHANGED"
             );
             JdbcKeyedStateStore.require(
@@ -319,7 +317,7 @@ final class JdbcPausedRuleState {
     private static State sustainedMeasure(PendingSustained pending, JsonNode candidate) {
         var measure = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
             .objectNode()
-            .put("profile", SUSTAINED_FINAL_PROFILE)
+            .put("profile", DurableSustained.FINAL_MEASURE_PROFILE)
             .put("sourceMeasure", pending.measure().toString())
             .put("occurrence", candidate.path("occurrence").textValue())
             .put("status", ScalarValue.Status.UNKNOWN.name())

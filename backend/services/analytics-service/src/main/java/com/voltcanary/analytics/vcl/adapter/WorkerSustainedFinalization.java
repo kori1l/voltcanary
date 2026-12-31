@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.DurableSustained;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.adapter.WorkerRuleCompilationSnapshots.SustainedFinalization;
 import com.voltcanary.vcl.VclCanonical;
@@ -44,12 +45,15 @@ final class WorkerSustainedFinalization {
         String coverageDigest = idle ? null : result.proof().eventTimeDigest();
         var measure = JsonNodeFactory.instance
             .objectNode()
-            .put("profile", "vcl-sustained-final-measure-1")
+            .put("profile", DurableSustained.FINAL_MEASURE_PROFILE)
             .put("sourceMeasure", source.output().id().toString())
             .put("occurrence", occurrence)
             .put("sessionStart", result.window().startInclusive().toString())
             .put("sessionEnd", result.window().endExclusive().toString())
-            .put("status", result.confirmed() ? "OK" : "UNKNOWN");
+            .put(
+                "status",
+                (result.confirmed() ? ScalarValue.Status.OK : ScalarValue.Status.UNKNOWN).name()
+            );
         if (!idle) {
             measure
                 .put("inputDigest", result.inputDigest())

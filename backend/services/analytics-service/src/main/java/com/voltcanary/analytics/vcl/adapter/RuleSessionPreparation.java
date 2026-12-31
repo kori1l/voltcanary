@@ -15,12 +15,10 @@ import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
-import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceCoverage;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -123,28 +121,19 @@ final class RuleSessionPreparation {
         if (from.isBefore(boundary)) from = boundary;
         var until = through.plus(1, java.time.temporal.ChronoUnit.MICROS);
         var result = new ArrayList<T>();
-        long remaining = RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES;
-        while (from.isBefore(until)) {
-            var end = from.plus(com.voltcanary.vcl.VclCoverageSearch.MAX_INTERVAL);
-            if (end.isAfter(until)) end = until;
-            String after = journal.generationStartCheckpoint();
-            VclObservationPage page;
-            do {
-                page = journal.readPage(after, 128, from, end);
-                remaining -= page.bytes().length;
-                if (remaining < 0) throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
-                for (var event : page.observations()) {
-                    route.apply(event).ifPresent(value -> {
-                        if (result.size() >= VclDurationWitnessKernel.MAX_INPUTS) {
-                            throw new VclException("SESSION_REPLAY_INPUT_LIMIT", "");
-                        }
-                        result.add(value);
-                    });
-                }
-                after = page.nextCheckpoint();
-            } while (page.hasMore());
-            from = end;
-        }
+        JournalRangeReader.read(
+            journal,
+            from,
+            until,
+            RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES,
+            event ->
+                route.apply(event).ifPresent(value -> {
+                    if (result.size() >= VclDurationWitnessKernel.MAX_INPUTS) {
+                        throw new VclException("SESSION_REPLAY_INPUT_LIMIT", "");
+                    }
+                    result.add(value);
+                })
+        );
         snapshot.reauthorize();
         return List.copyOf(result);
     }
@@ -219,27 +208,7 @@ final class RuleSessionPreparation {
         String bundleDigest
     ) {
         var compilation = snapshot.compile(compiler);
-        var methods = compilation
-            .graph()
-            .stream()
-            .map(VclCompilation.Node::method)
-            .filter(method -> method != VclGraphMethod.FILTER)
-            .toList();
-        boolean zone = methods.contains(VclGraphMethod.ZONE_SESSION);
-        if (
-            methods.size() != REQUIRED_PROFILE_METHODS ||
-            !java.util.Set.copyOf(methods).equals(
-                java.util.Set.of(
-                    VclGraphMethod.READ_STREAM,
-                    zone ? VclGraphMethod.ZONE_SESSION : VclGraphMethod.WINDOW_SESSION,
-                    VclGraphMethod.OBSERVED_WITHIN,
-                    VclGraphMethod.ABSENT_WITHIN,
-                    VclGraphMethod.EMIT_ALERT
-                )
-            )
-        ) {
-            throw new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "");
-        }
+        boolean zone = requireEvaluatorProfile(compilation);
         var absence = compilation
             .graph()
             .stream()
@@ -249,54 +218,10 @@ final class RuleSessionPreparation {
         sessionAlertIntent(absence.id(), bundleDigest).orElseThrow(() ->
             new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "")
         );
-        var plans = new ArrayList<VclSessionAbsenceKernel.Plan>();
         var metadata = snapshot.metadata();
-        if (zone) {
-            var session = compilation
-                .graph()
-                .stream()
-                .filter(node -> node.method() == VclGraphMethod.ZONE_SESSION)
-                .findFirst()
-                .orElseThrow();
-            var input = VclJournalInputPlan.compile(compilation, session, metadata).source();
-            var binding = metadata
-                .binding(
-                    UUID.fromString(input.config().path("bindingId").textValue()),
-                    input.config().path("schemaRevision").longValue()
-                )
-                .orElseThrow(() -> new VclException("SESSION_SOURCE_CHANGED", ""));
-            var routing = com.voltcanary.vcl.VclSourceBindingProfile.occurrenceFields(
-                binding.definition()
-            ).orElseThrow(() -> new VclException("SESSION_OCCURRENCE_ROUTING_UNAVAILABLE", ""));
-            if (
-                !routing
-                    .subject()
-                    .toString()
-                    .equals(session.config().path("subjectFieldId").textValue()) ||
-                !routing
-                    .occurrence()
-                    .toString()
-                    .equals(session.config().path("occurrenceFieldId").textValue())
-            ) {
-                throw new VclException("SESSION_OCCURRENCE_ROUTING_MISMATCH", "");
-            }
-            for (var geometry : circles.get()) {
-                for (UUID id : geometry.circles().keySet()) {
-                    plans.add(
-                        VclSessionAbsenceKernel.compile(
-                            compilation,
-                            absence.id(),
-                            metadata,
-                            null,
-                            geometry,
-                            id
-                        )
-                    );
-                }
-            }
-        } else {
-            plans.add(VclSessionAbsenceKernel.compile(compilation, absence.id(), metadata, null));
-        }
+        var plans = zone
+            ? zonePlans(compilation, absence.id(), metadata, circles)
+            : List.of(VclSessionAbsenceKernel.compile(compilation, absence.id(), metadata, null));
         if (plans.isEmpty()) throw new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "");
         var digests = plans
             .stream()
@@ -322,6 +247,92 @@ final class RuleSessionPreparation {
                 String.join("\n", digests)
             )
         );
+    }
+
+    /** Whether the only session operator of the direct journal profile is a zone session. */
+    private static boolean requireEvaluatorProfile(VclCompilation compilation) {
+        var methods = compilation
+            .graph()
+            .stream()
+            .map(VclCompilation.Node::method)
+            .filter(method -> method != VclGraphMethod.FILTER)
+            .toList();
+        boolean zone = methods.contains(VclGraphMethod.ZONE_SESSION);
+        if (
+            methods.size() != REQUIRED_PROFILE_METHODS ||
+            !java.util.Set.copyOf(methods).equals(
+                java.util.Set.of(
+                    VclGraphMethod.READ_STREAM,
+                    zone ? VclGraphMethod.ZONE_SESSION : VclGraphMethod.WINDOW_SESSION,
+                    VclGraphMethod.OBSERVED_WITHIN,
+                    VclGraphMethod.ABSENT_WITHIN,
+                    VclGraphMethod.EMIT_ALERT
+                )
+            )
+        ) {
+            throw new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "");
+        }
+        return zone;
+    }
+
+    private static List<VclSessionAbsenceKernel.Plan> zonePlans(
+        VclCompilation compilation,
+        String absenceId,
+        RuleOwnerMetadata metadata,
+        java.util.function.Supplier<List<SpatialFeatureSnapshot>> circles
+    ) {
+        requireOccurrenceRouting(compilation, metadata);
+        var plans = new ArrayList<VclSessionAbsenceKernel.Plan>();
+        for (var geometry : circles.get()) {
+            for (UUID id : geometry.circles().keySet()) {
+                plans.add(
+                    VclSessionAbsenceKernel.compile(
+                        compilation,
+                        absenceId,
+                        metadata,
+                        null,
+                        geometry,
+                        id
+                    )
+                );
+            }
+        }
+        return plans;
+    }
+
+    /** The source must route its rows by the fields that identify a session of the rule. */
+    private static void requireOccurrenceRouting(
+        VclCompilation compilation,
+        RuleOwnerMetadata metadata
+    ) {
+        var session = compilation
+            .graph()
+            .stream()
+            .filter(node -> node.method() == VclGraphMethod.ZONE_SESSION)
+            .findFirst()
+            .orElseThrow();
+        var input = VclJournalInputPlan.compile(compilation, session, metadata).source();
+        var binding = metadata
+            .binding(
+                UUID.fromString(input.config().path("bindingId").textValue()),
+                input.config().path("schemaRevision").longValue()
+            )
+            .orElseThrow(() -> new VclException("SESSION_SOURCE_CHANGED", ""));
+        var routing = com.voltcanary.vcl.VclSourceBindingProfile.occurrenceFields(
+            binding.definition()
+        ).orElseThrow(() -> new VclException("SESSION_OCCURRENCE_ROUTING_UNAVAILABLE", ""));
+        if (
+            !routing
+                .subject()
+                .toString()
+                .equals(session.config().path("subjectFieldId").textValue()) ||
+            !routing
+                .occurrence()
+                .toString()
+                .equals(session.config().path("occurrenceFieldId").textValue())
+        ) {
+            throw new VclException("SESSION_OCCURRENCE_ROUTING_MISMATCH", "");
+        }
     }
 
     Optional<DurableJournalWindow.AlertIntent> sessionAlertIntent(
@@ -437,99 +448,20 @@ final class RuleSessionPreparation {
         // The journal range is half-open. Include the actual close observation at microsecond
         // precision.
         var until = readEnd.plus(1, java.time.temporal.ChronoUnit.MICROS);
-        var observations = new ArrayList<VclSessionAbsenceKernel.Sample>();
-        var eventIds = new HashSet<UUID>();
-        UUID unresolved = null;
-        UUID unresolvedFilter = null;
-        UUID correctionRequired = null;
-        long closedAtCheckpoint = VclObservationReadiness.checkpoint(closingCheckpoint);
-        long lastRelevantCheckpoint = closedAtCheckpoint;
-        long remainingBytes = RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES;
-        for (var from = replayStart; from.isBefore(until); ) {
-            var chunkEnd = from.plus(com.voltcanary.vcl.VclCoverageSearch.MAX_INTERVAL);
-            if (chunkEnd.isAfter(until)) chunkEnd = until;
-            String after = input.generationStartCheckpoint();
-            VclObservationPage page;
-            do {
-                page = input.readPage(after, 128, from, chunkEnd);
-                remainingBytes -= page.bytes().length;
-                if (remainingBytes < 0) throw new VclException(
-                    "WINDOW_INPUT_BYTE_BUDGET_EXCEEDED",
-                    ""
-                );
-                for (var event : page.observations()) {
-                    UUID id = UUID.fromString(event.path("inputEventId").textValue());
-                    if (!eventIds.add(id)) throw new VclException(
-                        "WINDOW_INPUT_EVENT_DUPLICATE",
-                        ""
-                    );
-                    var subject = ObservationFields.identity(event, plan.subjectField(), id);
-                    var occurrence = ObservationFields.identity(event, plan.occurrenceField(), id);
-                    if (
-                        (subject != null && !subject.equals(key.subjectDigest())) ||
-                        (occurrence != null && !occurrence.equals(key.occurrenceDigest()))
-                    ) continue;
-                    var fields = ObservationFields.all(event, id);
-                    var selection = plan.input().select(fields);
-                    if (selection == VclJournalInputPlan.Selection.EXCLUDED) continue;
-                    long checkpoint = VclObservationReadiness.checkpoint(
-                        event.path("checkpoint").textValue()
-                    );
-                    lastRelevantCheckpoint = Math.max(lastRelevantCheckpoint, checkpoint);
-                    if (checkpoint > closedAtCheckpoint) {
-                        if (correctionRequired == null) correctionRequired = id;
-                    }
-                    var eventTime = Instant.parse(event.path("eventTime").textValue());
-                    if (selection == VclJournalInputPlan.Selection.UNKNOWN) {
-                        if (
-                            unresolvedFilter == null &&
-                            (!eventTime.isBefore(coverageWindow.startInclusive()) ||
-                                checkpoint > closedAtCheckpoint)
-                        ) unresolvedFilter = id;
-                        continue;
-                    }
-                    if (subject == null || occurrence == null) {
-                        if (
-                            unresolved == null &&
-                            (!eventTime.isBefore(coverageWindow.startInclusive()) ||
-                                checkpoint > closedAtCheckpoint)
-                        ) {
-                            unresolved = id;
-                        }
-                        continue;
-                    }
-                    if (observations.size() >= VclDurationWitnessKernel.MAX_INPUTS) {
-                        throw new VclException("WITNESS_INPUT_LIMIT", "");
-                    }
-                    observations.add(
-                        new VclSessionAbsenceKernel.Sample(
-                            key,
-                            id,
-                            eventTime,
-                            Instant.parse(event.path("recordedAt").textValue()),
-                            fields
-                        )
-                    );
-                }
-                after = page.nextCheckpoint();
-            } while (page.hasMore());
-            from = chunkEnd;
-        }
-        snapshot.reauthorize();
-        return new SessionAbsenceInput(
-            new VclSessionAbsenceKernel.InputCut(
-                source.id(),
-                source.revision(),
-                input.snapshotId(),
-                input.inputGeneration(),
-                input.capturedHeadCheckpoint(),
-                observations,
-                unresolved,
-                correctionRequired,
-                unresolvedFilter
-            ),
-            proof,
-            lastRelevantCheckpoint
+        var rows = new SessionInputRows(
+            plan,
+            key,
+            coverageWindow.startInclusive(),
+            VclObservationReadiness.checkpoint(closingCheckpoint)
         );
+        JournalRangeReader.read(
+            input,
+            replayStart,
+            until,
+            RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES,
+            rows::accept
+        );
+        snapshot.reauthorize();
+        return new SessionAbsenceInput(rows.cut(input), proof, rows.lastRelevantCheckpoint());
     }
 }

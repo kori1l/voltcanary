@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
+import com.voltcanary.analytics.vcl.DurableSustained;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.RuleDeploymentState;
@@ -171,7 +172,9 @@ final class WorkerWindowAlertDelivery {
                 : !deployment.includesWindow(openedAt)) ||
             (occurrenceBased
                 ? !(
-                      sustained ? "vcl-sustained-final-measure-1" : SessionAbsenceSchedule.MEASURE
+                      sustained
+                          ? DurableSustained.FINAL_MEASURE_PROFILE
+                          : SessionAbsenceSchedule.MEASURE
                   ).equals(result.path("profile").textValue()) ||
                   (sustained
                       ? !result.path("occurrence").isTextual() ||

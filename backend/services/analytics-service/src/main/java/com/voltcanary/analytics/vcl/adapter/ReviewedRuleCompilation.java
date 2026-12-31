@@ -32,6 +32,9 @@ import org.springframework.stereotype.Component;
 @Component
 final class ReviewedRuleCompilation {
 
+    private static final int NANOS_PER_MICRO = 1_000;
+    private static final Duration MAX_SESSION_PREVIEW = Duration.ofDays(32);
+
     private final JdbcCompilationBundleStore bundles;
     private final NativeDatasetDependencies dependencies;
     private final RuleCompilationSnapshots snapshots;
@@ -80,23 +83,7 @@ final class ReviewedRuleCompilation {
     }
 
     SessionPreview previewSession(String authorization, UUID actor, SessionPreviewRequest request) {
-        if (
-            request == null ||
-            request.account() == null ||
-            request.bundle() == null ||
-            request.checkpoint() == null ||
-            request.node() == null ||
-            request.subjectLiteral() == null ||
-            request.occurrenceLiteral() == null ||
-            request.from() == null ||
-            request.until() == null ||
-            !request.from().isBefore(request.until()) ||
-            request.from().getNano() % 1000 != 0 ||
-            request.until().getNano() % 1000 != 0 ||
-            Duration.between(request.from(), request.until()).compareTo(Duration.ofDays(32)) > 0
-        ) {
-            throw new VclException("SESSION_PREVIEW_INVALID", "");
-        }
+        requireValid(request);
         var bundle = bundle(request.account(), request.bundle());
         var document = document(bundle);
         var snapshot = snapshots.verifiedStartSnapshot(
@@ -118,21 +105,7 @@ final class ReviewedRuleCompilation {
             "SESSION_PREVIEW_INVALID",
             ""
         );
-        var subject = com.voltcanary.analytics.vcl.ScalarValue.known(
-            parser,
-            request.subjectLiteral()
-        );
-        var occurrence = com.voltcanary.analytics.vcl.ScalarValue.known(
-            parser,
-            request.occurrenceLiteral()
-        );
-        var key = new com.voltcanary.analytics.vcl.KeyedStateStore.Key(
-            request.account(),
-            UUID.fromString(document.spec().path("ruleId").textValue()),
-            bundle.id(),
-            VclWindowSessionKernel.identity(subject),
-            VclWindowSessionKernel.identity(occurrence)
-        );
+        var key = sessionKey(request, document, bundle.id());
         var window = new com.voltcanary.analytics.vcl.VclWindowPlan.Window(
             request.from(),
             request.until()
@@ -162,6 +135,49 @@ final class ReviewedRuleCompilation {
         ) {
             throw new VclException("SESSION_COVERAGE_CHANGED", "");
         }
+        return sessionPreview(facts, result);
+    }
+
+    private static void requireValid(SessionPreviewRequest request) {
+        if (
+            request == null ||
+            request.account() == null ||
+            request.bundle() == null ||
+            request.checkpoint() == null ||
+            request.node() == null ||
+            request.subjectLiteral() == null ||
+            request.occurrenceLiteral() == null ||
+            request.from() == null ||
+            request.until() == null ||
+            !request.from().isBefore(request.until()) ||
+            request.from().getNano() % NANOS_PER_MICRO != 0 ||
+            request.until().getNano() % NANOS_PER_MICRO != 0 ||
+            Duration.between(request.from(), request.until()).compareTo(MAX_SESSION_PREVIEW) > 0
+        ) {
+            throw new VclException("SESSION_PREVIEW_INVALID", "");
+        }
+    }
+
+    private KeyedStateStore.Key sessionKey(
+        SessionPreviewRequest request,
+        VclDocument document,
+        UUID bundle
+    ) {
+        var subject = ScalarValue.known(parser, request.subjectLiteral());
+        var occurrence = ScalarValue.known(parser, request.occurrenceLiteral());
+        return new KeyedStateStore.Key(
+            request.account(),
+            UUID.fromString(document.spec().path("ruleId").textValue()),
+            bundle,
+            VclWindowSessionKernel.identity(subject),
+            VclWindowSessionKernel.identity(occurrence)
+        );
+    }
+
+    private static SessionPreview sessionPreview(
+        RuleSessionPreparation.SessionAbsenceInput facts,
+        com.voltcanary.analytics.vcl.VclSessionAbsenceKernel.Result result
+    ) {
         var verdict = result.absence();
         var witness = result.witness();
         var proof = facts.proof();

@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -12,6 +13,8 @@ import java.util.UUID;
 
 /** Exact source-cut checkpoint construction and replay verification. */
 final class RuleSourceStartCheckpoints {
+
+    private static final int NANOS_PER_MICRO = 1_000;
 
     private final Map<SourceBindingSnapshots.Target, SourceCaptureSnapshot> journals;
     private final String scope;
@@ -40,31 +43,15 @@ final class RuleSourceStartCheckpoints {
             from == null ||
             boundary == null ||
             !from.isBefore(boundary) ||
-            from.getNano() % 1000 != 0 ||
-            boundary.getNano() % 1000 != 0 ||
+            from.getNano() % NANOS_PER_MICRO != 0 ||
+            boundary.getNano() % NANOS_PER_MICRO != 0 ||
             journals.isEmpty() ||
             proofs == null ||
             proofs.size() != journals.size()
         ) {
             throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
         }
-        var selections = new java.util.HashMap<SourceBindingSnapshots.Target, UUID>();
-        for (var proof : proofs) {
-            if (
-                proof == null ||
-                proof.binding() == null ||
-                proof.proofId() == null ||
-                selections.putIfAbsent(
-                    new SourceBindingSnapshots.Target(proof.binding(), proof.schemaRevision()),
-                    proof.proofId()
-                ) != null
-            ) {
-                throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
-            }
-        }
-        if (!selections.keySet().equals(journals.keySet())) {
-            throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
-        }
+        var selections = selections(proofs);
         reauthorize.run();
         var entries = journals
             .entrySet()
@@ -91,34 +78,7 @@ final class RuleSourceStartCheckpoints {
                 .getValue()
                 .coveredCheckpoint(selections.get(entry.getKey()), from, boundary);
             checkpoints.add(checkpoint);
-            var covered = checkpoint.proof();
-            var evidence = covered.evidence();
-            var pin = sourcePins
-                .addObject()
-                .put("binding", checkpoint.binding().toString())
-                .put("revision", checkpoint.schemaRevision())
-                .put("cut", checkpoint.cut().digest())
-                .put("head", checkpoint.cut().head())
-                .put("proof", covered.proofId().toString())
-                .put("snapshot", covered.snapshotId().toString())
-                .put("generation", covered.inputGeneration().toString())
-                .put("requiredCheckpoint", covered.requiredCheckpoint())
-                .put("producerEpoch", evidence.position().epoch().toString())
-                .put("sequence", evidence.position().sequence())
-                .put("coveredFrom", evidence.from().toString())
-                .put("coveredUntil", evidence.until().toString());
-            if (covered.acceptedAt() != null) pin.put(
-                "acceptedAt",
-                covered.acceptedAt().toString()
-            );
-            if (evidence.eventTimeBasis() != null) pin.put(
-                "eventTimeBasis",
-                evidence.eventTimeBasis().name()
-            );
-            if (!evidence.parts().isEmpty()) {
-                var parts = pin.putArray("coverageParts");
-                evidence.parts().forEach(id -> parts.add(id.toString()));
-            }
+            describe(sourcePins.addObject(), checkpoint);
         }
         reauthorize.run();
         return new RuleStartCheckpoint.SourceCut(
@@ -127,6 +87,57 @@ final class RuleSourceStartCheckpoints {
             checkpoints,
             VclCanonical.sha256(VclCanonical.encode(payload))
         );
+    }
+
+    /** Exactly one proof for every captured source. */
+    private Map<SourceBindingSnapshots.Target, UUID> selections(
+        List<RuleStartCheckpoint.SourceProof> proofs
+    ) {
+        var selections = new java.util.HashMap<SourceBindingSnapshots.Target, UUID>();
+        for (var proof : proofs) {
+            if (
+                proof == null ||
+                proof.binding() == null ||
+                proof.proofId() == null ||
+                selections.putIfAbsent(
+                    new SourceBindingSnapshots.Target(proof.binding(), proof.schemaRevision()),
+                    proof.proofId()
+                ) != null
+            ) {
+                throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
+            }
+        }
+        if (!selections.keySet().equals(journals.keySet())) {
+            throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
+        }
+        return selections;
+    }
+
+    /** The pinned text of one source; its digest is stored, so the order of the fields is fixed. */
+    private static void describe(ObjectNode pin, RuleStartCheckpoint.CoveredSource checkpoint) {
+        var covered = checkpoint.proof();
+        var evidence = covered.evidence();
+        pin.put("binding", checkpoint.binding().toString())
+            .put("revision", checkpoint.schemaRevision())
+            .put("cut", checkpoint.cut().digest())
+            .put("head", checkpoint.cut().head())
+            .put("proof", covered.proofId().toString())
+            .put("snapshot", covered.snapshotId().toString())
+            .put("generation", covered.inputGeneration().toString())
+            .put("requiredCheckpoint", covered.requiredCheckpoint())
+            .put("producerEpoch", evidence.position().epoch().toString())
+            .put("sequence", evidence.position().sequence())
+            .put("coveredFrom", evidence.from().toString())
+            .put("coveredUntil", evidence.until().toString());
+        if (covered.acceptedAt() != null) pin.put("acceptedAt", covered.acceptedAt().toString());
+        if (evidence.eventTimeBasis() != null) pin.put(
+            "eventTimeBasis",
+            evidence.eventTimeBasis().name()
+        );
+        if (!evidence.parts().isEmpty()) {
+            var parts = pin.putArray("coverageParts");
+            evidence.parts().forEach(id -> parts.add(id.toString()));
+        }
     }
 
     void verify(RuleStartCheckpoint.SourceCut expected) {
