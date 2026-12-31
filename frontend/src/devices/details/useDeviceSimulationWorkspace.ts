@@ -5,17 +5,8 @@ import {
   SimulationProtocol,
 } from "../../simulation/simulationContract";
 import { useTriggeredEffect } from "../../components/useTriggeredEffect";
-import { SimulationRunStatus } from "../../simulation/simulationApi";
-import { t } from "../../i18n";
-import { useTranslation } from "react-i18next";
-import { useEffect, useMemo, useState, useEffectEvent } from "react";
-import type { PageResponse } from "../../api/page";
 import {
-  readDeviceSourcePreference,
-  writeDeviceSourcePreference,
-} from "../deviceSourcePreferences";
-import { createDataSourceToken, updateDataSource } from "../devicesApi";
-import {
+  SimulationRunStatus,
   getSimulationConfig,
   getSimulationRuns,
   getSimulationStatus,
@@ -28,6 +19,15 @@ import {
   stopSimulation,
   validateSimulationConfig,
 } from "../../simulation/simulationApi";
+import { t } from "../../i18n";
+import { useTranslation } from "react-i18next";
+import { useEffect, useMemo, useState, useEffectEvent } from "react";
+import type { PageResponse } from "../../api/page";
+import {
+  readDeviceSourcePreference,
+  writeDeviceSourcePreference,
+} from "../deviceSourcePreferences";
+import { createDataSourceToken, updateDataSource } from "../devicesApi";
 import { useDeviceSimulationPresets } from "../useDeviceSimulationPresets";
 import { DeviceDetailsTab } from "./DeviceTabs";
 import { readSimulationSettings, SimulationSettings, updateSimulationYaml } from "./simulationYaml";
@@ -157,7 +157,7 @@ export function useDeviceSimulationWorkspace({
     if (!deviceId) return;
     const unchanged = draft.unchanged();
     draft.update({ validation: { valid: false, message: t("devices.validatingYaml") } });
-    await draft.run("YAML validation", async (current) => {
+    await draft.run(t("devices.yamlValidation"), async (current) => {
       const result = await validateSimulationConfig(deviceId, yaml);
       if (current() && unchanged())
         draft.update({
@@ -269,7 +269,9 @@ export function useDeviceSimulationWorkspace({
           title: t("devices.startSimulator"),
           object: simulationConfig.name,
           impact: t("devices.valueTelemetryGenerationHttpStartRotatesTheSourceCredential", {
-            value0: hasUnsavedSimulation ? t("devices.savesTheCurrentDraftThenStarts") : "Starts",
+            value0: hasUnsavedSimulation
+              ? t("devices.savesTheCurrentDraftThenStarts")
+              : t("devices.starts"),
           }),
         });
         if (confirmed === null || !current() || !unchanged()) return;

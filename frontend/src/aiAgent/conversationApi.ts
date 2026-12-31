@@ -6,7 +6,7 @@ import {
   type ConversationMessageRole,
   type ConversationMessageKind,
 } from "./conversationProtocol";
-import type { ConversationResourceStatus } from "./aiAgentApi";
+import type { ConversationResourceStatus, AgentPlan, DashboardTurnMetadata } from "./aiAgentApi";
 import { z } from "zod";
 import {
   AssistantConsultationSchema,
@@ -16,10 +16,12 @@ import {
   type OrchestrationProgress,
   type AssistantConsultation,
 } from "./assistantStates";
+/** The answer form accepts free text; other answer kinds come from choices. */
+const TEXT_ANSWER_KIND = "TEXT";
+
 export type { OrchestrationProgress, AssistantConsultation } from "./assistantStates";
 import { t } from "../i18n";
 import { apiRequest, apiResponseRequest, prepareAiSession } from "../api/client";
-import type { AgentPlan, DashboardTurnMetadata } from "./aiAgentApi";
 
 export interface SavedConversation {
   id: string;
@@ -72,7 +74,7 @@ export async function answerRequirement(
         questionId: question.id,
         expectedQuestionRevision: question.revision,
         expectedRequirementsRevision: snapshot.revision,
-        answer: { kind: "TEXT", text },
+        answer: { kind: TEXT_ANSWER_KIND, text },
       }),
     },
   );

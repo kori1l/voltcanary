@@ -33,7 +33,10 @@ export function PageNavigation({
           values={{
             value0: Math.floor(offset / size) + 1,
             value1: loaded,
-            value2: total === undefined ? t("components.totalUnknown") : `${total} total`,
+            value2:
+              total === undefined
+                ? t("components.totalUnknown")
+                : t("components.valueTotal", { value0: total }),
           }}
         />
       </span>

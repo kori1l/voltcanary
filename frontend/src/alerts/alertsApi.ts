@@ -3,6 +3,13 @@ import { apiRequest } from "../api/client";
 import { z } from "zod";
 import { AlertSeverity } from "./alertRuleContract";
 // The review prototypes in the frontend root read alert rules through this module.
+/** What a person can do with an alert. */
+export const AlertAction = {
+  ACKNOWLEDGE: "ack",
+  RESOLVE: "resolve",
+} as const;
+export type AlertAction = (typeof AlertAction)[keyof typeof AlertAction];
+
 export { listEffectiveAlertRules, type AlertRule } from "./alertRulesApi";
 
 export interface AlertResponse {

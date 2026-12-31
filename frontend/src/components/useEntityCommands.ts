@@ -5,8 +5,16 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, sessionIdentityRevision } from "../api/client";
 
-export type CommandPhase =
-  "idle" | "reviewing" | "submitting" | "committed" | "unknown-result" | "failed";
+/** State of one command that a person started. */
+export const CommandPhase = {
+  IDLE: "idle",
+  REVIEWING: "reviewing",
+  SUBMITTING: "submitting",
+  COMMITTED: "committed",
+  UNKNOWN_RESULT: "unknown-result",
+  FAILED: "failed",
+} as const;
+export type CommandPhase = (typeof CommandPhase)[keyof typeof CommandPhase];
 export interface CommandOutcome {
   phase: CommandPhase;
   label: string;
@@ -29,7 +37,7 @@ export function commandGuidance(error: unknown) {
   if (status === HttpStatus.TOO_MANY_REQUESTS)
     return t("components.tooManyRequestsWaitBeforeTryingAgain");
   if (status >= HttpStatus.INTERNAL_SERVER_ERROR)
-    return "A required service is unavailable. Refresh the records before trying another command.";
+    return t("components.aRequiredServiceIsUnavailableRefreshTheRecordsBefore");
   return t("components.theResponseWasNotConfirmedRefreshAndReviewExisting");
 }
 export function useEntityCommands() {
@@ -90,20 +98,20 @@ export function useEntityCommands() {
     if (locked.current.has(key)) return null;
     locked.current.add(key);
     const identity = sessionIdentityRevision();
-    let outcome: CommandOutcome = { phase: "reviewing", label: options.label };
+    let outcome: CommandOutcome = { phase: CommandPhase.REVIEWING, label: options.label };
     let submitted = false;
     publish(key, outcome, identity);
     try {
       if (options.review && !(await options.review())) {
-        publish(key, { phase: "idle", label: options.label }, identity);
+        publish(key, { phase: CommandPhase.IDLE, label: options.label }, identity);
         return null;
       }
       if (!active.current || identity !== sessionIdentityRevision()) return null;
-      publish(key, { phase: "submitting", label: options.label }, identity);
+      publish(key, { phase: CommandPhase.SUBMITTING, label: options.label }, identity);
       submitted = true;
       const result = await options.mutate();
       if (!active.current || identity !== sessionIdentityRevision()) return null;
-      outcome = { phase: "committed", label: options.label, result };
+      outcome = { phase: CommandPhase.COMMITTED, label: options.label, result };
       publish(key, outcome, identity);
       options.onCommitted?.(result);
       if (options.refresh) {
@@ -114,20 +122,19 @@ export function useEntityCommands() {
         } catch {
           outcome = {
             ...outcome,
-            refreshError:
-              "Saved, but records are unavailable. Retry the read; do not repeat the command.",
+            refreshError: t("components.savedButRecordsAreUnavailableRetryTheReadDo"),
           };
           publish(key, outcome, identity);
         }
       }
       return result;
     } catch (error) {
-      if (outcome.phase === "committed") {
+      if (outcome.phase === CommandPhase.COMMITTED) {
         publish(
           key,
           {
             ...outcome,
-            refreshError: "Saved. Local evidence could not be updated; refresh the records.",
+            refreshError: t("components.savedLocalEvidenceCouldNotBeUpdatedRefreshThe"),
           },
           identity,
         );
@@ -143,7 +150,7 @@ export function useEntityCommands() {
             HttpStatus.GATEWAY_TIMEOUT,
           ]));
       outcome = {
-        phase: unknown ? "unknown-result" : "failed",
+        phase: unknown ? CommandPhase.UNKNOWN_RESULT : CommandPhase.FAILED,
         label: options.label,
         error: commandGuidance(error),
         code: error instanceof ApiError ? error.code : undefined,
@@ -157,7 +164,7 @@ export function useEntityCommands() {
       if (unknown && options.nonIdempotent) return null; // Retain the lock until the owning workflow reconciles a canonical record.
       return null;
     } finally {
-      if (!(outcome.phase === "unknown-result" && options.nonIdempotent))
+      if (!(outcome.phase === CommandPhase.UNKNOWN_RESULT && options.nonIdempotent))
         locked.current.delete(key);
     }
   }
@@ -170,7 +177,7 @@ export function useEntityCommands() {
             [key]: {
               ...current[key],
               label: t("components.existingRecordConfirmed"),
-              phase: "committed",
+              phase: CommandPhase.COMMITTED,
               result,
               error: undefined,
               refreshError: undefined,
@@ -180,7 +187,11 @@ export function useEntityCommands() {
     );
   }
   const isPending = (key: string) =>
-    ["reviewing", "submitting"].includes(outcomes[key]?.phase ?? "idle");
-  const isBlocked = (key: string) => isPending(key) || outcomes[key]?.phase === "unknown-result";
+    isOneOf(outcomes[key]?.phase ?? CommandPhase.IDLE, [
+      CommandPhase.REVIEWING,
+      CommandPhase.SUBMITTING,
+    ]);
+  const isBlocked = (key: string) =>
+    isPending(key) || outcomes[key]?.phase === CommandPhase.UNKNOWN_RESULT;
   return { outcomes, run, retryRead, reconcile, isPending, isBlocked };
 }

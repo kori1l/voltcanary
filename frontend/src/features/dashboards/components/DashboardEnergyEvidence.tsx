@@ -1,3 +1,4 @@
+import { WidgetType } from "../../../dashboards/dashboardQueriesApi";
 import { EnergyMethod } from "../../../dashboards/energyMeterContract";
 import {
   EvidenceCoverage,
@@ -172,7 +173,7 @@ export function DashboardEnergyEvidence({ widget, data }: { widget: DashboardWid
           />
         </p>
       ) : null}
-      {widget.type === "peak-and-ranking" ? (
+      {widget.type === WidgetType.PEAK_AND_RANKING ? (
         <>
           {ranking(t("features.energyRanking"), rows(energy.energyRanking))}
           {ranking(t("features.recordedEquipmentPeakRanking"), rows(energy.peakRanking), true)}

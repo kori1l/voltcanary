@@ -4,11 +4,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import * as rulesApi from "../../alerts/alertRulesApi";
 import * as api from "../../alerts/alertsApi";
 import * as notificationsApi from "../../alerts/notificationsApi";
+import { clearTokens, setSession } from "../../api/client";
 import * as devices from "../../devices/devicesApi";
 import { useAlertConsoleData } from "./useAlertConsoleData";
 
 afterEach(() => {
   cleanup();
+  clearTokens();
   vi.restoreAllMocks();
 });
 
@@ -71,4 +73,28 @@ it("finishes summary and inbox loading after StrictMode replays the initial read
   expect(result.current.alerts.refreshing).toBe(false);
   expect(result.current.pagination?.totalElements).toBe(19);
   expect(summary).toHaveBeenCalledTimes(2);
+});
+
+it("reads rules and reference lists again after another user signs in", async () => {
+  const session = (user: string) =>
+    setSession(`${btoa("{}")}.${btoa(JSON.stringify({ sub: user }))}.fixture`, "fixture");
+  let owner = "first";
+  const owned = async () => [{ id: owner }] as never[];
+  vi.spyOn(rulesApi, "listAlertRules").mockImplementation(owned);
+  vi.spyOn(notificationsApi, "listNotificationChannels").mockImplementation(owned);
+  vi.spyOn(devices, "listDevices").mockImplementation(owned);
+  vi.spyOn(devices, "listLocations").mockImplementation(owned);
+  session("first");
+  const { result } = renderHook(() => useAlertConsoleData({}));
+  const owners = () =>
+    [
+      result.current.rules,
+      result.current.channels,
+      result.current.devices,
+      result.current.locations,
+    ].map((resource) => resource.data?.[0].id);
+  await waitFor(() => expect(owners()).toEqual(Array(4).fill("first")));
+  owner = "second";
+  act(() => session("second"));
+  await waitFor(() => expect(owners()).toEqual(Array(4).fill("second")));
 });

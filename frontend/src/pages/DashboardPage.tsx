@@ -1,3 +1,4 @@
+import { ResourceStatus } from "../components/useSectionResource";
 import { AlertSeverity } from "../alerts/alertRuleContract";
 import { isOneOf } from "../shared/valueMembership";
 import i18n from "../i18n";
@@ -40,19 +41,19 @@ export function DashboardPage() {
         <MetricCard
           label={t("pages.registeredDevicesUpTo200")}
           value={fleet.inventory.data?.length}
-          stale={fleet.inventory.status === "stale"}
+          stale={fleet.inventory.status === ResourceStatus.STALE}
         />
         <MetricCard
           label={t("pages.freshSignalsValueChecked", {
-            value0: fleet.signals.data?.length ?? "unknown",
+            value0: fleet.signals.data?.length ?? t("devices.unknown"),
           })}
           value={freshSignals}
-          stale={fleet.signals.status === "stale"}
+          stale={fleet.signals.status === ResourceStatus.STALE}
         />
         <MetricCard
           label={t("pages.activeAlertsUpTo100")}
           value={fleet.alerts.data ? fleet.attention.length : undefined}
-          stale={fleet.alerts.status === "stale"}
+          stale={fleet.alerts.status === ResourceStatus.STALE}
         />
         <MetricCard
           label={t("pages.highPriorityAlerts")}
@@ -63,7 +64,7 @@ export function DashboardPage() {
                 ).length
               : undefined
           }
-          stale={fleet.alerts.status === "stale"}
+          stale={fleet.alerts.status === ResourceStatus.STALE}
         />
       </section>
       <SectionFeedback

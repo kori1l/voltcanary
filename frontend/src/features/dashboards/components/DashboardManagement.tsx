@@ -34,7 +34,7 @@ export function DashboardManagement({
   const navigate = useNavigate(),
     [preferences, setPreferences] = useState<DashboardPreferences | null>(null),
     [copyOpen, setCopyOpen] = useState(false),
-    [copyName, setCopyName] = useState(`${name.slice(0, 75)} copy`),
+    [copyName, setCopyName] = useState(t("features.valueCopy", { value0: name.slice(0, 75) })),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
     [message, setMessage] = useState(""),

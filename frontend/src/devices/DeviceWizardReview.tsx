@@ -46,7 +46,7 @@ export function DeviceWizardReview({
             {sourceMode === DeviceSourceMode.SIMULATOR
               ? t("devices.valueDemoSource", { value0: selectedPreset.label })
               : sourceMode === DeviceSourceMode.MQTT
-                ? "MQTT sensor"
+                ? t("devices.mqttSensor")
                 : t("devices.smartPlugApi")}
           </dd>
         </div>

@@ -9,15 +9,17 @@ import { Link } from "react-router-dom";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 
 type Row = Record<string, unknown>;
+const isShare = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
 const percent = (value: unknown) =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
+  isShare(value)
     ? `${(value * 100).toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 2 })}%`
     : t("aiAgent.unavailable");
 function risk(row: Row) {
   return row.modelFamily === MlModelFamily.FAILURE_PREDICTION &&
     row.predictionStatus === MlInferenceStatus.TRAINED_MODEL &&
-    percent(row.failureRiskScore) !== "Unavailable"
-    ? (row.failureRiskScore as number)
+    isShare(row.failureRiskScore)
+    ? row.failureRiskScore
     : null;
 }
 const states: Record<string, string> = {
@@ -30,7 +32,9 @@ const states: Record<string, string> = {
   get READY_HEURISTIC() {
     return t("features.baselineHeuristic");
   },
-  UNAVAILABLE: "Unavailable",
+  get UNAVAILABLE() {
+    return t("aiAgent.unavailable");
+  },
   get INSUFFICIENT_DATA() {
     return t("features.insufficientData");
   },
@@ -75,7 +79,7 @@ export function DashboardPredictionEvidence({
           i18nKey="features.storedPredictionsConfidenceIsNotMeasuredAccuracy2"
           values={{
             value0: data.hasNext
-              ? ` Showing ${items.length} of ${String(data.total)}; sorting applies to this page.`
+              ? ` ${t("features.showingValueOfValueSortingAppliesToThisPage", { value0: items.length, value1: String(data.total) })}`
               : "",
           }}
         />
@@ -134,7 +138,7 @@ export function DashboardPredictionEvidence({
                     </td>
                     <td>
                       {typeof row.horizonDays === "number" && row.horizonDays > 0
-                        ? `${row.horizonDays} days`
+                        ? t("common.dayCount", { count: row.horizonDays })
                         : t("aiAgent.unavailable")}
                     </td>
                     <td>

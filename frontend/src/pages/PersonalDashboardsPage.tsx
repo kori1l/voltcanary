@@ -1,8 +1,9 @@
+import { ResourceStatus, useSectionResource } from "../components/useSectionResource";
 import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import { DashboardPermission } from "../dashboards/dashboardAccessContract";
 import { Trans, useTranslation } from "react-i18next";
 import { SidebarToggle } from "../components/NavigationVisibility";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import {
   getDashboard,
@@ -12,7 +13,6 @@ import {
   type DashboardPreferences,
   type DashboardView,
 } from "../dashboards/dashboardsApi";
-import { useSectionResource } from "../components/useSectionResource";
 import { DashboardCatalog } from "../features/dashboards/components/DashboardCatalog";
 import { DashboardEditor } from "../features/dashboards/components/DashboardEditor";
 import { DashboardViewer } from "../features/dashboards/components/DashboardViewer";
@@ -24,7 +24,6 @@ import {
 } from "../features/dashboards/model/dashboardLayoutCache";
 import { DashboardPage } from "./DashboardPage";
 import { sessionIdentityRevision, subscribeSession } from "../api/client";
-import { useSyncExternalStore } from "react";
 import "../features/dashboards/dashboard.css";
 export function PersonalDashboardsPage() {
   useTranslation();
@@ -64,7 +63,7 @@ export function PersonalDashboardPage() {
     return () => controller.abort();
   });
   useEffect(() => {
-    if (resource.status === "no-access") forgetDashboardLayout(dashboardId);
+    if (resource.status === ResourceStatus.NO_ACCESS) forgetDashboardLayout(dashboardId);
   }, [resource.status, dashboardId]);
   if (!resource.data)
     return (
@@ -136,7 +135,7 @@ export function DashboardDefaultPage() {
           i18nKey="pages.showingSystemOverview2"
           values={{
             value0: resource.error
-              ? `Personal default unavailable: ${resource.error}`
+              ? t("pages.personalDefaultUnavailableValue", { value0: resource.error })
               : (resource.data?.fallbackReason ?? t("pages.noPersonalDefaultSelected")),
           }}
         />

@@ -1,3 +1,4 @@
+import { UNKNOWN_ACCOUNT_ID } from "../../../components/scopedDrafts";
 import {
   MlLifecycleAction,
   type MlArchiveOrDelete,
@@ -58,7 +59,7 @@ export function DatasetsTab(props: {
 
   return (
     <div className="ml-datasets-workspace">
-      {props.accountId === "unknown-account" ? (
+      {props.accountId === UNKNOWN_ACCOUNT_ID ? (
         <p role="status">{t("features.loadingAccountContextBeforeEditingTheDatasetDraft")}</p>
       ) : (
         <DatasetWorkbench

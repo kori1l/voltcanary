@@ -82,9 +82,11 @@ export function DeviceMaintenancePanel({
                 <Trans
                   i18nKey="devices.alertsAnalyticsMl"
                   values={{
-                    value0: window.suppressAlerts ? "suppressed" : "enabled",
-                    value1: window.excludeFromAnalytics ? "excluded" : "included",
-                    value2: window.excludeFromMl ? "excluded" : "included",
+                    value0: window.suppressAlerts ? t("devices.suppressed") : t("devices.enabled2"),
+                    value1: window.excludeFromAnalytics
+                      ? t("devices.excluded")
+                      : t("devices.included"),
+                    value2: window.excludeFromMl ? t("devices.excluded") : t("devices.included"),
                   }}
                 />
               </p>

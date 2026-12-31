@@ -53,7 +53,7 @@ export function AdminSessions({ user, onClose }: { user: AdminUserResponse; onCl
   return (
     <>
       <Dialog
-        title={`Sessions · ${user.email}`}
+        title={t("features.sessionsValue", { value0: user.email })}
         onClose={onClose}
         busy={busy}
         wide

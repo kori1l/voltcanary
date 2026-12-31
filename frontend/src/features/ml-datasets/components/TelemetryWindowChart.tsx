@@ -1,11 +1,12 @@
+import { CUSTOM_TIME_RANGE } from "../../../shared/filterValues";
 import {
   MlWorkbenchStatus,
   type MlDatasetWorkbenchPreviewResponse,
 } from "../../../analytics/mlDatasetPreviewContract";
 import { Trans, useTranslation } from "react-i18next";
 import { type PointerEvent, useState } from "react";
-import type {
-  DatasetWorkbenchDraft,
+import {
+  type DatasetWorkbenchDraft,
   DatasetWorkbenchPreviewStatus,
 } from "../model/datasetWorkbench.types";
 import { dateTimeLocalToIso, isoToDateTimeLocal } from "../model/datasetWorkbench.utils";
@@ -65,7 +66,7 @@ export function TelemetryWindowChart({
     return clampX((event.clientX - bounds.left) * scale);
   };
   const startSelection = (event: PointerEvent<SVGSVGElement>) => {
-    if (event.button !== 0 || previewStatus === "loading") return;
+    if (event.button !== 0 || previewStatus === DatasetWorkbenchPreviewStatus.LOADING) return;
     const x = xFromPointer(event);
     setSelection({ startX: x, currentX: x });
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -85,7 +86,7 @@ export function TelemetryWindowChart({
     onPatch({
       from: isoToDateTimeLocal(nextFrom),
       to: isoToDateTimeLocal(nextTo),
-      quickRange: "custom",
+      quickRange: CUSTOM_TIME_RANGE,
       selectedCandidateId: null,
     });
   };
@@ -121,7 +122,11 @@ export function TelemetryWindowChart({
             type="datetime-local"
             value={draft.from}
             onChange={(event) =>
-              onPatch({ from: event.target.value, quickRange: "custom", selectedCandidateId: null })
+              onPatch({
+                from: event.target.value,
+                quickRange: CUSTOM_TIME_RANGE,
+                selectedCandidateId: null,
+              })
             }
           />
         </label>
@@ -132,17 +137,21 @@ export function TelemetryWindowChart({
             type="datetime-local"
             value={draft.to}
             onChange={(event) =>
-              onPatch({ to: event.target.value, quickRange: "custom", selectedCandidateId: null })
+              onPatch({
+                to: event.target.value,
+                quickRange: CUSTOM_TIME_RANGE,
+                selectedCandidateId: null,
+              })
             }
           />
         </label>
       </div>
-      {!preview && previewStatus !== "loading" ? (
+      {!preview && previewStatus !== DatasetWorkbenchPreviewStatus.LOADING ? (
         <div className="empty-state">
           {t("features.selectAValidDeviceScopeAndRangeToStartAutomatic")}
         </div>
       ) : null}
-      {previewStatus === "loading" ? (
+      {previewStatus === DatasetWorkbenchPreviewStatus.LOADING ? (
         <div className="empty-state">{t("features.loadingTelemetryPreview")}</div>
       ) : null}
       {preview ? (
@@ -218,7 +227,7 @@ export function TelemetryWindowChart({
                     onPatch({
                       from: isoToDateTimeLocal(candidate.from),
                       to: isoToDateTimeLocal(candidate.to),
-                      quickRange: "custom",
+                      quickRange: CUSTOM_TIME_RANGE,
                       selectedCandidateId: candidate.id,
                     });
                   }}
@@ -250,7 +259,7 @@ export function TelemetryWindowChart({
                     width={Math.max(Math.abs(x2 - x), 2)}
                     height={barHeight}
                   >
-                    <title>{`${formatDateTime(bucket.bucketStart)} - ${formatDateTime(bucket.bucketEnd)} / ${formatNumber(bucket.sampleCount)} samples / ${formatPercent(bucket.coverageRatio)} / ${statusLabel(bucket.status)}`}</title>
+                    <title>{`${formatDateTime(bucket.bucketStart)} - ${formatDateTime(bucket.bucketEnd)} / ${t("features.valueSamples", { value0: formatNumber(bucket.sampleCount) })} / ${formatPercent(bucket.coverageRatio)} / ${statusLabel(bucket.status)}`}</title>
                   </rect>
                   {(bucket.status === MlWorkbenchStatus.NO_DATA || bucket.coverageRatio < 0.65) && (
                     <line

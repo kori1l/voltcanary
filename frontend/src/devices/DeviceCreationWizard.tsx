@@ -1,10 +1,9 @@
-import { LocationChoice } from "./deviceContract";
+import { LocationChoice, BuiltInDeviceType } from "./deviceContract";
 import { CreatedDeviceNote } from "./CreatedDeviceNote";
 import { DeviceWizardLocation } from "./DeviceWizardLocation";
 import { DeviceWizardReview } from "./DeviceWizardReview";
 import { DeviceWizardSource } from "./DeviceWizardSource";
 import { SimulationProfile, defaultSimulationPreset } from "../simulation/simulationContract";
-import { BuiltInDeviceType } from "./deviceContract";
 import { useTranslation } from "react-i18next";
 import { DeviceWizardBasics } from "./DeviceWizardBasics";
 import { Dialog, DialogClose } from "../components/Dialog";
@@ -128,12 +127,12 @@ export function DeviceCreationWizard(props: DeviceCreationProps) {
                   }
                 >
                   {isSubmitting
-                    ? "Adding..."
+                    ? t("devices.adding")
                     : setupProgress.current.device
                       ? t("devices.resumeSetup")
                       : wizardStep === wizardSteps.length - 1
                         ? t("devices.addDevice")
-                        : "Next"}
+                        : t("devices.next")}
                 </button>
               )}
             </>

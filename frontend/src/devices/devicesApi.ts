@@ -3,6 +3,14 @@ import { MaintenanceStatus, maintenanceStateSchema } from "../maintenance/mainte
 import { z } from "zod";
 import { apiRequest, apiTextRequest } from "../api/client";
 
+/** Registration commands of a device. */
+export const DeviceStatusAction = {
+  ENABLE: "enable",
+  DISABLE: "disable",
+  DECOMMISSION: "decommission",
+} as const;
+export type DeviceStatusAction = (typeof DeviceStatusAction)[keyof typeof DeviceStatusAction];
+
 export function describeSourceBinding(id: string) {
   return apiRequest<{
     id: string;

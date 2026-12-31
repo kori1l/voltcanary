@@ -1,3 +1,4 @@
+import { WidgetType } from "../dashboards/dashboardQueriesApi";
 import { PositionFreshness } from "./positionFreshnessContract";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
@@ -49,7 +50,7 @@ export function VehicleFieldWidget({
         ? field.value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 1 })
         : field.value;
   if (!key) return <p role="status">{t("vehicles.selectAVehicleFieldInPanelSettings")}</p>;
-  if (widget.type === "vehicle-timeline") {
+  if (widget.type === WidgetType.VEHICLE_TIMELINE) {
     const samples = (evidence?.history.points ?? [])
       .map((point) => ({ point, field: observedVehicleField(point, key) }))
       .filter((sample): sample is { point: PositionPoint; field: Observed } => !!sample.field)

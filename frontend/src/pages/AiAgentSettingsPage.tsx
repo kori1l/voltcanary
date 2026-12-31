@@ -225,7 +225,9 @@ export function AiAgentSettingsPage() {
             <div>
               <h2>{t("pages.providers")}</h2>
               <p>
-                {loaded ? `${providers.length} configured` : t("pages.providerCountUnavailable")}
+                {loaded
+                  ? t("features.valueConfigured", { value0: providers.length })
+                  : t("pages.providerCountUnavailable")}
               </p>
             </div>
           </div>

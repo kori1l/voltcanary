@@ -1,6 +1,6 @@
+import { t } from "../i18n";
 import { VehicleEventType } from "./vehicleContract";
-import { PositionFreshness } from "./positionApi";
-import type { LatestPosition, PositionPoint } from "./positionApi";
+import { PositionFreshness, type LatestPosition, type PositionPoint } from "./positionApi";
 
 const MOVING_SPEED_THRESHOLD_KMH = 3;
 const DEGREES_PER_PI_RADIANS = 180;
@@ -180,7 +180,10 @@ export function monitoringEvents(
         events.push({
           type: VehicleEventType.OVERSPEED,
           recordedAt: point.recordedAt,
-          label: `${point.speedKmh.toFixed(1)} km/h > ${settings.speedLimitKmh}`,
+          label: t("vehicles.speedAboveLimit", {
+            value0: point.speedKmh.toFixed(1),
+            value1: settings.speedLimitKmh,
+          }),
           pointIndex: i,
         });
       over = current;

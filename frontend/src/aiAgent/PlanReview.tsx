@@ -1,25 +1,25 @@
+import { PlanDetails } from "./PlanDetails";
+import { PlanExecutionResult } from "./PlanExecutionResult";
 import { isOneOf } from "../shared/valueMembership";
-import {
-  AgentTool,
-  DeviceSetupState,
-  ActionSetupStatus,
-  TransportFeedProvider,
-} from "./agentToolContract";
+import { AgentTool, TransportFeedProvider } from "./agentToolContract";
 import { useTriggeredEffect } from "../components/useTriggeredEffect";
-import { ReviewedPlanStatus, ActionExecutionStatus, AgentPlanPlanningStatus } from "./aiAgentApi";
-import { DashboardTaskSummaryStatus } from "./aiAgentApi";
-import i18n from "../i18n";
-import { Trans, useTranslation } from "react-i18next";
+import {
+  ReviewedPlanStatus,
+  AgentPlanPlanningStatus,
+  DashboardTaskSummaryStatus,
+  AgentPlan,
+  ExecutePlanResponse,
+  executeAgentPlan,
+  getAgentPlan,
+} from "./aiAgentApi";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Link } from "react-router-dom";
 import { useActionConfirmation } from "../components/useActionConfirmation";
 import { sessionIdentityRevision, subscribeSession } from "../api/client";
-import { AgentPlan, ExecutePlanResponse, executeAgentPlan, getAgentPlan } from "./aiAgentApi";
 import { redactAssistantDetails } from "./assistantContext";
 import { DashboardCreationPreview } from "./DashboardCreationPreview";
 import { PlanClarificationForm } from "./PlanClarificationForm";
-import { DeviceSetupResult } from "./DeviceSetupResult";
-import { SOURCE_SETUP_TEXT, isDeviceGroup, isSourceSetupStatus } from "./deviceGroup";
+import { isDeviceGroup } from "./deviceGroup";
 import { NativeTableCreationPreview, nativeTableDefinition } from "./NativeTableCreationPreview";
 import { SourceMappingPreview, sourceMappingExample } from "./SourceMappingPreview";
 import { VehicleMonitoringPreview, monitoringReview } from "./VehicleMonitoringPreview";
@@ -340,111 +340,14 @@ export function PlanReview({
         </p>
       ) : null}
       {execution ? (
-        <section aria-label={t("aiAgent.planExecution")}>
-          <h3>
-            <Trans i18nKey="aiAgent.result2" values={{ value0: execution.status }} />
-          </h3>
-          {execution.status === ReviewedPlanStatus.UNKNOWN ? (
-            <p>{t("aiAgent.theResponseIsUncertainCheckTaskStatusBeforeAnyFurther")}</p>
-          ) : null}
-          {execution.actions.map((action) => (
-            <article className="registry-row" key={action.actionId}>
-              <div>
-                <strong>
-                  {plan.actions.find((step) => step.id === action.actionId)?.title ?? action.tool} ·{" "}
-                  {action.status}
-                </strong>
-                {typeof action.result?.summary === "string" && !conversational ? (
-                  <p className="assistant-result-text">{action.result.summary}</p>
-                ) : null}
-                {action.error ? <p>{action.error}</p> : null}
-                {action.result?.setupStatus === ActionSetupStatus.SOURCE_NOT_CONNECTED ? (
-                  <p>{t("aiAgent.deviceCreatedADataSourceHasNotBeenConnectedYet")}</p>
-                ) : null}
-                {isSourceSetupStatus(action.result?.setupStatus) ? (
-                  <p>{t(SOURCE_SETUP_TEXT[action.result.setupStatus])}</p>
-                ) : null}
-                {typeof action.result?.deviceId === "string" &&
-                ["WAITING_FOR_DATA", DeviceSetupState.TELEMETRY_READY].includes(
-                  String(action.result?.setupStatus),
-                ) ? (
-                  <DeviceSetupResult
-                    key={action.result.deviceId}
-                    deviceId={action.result.deviceId}
-                    initialStatus={String(action.result.setupStatus)}
-                  />
-                ) : null}
-                {action.result?.setupStatus === ActionSetupStatus.PRIVATE_DRAFT ? (
-                  <p>{t("aiAgent.privateDraftSavedCheckTheDataInTheStandardEditor")}</p>
-                ) : null}
-                {typeof action.result?.route === "string" &&
-                action.result.route.startsWith("/") &&
-                !action.result.route.startsWith("//") ? (
-                  <Link to={action.result.route} onClick={onOpen}>
-                    {t("aiAgent.openResult")}
-                  </Link>
-                ) : null}
-                {action.status === ActionExecutionStatus.SUCCESS &&
-                action.tool === AgentTool.CREATE_DEVICE &&
-                typeof action.result?.deviceId === "string" &&
-                /^[0-9a-f-]{36}$/i.test(action.result.deviceId) ? (
-                  <p>
-                    <Link
-                      to={`/ai-agent?deviceId=${encodeURIComponent(action.result.deviceId)}&workflow=dashboard`}
-                      onClick={onOpen}
-                    >
-                      {t("aiAgent.prepareASeparateDashboard")}
-                    </Link>
-                  </p>
-                ) : null}
-              </div>
-            </article>
-          ))}
-        </section>
+        <PlanExecutionResult
+          plan={plan}
+          execution={execution}
+          conversational={conversational}
+          onOpen={onOpen}
+        />
       ) : null}
-      <details>
-        <summary>
-          {conversational ? t("aiAgent.taskDetails") : t("aiAgent.advancedDiagnostics")}
-        </summary>
-        {plan.safetyNotes.map((note) => (
-          <p key={note}>{note}</p>
-        ))}
-        {conversational
-          ? plan.actions.map((action) => (
-              <details key={action.id}>
-                <summary>{action.title}</summary>
-                <pre>{JSON.stringify(redactAssistantDetails(action.parameters), null, 2)}</pre>
-              </details>
-            ))
-          : null}
-        <p>
-          <Trans
-            i18nKey="aiAgent.providerFallback"
-            values={{
-              value0: plan.providerName ?? plan.providerType ?? t("aiAgent.unavailable"),
-              value1:
-                plan.fallbackUsed === undefined
-                  ? t("aiAgent.unknown")
-                  : plan.fallbackUsed
-                    ? t("aiAgent.used")
-                    : t("aiAgent.notUsed"),
-            }}
-          />
-        </p>
-        {plan.version !== undefined ? (
-          <p>
-            <Trans
-              i18nKey="aiAgent.versionExpires"
-              values={{
-                value0: plan.version,
-                value1: plan.expiresAt
-                  ? new Date(plan.expiresAt).toLocaleString(i18n.resolvedLanguage)
-                  : t("aiAgent.unknown"),
-              }}
-            />
-          </p>
-        ) : null}
-      </details>
+      <PlanDetails plan={plan} conversational={conversational} />
     </section>
   );
 }

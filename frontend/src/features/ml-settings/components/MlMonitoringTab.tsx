@@ -60,10 +60,10 @@ export function MlMonitoringTab(props: {
     const deploymentPath = predictionPathLabel(props.prediction?.predictionPath);
     const canaryState =
       props.prediction?.canaryIncluded === true
-        ? "Included"
+        ? t("features.included")
         : props.prediction?.canaryIncluded === false
-          ? "Excluded"
-          : "N/A";
+          ? t("features.excluded2")
+          : t("features.nA");
     return {
       activeModels,
       canaryState,

@@ -1,3 +1,5 @@
+import { ResourceStatus } from "../../../components/useSectionResource";
+import { isOneOf } from "../../../shared/valueMembership";
 import { useEffect, useEffectEvent } from "react";
 import { MlModelFamily } from "../../../analytics/mlModelContract";
 import { datasetDeviceScope } from "../model/datasetDeviceScope";
@@ -31,7 +33,7 @@ export function useMlPipeline(
   };
   const labelsLoaded =
     workspace.labelsDatasetVersionId === datasetVersionId &&
-    ["ready", "empty"].includes(workspace.labelResource.status);
+    isOneOf(workspace.labelResource.status, [ResourceStatus.READY, ResourceStatus.EMPTY]);
   const evidence: PipelineEvidence = {
     datasets,
     snapshots: featureSnapshots,

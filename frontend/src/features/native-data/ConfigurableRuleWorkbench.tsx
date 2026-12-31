@@ -1,69 +1,28 @@
-import { t } from "../../i18n";
+import { NATIVE_LANGUAGE_VERSION, NativeDocumentKind } from "./nativeDocumentContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { compileConfigurableRule, type RuleCompilation } from "./configurableRuleApi";
 import type { Language } from "./nativeDataApi";
 import { ConfigurableRuleWindowPreview, type PreviewNode } from "./ConfigurableRuleWindowPreview";
 import { ConfigurableRuleActivation } from "./ConfigurableRuleActivation";
-import { RuleDependencyComparison } from "./RuleDependencyComparison";
-import { RuleNodeSettings, type NodeSettingsSchema } from "./RuleNodeSettings";
+import { PreparedRule } from "./PreparedRule";
+import { RuleGraphNodeEditor } from "./RuleGraphNodeEditor";
+import {
+  buildRuleGraph,
+  circleIds,
+  coveredSource,
+  emptyRuleSettings,
+  ownerReadSet,
+  previewableNodes,
+  publishedRuleMethods,
+  readObject,
+  type DraftNode,
+  type JsonObject,
+} from "./ruleGraphDraft";
 import { me } from "../../auth/authApi";
 import { getCurrentDeviceAccount } from "../../devices/devicesApi";
 import { readRuleActivation, type RuleActivationRecovery } from "./ruleActivationRecovery";
 import { emptyRuleCoverage, RuleSourceCoverage } from "./RuleSourceCoverage";
-
-type JsonObject = Record<string, unknown>;
-type DraftNode = {
-  key: number;
-  id: string;
-  method: string;
-  inputs: Record<string, number>;
-  config: string;
-};
-type PublishedNode = {
-  properties?: {
-    method?: { const?: string };
-    inputs?: { properties?: JsonObject; required?: string[] };
-    config?: NodeSettingsSchema;
-  };
-};
-
-function isObject(value: unknown): value is JsonObject {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function readObject(value: string, label: string): JsonObject {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(value, (_key, item: unknown) => {
-      if (
-        typeof item === "number" &&
-        (!Number.isFinite(item) || (Number.isInteger(item) && !Number.isSafeInteger(item)))
-      ) {
-        throw new Error(t("features.aNumberExceedsTheBrowserSSupportedRange"));
-      }
-      return item;
-    });
-  } catch (failure) {
-    throw new Error(`${label}: ${(failure as Error).message}`);
-  }
-  if (!isObject(parsed)) throw new Error(t("features.valueMustBeAJsonObject", { value0: label }));
-  return parsed;
-}
-
-const emptySpec = JSON.stringify(
-  {
-    ruleId: "",
-    revision: 1,
-    name: "",
-    executionGrantId: "",
-    coverage: {},
-    decimalPolicy: {},
-    timing: {},
-  },
-  null,
-  2,
-);
 
 export function ConfigurableRuleWorkbench({
   language,
@@ -75,7 +34,7 @@ export function ConfigurableRuleWorkbench({
   onActivationChange: (active: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const [spec, setSpec] = useState(emptySpec);
+  const [spec, setSpec] = useState(emptyRuleSettings);
   const [coverage, setCoverage] = useState(emptyRuleCoverage);
   const [readSet, setReadSet] = useState<string | null>(null);
   const [nodes, setNodes] = useState<DraftNode[]>([]);
@@ -102,35 +61,7 @@ export function ConfigurableRuleWorkbench({
   const [identityError, setIdentityError] = useState<string | null>(null);
   const [recovery, setRecovery] = useState<RuleActivationRecovery | null>(null);
   const sequence = useRef(0);
-  const ruleSchema = language?.registry.$defs.Rule as
-    | {
-        properties?: {
-          nodes?: {
-            items?: {
-              oneOf?: PublishedNode[];
-            };
-          };
-        };
-      }
-    | undefined;
-  const methods = new Map(
-    (ruleSchema?.properties?.nodes?.items?.oneOf ?? []).flatMap((node) => {
-      const method = node.properties?.method?.const;
-      const inputs = node.properties?.inputs;
-      return method && inputs?.properties
-        ? [
-            [
-              method,
-              {
-                ports: Object.keys(inputs.properties),
-                required: inputs.required ?? [],
-                config: node.properties?.config,
-              },
-            ] as const,
-          ]
-        : [];
-    }),
-  );
+  const methods = publishedRuleMethods(language);
   const selectedTerminal = nodes.find((node) => node.key === terminal);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -158,18 +89,6 @@ export function ConfigurableRuleWorkbench({
     setError(null);
   }
 
-  function ownerSet(account: string, source: JsonObject) {
-    return {
-      account,
-      binding: source.bindingId,
-      schemaRevision: source.schemaRevision,
-      from: coverage.from,
-      boundary: coverage.boundary,
-      proofId: coverage.proofId,
-      ...(coverage.circles.length ? { circles: coverage.circles } : {}),
-    };
-  }
-
   async function prepare(event: FormEvent) {
     event.preventDefault();
     if (busy || activationOpen) return;
@@ -182,58 +101,20 @@ export function ConfigurableRuleWorkbench({
       const metadata = readObject(spec, t("features.ruleSettings"));
       if ("nodes" in metadata || "terminal" in metadata)
         throw new Error(t("features.chooseGraphNodesAndTheOutputNodeInTheEditor"));
-      const ids = nodes.map((node) => node.id.trim());
-      if (ids.some((id) => !id) || new Set(ids).size !== ids.length)
-        throw new Error(t("features.eachNodeNeedsADistinctName"));
+      const graph = buildRuleGraph(nodes, methods);
       if (!selectedTerminal) throw new Error(t("features.chooseARuleOutputNode"));
-      const graph = nodes.map((node) => {
-        const method = methods.get(node.method);
-        if (!method)
-          throw new Error(t("features.chooseAPublishedMethodForValue", { value0: node.id }));
-        const inputs = Object.fromEntries(
-          method.ports.flatMap((port) => {
-            const from = nodes.find(
-              (candidate) => candidate.key === node.inputs[port] && candidate.key !== node.key,
-            );
-            if (!from && method.required.includes(port))
-              throw new Error(
-                t("features.chooseAnInputForValueValue", { value0: node.id, value1: port }),
-              );
-            return from ? [[port, from.id.trim()]] : [];
-          }),
-        );
-        return {
-          id: node.id.trim(),
-          method: node.method,
-          inputs,
-          config: readObject(node.config, t("features.settingsForValue", { value0: node.id })),
-        };
-      });
       let owners: JsonObject;
-      if (readSet !== null) {
-        owners = readObject(readSet, t("features.ownerReadSet"));
-      } else {
-        const sources = graph.filter((node) => node.method === "read_stream");
-        if (sources.length !== 1)
-          throw new Error(t("features.chooseOneReadStreamNodeForSourceCoverage"));
-        const source = sources[0].config;
-        if (
-          typeof source.bindingId !== "string" ||
-          typeof source.schemaRevision !== "number" ||
-          source.schemaRevision < 1
-        ) {
-          throw new Error(t("features.setTheSourceBindingIdAndSchemaRevisionOnThe"));
-        }
-        if (!coverage.proofId || !coverage.from || !coverage.boundary)
-          throw new Error(t("features.completeTheSourceCoverageSettings"));
+      if (readSet !== null) owners = readObject(readSet, t("features.ownerReadSet"));
+      else {
+        const source = coveredSource(graph, coverage);
         const account = await getCurrentDeviceAccount(controller.signal);
         if (controller.signal.aborted) return;
-        owners = ownerSet(account.id, source);
+        owners = ownerReadSet(account.id, source, coverage);
       }
       const result = await compileConfigurableRule(
         {
-          language: "VCL/1",
-          kind: "RULE",
+          language: NATIVE_LANGUAGE_VERSION,
+          kind: NativeDocumentKind.RULE,
           spec: { ...metadata, nodes: graph, terminal: selectedTerminal.id.trim() },
         },
         owners,
@@ -247,26 +128,13 @@ export function ConfigurableRuleWorkbench({
         previous?.account === account && previous.ruleId === ruleId ? previous.compilation : null,
       );
       lastPrepared.current = { account, ruleId, compilation: result };
-      const methodsByNode = new Map(graph.map(({ id, method }) => [id, method]));
       setPrepared({
         compilation: result,
         account,
         ruleId,
         grantId: String(metadata.executionGrantId).toLowerCase(),
-        windowNodes: graph
-          .filter((node) => ["window_aggregate", "interval_union_window"].includes(node.method))
-          .map(({ id }) => ({ id })),
-        sessionNodes: graph
-          .filter((node) => node.method === "absent_within")
-          .map(({ id, inputs }) => ({
-            id,
-            zone: methodsByNode.get(String(inputs.sessions)) === "zone_session",
-          })),
-        circles: Array.isArray(owners.circles)
-          ? owners.circles.flatMap((circle: unknown) =>
-              isObject(circle) && typeof circle.id === "string" ? [circle.id] : [],
-            )
-          : [],
+        ...previewableNodes(graph),
+        circles: circleIds(owners),
       });
     } catch (failure) {
       if (!controller.signal.aborted) setError((failure as Error).message);
@@ -293,100 +161,28 @@ export function ConfigurableRuleWorkbench({
               onChange={(event) => edit(() => setSpec(event.target.value))}
             />
           </label>
-          {nodes.map((node, index) => {
-            const method = methods.get(node.method);
-            function update(change: Partial<DraftNode>) {
-              edit(() =>
-                setNodes((items) =>
-                  items.map((item) => (item.key === node.key ? { ...item, ...change } : item)),
-                ),
-              );
-            }
-            return (
-              <fieldset className="native-field" key={node.key}>
-                <legend>
-                  {t("features.node")} {node.id.trim() || index + 1}
-                </legend>
-                <label>
-                  {t("features.nodeName")}{" "}
-                  <input
-                    required
-                    value={node.id}
-                    onChange={(event) => update({ id: event.target.value })}
-                  />
-                </label>
-                <label>
-                  {t("features.method")}{" "}
-                  <select
-                    required
-                    value={node.method}
-                    onChange={(event) => {
-                      const selected = event.target.value;
-                      const ports = methods.get(selected)?.ports ?? [];
-                      update({
-                        method: selected,
-                        inputs: Object.fromEntries(
-                          Object.entries(node.inputs).filter(([port]) => ports.includes(port)),
-                        ),
-                      });
-                    }}
-                  >
-                    <option value="">{t("features.selectMethod")}</option>
-                    {Array.from(methods.keys(), (name) => (
-                      <option key={name} value={name}>
-                        {name.replace(/_/g, " ")}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {method?.ports.map((port) => (
-                  <label key={port}>
-                    {t("features.input")} {port.replace(/_/g, " ")}
-                    <select
-                      required={method.required.includes(port)}
-                      value={
-                        nodes.some((candidate) => candidate.key === node.inputs[port])
-                          ? node.inputs[port]
-                          : ""
-                      }
-                      onChange={(event) => {
-                        const inputs = { ...node.inputs };
-                        if (event.target.value === "") delete inputs[port];
-                        else inputs[port] = Number(event.target.value);
-                        update({ inputs });
-                      }}
-                    >
-                      <option value="">{t("features.selectInputNode")}</option>
-                      {nodes
-                        .filter((candidate) => candidate.key !== node.key)
-                        .map((candidate) => (
-                          <option key={candidate.key} value={candidate.key}>
-                            {candidate.id.trim() || t("features.unnamedNode")}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                ))}
-                <RuleNodeSettings
-                  schema={method?.config}
-                  json={node.config}
-                  onChange={(config) => update({ config })}
-                />
-                <button
-                  className="ghost-button"
-                  type="button"
-                  onClick={() =>
-                    edit(() => {
-                      setNodes((items) => items.filter((item) => item.key !== node.key));
-                      if (terminal === node.key) setTerminal(null);
-                    })
-                  }
-                >
-                  {t("features.removeNode")}
-                </button>
-              </fieldset>
-            );
-          })}
+          {nodes.map((node, index) => (
+            <RuleGraphNodeEditor
+              key={node.key}
+              node={node}
+              position={index + 1}
+              nodes={nodes}
+              methods={methods}
+              onChange={(change) =>
+                edit(() =>
+                  setNodes((items) =>
+                    items.map((item) => (item.key === node.key ? { ...item, ...change } : item)),
+                  ),
+                )
+              }
+              onRemove={() =>
+                edit(() => {
+                  setNodes((items) => items.filter((item) => item.key !== node.key));
+                  if (terminal === node.key) setTerminal(null);
+                })
+              }
+            />
+          ))}
           <button
             className="ghost-button"
             type="button"
@@ -444,7 +240,9 @@ export function ConfigurableRuleWorkbench({
             type="button"
             onClick={() =>
               edit(() =>
-                setReadSet(readSet === null ? JSON.stringify(ownerSet("", {}), null, 2) : null),
+                setReadSet(
+                  readSet === null ? JSON.stringify(ownerReadSet("", {}, coverage), null, 2) : null,
+                ),
               )
             }
           >
@@ -461,48 +259,7 @@ export function ConfigurableRuleWorkbench({
         <p role="status">{t("features.validatingRuleAgainstCurrentSourcesAndPermissions")}</p>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}
-      {compilation ? (
-        <section className="native-field" aria-label={t("features.preparedRule")}>
-          <h3>{t("features.preparedRule")}</h3>
-          <p>
-            <Trans
-              i18nKey="features.sourceWindowTo"
-              values={{
-                value0: compilation.checkpoint.source.from,
-                value1: compilation.checkpoint.source.boundary,
-              }}
-            />
-          </p>
-          <details>
-            <summary>{t("features.bundleAndDependencyDigests")}</summary>
-            <dl>
-              <dt>{t("features.bundleId")}</dt>
-              <dd>{compilation.bundleId}</dd>
-              <dt>{t("features.bundleDigest")}</dt>
-              <dd>{compilation.bundleDigest}</dd>
-              <dt>{t("features.startCheckpoint")}</dt>
-              <dd>{compilation.checkpoint.digest}</dd>
-              <dt>{t("features.sourceCheckpoint")}</dt>
-              <dd>{compilation.checkpoint.source.digest}</dd>
-              {Object.entries(compilation.checkpoint.references).map(([node, pin]) => (
-                <div key={node}>
-                  <dt>
-                    <Trans i18nKey="features.reference2" values={{ value0: node }} />
-                  </dt>
-                  <dd>{pin.manifestDigest}</dd>
-                </div>
-              ))}
-            </dl>
-          </details>
-          {comparison ? (
-            <RuleDependencyComparison
-              previous={comparison}
-              current={compilation}
-              title={t("features.changesSinceThePreviousPreparation")}
-            />
-          ) : null}
-        </section>
-      ) : null}
+      {compilation ? <PreparedRule compilation={compilation} previous={comparison} /> : null}
       {prepared?.windowNodes.length ? (
         <ConfigurableRuleWindowPreview
           key="window"

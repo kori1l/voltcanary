@@ -1,9 +1,7 @@
 import { t } from "../i18n";
 export class RequestDeadlineError extends Error {
   constructor() {
-    super(
-      "The server response was not received in time. Refresh current records before retrying changes.",
-    );
+    super(t("components.theServerResponseWasNotReceivedInTimeRefresh"));
     this.name = "RequestDeadlineError";
   }
 }

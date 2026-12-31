@@ -162,7 +162,9 @@ export function DeviceSimulationPanel({
           <section className="metric-grid">
             <Metric
               label={t("devices.status")}
-              valueText={simulationStatus ? formatEnum(simulationStatus.status) : "Unknown"}
+              valueText={
+                simulationStatus ? formatEnum(simulationStatus.status) : t("aiAgent.unknown")
+              }
             />
             <Metric label={t("devices.protocol")} valueText={simulationConfig.protocol} />
             <Metric

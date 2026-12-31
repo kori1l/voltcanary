@@ -1,8 +1,15 @@
-import type { MlLifecycleImpact } from "../../../analytics/mlLifecycleActionContract";
+import type {
+  MlLifecycleAction,
+  MlLifecycleImpact,
+} from "../../../analytics/mlLifecycleActionContract";
 import type { ConfirmationRequest } from "../../../components/useActionConfirmation";
 import { useEntityCommands } from "../../../components/useEntityCommands";
 import { sanitizeApiMessage } from "../../../api/client";
-import { formatImpactDependencies, requestLifecycleReason } from "../model/mlLifecycleActions";
+import {
+  formatImpactDependencies,
+  lifecycleCommandLabel,
+  requestLifecycleReason,
+} from "../model/mlLifecycleActions";
 export function useMlLifecycleCommands(
   confirm: (request: ConfirmationRequest) => Promise<string | null>,
   refresh: () => Promise<boolean>,
@@ -13,7 +20,7 @@ export function useMlLifecycleCommands(
   async function execute(
     key: string,
     id: string,
-    action: string,
+    action: MlLifecycleAction,
     label: string,
     preview: () => Promise<MlLifecycleImpact>,
     mutate: (reason: string) => Promise<unknown>,
@@ -23,7 +30,7 @@ export function useMlLifecycleCommands(
   ) {
     let reason = "";
     await commands.run(key, {
-      label: `${action} ${label}`,
+      label: lifecycleCommandLabel(action, label),
       review: async () => {
         const impact = await preview();
         if (impact.blocked) {

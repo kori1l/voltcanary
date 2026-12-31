@@ -1,3 +1,10 @@
+import { ALL_FILTER, CUSTOM_TIME_RANGE } from "../../../shared/filterValues";
+import {
+  DatasetWorkbenchPreviewStatus,
+  type DatasetWorkbenchDraft,
+  type DatasetWorkbenchQuickRange,
+  type DatasetWorkbenchValidation,
+} from "./datasetWorkbench.types";
 import { MlTrainingSplitStrategy } from "../../../analytics/mlDatasetContract";
 import { MlModelFamily } from "../../../analytics/mlModelContract";
 import {
@@ -9,11 +16,6 @@ import {
 } from "../../../analytics/mlDatasetPreviewContract";
 import { DeviceStatus, type Device } from "../../../devices/devicesApi";
 import { t } from "../../../i18n";
-import type {
-  DatasetWorkbenchDraft,
-  DatasetWorkbenchQuickRange,
-  DatasetWorkbenchValidation,
-} from "./datasetWorkbench.types";
 
 const hourMs = 60 * 60 * 1000;
 
@@ -31,14 +33,14 @@ export const defaultDatasetWorkbenchDraft: DatasetWorkbenchDraft = {
   horizonDays: DEFAULT_HORIZON_DAYS,
   deviceIds: [],
   deviceQuery: "",
-  deviceTypeFilter: "all",
-  deviceStatusFilter: "all",
+  deviceTypeFilter: ALL_FILTER,
+  deviceStatusFilter: ALL_FILTER,
   metricSelectionMode: MlMetricSelectionMode.COMMON,
   selectedMetrics: [],
   focusedMetric: "",
   from: "2026-07-01T00:00",
   to: "2026-07-02T00:00",
-  quickRange: "custom",
+  quickRange: CUSTOM_TIME_RANGE,
   selectedCandidateId: null,
   splitStrategy: MlTrainingSplitStrategy.TIME_BASED,
   featureConfigVersion: "feature-config-v1",
@@ -54,7 +56,7 @@ export function applyQuickRange(
   range: DatasetWorkbenchQuickRange,
   now = new Date(),
 ): Pick<DatasetWorkbenchDraft, "from" | "to" | "quickRange"> {
-  if (range === "custom") {
+  if (range === CUSTOM_TIME_RANGE) {
     return {
       from: defaultDatasetWorkbenchDraft.from,
       to: defaultDatasetWorkbenchDraft.to,
@@ -75,7 +77,7 @@ export function buildPreviewRequest(
   return {
     modelFamily: draft.modelFamily,
     deviceIds: draft.deviceIds,
-    deviceType: draft.deviceTypeFilter === "all" ? null : draft.deviceTypeFilter,
+    deviceType: draft.deviceTypeFilter === ALL_FILTER ? null : draft.deviceTypeFilter,
     deviceMetadata: {},
     metricSelectionMode: draft.metricSelectionMode,
     selectedMetrics: draft.selectedMetrics,
@@ -153,10 +155,10 @@ export function selectedDeviceSummary(
 export function filterDevices(devices: Device[], draft: DatasetWorkbenchDraft) {
   const query = draft.deviceQuery.trim().toLowerCase();
   return devices.filter((device) => {
-    if (draft.deviceTypeFilter !== "all" && device.type !== draft.deviceTypeFilter) {
+    if (draft.deviceTypeFilter !== ALL_FILTER && device.type !== draft.deviceTypeFilter) {
       return false;
     }
-    if (draft.deviceStatusFilter !== "all" && device.status !== draft.deviceStatusFilter) {
+    if (draft.deviceStatusFilter !== ALL_FILTER && device.status !== draft.deviceStatusFilter) {
       return false;
     }
     if (!query) {
@@ -189,7 +191,7 @@ export function validateWorkbench(
   draft: DatasetWorkbenchDraft,
   devices: Device[],
   preview: MlDatasetWorkbenchPreviewResponse | null,
-  previewStatus: "idle" | "loading" | "ready" | "stale" | "error",
+  previewStatus: DatasetWorkbenchPreviewStatus,
 ): DatasetWorkbenchValidation {
   const staleDeviceIds = selectedDeviceSummary(devices, draft.deviceIds, preview).staleDeviceIds;
   const availableNames = availableMetricNames(preview);
@@ -228,13 +230,13 @@ export function validateWorkbench(
     createDisabledReason = t("features.previewRangeMustBeValueDaysOrLess", {
       value0: maxPreviewRangeDays,
     });
-  } else if (previewStatus === "idle") {
+  } else if (previewStatus === DatasetWorkbenchPreviewStatus.IDLE) {
     createDisabledReason = t("features.runPreviewBeforeCreatingADataset");
-  } else if (previewStatus === "loading") {
+  } else if (previewStatus === DatasetWorkbenchPreviewStatus.LOADING) {
     createDisabledReason = t("features.previewIsStillLoading");
-  } else if (previewStatus === "stale") {
+  } else if (previewStatus === DatasetWorkbenchPreviewStatus.STALE) {
     createDisabledReason = t("features.previewIsStaleRefreshPreviewFirst");
-  } else if (previewStatus === "error") {
+  } else if (previewStatus === DatasetWorkbenchPreviewStatus.ERROR) {
     createDisabledReason = t("features.previewFailedRetryBeforeCreating");
   } else if (preview?.status === MlWorkbenchStatus.BLOCKED) {
     createDisabledReason = t("features.previewIsBlocked");

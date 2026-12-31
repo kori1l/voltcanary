@@ -6,7 +6,7 @@ export function CopyIdentifier({ value }: { value: string }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
-      setMessage("ID copied.");
+      setMessage(t("components.idCopied"));
     } catch {
       setMessage(t("components.copyFailedSelectTheIdentifierAndCopyItManually"));
     }

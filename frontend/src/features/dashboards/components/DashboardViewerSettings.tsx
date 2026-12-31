@@ -1,12 +1,15 @@
 import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
-import { DashboardMetadataStatus } from "../../../dashboards/dashboardsApi";
+import {
+  DashboardMetadataStatus,
+  type DashboardView,
+  type RuntimeContext,
+} from "../../../dashboards/dashboardsApi";
 import { useTranslation } from "react-i18next";
 import { DashboardSharingSettings } from "./DashboardSharingSettings";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Dialog } from "../../../components/Dialog";
 import { ReadRefreshControl } from "../../../components/ReadRefresh";
-import type { DashboardView, RuntimeContext } from "../../../dashboards/dashboardsApi";
 import { DashboardManagement } from "./DashboardManagement";
 import { DashboardRuntimeControls } from "./DashboardRuntimeControls";
 
@@ -23,6 +26,14 @@ type Props = {
   onLifecycle: () => void;
   onClose: () => void;
 };
+const ViewerSettingsSection = { DATA: "data", REFRESH: "refresh", MANAGE: "manage" } as const;
+type ViewerSettingsSection = (typeof ViewerSettingsSection)[keyof typeof ViewerSettingsSection];
+const sectionNames = {
+  [ViewerSettingsSection.DATA]: "features.dataAndTime",
+  [ViewerSettingsSection.REFRESH]: "features.refresh",
+  [ViewerSettingsSection.MANAGE]: "features.manage",
+} as const;
+
 export function DashboardViewerSettings({
   view,
   context,
@@ -37,7 +48,7 @@ export function DashboardViewerSettings({
   onClose,
 }: Props) {
   const { t } = useTranslation();
-  const [section, setSection] = useState(t("features.dataAndTime"));
+  const [section, setSection] = useState<ViewerSettingsSection>(ViewerSettingsSection.DATA);
   const active = !!view.definition && view.dashboard.status === DashboardMetadataStatus.ACTIVE;
   return (
     <Dialog title={t("features.dashboardSettings")} side onClose={onClose}>
@@ -46,18 +57,18 @@ export function DashboardViewerSettings({
           className="dashboard-config-sections"
           aria-label={t("features.dashboardSettingsSections")}
         >
-          {[t("features.dataAndTime"), "Refresh", "Manage"].map((name) => (
+          {Object.values(ViewerSettingsSection).map((name) => (
             <button
               className="ghost-button"
               aria-pressed={section === name}
               onClick={() => setSection(name)}
               key={name}
             >
-              {name}
+              {t(sectionNames[name])}
             </button>
           ))}
         </nav>
-        {section === "Data and time" ? (
+        {section === ViewerSettingsSection.DATA ? (
           <section className="dashboard-settings-data">
             <h3>{t("features.dataAndTime")}</h3>
             {active ? (
@@ -72,7 +83,7 @@ export function DashboardViewerSettings({
             )}
           </section>
         ) : null}
-        {section === "Refresh" ? (
+        {section === ViewerSettingsSection.REFRESH ? (
           <section className="dashboard-settings-section">
             <h3>{t("features.refresh")}</h3>
             {active ? (
@@ -90,7 +101,7 @@ export function DashboardViewerSettings({
             )}
           </section>
         ) : null}
-        {section === "Manage" ? (
+        {section === ViewerSettingsSection.MANAGE ? (
           <>
             <section className="dashboard-settings-section">
               <h3>{t("app.navigation")}</h3>

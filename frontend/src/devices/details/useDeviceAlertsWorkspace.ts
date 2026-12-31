@@ -1,8 +1,15 @@
+import { ALL_FILTER, UNRESOLVED_FILTER } from "../../shared/filterValues";
+import {
+  AlertAction,
+  AlertResponseStatus,
+  acknowledgeAlert,
+  AlertResponse,
+  listAlerts,
+  resolveAlert,
+} from "../../alerts/alertsApi";
 import { severityRank } from "../../alerts/alertSeverity";
-import { AlertResponseStatus } from "../../alerts/alertsApi";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
-import { acknowledgeAlert, AlertResponse, listAlerts, resolveAlert } from "../../alerts/alertsApi";
 import { useActionConfirmation } from "../../components/useActionConfirmation";
 import { useSectionResource } from "../../components/useSectionResource";
 
@@ -12,15 +19,15 @@ export function useDeviceAlertsWorkspace(deviceId: string | undefined) {
   const resource = useSectionResource<AlertResponse[]>(deviceId);
   const deviceAlerts = resource.data ?? [];
   const setDeviceAlerts = resource.setData;
-  const [deviceAlertStatusFilter, setDeviceAlertStatusFilter] = useState("all");
+  const [deviceAlertStatusFilter, setDeviceAlertStatusFilter] = useState(ALL_FILTER);
   const [showAllDeviceAlerts, setShowAllDeviceAlerts] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const filteredDeviceAlerts = deviceAlerts
     .filter((alert) => {
-      if (deviceAlertStatusFilter === "active")
+      if (deviceAlertStatusFilter === UNRESOLVED_FILTER)
         return alert.status !== AlertResponseStatus.RESOLVED;
-      return deviceAlertStatusFilter === "all" || alert.status === deviceAlertStatusFilter;
+      return deviceAlertStatusFilter === ALL_FILTER || alert.status === deviceAlertStatusFilter;
     })
     .sort(
       (left, right) =>
@@ -41,10 +48,10 @@ export function useDeviceAlertsWorkspace(deviceId: string | undefined) {
     );
   }
 
-  async function updateDeviceAlert(alertId: string, action: "ack" | "resolve") {
+  async function updateDeviceAlert(alertId: string, action: AlertAction) {
     setError(null);
     try {
-      if (action === "ack") {
+      if (action === AlertAction.ACKNOWLEDGE) {
         await acknowledgeAlert(alertId);
       } else {
         const reason = await confirmation.confirm({

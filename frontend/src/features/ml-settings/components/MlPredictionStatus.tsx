@@ -1,5 +1,6 @@
-import { failureRiskBandLabel } from "../model/predictionPresentation";
+import { BASELINE_POLICY_SOURCE, MlDeploymentMode } from "../../../analytics/mlDeploymentContract";
 import {
+  failureRiskBandLabel,
   predictionModelTypeLabel,
   predictionFallbackLabel,
   predictionPathLabel,
@@ -87,7 +88,8 @@ export function MlStatus({
         <div>
           <dt>{t("features.policy")}</dt>
           <dd>
-            {prediction.policySource ?? "BASELINE"} / {prediction.deploymentMode ?? "DISABLED"}
+            {prediction.policySource ?? BASELINE_POLICY_SOURCE} /{" "}
+            {prediction.deploymentMode ?? MlDeploymentMode.DISABLED}
           </dd>
         </div>
         <div>

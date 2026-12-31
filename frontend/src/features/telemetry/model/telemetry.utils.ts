@@ -33,12 +33,12 @@ export function formatMetricValue(
     const doors = metricKey?.endsWith("doorsOpen");
     return value === 0
       ? doors
-        ? "Closed"
-        : "False"
+        ? t("features.closed")
+        : t("features.false2")
       : value === 1
         ? doors
-          ? "Open"
-          : "True"
+          ? t("devices.open")
+          : t("features.true2")
         : t("features.mixedStates");
   }
   return `${formatCompactNumber(value)}${unit ? ` ${unit}` : ""}`;

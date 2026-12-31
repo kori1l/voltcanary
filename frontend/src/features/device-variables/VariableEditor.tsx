@@ -454,7 +454,16 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                     setDetail(await api.variableDetail(device.type, detail.definition.id));
                     setRefresh((value) => value + 1);
                     setMessage(
-                      `Type default saved. ${outcomes.map((item) => `${item.deviceId}: ${item.status}${item.diagnostic ? " — " + item.diagnostic : ""}`).join("; ") || t("features.existingBindingsRemainPinnedFutureEligibleSourcesInheritThe")}`,
+                      t("features.typeDefaultSavedValue", {
+                        value0:
+                          outcomes
+                            .map(
+                              (item) =>
+                                `${item.deviceId}: ${item.status}${item.diagnostic ? ` — ${item.diagnostic}` : ""}`,
+                            )
+                            .join("; ") ||
+                          t("features.existingBindingsRemainPinnedFutureEligibleSourcesInheritThe"),
+                      }),
                     );
                   })
                 }

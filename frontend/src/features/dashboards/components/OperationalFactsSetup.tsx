@@ -312,13 +312,19 @@ export function OperationalFactsSetup({
           <label>
             {t("features.weekday")}{" "}
             <select value={day} onChange={(e) => setDay(Number(e.target.value))}>
-              {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(
-                (d, i) => (
-                  <option key={d} value={i + 1}>
-                    {d}
-                  </option>
-                ),
-              )}
+              {[
+                t("features.monday"),
+                t("features.tuesday"),
+                t("features.wednesday"),
+                t("features.thursday"),
+                t("features.friday"),
+                t("features.saturday"),
+                t("features.sunday"),
+              ].map((d, i) => (
+                <option key={d} value={i + 1}>
+                  {d}
+                </option>
+              ))}
             </select>
           </label>
           <label>

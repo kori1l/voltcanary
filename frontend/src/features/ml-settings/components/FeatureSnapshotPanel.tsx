@@ -1,3 +1,8 @@
+import {
+  DEFAULT_FEATURE_TEMPLATE_ID,
+  DEFAULT_FEATURE_TEMPLATE_VERSION,
+  MAX_HORIZON_DAYS,
+} from "../model/trainingTemplates";
 import { Trans, useTranslation } from "react-i18next";
 import type { MlFeatureSnapshotResponse } from "../../../analytics/mlFeatureSnapshotsApi";
 import {
@@ -7,7 +12,6 @@ import {
 import { MlModelFamily } from "../../../analytics/mlModelContract";
 import type { useFeatureSnapshotDraft } from "../hooks/useFeatureSnapshotDraft";
 import type { DatasetLifecycleKind, WorkflowMode } from "../model/mlConsolePresentation";
-import { MAX_HORIZON_DAYS } from "../model/trainingTemplates";
 
 /** Generates feature snapshots of a dataset and lists the existing ones. */
 export function FeatureSnapshotPanel({
@@ -64,7 +68,7 @@ export function FeatureSnapshotPanel({
             value={featureTemplateId}
             onChange={(event) => draft.update({ featureTemplateId: event.target.value })}
           >
-            <option value="generic-appliance">{t("devices.genericAppliance")}</option>
+            <option value={DEFAULT_FEATURE_TEMPLATE_ID}>{t("devices.genericAppliance")}</option>
             <option value="fridge-freezer">{t("features.fridgeFreezer")}</option>
           </select>
         </label>
@@ -196,7 +200,9 @@ function FeatureSnapshotSummary({ snapshot }: { snapshot: MlFeatureSnapshotRespo
         <div>
           <dt>{t("features.horizon")}</dt>
           <dd>
-            {snapshot.horizonDays ? `${snapshot.horizonDays} days` : t("features.notRequired")}
+            {snapshot.horizonDays
+              ? t("common.dayCount", { count: snapshot.horizonDays })
+              : t("features.notRequired")}
           </dd>
         </div>
         <div>
@@ -233,8 +239,8 @@ function FeatureSnapshotSummary({ snapshot }: { snapshot: MlFeatureSnapshotRespo
         <div>
           <dt>{t("features.template")}</dt>
           <dd>
-            {snapshot.featureTemplateId ?? "generic-appliance"} /{" "}
-            {snapshot.featureTemplateVersion ?? "template-v1"}
+            {snapshot.featureTemplateId ?? DEFAULT_FEATURE_TEMPLATE_ID} /{" "}
+            {snapshot.featureTemplateVersion ?? DEFAULT_FEATURE_TEMPLATE_VERSION}
           </dd>
         </div>
       </dl>

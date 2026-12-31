@@ -19,7 +19,11 @@ export type WorkflowMode = DatasetWorkbenchModelFamily;
 
 export type FeatureSnapshotConfig = Parameters<typeof generateFeatureSnapshot>[0];
 
-export type DatasetLifecycleKind = "dataset" | "snapshot";
+export const DatasetLifecycleKind = {
+  DATASET: "dataset",
+  SNAPSHOT: "snapshot",
+} as const;
+export type DatasetLifecycleKind = (typeof DatasetLifecycleKind)[keyof typeof DatasetLifecycleKind];
 
 export { lifecycleStatusFilters } from "../../../analytics/mlLifecycleContract";
 
@@ -62,10 +66,10 @@ export function formatCanaryState(prediction: PredictionResponse) {
       ? ""
       : ` / ${prediction.canaryPercent}%`;
   if (prediction.canaryIncluded === true) {
-    return `Included${percent}`;
+    return `${t("features.included")}${percent}`;
   }
   if (prediction.canaryIncluded === false) {
-    return `Excluded${percent}`;
+    return `${t("features.excluded2")}${percent}`;
   }
   return percent ? percent.slice(3) : "N/A";
 }
@@ -146,7 +150,7 @@ export { riskDriverDirectionLabel as readableDriverDirection } from "./predictio
 
 export function formatTrainingWindow(value: Record<string, unknown> | undefined) {
   if (!value || Object.keys(value).length === 0) {
-    return "Unavailable";
+    return t("aiAgent.unavailable");
   }
   const start =
     stringMetric(value, "start") ??
@@ -155,7 +159,7 @@ export function formatTrainingWindow(value: Record<string, unknown> | undefined)
   const end =
     stringMetric(value, "end") ?? stringMetric(value, "to") ?? stringMetric(value, "windowEnd");
   if (start || end) {
-    return `${start ?? "unknown start"} - ${end ?? "unknown end"}`;
+    return `${start ?? t("features.unknownStart")} - ${end ?? t("features.unknownEnd")}`;
   }
   return Object.entries(value)
     .map(([key, item]) => `${humanizeKey(key)}: ${formatQualityValue(item)}`)

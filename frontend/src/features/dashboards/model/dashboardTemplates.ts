@@ -1,3 +1,5 @@
+import { isOneOf } from "../../../shared/valueMembership";
+import { WidgetType } from "../../../dashboards/dashboardQueriesApi";
 import { DashboardTimeMode, DashboardTimePreset } from "../../../dashboards/dashboardTimeContract";
 import { BuiltInDeviceType } from "../../../devices/deviceContract";
 import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
@@ -9,6 +11,16 @@ import {
   type DashboardWidget,
 } from "../../../dashboards/dashboardsApi";
 import { blankDashboard, normalizeLayouts } from "./dashboardLayout";
+/** Newer template versions need a newer console. */
+export const SUPPORTED_TEMPLATE_VERSION = 1;
+
+/** Templates of the server catalog whose binding needs an extra step. */
+export const SpecialTemplate = {
+  ENERGY: "energy",
+  REFRIGERATION: "refrigeration",
+  MY_DEVICES: "my-devices",
+} as const;
+export type SpecialTemplate = (typeof SpecialTemplate)[keyof typeof SpecialTemplate];
 export interface TemplatePanel {
   key: string;
   type: string;
@@ -50,24 +62,28 @@ export function instantiateTemplate(
   name: string,
   binding: TemplateBinding,
 ): DashboardDefinition {
-  if (template.version !== 1 || !template.available)
+  if (template.version !== SUPPORTED_TEMPLATE_VERSION || !template.available)
     throw new Error(t("features.thisTemplateVersionOrCapabilityIsUnavailableChooseASupported"));
   if (!binding.deviceIds.length && !binding.locationId)
     throw new Error(t("features.chooseAuthorizedEquipmentOrALocation"));
-  if (template.id === "energy" && !binding.independentMetersConfirmed)
+  if (template.id === SpecialTemplate.ENERGY && !binding.independentMetersConfirmed)
     throw new Error(t("features.reviewTheIndependentPhysicalMeterBoundaryBeforeCreatingAnEnergy"));
   const base = blankDashboard(name);
   const scope = binding.deviceIds.length
     ? {
         mode: DashboardScopeMode.FIXED,
         deviceIds: binding.deviceIds,
-        ...(template.id === "refrigeration" ? { deviceTypes: [BuiltInDeviceType.FRIDGE] } : {}),
+        ...(template.id === SpecialTemplate.REFRIGERATION
+          ? { deviceTypes: [BuiltInDeviceType.FRIDGE] }
+          : {}),
       }
     : {
         mode: DashboardScopeMode.DYNAMIC,
         locationIds: [binding.locationId],
         includeSubtree: false,
-        ...(template.id === "refrigeration" ? { deviceTypes: [BuiltInDeviceType.FRIDGE] } : {}),
+        ...(template.id === SpecialTemplate.REFRIGERATION
+          ? { deviceTypes: [BuiltInDeviceType.FRIDGE] }
+          : {}),
       };
   const time = {
     mode: DashboardTimeMode.RELATIVE,
@@ -77,7 +93,9 @@ export function instantiateTemplate(
   const widgets: DashboardWidget[] = [];
   for (const panel of template.panels) {
     const ids =
-      panel.metric && template.id === "my-devices" && panel.type === "latest-value"
+      panel.metric &&
+      template.id === SpecialTemplate.MY_DEVICES &&
+      panel.type === WidgetType.LATEST_VALUE
         ? binding.deviceIds
         : [binding.deviceIds[0]];
     for (const deviceId of ids.length ? ids : [undefined]) {
@@ -87,13 +105,16 @@ export function instantiateTemplate(
       if (missing && !binding.keepMissing) continue;
       const query = {
         ...panel.query,
-        ...(["energy-period", "peak-and-ranking", "estimated-cost", "uptime-or-cycle"].includes(
-          panel.type,
-        )
+        ...(isOneOf(panel.type, [
+          WidgetType.ENERGY_PERIOD,
+          WidgetType.PEAK_AND_RANKING,
+          WidgetType.ESTIMATED_COST,
+          WidgetType.UPTIME_OR_CYCLE,
+        ])
           ? { independentMetersConfirmed: binding.independentMetersConfirmed === true }
           : {}),
         ...(panel.metric ? { metric: panel.metric, unit: panel.unit } : {}),
-        ...(panel.type === "time-series"
+        ...(panel.type === WidgetType.TIME_SERIES
           ? {
               series: deviceId ? [{ deviceId, metric: panel.metric }] : [],
               time: {
@@ -108,7 +129,9 @@ export function instantiateTemplate(
           : {}),
       };
       const equipment =
-        deviceId && template.id === "my-devices" && panel.type === "latest-value"
+        deviceId &&
+        template.id === SpecialTemplate.MY_DEVICES &&
+        panel.type === WidgetType.LATEST_VALUE
           ? ` · ${binding.deviceNames?.[deviceId] ?? t("features.equipmentValue", { value0: binding.deviceIds.indexOf(deviceId) + 1 })}`
           : "";
       widgets.push({
@@ -116,7 +139,7 @@ export function instantiateTemplate(
         type: panel.type,
         typeVersion: 1,
         title:
-          `${binding.demo ? "DEMO · " : ""}${panel.title}${equipment}${missing ? " · Measurement unavailable" : ""}`.slice(
+          `${binding.demo ? "DEMO · " : ""}${panel.title}${equipment}${missing ? ` · ${t("features.measurementUnavailable")}` : ""}`.slice(
             0,
             120,
           ),
@@ -129,11 +152,11 @@ export function instantiateTemplate(
         query,
         presentation: {
           format: "auto",
-          ...(panel.type === "risk-list" ? { riskFilter: "HIGH_OR_UNKNOWN" } : {}),
+          ...(panel.type === WidgetType.RISK_LIST ? { riskFilter: "HIGH_OR_UNKNOWN" } : {}),
         },
         navigation: { href: panel.drillDown },
         payload:
-          panel.type === "context-note"
+          panel.type === WidgetType.CONTEXT_NOTE
             ? {
                 text: t(
                   "features.reviewRecordedEvidenceAndPlanMaintenanceAssignmentAndConfirmedCycle",
@@ -145,9 +168,9 @@ export function instantiateTemplate(
   }
   widgets.push({
     id: commandKey(),
-    type: "context-note",
+    type: WidgetType.CONTEXT_NOTE,
     typeVersion: 1,
-    title: binding.demo ? "DEMO · Template context" : t("features.templateContext"),
+    title: binding.demo ? t("features.demoTemplateContext") : t("features.templateContext"),
     binding: { mode: DashboardScopeMode.ALL },
     query: {},
     presentation: {},

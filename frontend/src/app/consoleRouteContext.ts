@@ -1,4 +1,5 @@
 import { isOneOf } from "../shared/valueMembership";
+import { observedTimePresets } from "../dashboards/dashboardTimeContract";
 import { VehicleSection } from "../vehicles/vehicleContract";
 import { AlertSeverity } from "../alerts/alertRuleContract";
 import { MlModelFamily } from "../analytics/mlModelContract";
@@ -173,20 +174,7 @@ export function consoleQuery(
     else if (key === "setup" && value === "activation") output.set(key, value);
     else if (key === "screenId" && /^[a-zA-Z0-9_-]{1,80}$/.test(value)) output.set(key, value);
     else if (["kiosk", "overview"].includes(key) && value === "true") output.set(key, value);
-    else if (
-      key === "period" &&
-      [
-        "LAST_1_HOUR",
-        "LAST_6_HOURS",
-        "LAST_24_HOURS",
-        "LAST_7_DAYS",
-        "LAST_30_DAYS",
-        "TODAY",
-        "WEEK_TO_DATE",
-        "MONTH_TO_DATE",
-      ].includes(value)
-    )
-      output.set(key, value);
+    else if (key === "period" && isOneOf(value, observedTimePresets)) output.set(key, value);
     else if (key === "tab" && (pathname === "/settings/ml" ? mlTabs : deviceTabs).includes(value))
       output.set(key, value);
     else if (

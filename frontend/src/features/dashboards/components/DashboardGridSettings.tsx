@@ -68,9 +68,9 @@ export function DashboardGridSettings({
         <div className="dashboard-grid-numeric">
           {(
             [
-              ["columns", "Columns"],
-              ["rowHeight", "Row height (px)"],
-              ["gap", "Spacing (px)"],
+              ["columns", t("features.columns3")],
+              ["rowHeight", t("features.rowHeightPx")],
+              ["gap", t("features.spacingPx")],
             ] as const
           ).map(([key, label]) => (
             <label key={key}>
@@ -101,7 +101,7 @@ export function DashboardGridSettings({
         <div
           className="dashboard-grid-diagram"
           style={{ gridTemplateColumns: `repeat(${settings.columns},1fr)` }}
-          aria-label={`${settings.columns} columns`}
+          aria-label={t("features.valueColumns", { value0: settings.columns })}
         >
           {Array.from({ length: settings.columns }, (_, i) => (
             <span key={i} title={t("features.columnValue", { value0: i + 1 })}>

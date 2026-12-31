@@ -1,18 +1,17 @@
+import { ALL_FILTER } from "../shared/filterValues";
 import {
   MaintenanceOutcomeType,
   MaintenanceOutcomeSeverity,
   MaintenanceOutcomeSource,
   maintenanceOutcomeStateSchema,
+  MaintenanceStatus,
+  type MaintenanceStatusFilter,
+  maintenanceStateSchema,
 } from "./maintenanceContract";
 export {
   MaintenanceOutcomeType,
   MaintenanceOutcomeSeverity,
   MaintenanceOutcomeSource,
-} from "./maintenanceContract";
-import {
-  MaintenanceStatus,
-  type MaintenanceStatusFilter,
-  maintenanceStateSchema,
 } from "./maintenanceContract";
 import { apiRequest } from "../api/client";
 
@@ -113,9 +112,9 @@ function query(params: MaintenanceOperationListParams) {
   const searchParams = new URLSearchParams();
   if (params.from) searchParams.set("from", params.from);
   if (params.to) searchParams.set("to", params.to);
-  if (params.locationId && params.locationId !== "all")
+  if (params.locationId && params.locationId !== ALL_FILTER)
     searchParams.set("locationId", params.locationId);
-  if (params.status && params.status !== "all") searchParams.set("status", params.status);
+  if (params.status && params.status !== ALL_FILTER) searchParams.set("status", params.status);
   if (params.includeCancelled) searchParams.set("includeCancelled", "true");
   if (params.limit !== undefined) searchParams.set("limit", String(params.limit));
   if (params.offset !== undefined) searchParams.set("offset", String(params.offset));

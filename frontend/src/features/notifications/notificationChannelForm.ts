@@ -1,13 +1,10 @@
 import { t } from "../../i18n";
-import { NotificationChannelRequest } from "../../alerts/notificationsApi";
+import {
+  NotificationChannelType,
+  type NotificationChannelRequest,
+} from "../../alerts/notificationsApi";
 
-export const NotificationChannelType = {
-  WEBHOOK: "WEBHOOK",
-  EMAIL: "EMAIL",
-  TELEGRAM: "TELEGRAM",
-} as const;
-export type NotificationChannelType =
-  (typeof NotificationChannelType)[keyof typeof NotificationChannelType];
+export { NotificationChannelType };
 
 export interface NotificationChannelDraft {
   name: string;
@@ -39,7 +36,7 @@ export function createNotificationChannelRequestFromDraft(
     throw new Error(t("features.channelConfigCannotContainProviderSecretsUseCredentialsRef"));
   }
   return {
-    name: draft.name.trim() || defaultName(draft.channelType),
+    name: draft.name.trim() || defaultChannelName(draft.channelType),
     channelType: draft.channelType,
     config,
     credentialsRef: draft.credentialsRef.trim() || null,
@@ -112,8 +109,8 @@ function containsSecretKey(value: unknown): boolean {
   });
 }
 
-function defaultName(channelType: NotificationChannelType) {
-  return `${formatEnum(channelType)} channel`;
+export function defaultChannelName(channelType: NotificationChannelType) {
+  return t("features.valueChannel", { value0: formatEnum(channelType) });
 }
 
 export function formatEnum(value: string) {

@@ -1,5 +1,5 @@
+import { ResourceStatus, type SectionResource } from "./useSectionResource";
 import { Trans, useTranslation } from "react-i18next";
-import type { SectionResource } from "./useSectionResource";
 import { EvidenceAge } from "./EvidenceAge";
 
 export function ResourceErrors({
@@ -21,7 +21,7 @@ export function ResourceErrors({
             {items
               .map(
                 (item) =>
-                  `${item.label}: ${item.resource.status === "stale" ? "stale evidence" : "unavailable"}`,
+                  `${item.label}: ${item.resource.status === ResourceStatus.STALE ? t("components.staleEvidence") : t("components.unavailable")}`,
               )
               .join(" · ")}
             . {error}

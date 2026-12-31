@@ -1,18 +1,18 @@
 import { LoadFailure } from "../../../components/LoadFailure";
 import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
-import { DashboardMetadataStatus } from "../../../dashboards/dashboardsApi";
+import {
+  DashboardMetadataStatus,
+  getDashboardPreferences,
+  listDashboards,
+  type DashboardMetadata,
+  type DashboardPreferences,
+} from "../../../dashboards/dashboardsApi";
 import { CatalogTab, catalogTabLabels } from "../model/dashboardUiStates";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState, useSyncExternalStore, useEffectEvent } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../../../components/PageHeader";
 import { useSectionResource } from "../../../components/useSectionResource";
-import {
-  getDashboardPreferences,
-  listDashboards,
-  type DashboardMetadata,
-  type DashboardPreferences,
-} from "../../../dashboards/dashboardsApi";
 import { Ellipsis } from "lucide-react";
 import { me, type MeResponse } from "../../../auth/authApi";
 import {
@@ -169,7 +169,7 @@ export function DashboardCatalog({ actorId: providedActor }: { actorId?: string 
                 {item.status === DashboardMetadataStatus.ARCHIVED
                   ? t("features.archived")
                   : item.publishedRevision
-                    ? `Published / v${item.publishedRevision}`
+                    ? t("features.publishedVValue", { value0: item.publishedRevision })
                     : t("features.draft")}
                 {preferences.data?.defaultDashboardId === item.id ? t("features.default") : ""}
               </small>

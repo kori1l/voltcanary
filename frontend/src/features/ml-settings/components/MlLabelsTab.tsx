@@ -1,3 +1,4 @@
+import { CommandPhase, useEntityCommands } from "../../../components/useEntityCommands";
 import { MlDatasetStatus, type MlDatasetSummary } from "../../../analytics/mlDatasetContract";
 import {
   correctMlLabel,
@@ -15,7 +16,6 @@ import { safeMlError } from "../../../analytics/mlSettingsApi";
 import { Device } from "../../../devices/devicesApi";
 import { useHorizonLabelGeneration } from "../../../features/ml-settings/hooks/useHorizonLabelGeneration";
 import { useActionConfirmation } from "../../../components/useActionConfirmation";
-import { useEntityCommands } from "../../../components/useEntityCommands";
 import { CommandFeedback } from "../../../components/CommandFeedback";
 import { markWorkflowDraftSaved } from "../../../components/workflowDraftContext";
 import { sessionUserId } from "../../../components/scopedDrafts";
@@ -161,7 +161,7 @@ export function LabelsTab(props: {
     <div className="ml-workflow-grid">
       {labelConfirmation.dialog}
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
-      {commands.outcomes["label:create"]?.phase === "unknown-result" ? (
+      {commands.outcomes["label:create"]?.phase === CommandPhase.UNKNOWN_RESULT ? (
         <div>
           <p>{t("features.reviewCurrentLabelRecordsBeforeCreatingAnotherLabel")}</p>
           {scopedLabels

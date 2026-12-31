@@ -1,6 +1,7 @@
-import { t } from "../../../i18n";
-import { DEFAULT_THRESHOLDS, STALE_AFTER_MS } from "./telemetry.constants";
 import {
+  EventSeverity,
+  TelemetryEventType,
+  SignalTrend,
   DeviceHealth,
   MetricDefinition,
   MetricStatistics,
@@ -11,6 +12,8 @@ import {
   TelemetryMetricOverview,
   TelemetrySample,
 } from "./telemetry.types";
+import { t } from "../../../i18n";
+import { DEFAULT_THRESHOLDS, STALE_AFTER_MS } from "./telemetry.constants";
 import { formatMetricValue } from "./telemetry.utils";
 
 const MAX_RELATED_SIGNALS = 4;
@@ -50,9 +53,11 @@ export function calculateStatistics(
       samplesCount: series.length,
       missingSamplesCount: series.length,
       anomaliesCount: events.filter(
-        (event) => event.type === "spike_detected" || event.type === "threshold_exceeded",
+        (event) =>
+          event.type === TelemetryEventType.SPIKE_DETECTED ||
+          event.type === TelemetryEventType.THRESHOLD_EXCEEDED,
       ).length,
-      alertsCount: events.filter((event) => event.severity !== "info").length,
+      alertsCount: events.filter((event) => event.severity !== EventSeverity.INFO).length,
     };
   }
 
@@ -69,9 +74,11 @@ export function calculateStatistics(
     samplesCount: series.length,
     missingSamplesCount: series.length - values.length,
     anomaliesCount: events.filter(
-      (event) => event.type === "spike_detected" || event.type === "threshold_exceeded",
+      (event) =>
+        event.type === TelemetryEventType.SPIKE_DETECTED ||
+        event.type === TelemetryEventType.THRESHOLD_EXCEEDED,
     ).length,
-    alertsCount: events.filter((event) => event.severity !== "info").length,
+    alertsCount: events.filter((event) => event.severity !== EventSeverity.INFO).length,
   };
 }
 
@@ -106,8 +113,8 @@ export function detectTelemetryEvents(
       events.push({
         id: `${metric.key}-gap-${sample.timestamp}`,
         timestamp: sample.timestamp,
-        type: "data_gap",
-        severity: "warning",
+        type: TelemetryEventType.DATA_GAP,
+        severity: EventSeverity.WARNING,
         metricKey: metric.key,
         title: t("features.dataGap"),
         description: t("features.noValueSamplesForValueMinutes", {
@@ -122,14 +129,19 @@ export function detectTelemetryEvents(
       return;
     }
     const severity = severityForValue(sample.value, threshold);
-    if (severity !== "info") {
+    if (severity !== EventSeverity.INFO) {
       events.push({
         id: `${metric.key}-threshold-${sample.timestamp}`,
         timestamp: sample.timestamp,
-        type: "threshold_exceeded",
+        type: TelemetryEventType.THRESHOLD_EXCEEDED,
         severity,
         metricKey: metric.key,
-        title: `${metric.name} ${severity === "critical" ? "critical" : "warning"}`,
+        title: t(
+          severity === EventSeverity.CRITICAL ? "features.valueCritical" : "features.valueWarning",
+          {
+            value0: metric.name,
+          },
+        ),
         description: t("features.valueIsOutsideTheExpectedRange", {
           value0: formatMetricValue(sample.value, metric.unit),
         }),
@@ -146,10 +158,10 @@ export function detectTelemetryEvents(
       events.push({
         id: `${metric.key}-spike-${sample.timestamp}`,
         timestamp: sample.timestamp,
-        type: "spike_detected",
-        severity: "warning",
+        type: TelemetryEventType.SPIKE_DETECTED,
+        severity: EventSeverity.WARNING,
         metricKey: metric.key,
-        title: `${metric.name} spike`,
+        title: t("features.valueSpike", { value0: metric.name }),
         description: t("features.valueExceededSpikeThreshold", {
           value0: formatMetricValue(sample.value, metric.unit),
         }),
@@ -168,27 +180,27 @@ export function determineMetricStatus(
   lastSampleAt: string | null,
 ): MetricStatus {
   if (statistics.samplesCount === 0 || statistics.latest === null) {
-    return "no_data";
+    return MetricStatus.NO_DATA;
   }
   if (lastSampleAt && Date.now() - new Date(lastSampleAt).getTime() > STALE_AFTER_MS) {
-    return "stale";
+    return MetricStatus.STALE;
   }
   if (statistics.max !== null && isCritical(statistics.max, threshold)) {
-    return "critical";
+    return MetricStatus.CRITICAL;
   }
   if (statistics.min !== null && isCritical(statistics.min, threshold)) {
-    return "critical";
+    return MetricStatus.CRITICAL;
   }
   if (statistics.max !== null && isWarning(statistics.max, threshold)) {
-    return "warning";
+    return MetricStatus.WARNING;
   }
   if (statistics.min !== null && isWarning(statistics.min, threshold)) {
-    return "warning";
+    return MetricStatus.WARNING;
   }
   if (statistics.alertsCount > 0) {
-    return "warning";
+    return MetricStatus.WARNING;
   }
-  return "normal";
+  return MetricStatus.NORMAL;
 }
 
 export function determineDeviceHealth(
@@ -197,7 +209,7 @@ export function determineDeviceHealth(
 ): DeviceHealth {
   if (metrics.length === 0) {
     return {
-      status: "no_data",
+      status: MetricStatus.NO_DATA,
       reason: t("features.noTelemetrySamplesAreAvailableForTheSelectedRange"),
       lastSampleAt,
       dataQuality: "unknown",
@@ -231,18 +243,29 @@ export function metricConclusion(
   status: MetricStatus,
   statistics: MetricStatistics,
 ) {
-  if (status === "no_data")
+  if (status === MetricStatus.NO_DATA)
     return t("features.valueHasNoSamplesInThisRange", { value0: metric.name });
-  if (status === "stale") return t("features.valueDataIsStale", { value0: metric.name });
-  if (status === "critical")
+  if (status === MetricStatus.STALE) return t("features.valueDataIsStale", { value0: metric.name });
+  if (status === MetricStatus.CRITICAL)
     return t("features.valueReachedACriticalValue", { value0: metric.name });
-  if (status === "warning") return t("features.valueNeedsAttention", { value0: metric.name });
+  if (status === MetricStatus.WARNING)
+    return t("features.valueNeedsAttention", { value0: metric.name });
   if (metric.key === "voltageV") return t("features.voltageIsStable");
   if (metric.key === "activePowerW") return t("features.powerDrawIsWithinTheExpectedRange");
   return t("features.valueLooksNormalLatestValueIsValue", {
     value0: metric.name,
     value1: formatMetricValue(statistics.latest, metric.unit),
   });
+}
+
+const signalTrendNames = {
+  increased: "features.increased",
+  decreased: "features.decreased",
+  stable: "features.stable",
+  unknown: "devices.unknown",
+} as const;
+export function signalTrendLabel(trend: SignalTrend) {
+  return t(signalTrendNames[trend]);
 }
 
 export function analyzeRelatedSignals(
@@ -259,7 +282,7 @@ export function analyzeRelatedSignals(
       relatedSignals: metrics.slice(0, MAX_RELATED_SIGNALS).map((metric) => ({
         metricKey: metric.definition.key,
         name: metric.definition.name,
-        correlation: "unknown",
+        correlation: SignalTrend.UNKNOWN,
         note: t("features.selectAnEventToCompareRelatedSignals"),
       })),
       summary: t("features.selectAnEventFromTheTimelineToSeeRelated"),
@@ -277,23 +300,28 @@ export function analyzeRelatedSignals(
         correlation: change,
         note: t("features.valueValueAroundTheEvent", {
           value0: metric.definition.name,
-          value1: change === "unknown" ? "has insufficient data" : change,
+          value1:
+            change === SignalTrend.UNKNOWN
+              ? t("features.hasInsufficientData")
+              : signalTrendLabel(change),
         }),
       };
     });
 
   const current = metrics.find((metric) => metric.definition.key === event.metricKey);
-  const currentTrend = current ? trendAroundEvent(current.series, event.timestamp) : "unknown";
-  const currentIncreased = currentTrend === "increased";
+  const currentTrend = current
+    ? trendAroundEvent(current.series, event.timestamp)
+    : SignalTrend.UNKNOWN;
+  const currentIncreased = currentTrend === SignalTrend.INCREASED;
   const currentMetricKey = current?.definition.key ?? event.metricKey;
   const currentIncreasedWithPower = relatedSignals.some(
-    (signal) => signal.metricKey === "currentA" && signal.correlation === "increased",
+    (signal) => signal.metricKey === "currentA" && signal.correlation === SignalTrend.INCREASED,
   );
   const voltageStable = relatedSignals.some(
-    (signal) => signal.metricKey === "voltageV" && signal.correlation === "stable",
+    (signal) => signal.metricKey === "voltageV" && signal.correlation === SignalTrend.STABLE,
   );
   const signalDropped = relatedSignals.some(
-    (signal) => signal.metricKey === "rssi" && signal.correlation === "decreased",
+    (signal) => signal.metricKey === "rssi" && signal.correlation === SignalTrend.DECREASED,
   );
 
   if (
@@ -311,7 +339,7 @@ export function analyzeRelatedSignals(
   }
   if (
     relatedSignals.some(
-      (signal) => signal.metricKey === "voltageV" && signal.correlation === "decreased",
+      (signal) => signal.metricKey === "voltageV" && signal.correlation === SignalTrend.DECREASED,
     )
   ) {
     return {
@@ -321,10 +349,12 @@ export function analyzeRelatedSignals(
       recommendedAction: t("features.inspectTheSupplyLineAndDevicePowerConditions"),
     };
   }
-  if (signalDropped || event.type === "data_gap") {
+  if (signalDropped || event.type === TelemetryEventType.DATA_GAP) {
     return {
       relatedSignals,
-      summary: "Connectivity-related signals degraded around the event.",
+      get summary() {
+        return t("features.connectivityRelatedSignalsDegradedAroundTheEvent");
+      },
       possibleCause: t("features.possibleNetworkOrSignalQualityIssue"),
       recommendedAction: t("features.checkDeviceConnectivityAndSignalStrength"),
     };
@@ -346,13 +376,10 @@ function percentile(sortedValues: number[], p: number) {
   return sortedValues[index];
 }
 
-function severityForValue(
-  value: number,
-  threshold?: MetricThreshold,
-): "info" | "warning" | "critical" {
-  if (isCritical(value, threshold)) return "critical";
-  if (isWarning(value, threshold)) return "warning";
-  return "info";
+function severityForValue(value: number, threshold?: MetricThreshold): EventSeverity {
+  if (isCritical(value, threshold)) return EventSeverity.CRITICAL;
+  if (isWarning(value, threshold)) return EventSeverity.WARNING;
+  return EventSeverity.INFO;
 }
 
 function isCritical(value: number, threshold?: MetricThreshold) {
@@ -386,13 +413,13 @@ function compactEvents(events: TelemetryEvent[]) {
 }
 
 function statusReason(metric: TelemetryMetricOverview) {
-  if (metric.status === "normal")
+  if (metric.status === MetricStatus.NORMAL)
     return t("features.allSelectedMetricsAreWithinExpectedRangesundefined");
-  if (metric.status === "stale")
+  if (metric.status === MetricStatus.STALE)
     return t("features.valueTelemetryIsStale", { value0: metric.definition.name });
-  if (metric.status === "no_data")
+  if (metric.status === MetricStatus.NO_DATA)
     return t("features.valueHasNoDataInTheSelectedRange", { value0: metric.definition.name });
-  return `${metric.definition.name} is ${metric.status}.`;
+  return t("features.valueIsValue", { value0: metric.definition.name, value1: metric.status });
 }
 
 function trendAroundEvent(
@@ -410,15 +437,15 @@ function trendAroundEvent(
     eventTime,
     eventTime + COMPARISON_WINDOW_MINUTES * MILLISECONDS_PER_MINUTE,
   );
-  if (before === null || after === null) return "unknown";
+  if (before === null || after === null) return SignalTrend.UNKNOWN;
   const delta = after - before;
   const tolerance = Math.max(
     Math.abs(before) * RELATIVE_CHANGE_TOLERANCE,
     ABSOLUTE_CHANGE_TOLERANCE,
   );
-  if (delta > tolerance) return "increased";
-  if (delta < -tolerance) return "decreased";
-  return "stable";
+  if (delta > tolerance) return SignalTrend.INCREASED;
+  if (delta < -tolerance) return SignalTrend.DECREASED;
+  return SignalTrend.STABLE;
 }
 
 function averageInWindow(series: TelemetrySample[], from: number, to: number) {

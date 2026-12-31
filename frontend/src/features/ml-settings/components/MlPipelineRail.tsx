@@ -1,3 +1,5 @@
+import { DatasetPipelineStepStatus } from "../../ml-datasets/model/datasetWorkbench.types";
+import { isOneOf } from "../../../shared/valueMembership";
 import { MlModelFamily } from "../../../analytics/mlModelContract";
 import { Trans, useTranslation } from "react-i18next";
 import { DatasetPipelineStep } from "../../../features/ml-datasets/model/datasetWorkbench.types";
@@ -37,7 +39,8 @@ export function WorkflowPipelineRail(props: {
           <Trans
             i18nKey="features.pipelinePrerequisitesReady"
             values={{
-              value0: props.steps.filter((step) => step.status === "ready").length,
+              value0: props.steps.filter((step) => step.status === DatasetPipelineStepStatus.READY)
+                .length,
               value1: props.steps.length,
             }}
           />
@@ -49,11 +52,18 @@ export function WorkflowPipelineRail(props: {
               <span>{step.status}</span>
               <small>{step.detail}</small>
               <button type="button" className="ghost-button" onClick={() => props.onStep(step.id)}>
-                {["queued", "running"].includes(step.status)
+                {isOneOf(step.status, [
+                  DatasetPipelineStepStatus.QUEUED,
+                  DatasetPipelineStepStatus.RUNNING,
+                ])
                   ? t("features.reviewProgress")
-                  : ["unavailable", "loading", "stale"].includes(step.status)
+                  : isOneOf(step.status, [
+                        DatasetPipelineStepStatus.UNAVAILABLE,
+                        DatasetPipelineStepStatus.LOADING,
+                        DatasetPipelineStepStatus.STALE,
+                      ])
                     ? t("features.verify")
-                    : step.status === "ready"
+                    : step.status === DatasetPipelineStepStatus.READY
                       ? t("features.review")
                       : t("features.resolvePrerequisite")}{" "}
                 {step.label}

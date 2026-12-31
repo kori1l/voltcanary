@@ -71,7 +71,7 @@ export function PipelineContextSelection({
                   values={{
                     value0: item.id,
                     value1: item.modelFamily ?? t("features.unknownFamily"),
-                    value2: item.horizonDays ?? "no",
+                    value2: item.horizonDays ?? t("features.no"),
                   }}
                 />
               </option>
@@ -128,7 +128,9 @@ export function PipelineContextSelection({
         <Trans
           i18nKey="features.scope3"
           values={{
-            value0: context.deviceId ? `device ${context.deviceId}` : "loaded account",
+            value0: context.deviceId
+              ? t("features.deviceValue", { value0: context.deviceId })
+              : t("features.loadedAccount"),
             value1: context.accountId
               ? t("features.accountLoaded")
               : t("features.loadAccountDeviceSettingsToVerifyOwnership"),

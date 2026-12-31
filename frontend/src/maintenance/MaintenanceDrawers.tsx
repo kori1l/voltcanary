@@ -1,5 +1,13 @@
-import { formatMaintenanceStatus } from "./calendarPresentation";
-import { MaintenanceOperationStatus } from "./maintenanceApi";
+import { ALL_FILTER } from "../shared/filterValues";
+import {
+  formatMaintenanceStatus,
+  toDateTimeLocalValue,
+  formatShortDateTime,
+  formatEnum,
+  locationLabel,
+  rangesOverlap,
+} from "./calendarPresentation";
+import { MaintenanceOperationStatus, MaintenanceOperation } from "./maintenanceApi";
 import { Trans, useTranslation } from "react-i18next";
 import { MaintenanceOutcomeEditor } from "./MaintenanceOutcomeEditor";
 import { DeviceChoiceAdder } from "../devices/DeviceChoiceAdder";
@@ -8,14 +16,6 @@ import { FormEvent, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Dialog, DialogClose } from "../components/Dialog";
 import { Device, Location } from "../devices/devicesApi";
-import { MaintenanceOperation } from "./maintenanceApi";
-import {
-  toDateTimeLocalValue,
-  formatShortDateTime,
-  formatEnum,
-  locationLabel,
-  rangesOverlap,
-} from "./calendarPresentation";
 
 export function MaintenanceOperationDetailsDrawer({
   operation,
@@ -198,7 +198,7 @@ export function MaintenanceOperationDrawer({
     operation ? toDateTimeLocalValue(new Date(operation.endAt)) : defaultEnd,
   );
   const [deviceSearch, setDeviceSearch] = useState("");
-  const [locationFilter, setLocationFilter] = useState("all");
+  const [locationFilter, setLocationFilter] = useState(ALL_FILTER);
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<string[]>(
     operation?.devices.map((device) => device.deviceId) ?? defaultDeviceIds,
   );
@@ -212,7 +212,7 @@ export function MaintenanceOperationDrawer({
     [locations],
   );
   const visibleDevices = devices
-    .filter((device) => locationFilter === "all" || device.locationId === locationFilter)
+    .filter((device) => locationFilter === ALL_FILTER || device.locationId === locationFilter)
     .filter(
       (device) =>
         !deviceSearch.trim() ||
@@ -283,7 +283,7 @@ export function MaintenanceOperationDrawer({
             }
           >
             {isBusy
-              ? "Saving..."
+              ? t("maintenance.saving")
               : mode === "edit"
                 ? t("maintenance.saveChanges")
                 : t("devices.scheduleMaintenance")}
@@ -349,7 +349,7 @@ export function MaintenanceOperationDrawer({
                 value={locationFilter}
                 onChange={(event) => setLocationFilter(event.target.value)}
               >
-                <option value="all">{t("maintenance.allLocations")}</option>
+                <option value={ALL_FILTER}>{t("maintenance.allLocations")}</option>
                 {locations.map((location) => (
                   <option value={location.id} key={location.id}>
                     {locationLabel(location)}

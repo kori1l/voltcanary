@@ -1,24 +1,20 @@
-import { NativeStorageMode } from "./nativeFieldContract";
 import {
   ImportFormat,
   ImportMode,
   importFormatSchema,
   importModeSchema,
   nativeImportColumnsSchema,
-  IMPORT_ENCODING,
-  INITIAL_IMPORT_MAPPING_REVISION,
-  MAX_IMPORT_ROW_BYTES,
 } from "./nativeImportContract";
-import { NativeImportStatus, ImportOutcomeCode } from "./nativeImportStates";
+import { NativeImportStatus } from "./nativeImportStates";
 import { t } from "../../i18n";
 import i18n from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { nativeDataApi, target, type Dataset, type ImportReview } from "./nativeDataApi";
+import { nativeDataApi, type Dataset, type ImportReview } from "./nativeDataApi";
 import { importColumns, initialImportMapping, NativeImportMapping } from "./NativeImportMapping";
-import { NativeImportReviewMapping } from "./NativeImportReviewMapping";
-import { NativeImportReceipts } from "./NativeImportReceipts";
+import { NativeImportReviewDetails } from "./NativeImportReviewDetails";
+import { importDocument } from "./nativeImportDocument";
 import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 
 const IMPORT_POLL_INTERVAL_MS = 2000;
@@ -39,33 +35,6 @@ const modes: Record<ImportMode, string> = {
 };
 type ImportCapabilities = Awaited<ReturnType<typeof nativeDataApi.importCapabilities>>;
 const formats: Record<ImportFormat, string> = { CSV: ".csv", JSONL: ".jsonl,.ndjson" };
-const statusLabels: Record<NativeImportStatus, string> = {
-  get PREPARED() {
-    return t("features.readyForConfirmation");
-  },
-  get RUNNING() {
-    return t("features.importInProgress");
-  },
-  get SUCCEEDED() {
-    return t("features.importComplete");
-  },
-  get PARTIAL() {
-    return t("features.importPartiallyComplete");
-  },
-  get FAILED() {
-    return t("features.importFailed");
-  },
-  get CANCELLED() {
-    return t("features.importCancelled");
-  },
-  get EXPIRED() {
-    return t("features.importReviewExpired");
-  },
-  get REJECTED() {
-    return t("features.validationFailed");
-  },
-};
-
 export function NativeImportPane({
   dataset,
   onChanged,
@@ -169,49 +138,12 @@ export function NativeImportPane({
             value0: maxBytes.toLocaleString(i18n.resolvedLanguage),
           }),
         );
-      const rowLimits: Record<ImportMode, number> = {
-        ATOMIC_INSERT: capabilities.maxAtomicRows,
-        ATOMIC_UPSERT: capabilities.maxAtomicRows,
-        STAGED_REPLACE: capabilities.maxReplacementRows,
-        CHUNKED_UPSERT: capabilities.maxChunkedRows,
-      };
       const artifact = await nativeDataApi.uploadImport(file, crypto.randomUUID());
-      const result = await nativeDataApi.prepareImport(dataset.id, crypto.randomUUID(), {
-        language: "VCL/1",
-        kind: "IMPORT",
-        spec: {
-          contractVersion: "IMPORT/1",
-          artifactId: artifact.id,
-          artifactSha256: artifact.sha256,
-          target: target(dataset),
-          mappingRevision: INITIAL_IMPORT_MAPPING_REVISION,
-          mode,
-          columns,
-          format:
-            format === ImportFormat.CSV
-              ? {
-                  kind: format,
-                  encoding: IMPORT_ENCODING,
-                  delimiter,
-                  header: columns.map((column) => column.sourceColumn),
-                }
-              : { kind: format, encoding: IMPORT_ENCODING },
-          keyFields: dataset.definition.keyFieldIds,
-          nullPolicy: "SCHEMA_EXPLICIT",
-          conflictPolicy: "REJECT_STALE",
-          limits: {
-            maxRows: rowLimits[mode],
-            maxBytes,
-            maxRowBytes: Math.min(maxBytes, MAX_IMPORT_ROW_BYTES),
-          },
-          provenance: { sourceId: artifact.id, description: t("features.dataTableImport") },
-          targetPrecondition: {
-            mode: NativeStorageMode.NATIVE,
-            generation: dataset.generation,
-            dataVersion: dataset.dataVersion,
-          },
-        },
-      });
+      const result = await nativeDataApi.prepareImport(
+        dataset.id,
+        crypto.randomUUID(),
+        importDocument({ dataset, artifact, capabilities, columns, format, mode, delimiter }),
+      );
       setReview(result);
       remember(result.id);
     } catch (failure) {
@@ -401,93 +333,7 @@ export function NativeImportPane({
       ) : (
         <>
           {visible ? (
-            <>
-              <p role="status">
-                {uncertain
-                  ? t("features.importOutcomeUnknownCheckTheSavedOutcomeBeforeContinuing")
-                  : statusLabels[visible.status]}
-              </p>
-              <p>
-                <Trans
-                  i18nKey="features.validInvalidExamined"
-                  values={{
-                    value0: visible.validationComplete
-                      ? t("features.validationComplete")
-                      : t("features.validationIncompleteCountsCoverRecordsExaminedSoFar"),
-                    value1: visible.validRows,
-                    value2: visible.invalidRows,
-                    value3: visible.processedRows,
-                  }}
-                />
-              </p>
-              {visible.totalRows === null ? (
-                <p>{t("features.totalAndRemainingRecordCountsAreUnknown")}</p>
-              ) : null}
-              {visible.validationComplete ? (
-                <p>
-                  <Trans
-                    i18nKey="features.reviewedChangesInsertsUpdatesDeletions"
-                    values={{
-                      value0: visible.typedDiff.inserts,
-                      value1: visible.typedDiff.updates,
-                      value2: visible.typedDiff.deletes,
-                    }}
-                  />
-                </p>
-              ) : null}
-              {visible.progress && visible.totalRows !== null ? (
-                <p>
-                  {visible.progress.committedRows}{" "}
-                  {uncertain ? "last confirmed committed" : "committed"}
-                  {!uncertain ? (
-                    <>
-                      {" "}
-                      · {visible.totalRows - visible.progress.committedRows}
-                      {visible.status === NativeImportStatus.RUNNING
-                        ? t("features.pending2")
-                        : t("features.uncommitted")}
-                    </>
-                  ) : (
-                    t("features.currentRemainingCountUnknown")
-                  )}
-                </p>
-              ) : null}
-              {visible.progress && visible.progress.committedRows > 0 ? (
-                <NativeImportReceipts key={visible.id} id={visible.id} />
-              ) : null}
-              {visible.reviewDigest ? (
-                <details>
-                  <summary>{t("features.reviewDetails")}</summary>
-                  <p>
-                    <Trans
-                      i18nKey="features.reviewDigest3"
-                      values={{ value0: visible.reviewDigest }}
-                      components={{ part0: <code /> }}
-                    />
-                  </p>
-                </details>
-              ) : null}
-              <NativeImportReviewMapping diff={visible.typedDiff} dataset={dataset} />
-              {visible.outcomeCode ? (
-                <p>
-                  {visible.outcomeCode === ImportOutcomeCode.ROW_LIMIT_REACHED
-                    ? t("features.validationStoppedAtTheConfiguredRecordLimit")
-                    : visible.outcomeCode}
-                </p>
-              ) : null}
-              {visible.errors.length ? (
-                <ul>
-                  {visible.errors.map((entry, index) => (
-                    <li key={index}>
-                      {t("features.record")} {entry.recordOrdinal} · {entry.code}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {visible.displayedErrorsTruncated ? (
-                <p>{t("features.showingTheFirst100ValidationErrors")}</p>
-              ) : null}
-            </>
+            <NativeImportReviewDetails review={visible} dataset={dataset} uncertain={uncertain} />
           ) : (
             <p role="status">{t("features.loadingSavedImportReview")}</p>
           )}

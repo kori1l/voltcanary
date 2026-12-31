@@ -1,6 +1,11 @@
+import {
+  ResourceStatus,
+  failedResource,
+  initialResource,
+  type SectionResource,
+} from "./useSectionResource";
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { sessionIdentityRevision, subscribeSession } from "../api/client";
-import { failedResource, initialResource, type SectionResource } from "./useSectionResource";
 import { useTriggeredEffect } from "./useTriggeredEffect";
 
 /** Independent request generations and retained evidence per entity and authorized scope. */
@@ -29,7 +34,7 @@ export function useEntityResources<T>(scope: string) {
         });
       write((previous) => ({
         ...previous,
-        status: previous.data === null ? "loading" : previous.status,
+        status: previous.data === null ? ResourceStatus.LOADING : previous.status,
         refreshing: true,
         error: null,
       }));
@@ -37,7 +42,7 @@ export function useEntityResources<T>(scope: string) {
         const data = await loader();
         if (epoch.current !== startedEpoch || generations.current.get(id) !== generation)
           return null;
-        const status = isEmpty(data) ? "empty" : "ready";
+        const status = isEmpty(data) ? ResourceStatus.EMPTY : ResourceStatus.READY;
         write(() => ({
           data,
           status,
@@ -63,7 +68,7 @@ export function useEntityResources<T>(scope: string) {
           ...(previous.scope === scope ? previous.items : {}),
           [id]: {
             data,
-            status: "ready",
+            status: ResourceStatus.READY,
             refreshing: false,
             error: null,
             receivedAt: new Date().toISOString(),

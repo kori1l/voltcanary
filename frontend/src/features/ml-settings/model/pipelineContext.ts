@@ -1,3 +1,8 @@
+import {
+  DatasetPipelineStepStatus,
+  type DatasetPipelineStep,
+  type DatasetWorkbenchModelFamily,
+} from "../../ml-datasets/model/datasetWorkbench.types";
 import { MlSnapshotLifecycleStatus } from "../../../analytics/mlLifecycleContract";
 import { MlInferenceStatus } from "../../../analytics/predictionContract";
 import { isOneOf } from "../../../shared/valueMembership";
@@ -14,10 +19,6 @@ import type { MlDeploymentPolicy } from "../../../analytics/mlDeploymentPolicies
 import type { MlFeatureSnapshotResponse } from "../../../analytics/mlFeatureSnapshotsApi";
 import { t } from "../../../i18n";
 import type { PredictionResponse } from "../../../analytics/analyticsApi";
-import type {
-  DatasetPipelineStep,
-  DatasetWorkbenchModelFamily,
-} from "../../ml-datasets/model/datasetWorkbench.types";
 
 export interface PipelineContext {
   accountId: string | null;
@@ -164,8 +165,8 @@ export function selectedPipelineSteps(
         ? t("features.familyMismatchValue", { value0: snapshot.modelFamily })
         : failure && snapshot.horizonDays !== context.horizonDays
           ? t("features.horizonMismatchSnapshotValueDaysSelectedValueDays", {
-              value0: snapshot.horizonDays ?? "unknown",
-              value1: context.horizonDays ?? "unknown",
+              value0: snapshot.horizonDays ?? t("devices.unknown"),
+              value1: context.horizonDays ?? t("devices.unknown"),
             })
           : !snapshotCompatible
             ? t("features.snapshotDatasetAccountDeviceScopeOrLifecycleIsIncompatible")
@@ -186,14 +187,14 @@ export function selectedPipelineSteps(
   return [
     step(
       "dataset",
-      "Dataset",
+      t("features.dataset"),
       !dataset
-        ? "blocked"
+        ? DatasetPipelineStepStatus.BLOCKED
         : !datasetCompatible
-          ? "review"
+          ? DatasetPipelineStepStatus.REVIEW
           : dataset.status === MlDatasetStatus.READY
-            ? "ready"
-            : "review",
+            ? DatasetPipelineStepStatus.READY
+            : DatasetPipelineStepStatus.REVIEW,
       !dataset
         ? t("features.selectADatasetVersion")
         : !datasetCompatible
@@ -202,16 +203,16 @@ export function selectedPipelineSteps(
     ),
     step(
       "labels",
-      "Labels",
+      t("features.labels"),
       !failure
-        ? "ready"
+        ? DatasetPipelineStepStatus.READY
         : !horizonValid || !datasetCompatible
-          ? "review"
+          ? DatasetPipelineStepStatus.REVIEW
           : evidence.labels === null
-            ? "unavailable"
+            ? DatasetPipelineStepStatus.UNAVAILABLE
             : positive
-              ? "ready"
-              : "blocked",
+              ? DatasetPipelineStepStatus.READY
+              : DatasetPipelineStepStatus.BLOCKED,
       !failure
         ? t("features.notRequiredForAnomalyDetection")
         : !horizonValid
@@ -220,7 +221,7 @@ export function selectedPipelineSteps(
             ? t("features.loadLabelsForTheSelectedDatasetToVerify")
             : t("features.valueCompatibleLabelsFailurePositivesValue", {
                 value0: labels?.length ?? 0,
-                value1: positive ? "present" : "missing",
+                value1: positive ? t("features.present") : t("features.missing"),
               }),
     ),
     step(
@@ -229,68 +230,74 @@ export function selectedPipelineSteps(
       snapshotCompatible &&
         dataset?.status === MlDatasetStatus.READY &&
         Boolean(snapshot?.rowCount && snapshot.artifactUri)
-        ? "ready"
+        ? DatasetPipelineStepStatus.READY
         : snapshot
-          ? "review"
-          : "blocked",
+          ? DatasetPipelineStepStatus.REVIEW
+          : DatasetPipelineStepStatus.BLOCKED,
       snapshotDetail,
     ),
     step(
       "training",
-      "Training",
+      t("features.training"),
       !run
-        ? "blocked"
+        ? DatasetPipelineStepStatus.BLOCKED
         : !runCompatible
-          ? "review"
+          ? DatasetPipelineStepStatus.REVIEW
           : run.status === MlTrainingRunStatus.QUEUED
-            ? "queued"
+            ? DatasetPipelineStepStatus.QUEUED
             : run.status === MlTrainingRunStatus.RUNNING
-              ? "running"
+              ? DatasetPipelineStepStatus.RUNNING
               : run.status === MlTrainingRunStatus.SUCCEEDED && run.artifactUri && run.completedAt
-                ? "ready"
-                : "review",
+                ? DatasetPipelineStepStatus.READY
+                : DatasetPipelineStepStatus.REVIEW,
       !run
         ? t("features.selectATrainingRun")
         : !runCompatible
           ? t("features.trainingLineageDoesNotMatchTheSelectedSnapshotDataset")
-          : `${run.status}${run.status === MlTrainingRunStatus.SUCCEEDED && (!run.artifactUri || !run.completedAt) ? " · completion artifact metadata unknown" : " · selected run"}`,
+          : `${run.status}${run.status === MlTrainingRunStatus.SUCCEEDED && (!run.artifactUri || !run.completedAt) ? ` · ${t("features.completionArtifactMetadataUnknown")}` : ` · ${t("features.selectedRun")}`}`,
     ),
     step(
       "model",
       t("features.modelApproval"),
       approved && run?.status === MlTrainingRunStatus.SUCCEEDED
-        ? "ready"
+        ? DatasetPipelineStepStatus.READY
         : model
-          ? "review"
-          : "blocked",
+          ? DatasetPipelineStepStatus.REVIEW
+          : DatasetPipelineStepStatus.BLOCKED,
       !model
         ? t("features.selectAnEvaluatedModel")
         : modelHorizonMismatch
           ? t("features.modelHorizonMismatchValueDaysSelectedValueDays", {
-              value0: modelSnapshot.horizonDays ?? "unknown",
-              value1: context.horizonDays ?? "unknown",
+              value0: modelSnapshot.horizonDays ?? t("devices.unknown"),
+              value1: context.horizonDays ?? t("devices.unknown"),
             })
           : !modelCompatible
             ? t("features.modelTrainingLineageFamilyOrScopeIsIncompatibleOr")
             : t("features.valueServerApprovalValue", {
                 value0: model.status,
-                value1: model.approvedAt ? "recorded" : "not recorded",
+                value1: model.approvedAt ? t("features.recorded") : t("features.notRecorded"),
               }),
     ),
     step(
       "policy",
       t("features.deploymentConfiguration"),
-      policyCompatible && policy?.mode !== MlDeploymentMode.DISABLED ? "ready" : "blocked",
+      policyCompatible && policy?.mode !== MlDeploymentMode.DISABLED
+        ? DatasetPipelineStepStatus.READY
+        : DatasetPipelineStepStatus.BLOCKED,
       !policy
         ? t("features.selectADeploymentPolicy")
         : !policyCompatible
           ? t("features.policyModelOrDeploymentScopeDoesNotMatchSelected")
-          : `${policy.mode} configuration${policy.mode === MlDeploymentMode.DISABLED ? " · deployment disabled" : " · runtime inference remains independent"}`,
+          : policy.mode === MlDeploymentMode.DISABLED
+            ? t("features.valueConfigurationDeploymentDisabled", { value0: policy.mode })
+            : t("features.valueConfigurationRuntimeInferenceRemainsIndependent", {
+                value0: policy.mode,
+              }),
     ),
     step(
       "monitoring",
       t("features.observedInference"),
-      observed ? "ready" : "review",
+      observed ? DatasetPipelineStepStatus.READY : DatasetPipelineStepStatus.REVIEW,
       observed
         ? t("features.selectedModelInferenceRecordedAtValue", {
             value0: prediction?.createdAt ?? "",

@@ -49,7 +49,7 @@ export function VehicleLiveSummary({
             value0:
               position?.odometerKm == null
                 ? t("devices.noData")
-                : `${position.odometerKm.toFixed(2)} km`,
+                : t("vehicles.km2", { value0: position.odometerKm.toFixed(2) }),
           }}
         />
       </span>

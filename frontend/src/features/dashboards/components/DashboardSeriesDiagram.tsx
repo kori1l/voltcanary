@@ -1,10 +1,10 @@
+import { Visualization, diagramEvidence } from "../model/dashboardVisualization";
 import i18n from "../../../i18n";
 import { useTranslation } from "react-i18next";
 import { useChartViewport } from "../hooks/useChartViewport";
 import { useState } from "react";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 import type { WidgetQueryPanel } from "../../../dashboards/dashboardQueriesApi";
-import { diagramEvidence } from "../model/dashboardVisualization";
 
 const colors = [
   "#2563eb",
@@ -41,7 +41,7 @@ export function DashboardSeriesDiagram({
     ? (panel.data.devices as Record<string, unknown>[])
     : [];
   const deviceName = (row: Record<string, unknown>) =>
-    String(devices.find((d) => d.id === row.deviceId)?.name ?? "Equipment");
+    String(devices.find((d) => d.id === row.deviceId)?.name ?? t("features.equipment"));
   const recorded = rows.filter((row) => !isSilent(row));
   // A device without readings must not hide the others, and its absence must be visible.
   const silent = recorded.length ? rows.filter(isSilent) : [];
@@ -137,7 +137,7 @@ export function DashboardSeriesDiagram({
                   onMouseEnter={() => setFocused(label)}
                   onMouseLeave={() => setFocused("")}
                 >
-                  {!disconnected && widget.presentation.visualization === "area" ? (
+                  {!disconnected && widget.presentation.visualization === Visualization.AREA ? (
                     <path
                       d={`M${x(previous.at)} ${y(Math.max(min, Math.min(0, max)))} L${x(previous.at)} ${y(previous.value)} L${x(point.at)} ${y(point.value)} L${x(point.at)} ${y(Math.max(min, Math.min(0, max)))} Z`}
                       fill={s.color}

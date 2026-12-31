@@ -1,3 +1,7 @@
+import {
+  NATIVE_LANGUAGE_VERSION,
+  NativeDocumentKind,
+} from "../../native-data/nativeDocumentContract";
 import { QueryReadMode, NATIVE_QUERY_PAGE_ROWS } from "../../native-data/nativeQueryContract";
 import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
@@ -11,8 +15,8 @@ export function configuredRecordsBinding(
   return {
     binding: { mode: DashboardScopeMode.DYNAMIC },
     query: {
-      language: "VCL/1",
-      kind: "QUERY",
+      language: NATIVE_LANGUAGE_VERSION,
+      kind: NativeDocumentKind.QUERY,
       spec: {
         target: target(dataset),
         select: columns.map((field) => field.id),

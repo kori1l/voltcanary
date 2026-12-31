@@ -1,3 +1,4 @@
+import { CommandPhase, useEntityCommands } from "../../../components/useEntityCommands";
 import type { DatasetWorkbenchModelFamily } from "../../ml-datasets/model/datasetWorkbench.types";
 import type { MlDatasetSummary } from "../../../analytics/mlDatasetContract";
 import { createTrainingRun, type MlTrainingRun } from "../../../analytics/mlTrainingApi";
@@ -17,7 +18,6 @@ import { MatchingTrainingRuns, type SubmittedTrainingRun } from "./MatchingTrain
 import { TrainingRunList } from "./TrainingRunList";
 import type { PipelineContext } from "../model/pipelineContext";
 import { markWorkflowDraftSaved, useWorkflowDraft } from "../../../components/workflowDraftContext";
-import { useEntityCommands } from "../../../components/useEntityCommands";
 import { CommandFeedback } from "../../../components/CommandFeedback";
 
 export function TrainingTab(props: {
@@ -157,7 +157,7 @@ export function TrainingTab(props: {
   return (
     <div className="ml-workflow-grid">
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
-      {commands.outcomes["training:create"]?.phase === "unknown-result" ? (
+      {commands.outcomes["training:create"]?.phase === CommandPhase.UNKNOWN_RESULT ? (
         <MatchingTrainingRuns
           runs={props.runs}
           submitted={submitted.current}
@@ -287,7 +287,9 @@ export function TrainingTab(props: {
             </strong>
             <span>
               {selectedDataset.sourceType} / {selectedDataset.splitStrategy} /{" "}
-              {selectedDataset.immutableRowReference ? "immutable rows ready" : "artifact-backed"}
+              {selectedDataset.immutableRowReference
+                ? t("features.immutableRowsReady")
+                : t("features.artifactBacked")}
             </span>
           </div>
         )}

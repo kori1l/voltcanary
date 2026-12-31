@@ -1,3 +1,4 @@
+import { ALL_FILTER } from "../shared/filterValues";
 import { DeviceStatus } from "./devicesApi";
 import { useTranslation } from "react-i18next";
 import type { EntityOption } from "../components/EntitySelector";
@@ -22,7 +23,9 @@ interface Props {
 }
 export function DeviceInventoryControls(props: Props) {
   const { t } = useTranslation();
-  const filtered = Boolean(props.search || props.location !== "all" || props.status !== "all");
+  const filtered = Boolean(
+    props.search || props.location !== ALL_FILTER || props.status !== ALL_FILTER,
+  );
   return (
     <div className="device-inventory-controls" aria-label={t("devices.inventoryControls")}>
       <input
@@ -36,7 +39,7 @@ export function DeviceInventoryControls(props: Props) {
       <CompactEntityFilter
         label={t("devices.filterByLocation")}
         allLabel={t("maintenance.allLocations")}
-        value={props.location === "all" ? "" : props.location}
+        value={props.location === ALL_FILTER ? "" : props.location}
         options={props.locations}
         loadOptions={props.loadLocations}
         onChange={props.onLocation}
@@ -48,7 +51,7 @@ export function DeviceInventoryControls(props: Props) {
           value={props.status}
           onChange={(event) => props.onStatus(event.target.value)}
         >
-          <option value="all">{t("devices.allStatuses")}</option>
+          <option value={ALL_FILTER}>{t("devices.allStatuses")}</option>
           {Object.values(DeviceStatus).map((status) => (
             <option key={status} value={status}>
               {status.charAt(0) + status.slice(1).toLowerCase()}

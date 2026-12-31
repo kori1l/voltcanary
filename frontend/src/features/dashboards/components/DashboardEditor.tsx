@@ -1,3 +1,4 @@
+import { ResourceStatus } from "../../../components/useSectionResource";
 import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
 import { EditorStatus } from "../model/dashboardUiStates";
 
@@ -24,6 +25,8 @@ import {
   type DashboardDefinition,
   type DashboardDraft,
   type DashboardMetadata,
+  type Placement,
+  type DashboardGrid,
 } from "../../../dashboards/dashboardsApi";
 import { useDashboardEditor } from "../hooks/useDashboardEditor";
 import { widgetDefaultSize } from "../model/widgetSizes";
@@ -44,7 +47,6 @@ import { DashboardConflictPanel } from "./DashboardConflictPanel";
 import { DashboardPublicationDialog } from "./DashboardPublicationDialog";
 import { DashboardWidgetPalette } from "./DashboardWidgetPalette";
 import { insertWidget } from "../model/dashboardWidgetInsertion";
-import type { Placement, DashboardGrid } from "../../../dashboards/dashboardsApi";
 import { DashboardGridSettings } from "./DashboardGridSettings";
 import { DashboardCanvas } from "./DashboardCanvas";
 import { runtimeFromUrl } from "./DashboardRuntimeControls";
@@ -315,7 +317,7 @@ export function DashboardEditor({
               }
               definition={canvas}
               panels={editor.dirty ? [] : (evidence.data?.panels ?? [])}
-              stale={evidence.status === "stale"}
+              stale={evidence.status === ResourceStatus.STALE}
               previewBreakpoint={breakpoint}
               movementDisabled={locked}
               onLayoutCommit={(positions, bp) => {
@@ -330,7 +332,9 @@ export function DashboardEditor({
                     ],
                   },
                 });
-                setAnnouncement(`Updated ${bp} layout on ${active.title}.`);
+                setAnnouncement(
+                  t("features.updatedValueLayoutOnValue", { value0: bp, value1: active.title }),
+                );
               }}
               onRetry={() => void evidence.refresh()}
               tools={(id) => {
@@ -348,7 +352,7 @@ export function DashboardEditor({
                       <button
                         className="ghost-button"
                         onClick={() => setConfigured(id)}
-                        aria-label={`Configure ${item.title}`}
+                        aria-label={t("features.configureValue2", { value0: item.title })}
                         title={t("features.editPanel")}
                       >
                         <Pencil size={16} /> {t("features.edit")}

@@ -1,10 +1,7 @@
 import { useSectionResource } from "../../../components/useSectionResource";
-import { PredictionMode } from "../../../analytics/mlSettingsApi";
-import { MaintenanceMlBehavior } from "../../../analytics/mlSettingsApi";
-import { useTranslation } from "react-i18next";
-import { FormEvent, useEffect, useRef, useState, useEffectEvent } from "react";
-import { getLatestPrediction, PredictionResponse } from "../../../analytics/analyticsApi";
 import {
+  PredictionMode,
+  MaintenanceMlBehavior,
   clearDeviceMlSettings,
   getAccountMlSettings,
   getDeviceMlSettings,
@@ -14,6 +11,9 @@ import {
   saveAccountMlSettings,
   saveDeviceMlSettings,
 } from "../../../analytics/mlSettingsApi";
+import { useTranslation } from "react-i18next";
+import { FormEvent, useEffect, useRef, useState, useEffectEvent } from "react";
+import { getLatestPrediction, PredictionResponse } from "../../../analytics/analyticsApi";
 import {
   Device,
   DeviceType,
@@ -166,7 +166,7 @@ export function useMlScopeSettings() {
           ? await saveDeviceMlSettings(deviceId, values)
           : await saveAccountMlSettings(values),
       );
-      setMessage("ML settings saved");
+      setMessage(t("features.mlSettingsSaved"));
     } catch (x) {
       setError(safeMlError(x));
     } finally {

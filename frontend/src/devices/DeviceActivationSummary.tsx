@@ -1,3 +1,4 @@
+import { ResourceStatus, useSectionResource } from "../components/useSectionResource";
 import { DataSourceType, DataSourceProtocol } from "./deviceContract";
 import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import { HttpStatus } from "../api/httpStatus";
@@ -6,7 +7,6 @@ import { useRef, useState, useEffectEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { SectionFeedback } from "../components/SectionFeedback";
-import { useSectionResource } from "../components/useSectionResource";
 import { getLatestTelemetry, type LatestTelemetry } from "../telemetry/telemetryApi";
 import { getSimulationStatus, type SimulationRun } from "../simulation/simulationApi";
 import type { DataSource, Device } from "./devicesApi";
@@ -119,7 +119,7 @@ export function DeviceActivationSummary({
       <p role="status">
         {observed
           ? t("devices.deviceMeasurementObservedValue", { value0: telemetry.data?.timestamp })
-          : telemetry.status === "no-access"
+          : telemetry.status === ResourceStatus.NO_ACCESS
             ? t("devices.measurementAccessUnavailable")
             : t("devices.awaitingFirstConfirmedMeasurement")}
       </p>
@@ -150,11 +150,11 @@ export function DeviceActivationSummary({
               i18nKey="devices.simulatorGeneratedPoints"
               values={{
                 value0:
-                  simulator.status === "no-access"
+                  simulator.status === ResourceStatus.NO_ACCESS
                     ? t("devices.accessUnavailable")
                     : (simulator.data?.status ?? run?.status ?? t("devices.statusNotConfirmed")),
                 value1: simulator.data?.runId ? ` · ${simulator.data.runId}` : "",
-                value2: simulator.data?.generatedPoints ?? "unknown",
+                value2: simulator.data?.generatedPoints ?? t("devices.unknown"),
               }}
             />
           </p>
@@ -169,7 +169,11 @@ export function DeviceActivationSummary({
         </>
       ) : (
         <>
-          <h3>{source.protocol === DataSourceProtocol.MQTT ? "MQTT sender" : "API sender"}</h3>
+          <h3>
+            {source.protocol === DataSourceProtocol.MQTT
+              ? t("devices.mqttSender")
+              : t("devices.apiSender")}
+          </h3>
           {source.protocol === DataSourceProtocol.MQTT ? (
             <>
               <p>

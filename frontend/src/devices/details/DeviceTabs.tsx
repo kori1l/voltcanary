@@ -2,55 +2,57 @@ import { t } from "../../i18n";
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import { Tabs } from "../../components/Tabs";
-export type DeviceDetailsTab =
-  | "overview"
-  | "telemetry"
-  | "analytics"
-  | "alerts"
-  | "maintenance"
-  | "configuration"
-  | "simulation"
-  | "movement";
+export const DeviceDetailsTab = {
+  OVERVIEW: "overview",
+  TELEMETRY: "telemetry",
+  ANALYTICS: "analytics",
+  ALERTS: "alerts",
+  MAINTENANCE: "maintenance",
+  CONFIGURATION: "configuration",
+  SIMULATION: "simulation",
+  MOVEMENT: "movement",
+} as const;
+export type DeviceDetailsTab = (typeof DeviceDetailsTab)[keyof typeof DeviceDetailsTab];
 
 const tabs: { value: DeviceDetailsTab; label: string }[] = [
   {
-    value: "overview",
+    value: DeviceDetailsTab.OVERVIEW,
     get label() {
       return t("devices.overview");
     },
   },
   {
-    value: "telemetry",
+    value: DeviceDetailsTab.TELEMETRY,
     get label() {
       return t("devices.telemetry");
     },
   },
   {
-    value: "analytics",
+    value: DeviceDetailsTab.ANALYTICS,
     get label() {
       return t("devices.analytics2");
     },
   },
   {
-    value: "alerts",
+    value: DeviceDetailsTab.ALERTS,
     get label() {
       return t("app.alerts2");
     },
   },
   {
-    value: "maintenance",
+    value: DeviceDetailsTab.MAINTENANCE,
     get label() {
       return t("app.maintenance2");
     },
   },
   {
-    value: "configuration",
+    value: DeviceDetailsTab.CONFIGURATION,
     get label() {
       return t("devices.configuration2");
     },
   },
   {
-    value: "simulation",
+    value: DeviceDetailsTab.SIMULATION,
     get label() {
       return t("devices.demoTools2");
     },
@@ -70,7 +72,9 @@ export function DeviceTabs({ activeTab, onChange, children, vehicle }: DeviceTab
     <Tabs
       label={t("devices.deviceSections")}
       items={
-        vehicle ? [...tabs, { value: "movement" as const, label: t("devices.movement") }] : tabs
+        vehicle
+          ? [...tabs, { value: DeviceDetailsTab.MOVEMENT, label: t("devices.movement") }]
+          : tabs
       }
       value={activeTab}
       onChange={onChange}

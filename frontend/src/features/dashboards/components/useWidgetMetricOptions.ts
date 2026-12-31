@@ -1,3 +1,4 @@
+import { WidgetType } from "../../../dashboards/dashboardQueriesApi";
 import { t as translate } from "../../../i18n";
 import { useEffect, useState } from "react";
 import { variableDescriptors, type VariableDescriptor } from "../../device-variables/variablesApi";
@@ -20,7 +21,7 @@ export function useWidgetMetricOptions(
     const controller = new AbortController();
     setVariableOptions([]);
     setVariableError("");
-    if (deviceId && widgetType === "time-series" && !binding.workspaceId)
+    if (deviceId && widgetType === WidgetType.TIME_SERIES && !binding.workspaceId)
       void variableDescriptors(deviceId, controller.signal)
         .then((items) => {
           if (!controller.signal.aborted) setVariableOptions(items);

@@ -44,7 +44,7 @@ export function toDateTimeLocalValue(date: Date) {
 export function locationLabel(location: Location) {
   const hierarchy = [
     location.building,
-    location.floor ? `Floor ${location.floor}` : null,
+    location.floor ? t("devices.floorValue", { value0: location.floor }) : null,
     location.room,
     location.zone,
   ]
@@ -60,7 +60,7 @@ export function parseJsonObject(value: string) {
   }
   const parsed: unknown = JSON.parse(trimmed);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-    throw new Error("JSON configuration must be an object.");
+    throw new Error(t("devices.jsonConfigurationMustBeAnObject"));
   return parsed as Record<string, unknown>;
 }
 

@@ -1,17 +1,19 @@
+import { AlertRulesPanel } from "../features/alerts/AlertRulesPanel";
+import { ALL_FILTER, UNRESOLVED_FILTER } from "../shared/filterValues";
+import { AlertsView, AlertInboxControls } from "../features/alerts/AlertInboxControls";
+import {
+  AlertAction,
+  AlertResponseStatus,
+  acknowledgeAlert,
+  getAlertSummary,
+  resolveAlert,
+} from "../alerts/alertsApi";
 import { AlertSeverity } from "../alerts/alertRuleContract";
 import { severityRank } from "../alerts/alertSeverity";
 import { useTriggeredEffect } from "../components/useTriggeredEffect";
-import { AlertResponseStatus } from "../alerts/alertsApi";
-import { Trans, useTranslation } from "react-i18next";
-import {
-  AlertInbox,
-  formatEnum,
-  fixKnownTypos,
-  formatRuleScope,
-} from "../features/alerts/AlertInbox";
+import { useTranslation } from "react-i18next";
+import { AlertInbox, fixKnownTypos } from "../features/alerts/AlertInbox";
 import { useMemo, useState, useEffectEvent } from "react";
-import { Link } from "react-router-dom";
-import { acknowledgeAlert, getAlertSummary, resolveAlert } from "../alerts/alertsApi";
 import {
   AlertRule,
   deleteAlertRule,
@@ -27,9 +29,7 @@ import { listDevices, listLocations } from "../devices/devicesApi";
 import { useAlertConsoleData } from "../features/alerts/useAlertConsoleData";
 import { SectionFeedback } from "../components/SectionFeedback";
 import { useActionConfirmation } from "../components/useActionConfirmation";
-import { AlertRuleEditor } from "../features/alerts/AlertRuleEditor";
 import { useEntityResources } from "../components/useEntityResources";
-import { AlertInboxControls } from "../features/alerts/AlertInboxControls";
 import { useConsoleQuery } from "../app/useConsoleQuery";
 import { CommandFeedback } from "../components/CommandFeedback";
 import { useEntityCommands } from "../components/useEntityCommands";
@@ -43,26 +43,22 @@ export function AlertsPage() {
   const confirmation = useActionConfirmation();
   const commands = useEntityCommands();
   const query = useConsoleQuery();
-  const searchParams = query.params;
   const attempts = useEntityResources<NotificationAttemptResponse[]>("alert-history");
   const [expandedAttempts, setExpandedAttempts] = useState<Record<string, boolean>>({});
-  const [activeView, setActiveView] = query.state<"inbox" | "rules">("view", "inbox");
-  const [deviceFilter] = query.state<string>("deviceId", "all");
-  const [severityFilter] = query.state<string>("severity", "all");
-  const [statusFilter] = query.state<string>("status", "all");
-  const [ruleFilter] = query.state<string>("ruleId", "all");
-  const [ruleMessage, setRuleMessage] = useState<string | null>(null);
-  const [editingRule, setEditingRule] = useState<AlertRule | null>(null);
+  const [activeView, setActiveView] = query.state<AlertsView>("view", AlertsView.INBOX);
+  const [deviceFilter] = query.state<string>("deviceId", ALL_FILTER);
+  const [severityFilter] = query.state<string>("severity", ALL_FILTER);
+  const [statusFilter] = query.state<string>("status", ALL_FILTER);
+  const [ruleFilter] = query.state<string>("ruleId", ALL_FILTER);
   const [sortOrder, setSortOrder] = query.state<string>("sort", "severity");
-  const [error] = useState<string | null>(null);
 
   const serverStatusFilter =
-    statusFilter === "active" || statusFilter === "all" ? undefined : statusFilter;
+    statusFilter === UNRESOLVED_FILTER || statusFilter === ALL_FILTER ? undefined : statusFilter;
   const requestFilters = {
-    deviceId: deviceFilter === "all" ? undefined : deviceFilter,
-    severity: severityFilter === "all" ? undefined : severityFilter,
+    deviceId: deviceFilter === ALL_FILTER ? undefined : deviceFilter,
+    severity: severityFilter === ALL_FILTER ? undefined : severityFilter,
     status: serverStatusFilter,
-    ruleId: ruleFilter === "all" ? undefined : ruleFilter,
+    ruleId: ruleFilter === ALL_FILTER ? undefined : ruleFilter,
     limit: ALERT_LIMIT,
   };
 
@@ -71,7 +67,6 @@ export function AlertsPage() {
   const data = useAlertConsoleData(requestFilters, offset / 100);
   const alerts = data.alerts.data ?? [];
   const summary = data.summary.data;
-  const channels = data.channels.data ?? [];
   const rules = data.rules.data ?? [];
   const devices = data.devices.data ?? [];
   const locations = data.locations.data ?? [];
@@ -94,17 +89,22 @@ export function AlertsPage() {
   );
 
   function updateRuleFilter(nextRuleId: string) {
-    query.update({ ruleId: nextRuleId === "all" ? null : nextRuleId, offset: null });
-    setActiveView("inbox");
+    query.update({ ruleId: nextRuleId === ALL_FILTER ? null : nextRuleId, offset: null });
+    setActiveView(AlertsView.INBOX);
   }
 
-  async function updateStatus(alertId: string, action: "ack" | "resolve") {
+  async function updateStatus(alertId: string, action: AlertAction) {
     let reason = "";
     const alert = alerts.find((item) => item.id === alertId);
     await commands.run(`alert:${alertId}:${action}`, {
-      label: `${action === "ack" ? "Acknowledge" : "Resolve"} ${alert?.title ?? "alert"}`,
+      label: t(
+        action === AlertAction.ACKNOWLEDGE ? "pages.acknowledgeValue" : "pages.resolveValue",
+        {
+          value0: alert?.title ?? t("pages.alert"),
+        },
+      ),
       review:
-        action === "resolve"
+        action === AlertAction.RESOLVE
           ? async () => {
               const answer = await confirmation.confirm({
                 title: t("devices.resolveAlert"),
@@ -116,7 +116,10 @@ export function AlertsPage() {
               return answer !== null;
             }
           : undefined,
-      mutate: () => (action === "ack" ? acknowledgeAlert(alertId) : resolveAlert(alertId, reason)),
+      mutate: () =>
+        action === AlertAction.ACKNOWLEDGE
+          ? acknowledgeAlert(alertId)
+          : resolveAlert(alertId, reason),
       onCommitted: (updated) =>
         data.alerts.update((current) =>
           current.map((item) =>
@@ -124,10 +127,10 @@ export function AlertsPage() {
               ? {
                   ...item,
                   status:
-                    action === "ack"
+                    action === AlertAction.ACKNOWLEDGE
                       ? AlertResponseStatus.ACKNOWLEDGED
                       : AlertResponseStatus.RESOLVED,
-                  resolutionReason: action === "resolve" ? reason : item.resolutionReason,
+                  resolutionReason: action === AlertAction.RESOLVE ? reason : item.resolutionReason,
                 }
               : item,
           ),
@@ -156,7 +159,7 @@ export function AlertsPage() {
 
   async function setRuleEnabled(rule: AlertRule, enabled: boolean) {
     await commands.run(`rule:${rule.id}:toggle`, {
-      label: `${enabled ? "Enable" : "Disable"} ${rule.name}`,
+      label: t(enabled ? "features.enableValue" : "features.disableValue", { value0: rule.name }),
       mutate: () => (enabled ? enableAlertRule(rule.id) : disableAlertRule(rule.id)),
       onCommitted: (updated) =>
         setRules((current) => current.map((item) => (item.id === updated.id ? updated : item))),
@@ -176,7 +179,7 @@ export function AlertsPage() {
       mutate: () => deleteAlertRule(rule.id),
       onCommitted: () => {
         setRules((current) => current.filter((item) => item.id !== rule.id));
-        if (ruleFilter === rule.id) updateRuleFilter("all");
+        if (ruleFilter === rule.id) updateRuleFilter(ALL_FILTER);
       },
       refresh: load,
     });
@@ -194,7 +197,7 @@ export function AlertsPage() {
   const visibleAlerts = useMemo(() => {
     return alerts
       .filter((alert) =>
-        statusFilter === "active" ? alert.status !== AlertResponseStatus.RESOLVED : true,
+        statusFilter === UNRESOLVED_FILTER ? alert.status !== AlertResponseStatus.RESOLVED : true,
       )
       .sort(
         (left, right) =>
@@ -240,10 +243,12 @@ export function AlertsPage() {
         severity={severityFilter}
         severities={severities}
         onSeverity={(value) =>
-          query.update({ severity: value === "all" ? null : value, offset: null })
+          query.update({ severity: value === ALL_FILTER ? null : value, offset: null })
         }
         status={statusFilter}
-        onStatus={(value) => query.update({ status: value === "all" ? null : value, offset: null })}
+        onStatus={(value) =>
+          query.update({ status: value === ALL_FILTER ? null : value, offset: null })
+        }
         rule={ruleFilter}
         rules={rules}
         onRule={updateRuleFilter}
@@ -308,111 +313,31 @@ export function AlertsPage() {
         onRetry={() => void data.channels.load(listNotificationChannels)}
       />
 
-      {activeView === "rules" ? (
-        <section className="panel">
-          <div className="section-header">
-            <div>
-              <h2>{t("pages.alertRules2")}</h2>
-              <p>
-                <Trans i18nKey="pages.onThisPage2" values={{ value0: rules.length }} />
-              </p>
-            </div>
-          </div>
-          <PageNavigation
-            offset={data.rulePaging.page * data.rulePaging.size}
-            size={data.rulePaging.size}
-            hasMore={data.rulePaging.hasMore}
-            loading={data.rules.refreshing}
-            loaded={rules.length}
-            onChange={(offset) => data.rulePaging.selectPage(offset / data.rulePaging.size)}
-          />
-          <AlertRuleEditor
-            key={editingRule?.id ?? `${searchParams.get("metric")}:${searchParams.get("deviceId")}`}
-            existing={editingRule ?? undefined}
-            devices={devices}
-            locations={locations}
-            channels={channels}
-            metric={searchParams.get("metric") ?? undefined}
-            deviceId={searchParams.get("deviceId")}
-            from={searchParams.get("from")}
-            to={searchParams.get("to")}
-            onCancel={editingRule ? () => setEditingRule(null) : undefined}
-            onSaved={(rule) => {
-              setRules((current) => [rule, ...current.filter((item) => item.id !== rule.id)]);
-              setEditingRule(null);
-              setRuleMessage(t("pages.ruleSaved"));
-            }}
-          />
-          {ruleMessage ? (
-            <div className="status-note" role="status">
-              {ruleMessage}
-            </div>
-          ) : null}{" "}
-          <div className="notification-channel-list">
-            {rules.map((rule) => (
-              <article className="notification-channel-row" key={rule.id}>
-                <div>
-                  <strong>{rule.name}</strong>
-                  <span>
-                    {formatEnum(rule.ruleType)} - {formatEnum(rule.metric)} -{" "}
-                    {formatRuleScope(rule)} - {formatEnum(rule.severity)} -{" "}
-                    {rule.enabled ? t("devices.enabled") : t("features.disabled")}
-                  </span>
-                </div>
-                <div className="action-row">
-                  <button
-                    type="button"
-                    className="ghost-button"
-                    onClick={() => setEditingRule(rule)}
-                  >
-                    {t("pages.editRule")}
-                  </button>
-                  <button
-                    className="ghost-button"
-                    type="button"
-                    disabled={commands.isPending(`rule:${rule.id}:toggle`)}
-                    onClick={() => void setRuleEnabled(rule, !rule.enabled)}
-                  >
-                    {rule.enabled ? t("devices.disable") : t("devices.enable")}
-                  </button>
-                  <Link
-                    className="ghost-button button-link"
-                    to={`/alerts?ruleId=${encodeURIComponent(rule.id)}`}
-                  >
-                    {t("devices.viewAlerts")}
-                  </Link>
-                  <button
-                    className="ghost-button"
-                    type="button"
-                    disabled={commands.isPending(`rule:${rule.id}:delete`)}
-                    onClick={() => void removeRule(rule)}
-                  >
-                    {t("devices.delete")}
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
+      {activeView === AlertsView.RULES ? (
+        <AlertRulesPanel
+          data={data}
+          isPending={commands.isPending}
+          onToggle={setRuleEnabled}
+          onRemove={removeRule}
+        />
       ) : null}
 
-      {error ? <div className="error-message">{error}</div> : null}
-      {activeView === "inbox" && isLoading ? (
+      {activeView === AlertsView.INBOX && isLoading ? (
         <section className="panel">{t("pages.loadingAlerts")}</section>
       ) : null}
 
-      {activeView === "inbox" && (data.pagination?.hasNext || offset > 0) ? (
+      {activeView === AlertsView.INBOX && (data.pagination?.hasNext || offset > 0) ? (
         <PageNavigation
           offset={offset}
           size={100}
           hasMore={data.pagination?.hasNext ?? false}
           loading={isLoading}
           loaded={visibleAlerts.length}
-          total={statusFilter === "active" ? undefined : data.pagination?.totalElements}
+          total={statusFilter === UNRESOLVED_FILTER ? undefined : data.pagination?.totalElements}
           onChange={(next) => query.update({ offset: next || null })}
         />
       ) : null}
-      {activeView === "inbox" && data.alerts.data !== null ? (
+      {activeView === AlertsView.INBOX && data.alerts.data !== null ? (
         <AlertInbox
           alerts={visibleAlerts}
           deviceById={deviceById}

@@ -1,13 +1,12 @@
+import { ALL_FILTER } from "../shared/filterValues";
 import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import {
   maintenanceFilterSchema,
   maintenanceStatusOptions,
   maintenanceCalendarPolicy,
 } from "./maintenanceContract";
-import { formatMaintenanceStatus } from "./calendarPresentation";
-import { Trans, useTranslation } from "react-i18next";
-import { useMaintenanceCommands } from "./useMaintenanceCommands";
 import {
+  formatMaintenanceStatus,
   addDays,
   addHours,
   defaultsForCalendarSelection,
@@ -19,6 +18,8 @@ import {
   locationLabel,
   matchesMaintenanceSearch,
 } from "./calendarPresentation";
+import { Trans, useTranslation } from "react-i18next";
+import { useMaintenanceCommands } from "./useMaintenanceCommands";
 import { MaintenanceTimelineGrid } from "./MaintenanceTimeline";
 import { MaintenanceAgenda } from "./MaintenanceAgenda";
 import { useMaintenanceRange } from "./useMaintenanceRange";
@@ -87,9 +88,9 @@ function MaintenanceCalendarScreen() {
     loadReferences,
   } = useMaintenanceReferences();
   const [search] = query.state<string>("q", "");
-  const [locationFilter] = query.state<string>("locationId", "all");
-  const [typeFilter] = query.state<string>("deviceType", "all");
-  const [rawStatusFilter] = query.state<string>("status", "all");
+  const [locationFilter] = query.state<string>("locationId", ALL_FILTER);
+  const [typeFilter] = query.state<string>("deviceType", ALL_FILTER);
+  const [rawStatusFilter] = query.state<string>("status", ALL_FILTER);
   const statusFilter = maintenanceFilterSchema.parse(rawStatusFilter);
   const [includeCancelled] = query.flagState("includeCancelled");
   const [offsetValue] = query.state<string>("offset", "0");
@@ -170,8 +171,8 @@ function MaintenanceCalendarScreen() {
   const filteredDevices = useMemo(() => {
     const normalizedSearch = appliedSearch.toLowerCase();
     return devices
-      .filter((device) => locationFilter === "all" || device.locationId === locationFilter)
-      .filter((device) => typeFilter === "all" || device.type === typeFilter)
+      .filter((device) => locationFilter === ALL_FILTER || device.locationId === locationFilter)
+      .filter((device) => typeFilter === ALL_FILTER || device.type === typeFilter)
       .filter(
         (device) =>
           !normalizedSearch ||
@@ -186,12 +187,13 @@ function MaintenanceCalendarScreen() {
     () =>
       operations
         .filter((operation) => {
-          if (statusFilter !== "all" && operation.status !== statusFilter) return false;
-          if (locationFilter === "all" && typeFilter === "all" && !appliedSearch) return true;
+          if (statusFilter !== ALL_FILTER && operation.status !== statusFilter) return false;
+          if (locationFilter === ALL_FILTER && typeFilter === ALL_FILTER && !appliedSearch)
+            return true;
           return operation.devices.some(
             (device) =>
-              (locationFilter === "all" || device.locationId === locationFilter) &&
-              (typeFilter === "all" || device.deviceType === typeFilter) &&
+              (locationFilter === ALL_FILTER || device.locationId === locationFilter) &&
+              (typeFilter === ALL_FILTER || device.deviceType === typeFilter) &&
               matchesMaintenanceSearch(operation, device, appliedSearch),
           );
         })
@@ -215,8 +217,8 @@ function MaintenanceCalendarScreen() {
             from: rangeStart.toISOString(),
             to: rangeEnd.toISOString(),
             includeCancelled,
-            locationId: locationFilter === "all" ? undefined : locationFilter,
-            status: statusFilter === "all" ? undefined : statusFilter,
+            locationId: locationFilter === ALL_FILTER ? undefined : locationFilter,
+            status: statusFilter === ALL_FILTER ? undefined : statusFilter,
             limit: maintenanceCalendarPolicy.operationPageRows + 1,
             offset,
           },
@@ -292,12 +294,12 @@ function MaintenanceCalendarScreen() {
           type={typeFilter}
           types={deviceTypes.map((t) => ({ id: t.code, name: t.displayName }))}
           onType={(value) =>
-            query.update({ deviceType: value === "all" ? null : value, offset: null })
+            query.update({ deviceType: value === ALL_FILTER ? null : value, offset: null })
           }
           status={statusFilter}
           statuses={statusOptions}
           onStatus={(value) =>
-            query.update({ status: value === "all" ? null : value, offset: null })
+            query.update({ status: value === ALL_FILTER ? null : value, offset: null })
           }
           cancelled={includeCancelled}
           onCancelled={(value) => query.update({ includeCancelled: value, offset: null })}

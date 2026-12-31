@@ -8,6 +8,10 @@ import {
   ReviewedPlanStatus,
   ConversationResourceStatus,
   AgentPlanPlanningStatus,
+  executeAgentPlan,
+  getAgentPlan,
+  getDashboardTask,
+  type ExecutePlanResponse,
 } from "./aiAgentApi";
 import { HttpStatus } from "../api/httpStatus";
 import { isOneOf } from "../shared/valueMembership";
@@ -28,12 +32,6 @@ import {
   subscribeSession,
 } from "../api/client";
 import {
-  executeAgentPlan,
-  getAgentPlan,
-  getDashboardTask,
-  type ExecutePlanResponse,
-} from "./aiAgentApi";
-import {
   lastAssistantTask,
   rememberAssistantTask,
   lastDashboardTask,
@@ -49,9 +47,11 @@ import {
   submitConversationMessage,
   type SavedConversation,
   type SubmittedMessage,
+  answerRequirement,
+  getRequirements,
+  type RequirementSnapshot,
 } from "./conversationApi";
 import { saveConversationDraft } from "./conversationDrafts";
-import { answerRequirement, getRequirements, type RequirementSnapshot } from "./conversationApi";
 import { planMutates } from "./planPolicy";
 import type { AssistantPhase } from "./AssistantProgress";
 import {
@@ -92,6 +92,9 @@ export function useServerConversation() {
   const generation = useRef(INITIAL_ASYNC_GENERATION),
     pending = useRef(false),
     mounted = useRef(true);
+  /** Conversation requested while the history is still being restored. It starts afterwards. */
+  const recovering = useRef(false),
+    requestedStart = useRef<{ context: Record<string, unknown>; draft: string } | null>(null);
   const retry = useRef<{ fingerprint: string; body: SubmittedMessage } | null>(null);
   const requirementRetry = useRef<{
     planId: string;
@@ -132,10 +135,17 @@ export function useServerConversation() {
     },
     [active],
   );
+  const startRequested = useEffectEvent(() => {
+    const requested = requestedStart.current;
+    requestedStart.current = null;
+    if (requested) void newConversation(requested.context, requested.draft);
+  });
   useTriggeredEffect([identity], [active, refreshHistory], () => {
     const version = ++generation.current,
       actor = sessionIdentityRevision();
     pending.current = false;
+    recovering.current = false;
+    requestedStart.current = null;
     retry.current = null;
     requirementRetry.current = null;
     setConversation(fresh());
@@ -149,14 +159,15 @@ export function useServerConversation() {
       return;
     }
     pending.current = true;
+    recovering.current = true;
     setBusy(true);
     setPhase("recovering");
     void (async () => {
       try {
         const result = await refreshHistory(version, actor);
-        if (result.activeConversationId && active(version, actor)) {
+        if (result.activeConversationId && !requestedStart.current && active(version, actor)) {
           const restored = await hydrate(await getConversation(result.activeConversationId));
-          if (active(version, actor)) setConversation(restored);
+          if (active(version, actor) && !requestedStart.current) setConversation(restored);
         }
       } catch (failure) {
         if (active(version, actor))
@@ -168,7 +179,9 @@ export function useServerConversation() {
       } finally {
         if (active(version, actor)) {
           pending.current = false;
+          recovering.current = false;
           setBusy(false);
+          startRequested();
         }
       }
     })();
@@ -181,7 +194,10 @@ export function useServerConversation() {
     setConversation((previous) => ({ ...previous, ...values }));
   }
   async function newConversation(context: Record<string, unknown> = {}, draft = "") {
-    if (pending.current) return;
+    if (pending.current) {
+      if (recovering.current) requestedStart.current = { context, draft };
+      return;
+    }
     const version = ++generation.current,
       actor = sessionIdentityRevision();
     retry.current = null;

@@ -1,3 +1,5 @@
+import { Visualization } from "../model/dashboardVisualization";
+import { WidgetType, type WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
 import { CapabilityValueType } from "../../../dashboards/dashboardCapabilityContract";
 import { WidgetEvidenceKind, WidgetTimeBasis } from "../../../dashboards/dashboardEvidenceContract";
 import { WidgetSettingSection } from "../../../dashboards/widgetSettingContract";
@@ -15,7 +17,6 @@ import { VehicleSourceSelector } from "../../../vehicles/VehicleSourceSelector";
 import { Field } from "../../../components/Field";
 import { EntitySelector } from "../../../components/EntitySelector";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
-import type { WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
 import {
   dashboardDeviceOptions,
   workspaceDeviceOptions,
@@ -105,7 +106,7 @@ export function WidgetConfiguration({
   const [fieldCompatible, setFieldCompatible] = useState(true);
   const fieldTypes =
     manifest.capabilities?.visualizationValueTypes?.[
-      String(draft.presentation.visualization ?? "list")
+      String(draft.presentation.visualization ?? Visualization.LIST)
     ] ?? manifest.capabilities?.valueTypes;
   const { metrics, metricError, variableOptions, variableError } = useWidgetMetricOptions(
     widget.type,
@@ -338,8 +339,8 @@ export function WidgetConfiguration({
             allowedTypes={fieldTypes}
             widgetType={widget.type}
             visualization={
-              widget.type === "vehicle-timeline"
-                ? String(draft.presentation.visualization ?? "list")
+              widget.type === WidgetType.VEHICLE_TIMELINE
+                ? String(draft.presentation.visualization ?? Visualization.LIST)
                 : undefined
             }
             onValidityChange={setFieldCompatible}

@@ -104,7 +104,8 @@ export function useSimulationDraft(deviceId: string | undefined) {
     } catch (error) {
       if (current())
         update({
-          message: error instanceof Error ? error.message : `${label} failed`,
+          message:
+            error instanceof Error ? error.message : t("devices.valueFailed", { value0: label }),
         });
       if (options.propagateFailure) throw error;
     } finally {

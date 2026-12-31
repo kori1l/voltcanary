@@ -2,6 +2,8 @@ import {
   DashboardTimeMode,
   DashboardTimePreset,
   calendarTimePresets,
+  observedTimePresets,
+  timePresetNames,
 } from "../../../dashboards/dashboardTimeContract";
 import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import { useTranslation } from "react-i18next";
@@ -210,17 +212,10 @@ export function DashboardRuntimeControls({
             value={preset}
             onChange={(event) => setPreset(event.target.value as typeof preset)}
           >
-            {[
-              "LAST_1_HOUR",
-              "LAST_6_HOURS",
-              "LAST_24_HOURS",
-              "LAST_7_DAYS",
-              "LAST_30_DAYS",
-              DashboardTimePreset.TODAY,
-              DashboardTimePreset.WEEK_TO_DATE,
-              DashboardTimePreset.MONTH_TO_DATE,
-            ].map((value) => (
-              <option key={value}>{value}</option>
+            {observedTimePresets.map((value) => (
+              <option key={value} value={value}>
+                {t(timePresetNames[value])}
+              </option>
             ))}
           </select>
         </label>

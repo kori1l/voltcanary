@@ -1,3 +1,4 @@
+import { CUSTOM_TIME_RANGE } from "../../../shared/filterValues";
 import { Trans, useTranslation } from "react-i18next";
 import { MlTrainingSplitStrategy } from "../../../analytics/mlDatasetContract";
 import { MlModelFamily } from "../../../analytics/mlModelContract";
@@ -24,7 +25,7 @@ export function DatasetScopeControls({
 }) {
   const { t } = useTranslation();
   function selectQuickRange(quickRange: DatasetWorkbenchQuickRange) {
-    if (quickRange === "custom") {
+    if (quickRange === CUSTOM_TIME_RANGE) {
       onPatch({ quickRange });
       return;
     }
@@ -96,7 +97,7 @@ export function DatasetScopeControls({
             <option value="24h">{t("features.last24Hours")}</option>
             <option value="7d">{t("features.last7Days")}</option>
             <option value="30d">{t("features.last30Days")}</option>
-            <option value="custom">{t("devices.custom")}</option>
+            <option value={CUSTOM_TIME_RANGE}>{t("devices.custom")}</option>
           </select>
         </label>
       </div>

@@ -1,6 +1,15 @@
+import { WidgetType } from "../../../dashboards/dashboardQueriesApi";
+import { isOneOf } from "../../../shared/valueMembership";
+import { ResourceStatus } from "../../../components/useSectionResource";
 import { LoadFailure } from "../../../components/LoadFailure";
 import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
-import { DashboardMetadataStatus } from "../../../dashboards/dashboardsApi";
+import {
+  DashboardMetadataStatus,
+  getDashboardPreferences,
+  saveDashboardPreferences,
+  transitionDashboard,
+  type DashboardView,
+} from "../../../dashboards/dashboardsApi";
 import { Trans, useTranslation } from "react-i18next";
 import { useDashboardRefreshPreference } from "../model/useDashboardRefreshPreference";
 import { useCallback, useRef, useState } from "react";
@@ -11,12 +20,6 @@ import { Settings2 } from "lucide-react";
 import { useReadRefresh } from "../../../components/useReadRefresh";
 import { useConsoleQuery } from "../../../app/useConsoleQuery";
 import { useDashboardQuery } from "../../../dashboards/useDashboardQuery";
-import {
-  getDashboardPreferences,
-  saveDashboardPreferences,
-  transitionDashboard,
-  type DashboardView,
-} from "../../../dashboards/dashboardsApi";
 import { DashboardViewerSettings } from "./DashboardViewerSettings";
 import { DashboardCanvas } from "./DashboardCanvas";
 import { runtimeFromUrl } from "./DashboardRuntimeControls";
@@ -40,7 +43,11 @@ export function DashboardViewer({
   const [refreshInterval, setRefreshInterval] = useDashboardRefreshPreference(
     view.dashboard.id,
     definition?.widgets.some((widget) =>
-      ["vehicle-map", "vehicle-value", "vehicle-timeline"].includes(widget.type),
+      isOneOf(widget.type, [
+        WidgetType.VEHICLE_MAP,
+        WidgetType.VEHICLE_VALUE,
+        WidgetType.VEHICLE_TIMELINE,
+      ]),
     ) ?? false,
   );
   const [error, setError] = useState<string | null>(null);
@@ -200,7 +207,7 @@ export function DashboardViewer({
                 values={{
                   value0: evidence.error,
                   value1:
-                    evidence.status === "stale"
+                    evidence.status === ResourceStatus.STALE
                       ? t("features.retainedEvidenceIsStale")
                       : t("features.noEvidenceAvailable"),
                 }}
@@ -208,13 +215,13 @@ export function DashboardViewer({
             </p>
           ) : null}
           <p
-            className={kiosk || evidence.status === "stale" ? "muted-text" : "sr-only"}
+            className={kiosk || evidence.status === ResourceStatus.STALE ? "muted-text" : "sr-only"}
             role="status"
           >
             <Trans
               i18nKey="features.snapshot"
               values={{
-                value0: evidence.data?.asOf ?? "unavailable",
+                value0: evidence.data?.asOf ?? t("features.unavailable3"),
                 value1: evidence.data?.cached ? t("features.cachedSnapshot") : "",
               }}
             />
@@ -238,7 +245,7 @@ export function DashboardViewer({
               <DashboardCanvas
                 definition={canvas}
                 panels={evidence.data?.panels ?? []}
-                stale={evidence.status === "stale"}
+                stale={evidence.status === ResourceStatus.STALE}
                 onRetry={() => void evidence.refresh()}
                 onVisible={onVisible}
               />
@@ -281,7 +288,9 @@ export function DashboardViewer({
               i18nKey="features.confirm2"
               values={{
                 value0:
-                  view.dashboard.status === DashboardMetadataStatus.ACTIVE ? "archive" : "restore",
+                  view.dashboard.status === DashboardMetadataStatus.ACTIVE
+                    ? t("features.archive2")
+                    : t("features.restore2"),
               }}
             />
           </button>

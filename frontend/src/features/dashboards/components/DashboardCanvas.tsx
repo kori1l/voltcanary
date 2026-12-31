@@ -1,3 +1,6 @@
+import { Visualization } from "../model/dashboardVisualization";
+import { WidgetType, type WidgetQueryPanel } from "../../../dashboards/dashboardQueriesApi";
+import { isOneOf } from "../../../shared/valueMembership";
 import { Trans, useTranslation } from "react-i18next";
 import { t as translate } from "../../../i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -6,7 +9,6 @@ import { GripVertical } from "lucide-react";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 import type { Breakpoint, DashboardDefinition, Placement } from "../../../dashboards/dashboardsApi";
-import type { WidgetQueryPanel } from "../../../dashboards/dashboardQueriesApi";
 import { DashboardWidgetPanel } from "./DashboardWidgetPanel";
 import { restoreGestureLayout } from "../model/dashboardGestureLayout";
 import { widgetDragMime } from "./DashboardWidgetPalette";
@@ -139,8 +141,13 @@ export function DashboardCanvas({
       .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
       .map(({ widget, position }) => {
         const compact =
-          ["vehicle-value", "latest-value", "metric-summary"].includes(widget.type) &&
-          (!widget.presentation?.visualization || widget.presentation.visualization === "number") &&
+          isOneOf(widget.type, [
+            WidgetType.VEHICLE_VALUE,
+            WidgetType.LATEST_VALUE,
+            WidgetType.METRIC_SUMMARY,
+          ]) &&
+          (!widget.presentation?.visualization ||
+            widget.presentation.visualization === Visualization.NUMBER) &&
           (widget.presentation?.compact === true ||
             (widget.presentation?.compact !== false && position.h <= 2));
         const displayed = compact

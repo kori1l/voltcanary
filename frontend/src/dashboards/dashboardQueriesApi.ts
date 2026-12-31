@@ -1,8 +1,12 @@
 import { HttpStatus } from "../api/httpStatus";
 import { type DashboardTimeMode, type DashboardTimePreset } from "./dashboardTimeContract";
 import { DashboardErrorCode } from "./dashboardEvidenceContract";
-import { capabilityValueTypeSchema, type CapabilityValueType } from "./dashboardCapabilityContract";
-import { widgetDataKindSchema, type WidgetDataKind } from "./dashboardCapabilityContract";
+import {
+  capabilityValueTypeSchema,
+  type CapabilityValueType,
+  widgetDataKindSchema,
+  type WidgetDataKind,
+} from "./dashboardCapabilityContract";
 import {
   widgetSettingTypeSchema,
   widgetSettingSectionSchema,
@@ -23,22 +27,29 @@ export function previewDashboardDefinition(definition: DashboardDefinition, sign
   });
 }
 
-export type WidgetType =
-  | "fleet-count"
-  | "latest-value"
-  | "time-series"
-  | "metric-summary"
-  | "incident-list"
-  | "maintenance-agenda"
-  | "risk-list"
-  | "quality-and-freshness"
-  | "location-matrix"
-  | "prediction-evidence"
-  | "context-note"
-  | "energy-period"
-  | "peak-and-ranking"
-  | "estimated-cost"
-  | "uptime-or-cycle";
+export const WidgetType = {
+  FLEET_COUNT: "fleet-count",
+  LATEST_VALUE: "latest-value",
+  TIME_SERIES: "time-series",
+  METRIC_SUMMARY: "metric-summary",
+  INCIDENT_LIST: "incident-list",
+  MAINTENANCE_AGENDA: "maintenance-agenda",
+  RISK_LIST: "risk-list",
+  QUALITY_AND_FRESHNESS: "quality-and-freshness",
+  LOCATION_MATRIX: "location-matrix",
+  PREDICTION_EVIDENCE: "prediction-evidence",
+  CONTEXT_NOTE: "context-note",
+  ENERGY_PERIOD: "energy-period",
+  PEAK_AND_RANKING: "peak-and-ranking",
+  ESTIMATED_COST: "estimated-cost",
+  UPTIME_OR_CYCLE: "uptime-or-cycle",
+  VEHICLE_MAP: "vehicle-map",
+  VEHICLE_VALUE: "vehicle-value",
+  VEHICLE_TIMELINE: "vehicle-timeline",
+  CONFIGURED_RECORDS: "configured-records",
+  RULE_WINDOW_RESULT: "rule-window-result",
+} as const;
+export type WidgetType = (typeof WidgetType)[keyof typeof WidgetType];
 export interface DashboardScope {
   workspaceId?: string;
   accountId?: string;
@@ -73,9 +84,19 @@ export interface QueryFrame {
   compareTo: string | null;
   comparisonBasis: string;
 }
+export const WidgetPanelStatus = {
+  READY: "ready",
+  NO_DATA: "no_data",
+  UNAVAILABLE: "unavailable",
+  NO_ACCESS: "no_access",
+  UNSUPPORTED: "unsupported",
+  INVALID: "invalid",
+  VALID: "valid",
+} as const;
+export type WidgetPanelStatus = (typeof WidgetPanelStatus)[keyof typeof WidgetPanelStatus];
 export interface WidgetQueryPanel {
   widgetId: string;
-  status: "ready" | "no_data" | "unavailable" | "no_access" | "unsupported" | "invalid" | "valid";
+  status: WidgetPanelStatus;
   data: Record<string, unknown> | null;
   contextHash: string;
   time: QueryFrame | null;

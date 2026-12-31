@@ -1,3 +1,11 @@
+import { ALL_FILTER } from "../../../shared/filterValues";
+import {
+  DatasetWorkbenchPreviewStatus,
+  type DatasetWorkbenchDefaults,
+  type DatasetWorkbenchDraft,
+  type DatasetWorkbenchPreviewState,
+} from "../model/datasetWorkbench.types";
+import { CommandPhase, useEntityCommands } from "../../../components/useEntityCommands";
 import { MlModelFamily } from "../../../analytics/mlModelContract";
 import {
   createInternalTelemetryDataset,
@@ -11,7 +19,6 @@ import { t } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { type FormEvent, useEffect, useMemo, useRef, useState, useEffectEvent } from "react";
 import { CommandFeedback } from "../../../components/CommandFeedback";
-import { useEntityCommands } from "../../../components/useEntityCommands";
 import type { Device } from "../../../devices/devicesApi";
 import { CandidateWindowList } from "./CandidateWindowList";
 import { DatasetReadinessPanel } from "./DatasetReadinessPanel";
@@ -22,11 +29,6 @@ import { TelemetryWindowChart } from "./TelemetryWindowChart";
 import { decodeDraftFields, draftScope, scopedDraftKey } from "../../../components/scopedDrafts";
 import { useScopedDraftValue } from "../../../components/useScopedDraftValue";
 import { markWorkflowDraftSaved, useWorkflowDraft } from "../../../components/workflowDraftContext";
-import type {
-  DatasetWorkbenchDefaults,
-  DatasetWorkbenchDraft,
-  DatasetWorkbenchPreviewState,
-} from "../model/datasetWorkbench.types";
 import {
   canAutoPreview,
   buildPreviewRequest,
@@ -92,7 +94,7 @@ export function DatasetWorkbench({
   useWorkflowDraft(restoredDraft, clearPersistedDraft);
   const [previewState, setPreviewState] = useState<DatasetWorkbenchPreviewState>({
     preview: null,
-    status: "idle",
+    status: DatasetWorkbenchPreviewStatus.IDLE,
     error: null,
   });
   const [localError, setLocalError] = useState<string | null>(null);
@@ -100,7 +102,7 @@ export function DatasetWorkbench({
   const previewVersion = useRef(0);
 
   useTriggeredEffect([draftKey], [], () => {
-    setPreviewState({ preview: null, status: "idle", error: null });
+    setPreviewState({ preview: null, status: DatasetWorkbenchPreviewStatus.IDLE, error: null });
     setCreateSummary(null);
   });
 
@@ -118,8 +120,9 @@ export function DatasetWorkbench({
           },
     );
     setPreviewState((current) =>
-      current.status === "ready" || current.status === "loading"
-        ? { ...current, status: "stale", error: null }
+      current.status === DatasetWorkbenchPreviewStatus.READY ||
+      current.status === DatasetWorkbenchPreviewStatus.LOADING
+        ? { ...current, status: DatasetWorkbenchPreviewStatus.STALE, error: null }
         : current,
     );
   }, [workflowMode, setDraft]);
@@ -165,8 +168,9 @@ export function DatasetWorkbench({
     }
     previewVersion.current += 1;
     setPreviewState((current) =>
-      current.status === "ready" || current.status === "loading"
-        ? { ...current, status: "stale", error: null }
+      current.status === DatasetWorkbenchPreviewStatus.READY ||
+      current.status === DatasetWorkbenchPreviewStatus.LOADING
+        ? { ...current, status: DatasetWorkbenchPreviewStatus.STALE, error: null }
         : current,
     );
   }
@@ -197,19 +201,31 @@ export function DatasetWorkbench({
     previewVersion.current = version;
     setLocalError(null);
     setCreateSummary(null);
-    setPreviewState((current) => ({ preview: current.preview, status: "loading", error: null }));
+    setPreviewState((current) => ({
+      preview: current.preview,
+      status: DatasetWorkbenchPreviewStatus.LOADING,
+      error: null,
+    }));
     try {
       const response = await previewInternalTelemetryDataset(buildPreviewRequest(draft));
       if (previewVersion.current !== version) {
         return;
       }
-      setPreviewState({ preview: response, status: "ready", error: null });
+      setPreviewState({
+        preview: response,
+        status: DatasetWorkbenchPreviewStatus.READY,
+        error: null,
+      });
       setDraft((current) => reconcileDraftWithPreview(current, response));
     } catch (error) {
       if (previewVersion.current !== version) {
         return;
       }
-      setPreviewState({ preview: null, status: "error", error: readableError(error) });
+      setPreviewState({
+        preview: null,
+        status: DatasetWorkbenchPreviewStatus.ERROR,
+        error: readableError(error),
+      });
     }
   }
 
@@ -244,7 +260,7 @@ export function DatasetWorkbench({
             name: draft.name.trim(),
             description: draft.description.trim() || null,
             deviceIds: draft.deviceIds,
-            deviceType: draft.deviceTypeFilter === "all" ? null : draft.deviceTypeFilter,
+            deviceType: draft.deviceTypeFilter === ALL_FILTER ? null : draft.deviceTypeFilter,
             deviceMetadata: {},
             metrics: draft.selectedMetrics,
             from: dateTimeLocalToIso(draft.from),
@@ -288,13 +304,13 @@ export function DatasetWorkbench({
   function clearDraft() {
     clearPersistedDraft();
     markWorkflowDraftSaved("dataset-workbench");
-    setPreviewState({ preview: null, status: "idle", error: null });
+    setPreviewState({ preview: null, status: DatasetWorkbenchPreviewStatus.IDLE, error: null });
   }
 
   return (
     <form className="panel dataset-workbench" data-draft-id="dataset-workbench" onSubmit={submit}>
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
-      {commands.outcomes["dataset:create"]?.phase === "unknown-result" ? (
+      {commands.outcomes["dataset:create"]?.phase === CommandPhase.UNKNOWN_RESULT ? (
         <div>
           <p>
             {t("features.reviewDatasetVersionsBeforeCreatingAnotherDatasetMatchingNamesRequire")}
@@ -336,7 +352,7 @@ export function DatasetWorkbench({
           className={`workbench-preview-state workbench-preview-${previewState.status}`}
           aria-live="polite"
         >
-          {previewState.status === "ready" && previewState.preview
+          {previewState.status === DatasetWorkbenchPreviewStatus.READY && previewState.preview
             ? previewState.preview.status
             : previewState.status}
         </span>
@@ -406,13 +422,13 @@ export function DatasetWorkbench({
         <div className="action-row action-row-start">
           <button
             className="ghost-button"
-            disabled={previewState.status === "loading"}
+            disabled={previewState.status === DatasetWorkbenchPreviewStatus.LOADING}
             onClick={() => void runPreview()}
             type="button"
           >
-            {previewState.status === "loading"
+            {previewState.status === DatasetWorkbenchPreviewStatus.LOADING
               ? t("features.previewing")
-              : previewState.status === "stale"
+              : previewState.status === DatasetWorkbenchPreviewStatus.STALE
                 ? t("features.refreshPreview")
                 : t("features.previewDataset")}
           </button>

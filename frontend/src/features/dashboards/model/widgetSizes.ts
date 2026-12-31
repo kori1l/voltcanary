@@ -1,5 +1,6 @@
+import { isOneOf } from "../../../shared/valueMembership";
+import { WidgetType, type WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
 import type { Breakpoint } from "../../../dashboards/dashboardsApi";
-import type { WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
 import { columns } from "./dashboardLayout";
 
 const manifestSizes = new Map<string, NonNullable<WidgetManifest["sizeConstraints"]>>();
@@ -41,19 +42,19 @@ export function widgetDefaultSize(
   maxColumns = columns[breakpoint],
 ) {
   const minimum = widgetSize(type, breakpoint, version, maxColumns);
-  if (type === "vehicle-map")
+  if (type === WidgetType.VEHICLE_MAP)
     return { w: Math.max(minimum.w, Math.min(maxColumns, 6)), h: Math.max(minimum.h, 6) };
-  const table = [
-    "configured-records",
-    "incident-list",
-    "maintenance-agenda",
-    "risk-list",
-    "location-matrix",
-    "vehicle-timeline",
-    "time-series",
-    "prediction-evidence",
-    "peak-and-ranking",
-  ].includes(type);
+  const table = isOneOf(type, [
+    WidgetType.CONFIGURED_RECORDS,
+    WidgetType.INCIDENT_LIST,
+    WidgetType.MAINTENANCE_AGENDA,
+    WidgetType.RISK_LIST,
+    WidgetType.LOCATION_MATRIX,
+    WidgetType.VEHICLE_TIMELINE,
+    WidgetType.TIME_SERIES,
+    WidgetType.PREDICTION_EVIDENCE,
+    WidgetType.PEAK_AND_RANKING,
+  ]);
   return {
     w: Math.max(minimum.w, Math.min(maxColumns, table ? 6 : 3)),
     h: Math.max(minimum.h, table ? 5 : 3),

@@ -1,11 +1,10 @@
 import { formatShortTime } from "../../../shared/shortTime";
 import { timeRangeTicks, timeTickLabel } from "../../../telemetry/chartTimeAxis";
-import { DisplayMode, displayModeLabel } from "../model/displaySampling";
+import { DisplayMode, displayModeLabel, sampleDisplayEvidence } from "../model/displaySampling";
 
 import { Trans, useTranslation } from "react-i18next";
 import { type PointerEvent, useId, useState, useRef, useLayoutEffect } from "react";
 import type { TelemetryChart as ChartEvidence } from "../../../telemetry/telemetryApi";
-import { sampleDisplayEvidence } from "../model/displaySampling";
 import {
   MetricThreshold,
   TelemetryEvent,
@@ -237,8 +236,12 @@ export function TelemetryChart({
             value4: display.gapCount,
             value5:
               display.mode === DisplayMode.Envelope
-                ? `Bucket ranges preserve extrema; intermediate order and exact threshold transitions require raw values.${display.crossingCount !== null ? ` ${display.crossingCount} crossings in source points.` : ""}`
-                : `${display.crossingCount} ${stateSeries ? "state changes" : "threshold crossings"} preserved.`,
+                ? `${t("features.bucketRangesPreserveExtremaIntermediateOrderAndExactThreshold")}${display.crossingCount !== null ? ` ${t("features.valueCrossingsInSourcePoints", { value0: display.crossingCount })}` : ""}`
+                : stateSeries
+                  ? t("features.valueStateChangesPreserved", { value0: display.crossingCount })
+                  : t("features.valueThresholdCrossingsPreserved", {
+                      value0: display.crossingCount,
+                    }),
           }}
         />
       </p>
@@ -247,7 +250,7 @@ export function TelemetryChart({
         className={canSelectRange ? "chart-range-selectable" : undefined}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`${label} chart`}
+        aria-label={t("devices.valueChart", { value0: label })}
         aria-describedby={summaryId}
         onPointerDown={startRangeSelection}
         onPointerMove={updateRangeSelection}

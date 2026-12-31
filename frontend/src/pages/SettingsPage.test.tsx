@@ -1,11 +1,13 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
+import { clearTokens, setSession } from "../api/client";
 import { SettingsPage } from "./SettingsPage";
 
 afterEach(() => {
   cleanup();
+  clearTokens();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -305,3 +307,28 @@ function json(body: unknown, status = 200) {
     headers: { "Content-Type": "application/json" },
   });
 }
+
+it("shows the profile of the new user after another user signs in", async () => {
+  const session = (user: string) =>
+    setSession(`${btoa("{}")}.${btoa(JSON.stringify({ sub: user }))}.fixture`, "fixture");
+  let email = "first@example.test";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) =>
+      new URL(String(input)).pathname === "/auth/me"
+        ? json({ id: email, email, role: "USER", status: "ACTIVE", emailVerified: true })
+        : json([]),
+    ),
+  );
+  session("first");
+  render(
+    <MemoryRouter>
+      <SettingsPage />
+    </MemoryRouter>,
+  );
+  expect((await screen.findAllByText(/first@example.test/)).length).toBeGreaterThan(0);
+  email = "second@example.test";
+  act(() => session("second"));
+  expect((await screen.findAllByText(/second@example.test/)).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/first@example.test/)).not.toBeInTheDocument();
+});

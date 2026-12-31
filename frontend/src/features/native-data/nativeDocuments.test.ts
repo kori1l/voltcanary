@@ -1,4 +1,4 @@
-import type { Row } from "./nativeDataApi";
+import type { Row, Dataset, Review } from "./nativeDataApi";
 import { expect, it } from "vitest";
 import {
   collectionDocument,
@@ -9,7 +9,6 @@ import {
   type CollectionDraft,
   type FieldDraft,
 } from "./nativeDocuments";
-import type { Dataset, Review } from "./nativeDataApi";
 import nativeAuthoring from "../../../../backend/common/common-vcl/src/test/resources/native-authoring/native-table-authoring.json";
 
 const reserved: Review = {
@@ -126,4 +125,23 @@ it("only offers form renderers whose types are published by the shared registry"
       ruleExecutionReady: false,
     }),
   ).toEqual(["TEXT"]);
+});
+
+it("names the field when the reservation or the table does not contain its identifier", () => {
+  const draft = nativeAuthoring.draft as CollectionDraft;
+  const field = draft.fields[0];
+  const { [field.key]: _missing, ...fieldIdsByKey } = nativeAuthoring.reservation
+    .fieldIdsByKey as Record<string, string>;
+  expect(() =>
+    collectionDocument(draft, { ...nativeAuthoring.reservation, fieldIdsByKey }),
+  ).toThrow(field.label);
+  expect(() =>
+    mutationDocument(
+      { ...dataset, definition: { ...dataset.definition, keyFieldIds: ["removed-field"] } },
+      reserved,
+      "",
+      "INSERT",
+      {},
+    ),
+  ).toThrow("does not contain its key field");
 });

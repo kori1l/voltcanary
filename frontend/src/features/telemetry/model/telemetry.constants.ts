@@ -19,7 +19,9 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
   {
     id: "voltageV",
     key: "voltageV",
-    name: "Voltage",
+    get name() {
+      return t("devices.voltage");
+    },
     unit: "V",
     kind: "gauge",
     get description() {
@@ -31,7 +33,9 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
   {
     id: "currentA",
     key: "currentA",
-    name: "Current",
+    get name() {
+      return t("devices.current");
+    },
     unit: "A",
     kind: "gauge",
     get description() {
@@ -43,7 +47,9 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
   {
     id: "energyWh",
     key: "energyWh",
-    name: "Energy",
+    get name() {
+      return t("devices.energy");
+    },
     unit: "Wh",
     kind: "accumulator",
     get description() {
@@ -69,7 +75,9 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
   {
     id: "temperatureC",
     key: "temperatureC",
-    name: "Temperature",
+    get name() {
+      return t("aiAgent.temperature");
+    },
     unit: "C",
     kind: "gauge",
     get description() {
@@ -81,7 +89,9 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
   {
     id: "vibrationMmS",
     key: "vibrationMmS",
-    name: "Vibration",
+    get name() {
+      return t("features.vibration");
+    },
     unit: "mm/s",
     kind: "gauge",
     get description() {
@@ -93,7 +103,9 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
   {
     id: "runtimeHours",
     key: "runtimeHours",
-    name: "Runtime",
+    get name() {
+      return t("features.runtime");
+    },
     unit: "h",
     kind: "accumulator",
     get description() {
@@ -119,7 +131,9 @@ export const DEFAULT_METRIC_DEFINITIONS: MetricDefinition[] = [
   {
     id: "frequencyHz",
     key: "frequencyHz",
-    name: "Frequency",
+    get name() {
+      return t("features.frequency");
+    },
     unit: "Hz",
     kind: "gauge",
     get description() {

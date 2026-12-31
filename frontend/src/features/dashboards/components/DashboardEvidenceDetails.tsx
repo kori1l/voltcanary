@@ -41,7 +41,8 @@ export function DashboardEvidenceDetails({ value, depth = 0 }: { value: unknown;
             i18nKey="features.entries2"
             values={{
               value0: value.length,
-              value1: value.length > limit ? ` · Showing ${limit}` : "",
+              value1:
+                value.length > limit ? ` · ${t("features.showingValue", { value0: limit })}` : "",
             }}
           />
         </small>

@@ -44,7 +44,7 @@ export function readPreviewRows(text: string, kind: "csv" | "jsonl") {
   }
   const columns = (records.shift() ?? []).map((name) => name.replace(/^\uFEFF/, ""));
   if (!columns.length || new Set(columns).size !== columns.length || columns.some((name) => !name))
-    throw new Error("CSV requires unique nonempty column names");
+    throw new Error(t("features.csvRequiresUniqueNonemptyColumnNames"));
   return {
     columns,
     rows: records

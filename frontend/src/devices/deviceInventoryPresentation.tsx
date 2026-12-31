@@ -131,7 +131,7 @@ export function formatRelativeTime(value: string) {
   const diffMs = Date.now() - new Date(value).getTime();
   const diffMinutes = Math.max(0, Math.round(diffMs / 60000));
   if (diffMinutes < 1) {
-    return "just now";
+    return t("devices.justNow");
   }
   if (diffMinutes < 60) {
     return t("devices.valueMinAgo", { value0: diffMinutes });
@@ -151,7 +151,7 @@ export function formatRelativeTime(value: string) {
 export function locationLabel(location: Location) {
   const hierarchy = [
     location.building,
-    location.floor ? `Floor ${location.floor}` : null,
+    location.floor ? t("devices.floorValue", { value0: location.floor }) : null,
     location.room,
     location.zone,
   ]

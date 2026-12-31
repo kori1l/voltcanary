@@ -43,11 +43,14 @@ export interface AgentPlan {
   execution?: ExecutePlanResponse | null;
 }
 
+/** The assistant keeps a resumable task only for dashboards. */
+export const DASHBOARD_TASK_KIND = "DASHBOARD";
+
 export interface DashboardTaskSummary {
   taskId: string;
   branchId: string;
   revision: number;
-  kind: "DASHBOARD";
+  kind: typeof DASHBOARD_TASK_KIND;
   originalRequest: string;
   name: string | null;
   lastAcceptedReviewId: string | null;

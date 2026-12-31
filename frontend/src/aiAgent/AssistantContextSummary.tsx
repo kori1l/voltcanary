@@ -47,11 +47,11 @@ export function AssistantContextSummary({
             i18nKey="aiAgent.dataset2"
             values={{
               value0: context.names.dataset ?? t("aiAgent.datasetDetailsUnavailable"),
-              value1: context.searchParams.tab ?? "settings",
-              value2: context.searchParams.scope ?? "account",
+              value1: context.searchParams.tab ?? t("app.settings"),
+              value2: context.searchParams.scope ?? t("aiAgent.account"),
               value3: context.searchParams.family ?? MlModelFamily.ANOMALY_DETECTION,
               value4: context.searchParams.horizonDays
-                ? ` · ${context.searchParams.horizonDays} days`
+                ? ` · ${t("common.dayCount", { count: Number(context.searchParams.horizonDays) })}`
                 : "",
             }}
           />
@@ -78,9 +78,12 @@ export function AssistantContextSummary({
           <Trans
             i18nKey="aiAgent.filters2"
             values={{
-              value0: context.searchParams.q ?? "all names",
-              value1: context.names.location ?? context.searchParams.locationId ?? "all locations",
-              value2: context.searchParams.status ?? "all statuses",
+              value0: context.searchParams.q ?? t("aiAgent.allNames"),
+              value1:
+                context.names.location ??
+                context.searchParams.locationId ??
+                t("aiAgent.allLocations"),
+              value2: context.searchParams.status ?? t("aiAgent.allStatuses"),
             }}
           />
         </p>

@@ -1,15 +1,29 @@
 import type { TelemetryChart } from "../../../telemetry/telemetryApi";
-export type MetricStatus = "normal" | "warning" | "critical" | "stale" | "no_data";
+export const MetricStatus = {
+  NORMAL: "normal",
+  WARNING: "warning",
+  CRITICAL: "critical",
+  STALE: "stale",
+  NO_DATA: "no_data",
+} as const;
+export type MetricStatus = (typeof MetricStatus)[keyof typeof MetricStatus];
 export type MetricKind = "gauge" | "counter" | "accumulator" | "signal";
 export type TelemetrySampleQuality = "good" | "partial" | "bad";
-export type EventSeverity = "info" | "warning" | "critical";
-export type TelemetryEventType =
-  | "threshold_exceeded"
-  | "spike_detected"
-  | "returned_to_normal"
-  | "data_gap"
-  | "device_offline"
-  | "custom";
+export const EventSeverity = {
+  INFO: "info",
+  WARNING: "warning",
+  CRITICAL: "critical",
+} as const;
+export type EventSeverity = (typeof EventSeverity)[keyof typeof EventSeverity];
+export const TelemetryEventType = {
+  THRESHOLD_EXCEEDED: "threshold_exceeded",
+  SPIKE_DETECTED: "spike_detected",
+  RETURNED_TO_NORMAL: "returned_to_normal",
+  DATA_GAP: "data_gap",
+  DEVICE_OFFLINE: "device_offline",
+  CUSTOM: "custom",
+} as const;
+export type TelemetryEventType = (typeof TelemetryEventType)[keyof typeof TelemetryEventType];
 
 export interface MetricDefinition {
   id: string;
@@ -98,10 +112,19 @@ export interface TelemetryOverviewResponse {
   events: TelemetryEvent[];
 }
 
+/** How a signal changed around an event. */
+export const SignalTrend = {
+  INCREASED: "increased",
+  DECREASED: "decreased",
+  STABLE: "stable",
+  UNKNOWN: "unknown",
+} as const;
+export type SignalTrend = (typeof SignalTrend)[keyof typeof SignalTrend];
+
 export interface RelatedSignal {
   metricKey: string;
   name: string;
-  correlation: "increased" | "decreased" | "stable" | "unknown";
+  correlation: SignalTrend;
   note: string;
 }
 

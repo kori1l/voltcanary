@@ -1,17 +1,17 @@
+import { CommandPhase, useEntityCommands } from "../../components/useEntityCommands";
 import { useTriggeredEffect } from "../../components/useTriggeredEffect";
-import { NotificationAttemptResponseStatus } from "../../alerts/notificationsApi";
-import { t } from "../../i18n";
-import { Trans, useTranslation } from "react-i18next";
-import { useState, useEffectEvent } from "react";
 import {
+  NotificationAttemptResponseStatus,
   getNotificationChannelDiagnostics,
   NotificationAttemptResponse,
   NotificationChannelDiagnosticsResponse,
   NotificationChannelResponse,
   testNotificationChannel,
 } from "../../alerts/notificationsApi";
+import { t } from "../../i18n";
+import { Trans, useTranslation } from "react-i18next";
+import { useState, useEffectEvent } from "react";
 import { CommandFeedback } from "../../components/CommandFeedback";
-import { useEntityCommands } from "../../components/useEntityCommands";
 import { sanitizeApiMessage } from "../../api/client";
 import { formatEnum } from "./notificationChannelForm";
 
@@ -83,7 +83,7 @@ export function NotificationChannelOperations({
   return (
     <div className="notification-channel-operations">
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
-      {commands.outcomes[`test:${channel.id}`]?.phase === "unknown-result" &&
+      {commands.outcomes[`test:${channel.id}`]?.phase === CommandPhase.UNKNOWN_RESULT &&
       diagnostics?.lastTestAttemptId ? (
         <div className="status-note">
           <p>
@@ -124,8 +124,8 @@ export function NotificationChannelOperations({
             values={{
               value0: diagnostics
                 ? diagnostics.pendingCount + diagnostics.retryingCount
-                : "unknown",
-              value1: diagnostics?.failedCount ?? "unknown",
+                : t("devices.unknown"),
+              value1: diagnostics?.failedCount ?? t("devices.unknown"),
             }}
           />
         </span>

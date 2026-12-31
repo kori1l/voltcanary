@@ -1,3 +1,4 @@
+import { ResourceStatus } from "../components/useSectionResource";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Device } from "./devicesApi";
@@ -47,21 +48,23 @@ export function DeviceInventoryTable({
               risk = riskByDevice[device.id];
             return (
               <tr key={device.id}>
-                <td data-label="Device">
+                <td data-label={t("devices.device")}>
                   <Link to={`/devices/${device.id}`}>{device.name}</Link>
                 </td>
-                <td data-label="Location">
+                <td data-label={t("devices.location")}>
                   {locationById.get(device.locationId ?? "") ?? t("devices.unassigned")}
                 </td>
-                <td data-label="Type">{typeByCode.get(device.type) ?? formatEnum(device.type)}</td>
-                <td data-label="Registration">{formatEnum(device.status)}</td>
+                <td data-label={t("devices.type")}>
+                  {typeByCode.get(device.type) ?? formatEnum(device.type)}
+                </td>
+                <td data-label={t("devices.registration")}>{formatEnum(device.status)}</td>
                 <td data-label={t("devices.lastTelemetry")}>
                   {latest ? (
                     <TimeDisplay value={latest.timestamp} />
                   ) : !evidence.telemetry[device.id] ||
-                    evidence.telemetry[device.id].status === "loading" ? (
+                    evidence.telemetry[device.id].status === ResourceStatus.LOADING ? (
                     t("devices.pendingTelemetry")
-                  ) : evidence.telemetry[device.id].status === "empty" ? (
+                  ) : evidence.telemetry[device.id].status === ResourceStatus.EMPTY ? (
                     t("devices.noReadings")
                   ) : (
                     t("aiAgent.unavailable")
@@ -75,12 +78,13 @@ export function DeviceInventoryTable({
                     />
                   ) : null}
                 </td>
-                <td data-label="Risk">
+                <td data-label={t("devices.risk2")}>
                   {risk
                     ? `${formatEnum(risk.level)} · ${risk.score} / 100`
-                    : !evidence.risk[device.id] || evidence.risk[device.id].status === "loading"
+                    : !evidence.risk[device.id] ||
+                        evidence.risk[device.id].status === ResourceStatus.LOADING
                       ? t("devices.pendingRisk")
-                      : evidence.risk[device.id].status === "empty"
+                      : evidence.risk[device.id].status === ResourceStatus.EMPTY
                         ? t("devices.notCalculated")
                         : t("aiAgent.unavailable")}
                   {evidence.risk[device.id] ? (

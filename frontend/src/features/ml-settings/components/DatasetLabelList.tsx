@@ -57,7 +57,7 @@ export function DatasetLabelList(props: {
           <div className="ml-model-row" key={item.id}>
             <div>
               <strong>
-                {item.label.replace(/_/g, " ")} / {item.metricName ?? "metric"}
+                {item.label.replace(/_/g, " ")} / {item.metricName ?? t("features.metric")}
               </strong>
               <span>
                 {props.devices.find((device) => device.id === item.deviceId)?.name ??
@@ -120,7 +120,7 @@ export function DatasetLabelList(props: {
           {scopedAudit.map((item) => (
             <div className="ml-readout" key={item.id}>
               <strong>
-                {item.previousLabel ?? "NEW"} {"->"} {item.newLabel}
+                {item.previousLabel ?? t("features.new")} {"->"} {item.newLabel}
               </strong>
               <span>
                 {item.reason ?? t("features.noReason")} /{" "}

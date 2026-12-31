@@ -1,3 +1,4 @@
+import { CUSTOM_TIME_RANGE } from "../../../shared/filterValues";
 import { useTranslation } from "react-i18next";
 import { MetricDefinition } from "../model/telemetry.types";
 import { MetricSelector } from "./MetricSelector";
@@ -45,7 +46,7 @@ export function TelemetryToolbar({
     <div className="telemetry-toolbar">
       <div className="chart-time-controls">
         <div className="chart-range-buttons" aria-label={t("features.chartTimeRange")}>
-          {(["15m", "1h", "6h", "24h", "7d", "custom"] as const).map((item) => (
+          {(["15m", "1h", "6h", "24h", "7d", CUSTOM_TIME_RANGE] as const).map((item) => (
             <button
               className={`chart-range-button${range === item ? " chart-range-button-active" : ""}`}
               type="button"
@@ -53,11 +54,11 @@ export function TelemetryToolbar({
               key={item}
               onClick={() => onRangeChange(item)}
             >
-              {item === "custom" ? t("devices.custom") : item}
+              {item === CUSTOM_TIME_RANGE ? t("devices.custom") : item}
             </button>
           ))}
         </div>
-        {range === "custom" ? (
+        {range === CUSTOM_TIME_RANGE ? (
           <div className="chart-custom-range">
             <TimezoneNote />
             <label>

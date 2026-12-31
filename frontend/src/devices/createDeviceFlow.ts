@@ -172,7 +172,7 @@ export async function createDemoDevice(
     progress.simulationConfig = await deviceSetupStep("configuration", progress, () =>
       saveSimulationConfig(device.id, {
         dataSourceId: dataSource.id,
-        name: `${deviceRequest.name} Simulator`,
+        name: t("devices.valueSimulator", { value0: deviceRequest.name }),
         profile: source.profile,
         protocol: SimulationProtocol.HTTP,
         yamlConfig: template.yamlConfig,

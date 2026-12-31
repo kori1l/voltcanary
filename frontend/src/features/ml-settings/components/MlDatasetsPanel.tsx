@@ -1,3 +1,5 @@
+import { DatasetLifecycleKind, upsertFeatureSnapshot } from "../model/mlConsolePresentation";
+import { UNKNOWN_ACCOUNT_ID } from "../../../components/scopedDrafts";
 import { useTranslation } from "react-i18next";
 import { MlLifecycleAction } from "../../../analytics/mlLifecycleActionContract";
 import {
@@ -14,7 +16,6 @@ import {
 } from "../../../analytics/mlFeatureSnapshotsApi";
 import { MlModelFamily } from "../../../analytics/mlModelContract";
 import { safeMlError } from "../../../analytics/mlSettingsApi";
-import { upsertFeatureSnapshot } from "../model/mlConsolePresentation";
 import { DatasetsTab } from "./MlDatasetsTab";
 import { type MlFilteredPanelProps } from "../model/mlWorkspacePanel";
 
@@ -43,7 +44,7 @@ export function MlDatasetsPanel({
       detail={workspace.datasetDetail}
       featureSnapshots={workspace.featureSnapshots}
       workflowMode={pipeline.context.family}
-      accountId={workspace.effective?.accountId ?? "unknown-account"}
+      accountId={workspace.effective?.accountId ?? UNKNOWN_ACCOUNT_ID}
       statusFilter={statusFilter}
       onFilterChange={async (value) => onFilterChange(value)}
       onCreateInternalDataset={async (body) => {
@@ -107,11 +108,11 @@ export function MlDatasetsPanel({
           action,
           label,
           () =>
-            kind === "dataset"
+            kind === DatasetLifecycleKind.DATASET
               ? previewMlDatasetVersionLifecycle(id, action)
               : previewFeatureSnapshotLifecycle(id, action),
           (reason) =>
-            kind === "dataset"
+            kind === DatasetLifecycleKind.DATASET
               ? action === MlLifecycleAction.ARCHIVE
                 ? archiveMlDatasetVersion(id, reason)
                 : deleteMlDatasetVersion(id, reason)
@@ -122,7 +123,7 @@ export function MlDatasetsPanel({
             ? t("pages.recordArchived", { value0: label })
             : t("pages.recordDeleted", { value0: label }),
           () => {
-            if (kind === "dataset") workspace.setDatasetDetail(null);
+            if (kind === DatasetLifecycleKind.DATASET) workspace.setDatasetDetail(null);
             else
               workspace.setFeatureSnapshots((current) =>
                 current.filter((snapshot) => snapshot.id !== id),

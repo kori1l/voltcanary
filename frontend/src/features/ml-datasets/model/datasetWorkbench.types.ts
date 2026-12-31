@@ -5,14 +5,32 @@ import type {
 import type { MlModelFamily } from "../../../analytics/mlModelContract";
 import type { MlTrainingSplitStrategy } from "../../../analytics/mlDatasetContract";
 
-export type DatasetWorkbenchPreviewStatus = "idle" | "loading" | "ready" | "stale" | "error";
+export const DatasetWorkbenchPreviewStatus = {
+  IDLE: "idle",
+  LOADING: "loading",
+  READY: "ready",
+  STALE: "stale",
+  ERROR: "error",
+} as const;
+export type DatasetWorkbenchPreviewStatus =
+  (typeof DatasetWorkbenchPreviewStatus)[keyof typeof DatasetWorkbenchPreviewStatus];
 export type DatasetWorkbenchModelFamily = Extract<
   MlModelFamily,
   typeof MlModelFamily.ANOMALY_DETECTION | typeof MlModelFamily.FAILURE_PREDICTION
 >;
 export type DatasetWorkbenchQuickRange = "24h" | "7d" | "30d" | "custom";
+export const DatasetPipelineStepStatus = {
+  READY: "ready",
+  REVIEW: "review",
+  BLOCKED: "blocked",
+  LOADING: "loading",
+  UNAVAILABLE: "unavailable",
+  STALE: "stale",
+  QUEUED: "queued",
+  RUNNING: "running",
+} as const;
 export type DatasetPipelineStepStatus =
-  "ready" | "review" | "blocked" | "loading" | "unavailable" | "stale" | "queued" | "running";
+  (typeof DatasetPipelineStepStatus)[keyof typeof DatasetPipelineStepStatus];
 
 export interface DatasetPipelineStep {
   id: string;

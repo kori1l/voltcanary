@@ -1,7 +1,8 @@
+import { ALL_FILTER } from "../../../shared/filterValues";
 import type { MessageKey } from "../../../i18n";
 
 export const CatalogTab = {
-  All: "all",
+  All: ALL_FILTER,
   Team: "team",
   Favorites: "favorites",
   Hidden: "hidden",

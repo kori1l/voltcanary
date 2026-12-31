@@ -1,5 +1,6 @@
+import { isOneOf } from "../../../shared/valueMembership";
+import { WidgetType, type WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
 import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
-import type { WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
 import {
   commandKey,
   type DashboardWidget,
@@ -12,19 +13,19 @@ const DEFAULT_ROW_LIMIT = 20;
 
 /** Widget types that show nothing until the user selects their equipment. */
 const equipmentWidgetTypes = [
-  "latest-value",
-  "time-series",
-  "metric-summary",
-  "vehicle-map",
-  "vehicle-value",
-  "vehicle-timeline",
+  WidgetType.LATEST_VALUE,
+  WidgetType.TIME_SERIES,
+  WidgetType.METRIC_SUMMARY,
+  WidgetType.VEHICLE_MAP,
+  WidgetType.VEHICLE_VALUE,
+  WidgetType.VEHICLE_TIMELINE,
 ];
 /** Widget types that read private records and so are not offered on team dashboards. */
-const privateWidgetTypes = ["configured-records", "rule-window-result"];
+const privateWidgetTypes = [WidgetType.CONFIGURED_RECORDS, WidgetType.RULE_WINDOW_RESULT];
 
 export function availableWidgetTypes(manifests: WidgetManifest[], context: RuntimeContext) {
   return context.scope?.workspaceId
-    ? manifests.filter((manifest) => !privateWidgetTypes.includes(manifest.type))
+    ? manifests.filter((manifest) => !isOneOf(manifest.type, privateWidgetTypes))
     : manifests;
 }
 
@@ -43,7 +44,7 @@ export function newWidget(
       : manifest.title,
     binding: {
       ...(workspaceId ? { workspaceId, accountId } : {}),
-      mode: equipmentWidgetTypes.includes(manifest.type)
+      mode: isOneOf(manifest.type, equipmentWidgetTypes)
         ? DashboardScopeMode.UNBOUND
         : DashboardScopeMode.DYNAMIC,
     },

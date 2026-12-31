@@ -1,6 +1,6 @@
-import { useTranslation } from "react-i18next";
-import { useMemo, useState } from "react";
 import {
+  DeviceStatusAction,
+  DeviceStatus,
   decommissionDevice,
   Device,
   disableDevice,
@@ -9,9 +9,17 @@ import {
   listLocations,
   Location,
 } from "../devicesApi";
+import { useTranslation } from "react-i18next";
+import { useMemo, useState } from "react";
 import { locationLabel } from "./deviceDetailsFormatting";
 import { useSectionResource } from "../../components/useSectionResource";
 import { useActionConfirmation } from "../../components/useActionConfirmation";
+
+const statusActionTitles = {
+  enable: "devices.enableDevice",
+  disable: "devices.disableDevice",
+  decommission: "devices.decommissionDevice",
+} as const;
 
 export function useDeviceDetailsData(deviceId: string | undefined) {
   const { t } = useTranslation();
@@ -44,18 +52,21 @@ export function useDeviceDetailsData(deviceId: string | undefined) {
     return deviceResponse;
   }
 
-  async function changeDeviceStatus(action: "enable" | "disable" | "decommission") {
+  async function changeDeviceStatus(action: DeviceStatusAction) {
     if (!deviceId) return;
     if (
       statusBusy ||
       (await confirmation.confirm({
-        title: `${action[0].toUpperCase()}${action.slice(1)} device`,
+        title: t(statusActionTitles[action]),
         object: device?.name ?? deviceId,
         impact:
-          action === "decommission"
+          action === DeviceStatusAction.DECOMMISSION
             ? t("devices.retireThisDeviceFromActiveOperationsItsHistoryRemains")
             : t("devices.changeRegistrationStatusToValueTelemetryFreshnessIsReported", {
-                value0: action === "enable" ? "ACTIVE" : "DISABLED",
+                value0:
+                  action === DeviceStatusAction.ENABLE
+                    ? DeviceStatus.ACTIVE
+                    : DeviceStatus.DISABLED,
               }),
       })) === null
     )
@@ -64,9 +75,9 @@ export function useDeviceDetailsData(deviceId: string | undefined) {
     setError(null);
     try {
       const nextDevice =
-        action === "enable"
+        action === DeviceStatusAction.ENABLE
           ? await enableDevice(deviceId)
-          : action === "disable"
+          : action === DeviceStatusAction.DISABLE
             ? await disableDevice(deviceId)
             : await decommissionDevice(deviceId);
       setDevice(nextDevice);

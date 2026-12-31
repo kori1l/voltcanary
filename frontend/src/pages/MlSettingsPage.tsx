@@ -1,3 +1,4 @@
+import { CommandPhase } from "../components/useEntityCommands";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useTaskEvidence } from "../aiAgent/taskEvidence";
@@ -153,7 +154,7 @@ function MlSettingsScreen() {
       <MlSectionPicker value={activeTab} onChange={setActiveTab} />
       {confirmation.dialog}
       <CommandFeedback outcomes={lifecycle.outcomes} onRetryRead={lifecycle.retryRead} />
-      {lifecycle.outcomes["snapshot:generate"]?.phase === "unknown-result" &&
+      {lifecycle.outcomes["snapshot:generate"]?.phase === CommandPhase.UNKNOWN_RESULT &&
       pipeline.context.snapshotId ? (
         <button
           type="button"

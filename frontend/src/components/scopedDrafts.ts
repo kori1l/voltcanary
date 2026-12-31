@@ -22,13 +22,15 @@ export function sessionUserId(): string | null {
     return null;
   }
 }
+/** Stands for the account until the server has named it. Drafts are never saved for it. */
+export const UNKNOWN_ACCOUNT_ID = "unknown-account";
 export function draftScope(
   accountId: string | null | undefined,
   entityId: string,
   baseRevision: string,
 ): DraftScope | null {
   const userId = sessionUserId();
-  return userId && accountId && accountId !== "unknown-account"
+  return userId && accountId && accountId !== UNKNOWN_ACCOUNT_ID
     ? { userId, accountId, entityId, baseRevision }
     : null;
 }

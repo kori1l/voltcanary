@@ -1,11 +1,13 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearTokens, setSession } from "../../api/client";
 import { AdminWorkspace } from "./AdminWorkspace";
 
 afterEach(() => {
   cleanup();
+  clearTokens();
   vi.unstubAllGlobals();
 });
 const operator = {
@@ -97,4 +99,28 @@ describe("explicit administrator access changes", () => {
     expect(fetch).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: "Refresh users" })).not.toBeInTheDocument();
   });
+});
+
+it("reads the profile again and closes administration when another user signs in", async () => {
+  const session = (user: string) =>
+    setSession(`${btoa("{}")}.${btoa(JSON.stringify({ sub: user }))}.fixture`, "fixture");
+  let role = "ADMIN";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) => {
+      const body = new URL(input).pathname === "/auth/me" ? { ...operator, role } : [user];
+      return new Response(JSON.stringify(body), { status: 200 });
+    }),
+  );
+  session("operator");
+  render(
+    <MemoryRouter>
+      <AdminWorkspace />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("button", { name: "Refresh users" })).toBeInTheDocument();
+  role = "USER";
+  act(() => session("someone-else"));
+  expect(await screen.findByText("Administrator access required")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Refresh users" })).not.toBeInTheDocument();
 });

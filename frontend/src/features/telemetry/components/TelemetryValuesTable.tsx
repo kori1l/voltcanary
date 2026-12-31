@@ -1,10 +1,10 @@
+import { ResourceStatus, useSectionResource } from "../../../components/useSectionResource";
 import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 import i18n, { t as translate } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useState, useSyncExternalStore } from "react";
 import { sessionIdentityRevision, subscribeSession } from "../../../api/client";
 import { SectionFeedback } from "../../../components/SectionFeedback";
-import { useSectionResource } from "../../../components/useSectionResource";
 import { getTelemetryExportPage, type TelemetryExportPage } from "../../../telemetry/telemetryApi";
 import { formatMetricValue } from "../model/telemetry.utils";
 interface Cursor {
@@ -126,7 +126,7 @@ export function TelemetryValuesTable({
               values={{
                 value0: current.index + 1,
                 value1: page?.points.length ?? 0,
-                value2: unit || "unspecified unit",
+                value2: unit || t("features.unspecifiedUnit"),
                 value3: Intl.DateTimeFormat().resolvedOptions().timeZone,
               }}
             />
@@ -204,7 +204,9 @@ export function TelemetryValuesTable({
             <button
               type="button"
               className="ghost-button"
-              disabled={!page?.nextCursor || resource.refreshing || resource.status === "stale"}
+              disabled={
+                !page?.nextCursor || resource.refreshing || resource.status === ResourceStatus.STALE
+              }
               onClick={next}
             >
               {t("features.nextValuesPage")}

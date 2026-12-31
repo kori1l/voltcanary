@@ -127,7 +127,7 @@ export function DeviceWizardSource({
           <div className="status-note">
             {selectedPreset.detail}{" "}
             {type === BuiltInDeviceType.VEHICLE
-              ? "GPS coordinates, speed and course · City loop · 5 seconds · 30 minutes · 36 km/h. Adjust the saved configuration in Demo Tools."
+              ? t("devices.gpsCoordinatesSpeedAndCourseCityLoop5Seconds")
               : t("devices.expectedMetricsIncludeActivePowerVoltageCurrentAndAccumulatedEnergy")}
           </div>
           <label className="checkbox-row">

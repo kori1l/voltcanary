@@ -7,7 +7,7 @@ import {
   TelemetryEvent,
   TelemetryOverviewResponse,
 } from "../model/telemetry.types";
-import { formatShortDateTime } from "../model/telemetry.utils";
+import { formatShortDateTime, formatMetricValue } from "../model/telemetry.utils";
 import { CorrelationPanel } from "./CorrelationPanel";
 import { EventTimeline } from "./EventTimeline";
 import { MetricStatsBar } from "./MetricStatsBar";
@@ -16,7 +16,6 @@ import { StatusBadge } from "./StatusBadge";
 import { TelemetryChart } from "./TelemetryChart";
 import { ThresholdLegend } from "./ThresholdLegend";
 import { TelemetryValuesTable } from "./TelemetryValuesTable";
-import { formatMetricValue } from "../model/telemetry.utils";
 
 const MILLISECONDS_PER_MINUTE = 60_000;
 const LOCAL_DATE_TIME_LENGTH = "YYYY-MM-DDTHH:mm:ss".length;
@@ -83,7 +82,9 @@ export function MetricDetailPanel({
                   value2: detail.series[0]
                     ? ` - ${formatShortDateTime(detail.series[0].timestamp)}`
                     : "",
-                  value3: lastSample ? ` to ${formatShortDateTime(lastSample.timestamp)}` : "",
+                  value3: lastSample
+                    ? t("features.toValue", { value0: formatShortDateTime(lastSample.timestamp) })
+                    : "",
                 }}
               />
             </p>
@@ -183,9 +184,13 @@ export function MetricDetailPanel({
               value1: range.to,
               value2: Intl.DateTimeFormat().resolvedOptions().timeZone,
               value3: formatMetricValue(detail.statistics.min, detail.metric.unit),
-              value4: detail.evidence?.summary?.minAt ? ` at ${detail.evidence.summary.minAt}` : "",
+              value4: detail.evidence?.summary?.minAt
+                ? t("features.atValue", { value0: detail.evidence.summary.minAt })
+                : "",
               value5: formatMetricValue(detail.statistics.max, detail.metric.unit),
-              value6: detail.evidence?.summary?.maxAt ? ` at ${detail.evidence.summary.maxAt}` : "",
+              value6: detail.evidence?.summary?.maxAt
+                ? t("features.atValue", { value0: detail.evidence.summary.maxAt })
+                : "",
               value7: detail.evidence?.summary
                 ? t("features.statisticsCoverAllPersistedSamplesInThisInterval")
                 : t("features.statisticsCoverTheReturnedSourcePointsFullIntervalCoverageIs"),

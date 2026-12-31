@@ -1,3 +1,4 @@
+import { CUSTOM_TIME_RANGE } from "../../../shared/filterValues";
 import { TelemetryAggregationMode } from "../../../telemetry/telemetryEvidenceContract";
 import { Trans, useTranslation } from "react-i18next";
 import { TelemetryChart } from "../../telemetry/components/TelemetryChart";
@@ -88,7 +89,7 @@ export function SeriesEvidence({
               series={states}
               label={label}
               unit={unit}
-              range={{ from: panel.time.from, to: panel.time.to, preset: "custom" }}
+              range={{ from: panel.time.from, to: panel.time.to, preset: CUSTOM_TIME_RANGE }}
               events={[]}
               showPoints
               maxDisplayPoints={MAX_DISPLAY_POINTS}

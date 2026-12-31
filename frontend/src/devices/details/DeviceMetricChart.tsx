@@ -182,7 +182,7 @@ export function DeviceMetricChart({
         className={canSelectRange ? "chart-range-selectable" : undefined}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`${label} chart`}
+        aria-label={t("devices.valueChart", { value0: label })}
         onPointerDown={startRangeSelection}
         onPointerMove={updateRangeSelection}
         onPointerUp={finishRangeSelection}

@@ -1,3 +1,4 @@
+import { signalTrendLabel } from "../model/telemetry.analytics";
 import { useTranslation } from "react-i18next";
 import { RelatedSignal } from "../model/telemetry.types";
 
@@ -12,7 +13,7 @@ export function CorrelationPanel({ relatedSignals }: { relatedSignals: RelatedSi
             <li key={signal.metricKey}>
               <strong>{signal.name}</strong>
               <span className={`correlation-pill correlation-${signal.correlation}`}>
-                {signal.correlation}
+                {signalTrendLabel(signal.correlation)}
               </span>
               <p>{signal.note}</p>
             </li>

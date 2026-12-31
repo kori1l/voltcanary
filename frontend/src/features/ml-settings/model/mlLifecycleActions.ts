@@ -1,18 +1,40 @@
-import { t } from "../../../i18n";
-import type { MlLifecycleImpact } from "../../../analytics/mlLifecycleActionContract";
+import { t, type MessageKey } from "../../../i18n";
+import {
+  MlLifecycleAction,
+  type MlLifecycleImpact,
+} from "../../../analytics/mlLifecycleActionContract";
 import type { ConfirmationRequest } from "../../../components/useActionConfirmation";
+
+const commandLabels: Record<MlLifecycleAction, MessageKey> = {
+  [MlLifecycleAction.ARCHIVE]: "features.archiveValue2",
+  [MlLifecycleAction.DELETE]: "features.deleteValue2",
+  [MlLifecycleAction.DISABLE]: "features.disableValue",
+  [MlLifecycleAction.APPROVE]: "features.approveValue2",
+  [MlLifecycleAction.REJECT]: "features.rejectValue2",
+};
+const effects: Record<MlLifecycleAction, MessageKey> = {
+  [MlLifecycleAction.ARCHIVE]: "features.thisWillArchiveTheSelectedLifecycleRecord",
+  [MlLifecycleAction.DELETE]: "features.thisWillDeleteTheSelectedLifecycleRecord",
+  [MlLifecycleAction.DISABLE]: "features.thisWillDisableTheSelectedLifecycleRecord",
+  [MlLifecycleAction.APPROVE]: "features.thisWillApproveTheSelectedLifecycleRecord",
+  [MlLifecycleAction.REJECT]: "features.thisWillRejectTheSelectedLifecycleRecord",
+};
+
+/** Name of a lifecycle command, for example "Delete Washer July". */
+export function lifecycleCommandLabel(action: MlLifecycleAction, record: string) {
+  return t(commandLabels[action], { value0: record });
+}
 
 export function requestLifecycleReason(
   confirm: (request: ConfirmationRequest) => Promise<string | null>,
-  action: string,
+  action: MlLifecycleAction,
   label: string,
   impact?: MlLifecycleImpact,
 ) {
   return confirm({
-    title: `${humanizeKey(action)} ${label}`,
+    title: lifecycleCommandLabel(action, label),
     object: label,
-    impact:
-      impact?.message ?? t("features.thisWillValueTheSelectedLifecycleRecord", { value0: action }),
+    impact: impact?.message ?? t(effects[action]),
     dependencies: impact ? formatImpactDependencies(impact) : undefined,
     reasonRequired: true,
   });

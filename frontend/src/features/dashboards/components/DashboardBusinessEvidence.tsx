@@ -1,3 +1,6 @@
+import { Visualization, compatibleVisualizations } from "../model/dashboardVisualization";
+import { WidgetType, type WidgetQueryPanel } from "../../../dashboards/dashboardQueriesApi";
+import { isOneOf } from "../../../shared/valueMembership";
 import { TelemetryAggregationMode } from "../../../telemetry/telemetryEvidenceContract";
 import { t } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
@@ -15,9 +18,7 @@ import { DashboardSeriesDiagram } from "./DashboardSeriesDiagram";
 import { DashboardCostEvidence } from "./DashboardCostEvidence";
 import { DashboardOperationalEvidence } from "./DashboardOperationalEvidence";
 import { DashboardPredictionEvidence } from "./DashboardPredictionEvidence";
-import { compatibleVisualizations, type Visualization } from "../model/dashboardVisualization";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
-import type { WidgetQueryPanel } from "../../../dashboards/dashboardQueriesApi";
 import { type Row, record, rows } from "../model/evidenceRecords";
 import { text, BusinessRows } from "./BusinessRows";
 import { SeriesEvidence } from "./SeriesEvidence";
@@ -34,12 +35,12 @@ export function DashboardBusinessEvidence({
     devices = rows(data.devices),
     sources = record(data.sources);
   const visualization = widget.presentation?.visualization as Visualization | undefined;
-  if (["vehicle-value", "vehicle-timeline"].includes(widget.type))
+  if (isOneOf(widget.type, [WidgetType.VEHICLE_VALUE, WidgetType.VEHICLE_TIMELINE]))
     return (
       <VehicleFieldWidget widget={widget} evidence={(data.positions as PositionEvidence) ?? null} />
     );
   if (
-    widget.type === "time-series" &&
+    widget.type === WidgetType.TIME_SERIES &&
     rows(data.series).some(
       (series) =>
         series.mode === TelemetryAggregationMode.MEASURED_STATES || series.unit === "boolean",
@@ -48,11 +49,11 @@ export function DashboardBusinessEvidence({
     return <SeriesEvidence data={data} panel={panel} widget={widget} />;
   if (
     visualization &&
-    visualization !== "number" &&
+    visualization !== Visualization.NUMBER &&
     compatibleVisualizations(widget.type).includes(visualization)
   ) {
-    if (widget.type === "time-series" && rows(data.series).length > 1) {
-      if (visualization === "line" || visualization === "area")
+    if (widget.type === WidgetType.TIME_SERIES && rows(data.series).length > 1) {
+      if (visualization === Visualization.LINE || visualization === Visualization.AREA)
         return <DashboardSeriesDiagram widget={widget} panel={panel} />;
       return (
         <>
@@ -65,15 +66,15 @@ export function DashboardBusinessEvidence({
     }
     return <DashboardDiagram widget={widget} panel={panel} kind={visualization} />;
   }
-  if (widget.type === "context-note")
+  if (widget.type === WidgetType.CONTEXT_NOTE)
     return <p className="dashboard-context-note">{text(data.text)}</p>;
-  if (widget.type === "estimated-cost")
+  if (widget.type === WidgetType.ESTIMATED_COST)
     return <DashboardCostEvidence widget={widget} data={data} />;
-  if (widget.type === "uptime-or-cycle")
+  if (widget.type === WidgetType.UPTIME_OR_CYCLE)
     return <DashboardOperationalEvidence widget={widget} data={data} />;
-  if (widget.type === "energy-period" || widget.type === "peak-and-ranking")
+  if (widget.type === WidgetType.ENERGY_PERIOD || widget.type === WidgetType.PEAK_AND_RANKING)
     return <DashboardEnergyEvidence widget={widget} data={data} />;
-  if (widget.type === "fleet-count" || widget.type === "quality-and-freshness") {
+  if (widget.type === WidgetType.FLEET_COUNT || widget.type === WidgetType.QUALITY_AND_FRESHNESS) {
     const counts = record(data.counts);
     return (
       <>
@@ -98,7 +99,7 @@ export function DashboardBusinessEvidence({
       </>
     );
   }
-  if (widget.type === "latest-value") {
+  if (widget.type === WidgetType.LATEST_VALUE) {
     const value = record(data.value);
     return (
       <>
@@ -121,7 +122,7 @@ export function DashboardBusinessEvidence({
       </>
     );
   }
-  if (widget.type === "metric-summary") {
+  if (widget.type === WidgetType.METRIC_SUMMARY) {
     const summary = record(data.summary),
       field = String(data.reducer ?? "mean");
     return (
@@ -150,7 +151,7 @@ export function DashboardBusinessEvidence({
                 value1: text(summary.unit),
                 value2:
                   record(data.comparison).percent === null
-                    ? "unavailable"
+                    ? t("components.unavailable")
                     : `${text(record(data.comparison).percent)}%`,
               }}
             />
@@ -159,7 +160,7 @@ export function DashboardBusinessEvidence({
       </>
     );
   }
-  if (widget.type === "vehicle-map" && Array.isArray(record(data.positions).fleet))
+  if (widget.type === WidgetType.VEHICLE_MAP && Array.isArray(record(data.positions).fleet))
     return (
       <DashboardFleetMap
         showDetails={widget.presentation.showMapDetails !== false}
@@ -182,7 +183,7 @@ export function DashboardBusinessEvidence({
         }
       />
     );
-  if (widget.type === "vehicle-map")
+  if (widget.type === WidgetType.VEHICLE_MAP)
     return (
       <VehicleMap
         compact
@@ -198,15 +199,15 @@ export function DashboardBusinessEvidence({
         }
       />
     );
-  if (widget.type === "time-series")
+  if (widget.type === WidgetType.TIME_SERIES)
     return <SeriesEvidence data={data} panel={panel} widget={widget} />;
-  if (widget.type === "incident-list")
+  if (widget.type === WidgetType.INCIDENT_LIST)
     return <BusinessRows source={record(sources.incidents)} devices={devices} widget={widget} />;
-  if (widget.type === "maintenance-agenda")
+  if (widget.type === WidgetType.MAINTENANCE_AGENDA)
     return <BusinessRows source={record(sources.maintenance)} devices={devices} widget={widget} />;
-  if (widget.type === "prediction-evidence")
+  if (widget.type === WidgetType.PREDICTION_EVIDENCE)
     return <DashboardPredictionEvidence widget={widget} data={data} />;
-  if (widget.type === "risk-list")
+  if (widget.type === WidgetType.RISK_LIST)
     return <BusinessRows source={data} devices={devices} widget={widget} />;
   return (
     <p>

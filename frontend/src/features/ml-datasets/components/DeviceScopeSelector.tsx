@@ -1,6 +1,6 @@
-import { DeviceStatus } from "../../../devices/devicesApi";
+import { ALL_FILTER } from "../../../shared/filterValues";
+import { DeviceStatus, type Device } from "../../../devices/devicesApi";
 import { Trans, useTranslation } from "react-i18next";
-import type { Device } from "../../../devices/devicesApi";
 import type { DatasetWorkbenchDraft } from "../model/datasetWorkbench.types";
 import { filterDevices, selectedDeviceSummary } from "../model/datasetWorkbench.utils";
 import { statusLabel } from "../model/datasetWorkbenchFormat";
@@ -60,7 +60,7 @@ export function DeviceScopeSelector({
             value={draft.deviceTypeFilter}
             onChange={(event) => onPatch({ deviceTypeFilter: event.target.value })}
           >
-            <option value="all">{t("features.allTypes")}</option>
+            <option value={ALL_FILTER}>{t("features.allTypes")}</option>
             {deviceTypes.map((type) => (
               <option key={type} value={type}>
                 {type}
@@ -74,7 +74,7 @@ export function DeviceScopeSelector({
             value={draft.deviceStatusFilter}
             onChange={(event) => onPatch({ deviceStatusFilter: event.target.value }, false)}
           >
-            <option value="all">{t("devices.allStatuses")}</option>
+            <option value={ALL_FILTER}>{t("devices.allStatuses")}</option>
             {statuses.map((status) => (
               <option key={status} value={status}>
                 {statusLabel(status)}

@@ -1,7 +1,8 @@
+import { WidgetType, IncidentMode } from "../../../dashboards/dashboardQueriesApi";
+import { isOneOf } from "../../../shared/valueMembership";
+import { type MessageKey, t } from "../../../i18n";
 import { DashboardTimeMode, DashboardTimePreset } from "../../../dashboards/dashboardTimeContract";
 import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
-import { IncidentMode } from "../../../dashboards/dashboardQueriesApi";
-import { t } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { Plus, MoreHorizontal } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -19,61 +20,75 @@ import {
 } from "../model/dashboardScreens";
 import { normalizeLayouts } from "../model/dashboardLayout";
 
+const ScreenTask = {
+  BLANK: "BLANK",
+  MONITORING: "MONITORING",
+  ANALYTICS: "ANALYTICS",
+  INCIDENTS: "INCIDENTS",
+} as const;
+type ScreenTask = (typeof ScreenTask)[keyof typeof ScreenTask];
+const taskNames: Record<ScreenTask, MessageKey> = {
+  BLANK: "features.blank",
+  MONITORING: "features.monitoring",
+  ANALYTICS: "devices.analytics2",
+  INCIDENTS: "features.incidents",
+};
 const taskPanels: Record<
-  string,
+  ScreenTask,
   { type: string; title: string; query?: Record<string, unknown> }[]
 > = {
-  Monitoring: [
+  BLANK: [],
+  MONITORING: [
     {
-      type: "fleet-count",
+      type: WidgetType.FLEET_COUNT,
       get title() {
         return t("features.registeredEquipmentAndFreshness");
       },
     },
     {
-      type: "latest-value",
+      type: WidgetType.LATEST_VALUE,
       get title() {
         return t("features.measuredValue");
       },
     },
     {
-      type: "quality-and-freshness",
+      type: WidgetType.QUALITY_AND_FRESHNESS,
       get title() {
         return t("features.measurementAgeAndQuality");
       },
     },
   ],
-  Analytics: [
+  ANALYTICS: [
     {
-      type: "time-series",
+      type: WidgetType.TIME_SERIES,
       get title() {
         return t("features.measuredHistory");
       },
     },
     {
-      type: "metric-summary",
+      type: WidgetType.METRIC_SUMMARY,
       get title() {
         return t("features.fullIntervalSummary");
       },
     },
   ],
-  Incidents: [
+  INCIDENTS: [
     {
-      type: "incident-list",
+      type: WidgetType.INCIDENT_LIST,
       get title() {
         return t("features.currentIncidents");
       },
       query: { incidentMode: IncidentMode.ACTIVE, rows: 20 },
     },
     {
-      type: "risk-list",
+      type: WidgetType.RISK_LIST,
       get title() {
         return t("features.recordedHighOrUnknownRisk");
       },
       query: { rows: 20 },
     },
     {
-      type: "maintenance-agenda",
+      type: WidgetType.MAINTENANCE_AGENDA,
       get title() {
         return t("features.upcomingMaintenance");
       },
@@ -113,8 +128,8 @@ export function DashboardScreenNavigation({
   const [adding, setAdding] = useState(false),
     [removing, setRemoving] = useState(false),
     [name, setName] = useState(t("features.newScreen")),
-    [task, setTask] = useState("Blank");
-  const panels = taskPanels[task] ?? [];
+    [task, setTask] = useState<ScreenTask>(ScreenTask.BLANK);
+  const panels = taskPanels[task];
   const invalid =
     !name.trim() ||
     screens.some((screen) => screen.title.toLowerCase() === name.trim().toLowerCase()) ||
@@ -129,17 +144,21 @@ export function DashboardScreenNavigation({
       typeVersion: 1,
       title: panel.title,
       binding: {
-        mode: ["latest-value", "time-series", "metric-summary"].includes(panel.type)
+        mode: isOneOf(panel.type, [
+          WidgetType.LATEST_VALUE,
+          WidgetType.TIME_SERIES,
+          WidgetType.METRIC_SUMMARY,
+        ])
           ? DashboardScopeMode.UNBOUND
           : DashboardScopeMode.DYNAMIC,
       },
       query: panel.query ?? {},
-      presentation: panel.type === "risk-list" ? { riskFilter: "HIGH_OR_UNKNOWN" } : {},
+      presentation: panel.type === WidgetType.RISK_LIST ? { riskFilter: "HIGH_OR_UNKNOWN" } : {},
       navigation: {
         href:
-          panel.type === "incident-list"
+          panel.type === WidgetType.INCIDENT_LIST
             ? "/alerts"
-            : panel.type === "maintenance-agenda"
+            : panel.type === WidgetType.MAINTENANCE_AGENDA
               ? "/maintenance"
               : "/devices",
       },
@@ -187,7 +206,7 @@ export function DashboardScreenNavigation({
               title={t("features.addScreen")}
               disabled={disabled || screens.length >= 8}
               onClick={() => {
-                setTask("Blank");
+                setTask(ScreenTask.BLANK);
                 setName(t("features.newScreen"));
                 setAdding(true);
               }}
@@ -279,14 +298,15 @@ export function DashboardScreenNavigation({
             <select
               value={task}
               onChange={(event) => {
-                setTask(event.target.value);
-                setName(
-                  event.target.value === "Blank" ? t("features.newScreen") : event.target.value,
-                );
+                const next = event.target.value as ScreenTask;
+                setTask(next);
+                setName(next === ScreenTask.BLANK ? t("features.newScreen") : t(taskNames[next]));
               }}
             >
-              {["Blank", "Monitoring", "Analytics", "Incidents"].map((value) => (
-                <option key={value}>{value}</option>
+              {Object.values(ScreenTask).map((value) => (
+                <option key={value} value={value}>
+                  {t(taskNames[value])}
+                </option>
               ))}
             </select>
           </label>

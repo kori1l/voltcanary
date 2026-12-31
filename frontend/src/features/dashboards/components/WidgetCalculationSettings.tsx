@@ -5,10 +5,9 @@ import {
   pastTimePresets,
   upcomingTimePresets,
 } from "../../../dashboards/dashboardTimeContract";
-import { IncidentMode } from "../../../dashboards/dashboardQueriesApi";
+import { IncidentMode, type WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
 import { Trans, useTranslation } from "react-i18next";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
-import type { WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
 
 export function WidgetCalculationSettings({
   draft,
@@ -34,11 +33,11 @@ export function WidgetCalculationSettings({
               <option key={reducer}>
                 {{
                   RAW: t("features.recordedSamples"),
-                  AVG: "Average",
-                  MEAN: "Average",
-                  MIN: "Minimum",
-                  MAX: "Maximum",
-                  P95: "95th percentile",
+                  AVG: t("devices.average"),
+                  MEAN: t("devices.average"),
+                  MIN: t("features.minimum"),
+                  MAX: t("features.maximum"),
+                  P95: t("features.95thPercentile"),
                 }[reducer] ?? reducer}
               </option>
             ))}

@@ -1,7 +1,7 @@
+import { WidgetType, type WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
 import { WidgetSettingSection, WidgetSettingType } from "../../../dashboards/widgetSettingContract";
 import { useTranslation } from "react-i18next";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
-import type { WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
 import { MapFieldSelection } from "../../../vehicles/MapFieldSelection";
 import { visualizationLabels, type Visualization } from "../model/dashboardVisualization";
 import { WidgetPresentationSettings } from "./WidgetPresentationSettings";
@@ -68,7 +68,7 @@ export function WidgetAppearanceSettings({
           />
         </section>
       ) : null}
-      {widget.type === "prediction-evidence" ? (
+      {widget.type === WidgetType.PREDICTION_EVIDENCE ? (
         <small>
           {t("features.failureRiskRequiresTrainedFailurePredictionEvidenceConfidenceIsNot")}
         </small>

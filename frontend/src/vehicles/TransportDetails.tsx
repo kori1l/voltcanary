@@ -5,16 +5,26 @@ export function TransportDetails({ context }: { context: TransportContext | null
   const { t } = useTranslation();
   if (!context) return null;
   const fields = [
-    ["Route", context.routeShortName ?? context.routeId],
-    ["Direction", context.direction],
-    ["Destination", context.destination],
+    [t("devices.route"), context.routeShortName ?? context.routeId],
+    [t("devices.direction"), context.direction],
+    [t("devices.destination"), context.destination],
     [t("vehicles.nextStopId"), context.nextStopId],
     [
       t("devices.scheduleOffset"),
       context.scheduleDeviationSeconds == null ? null : `${context.scheduleDeviationSeconds} s`,
     ],
-    ["Doors", context.doorsOpen == null ? null : context.doorsOpen ? "Open" : "Closed"],
-    ["Acceleration", context.accelerationMs2 == null ? null : `${context.accelerationMs2} m/s²`],
+    [
+      t("vehicles.doors"),
+      context.doorsOpen == null
+        ? null
+        : context.doorsOpen
+          ? t("devices.open")
+          : t("features.closed"),
+    ],
+    [
+      t("devices.acceleration"),
+      context.accelerationMs2 == null ? null : `${context.accelerationMs2} m/s²`,
+    ],
     [t("vehicles.scheduledStartHelsinki"), context.scheduledStart],
     [t("devices.locationSource"), context.locationSource],
   ];

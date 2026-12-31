@@ -1,7 +1,12 @@
-import type { MlResolvedPolicy } from "../../../analytics/mlDeploymentContract";
+import { CommandPhase, useEntityCommands } from "../../../components/useEntityCommands";
+import {
+  BASELINE_POLICY_SOURCE,
+  type MlResolvedPolicy,
+  MlDeploymentMode,
+  MlDeploymentScope,
+} from "../../../analytics/mlDeploymentContract";
 import { predictionFallbackLabel } from "../model/predictionPresentation";
 import { MlModelStatus, type MlModelVersion } from "../../../analytics/mlModelContract";
-import { MlDeploymentMode, MlDeploymentScope } from "../../../analytics/mlDeploymentContract";
 import {
   type MlDeploymentPolicy,
   resolveDeploymentPolicy,
@@ -13,7 +18,6 @@ import { FormEvent, useEffect, useRef, useState, useEffectEvent } from "react";
 import { safeMlError } from "../../../analytics/mlSettingsApi";
 import { Device, DeviceType } from "../../../devices/devicesApi";
 import { useActionConfirmation } from "../../../components/useActionConfirmation";
-import { useEntityCommands } from "../../../components/useEntityCommands";
 import { CommandFeedback } from "../../../components/CommandFeedback";
 import { markWorkflowDraftSaved } from "../../../components/workflowDraftContext";
 import { modelOriginLabel } from "../model/mlConsolePresentation";
@@ -118,10 +122,10 @@ export function MlPoliciesTab(props: {
                     : t("features.disablesTheSelectedDeploymentScope"),
             value1:
               mode === MlDeploymentMode.DISABLED
-                ? "none"
+                ? t("features.none2")
                 : (deployableModels.find((model) => model.id === modelVersionId)?.modelKey ??
                   modelVersionId),
-            value2: fallbackEnabled ? "enabled" : "disabled",
+            value2: fallbackEnabled ? t("features.enabled") : t("features.disabled2"),
           }),
           reasonRequired: true,
         });
@@ -161,7 +165,7 @@ export function MlPoliciesTab(props: {
     <div className="ml-workflow-grid">
       {confirmation.dialog}
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
-      {commands.outcomes["policy:save"]?.phase === "unknown-result" ? (
+      {commands.outcomes["policy:save"]?.phase === CommandPhase.UNKNOWN_RESULT ? (
         <div>
           <p>{t("features.reviewDeploymentPoliciesBeforeSubmittingAgain")}</p>
           {props.policies
@@ -295,7 +299,7 @@ export function MlPoliciesTab(props: {
         </div>
         {resolved && (
           <div className="success-message">
-            {resolved.policySource ?? "BASELINE"} / {resolved.mode} /{" "}
+            {resolved.policySource ?? BASELINE_POLICY_SOURCE} / {resolved.mode} /{" "}
             {predictionFallbackLabel(resolved.fallbackReason)}
           </div>
         )}
@@ -325,8 +329,8 @@ export function MlPoliciesTab(props: {
                 <Trans
                   i18nKey="features.fallback3"
                   values={{
-                    value0: policy.modelVersionId ?? "baseline fallback",
-                    value1: policy.fallbackEnabled ? "on" : "off",
+                    value0: policy.modelVersionId ?? t("features.baselineFallback"),
+                    value1: policy.fallbackEnabled ? t("features.on") : t("features.off"),
                   }}
                 />
               </span>

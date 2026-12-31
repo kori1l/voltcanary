@@ -1,3 +1,4 @@
+import { CUSTOM_TIME_RANGE } from "../../shared/filterValues";
 import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 import { HttpStatus } from "../../api/httpStatus";
 import { useTranslation } from "react-i18next";
@@ -210,7 +211,7 @@ export function useDeviceTelemetryWorkspace({
       Number.isFinite(Date.parse(to)) &&
       Date.parse(from) < Date.parse(to)
     ) {
-      setChartTimeRange("custom");
+      setChartTimeRange(CUSTOM_TIME_RANGE);
       setCustomChartFrom(toDateTimeLocalValue(new Date(from)));
       setCustomChartTo(toDateTimeLocalValue(new Date(to)));
     }

@@ -70,7 +70,11 @@ export function useDeviceRegistryActions({
     const failures = [sourcesResponse, sensorsResponse, analyticsConfigResponse].flatMap(
       (result, index) =>
         result.status === "rejected"
-          ? [["Sources", "Sensors", t("devices.analyticsConfiguration")][index]]
+          ? [
+              [t("devices.sources2"), t("devices.sensors"), t("devices.analyticsConfiguration")][
+                index
+              ],
+            ]
           : [],
     );
     setRegistryLoaded(failures.length === 0);
@@ -201,7 +205,10 @@ export function useDeviceRegistryActions({
       const response = await importDataSourcesCsv(deviceId, sourceCsvText);
       setSourceCsvMessage(
         response.errors.length > 0
-          ? `Imported ${response.importedCount}; ${response.errors.join("; ")}`
+          ? t("devices.importedValueValue", {
+              value0: response.importedCount,
+              value1: response.errors.join("; "),
+            })
           : t("devices.importedValueDataSources", { value0: response.importedCount }),
       );
       await loadRegistry(deviceId);

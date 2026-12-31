@@ -20,18 +20,18 @@ export function buildAssistantContext(
   const page = deviceMatch
     ? t("devices.deviceDetails")
     : pathname === "/vehicles"
-      ? "Vehicles"
+      ? t("app.vehicles2")
       : pathname === "/settings/ml"
-        ? "ML workspace"
+        ? t("aiAgent.mlWorkspace")
         : pathname === "/maintenance"
-          ? "Maintenance"
+          ? t("app.maintenance2")
           : pathname.startsWith("/alerts")
-            ? "Alerts"
+            ? t("app.alerts2")
             : pathname.startsWith("/devices")
-              ? "Devices"
+              ? t("aiAgent.devices")
               : pathname.startsWith("/settings")
-                ? "Settings"
-                : "Console";
+                ? t("app.settings2")
+                : t("aiAgent.console");
   const names = Object.fromEntries(
     ["device", "dataset", "operation", "incident", "location"].flatMap((key) => {
       const name = evidence.names?.[key as keyof NonNullable<TaskEvidence["names"]>];

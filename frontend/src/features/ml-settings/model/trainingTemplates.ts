@@ -5,6 +5,10 @@ import type { WorkflowMode } from "./mlConsolePresentation";
 /** Longest prediction horizon that the analytics service accepts. */
 export const MAX_HORIZON_DAYS = 365;
 
+/** Template that the analytics service uses when a snapshot names none. */
+export const DEFAULT_FEATURE_TEMPLATE_ID = "generic-appliance";
+export const DEFAULT_FEATURE_TEMPLATE_VERSION = "template-v1";
+
 export type TrainingTemplate = {
   modelFamily: WorkflowMode;
   title: string;
@@ -29,11 +33,13 @@ export const trainingTemplates: Record<TrainingTemplate["modelFamily"], Training
     },
     defaultAlgorithm: "baseline-statistical-anomaly-v1",
     algorithms: ["baseline-statistical-anomaly-v1"],
-    checklist: [
-      "Use a READY dataset with normalized telemetry.",
-      "Generate an anomaly feature snapshot for the selected dataset.",
-      "Approve only after artifact load and model-only smoke inference pass.",
-    ],
+    get checklist() {
+      return [
+        t("features.useAReadyDatasetWithNormalizedTelemetry2"),
+        t("features.generateAnAnomalyFeatureSnapshotForTheSelectedDataset"),
+        t("features.approveOnlyAfterArtifactLoadAndModelOnlySmoke2"),
+      ];
+    },
   },
   FAILURE_PREDICTION: {
     modelFamily: MlModelFamily.FAILURE_PREDICTION,
@@ -48,11 +54,13 @@ export const trainingTemplates: Record<TrainingTemplate["modelFamily"], Training
     },
     defaultAlgorithm: "sklearn-logistic-regression-failure-v1",
     algorithms: ["sklearn-logistic-regression-failure-v1", "sklearn-random-forest-failure-v1"],
-    checklist: [
-      "Generate horizon labels for the same dataset and horizon.",
-      "Confirm enough positive outcomes and label coverage before training.",
-      "Review the model card and approval gates before promotion.",
-    ],
+    get checklist() {
+      return [
+        t("features.generateHorizonLabelsForTheSameDatasetAndHorizon"),
+        t("features.confirmEnoughPositiveOutcomesAndLabelCoverageBeforeTraining2"),
+        t("features.reviewTheModelCardAndApprovalGatesBeforePromotion2"),
+      ];
+    },
   },
 };
 

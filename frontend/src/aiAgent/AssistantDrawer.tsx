@@ -1,3 +1,4 @@
+import { DeviceStatus, listDevices, type Device } from "../devices/devicesApi";
 import { AssistantContextPicker } from "./AssistantContextPicker";
 import { AssistantHistoryMenu, AssistantLayoutMenu } from "./AssistantWindowMenus";
 import { isOneOf } from "../shared/valueMembership";
@@ -24,7 +25,6 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { useLocation } from "react-router-dom";
-import { listDevices, type Device } from "../devices/devicesApi";
 import { PlanReview } from "./PlanReview";
 import { useAssistantConversation } from "./useAssistantConversation";
 import { assistantDefaultReply } from "./assistantDefaultReply";
@@ -32,8 +32,8 @@ import { useAssistantAutoReply } from "./useAssistantAutoReply";
 import {
   readAssistantWindow,
   saveAssistantWindow,
-  type AssistantWindowMode,
-  type AssistantWindowPosition,
+  AssistantWindowMode,
+  AssistantWindowPosition,
 } from "./assistantWindowState";
 import "./assistant.css";
 import { buildAssistantContext } from "./assistantContext";
@@ -140,7 +140,7 @@ export function AssistantDrawer() {
     if (menu !== AssistantMenu.CONTEXT) return;
     const controller = new AbortController();
     setDeviceError(null);
-    void listDevices({ status: "ACTIVE", limit: 100 }, controller.signal)
+    void listDevices({ status: DeviceStatus.ACTIVE, limit: 100 }, controller.signal)
       .then(setDevices)
       .catch((error) => {
         if (!controller.signal.aborted)
@@ -156,7 +156,10 @@ export function AssistantDrawer() {
   ) {
     const next = {
       mode,
-      position: mode === "sidebar" && position === "center" ? ("right" as const) : position,
+      position:
+        mode === AssistantWindowMode.SIDEBAR && position === AssistantWindowPosition.CENTER
+          ? AssistantWindowPosition.RIGHT
+          : position,
     };
     setPreferences(next);
     saveAssistantWindow(next);

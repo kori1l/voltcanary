@@ -1,9 +1,4 @@
-import {
-  PlanStatus,
-  StepStatus,
-  terminalPlanStatuses,
-  type ControlAction,
-} from "./assistantStates";
+import { PlanStatus, StepStatus, terminalPlanStatuses, ControlAction } from "./assistantStates";
 import { DEVICE_GROUP_INTENT } from "./deviceGroup";
 import type { MessageKey } from "../i18n";
 import { useTranslation } from "react-i18next";
@@ -85,7 +80,11 @@ export function AssistantPlanProgress({
               </button>
             ) : null}
             {!terminal && step.status === StepStatus.FAILED ? (
-              <button type="button" disabled={busy} onClick={() => onControl("RETRY", step.stepId)}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onControl(ControlAction.RETRY, step.stepId)}
+              >
                 {t(
                   step.intentId === DEVICE_GROUP_INTENT && step.reviewId
                     ? "aiAgent.retryUnfinishedRows"
@@ -94,7 +93,11 @@ export function AssistantPlanProgress({
               </button>
             ) : null}
             {step.status === StepStatus.UNKNOWN && plan.status !== PlanStatus.EXPIRED ? (
-              <button type="button" disabled={busy} onClick={() => onControl("RETRY", step.stepId)}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onControl(ControlAction.RETRY, step.stepId)}
+              >
                 {t("aiAgent.checkExecutionResult")}
               </button>
             ) : null}
@@ -102,7 +105,7 @@ export function AssistantPlanProgress({
         ))}
       </ol>
       {!terminal ? (
-        <button type="button" onClick={() => onControl("CANCEL")}>
+        <button type="button" onClick={() => onControl(ControlAction.CANCEL)}>
           {t("aiAgent.cancelPlan")}
         </button>
       ) : null}

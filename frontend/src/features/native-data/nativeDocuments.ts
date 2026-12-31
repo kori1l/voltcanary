@@ -1,3 +1,4 @@
+import { NATIVE_LANGUAGE_VERSION, NativeDocumentKind } from "./nativeDocumentContract";
 import { NativeCellMode, literalFromCell as literal, type CellDraft } from "./nativeCellDraft";
 import { NativeLiteralKind, DIMENSIONLESS_UNIT } from "./nativeLiteralContract";
 import {
@@ -27,8 +28,6 @@ import {
   type Row,
 } from "./nativeDataApi";
 
-export const NATIVE_LANGUAGE_VERSION = "VCL/1";
-export const NATIVE_COLLECTION_KIND = "COLLECTION";
 const INITIAL_COLLECTION_SCHEMA_REVISION = 1;
 const nativeFieldDefaults = {
   maxTextCharacters: 120,
@@ -122,7 +121,7 @@ export function collectionDocument(
   }));
   return {
     language: NATIVE_LANGUAGE_VERSION,
-    kind: NATIVE_COLLECTION_KIND,
+    kind: NativeDocumentKind.COLLECTION,
     spec: {
       id: reserved.resourceId,
       revision: INITIAL_COLLECTION_SCHEMA_REVISION,
@@ -175,7 +174,7 @@ export function mutationDocument(
           .map((field) => ({ fieldId: field.id, literal: literal(field, cells[field.id]) }));
   return {
     language: NATIVE_LANGUAGE_VERSION,
-    kind: "MUTATION",
+    kind: NativeDocumentKind.MUTATION,
     spec: {
       target: target(dataset),
       mutationId: reserved.mutationId,

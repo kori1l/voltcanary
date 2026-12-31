@@ -1,19 +1,8 @@
-import {
-  ResourceAction,
-  ResourceSubjectKind,
-  ResourceScopeKind,
-  resourceActionSchema,
-  resourceSubjectKindSchema,
-  resourceScopeKindSchema,
-} from "../../shared/resourceAuthorization";
-import {
-  WorkspaceRole,
-  WorkspaceMemberStatus,
-  assignableWorkspaceRoleSchema,
-  type AssignableWorkspaceRole,
-  workspacePolicy,
-} from "./workspaceContract";
-import { Trans, useTranslation } from "react-i18next";
+import { WorkspaceMembersPanel } from "./WorkspaceMembersPanel";
+import { WorkspaceResourcesPanel } from "./WorkspaceResourcesPanel";
+import { WorkspaceTeamsPanel } from "./WorkspaceTeamsPanel";
+import { workspacePolicy } from "./workspaceContract";
+import { useTranslation } from "react-i18next";
 import { t as translate } from "../../i18n";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -22,7 +11,6 @@ import * as api from "./workspacesApi";
 import { selectedOrganization } from "../../api/client";
 import { OrganizationSetup } from "./OrganizationSetup";
 import { useTriggeredEffect } from "../../components/useTriggeredEffect";
-const actions = Object.values(ResourceAction);
 export function WorkspaceManagement() {
   const { t } = useTranslation();
   const active = selectedOrganization();
@@ -32,17 +20,8 @@ export function WorkspaceManagement() {
     [teams, setTeams] = useState<api.Team[]>([]),
     [grants, setGrants] = useState<api.ResourceGrant[]>([]),
     [audit, setAudit] = useState<Record<string, unknown>[]>([]);
-  const [name, setName] = useState(""),
-    [user, setUser] = useState(""),
-    [role, setRole] = useState<AssignableWorkspaceRole>(WorkspaceRole.MEMBER),
-    [teamName, setTeamName] = useState(""),
-    [teamUsers, setTeamUsers] = useState<string[]>([]);
-  const [account, setAccount] = useState(""),
-    [subject, setSubject] = useState(""),
-    [subjectKind, setSubjectKind] = useState<ResourceSubjectKind>(ResourceSubjectKind.USER),
-    [scopeKind, setScopeKind] = useState<ResourceScopeKind>(ResourceScopeKind.DEVICE),
-    [resource, setResource] = useState(""),
-    [action, setAction] = useState<ResourceAction>(ResourceAction.DEVICE_READ);
+  const [name, setName] = useState("");
+  const [account, setAccount] = useState("");
   const [reviewed, setReviewed] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
@@ -67,11 +46,6 @@ export function WorkspaceManagement() {
     const c = new AbortController();
     setMembers([]);
     setAccount("");
-    setResource("");
-    setSubject("");
-    setTeamUsers([]);
-    setUser("");
-    setTeamName("");
     setTeams([]);
     setGrants([]);
     setAudit([]);
@@ -130,6 +104,7 @@ export function WorkspaceManagement() {
       setBusy(false);
     }
   }
+  const panel = { workspaceId: selected, revision: reload, reviewed, command };
   return (
     <>
       <PageHeader title={t("features.workspaces")} />
@@ -198,222 +173,16 @@ export function WorkspaceManagement() {
                   refresh={() => setReload((current) => current + 1)}
                 />
               ))}
-            <section className="panel">
-              <h2>{t("features.members")}</h2>
-              <ul>
-                {members.map((m) => (
-                  <li key={m.userId}>
-                    {m.userId} · {t(`workspace.role.${m.role}`)} ·{" "}
-                    {t(`workspace.memberStatus.${m.status}`)}
-                    {m.role !== WorkspaceRole.OWNER && m.status === WorkspaceMemberStatus.ACTIVE ? (
-                      <button
-                        type="button"
-                        disabled={!reviewed}
-                        onClick={() => void command(() => api.removeMember(selected, m.userId))}
-                      >
-                        {t("features.removeMember")}
-                      </button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-              <label>
-                {t("features.existingUserId")}{" "}
-                <input value={user} onChange={(e) => setUser(e.target.value)} />
-              </label>
-              <label>
-                {t("features.role")}{" "}
-                <select
-                  value={role}
-                  onChange={(e) => setRole(assignableWorkspaceRoleSchema.parse(e.target.value))}
-                >
-                  <option value={WorkspaceRole.MEMBER}>{t("workspace.role.MEMBER")}</option>
-                  <option value={WorkspaceRole.MANAGER}>{t("workspace.role.MANAGER")}</option>
-                </select>
-              </label>
-              <button
-                type="button"
-                disabled={!reviewed || !user}
-                onClick={() => void command(() => api.saveMember(selected, user, role))}
-              >
-                {t("features.saveReviewedMembership")}
-              </button>
-              <button
-                type="button"
-                disabled={
-                  !reviewed ||
-                  !members.some(
-                    (m) => m.userId === user && m.status === WorkspaceMemberStatus.ACTIVE,
-                  )
-                }
-                onClick={() => void command(() => api.transferWorkspace(selected, user))}
-              >
-                {t("features.transferOwnershipAndRemoveFormerOwner")}
-              </button>
-            </section>
-            <section className="panel">
-              <h2>{t("features.teams")}</h2>
-              {teams.map((team) => (
-                <p key={team.id}>
-                  <Trans
-                    i18nKey="features.activeAssignments2"
-                    values={{ value0: team.name, value1: team.userIds.length }}
-                  />
-                </p>
-              ))}
-              <label>
-                {t("features.teamName")}{" "}
-                <input
-                  maxLength={workspacePolicy.maxNameCharacters}
-                  value={teamName}
-                  onChange={(e) => setTeamName(e.target.value)}
-                />
-              </label>
-              {members
-                .filter((m) => m.status === WorkspaceMemberStatus.ACTIVE)
-                .map((m) => (
-                  <label key={m.userId}>
-                    <input
-                      type="checkbox"
-                      checked={teamUsers.includes(m.userId)}
-                      onChange={(e) =>
-                        setTeamUsers((prior) =>
-                          e.target.checked
-                            ? [...prior, m.userId]
-                            : prior.filter((id) => id !== m.userId),
-                        )
-                      }
-                    />
-                    {m.userId}
-                  </label>
-                ))}
-              <button
-                type="button"
-                disabled={!reviewed || !teamName.trim()}
-                onClick={() => void command(() => api.createTeam(selected, teamName, teamUsers))}
-              >
-                {t("features.createReviewedTeam")}
-              </button>
-            </section>
-            <section className="panel">
-              <h2>{t("features.resources")}</h2>
-              <label>
-                {t("features.personalAccountId")}{" "}
-                <input value={account} onChange={(e) => setAccount(e.target.value)} />
-              </label>
-              <p>{t("features.associationRequiresConsentFromTheSignedInPersonalOwner")}</p>
-              <button
-                type="button"
-                disabled={!reviewed || !account}
-                onClick={() => void command(() => api.associateAccount(selected, account, true))}
-              >
-                {t("features.associateMyAccount")}
-              </button>
-              <button
-                type="button"
-                disabled={!reviewed || !account}
-                onClick={() => void command(() => api.associateAccount(selected, account, false))}
-              >
-                {t("features.detachMyAccount")}
-              </button>
-              <label>
-                {t("features.recipientKind")}{" "}
-                <select
-                  value={subjectKind}
-                  onChange={(e) => setSubjectKind(resourceSubjectKindSchema.parse(e.target.value))}
-                >
-                  <option value={ResourceSubjectKind.USER}>
-                    {t("workspace.resourceSubject.USER")}
-                  </option>
-                  <option value={ResourceSubjectKind.TEAM}>
-                    {t("workspace.resourceSubject.TEAM")}
-                  </option>
-                </select>
-              </label>
-              <label>
-                {t("features.recipient")}{" "}
-                <select value={subject} onChange={(e) => setSubject(e.target.value)}>
-                  <option value="">{t("features.chooseRecipient")}</option>
-                  {(subjectKind === ResourceSubjectKind.USER
-                    ? members
-                        .filter((m) => m.status === WorkspaceMemberStatus.ACTIVE)
-                        .map((m) => ({ id: m.userId, name: m.userId }))
-                    : teams
-                  ).map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {t("features.capability")}{" "}
-                <select
-                  value={action}
-                  onChange={(e) => setAction(resourceActionSchema.parse(e.target.value))}
-                >
-                  {actions.map((a) => (
-                    <option key={a} value={a}>
-                      {t(`workspace.resourceAction.${a}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {t("features.scope")}{" "}
-                <select
-                  value={scopeKind}
-                  onChange={(e) => setScopeKind(resourceScopeKindSchema.parse(e.target.value))}
-                >
-                  <option value={ResourceScopeKind.DEVICE}>
-                    {t("workspace.resourceScope.DEVICE")}
-                  </option>
-                  <option value={ResourceScopeKind.LOCATION}>
-                    {t("workspace.resourceScope.LOCATION")}
-                  </option>
-                </select>
-              </label>
-              <label>
-                {t("features.ownedResourceId")}{" "}
-                <input value={resource} onChange={(e) => setResource(e.target.value)} />
-              </label>
-              <button
-                type="button"
-                disabled={!reviewed || !account || !subject || !resource}
-                onClick={() =>
-                  void command(() =>
-                    api.saveResourceGrant(selected, {
-                      accountId: account,
-                      subjectId: subject,
-                      subjectKind,
-                      action,
-                      scopeKind,
-                      resourceId: resource,
-                    }),
-                  )
-                }
-              >
-                {t("features.saveExplicitResourceGrant")}
-              </button>
-              <ul>
-                {grants.map((g) => (
-                  <li key={g.id}>
-                    {t(`workspace.resourceSubject.${g.subjectKind}`)} {g.subjectId} ·{" "}
-                    {t(`workspace.resourceAction.${g.action}`)} ·{" "}
-                    {t(`workspace.resourceScope.${g.scopeKind}`)} {g.resourceId}
-                    <button
-                      type="button"
-                      disabled={!reviewed}
-                      onClick={() =>
-                        void command(() => api.revokeResourceGrant(selected, account, g.id))
-                      }
-                    >
-                      {t("devices.revoke")}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <WorkspaceMembersPanel {...panel} members={members} />
+            <WorkspaceTeamsPanel {...panel} members={members} teams={teams} />
+            <WorkspaceResourcesPanel
+              {...panel}
+              members={members}
+              teams={teams}
+              grants={grants}
+              account={account}
+              onAccount={setAccount}
+            />
             <section className="panel">
               <h2>{t("features.membershipAudit")}</h2>
               {audit.map((entry, i) => (

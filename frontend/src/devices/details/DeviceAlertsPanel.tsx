@@ -1,3 +1,4 @@
+import { ALL_FILTER, UNRESOLVED_FILTER } from "../../shared/filterValues";
 import { AlertResponseStatus } from "../../alerts/alertsApi";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -37,11 +38,11 @@ export function DeviceAlertsPanel({
             value={deviceAlertStatusFilter}
             onChange={(event) => setDeviceAlertStatusFilter(event.target.value)}
           >
-            <option value="active">{t("devices.activeOnly")}</option>
-            <option value="all">{t("devices.allStatuses")}</option>
-            <option value="OPEN">{t("devices.open")}</option>
-            <option value="ACKNOWLEDGED">{t("devices.acknowledged")}</option>
-            <option value="RESOLVED">{t("devices.resolved")}</option>
+            <option value={UNRESOLVED_FILTER}>{t("devices.activeOnly")}</option>
+            <option value={ALL_FILTER}>{t("devices.allStatuses")}</option>
+            <option value={AlertResponseStatus.OPEN}>{t("devices.open")}</option>
+            <option value={AlertResponseStatus.ACKNOWLEDGED}>{t("devices.acknowledged")}</option>
+            <option value={AlertResponseStatus.RESOLVED}>{t("devices.resolved")}</option>
           </select>
           <Link className="ghost-button button-link" to="/alerts">
             {t("devices.allAlerts")}

@@ -1,3 +1,8 @@
+import {
+  ResourceStatus,
+  useSectionResource,
+  initialResource,
+} from "../../../components/useSectionResource";
 import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 import { t as translate, t } from "../../../i18n";
 import { useTranslation } from "react-i18next";
@@ -33,8 +38,6 @@ import type { MlDatasetDetail, MlDatasetSummary } from "../../../analytics/mlDat
 import { MlLifecycleStatusFilter } from "../../../analytics/mlLifecycleContract";
 import type { MlModelVersion } from "../../../analytics/mlModelContract";
 import { safeMlError } from "../../../analytics/mlSettingsApi";
-import { useSectionResource } from "../../../components/useSectionResource";
-import { initialResource } from "../../../components/useSectionResource";
 import { useEntityResources } from "../../../components/useEntityResources";
 
 function isEmptyList(data: unknown): boolean {
@@ -307,7 +310,7 @@ export function useMlWorkspaceData({
     datasetPage,
     setDatasetPage,
     datasetHasMore: datasetPageRecords.length === datasetPageSize,
-    datasetLoading: datasetSection.status === "loading" || datasetSection.refreshing,
+    datasetLoading: datasetSection.status === ResourceStatus.LOADING || datasetSection.refreshing,
     setDatasets,
     datasetDetail,
     setDatasetDetail,
@@ -316,7 +319,8 @@ export function useMlWorkspaceData({
     trainingPage,
     setTrainingPage,
     trainingHasMore: trainingPageRuns.length === trainingPageSize,
-    trainingLoading: trainingSection.status === "loading" || trainingSection.refreshing,
+    trainingLoading:
+      trainingSection.status === ResourceStatus.LOADING || trainingSection.refreshing,
     setTrainingRuns,
     models,
     setModels,

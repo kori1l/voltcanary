@@ -1,3 +1,4 @@
+import { CUSTOM_TIME_RANGE } from "../../../shared/filterValues";
 import { TelemetryAggregationMode } from "../../../telemetry/telemetryEvidenceContract";
 import { Trans, useTranslation } from "react-i18next";
 import { MetricDetailPanel } from "../components/MetricDetailPanel";
@@ -65,7 +66,7 @@ export function TelemetryOverviewPage({
   const detail = openedMetricKey
     ? mapMetricDetail(overview, openedMetricKey, selectedEventId)
     : null;
-  const rangeLabel = range === "custom" ? t("features.customRange") : range;
+  const rangeLabel = range === CUSTOM_TIME_RANGE ? t("features.customRange") : range;
   const applyDetailRangeSelection = (from: string, to: string) => {
     const fromDate = new Date(from);
     const toDate = new Date(to);
@@ -77,13 +78,13 @@ export function TelemetryOverviewPage({
       return;
     onCustomFromChange(toDateTimeLocalValue(fromDate));
     onCustomToChange(toDateTimeLocalValue(toDate));
-    onRangeChange("custom");
+    onRangeChange(CUSTOM_TIME_RANGE);
   };
 
   const { lastSampleAt } = overview.health;
   return (
     <section className="panel telemetry-monitoring-panel compact-telemetry-panel">
-      {range === "custom" &&
+      {range === CUSTOM_TIME_RANGE &&
       (!Number.isFinite(Date.parse(customFrom)) ||
         !Number.isFinite(Date.parse(customTo)) ||
         Date.parse(customFrom) >= Date.parse(customTo)) ? (

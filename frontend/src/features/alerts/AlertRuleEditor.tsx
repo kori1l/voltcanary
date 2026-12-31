@@ -1,3 +1,4 @@
+import { CommandPhase, useEntityCommands } from "../../components/useEntityCommands";
 import {
   AlertRuleScopeType,
   alertRuleDraftSchema,
@@ -30,7 +31,6 @@ import { draftScope, sessionUserId } from "../../components/scopedDrafts";
 import { useScopedDraftValue } from "../../components/useScopedDraftValue";
 import { markWorkflowDraftSaved, useWorkflowDraft } from "../../components/workflowDraftContext";
 import { CommandFeedback } from "../../components/CommandFeedback";
-import { useEntityCommands } from "../../components/useEntityCommands";
 import { PageNavigation } from "../../components/PageNavigation";
 
 export function AlertRuleEditor({
@@ -181,7 +181,7 @@ export function AlertRuleEditor({
       }}
     >
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
-      {commands.outcomes[commandKey]?.phase === "unknown-result" ? (
+      {commands.outcomes[commandKey]?.phase === CommandPhase.UNKNOWN_RESULT ? (
         <div>
           <p>{t("features.reviewMatchingRulesBeforeCreatingAnotherNamesDoNotEstablish")}</p>
           {matchingRecords.map((rule) => (

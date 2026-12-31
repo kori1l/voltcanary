@@ -62,7 +62,9 @@ export function VehicleMovementPanel({ deviceId }: { deviceId: string }) {
         }
       } catch (err) {
         if (active && !controller.signal.aborted)
-          setError(err instanceof Error ? err.message : "GPS refresh unavailable");
+          setError(
+            err instanceof Error ? err.message : translate("vehicles.gpsRefreshUnavailable"),
+          );
       } finally {
         inFlight = false;
       }

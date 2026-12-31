@@ -16,7 +16,12 @@ export function text(value: unknown) {
 }
 
 const labels: Record<string, string> = {
-  deviceId: "Equipment",
+  get deviceIds() {
+    return t("features.equipment");
+  },
+  get deviceId() {
+    return t("features.equipment");
+  },
   get title() {
     return t("features.title");
   },
@@ -26,27 +31,45 @@ const labels: Record<string, string> = {
   get message() {
     return t("features.description");
   },
-  severity: "Severity",
-  status: "Status",
+  get severity() {
+    return t("devices.severity");
+  },
+  get status() {
+    return t("devices.status");
+  },
   get level() {
     return t("features.recordedRisk");
   },
   get score() {
     return t("features.riskScore");
   },
-  confidence: "Confidence (not accuracy)",
+  get confidence() {
+    return t("features.confidenceNotAccuracy");
+  },
   get predictionStatus() {
     return t("features.predictionState");
   },
   get modelFamily() {
     return t("design.modelFamily");
   },
-  horizonDays: "Horizon (days)",
-  createdAt: "Created",
-  measuredAt: "Measured",
-  startAt: "Starts",
-  endAt: "Ends",
-  explanation: "Explanation",
+  get horizonDays() {
+    return t("design.horizonDays");
+  },
+  get createdAt() {
+    return t("devices.created");
+  },
+  get measuredAt() {
+    return t("features.measured");
+  },
+  get startAt() {
+    return t("features.starts");
+  },
+  get endAt() {
+    return t("features.ends");
+  },
+  get explanation() {
+    return t("features.explanation");
+  },
   get suppressAlerts() {
     return t("maintenance.suppressAlerts");
   },
@@ -57,7 +80,6 @@ const labels: Record<string, string> = {
     return t("features.excludeFromMl");
   },
 };
-labels.deviceIds = "Equipment";
 
 function rowText(field: string, value: unknown, names: Map<unknown, unknown>) {
   if (field === "deviceIds" && Array.isArray(value))
@@ -102,7 +124,7 @@ export function BusinessRows({
           values={{
             value0: text(source.total ?? data.length),
             value1: source.hasNext
-              ? ` · Showing ${data.length}; open the full working view for more`
+              ? ` · ${t("features.showingValueOpenTheFullWorkingViewForMore", { value0: data.length })}`
               : "",
           }}
         />

@@ -1,3 +1,8 @@
+import {
+  DEFAULT_FEATURE_TEMPLATE_ID,
+  DEFAULT_FEATURE_TEMPLATE_VERSION,
+  defaultFeatureFamilies,
+} from "../model/trainingTemplates";
 import { useEffect, useState } from "react";
 import { MlModelFamily } from "../../../analytics/mlModelContract";
 import type { DatasetWorkbenchDefaults } from "../../ml-datasets/model/datasetWorkbench.types";
@@ -6,7 +11,6 @@ import {
   type FeatureSnapshotConfig,
   type WorkflowMode,
 } from "../model/mlConsolePresentation";
-import { defaultFeatureFamilies } from "../model/trainingTemplates";
 
 const DEFAULT_HORIZON_DAYS = 30;
 const DEFAULT_ROLLING_WINDOW_SAMPLES = 6;
@@ -24,8 +28,8 @@ export function useFeatureSnapshotDraft(
   const [values, setValues] = useState({
     modelFamily: workflowMode,
     horizonDays: DEFAULT_HORIZON_DAYS,
-    featureTemplateId: "generic-appliance",
-    featureTemplateVersion: "template-v1",
+    featureTemplateId: DEFAULT_FEATURE_TEMPLATE_ID,
+    featureTemplateVersion: DEFAULT_FEATURE_TEMPLATE_VERSION,
     rollingWindowSize: DEFAULT_ROLLING_WINDOW_SAMPLES,
     missingGapSeconds: DEFAULT_MISSING_GAP_SECONDS,
     featureFamiliesText: familyText(workflowMode),

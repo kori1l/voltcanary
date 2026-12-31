@@ -1,3 +1,4 @@
+import { ResourceStatus, useSectionResource } from "../../components/useSectionResource";
 import { UserStatus, UserRole } from "../../auth/identityStates";
 import { Trans, useTranslation } from "react-i18next";
 import { PageNavigation } from "../../components/PageNavigation";
@@ -12,18 +13,18 @@ import {
   type AdminUserResponse,
   type MeResponse,
 } from "../../auth/authApi";
-import { useSectionResource } from "../../components/useSectionResource";
 import { SectionFeedback } from "../../components/SectionFeedback";
 import { PageHeader } from "../../components/PageHeader";
 import { useActionConfirmation } from "../../components/useActionConfirmation";
 import { AdminSessions } from "./AdminSessions";
 
-const roles: AdminUserResponse["role"][] = ["USER", "SUPPORT", UserRole.ADMIN];
+const roles = [UserRole.USER, UserRole.SUPPORT, UserRole.ADMIN];
+/** Deletion has its own flow, so it is not offered here. */
 const statuses: AdminUserResponse["status"][] = [
   UserStatus.ACTIVE,
-  "DISABLED",
-  "LOCKED",
-  "PENDING_VERIFICATION",
+  UserStatus.DISABLED,
+  UserStatus.LOCKED,
+  UserStatus.PENDING_VERIFICATION,
 ];
 
 export function AdminWorkspace() {
@@ -97,7 +98,7 @@ function AdminUsers({
   async function apply(user: AdminUserResponse, kind: "role" | "status", value: string) {
     if (busy) return;
     const accepted = await confirmation.confirm({
-      title: t("features.applyValueChange", { value0: kind }),
+      title: kind === "role" ? t("features.applyRoleChange") : t("features.applyStatusChange"),
       object: user.email,
       impact: t("features.valueWillChangeFromValueToValueValue", {
         value0: kind === "role" ? t("features.role") : t("pages.status"),
@@ -122,7 +123,7 @@ function AdminUsers({
       setMessage(
         t("features.valueValueChangedToValue", {
           value0: user.email,
-          value1: kind,
+          value1: kind === "role" ? t("features.role2") : t("features.status"),
           value2: updated[kind],
         }),
       );
@@ -181,7 +182,7 @@ function AdminUsers({
           size={100}
           loaded={visible.length}
           hasMore={visible.length === 100}
-          loading={busy || users.status === "loading" || users.refreshing}
+          loading={busy || users.status === ResourceStatus.LOADING || users.refreshing}
           onChange={(offset) => setPage(offset / 100)}
         />
         <div className="admin-user-list">

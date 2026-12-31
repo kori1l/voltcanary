@@ -63,7 +63,22 @@ function pin(
   return result;
 }
 
-export type RelativePosition = "above" | "below" | "left" | "right";
+/** One grid step of a panel. */
+export const MoveDirection = {
+  UP: "up",
+  DOWN: "down",
+  LEFT: "left",
+  RIGHT: "right",
+} as const;
+export type MoveDirection = (typeof MoveDirection)[keyof typeof MoveDirection];
+
+export const RelativePosition = {
+  ABOVE: "above",
+  BELOW: "below",
+  LEFT: "left",
+  RIGHT: "right",
+} as const;
+export type RelativePosition = (typeof RelativePosition)[keyof typeof RelativePosition];
 
 export function placeAtStart(
   definition: DashboardDefinition,
@@ -119,7 +134,7 @@ export function relativePlacementReason(
       definition.screens.find((screen) => screen.widgetIds.includes(anchorId))?.id
   )
     return t("features.moveTheWidgetToThisScreenBeforeChoosingIts");
-  if (direction === "above" || direction === "below") return null;
+  if (direction === RelativePosition.ABOVE || direction === RelativePosition.BELOW) return null;
   const selected = resolveLayout(
       surface(definition, id),
       definition.layouts[breakpoint] ?? [],
@@ -140,7 +155,7 @@ export function relativePlacementReason(
       value2: workingGrid(definition, breakpoint, id).columns,
     });
   if (
-    direction === "right" &&
+    direction === RelativePosition.RIGHT &&
     target.x + target.w + selected.w > workingGrid(definition, breakpoint, id).columns
   )
     return t("features.noSpaceToTheRightAtThisWidthChoose");
@@ -178,9 +193,9 @@ export function placeRelative(
   if (!placement || !anchor) return definition;
   const selected = { ...placement };
   selected.x = Math.min(anchor.x, workingGrid(scoped, breakpoint, id).columns - selected.w);
-  selected.y = direction === "below" ? anchor.y + anchor.h : anchor.y;
-  if (direction === "right") selected.x = anchor.x + anchor.w;
-  if (direction === "left") {
+  selected.y = direction === RelativePosition.BELOW ? anchor.y + anchor.h : anchor.y;
+  if (direction === RelativePosition.RIGHT) selected.x = anchor.x + anchor.w;
+  if (direction === RelativePosition.LEFT) {
     if (anchor.x >= selected.w) selected.x = anchor.x - selected.w;
     else {
       selected.x = 0;
@@ -222,7 +237,7 @@ export function moveWidget(
     definition,
     id,
     ordered[target].widgetId,
-    direction === -1 ? "above" : "below",
+    direction === -1 ? RelativePosition.ABOVE : RelativePosition.BELOW,
     breakpoint,
   );
 }

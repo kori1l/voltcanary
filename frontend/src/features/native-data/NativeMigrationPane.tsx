@@ -1,3 +1,4 @@
+import { NATIVE_LANGUAGE_VERSION, NativeDocumentKind } from "./nativeDocumentContract";
 import { isOneOf } from "../../shared/valueMembership";
 import { NativeReviewStatus } from "./nativeReviewContract";
 import {
@@ -75,8 +76,8 @@ export function NativeMigrationPane({
     setSchema(
       JSON.stringify(
         {
-          language: "VCL/1",
-          kind: "COLLECTION",
+          language: NATIVE_LANGUAGE_VERSION,
+          kind: NativeDocumentKind.COLLECTION,
           spec: {
             ...spec,
             id,
@@ -309,7 +310,7 @@ export function NativeMigrationPane({
         <p role="status">
           {visible.receipt.status === NativeMigrationReceiptStatus.ARCHIVED
             ? t("features.tableArchived")
-            : "Schema revision " + visible.receipt.schemaRevision + " applied"}
+            : t("features.schemaRevisionValueApplied", { value0: visible.receipt.schemaRevision })}
         </p>
       ) : null}
       <div className="action-row">

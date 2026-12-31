@@ -1,9 +1,9 @@
 import { Check, History, Maximize2, PanelRight, PictureInPicture2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type {
+import {
   AssistantWindowMode,
   AssistantWindowPosition,
-  readAssistantWindow,
+  type readAssistantWindow,
 } from "./assistantWindowState";
 import type { useAssistantConversation } from "./useAssistantConversation";
 
@@ -23,9 +23,9 @@ export function AssistantLayoutMenu({
       <small>{t("aiAgent.assistantView")}</small>
       {(
         [
-          ["sidebar", t("aiAgent.sidebar"), PanelRight],
-          ["floating", t("aiAgent.floatingWindow"), PictureInPicture2],
-          ["expanded", t("aiAgent.expand"), Maximize2],
+          [AssistantWindowMode.SIDEBAR, t("aiAgent.sidebar"), PanelRight],
+          [AssistantWindowMode.FLOATING, t("aiAgent.floatingWindow"), PictureInPicture2],
+          [AssistantWindowMode.EXPANDED, t("aiAgent.expand"), Maximize2],
         ] as const
       ).map(([mode, label, Icon]) => (
         <button
@@ -47,9 +47,9 @@ export function AssistantLayoutMenu({
       <div className="assistant-position-options">
         {(
           [
-            ["left", t("aiAgent.left")],
-            ["center", t("aiAgent.center")],
-            ["right", t("aiAgent.right")],
+            [AssistantWindowPosition.LEFT, t("aiAgent.left")],
+            [AssistantWindowPosition.CENTER, t("aiAgent.center")],
+            [AssistantWindowPosition.RIGHT, t("aiAgent.right")],
           ] as const
         ).map(([position, label]) => (
           <button
@@ -57,8 +57,9 @@ export function AssistantLayoutMenu({
             key={position}
             aria-pressed={preferences.position === position}
             disabled={
-              preferences.mode === "expanded" ||
-              (preferences.mode === "sidebar" && position === "center")
+              preferences.mode === AssistantWindowMode.EXPANDED ||
+              (preferences.mode === AssistantWindowMode.SIDEBAR &&
+                position === AssistantWindowPosition.CENTER)
             }
             onClick={() => onChange(preferences.mode, position)}
           >

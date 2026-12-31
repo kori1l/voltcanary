@@ -110,14 +110,18 @@ function ConsoleReference() {
                       <Field label={t("design.snapshot")}>
                         {(props) => (
                           <select {...props}>
-                            <option>{t("design.kitchenPower7DaysReady")}</option>
+                            <option value="kitchen-power">
+                              {t("design.kitchenPower7DaysReady")}
+                            </option>
                           </select>
                         )}
                       </Field>
                       <Field label={t("design.modelFamily")}>
                         {(props) => (
                           <select {...props}>
-                            <option>{t("design.failurePrediction")}</option>
+                            <option value="failure-prediction">
+                              {t("design.failurePrediction")}
+                            </option>
                           </select>
                         )}
                       </Field>

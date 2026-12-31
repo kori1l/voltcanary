@@ -1,3 +1,10 @@
+/** Names of anomaly sections in the simulator YAML. */
+const AnomalySection = {
+  POWER_SPIKE: "POWER_SPIKE",
+  OFFLINE: "OFFLINE",
+  CONSUMPTION_GROWTH: "CONSUMPTION_GROWTH",
+} as const;
+
 export type SimulationSettings = {
   name: string;
   sourceId: string;
@@ -59,17 +66,17 @@ export function readSimulationSettings(yaml: string): SimulationSettings {
       yaml,
       /offDuration:[ \t]*\n[ \t]+min:[ \t]*[^\n]*\n[ \t]+max:[ \t]*([^\n]*)/,
     ),
-    powerSpikeEnabled: readAnomalyBoolean(yaml, "POWER_SPIKE", "enabled"),
-    powerSpikeAfter: readAnomalyString(yaml, "POWER_SPIKE", "startAfter"),
-    powerSpikeDuration: readAnomalyString(yaml, "POWER_SPIKE", "duration"),
-    powerSpikeWatts: readAnomalyString(yaml, "POWER_SPIKE", "powerW"),
-    offlineEnabled: readAnomalyBoolean(yaml, "OFFLINE", "enabled"),
-    offlineAfter: readAnomalyString(yaml, "OFFLINE", "startAfter"),
-    offlineDuration: readAnomalyString(yaml, "OFFLINE", "duration"),
-    growthEnabled: readAnomalyBoolean(yaml, "CONSUMPTION_GROWTH", "enabled"),
-    growthAfter: readAnomalyString(yaml, "CONSUMPTION_GROWTH", "startAfter"),
-    growthPercent: readAnomalyString(yaml, "CONSUMPTION_GROWTH", "growthPercent"),
-    growthRamp: readAnomalyString(yaml, "CONSUMPTION_GROWTH", "rampDuration"),
+    powerSpikeEnabled: readAnomalyBoolean(yaml, AnomalySection.POWER_SPIKE, "enabled"),
+    powerSpikeAfter: readAnomalyString(yaml, AnomalySection.POWER_SPIKE, "startAfter"),
+    powerSpikeDuration: readAnomalyString(yaml, AnomalySection.POWER_SPIKE, "duration"),
+    powerSpikeWatts: readAnomalyString(yaml, AnomalySection.POWER_SPIKE, "powerW"),
+    offlineEnabled: readAnomalyBoolean(yaml, AnomalySection.OFFLINE, "enabled"),
+    offlineAfter: readAnomalyString(yaml, AnomalySection.OFFLINE, "startAfter"),
+    offlineDuration: readAnomalyString(yaml, AnomalySection.OFFLINE, "duration"),
+    growthEnabled: readAnomalyBoolean(yaml, AnomalySection.CONSUMPTION_GROWTH, "enabled"),
+    growthAfter: readAnomalyString(yaml, AnomalySection.CONSUMPTION_GROWTH, "startAfter"),
+    growthPercent: readAnomalyString(yaml, AnomalySection.CONSUMPTION_GROWTH, "growthPercent"),
+    growthRamp: readAnomalyString(yaml, AnomalySection.CONSUMPTION_GROWTH, "rampDuration"),
   };
 }
 
@@ -135,27 +142,27 @@ export function updateSimulationYaml(
         `$1${textValue}`,
       );
     case "powerSpikeEnabled":
-      return updateAnomalyYaml(yaml, "POWER_SPIKE", "enabled", textValue);
+      return updateAnomalyYaml(yaml, AnomalySection.POWER_SPIKE, "enabled", textValue);
     case "powerSpikeAfter":
-      return updateAnomalyYaml(yaml, "POWER_SPIKE", "startAfter", textValue);
+      return updateAnomalyYaml(yaml, AnomalySection.POWER_SPIKE, "startAfter", textValue);
     case "powerSpikeDuration":
-      return updateAnomalyYaml(yaml, "POWER_SPIKE", "duration", textValue);
+      return updateAnomalyYaml(yaml, AnomalySection.POWER_SPIKE, "duration", textValue);
     case "powerSpikeWatts":
-      return updateAnomalyYaml(yaml, "POWER_SPIKE", "powerW", textValue);
+      return updateAnomalyYaml(yaml, AnomalySection.POWER_SPIKE, "powerW", textValue);
     case "offlineEnabled":
-      return updateAnomalyYaml(yaml, "OFFLINE", "enabled", textValue);
+      return updateAnomalyYaml(yaml, AnomalySection.OFFLINE, "enabled", textValue);
     case "offlineAfter":
-      return updateAnomalyYaml(yaml, "OFFLINE", "startAfter", textValue);
+      return updateAnomalyYaml(yaml, AnomalySection.OFFLINE, "startAfter", textValue);
     case "offlineDuration":
-      return updateAnomalyYaml(yaml, "OFFLINE", "duration", textValue);
+      return updateAnomalyYaml(yaml, AnomalySection.OFFLINE, "duration", textValue);
     case "growthEnabled":
-      return updateAnomalyYaml(yaml, "CONSUMPTION_GROWTH", "enabled", textValue);
+      return updateAnomalyYaml(yaml, AnomalySection.CONSUMPTION_GROWTH, "enabled", textValue);
     case "growthAfter":
-      return updateAnomalyYaml(yaml, "CONSUMPTION_GROWTH", "startAfter", textValue);
+      return updateAnomalyYaml(yaml, AnomalySection.CONSUMPTION_GROWTH, "startAfter", textValue);
     case "growthPercent":
-      return updateAnomalyYaml(yaml, "CONSUMPTION_GROWTH", "growthPercent", textValue);
+      return updateAnomalyYaml(yaml, AnomalySection.CONSUMPTION_GROWTH, "growthPercent", textValue);
     case "growthRamp":
-      return updateAnomalyYaml(yaml, "CONSUMPTION_GROWTH", "rampDuration", textValue);
+      return updateAnomalyYaml(yaml, AnomalySection.CONSUMPTION_GROWTH, "rampDuration", textValue);
     default:
       return yaml;
   }

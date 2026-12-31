@@ -148,7 +148,7 @@ export function DashboardSettingsDialog({
                 ...canvas.sections,
                 {
                   id: commandKey(),
-                  title: `Section ${canvas.sections.length + 1}`,
+                  title: t("features.sectionValue", { value0: canvas.sections.length + 1 }),
                   widgetIds: [],
                   screenId: active.id,
                 },

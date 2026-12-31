@@ -1,7 +1,6 @@
-import { MonitoringReviewStatus } from "./monitoringApi";
+import { MonitoringReviewStatus, type MonitoringReview } from "./monitoringApi";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
-import type { MonitoringReview } from "./monitoringApi";
 import { VehicleMap } from "./VehicleMap";
 import type { VehicleZone } from "./monitoringModel";
 
@@ -67,8 +66,10 @@ export function MonitoringReviewPreview({ review }: { review: MonitoringReview }
             value0: review.baseRevision,
             value1:
               review.status === MonitoringReviewStatus.SUCCEEDED
-                ? `Saved revision ${review.appliedRevision}`
-                : `Review expires ${new Date(review.expiresAt).toLocaleString(i18n.resolvedLanguage)}`,
+                ? t("vehicles.savedRevisionValue", { value0: review.appliedRevision })
+                : t("vehicles.reviewExpiresValue", {
+                    value0: new Date(review.expiresAt).toLocaleString(i18n.resolvedLanguage),
+                  }),
           }}
         />
       </p>

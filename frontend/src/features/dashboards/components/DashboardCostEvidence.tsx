@@ -14,7 +14,7 @@ export function DashboardCostEvidence({
   const amount =
     typeof estimate.amount === "number" && Number.isFinite(estimate.amount)
       ? estimate.amount.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 3 })
-      : "Unavailable";
+      : t("aiAgent.unavailable");
   return (
     <>
       <p className="dashboard-primary-value">
